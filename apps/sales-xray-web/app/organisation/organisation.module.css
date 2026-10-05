@@ -329,6 +329,7 @@
 .form label {
   display: grid;
   gap: 5px;
+  min-width: 0;
 }
 
 .form label span {
@@ -338,6 +339,8 @@
 }
 
 .form input {
+  min-width: 0;
+  width: 100%;
   height: 36px;
   padding: 0 11px;
   border: 1px solid var(--lx-line);
@@ -349,6 +352,13 @@
 
 .form .note {
   grid-column: 1 / -1;
+}
+
+.card .note {
+  overflow-wrap: anywhere;
+}
+.form .saveRow {
+  flex-wrap: wrap;
 }
 
 /* ---------- Personal account ---------- */

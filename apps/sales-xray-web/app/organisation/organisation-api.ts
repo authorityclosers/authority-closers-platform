@@ -66,12 +66,13 @@ export const noOrganisationSelected = (error: unknown) =>
 async function call(
   path: string,
   init: RequestInit & { signal?: AbortSignal } = {},
+  requestKey?: string,
 ): Promise<unknown> {
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
   if (init.body) headers.set("Content-Type", "application/json");
   if (init.method && init.method !== "GET")
-    headers.set("Idempotency-Key", crypto.randomUUID());
+    headers.set("Idempotency-Key", requestKey ?? crypto.randomUUID());
   const response = await fetch(`/v1/organisation${path}`, {
     credentials: "same-origin",
     cache: "no-store",
@@ -115,6 +116,77 @@ const count = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0;
 const validRole = (value: unknown): value is OrgRole =>
   value === "owner" || value === "admin" || value === "member";
+
+export const detailFields = [
+  "name",
+  "legal_name",
+  "gstin",
+  "address",
+  "industry",
+  "team_size",
+  "website",
+  "city",
+] as const;
+export type OrganisationDetails = Record<(typeof detailFields)[number], string>;
+export type OrganisationSettings = OrganisationDetails & {
+  tenant_id: string;
+  logo_url: string | null;
+};
+
+export function parseOrganisationSettings(
+  value: unknown,
+  tenantId: string,
+): OrganisationSettings {
+  const data = obj(value);
+  if (
+    !exact(value, [...detailFields, "tenant_id", "logo_url"]) ||
+    !id(data.tenant_id) ||
+    data.tenant_id !== tenantId ||
+    !detailFields.every((field) => typeof data[field] === "string") ||
+    !nullableText(data.logo_url)
+  )
+    throw new Error("Invalid organisation settings response.");
+  return data as OrganisationSettings;
+}
+
+export async function readOrganisationSettings(
+  tenantId: string,
+  signal?: AbortSignal,
+) {
+  return parseOrganisationSettings(
+    await call("/settings", { signal }),
+    tenantId,
+  );
+}
+
+export async function saveOrganisationSettings(
+  tenantId: string,
+  draft: OrganisationDetails,
+  requestKey: string,
+  signal?: AbortSignal,
+) {
+  if (
+    !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(
+      requestKey,
+    )
+  )
+    throw new Error("Invalid organisation settings request key.");
+  const body = Object.fromEntries(
+    detailFields.map((field) => [field, draft[field]]),
+  );
+  return parseOrganisationSettings(
+    await call(
+      "/settings",
+      {
+        method: "PUT",
+        body: JSON.stringify(body),
+        signal,
+      },
+      requestKey,
+    ),
+    tenantId,
+  );
+}
 
 export function parseOrganisation(value: unknown): Organisation {
   const data = obj(value);
