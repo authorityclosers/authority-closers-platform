@@ -137,18 +137,6 @@ const config: NextConfig = {
               destination: "/analysis/new",
               permanent: false,
             },
-            // The app home is the dashboard; guests can still start an
-            // analysis from its signed-out view.
-            {
-              source: "/",
-              missing: [
-                ...review,
-                { type: "query" as const, key: "call" },
-                { type: "query" as const, key: "new" },
-              ],
-              destination: "/dashboard",
-              permanent: false,
-            },
           ];
         },
         async headers() {

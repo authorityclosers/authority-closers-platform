@@ -76,3 +76,26 @@ it("allows extra dev origins only when explicitly configured", async () => {
     "other.example.test",
   ]);
 });
+
+it("leaves ordinary root routing to the session while preserving legacy call links", async () => {
+  vi.stubEnv("AC_SALES_XRAY_STATIC_PREVIEW", "0");
+  const { default: config } = await import("./next.config");
+  const rules = await config.redirects?.();
+  expect(rules).toBeDefined();
+  expect(
+    rules?.some(
+      (rule) => rule.source === "/" && rule.destination === "/dashboard",
+    ),
+  ).toBe(false);
+  expect(
+    rules?.some(
+      (rule) =>
+        rule.source === "/" && rule.destination === "/analysis/calls/:call",
+    ),
+  ).toBe(true);
+  expect(
+    rules?.some(
+      (rule) => rule.source === "/" && rule.destination === "/analysis/new",
+    ),
+  ).toBe(true);
+});
