@@ -252,7 +252,7 @@ it("shows hours in both shell pills and retains exact minutes for readers", () =
   expect(shell.textContent).toContain("100%");
 });
 
-it("shows the public policy footer on signed-out shells", async () => {
+it("shows public policy links on guest shells except the dashboard", async () => {
   await act(async () =>
     root.render(
       <AcquisitionShell authenticated={false}>
@@ -271,6 +271,16 @@ it("shows the public policy footer on signed-out shells", async () => {
   expect(footer?.querySelector('a[href="/contact"]')?.textContent).toBe(
     "Contact",
   );
+  await act(async () =>
+    root.render(
+      <AcquisitionShell authenticated={false} active="dashboard" loading>
+        <p>Dashboard loading</p>
+      </AcquisitionShell>,
+    ),
+  );
+  expect(
+    host.querySelector('nav[aria-label="Sales Xray policy pages"]'),
+  ).toBeNull();
 });
 
 it("never claims privacy in the shell chrome; each saved report states it", async () => {
