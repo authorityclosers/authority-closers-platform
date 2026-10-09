@@ -12,9 +12,13 @@ vi.mock("next/navigation", () => ({
     prefetch: vi.fn(),
   }),
   useSearchParams: () => new URLSearchParams(),
-  usePathname: () => "/",
+  usePathname: () => pathname,
 }));
-import Page from "./page";
+import NewAnalysisPage from "./analysis/new/page";
+import {
+  requestedExistingCallId,
+  type SalesXraySearchParams,
+} from "./existing-call-entry";
 import { AppSession } from "./app-session";
 import {
   AcquisitionStudio,
@@ -45,6 +49,8 @@ import {
   recordingId,
   transcript,
 } from "../tests/acquisition-fixture";
+
+let pathname = "/";
 
 const secondSubmissionId = "22222222-2222-4222-8222-222222222222";
 const secondReportSummary =
@@ -131,9 +137,21 @@ async function clickReportSection(text: string) {
   await act(async () => found!.click());
   await flush();
 }
+/** Exercise the studio itself; the root page now hosts public marketing. */
+async function studioPage({
+  searchParams,
+}: {
+  searchParams: Promise<SalesXraySearchParams>;
+}) {
+  return (
+    <AcquisitionStudio
+      requestedCallId={requestedExistingCallId(await searchParams)}
+    />
+  );
+}
 async function mount() {
   const calls = new URLSearchParams(window.location.search).getAll("call");
-  const page = await Page({
+  const page = await studioPage({
     searchParams: Promise.resolve({
       call: calls.length > 1 ? calls : calls[0],
     }),
@@ -143,7 +161,7 @@ async function mount() {
 }
 async function mountWithUploadSession() {
   const calls = new URLSearchParams(window.location.search).getAll("call");
-  const page = await Page({
+  const page = await studioPage({
     searchParams: Promise.resolve({
       call: calls.length > 1 ? calls : calls[0],
     }),
@@ -159,7 +177,7 @@ async function mountWithUploadSession() {
   await flush();
 }
 async function navigateToSavedCallWithUploadSession(callId: string) {
-  const page = await Page({
+  const page = await studioPage({
     searchParams: Promise.resolve({ call: callId }),
   });
   await act(async () =>
@@ -174,7 +192,7 @@ async function navigateToSavedCallWithUploadSession(callId: string) {
 }
 async function navigateToCall(callId: string) {
   window.history.replaceState(null, "", `/?call=${callId}`);
-  const page = await Page({
+  const page = await studioPage({
     searchParams: Promise.resolve({ call: callId }),
   });
   await act(async () => root.render(page));
@@ -183,13 +201,15 @@ async function navigateToCall(callId: string) {
 /** Soft navigation to the New analysis link: same mounted tree, new props. */
 async function navigateToNewCall() {
   window.history.replaceState(null, "", "/?new=1");
-  const page = await Page({ searchParams: Promise.resolve({ new: "1" }) });
+  const page = await studioPage({
+    searchParams: Promise.resolve({ new: "1" }),
+  });
   await act(async () => root.render(page));
   await flush();
 }
 async function mountWithAccountAccess() {
   const calls = new URLSearchParams(window.location.search).getAll("call");
-  const page = await Page({
+  const page = await studioPage({
     searchParams: Promise.resolve({
       call: calls.length > 1 ? calls : calls[0],
     }),
@@ -205,7 +225,7 @@ async function mountWithAccountAccess() {
 }
 async function mountWithObservedUploadAccess() {
   const calls = new URLSearchParams(window.location.search).getAll("call");
-  const page = await Page({
+  const page = await studioPage({
     searchParams: Promise.resolve({
       call: calls.length > 1 ? calls : calls[0],
     }),
@@ -223,8 +243,9 @@ async function mountWithObservedUploadAccess() {
   await flush();
 }
 async function mountWithAppSession() {
+  pathname = "/analysis/new";
   const calls = new URLSearchParams(window.location.search).getAll("call");
-  const page = await Page({
+  const page = await NewAnalysisPage({
     searchParams: Promise.resolve({
       call: calls.length > 1 ? calls : calls[0],
     }),
@@ -303,6 +324,7 @@ async function saveDeferredSource() {
 }
 
 beforeEach(() => {
+  pathname = "/";
   navigateToAccount.mockReset();
   replaceToLogin.mockReset();
   vi.useFakeTimers();

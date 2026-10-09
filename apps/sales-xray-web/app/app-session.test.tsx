@@ -335,7 +335,6 @@ it("retains the real detail page's invalid UUID rejection", async () => {
   expect(fetchMock).not.toHaveBeenCalled();
 });
 it.each([
-  "/",
   "/dashboard",
   "/calls",
   "/account/",
