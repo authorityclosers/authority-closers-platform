@@ -365,3 +365,11 @@ it("keeps login and fixture routes outside both session boundaries", async () =>
   }
   expect(fetchMock).not.toHaveBeenCalled();
 });
+
+it("keeps the public home outside the workspace shell and its bootstrap", async () => {
+  pathname = "/";
+  await mount(<main>Public landing page</main>);
+  expect(host.textContent).toBe("Public landing page");
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(host.querySelector("aside, nav")).toBeNull();
+});

@@ -16,7 +16,6 @@ import {
 } from "./workspace-access";
 
 const SHELL_ROUTES = new Set([
-  "/",
   "/dashboard",
   "/calls",
   "/prospects",

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { WorkspaceAccessContext } from "../workspace-access";
 import DashboardPage from "./page";
+import DashboardLayout from "./layout";
 
 // Exercise the real dashboard reads without the shell's separate profile reads.
 vi.mock("../shell/lightbox-shell", () => ({
@@ -21,9 +22,11 @@ let root: Root;
 let host: HTMLDivElement;
 let fetchMock: ReturnType<typeof vi.fn>;
 const signIn = vi.fn();
+const { router } = vi.hoisted(() => ({ router: { replace: vi.fn() } }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const base = "/v1/conversation/acquisition";
 
-async function renderPage(authenticated: boolean) {
+async function renderPage(authenticated: boolean | null) {
   await act(async () => {
     root.render(
       <WorkspaceAccessContext.Provider
@@ -41,7 +44,9 @@ async function renderPage(authenticated: boolean) {
           requestAccountSignIn: signIn,
         }}
       >
-        <DashboardPage />
+        <DashboardLayout>
+          <DashboardPage />
+        </DashboardLayout>
       </WorkspaceAccessContext.Provider>,
     );
   });
@@ -52,6 +57,7 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   signIn.mockClear();
+  router.replace.mockClear();
   fetchMock = vi
     .fn()
     .mockImplementation(
@@ -67,18 +73,18 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it("skips all dashboard reads for guests and uses the existing sign-in action", async () => {
+it("redirects guests to the public root without starting dashboard reads", async () => {
   await renderPage(false);
   expect(fetchMock).not.toHaveBeenCalled();
-  expect(host.textContent).toContain("Sign in to see your dashboard");
-  expect(host.textContent).not.toContain("Couldn't load");
-  expect(
-    host.querySelector('nav[aria-label="Sales Xray policy pages"]'),
-  ).toBeNull();
-  const link = host.querySelector<HTMLAnchorElement>('a[href="/login"]')!;
-  expect(link.textContent).toBe("Sign in");
-  await act(async () => link.click());
-  expect(signIn).toHaveBeenCalledOnce();
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
+  expect(host.textContent).toBe("");
+});
+
+it("waits for confirmed authentication before reading or redirecting", async () => {
+  await renderPage(null);
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(router.replace).not.toHaveBeenCalled();
+  expect(host.textContent).toBe("");
 });
 
 it("starts the four account reads after sign-in and preserves missing-route errors", async () => {
@@ -110,8 +116,8 @@ it("aborts pending reads and removes the cards when the session signs out", asyn
   expect(signals.every((signal) => !signal.aborted)).toBe(true);
   await renderPage(false);
   expect(signals.every((signal) => signal.aborted)).toBe(true);
-  expect(host.textContent).toContain("Sign in to see your dashboard");
-  expect(host.textContent).not.toContain("Calls analysed");
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
+  expect(host.textContent).toBe("");
   expect(fetchMock).toHaveBeenCalledTimes(4);
 });
 

@@ -52,42 +52,6 @@ const isForbidden = (error: unknown) =>
 
 export default function DashboardPage() {
   const access = useWorkspaceAccess();
-  if (access?.authenticated !== false) return <DashboardDetails />;
-  return (
-    <LightboxShell
-      active="dashboard"
-      authenticated={false}
-      homeHref="/dashboard"
-    >
-      <section className={styles.emptyCard} aria-labelledby="dashboard-signin">
-        <h2 id="dashboard-signin" className={styles.emptyTitle}>
-          Sign in to see your dashboard
-        </h2>
-        <p className={styles.emptyDescription}>
-          Your saved calls, reports and minutes appear after you sign in.
-        </p>
-        <Link
-          className={styles.primaryAction}
-          href="/login"
-          onClick={(event) => {
-            if (access.requestAccountSignIn) {
-              event.preventDefault();
-              access.requestAccountSignIn();
-            }
-          }}
-        >
-          Sign in
-        </Link>
-        <Link className={styles.guestAction} href="/analysis/new">
-          Or analyse a call without an account
-        </Link>
-      </section>
-    </LightboxShell>
-  );
-}
-
-function DashboardDetails() {
-  const access = useWorkspaceAccess();
 
   const [hiddenRecent, setHiddenRecent] = useState(0);
   const [retryCount, setRetryCount] = useState(0);

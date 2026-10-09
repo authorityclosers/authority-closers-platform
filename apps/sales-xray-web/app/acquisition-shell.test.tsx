@@ -252,11 +252,21 @@ it("shows hours in both shell pills and retains exact minutes for readers", () =
   expect(shell.textContent).toContain("100%");
 });
 
-it("shows public policy links on guest shells except the dashboard", async () => {
+it("only shows policy links when a screen explicitly requests them", async () => {
   await act(async () =>
     root.render(
       <AcquisitionShell authenticated={false}>
         <p>Signed-out entry</p>
+      </AcquisitionShell>,
+    ),
+  );
+  expect(
+    host.querySelector('nav[aria-label="Sales Xray policy pages"]'),
+  ).toBeNull();
+  await act(async () =>
+    root.render(
+      <AcquisitionShell authenticated={false} showPolicyLinks>
+        <p>Policy entry</p>
       </AcquisitionShell>,
     ),
   );
