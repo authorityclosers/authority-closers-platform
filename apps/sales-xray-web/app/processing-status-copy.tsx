@@ -8,7 +8,7 @@ import { projectProcessing } from "./processing-state";
 // Foreground observation only, never a provider timeout or predicted finish.
 const UPDATE_WAIT_MS = 60_000;
 
-const REPORT_FAILURE_COPY: Record<string, string> = {
+export const REPORT_FAILURE_COPY: Record<string, string> = {
   conversation_call_map_invalid:
     "The call overview needs a valid structured draft.",
   conversation_call_map_evidence_unresolved:
