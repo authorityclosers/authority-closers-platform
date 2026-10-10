@@ -1202,8 +1202,10 @@
     min-width: 0;
   }
 
-  /* 16px stops iPhone zooming into the field. */
-  .search input {
+  /* 16px stops iPhone zooming into the field or a list. */
+  .search input,
+  .repFilter select,
+  .sort select {
     font-size: 16px;
   }
 
@@ -1385,6 +1387,11 @@
     min-height: var(--lx-row-min-h, 44px);
   }
 
+  /* The whole search box takes the tap, not just the text line. */
+  .search input {
+    align-self: stretch;
+  }
+
   .iconButton,
   .searchClear {
     width: var(--lx-row-min-h, 44px);
@@ -1399,12 +1406,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Match the tone selectors' specificity so this always wins. */
   .spin,
   .bulk,
   .skeleton i,
   .snippetSkeleton,
-  .metaStatus i,
-  .status i {
+  .metaStatus[data-tone] i,
+  .status[data-tone] i {
     animation: none;
   }
 }
