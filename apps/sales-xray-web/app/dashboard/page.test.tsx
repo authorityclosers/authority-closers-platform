@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, type ReactNode } from "react";
+import { act, StrictMode, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -256,4 +256,50 @@ it("says a failed read did not load instead of keeping a skeleton forever", asyn
   expect(host.querySelector('[role="alert"]')?.textContent).toContain(
     "Some dashboard numbers could not load",
   );
+});
+
+it("never paints Not loaded for reads cancelled by a re-run of the page effect", async () => {
+  // Every read waits for its signal: the first effect's reads are cancelled,
+  // the second effect's reads answer.
+  const answered: Array<() => void> = [];
+  fetchMock.mockImplementation(
+    (_path: string, init?: RequestInit) =>
+      new Promise<Response>((resolve, reject) => {
+        init?.signal?.addEventListener("abort", () =>
+          reject(new DOMException("Aborted", "AbortError")),
+        );
+        answered.push(() =>
+          resolve(
+            new Response(JSON.stringify({ detail: "Not Found" }), {
+              status: 404,
+            }),
+          ),
+        );
+      }),
+  );
+  await act(async () => {
+    root.render(
+      <StrictMode>
+        <WorkspaceAccessContext.Provider
+          value={{
+            status: "ready",
+            authenticated: true,
+            context: {
+              personId: "person-1",
+              sessionId: "session-1",
+              tenantId: "tenant-1",
+            },
+            retry: () => {},
+            requestAccountSignIn: signIn,
+          }}
+        >
+          <DashboardPage />
+        </WorkspaceAccessContext.Provider>
+      </StrictMode>,
+    );
+  });
+  expect(host.textContent).not.toContain("Not loaded");
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  await act(async () => answered.forEach((answer) => answer()));
+  expect(host.textContent).not.toContain("Not loaded");
 });
