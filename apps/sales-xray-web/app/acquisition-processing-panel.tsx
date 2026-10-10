@@ -14,7 +14,7 @@ import {
   submissionPath,
   type Progress,
 } from "./acquisition-client";
-import { REPORT_FAILURE_COPY } from "./processing-status-copy";
+import { ProcessingStatusCopy } from "./processing-status-copy";
 import { projectProcessing, type ProcessingStage } from "./processing-state";
 import {
   formatElapsed,
@@ -135,6 +135,23 @@ function useLivePlan(submissionId: string | undefined, enabled: boolean) {
   return { plan, times };
 }
 
+/** The browser's own offline signal, for one honest line. */
+function useOffline() {
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    const sync = () => setOffline(!navigator.onLine);
+    const first = setTimeout(sync, 0);
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    return () => {
+      clearTimeout(first);
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+    };
+  }, []);
+  return offline;
+}
+
 /** A clock for the elapsed time, ticking only while it is shown. */
 function useNow(running: boolean) {
   const [now, setNow] = useState<number | null>(null);
@@ -151,12 +168,28 @@ function useNow(running: boolean) {
   return now;
 }
 
-function stepStatus(state: StepState, duration: number | null) {
-  if (state === "done")
-    return duration === null ? "Done" : `Done · ${formatElapsed(duration)}`;
+/** A step's status: measured time when seen, else the server's own label. */
+function stepStatus(
+  state: StepState,
+  duration: number | null,
+  row: AcquisitionProcessingStageRow | undefined,
+) {
+  if (state === "done") {
+    if (duration !== null) return `Done · ${formatElapsed(duration)}`;
+    return row?.state === "completed"
+      ? "Complete"
+      : row?.state === "saved"
+        ? "Work saved"
+        : "Done";
+  }
   if (state === "active") return "In progress";
-  if (state === "attention") return "Paused";
-  return "";
+  if (state === "attention")
+    return row?.state === "uncertain"
+      ? "Paused · needs attention"
+      : ["failed", "held"].includes(row?.state ?? "")
+        ? "Needs attention"
+        : "Paused";
+  return row?.state === "queued" || row?.state === "pending" ? "Queued" : "";
 }
 
 export function AcquisitionProcessingPanel({
@@ -165,6 +198,7 @@ export function AcquisitionProcessingPanel({
   fileMeta,
   paused = false,
   submissionId,
+  refreshProblem = false,
   progress,
   waitingForApproval = false,
   accepted = false,
@@ -173,6 +207,7 @@ export function AcquisitionProcessingPanel({
   children,
 }: Props) {
   const access = useWorkspaceAccess();
+  const offline = useOffline();
   const projection = projectProcessing(progress ?? null, waitingForApproval);
   const live = useLivePlan(submissionId, !staticPreview);
   const needsAttention =
@@ -225,19 +260,20 @@ export function AcquisitionProcessingPanel({
         : phase === "done"
           ? "Your report is ready"
           : phase === "ready"
-            ? "Ready to analyse"
+            ? "Ready to start"
             : "Analysing your call";
   const subline =
     phase === "example"
       ? "Paused interface example. No call was uploaded or analysed."
       : phase === "attention"
-        ? (REPORT_FAILURE_COPY[progress?.failure_code ?? ""] ??
-          "This stage needs checking before analysis can continue.")
+        ? "This stage needs checking before analysis can continue."
         : phase === "done"
           ? "Opening it now."
           : phase === "ready"
             ? "Your recording is saved. Start analysis to generate your report."
-            : `Usually about 2–4 minutes${elapsed ? ` · ${elapsed} so far` : ""}`;
+            : refreshProblem || offline
+              ? `${offline ? "Your browser is offline." : "Status cannot currently be refreshed."} The steps show the last confirmed update.`
+              : `Usually about 2–4 minutes${elapsed ? ` · ${elapsed} so far` : ""}`;
   const signedIn = access?.authenticated === true;
   // Recovery and start actions stay in view; the rest wait in the ⋯ menu.
   const actionsInline = phase === "attention" || phase === "ready";
@@ -268,8 +304,23 @@ export function AcquisitionProcessingPanel({
           aria-live="polite"
           aria-atomic="true"
         >
-          <h2 id="acquisition-processing-title">{headline}</h2>
-          <p>{subline}</p>
+          {phase === "attention" && submissionId ? (
+            // The reason and any safe retry (Strike C) come from the status copy.
+            <ProcessingStatusCopy
+              submissionId={submissionId}
+              progress={progress ?? null}
+              title={headline}
+              paused={projection.paused}
+              needsAttention
+              refreshProblem={refreshProblem || offline}
+              waitingForApproval={waitingForApproval}
+            />
+          ) : (
+            <>
+              <h2 id="acquisition-processing-title">{headline}</h2>
+              <p>{subline}</p>
+            </>
+          )}
         </div>
       </div>
 
@@ -300,7 +351,11 @@ export function AcquisitionProcessingPanel({
                 <span>{step.description}</span>
               </span>
               <small className={styles.stepStatus}>
-                {stepStatus(state, duration)}
+                {stepStatus(
+                  state,
+                  duration,
+                  stageRows.find((row) => row.stage === step.id),
+                )}
               </small>
             </li>
           );
