@@ -93,7 +93,13 @@ it("starts the four account reads after sign-in and preserves missing-route erro
   await renderPage(false);
   await renderPage(true);
   expect(fetchMock.mock.calls.map(([path]) => path).sort()).toEqual(
-    ["/submissions/summary", "/activity", "/session", "/submissions"]
+    [
+      "/submissions/summary",
+      "/activity",
+      "/session",
+      // Owners and admins get each call's owner; others' lists are unchanged.
+      "/submissions?include_owners=true",
+    ]
       .map((path) => base + path)
       .sort(),
   );
@@ -220,7 +226,8 @@ it("shows one Get started panel for a brand-new account instead of zero figures"
         completed: 0,
         needs_attention: 0,
       }),
-    "/submissions": () => Response.json({ submissions: [], next_cursor: null }),
+    "/submissions?include_owners=true": () =>
+      Response.json({ submissions: [], next_cursor: null }),
     "/session": () =>
       Response.json({
         allowance: {
@@ -246,7 +253,8 @@ it("says a failed read did not load instead of keeping a skeleton forever", asyn
   routeReads({
     "/submissions/summary": () =>
       new Response(JSON.stringify({ detail: "Unavailable" }), { status: 503 }),
-    "/submissions": () => Response.json({ submissions: [], next_cursor: null }),
+    "/submissions?include_owners=true": () =>
+      Response.json({ submissions: [], next_cursor: null }),
   });
   await renderPage(true);
   const ready = host.querySelector("#metric-reports-ready")!;
@@ -268,7 +276,7 @@ it("never paints Not loaded for reads cancelled by a re-run of the page effect",
       completed: 0,
       needs_attention: 0,
     },
-    "/submissions": { submissions: [], next_cursor: null },
+    "/submissions?include_owners=true": { submissions: [], next_cursor: null },
     "/session": {
       allowance: {
         allowance_seconds: 1800,

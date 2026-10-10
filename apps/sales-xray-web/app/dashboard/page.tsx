@@ -138,7 +138,7 @@ function DashboardDetails() {
   }, []);
 
   const loadRecent = useCallback((signal?: AbortSignal) => {
-    readRecentCalls(signal)
+    readRecentCalls(signal, 5, true)
       .then((value) => {
         if (!signal?.aborted) setRecentState({ status: "ready", value });
       })
@@ -379,6 +379,7 @@ function DashboardDetails() {
                 ) : (
                   <RecentCallsList
                     calls={recent}
+                    viewerId={access?.context?.personId ?? null}
                     onHiddenChange={setHiddenRecent}
                   />
                 )}
