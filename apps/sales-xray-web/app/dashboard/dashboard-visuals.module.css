@@ -67,6 +67,8 @@
     transparent 1px
   );
   background-size: 100% calc(100% / var(--rows, 4));
+  /* Vertical swipes still scroll the page; sideways drags read the days. */
+  touch-action: pan-y;
 }
 
 .day {
