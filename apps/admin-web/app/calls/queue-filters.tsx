@@ -9,7 +9,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTransition } from "react";
 
 import { kitStyles, Toolbar } from "../ui/kit";
-import { languageLabel, type Queue } from "./call-data";
+import {
+  CALL_STATUSES,
+  STATUS_LABEL,
+  languageLabel,
+  type Queue,
+} from "./call-data";
 import { filterQuery, type QueueFilters as Filters } from "./queue-query";
 
 export function QueueFilters({
@@ -59,6 +64,18 @@ export function QueueFilters({
   );
   return (
     <Toolbar label="Filter calls">
+      <select
+        aria-label="Analysis"
+        value={filters.status ?? ""}
+        onChange={(event) => set("status", event.target.value)}
+      >
+        <option value="">Analysis: all</option>
+        {CALL_STATUSES.map((status) => (
+          <option key={status} value={status}>
+            {STATUS_LABEL[status]}
+          </option>
+        ))}
+      </select>
       {select("organisation", "Organisation", facets.organisations)}
       {select("rep", "Rep", facets.reps)}
       {select("language", "Language", facets.languages, (value) =>
@@ -85,7 +102,7 @@ export function QueueFilters({
           className={kitStyles.button}
           data-variant="ghost"
           onClick={() => {
-            const query = filterQuery({ status: filters.status });
+            const query = filterQuery({ review: filters.review });
             start(() =>
               router.push(query ? `${pathname}?${query}` : pathname, {
                 scroll: false,
