@@ -11,6 +11,7 @@ import {
 } from "@/app/calls/call-data";
 import { FailedSteps } from "@/app/calls/failed-steps";
 import { queueApiPath, queueFilters } from "@/app/calls/queue-query";
+import { startAt } from "@/app/calls/review-logic";
 import { ReviewScreen } from "@/app/calls/review-screen";
 import { normalizeLabels } from "@/app/calls/labels-data";
 import { loadConsoleAccess } from "@/app/lib/console-access";
@@ -177,6 +178,9 @@ export default async function CallReviewPage({
   const at = ids.indexOf(recordingId);
   return (
     <ReviewScreen
+      // A new call or run starts fresh: position, marked line and audio state
+      // never carry over from the call before (N / P reuse this page).
+      key={`${recordingId}:${run.id}`}
       call={call.data}
       bundle={bundle.data}
       compare={compareRun && compareRun.id !== run.id ? compareRun.id : null}
@@ -184,6 +188,7 @@ export default async function CallReviewPage({
       back={back}
       safety={access.platform.includes("platform_content_safety_manage")}
       labels={labels.ok ? labels.data : null}
+      startMs={startAt(one(query.at))}
       neighbours={{
         previous: at > 0 ? (ids[at - 1] ?? null) : null,
         next: at >= 0 ? (ids[at + 1] ?? null) : null,
