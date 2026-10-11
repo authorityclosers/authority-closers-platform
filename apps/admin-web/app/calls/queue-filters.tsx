@@ -15,6 +15,7 @@ import {
   languageLabel,
   type Queue,
 } from "./call-data";
+import styles from "./calls.module.css";
 import { filterQuery, type QueueFilters as Filters } from "./queue-query";
 
 export function QueueFilters({
@@ -35,7 +36,7 @@ export function QueueFilters({
     );
   };
   const select = (
-    key: "organisation" | "rep" | "language" | "provider",
+    key: "organisation" | "rep" | "language" | "provider" | "prompt",
     label: string,
     options: Queue["facets"]["organisations"],
     name: (value: string, fallback: string) => string = (_value, fallback) =>
@@ -60,7 +61,7 @@ export function QueueFilters({
     </select>
   );
   const active = Object.entries(filters).some(
-    ([key, value]) => key !== "status" && key !== "cursor" && value,
+    ([key, value]) => key !== "review" && key !== "cursor" && value,
   );
   return (
     <Toolbar label="Filter calls">
@@ -82,20 +83,27 @@ export function QueueFilters({
         languageLabel(value),
       )}
       {select("provider", "Provider", facets.providers)}
-      <input
-        type="date"
-        aria-label="Uploaded from"
-        title="Uploaded from"
-        value={filters.since ?? ""}
-        onChange={(event) => set("since", event.target.value)}
-      />
-      <input
-        type="date"
-        aria-label="Uploaded until"
-        title="Uploaded until"
-        value={filters.until ?? ""}
-        onChange={(event) => set("until", event.target.value)}
-      />
+      {select("prompt", "Prompt", facets.prompts, (value) => value)}
+      <label className={styles.dateFilter}>
+        <span>From</span>
+        <input
+          type="date"
+          aria-label="Uploaded from"
+          value={filters.since ?? ""}
+          max={filters.until || undefined}
+          onChange={(event) => set("since", event.target.value)}
+        />
+      </label>
+      <label className={styles.dateFilter}>
+        <span>To</span>
+        <input
+          type="date"
+          aria-label="Uploaded until"
+          value={filters.until ?? ""}
+          min={filters.since || undefined}
+          onChange={(event) => set("until", event.target.value)}
+        />
+      </label>
       {active ? (
         <button
           type="button"

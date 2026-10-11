@@ -27,6 +27,7 @@ import {
   skillState,
   type ReportPillar,
 } from "./report-pillars";
+import { FailedSteps } from "./failed-steps";
 import { compareReports } from "./review-logic";
 import styles from "./review.module.css";
 
@@ -320,6 +321,10 @@ export function Coaching({
   );
   return (
     <div className={styles.reading}>
+      <p className={styles.gap}>
+        Read from this call&rsquo;s saved report. The rep&rsquo;s private
+        Coaching (missions, history, what they share) isn&rsquo;t read here.
+      </p>
       <Block title="1. What to work on now">
         {overview.nextCallFocus ? (
           <>
@@ -489,6 +494,13 @@ export function Runs({
     : [];
   return (
     <div className={styles.reading}>
+      {call.failedJobs.length ? (
+        <>
+          <h3 className={styles.runsHeading}>Failed steps</h3>
+          <FailedSteps jobs={call.failedJobs} />
+          <h3 className={styles.runsHeading}>Runs</h3>
+        </>
+      ) : null}
       <ul className={styles.runs}>
         {call.runs.map((run) => {
           const isCurrent = run.id === current.runId;
