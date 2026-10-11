@@ -53,7 +53,7 @@ it("shows orders, payments, refunds and subscriptions from the fixture", async (
   ])
     expect(text).toContain(expected);
   expect(
-    container.querySelector('a[href="/sales-xray/settings"]'),
+    container.querySelector('a[href="/sales-xray/minutes"]'),
   ).not.toBeNull();
   // Only the payment the server marks available offers a refund.
   expect(

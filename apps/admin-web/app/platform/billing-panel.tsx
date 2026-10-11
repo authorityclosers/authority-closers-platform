@@ -456,7 +456,7 @@ export function BillingPanel() {
         <p className={styles.empty}>
           Grant minutes with the audited minute-account tool. It records who
           granted what and why.{" "}
-          <a href="/sales-xray/settings">Open minute accounts</a>
+          <a href="/sales-xray/minutes">Open minute accounts</a>
         </p>
       </section>
     </section>
