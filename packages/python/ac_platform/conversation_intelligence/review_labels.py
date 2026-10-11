@@ -18,7 +18,7 @@ from collections.abc import Iterable, Sequence
 from datetime import datetime
 from hashlib import sha256
 from typing import Annotated, Any, Literal
-from uuid import UUID, NAMESPACE_URL, uuid4, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 from sqlalchemy import select
@@ -68,7 +68,11 @@ SkillId = Literal[
     "communication_tonality",
 ]
 SkillState = Literal[
-    "strongly_demonstrated", "observed", "needs_attention", "insufficient_evidence", "not_applicable"
+    "strongly_demonstrated",
+    "observed",
+    "needs_attention",
+    "insufficient_evidence",
+    "not_applicable",
 ]
 # The coaching spec's gap types (2374-2385); the root cause stays a hypothesis.
 GapType = Literal[
@@ -110,8 +114,12 @@ class NoteValue(_Strict):
 class GoldValue(_Strict):
     focus: SkillId | None = None
     root_cause: GapType | None = None
-    root_cause_note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] | None = None
-    coaching: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
+    root_cause_note: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] | None
+    ) = None
+    coaching: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = (
+        None
+    )
     skill_states: dict[SkillId, SkillState] = Field(default_factory=dict)
 
 
@@ -226,7 +234,9 @@ class ReviewLabels:
             raise ConversationNotFound("Call not found.")
         return recording
 
-    async def rows(self, recording_ids: Sequence[UUID]) -> dict[UUID, list[ConversationReviewLabel]]:
+    async def rows(
+        self, recording_ids: Sequence[UUID]
+    ) -> dict[UUID, list[ConversationReviewLabel]]:
         grouped: dict[UUID, list[ConversationReviewLabel]] = defaultdict(list)
         if not recording_ids:
             return grouped
@@ -264,8 +274,10 @@ class ReviewLabels:
         if not key or len(key) > 128:
             raise ConversationError("Idempotency-Key must be 1 to 128 characters.")
         try:
-            value = VALUES[intent.kind].model_validate(intent.value).model_dump(
-                mode="json", exclude_none=True
+            value = (
+                VALUES[intent.kind]
+                .model_validate(intent.value)
+                .model_dump(mode="json", exclude_none=True)
             )
         except ValidationError:
             raise ConversationError("These label details aren't valid.") from None
@@ -286,15 +298,19 @@ class ReviewLabels:
         label_id = uuid5(_NAMESPACE, f"{actor.person_id}|{key}")
         prior = await self.database.get(ConversationReviewLabel, label_id)
         if prior is not None:
-            same = prior.recording_id == recording.id and _fingerprint(
-                LabelIntent(
-                    kind=prior.kind,  # type: ignore[arg-type]
-                    run_id=prior.run_id,
-                    section=prior.section,
-                    value=prior.value,
-                ),
-                prior.value,
-            ) == fingerprint
+            same = (
+                prior.recording_id == recording.id
+                and _fingerprint(
+                    LabelIntent(
+                        kind=prior.kind,
+                        run_id=prior.run_id,
+                        section=prior.section,
+                        value=prior.value,
+                    ),
+                    prior.value,
+                )
+                == fingerprint
+            )
             if not same:
                 raise ConversationConflict(
                     "The Idempotency-Key has already been used for another label."
@@ -368,14 +384,24 @@ class ReviewLabels:
         for row in current:
             if row.kind == "gold":
                 gold_by_recording[row.recording_id] = row
-        data_use = {row.recording_id: row.value.get("use") for row in current if row.kind == "data_use"}
+        data_use = {
+            row.recording_id: row.value.get("use") for row in current if row.kind == "data_use"
+        }
         run_ids = {row.run_id for row in current if row.run_id is not None}
         prompts = await self._prompts(run_ids)
-        ai_states = await self._ai_states({row.run_id for row in gold_by_recording.values() if row.run_id})
+        ai_states = await self._ai_states(
+            {row.run_id for row in gold_by_recording.values() if row.run_id}
+        )
 
         skills: dict[str, list[int]] = {skill: [0, 0] for skill in SKILL_IDS}
         by_prompt: dict[str, dict[str, Any]] = defaultdict(
-            lambda: {"skills_compared": 0, "skills_agreed": 0, "correct": 0, "partly": 0, "wrong": 0}
+            lambda: {
+                "skills_compared": 0,
+                "skills_agreed": 0,
+                "correct": 0,
+                "partly": 0,
+                "wrong": 0,
+            }
         )
         for row in gold_by_recording.values():
             states = row.value.get("skill_states") or {}
@@ -391,7 +417,9 @@ class ReviewLabels:
                 if ai[skill] == state:
                     skills[skill][1] += 1
                     by_prompt[prompt]["skills_agreed"] += 1
-        pillars: dict[str, dict[str, int]] = defaultdict(lambda: {"correct": 0, "partly": 0, "wrong": 0})
+        pillars: dict[str, dict[str, int]] = defaultdict(
+            lambda: {"correct": 0, "partly": 0, "wrong": 0}
+        )
         for row in current:
             if row.kind != "verdict" or row.section is None:
                 continue
@@ -402,7 +430,10 @@ class ReviewLabels:
             prompt = prompts.get(row.run_id, "unknown") if row.run_id else "unknown"
             by_prompt[prompt][verdict] += 1
         return {
-            "note": "Internal reviewer agreement for improving prompts. Not an official score (AC-SVAL); never shown to reps.",
+            "note": (
+                "Internal reviewer agreement for improving prompts. "
+                "Not an official score (AC-SVAL); never shown to reps."
+            ),
             "calls": [
                 {
                     "recording_id": str(row.recording_id),
@@ -455,7 +486,9 @@ class ReviewLabels:
         )
         prompts: dict[UUID, str] = {}
         for run_id, manifest in rows.all():
-            if isinstance(manifest, dict) and isinstance(manifest.get("coaching_prompt_revision"), str):
+            if isinstance(manifest, dict) and isinstance(
+                manifest.get("coaching_prompt_revision"), str
+            ):
                 prompts[run_id] = manifest["coaching_prompt_revision"]
         return prompts
 

@@ -53,9 +53,7 @@ class ConversationReviewLabel(Base):
             "kind <> 'verdict' OR (section IS NOT NULL AND run_id IS NOT NULL)",
             name="verdict_has_section_and_run",
         ),
-        CheckConstraint(
-            "section IS NULL OR length(trim(section)) > 0", name="section_nonblank"
-        ),
+        CheckConstraint("section IS NULL OR length(trim(section)) > 0", name="section_nonblank"),
         UniqueConstraint("supersedes_id", name="uq_conversation_review_labels_supersedes"),
         UniqueConstraint("audit_event_id", name="uq_conversation_review_labels_audit_event"),
         Index("ix_conversation_review_labels_recording", "tenant_id", "recording_id"),
@@ -95,9 +93,7 @@ def _reject_label_mutation(
     mapper: Mapper[Any], connection: Connection, target: ConversationReviewLabel
 ) -> None:
     del mapper, connection, target
-    raise ReviewLabelHistoryMutationError(
-        "review labels are append-only; add a new label instead"
-    )
+    raise ReviewLabelHistoryMutationError("review labels are append-only; add a new label instead")
 
 
 __all__ = ["LABEL_KINDS", "ConversationReviewLabel", "ReviewLabelHistoryMutationError"]
