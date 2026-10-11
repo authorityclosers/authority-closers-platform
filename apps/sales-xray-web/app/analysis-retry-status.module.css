@@ -1,0 +1,31 @@
+/* Under the status it belongs to: left-aligned, one control height. */
+.actions {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 12px;
+  min-width: 0;
+}
+.button {
+  min-height: var(--sx-control-h);
+  max-width: 100%;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: var(--lx-radius-sm, 6px);
+  background: var(--lx-teal);
+  color: var(--lx-on-teal);
+  font: 600 13px / 1.4 var(--lx-font-ui);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.button:hover:not(:disabled) {
+  background: var(--lx-teal-hover);
+}
+.button:focus-visible {
+  outline: 2px solid var(--lx-teal);
+  outline-offset: 3px;
+}
+.button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
