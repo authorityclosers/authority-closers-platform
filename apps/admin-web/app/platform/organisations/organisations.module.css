@@ -110,3 +110,49 @@
     font-size: 15px;
   }
 }
+
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.once {
+  display: grid;
+  gap: 10px;
+  margin: 14px;
+  padding: 14px;
+  border: 1px solid color-mix(in oklab, var(--sx-warn) 40%, var(--sx-line));
+  border-radius: var(--sx-radius-md);
+  background: color-mix(in oklab, var(--sx-warn) 6%, var(--sx-surface));
+  justify-items: start;
+}
+
+.onceHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.onceWarn {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+}
+
+.onceSecret {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.onceSecret code {
+  padding: 6px 10px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-sm);
+  background: var(--sx-surface);
+  font-family: var(--lx-font-mono);
+  font-size: var(--sx-text-md);
+  user-select: all;
+}

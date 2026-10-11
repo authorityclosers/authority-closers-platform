@@ -29,6 +29,12 @@ import {
   Table,
   kitStyles,
 } from "../../ui/kit";
+import {
+  CreateUsernameAccount,
+  OneTimePassword,
+  ReissuePassword,
+  type IssuedAccount,
+} from "./username-account";
 import styles from "./organisations.module.css";
 
 const date = (value: string | null) =>
@@ -42,6 +48,10 @@ export function OrganisationsConsole() {
   const [members, setMembers] = useState<OrganisationMember[] | null>(null);
   const [selected, setSelected] = useState("");
   const [action, setAction] = useState<MemberAction | null>(null);
+  const [account, setAccount] = useState<"create" | OrganisationMember | null>(
+    null,
+  );
+  const [issued, setIssued] = useState<IssuedAccount | null>(null);
   const [pending, setPending] = useState(true);
   const [writing, setWriting] = useState(false);
   const [error, setError] = useState("");
@@ -186,13 +196,21 @@ export function OrganisationsConsole() {
           title={`${organisation.name} · Members`}
           tools={
             canManage ? (
-              <Button
-                variant="primary"
-                disabled={writing || !!action}
-                onClick={() => setAction({ kind: "add" })}
-              >
-                Add by email
-              </Button>
+              <>
+                <Button
+                  disabled={writing || !!action || !!account || !!issued}
+                  onClick={() => setAccount("create")}
+                >
+                  Add username account
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={writing || !!action || !!account || !!issued}
+                  onClick={() => setAction({ kind: "add" })}
+                >
+                  Add by email
+                </Button>
+              </>
             ) : null
           }
         >
@@ -264,6 +282,19 @@ export function OrganisationsConsole() {
                             {actionLabels[kind]}
                           </Button>
                         ))}
+                        {member.status === "active" &&
+                        member.person_id &&
+                        member.role === "member" ? (
+                          <Button
+                            variant="ghost"
+                            disabled={
+                              writing || !!action || !!account || !!issued
+                            }
+                            onClick={() => setAccount(member)}
+                          >
+                            New temporary password
+                          </Button>
+                        ) : null}
                       </td>
                     ) : null}
                   </tr>
@@ -271,6 +302,40 @@ export function OrganisationsConsole() {
               </tbody>
             </Table>
           )}
+          {issued ? (
+            <OneTimePassword
+              account={issued}
+              onClose={() => {
+                setIssued(null);
+                setNotice(
+                  "Account saved. The temporary password is no longer shown.",
+                );
+                refresh();
+              }}
+            />
+          ) : account && canManage ? (
+            account === "create" ? (
+              <CreateUsernameAccount
+                tenantId={organisation.tenant_id}
+                onCancel={() => setAccount(null)}
+                onIssued={(result) => {
+                  setAccount(null);
+                  setIssued(result);
+                }}
+              />
+            ) : account.person_id ? (
+              <ReissuePassword
+                tenantId={organisation.tenant_id}
+                personId={account.person_id}
+                name={account.name ?? account.email ?? "this member"}
+                onCancel={() => setAccount(null)}
+                onIssued={(result) => {
+                  setAccount(null);
+                  setIssued(result);
+                }}
+              />
+            ) : null
+          ) : null}
           {action && canManage && identity ? (
             <OrganisationAction
               action={action}
