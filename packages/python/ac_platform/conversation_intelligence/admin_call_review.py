@@ -53,6 +53,7 @@ from ac_platform.conversation_intelligence.models import (
     ConversationReportDraft,
     ConversationRun,
 )
+from ac_platform.conversation_intelligence.plan_facts import plan_facts as _plan_facts
 from ac_platform.conversation_intelligence.provider_admin import ConversationProviderAdmin
 from ac_platform.conversation_intelligence.report_store import ConversationReports
 from ac_platform.conversation_intelligence.report_story import report_story
@@ -97,38 +98,6 @@ def _offset(cursor: str | None) -> int:
 
 def _iso(value: datetime | None) -> str | None:
     return None if value is None else utc(value).isoformat()
-
-
-def _plan_facts(plan: ConversationProcessingPlan | None) -> dict[str, Any]:
-    """What a plan says about how a call was analysed; missing fields stay None."""
-
-    manifest: dict[str, Any] = (
-        plan.manifest if plan is not None and isinstance(plan.manifest, dict) else {}
-    )
-    raw_stages = manifest.get("stages")
-    stages: list[Any] = raw_stages if isinstance(raw_stages, list) else []
-    by_stage = {
-        item.get("stage"): item for item in stages if isinstance(item, dict) and item.get("stage")
-    }
-    coaching = by_stage.get("C5") or {}
-    transcription = by_stage.get("C2") or {}
-    language = manifest.get("report_language")
-    duration = manifest.get("duration_ms")
-    return {
-        "plan_id": None if plan is None else str(plan.id),
-        "plan_state": None if plan is None else plan.state,
-        "language": language if isinstance(language, str) else "en" if manifest else None,
-        "duration_ms": duration if isinstance(duration, int) else None,
-        "prompt_revision": manifest.get("coaching_prompt_revision"),
-        "fact_prompt_revision": manifest.get("fact_prompt_revision"),
-        "analysis_settings_revision": manifest.get("analysis_settings_revision"),
-        "output_profile": manifest.get("output_profile"),
-        "retry_of": manifest.get("retry_of"),
-        "provider": coaching.get("provider_id"),
-        "model": coaching.get("model_id"),
-        "transcription_provider": transcription.get("provider_id"),
-        "transcription_model": transcription.get("model_id"),
-    }
 
 
 def _status(
@@ -453,6 +422,15 @@ class AdminCallReview:
                     "provider": facts["provider"],
                     "model": facts["model"],
                     "prompt_revision": facts["prompt_revision"],
+                    # Every prompt this call was analysed with, latest or not.
+                    "prompt_revisions": sorted(
+                        {
+                            value
+                            for plan in recording_plans
+                            if isinstance(value := _plan_facts(plan)["prompt_revision"], str)
+                            and value
+                        }
+                    ),
                     "runs": len(recording_runs),
                     "latest_run": None
                     if latest_run is None
@@ -475,7 +453,7 @@ class AdminCallReview:
         if provider is not None:
             items = [item for item in items if item["provider"] == provider]
         if prompt is not None:
-            items = [item for item in items if item["prompt_revision"] == prompt]
+            items = [item for item in items if prompt in item["prompt_revisions"]]
         counts = {name: 0 for name in STATUSES}
         review_counts = {name: 0 for name in REVIEW_STATES}
         for item in items:
@@ -676,11 +654,18 @@ def _facets(items: Sequence[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
         "providers": tally(
             lambda item: (item["provider"], item["provider"]) if item["provider"] else None
         ),
-        "prompts": tally(
-            lambda item: (
-                (item["prompt_revision"], item["prompt_revision"])
-                if isinstance(item["prompt_revision"], str) and item["prompt_revision"]
-                else None
-            )
-        ),
+        "prompts": _multi_tally(item["prompt_revisions"] for item in items),
     }
+
+
+def _multi_tally(groups: Iterable[Sequence[str]]) -> list[dict[str, Any]]:
+    """Calls per value when a call can have several (e.g. the prompts it was analysed with)."""
+
+    counted: dict[str, int] = defaultdict(int)
+    for values in groups:
+        for value in set(values):
+            counted[value] += 1
+    return [
+        {"value": value, "label": value, "count": count}
+        for value, count in sorted(counted.items(), key=lambda entry: (-entry[1], entry[0]))
+    ]

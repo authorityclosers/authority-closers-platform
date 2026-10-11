@@ -91,7 +91,7 @@ function Today({
       {health.ok ? (
         <>
           <Kpi
-            label="Reports made today"
+            label="Reports, last 24 h"
             value={
               health.data.byStage.find((row) => row.stage === "C5")?.counts
                 .succeeded ?? 0

@@ -83,6 +83,13 @@ const bundle = normalizeBundle({
       { start_ms: 5000, level: 1 },
     ],
   },
+  metrics: {
+    time_used_ms: 6000,
+    speakers: {
+      A: { talk_ms: 4000, talk_share: 0.67, questions: 1, cut_ins: 0 },
+      B: { talk_ms: 2000, talk_share: 0.33, questions: 1, cut_ins: 0 },
+    },
+  },
 });
 
 let host: HTMLDivElement;
@@ -289,5 +296,53 @@ it("copies a link to this moment with Y, without the personal queue filters", as
   expect(url.searchParams.has("back")).toBe(false);
   expect(host.querySelector('[role="status"]')?.textContent).toBe(
     "Link to 0:04 copied",
+  );
+});
+
+it("shows talk share as one bar, named by role, with the numbers beside it", async () => {
+  await render();
+  await key("m");
+  expect(
+    host
+      .querySelector('[role="img"][aria-label^="Talk share"]')
+      ?.getAttribute("aria-label"),
+  ).toBe("Talk share: Rep 67%, Prospect 33%");
+});
+
+it("compares two runs word by word and can show only what changed", async () => {
+  const older = normalizeBundle({
+    run_id: "run-0",
+    report: {
+      summary: "Opened coldly; no dated next step.",
+      verdict: "Follow-up without a date.",
+    },
+    transcript: { segments: [] },
+  });
+  await act(async () =>
+    root.render(
+      <ReviewScreen
+        call={call}
+        bundle={bundle}
+        compare="run-0"
+        compareBundle={older}
+        back=""
+        neighbours={{ previous: null, next: null }}
+      />,
+    ),
+  );
+  const table = host.querySelector('[aria-label="Run comparison"]')!;
+  expect(
+    [...table.querySelectorAll("mark")].map((mark) => mark.textContent),
+  ).toEqual(["warmly; ", "coldly; "]);
+  expect(host.textContent).toMatch(/\d+ of \d+ fields changed/);
+  const rowsBefore = table.querySelectorAll("tbody tr").length;
+  const only = [...host.querySelectorAll("label")]
+    .find((label) => label.textContent?.includes("Only changed fields"))!
+    .querySelector("input")!;
+  await act(async () => only.click());
+  const rowsAfter = table.querySelectorAll("tbody tr");
+  expect(rowsAfter.length).toBeLessThan(rowsBefore);
+  expect([...rowsAfter].every((row) => row.hasAttribute("data-changed"))).toBe(
+    true,
   );
 });
