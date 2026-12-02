@@ -364,7 +364,7 @@ def test_refused_routes_never_start_paid_work(
 
 
 @pytest.mark.parametrize(
-    "change", ["endpoint", "transcript", "erasure", "checkpoint", "speaker", "uploader"]
+    "change", ["endpoint", "transcript", "erasure", "checkpoint", "speaker", "uploader", "consent"]
 )
 def test_changes_during_http_retain_spend_and_discard_content(
     postgres_harness: Any,
@@ -402,6 +402,12 @@ def test_changes_during_http_retain_spend_and_discard_content(
                             actor_person_id=report_fixture.prepared.state.person_id,
                             created_at=clock(),
                         )
+                    )
+                elif change == "consent":
+                    sync.execute(
+                        update(ConversationPermission)
+                        .where(ConversationPermission.tenant_id == candidate.tenant_id)
+                        .values(permission_reference="changed-fictional-consent")
                     )
                 elif change == "uploader":
                     sync.execute(
@@ -598,6 +604,36 @@ def test_each_fallback_rechecks_current_destination_before_opening_its_key(
             assert result is None and line["facts_outcome"] == "route_failed" and len(calls) == 1
             (row,) = canonical(case, clock())
             assert row.provider == "openai" and row.inr == Decimal("4.5")
+        finally:
+            await db.dispose()
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("field", ["submission", "created_at"])
+def test_candidate_must_match_the_canonical_report_and_guest_source(
+    postgres_harness: Any,
+    report_fixture: Any,
+    field: str,
+) -> None:
+    from dataclasses import replace
+
+    async def exercise() -> None:
+        case, sessions, db, candidate, approval, routes, clock = await prepare(
+            postgres_harness, report_fixture
+        )
+        forged = replace(
+            candidate,
+            **(
+                {"submission_id": uuid4()}
+                if field == "submission"
+                else {"created_at": candidate.created_at + timedelta(seconds=1)}
+            ),
+        )
+        try:
+            with pytest.raises(hub.Failure, match="route_source_unavailable"):
+                await extract(sessions, forged, routes, clock)
+            assert not case.rows() and canonical(case, clock()) == []
         finally:
             await db.dispose()
 
