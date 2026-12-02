@@ -32,6 +32,8 @@ NATIVE = {
     "gemini": ("gemini", BASES["gemini"]),
     "openai": ("openai", BASES["openai"]),
     "groq": ("openai_compatible", "https://api.groq.com/openai/v1"),
+    "deepgram": ("deepgram", BASES["deepgram"]),
+    "elevenlabs": ("elevenlabs", BASES["elevenlabs"]),
 }
 
 

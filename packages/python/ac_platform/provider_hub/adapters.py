@@ -19,12 +19,16 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
-Kind = Literal["anthropic", "openai", "gemini", "xai", "openai_compatible"]
+Kind = Literal[
+    "anthropic", "openai", "gemini", "xai", "openai_compatible", "deepgram", "elevenlabs"
+]
 BASES: dict[str, str] = {
     "anthropic": "https://api.anthropic.com/v1",
     "openai": "https://api.openai.com/v1",
     "gemini": "https://generativelanguage.googleapis.com/v1beta",
     "xai": "https://api.x.ai/v1",
+    "deepgram": "https://api.deepgram.com/v1",
+    "elevenlabs": "https://api.elevenlabs.io/v1",
 }
 MODEL = re.compile(r"[A-Za-z0-9][\w.:/@+-]{0,127}")
 MAX_BYTES = 4 * 1024 * 1024
@@ -184,7 +188,7 @@ class HttpAdapter:
         self.transport, self.resolve = transport, resolve
 
     def _request(
-        self, method: str, suffix: str, body: Any = None
+        self, method: str, suffix: str, body: Any = None, **payload: Any
     ) -> tuple[httpx.Client, httpx.Request]:
         target = httpx.URL(self.base + suffix)
         host = target.host
@@ -198,6 +202,12 @@ class HttpAdapter:
             headers["x-goog-api-key"] = key
         elif kind == "anthropic":
             headers.update({"x-api-key": key, "anthropic-version": "2023-06-01"})
+        elif kind == "elevenlabs":
+            headers["xi-api-key"] = key
+        elif kind == "deepgram":
+            headers["Authorization"] = "Token " + key
+            if "content" in payload:
+                headers["Content-Type"] = "audio/wav"
         else:
             headers["Authorization"] = "Bearer " + key
         client = httpx.Client(
@@ -207,11 +217,11 @@ class HttpAdapter:
             transport=self.transport,
         )
         return client, client.build_request(
-            method, pinned, headers=headers, json=body, extensions={"sni_hostname": host}
+            method, pinned, headers=headers, json=body, extensions={"sni_hostname": host}, **payload
         )
 
-    def _json(self, method: str, suffix: str, body: Any = None) -> Any:
-        client, request = self._request(method, suffix, body)
+    def _json(self, method: str, suffix: str, body: Any = None, **payload: Any) -> Any:
+        client, request = self._request(method, suffix, body, **payload)
         try:
             with client, closing(client.send(request, stream=True)) as response:
                 if response.status_code in (404, 405) and method == "GET":
@@ -259,6 +269,8 @@ class HttpAdapter:
         )[:1000]
 
     def payload(self, request: Request, *, stream: bool = False) -> tuple[str, dict[str, Any]]:
+        if self.connection.kind in {"deepgram", "elevenlabs"}:
+            raise Failure("provider_requires_audio")
         if not MODEL.fullmatch(request.model) or not 1 <= request.max_tokens <= 65536:
             raise Failure("request_invalid")
         kind = self.connection.kind

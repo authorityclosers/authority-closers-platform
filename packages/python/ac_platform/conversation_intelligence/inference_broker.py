@@ -1255,7 +1255,10 @@ def _child_execute(frame: bytes) -> bytes:
         )
         # A successful native response or request-id may reflect a credential.
         # Never send it across the child boundary or into canonical receipts.
-        if credential and credential.encode() in response_frame:
+        if credential and (
+            credential.encode() in response_frame
+            or credential in json.dumps(result.data, ensure_ascii=False)
+        ):
             raise ProviderError("provider_response_invalid")
         return response_frame
     except InferenceBrokerError as error:

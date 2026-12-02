@@ -36,6 +36,9 @@ from ac_platform.conversation_intelligence.provider_failure_observation import (
 )
 from ac_platform.one_pass.markers import MAX_COMPLETION_TOKENS as ONE_PASS_MAX_COMPLETION_TOKENS
 from ac_platform.one_pass.markers import is_one_pass
+from ac_platform.provider_hub.adapters import BASES
+from ac_platform.provider_hub.speech import MODELS as SPEECH_MODELS
+from ac_platform.provider_hub.speech import native_speech
 
 MAX_JSON_BYTES = 4 * 1024 * 1024
 # OpenAI's Flex tier may queue: ten minutes, then the default tier (luna-route-spec).
@@ -139,14 +142,9 @@ class BoundedProviders:
         params: dict[str, str] | None = None,
         binary_audio: bool = False,
         audio_content_type: str = "application/octet-stream",
+        audio_fields: dict[str, str] | None = None,
         deadline_seconds: int = MAX_STREAM_SECONDS,
     ) -> ProviderResult:
-        fields = {
-            "model_id": "scribe_v2",
-            "timestamps_granularity": "word",
-            "diarize": "true",
-            "tag_audio_events": "false",
-        }
         deadline = self._monotonic() + deadline_seconds
         try:
             with (
@@ -162,7 +160,7 @@ class BoundedProviders:
                     headers=headers,
                     params=params,
                     json=json_body,
-                    data=fields if audio is not None and not binary_audio else None,
+                    data=audio_fields if audio is not None and not binary_audio else None,
                     content=audio if audio is not None and binary_audio else None,
                     files=(
                         {"file": ("recording.audio", audio, audio_content_type)}
@@ -362,45 +360,31 @@ class BoundedProviders:
         if reservation.quote.input_sha256 != reservation.quote.source.source_sha256:
             raise ProviderError("provider_source_binding_mismatch")
         provider, model = reservation.quote.provider_id, reservation.quote.provider_model
-        if provider == "elevenlabs" and model == "scribe_v2":
-            self._admit(reservation, provider, "transcribe_scribe_v2", audio)
+        if provider in SPEECH_MODELS and model in SPEECH_MODELS[provider]:
+            options = native_speech(provider, model)
+            self._admit(reservation, provider, options.operation, audio)
             return self._post(
                 provider,
                 model,
-                "https://api.elevenlabs.io/v1/speech-to-text",
+                BASES[provider] + options.suffix,
                 reservation=reservation,
-                headers={"xi-api-key": self._credentials[provider]},
+                headers=(
+                    {"xi-api-key": self._credentials[provider]}
+                    if provider == "elevenlabs"
+                    else {
+                        "Authorization": "Token " + self._credentials[provider],
+                        "Content-Type": "application/octet-stream",
+                    }
+                ),
                 audio=audio,
                 input_sha256=reservation.quote.input_sha256,
+                params=options.params or None,
+                binary_audio=options.binary,
+                audio_fields=options.fields or None,
             )
         if provider == "gemini" and model in gemini_audio.MODELS:
             self._admit(reservation, provider, gemini_audio.OPERATION, audio)
             return self._gemini_audio(reservation, model, audio)
-        if provider == "deepgram" and model == "nova-3":
-            self._admit(reservation, provider, "transcribe_deepgram_nova3", audio)
-            return self._post(
-                provider,
-                model,
-                "https://api.deepgram.com/v1/listen",
-                reservation=reservation,
-                headers={
-                    "Authorization": "Token " + self._credentials[provider],
-                    "Content-Type": "application/octet-stream",
-                },
-                params={
-                    "model": model,
-                    "language": "multi",
-                    "mip_opt_out": "true",
-                    "smart_format": "true",
-                    "punctuate": "true",
-                    "diarize": "true",
-                    "utterances": "true",
-                    "paragraphs": "true",
-                },
-                audio=audio,
-                binary_audio=True,
-                input_sha256=reservation.quote.input_sha256,
-            )
         raise ProviderError("provider_model_not_supported")
 
     def _gemini_audio(self, reservation: Reservation, model: str, audio: bytes) -> ProviderResult:

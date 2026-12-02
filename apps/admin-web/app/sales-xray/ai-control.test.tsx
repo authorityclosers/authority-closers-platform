@@ -104,6 +104,55 @@ it("requires a successful connection test before save and clears the credential 
   expect(requests[1].body.receipt).toBe("test-proof");
 });
 
+it.each([
+  ["deepgram", "nova-3"],
+  ["elevenlabs", "scribe_v2"],
+])(
+  "tests and saves %s with its native model and clears the key on provider change",
+  async (kind, model) => {
+    const requests: { path: string; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init: RequestInit) => {
+        requests.push({ path, body: JSON.parse(init.body as string) });
+        return new Response(
+          JSON.stringify(
+            path.endsWith("test") ? { receipt: "speech-proof" } : { ok: true },
+          ),
+          { status: 200 },
+        );
+      }),
+    );
+    await act(async () => root.render(<AiControl data={DATA} tab="hub" />));
+    const select = host.querySelector("select")!;
+    await act(async () => {
+      select.value = kind;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(
+      host.querySelector<HTMLInputElement>('input[list="ai-models"]')!.value,
+    ).toBe(model);
+    expect(host.textContent).toContain("generated silence");
+    const password = host.querySelector<HTMLInputElement>(
+      'input[type="password"]',
+    )!;
+    await input(password, "synthetic-speech-key");
+    await act(async () => button("Test connection").click());
+    expect(button("Save key").disabled).toBe(false);
+    await act(async () => button("Save key").click());
+    expect(requests[0].body).toMatchObject({ kind, provider: kind, model });
+    expect(requests[1].body.receipt).toBe("speech-proof");
+    expect(password.value).toBe("");
+    await input(password, "another-synthetic-key");
+    await act(async () => {
+      select.value = "openai";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(password.value).toBe("");
+    expect(button("Save key").disabled).toBe(true);
+  },
+);
+
 it("keeps protected features explicit and does not invent Ask Dipak AI calls", async () => {
   await act(async () => root.render(<AiControl data={DATA} tab="routing" />));
   expect(host.textContent).toContain("No AI request is added");

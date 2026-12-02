@@ -81,7 +81,7 @@ class ProviderHubLauncherConfig(StrictConfig):
     credential_ref: Annotated[
         str, Field(pattern=r"^ref:ai-hub/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
     ]
-    provider_id: Literal["groq", "gemini", "openai"]
+    provider_id: Literal["groq", "gemini", "openai", "deepgram", "elevenlabs"]
     master_key_file: str
 
     _paths = field_validator("master_key_file")(absolute_path)
