@@ -1,0 +1,25 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "0037dffb3428dd6dee3ba79226de30ac5e8cfa9e",
+  "full": false,
+  "checks": [
+    "py"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/review-fixture/ask-dipak/preview.tsx",
+    "docs/product/ai-provider-hub.md",
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    "tests/database/test_ai_release2_features_postgresql.py"
+  ],
+  "routes": [],
+  "py_tests": [
+    "tests/unit/provider_hub",
+    "tests/database/test_ai_release2_features_postgresql.py",
+    "tests/database/test_ai_control_postgresql.py"
+  ],
+  "include_paths": [
+    "scripts/ci/ci-prerequisite-bootstrap.json"
+  ],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
