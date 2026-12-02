@@ -162,6 +162,11 @@ async function main() {
       }
     };
     await Promise.all([worker(), worker()]);
+    await new Promise((resolveProof, rejectProof) => {
+      const proof = spawn(process.execPath, ["scripts/qa/ask-dipak-mentor.mjs", origin, resolve(output, "mentor-proof")], { stdio: "inherit" });
+      proof.on("error", rejectProof);
+      proof.on("close", (code) => code === 0 ? resolveProof() : rejectProof(new Error(`Mentor browser proof exited ${code}`)));
+    });
   } finally {
     clearTimeout(deadline);
     await browser?.close();
