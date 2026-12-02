@@ -4,12 +4,16 @@ doesn't work and never the star, each day's enquiries are the same on every tick
 support calls fall in working hours, the drawn avatars are distinct 256 px pictures, and the
 timer runs inside the capped ac-strikes.slice as the dev-live API's user."""
 
+import asyncio
 import importlib.util
 import io
 import sys
 from collections import Counter
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -30,6 +34,47 @@ avatars = _load("sandbox_feed_avatars_unit", ROOT / "scripts/sandbox_feed/avatar
 reports = _load("sandbox_feed_reports_unit", ROOT / "scripts/sandbox_feed/reports.py")
 UNITS = ROOT / "infra/application/development/sandbox-feed"
 DAYS = [date(2026, 11, 2) + timedelta(days=n) for n in range(28)]
+
+
+def test_handover_moves_pending_tasks_to_the_new_seller() -> None:
+    """A transferred lead's old seller must never try to finish its tasks."""
+
+    async def exercise() -> None:
+        moment = datetime(2026, 12, 2, 7, 0, tzinfo=UTC)
+        lead_id, tenant_id = uuid4(), uuid4()
+        whatsapp, callback, unrelated, existing = (uuid4() for _ in range(4))
+        held = SimpleNamespace(
+            lead=SimpleNamespace(id=lead_id, revision=1, created_at=moment - timedelta(days=1)),
+            owner=0,
+            phase="int",
+            cold=False,
+            talks=2,
+        )
+        run = object.__new__(feed.FeedRun)
+        run.tenant_id = tenant_id
+        run.by_seller = [[held], []]
+        run.whatsapp = [[whatsapp, unrelated], [existing]]
+        run.open_tasks = {lead_id: [(callback, 0)], uuid4(): [(unrelated, 0)]}
+        run.sellers = [SimpleNamespace(person_id=uuid4()), SimpleNamespace(person_id=uuid4())]
+        run.people = {"admin": SimpleNamespace(person_id=uuid4())}
+        run.counter = Counter()
+        run.key = lambda *args: uuid4()
+        reassign = AsyncMock()
+        run.desk = lambda *args: SimpleNamespace(reassign=reassign)
+        run.db = SimpleNamespace(scalars=AsyncMock(return_value=[whatsapp, callback]))
+        run.owner_today = AsyncMock()
+
+        await run.handover(moment, 1)
+
+        reassign.assert_awaited_once()
+        assert reassign.await_args.args[1].person_id == run.sellers[1].person_id
+        assert run.whatsapp == [[unrelated], [existing, whatsapp]]
+        assert run.open_tasks[lead_id] == [(callback, 1)]
+        assert any(tasks == [(unrelated, 0)] for tasks in run.open_tasks.values())
+        assert run.by_seller == [[], [held]] and held.owner == 1
+        run.owner_today.assert_awaited_once()
+
+    asyncio.run(exercise())
 
 
 def test_each_day_one_seller_is_idle_in_turn_and_never_the_star() -> None:

@@ -728,6 +728,26 @@ class FeedRun(gen.Run):
                     person_id=self.sellers[owner].person_id,
                 ),
             )
+            # The app moves every open task with the lead. Keep the simulator's
+            # pending work on that same seller's desk, rather than letting the
+            # previous seller try to finish a task they can no longer read.
+            moved_tasks = set(
+                await self.db.scalars(
+                    select(LeadTask.id).where(
+                        LeadTask.tenant_id == self.tenant_id,
+                        LeadTask.lead_id == lead.id,
+                        LeadTask.status == "open",
+                    )
+                )
+            )
+            waiting = self.whatsapp[held.owner]
+            self.whatsapp[held.owner] = [task for task in waiting if task not in moved_tasks]
+            self.whatsapp[owner].extend(task for task in waiting if task in moved_tasks)
+            if lead.id in self.open_tasks:
+                self.open_tasks[lead.id] = [
+                    (task, owner if task in moved_tasks else holder)
+                    for task, holder in self.open_tasks[lead.id]
+                ]
             self.by_seller[held.owner].remove(held)
             held.owner = owner
             self.by_seller[owner].append(held)
