@@ -425,13 +425,30 @@ def test_restart_after_committed_reservation_keeps_budget_and_never_replays(
         run(case, runtime)
     row = get(case, identifier)
     assert row.cost_inr == Decimal("22.5") and row.usage_ref.startswith("hub:")
-    # _run clears the legacy thinking marker only; any claimed unsettled hub row
-    # is refused by Runtime.answer after restart, with its original reservation.
-    with case.engine.begin() as db:
-        db.execute(update(LeadAiReply).where(LeadAiReply.id == identifier).values(reason=None))
-    assert run(case, runtime)[0]["outcome"] == "failed"
+
+    async def recover() -> None:
+        engine = create_async_engine(case.engine.url)
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            async with sessions() as db, db.begin():
+                await runtime.recover(db, NOW)
+            assert (await runtime.answer(sessions, identifier, now=NOW))["outcome"] == "failed"
+        finally:
+            await engine.dispose()
+
+    asyncio.run(recover())
+    assert run(case, runtime) == []
     assert get(case, identifier).cost_inr == Decimal("22.5") and not case.rows()
     assert len(receipts(case)) == 1
+    with case.engine.connect() as db:
+        pending = [
+            r for r in ledger.read(db, NOW - timedelta(hours=1)) if r.feature == "lead_desk_ai"
+        ]
+    assert (
+        len(pending) == 1
+        and pending[0].provider == "reserved"
+        and pending[0].inr == Decimal("22.5")
+    )
 
 
 @pytest.mark.parametrize(
@@ -641,3 +658,40 @@ def test_erased_source_after_paid_response_keeps_usage_but_discards_draft(
     assert run(case, runtime)[0]["outcome"] == "failed"
     row = get(case, identifier)
     assert row.cost_inr == Decimal("0.0252") and row.input_tokens == 100 and row.draft is None
+
+
+@pytest.mark.parametrize("tokens", [3_000_000_000, 1_000_000_000_000])
+def test_oversized_provider_counters_cannot_overflow_legacy_columns_or_erase_actual_spend(
+    postgres_harness: Any,
+    monkeypatch: Any,
+    tokens: int,
+) -> None:
+    case, identifier, approval, runtime = prepare(postgres_harness)
+
+    def handler(connection: Any, request: Any) -> httpx.Response:
+        body = answer(connection.kind)
+        body["usage"]["prompt_tokens"] = tokens
+        return httpx.Response(200, json=body)
+
+    mock_child(monkeypatch, case, identifier, handler)
+    assert run(case, runtime)[0]["outcome"] == "failed"
+    row = get(case, identifier)
+    expected = Decimal(tokens) * Decimal(2) / 1_000_000 * 90 + Decimal(".0072")
+    assert row.input_tokens is None and row.draft is None
+    assert receipts(case)[1].payload["attempts"][0]["input_tokens"] == tokens
+    if expected > Decimal("99999999.9999"):
+        assert row.cost_inr is None
+    else:
+        assert row.cost_inr == expected
+    with case.engine.connect() as db:
+        assert sum(r.inr for r in ledger.read(db, NOW - timedelta(hours=1))) == expected
+
+    async def spent() -> Decimal:
+        engine = create_async_engine(case.engine.url)
+        try:
+            async with async_sessionmaker(engine)() as db:
+                return await admin_settings.spent(db, admin_settings.DEFAULTS, NOW)
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(spent()) == expected

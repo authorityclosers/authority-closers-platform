@@ -66,10 +66,10 @@ class Destination(Strict):
     kind: str
     base_url: str
     model: str
-    max_cost_usd: Decimal = Field(ge=0, allow_inf_nan=False)
-    input_rate: Decimal = Field(ge=0, allow_inf_nan=False)
-    output_rate: Decimal = Field(ge=0, allow_inf_nan=False)
-    cached_input_rate: Decimal | None = Field(default=None, ge=0, allow_inf_nan=False)
+    max_cost_usd: Decimal = Field(ge=0, le=50000, allow_inf_nan=False)
+    input_rate: Decimal = Field(ge=0, le=1_000_000, allow_inf_nan=False)
+    output_rate: Decimal = Field(ge=0, le=1_000_000, allow_inf_nan=False)
+    cached_input_rate: Decimal | None = Field(default=None, ge=0, le=1_000_000, allow_inf_nan=False)
 
 
 class Scope(Strict):
@@ -393,7 +393,7 @@ class Runtime:
                     max_tokens=approval.max_output_tokens,
                     schema=registry.SCHEMA,
                 )
-                source_sha = await db.run_sync(lambda sync: source_digest(sync, reply_id))
+                source_sha = after
                 context = Context(
                     row.id,
                     plans.Source(row.tenant_id, "lead_desk_ai", source_sha),
@@ -582,6 +582,15 @@ class Runtime:
             service.apply(row, ready, result, now=now)
         else:
             row.outcome, row.reason = result.outcome, result.reason
+        # Legacy display columns have narrower numeric ranges than the normalized
+        # ledger. Keep impossible/hostile counters and costs in the canonical audit
+        # receipt; never truncate them or lose the entire settlement transaction.
+        if row.input_tokens is not None and (
+            row.input_tokens > 2**31 - 1 or (row.output_tokens or 0) > 2**31 - 1
+        ):
+            row.input_tokens = row.output_tokens = None
+        if row.cost_inr is not None and row.cost_inr > Decimal("99999999.9999"):
+            row.cost_inr = None
         if row.mode != "auto" or result.outcome in {"failed", "opted_out", "paused"}:
             row.settled_at = now
 
