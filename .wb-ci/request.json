@@ -1,0 +1,56 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "40b19f7c83f167a137921ca57e0ab635ddc2af88",
+  "full": false,
+  "checks": [
+    "control",
+    "migrations",
+    "visual",
+    "web"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/ask-dipak/ask-dipak-view.tsx",
+    "apps/sales-xray-web/app/ask-dipak/coaching-client.ts",
+    "apps/sales-xray-web/app/ask-dipak/combined-checkin.test.tsx",
+    "apps/sales-xray-web/app/ask-dipak/combined-checkin.tsx",
+    "apps/sales-xray-web/app/ask-dipak/copy.ts",
+    "apps/sales-xray-web/app/ask-dipak/mentor-composer.test.tsx",
+    "apps/sales-xray-web/app/ask-dipak/mentor-composer.tsx",
+    "apps/sales-xray-web/app/ask-dipak/mentor-home.test.tsx",
+    "apps/sales-xray-web/app/ask-dipak/mentor-home.tsx",
+    "apps/sales-xray-web/app/ask-dipak/mentor.module.css",
+    "apps/sales-xray-web/app/ask-dipak/missions-screen.test.tsx",
+    "apps/sales-xray-web/app/ask-dipak/missions-screen.tsx",
+    "apps/sales-xray-web/app/leads/wrap-up.tsx",
+    "apps/sales-xray-web/app/review-fixture/ask-dipak/mentor-lesson.json",
+    "apps/sales-xray-web/app/review-fixture/ask-dipak/preview.tsx",
+    "db/migrations/versions/20261202_0167_ask_dipak_practice_answers.py",
+    "docs/product/ask-dipak.md",
+    "infra/application/scripts/restore-drill.py",
+    "infra/vps-foundation/scripts/ac-postgres-backup.py",
+    "infra/vps-foundation/scripts/ac-restic-postgres-restore-proof.py",
+    "packages/python/ac_platform/ask_dipak/coaching.py",
+    "packages/python/ac_platform/ask_dipak/coaching_http.py",
+    "packages/python/ac_platform/ask_dipak/coaching_models.py",
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    "scripts/ci/wb_screens.mjs",
+    "scripts/qa/ask-dipak-mentor.mjs",
+    "tests/database/test_sales_xray_ask_dipak_coaching_postgresql.py",
+    "tests/infra/test_ask_dipak_practice_backup_parity.py",
+    "tests/unit/ask_dipak/test_practice_answers.py"
+  ],
+  "routes": [
+    "/review-fixture/ask-dipak?mentor=empty",
+    "/review-fixture/ask-dipak?mentor=lesson",
+    "/review-fixture/ask-dipak?mentor=feedback",
+    "/review-fixture/ask-dipak?mentor=loading",
+    "/review-fixture/ask-dipak?mentor=checkin"
+  ],
+  "py_tests": [],
+  "include_paths": [
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    "scripts/ci/wb_screens.mjs"
+  ],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
