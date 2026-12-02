@@ -15,7 +15,7 @@ from ac_platform.ask_dipak.chat_language import detect
         ("ग्राहक कहता है कीमत बहुत ज्यादा है", "hi"),
         ("ग्राहक म्हणतो किंमत खूप महाग आहे", "mr"),
         ("customer bolta hai price bahut high hai", "hinglish"),
-        ("customer mhanto price mahag aahe", "hinglish"),
+        ("customer mhanto price mahag aahe", "mr"),
     ],
 )
 def test_price_diagnosis_in_each_language(text, language):
@@ -64,6 +64,8 @@ def test_suggestions_follow_latest_answer_without_repeating_answered_lessons():
 def test_language_follows_switches_override_and_short_replies():
     assert detect("मैं क्या करूँ?", "en") == "hi"
     assert detect("बिक्री कैसे होती है?", "en") == "hi"
+    assert detect("kya karu", "en") == "hinglish"
+    assert detect("customer ka price", "en") == "hinglish"
     assert detect("yes", "mr") == "mr"
     assert detect("What should I ask next?", "mr") == "en"
     assert detect("मला काय बोलायचं ते सांगा", "en") == "mr"

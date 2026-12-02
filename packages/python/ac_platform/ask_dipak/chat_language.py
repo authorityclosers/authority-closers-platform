@@ -22,12 +22,12 @@ def detect(text: str, previous: Language = "en", choice: Choice = "auto") -> Lan
             return "mr"
         return "hi"
     if re.search(
-        r"\b(aahe|ahet|majha|maza|mala|kasa|kase|kay|karu|sanga|mhanto|mhanato|nahiye|pahije|mahag)\b",
+        r"\b(aahe|ahet|majha|maza|mala|kasa|kase|kay|sanga|mhanto|mhanato|nahiye|pahije|mahag)\b",
         words,
     ):
-        return "hinglish"
+        return "mr"
     if re.search(
-        r"\b(hai|hain|kaise|kya|kyu|mujhe|mera|karun|kare|bolu|bolo|mehenga|mahanga|zyada|nahi|samajh|chahiye)\b",
+        r"\b(hai|hain|kaise|kya|kyu|mujhe|mera|karu|karun|kare|bolu|bolo|mehenga|mahanga|zyada|nahi|samajh|chahiye|ka|ki|ke)\b",
         words,
     ):
         return "hinglish"
