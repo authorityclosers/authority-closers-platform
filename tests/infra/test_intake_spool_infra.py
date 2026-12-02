@@ -66,7 +66,7 @@ def test_the_spool_runs_the_api_image_with_no_database_and_no_secrets(profile: s
     [
         # Production's customer domain posts there too (salesxray.in, 2 Nov 2026).
         ("production", "salesxray.authorityclosers.com app.salesxray.in api.salesxray.in"),
-        ("staging", "salesxray-staging.authorityclosers.com"),
+        ("staging", "salesxray-staging.authorityclosers.com app-staging.salesxray.in"),
     ],
 )
 def test_the_hold_sends_only_capture_posts_to_the_spool(environment: str, host: str) -> None:
