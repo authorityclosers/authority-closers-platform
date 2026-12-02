@@ -17,6 +17,7 @@ from pathlib import Path
 
 TOTAL_SECONDS = 110
 REQUEST_MS = 8000
+USER_AGENT = "AuthorityClosers-ReleaseSmoke/1.0"
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -27,35 +28,47 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def targets(environment):
     suffix = "-staging" if environment == "staging" else ""
     domain = ".authorityclosers.com"
-    return [
-        ("learner", "learner", "/", 200),
-        ("learner_health", "learner", "/healthz", 200),
-        ("coach_login", "coach", "/login", 200),
-        ("salesxray", "salesxray", "/", 200),
-        ("salesxray_health", "salesxray", "/health", 200),
-        ("api_live", "api", "/health/live", 200),
-        ("api_ready", "api", "/health/ready", 200),
-        ("api_programs", "api", "/v1/programs", 200),
-        ("api_docs_private", "api", "/docs", 404),
-        ("api_schema_private", "api", "/openapi.json", 404),
-    ], suffix, domain
+    return (
+        [
+            ("learner", "learner", "/", 200),
+            ("learner_health", "learner", "/healthz", 200),
+            ("coach_login", "coach", "/login", 200),
+            ("salesxray", "salesxray", "/", 307),
+            ("salesxray_dashboard", "salesxray", "/dashboard", 200),
+            ("salesxray_health", "salesxray", "/health", 200),
+            ("api_live", "api", "/health/live", 200),
+            ("api_ready", "api", "/health/ready", 200),
+            ("api_programs", "api", "/v1/programs", 200),
+            ("api_docs_private", "api", "/docs", 404),
+            ("api_schema_private", "api", "/openapi.json", 404),
+        ],
+        suffix,
+        domain,
+    )
 
 
-def probe(opener, url, expected):
+def probe(opener, url, expected, expected_location=None):
     started = time.monotonic()
     status = None
+    location_matches = expected_location is None
+    request = urllib.request.Request(  # noqa: S310 - fixed HTTPS targets from targets().
+        url,
+        headers={"User-Agent": USER_AGENT},
+    )
     try:
-        with opener.open(url, timeout=REQUEST_MS / 1000) as response:
+        with opener.open(request, timeout=REQUEST_MS / 1000) as response:
             status = response.status
             response.read(1024 * 1024 + 1)
     except urllib.error.HTTPError as error:
         status = error.code
+        if expected_location is not None:
+            location_matches = error.headers.get_all("Location", []) == [expected_location]
         error.close()
     elapsed = round((time.monotonic() - started) * 1000)
     return {
         "status": status,
         "elapsed_ms": elapsed,
-        "ok": status == expected and elapsed <= REQUEST_MS,
+        "ok": status == expected and location_matches and elapsed <= REQUEST_MS,
     }
 
 
@@ -65,7 +78,12 @@ def run_checks(environment):
     results = []
     for name, host, path, expected in checks:
         try:
-            result = probe(opener, "https://" + host + suffix + domain + path, expected)
+            result = probe(
+                opener,
+                "https://" + host + suffix + domain + path,
+                expected,
+                expected_location="/dashboard" if name == "salesxray" else None,
+            )
         except TimeoutError:
             raise
         except (OSError, ValueError):
@@ -76,12 +94,19 @@ def run_checks(environment):
 
 def write_record(state_dir, environment, core, web, result, checks):
     record = {
-        "result": result, "environment": environment, "core_sha": core,
-        "web_sha": web, "at": time.time(), "checks": checks,
+        "result": result,
+        "environment": environment,
+        "core_sha": core,
+        "web_sha": web,
+        "at": time.time(),
+        "checks": checks,
     }
-    record["digest"] = "sha256:" + hashlib.sha256(
-        json.dumps(record, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
+    record["digest"] = (
+        "sha256:"
+        + hashlib.sha256(
+            json.dumps(record, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+    )
     directory = state_dir / environment
     directory.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".smoke-", dir=directory)
