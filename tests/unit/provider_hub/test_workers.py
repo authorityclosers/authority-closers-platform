@@ -305,3 +305,102 @@ def test_binding_cannot_admit_a_different_feature(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv(workers.BINDING, '{"unexpected":"fictional"}')
     with pytest.raises(Failure, match="worker_hub_binding_invalid"):
         workers.binding()
+
+
+@pytest.mark.parametrize("encoding", ["literal", "unicode", "header"])
+@pytest.mark.parametrize(
+    "feature",
+    [
+        "call_data.fast",
+        "call_data.deep",
+        "lead_desk_ai",
+        "pointer_review",
+        "brain4_shadow",
+        "partner_quote_facts",
+        "one_pass.analysis",
+    ],
+)
+def test_native_clients_refuse_reflected_hub_keys_before_returning_to_features(
+    feature: str,
+    encoding: str,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    module = next(module for module, features in workers.MODULES.items() if feature in features)
+    set_binding(monkeypatch, module)
+    monkeypatch.setenv("GEMINI_API_KEY", SECRET)
+    monkeypatch.setattr(
+        workers, "read_private_file", lambda *args, **kwargs: b"postgresql://fictional"
+    )
+    monkeypatch.setattr(runtime, "_engine", lambda url: Database(row()))
+    dispatches = []
+    actual_dispatch = workers.dispatch
+
+    def dispatch(name: str, model: str) -> None:
+        dispatches.append(name)
+        actual_dispatch(name, model)
+
+    monkeypatch.setattr(workers, "dispatch", dispatch)
+    value = SECRET if encoding != "header" else "{}"
+    raw = json.dumps({"candidates": [{"content": {"parts": [{"text": value}]}}]}).encode()
+    if encoding == "unicode":
+        raw = raw.replace(
+            SECRET.encode(), "".join(f"\\u{ord(char):04x}" for char in SECRET).encode()
+        )
+    headers = {"x-request-id": SECRET} if encoding == "header" else {}
+    response = httpx.Response(200, content=raw, headers=headers)
+    calls = []
+
+    def post(*args: Any, **kwargs: Any) -> httpx.Response:
+        calls.append(True)
+        assert kwargs["headers"]["x-goog-api-key"] == SECRET
+        assert SECRET not in json.dumps(kwargs["json"])
+        return response
+
+    monkeypatch.setattr(httpx, "post", post)
+    with pytest.raises(Failure, match="^provider_response_invalid$") as error:
+        if feature.startswith("call_data.") or feature == "lead_desk_ai":
+            from ac_platform.call_data.provider import Gemini
+
+            Gemini(SECRET).for_feature(feature).generate_json(
+                model=MODEL, system="fictional", user="input", schema={}
+            )
+        elif feature in {"pointer_review", "brain4_shadow"}:
+            from ac_platform.conversation_intelligence.pointer_review_cli import _call_gemini
+
+            _call_gemini({}, feature=feature)
+        elif feature == "partner_quote_facts":
+            from ac_platform.partner_events.cli import _call_gemini_for
+
+            _call_gemini_for(MODEL)({})
+        else:
+            from ac_platform.one_pass.gemini import GoogleGemini
+
+            GoogleGemini(SECRET, client=SimpleNamespace(post=post))._post(MODEL, {}, "standard")
+    assert calls == [True]
+    assert dispatches == [feature]
+    assert SECRET not in str(error.value) + caplog.text
+
+
+def test_one_pass_refuses_retired_connection_before_uploading_audio(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ac_platform.one_pass import gemini
+    from ac_platform.one_pass.gemini import GoogleGemini, Request
+
+    monkeypatch.setattr(gemini, "INLINE_AUDIO_BYTES", 1)
+    set_binding(monkeypatch, "ac_platform.one_pass.runner")
+    monkeypatch.setattr(
+        workers, "read_private_file", lambda *args, **kwargs: b"postgresql://fictional"
+    )
+    monkeypatch.setattr(runtime, "_engine", lambda url: Database(None))
+    client = GoogleGemini(SECRET)
+    monkeypatch.setattr(
+        client, "_upload", lambda *args: pytest.fail("no audio leaves before admission")
+    )
+    with pytest.raises(Failure, match="worker_hub_connection_unavailable"):
+        client.generate(
+            model=MODEL,
+            request=Request("fictional", "input", {}, 10, audio=b"fictional"),
+            tier="standard",
+        )

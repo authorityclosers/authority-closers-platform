@@ -435,6 +435,7 @@ def run_pass(
     from ac_platform.ai_spend import guard as spend_guard
     from ac_platform.call_data import engine
     from ac_platform.call_data.deep_runner import process_deep_call
+    from ac_platform.call_data.provider import Gemini
     from ac_platform.call_data.settings import fast_calls
 
     pipelines = ("fast", "deep") if arguments.pipeline == "both" else (arguments.pipeline,)
@@ -535,6 +536,11 @@ def run_pass(
                 lines.append(stop)
                 continue
         for call in calls:
+            client = (
+                model_client.for_feature("call_data." + pipeline)
+                if isinstance(model_client, Gemini)
+                else model_client
+            )
             if pipeline == "fast":
                 line = process_call(
                     sessions,
@@ -543,7 +549,7 @@ def run_pass(
                     apply=arguments.apply,
                     trigger=trigger,
                     created_by=created_by,
-                    model_client=model_client,
+                    model_client=client,
                     test_sources=test_sources,
                 )
             else:
@@ -554,7 +560,7 @@ def run_pass(
                     apply=arguments.apply,
                     trigger=trigger,
                     created_by=created_by,
-                    model_client=model_client,
+                    model_client=client,
                     test_sources=test_sources,
                     storage_root=storage_root,
                 )
