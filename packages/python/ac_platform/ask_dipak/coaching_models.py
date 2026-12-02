@@ -1,7 +1,7 @@
 """Ask Dipak's coaching loop (13 Nov 2026 meeting, section 5; migration 0155).
 
 ``sales_xray_ask_dipak_focus_events``: which ticked Next-call missions a seller keeps active, at
-most three at a time (activated, deactivated), append-only.
+most six at a time (activated, deactivated), append-only.
 
 ``sales_xray_ask_dipak_call_checks``: after a call, the seller's yes or no for each active
 mission, linked to the call and its lead. The newest row per call and mission stands; the count
@@ -52,7 +52,7 @@ class SalesXrayAskDipakFocusEvent(Base):
 
 
 class SalesXrayAskDipakCallCheck(Base):
-    """The seller's yes or no, after a call, for one active mission."""
+    """One append-only practice report; NULL answer preserves legacy boolean history."""
 
     __tablename__ = "sales_xray_ask_dipak_call_checks"
     __table_args__ = (

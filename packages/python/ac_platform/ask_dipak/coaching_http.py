@@ -11,7 +11,7 @@ GET  /v1/sales-xray/ask-dipak/videos                the lessons' approved videos
 GET  /v1/sales-xray/ask-dipak/how-to-improve?skills=&objections=
                                                     Dipak's questions for a report's weaknesses
 GET  /v1/sales-xray/ask-dipak/growth                my ticked and active missions, with counts
-PUT  /v1/sales-xray/ask-dipak/focus/{id}  {active}  make a ticked mission active (max 3) or drop it
+PUT  /v1/sales-xray/ask-dipak/focus/{id}  {active}  make a ticked mission active (max 6) or drop it
 GET  /v1/sales-xray/ask-dipak/calls                 my latest calls from leads, with what each
                                                     still waits on
 GET  /v1/sales-xray/ask-dipak/calls/{call}/check    the after-call question for one of my calls
