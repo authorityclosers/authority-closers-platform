@@ -20,10 +20,11 @@ import {
   selectFrames,
   sizeOf,
   unavailable,
-  viewports,
+  viewports as standardViewports,
   waitForFixtureServer,
 } from "./sales_xray_visual.mjs";
 
+const viewports = [...standardViewports, { width: 360, height: 780, touch: true }];
 const origin = "http://127.0.0.1:18216";
 const schemes = ["light", "dark"];
 
@@ -74,7 +75,7 @@ async function main() {
   const require = createRequire(import.meta.url);
   const nextRequire = createRequire(
     require.resolve("eslint-config-next", {
-      paths: [resolve("apps/sales-xray-web")],
+      paths: [resolve("apps/admin-web")],
     }),
   );
   const axePath = createRequire(
@@ -88,7 +89,7 @@ async function main() {
   const server = spawn(
     process.execPath,
     [
-      resolve("apps/sales-xray-web/node_modules/next/dist/bin/next"),
+      resolve("apps/admin-web/node_modules/next/dist/bin/next"),
       "dev",
       "--turbopack",
       "--hostname",
@@ -97,7 +98,7 @@ async function main() {
       "18216",
     ],
     {
-      cwd: resolve("apps/sales-xray-web"),
+      cwd: resolve("apps/admin-web"),
       detached: true,
       stdio: "ignore",
       env: { ...env, AC_SALES_XRAY_REVIEW: "1", NEXT_TELEMETRY_DISABLED: "1" },
@@ -115,7 +116,7 @@ async function main() {
   let browser;
   try {
     await waitForFixtureServer(
-      `${origin}/review-fixture/shell`,
+      `${origin}/review-fixture/ai-providers`,
       () => server.exitCode === null,
     );
     browser = await chromium.launch();
