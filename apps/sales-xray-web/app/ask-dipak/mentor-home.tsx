@@ -251,10 +251,12 @@ export function MentorHome({
         className={css.mentor}
         aria-label="Interactive sales mentor"
       >
-        <p className={css.title}>आज किस चीज़ में मदद चाहिए?</p>
+        {!selected && !question && (
+          <p className={css.title}>आज किस चीज़ में मदद चाहिए?</p>
+        )}
         <p className={css.hint}>
-          Learn and practise with Dipak’s approved lessons. This is a learning
-          guide; Dipak is not replying live.
+          Dipak’s approved lessons, not live replies. Practice resets on
+          leaving.
         </p>
         <div className={css.conversation}>
           {question && <p className={css.user}>{question}</p>}
@@ -314,7 +316,6 @@ export function MentorHome({
           )}
         </div>
         <MentorComposer onSend={send} />
-        <p className={css.hint}>Practice resets when you leave this page.</p>
       </section>
     </DsScope>
   );
