@@ -6,7 +6,7 @@ Base: main `c7f34bba2b7721073c6323830bdc302ec5e1f9c5`.
 
 This checkpoint implements private conversations and the price-coaching chat
 journey. It is a draft, not a release candidate for the complete SPEC slice.
-Remaining scope follows the driver’s 22:13Z slice order below, plus driver review,
+Remaining scope follows the driver’s latest 22:49Z slice order below, plus driver review,
 staging and real-device approval. Existing lesson/report routes and mission
 state are preserved. No canonical words or approved answer keys changed.
 
@@ -30,8 +30,8 @@ Validation:
 Screenshots and machine receipts are on the ac server at
 `/home/acdev/orch/out/ask-dipak-chat/browser/`. Local test logs, original GAP.md,
 KB-DIFF.md, structured source diffs and rejected-translation diagnostics are in
-that output root. The 14 Mindset revisions require driver review before canonical
-content changes. A five-lesson offline translation sample failed meaning checks
+that output root. The driver approved the 14 newer Mindset revisions for canonical adoption
+in the later slice 3; no canonical changes belong in this PR. A five-lesson offline translation sample failed meaning checks
 and was rejected; none of that machine output is in the app.
 
 Reproduce the browser proof using a disposable loopback PostgreSQL URL, Next dev
@@ -55,7 +55,7 @@ The separate chat asset now covers all 150 IDs × EN/HI/MR/Hinglish, adding the
 the translated title, Quick Answer and better-thinking line plus its source
 hash. Hindi Quick Answers and better-thinking lines retain the approved text.
 Existing full lessons, missions, Next Questions IDs and MCQ answer keys are
-unchanged. The 14 proposed Mindset source revisions remain for driver review;
+unchanged. The 14 newer Mindset source revisions are approved for later canonical slice 3;
 translations are pinned to the currently bundled lessons, not those proposals.
 
 Translations were authored from the source's meaning, including its conditions
@@ -89,11 +89,11 @@ changes, merge, staging deployment or production release performed.
 
 ## Driver slice 1 browser continuation
 
-The driver’s 2 December 22:13Z order makes report-grounded chat a separate slice 4,
-the remaining 137 translations slice 2, and the 14 revised Mindset lessons slice 3.
-This continuation changes the browser proof only; it does not change those lesson
-or translation assets. The currently committed 150-lesson translation catalogue
-still needs to be narrowed to the original 13 before slice 1 is marked ready.
+The driver’s 2 December 22:49Z order keeps all 150 completed translations in
+slice 1, superseding the earlier 13-entry boundary. They remain source-hash
+pinned and labelled translated, not reviewed by Dipak. Translation slice 2 is
+therefore complete inside this PR. The 14 revised Mindset lessons remain
+canonical slice 3; report-grounded chat remains slice 4.
 
 The branch is rebased onto main d811eaef5 (#679). The checked-in proof now opens
 the production `/ask-dipak` route. Each of the 24 price journeys clicks the real
@@ -122,3 +122,17 @@ proof-script SHA-256. Success receipts are cleared before a rerun, so a failure
 cannot retain an earlier success claim. The output-root log retains the result.
 All required GitHub checks must pass on the eventual ready head; this browser
 proof alone does not mark the draft PR ready.
+
+
+## CSS tokens and registry continuation
+
+The chat now uses existing Sales Xray text-size/line-height and shadow tokens.
+No raw-colour/type-scale baseline or test gate changed. The model registry's
+explicit migrated-table expectation includes the new private conversation table.
+All 12 registry tests and the three raw-colour/type-scale guard tests pass.
+Ruff, format and diff checks pass. All 150 translations remain unchanged.
+
+A fresh expanded browser run must certify the committed source after these CSS
+changes. Its source.json and acceptance/entry-points receipts in the output root
+are authoritative; earlier screenshots alone do not certify this continuation.
+Unchanged required GitHub checks must pass on the final head before readiness.
