@@ -130,16 +130,40 @@ async def test_native_destination_model_and_test_are_checked_before_unsealing(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("provider", ["gemini", "openai", "groq"])
 async def test_parent_loads_only_exact_row_and_child_receives_only_one_key(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, provider: str
 ) -> None:
     path = tmp_path / "master"
     path.write_text(MASTER)
     path.chmod(0o600)
-    database = Database(row())
-    launcher = classic.HubLauncher("gemini", REFERENCE, path)
     payload = canonical({"synthetic": True})
-    reservation = _reservation(payload)
+    reservation = _reservation(payload, provider=provider)
+    if provider == "openai":
+        quote = replace(reservation.quote, provider_model="gpt-6-luna")
+        reservation = replace(
+            reservation,
+            quote=quote,
+            permission=replace(reservation.permission, quote_fingerprint=quote.fingerprint),
+        )
+    native = classic.NATIVE[provider]
+    database = Database(
+        row(
+            meta={
+                "provider": provider,
+                "kind": native[0],
+                "base_url": native[1],
+                "models": [reservation.quote.provider_model],
+                "tested": True,
+            }
+        )
+    )
+    launcher = classic.HubLauncher(provider, REFERENCE, path)
+    credential_name = {
+        "gemini": "GEMINI_API_KEY",
+        "groq": "GROQ_API_KEY",
+        "openai": "OPENAI_API_KEY",
+    }[provider]
     monkeypatch.setenv(sealed.ENV, "parent-master-must-not-be-inherited")
     monkeypatch.setenv("AC_DATABASE_URL", "parent-database-must-not-be-inherited")
     monkeypatch.setenv("OPENAI_API_KEY", "another-provider-must-not-be-inherited")
@@ -148,8 +172,11 @@ async def test_parent_loads_only_exact_row_and_child_receives_only_one_key(
 
     async def runner(argv: Any, frame: bytes, *, environment: Any, **kwargs: Any) -> bytes:
         received.update(argv=argv, frame=frame, environment=environment)
-        assert environment["GEMINI_API_KEY"] == SECRET
-        assert set(environment).isdisjoint({sealed.ENV, "AC_DATABASE_URL", "OPENAI_API_KEY"})
+        assert environment[credential_name] == SECRET
+        assert set(environment).isdisjoint({sealed.ENV, "AC_DATABASE_URL"})
+        assert {"GEMINI_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY"} & set(environment) == {
+            credential_name
+        }
         assert SECRET not in repr(argv) and SECRET.encode() not in frame
         return _response(reservation, payload, b'{"synthetic":true}')
 
@@ -157,9 +184,9 @@ async def test_parent_loads_only_exact_row_and_child_receives_only_one_key(
         credential_loader=launcher.loader(lambda: database, tenant_id=TENANT, environment="test"),
         runner=runner,
     ).execute(reservation, payload)
-    assert result.provider == "gemini" and result.model == reservation.quote.provider_model
+    assert result.provider == provider and result.model == reservation.quote.provider_model
     # ProcessInferenceBroker removes its temporary key even if a runner holds the mapping.
-    assert "GEMINI_API_KEY" not in received["environment"]
+    assert credential_name not in received["environment"]
     assert SECRET not in repr(result) and SECRET not in caplog.text
     assert MASTER not in repr(launcher)
     statement = database.statements[0]
