@@ -34,6 +34,7 @@ from ac_platform.conversation_intelligence.retention import (
     ConversationRetentionScheduler,
 )
 from ac_platform.conversation_intelligence.storage import PrivateLocalRecordingStorage
+from ac_platform.provider_hub.classic import HubLauncher
 
 
 @dataclass(frozen=True)
@@ -68,7 +69,7 @@ def compose_hosted_reporting(
     settings: HostedConversationSettings,
     sessions: async_sessionmaker[AsyncSession],
     *,
-    launchers: Mapping[str, InfisicalLauncher],
+    launchers: Mapping[str, InfisicalLauncher | HubLauncher],
     python_executable: str | Path = sys.executable,
 ) -> HostedReportingRuntime | None:
     """Bind exact approval credential references to separate provider children.
@@ -113,12 +114,33 @@ def compose_hosted_reporting(
     routes: dict[str, ProviderRoute] = {}
     for provider, reference in references.items():
         launcher = launchers[reference]
-        if type(launcher) is not InfisicalLauncher or launcher.provider_id != provider:
+        if (
+            type(launcher) not in {InfisicalLauncher, HubLauncher}
+            or launcher.provider_id != provider
+        ):
             raise ValueError("hosted_reporting_launcher_provider_mismatch")
+        if isinstance(launcher, HubLauncher):
+            if launcher.credential_ref != reference:
+                raise ValueError("hosted_reporting_launcher_scope_mismatch")
+            broker = ProcessInferenceBroker(
+                python_executable=python_executable,
+                credential_loader=launcher.loader(
+                    sessions,
+                    tenant_id=authority.operations_tenant_id,
+                    environment=authority.environment,
+                ),
+            )
+        else:
+            # Hub references must never be satisfied by an unrelated env launcher.
+            from ac_platform.provider_hub.classic import connection_id
+
+            if connection_id(reference) is not None:
+                raise ValueError("hosted_reporting_launcher_scope_mismatch")
+            broker = ProcessInferenceBroker(python_executable=python_executable, infisical=launcher)
         routes[provider] = ProviderRoute(
             provider,
             reference,
-            ProcessInferenceBroker(python_executable=python_executable, infisical=launcher),
+            broker,
         )
     router = FixedProviderRouter(routes, authority=authority)
     return HostedReportingRuntime(

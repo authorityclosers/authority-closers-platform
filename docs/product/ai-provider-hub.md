@@ -32,14 +32,26 @@ branch must not be presented as a finished staging release.
   call-data/lead replies, pointer reviews, partner facts and one-pass. Legacy
   requests remain exact while routing is disabled. This requires worker access to
   its environment's injected platform key, database and operations workspace.
+- Classic C2/C4/C5 can use a release-approved `ref:ai-hub/<connection UUID>`
+  credential for the existing native Gemini, OpenAI and Groq destinations.
+  Authority checks its active, tested connection/model before issuing a quote
+  or reserving budget, and checks again before worker dispatch. The existing
+  source approval, provider configuration, consent, recipe and price snapshot
+  still decide which requests may run. Draft hub routes cannot change them.
+- A strict `provider_hub` launcher in the digest-pinned worker manifest reads
+  its private master-key file in the parent, decrypts only that approved row,
+  and gives the bounded child only one provider key. The child receives no
+  master key, database URL, other provider key or key-file reference. Temporary
+  parent environment entries clear on success, error and cancellation. Legacy
+  Infisical launchers retain their existing path.
 
 ## Required before runtime activation
 
 Every feature must resolve and pin its route **before** consent/destination checks,
 price quote/reservation, budget admission and start receipts. Its saved provider,
-model and cost attribution must identify every actual attempt. Existing classic
-broker children deliberately receive only narrowly scoped credentials; they need
-an approved hub-aware launcher, not a new database secret copied into that child.
+model and cost attribution must identify every actual attempt. Classic launchers
+now support an exact approved hub credential; universal model/provider selection
+from draft routes and non-classic worker admission remain incomplete.
 
 Therefore route edits are currently drafts. The bridge defaults to the existing
 feature callback. Even its internal rollout switch refuses a changed provider or
@@ -47,13 +59,41 @@ model, preventing an accidental switch from mispricing old feature records. This
 switch is not an activation recipe. Do not enable it on staging or production as
 an alternative to completing the pre-admission integration.
 
-Remaining: classic transcription/facts/report and native speech adapters; all
-worker admission/launcher and attribution changes; full streaming cancellation
+Remaining: classic model/provider route selection and native speech adapters;
+non-classic worker admission/launcher and attribution changes; full streaming cancellation
 accounting; durable tests/discovery accounting; stored model refresh without
 repasting a key; legacy/new ledger reconciliation; envelope rewrap/key ring;
 source boundary CI enforcement; feature-specific synthetic integration and real
 staging panel journeys. Ask Dipak remains the approved deterministic library,
 with no additional AI call or content change.
+
+### Classic worker configuration
+
+An explicitly reviewed worker provider entry may use the following non-secret
+shape, alongside legacy Infisical entries for other providers:
+
+```json
+{
+  "mode": "provider_hub",
+  "credential_ref": "ref:ai-hub/10000000-0000-4000-8000-000000000001",
+  "provider_id": "gemini",
+  "master_key_file": "/run/credentials/ai-hub-master"
+}
+```
+
+The UUID is illustrative. Both the approved provider configuration and current
+source approval must name the actual saved connection UUID. The private file
+contains only this environment's base64url platform master key and is checked
+with the existing bounded, no-symlink, process-private credential-file reader.
+Sharing the file with multiple hub providers is allowed; aliasing database or
+Infisical identity files, storing it under recording/scratch storage, combining
+both launcher kinds in one entry, or inheriting it through the service environment
+is refused. Merely constructing/checking the manifest reads no credential.
+
+The native model/destination and existing price remain pinned. Retiring or
+replacing a connection refuses its old reference; neither a newer connection nor
+a changed draft route can substitute after admission. This opt-in seam is not
+universal route activation or deployment authorization.
 
 Migration 0167 belongs to the unmerged Ask Dipak lane. Migration 0168 currently
 follows released 0166. The release operator must reconcile the two heads and

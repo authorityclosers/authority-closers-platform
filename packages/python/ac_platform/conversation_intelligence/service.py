@@ -30,6 +30,7 @@ from ac_platform.conversation_intelligence.runner import (
     PipelinedConversationWorkerRunner,
 )
 from ac_platform.conversation_intelligence.service_config import (
+    ProviderHubLauncherConfig,
     WorkerServiceConfig,
     load_database_url,
     load_service_config,
@@ -38,6 +39,7 @@ from ac_platform.conversation_intelligence.service_config import (
 from ac_platform.conversation_intelligence.stage_handoff import committed_work_listener
 from ac_platform.conversation_intelligence.storage import PrivateLocalRecordingStorage
 from ac_platform.conversation_intelligence.worker import HostedConversationWorker
+from ac_platform.provider_hub.classic import HubLauncher
 
 _INSTALLED_RELEASE = Path("/app/.ac-release-id")
 _ALLOWED_ENV = frozenset(
@@ -81,9 +83,17 @@ def validate_service_environment(environment: Mapping[str, str]) -> None:
         raise ValueError("worker_environment_not_isolated")
 
 
-def configured_launchers(config: WorkerServiceConfig) -> dict[str, InfisicalLauncher]:
+def configured_launchers(
+    config: WorkerServiceConfig,
+) -> dict[str, InfisicalLauncher | HubLauncher]:
     return {
-        item.credential_ref: InfisicalLauncher(
+        item.credential_ref: HubLauncher(
+            provider_id=item.provider_id,
+            credential_ref=item.credential_ref,
+            master_key_file=Path(item.master_key_file),
+        )
+        if isinstance(item, ProviderHubLauncherConfig)
+        else InfisicalLauncher(
             executable=item.executable,
             provider_id=item.provider_id,
             project_ref=item.project_ref,
