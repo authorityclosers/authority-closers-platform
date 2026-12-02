@@ -1,0 +1,36 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "c59843d5aea9713cf811e613c6e8dbf7d269d239",
+  "full": false,
+  "checks": [
+    "visual",
+    "web"
+  ],
+  "changed_files": [
+    ".github/workflows/workbench-checks.yml",
+    "apps/sales-xray-web/app/report-library/report-filter.ts",
+    "apps/sales-xray-web/app/report-library/report-library.module.css",
+    "apps/sales-xray-web/app/report-library/report-library.test.tsx",
+    "apps/sales-xray-web/app/report-library/report-library.tsx",
+    "apps/sales-xray-web/app/report-library/report-rows.test.ts",
+    "apps/sales-xray-web/app/report-library/report-rows.ts",
+    "apps/sales-xray-web/app/review-fixture/recording-source/page.tsx",
+    "apps/sales-xray-web/app/review-fixture/recording-source/preview.tsx",
+    "scripts/ci/ci-prerequisite-bootstrap.json"
+  ],
+  "routes": [
+    "/review-fixture/recording-source",
+    "/review-fixture/recording-source?view=saved",
+    "/review-fixture/recording-source?view=empty",
+    "/review-fixture/recording-source?view=loading",
+    "/review-fixture/recording-source?view=error",
+    "/review-fixture/recording-source?view=rows"
+  ],
+  "py_tests": [],
+  "include_paths": [
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    ".github/workflows/workbench-checks.yml"
+  ],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
