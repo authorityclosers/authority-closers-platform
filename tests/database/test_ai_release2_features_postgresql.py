@@ -194,7 +194,8 @@ def test_call_analysis_fails_closed_and_retains_unknown_paid_hold(
                 update(IntegrationSecret)
                 .where(IntegrationSecret.id == identifier)
                 .values(
-                    retired_at=datetime.now(UTC), retired_by_person_id=seeded["owner"].person_id
+                    retired_at=datetime.now(UTC),
+                    retired_by=f"settings:person:{seeded['owner'].person_id}",
                 )
             )
     seen: list[Any] = []
@@ -381,7 +382,7 @@ def test_mentor_rechecks_before_dispatch_without_opening_key(
             db.execute(
                 update(IntegrationSecret)
                 .where(IntegrationSecret.id == identifier)
-                .values(retired_at=datetime.now(UTC), retired_by_person_id=person)
+                .values(retired_at=datetime.now(UTC), retired_by=f"settings:person:{person}")
             )
         elif change == "budget":
             config = defaults("staging")
@@ -568,3 +569,69 @@ def test_known_model_mentor_settles_estimate_and_releases_reservation(
         row.cost_usd is not None and 0 < row.cost_usd < row.reserved_cost_usd for row in rows
     )
     assert 0 < totals.by_feature["ask_dipak"] < 2
+
+
+def test_call_analysis_oversized_usage_cannot_overflow_legacy_display_columns(
+    postgres_harness: Any,
+) -> None:
+    from ac_platform.provider_hub.adapters import Answer, Usage
+
+    seeded = _call(postgres_harness)
+    tenant = seeded["owner"].tenant_id
+    with postgres_harness.begin() as db:
+        configured(db, tenant, "call_data.fast", "openai")
+
+    class Oversized:
+        def __init__(self, _: Any) -> None:
+            pass
+
+        def chat(self, _: Any) -> Answer:
+            return Answer(json.dumps(ANSWER), [], Usage(10**12, 10**12))
+
+    runtime = features.Runtime(
+        postgres_harness, tenant, "staging", lambda: MASTER, adapter=Oversized
+    )
+    line, fake = process(postgres_harness, seeded, runtime)
+    assert line["outcome"] == "failed:route_output_bound_exceeded" and fake.calls == 0
+    with postgres_harness.connect() as db:
+        row = db.execute(select(ATTEMPTS)).one()
+        runs = db.execute(
+            select(CallDataRun).where(CallDataRun.recording_id == seeded["recording_id"])
+        ).all()
+    assert row.input_tokens == row.output_tokens == 10**12
+    assert len(runs) == 2 and runs[-1].input_tokens is None and runs[-1].output_tokens is None
+    assert runs[-1].cost_inr > 0
+
+
+def test_mentor_rate_limit_is_checked_before_key_open_or_http(postgres_harness: Any) -> None:
+    seeded = _call(postgres_harness)
+    tenant, person = seeded["owner"].tenant_id, seeded["owner"].person_id
+    with postgres_harness.begin() as db:
+        identifier = configured(db, tenant, "ask_dipak", "openai")
+        for _ in range(20):
+            db.execute(
+                insert(ATTEMPTS).values(
+                    id=uuid4(),
+                    tenant_id=tenant,
+                    environment="staging",
+                    feature="ask_dipak",
+                    connection_id=identifier,
+                    model="chosen-model",
+                    route_revision=1,
+                    started_at=datetime.now(UTC),
+                    outcome="succeeded",
+                    cost_usd=0,
+                )
+            )
+    runtime = features.Runtime(
+        postgres_harness, tenant, "staging", lambda: pytest.fail("rate limit before key")
+    )
+    with pytest.raises(Failure, match="feature_rate_limited"):
+        mentor.reply(
+            runtime,
+            tenant=tenant,
+            person=person,
+            question="Synthetic",
+            lessons={"PB03": library.bundled().lessons["PB03"]},
+            version=library.bundled().version,
+        )
