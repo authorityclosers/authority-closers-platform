@@ -35,7 +35,7 @@ import { CharacterStill, type CharacterStillName } from "./characters";
 import { AskDipakLockup } from "./lockup";
 import { LessonScreen } from "./lesson-screen";
 import { MissionsScreen } from "./missions-screen";
-import { MentorHome } from "./mentor-home";
+import { ChatHome } from "./chat-home";
 import mentorCss from "./mentor.module.css";
 import {
   CATEGORIES,
@@ -783,8 +783,10 @@ export function AskDipakView({
     case "home":
       screen = (
         <>
-          <MentorHome
+          <ChatHome
             key={`${identity?.personId ?? "review"}:${identity?.tenantId ?? "review"}`}
+            personId={identity?.personId ?? "review"}
+            tenantId={identity?.tenantId ?? "review"}
           />
           <details className={mentorCss.browse}>
             <summary>Browse lessons and missions</summary>

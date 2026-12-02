@@ -1,0 +1,301 @@
+{
+  "PB03": {
+    "source": "27494289c56f166caf4552478333c6ceb0716c69b2a96ccdea8ecb83664b8553",
+    "en": {
+      "title": "What should I do when someone says it's too expensive?",
+      "quick": "When a buyer says the price is too high, do not immediately offer a discount. They may lack the budget, expect a lower price, have a cheaper competitor in mind, or not understand the value.\n\nCalmly ask: ‘What are you comparing this amount with?’ Decide the next step after hearing their answer.\n\nRespect a genuine affordability limit. If the value is unclear, explain the relevant benefit. Address the concern they actually have.",
+      "after": "Price can feel high for different reasons. First understand the comparison and the actual concern."
+    },
+    "hi": {
+      "title": "ग्राहक कहे कि कीमत बहुत ज़्यादा है, तो क्या करूँ?",
+      "quick": "ग्राहक कीमत ज़्यादा बताए तो तुरंत छूट मत दीजिए। हो सकता है बजट कम हो, उम्मीद कम कीमत की हो, दूसरा विकल्प सस्ता हो या फायदा साफ न हुआ हो।\n\nशांत होकर पूछिए: ‘आपको यह रकम किससे तुलना करने पर ज़्यादा लग रही है?’ उसका जवाब सुनकर अगला कदम तय करें।\n\nसच में खर्च नहीं उठा सकता तो उसकी सीमा का सम्मान करें। फायदा साफ नहीं है तो संबंधित लाभ समझाएँ। जो चिंता है, उसी पर बात करें।",
+      "after": "कीमत ज़्यादा लगने के अलग कारण हो सकते हैं। पहले तुलना और असली चिंता समझिए।"
+    },
+    "mr": {
+      "title": "ग्राहक किंमत जास्त आहे म्हणतो, तेव्हा काय करू?",
+      "quick": "ग्राहक किंमत जास्त आहे म्हणाला की लगेच सवलत देऊ नका. त्याचं बजेट कमी असू शकतं, अपेक्षित किंमत कमी असू शकते, दुसरा पर्याय स्वस्त असू शकतो किंवा फायदा स्पष्ट झाला नसेल.\n\nशांतपणे विचारा: ‘तुम्हाला ही रक्कम कशाशी तुलना केल्यावर जास्त वाटते?’ त्याचं उत्तर ऐकून पुढचं पाऊल ठरवा.\n\nखरोखर परवडत नसेल तर त्या मर्यादेचा आदर करा. फायदा स्पष्ट नसेल तर संबंधित लाभ समजवा. जी अडचण आहे, तिच्यावर बोला.",
+      "after": "किंमत जास्त वाटण्याची वेगवेगळी कारणं असू शकतात. आधी तुलना आणि खरी अडचण समजून घ्या."
+    },
+    "hinglish": {
+      "title": "Customer bole price bahut high hai, toh kya karun?",
+      "quick": "Buyer bole price bahut zyada hai, toh turant discount mat dijiye. Budget kam ho sakta hai, expected price kam ho, competitor cheaper ho, ya value clear na hui ho.\n\nShaanti se poochhiye: ‘Aapko yeh amount kis comparison mein zyada lag raha hai?’ Uska jawab sunne ke baad hi next step decide karein.\n\nSach mein afford nahi kar sakta toh respect karein. Value unclear hai toh relevant benefit samjhaiye. Jo actual issue hai, usi par baat karein.",
+      "after": "Price high lagne ke alag reasons ho sakte hain. Pehle comparison aur actual concern samjhiye."
+    }
+  },
+  "PB04": {
+    "source": "690a15840767848e3571bdb50860d01f18d8f468de9832fccc192cd46a1a191e",
+    "en": {
+      "title": "How do I know whether it's genuinely a budget problem?",
+      "quick": "Do not assume ‘budget issue’ means the buyer has no money. Their approved limit may be lower, the price may exceed expectations, funds may arrive later, or they may still be deciding the value.\n\nAsk: ‘Is your approved amount lower, or is the payment timing the difficulty?’ Clarify further only if they are comfortable.\n\nRespect a genuine financial boundary. Affordability is not a judgment about someone's character.",
+      "after": "Check available budget, expected price, payment timing and perceived value separately."
+    },
+    "hi": {
+      "title": "कैसे समझूँ कि सच में बजट की समस्या है?",
+      "quick": "‘बजट की समस्या है’ सुनते ही मत मानिए कि ग्राहक के पास पैसे नहीं हैं। मंज़ूर रकम कम हो सकती है, कीमत उम्मीद से ऊपर हो सकती है, पैसे बाद में आने हों या फायदा अभी तय न हुआ हो।\n\nपूछिए: ‘अभी मंज़ूर रकम कम है या भुगतान का समय सही नहीं है?’ ग्राहक सहज हो तभी आगे पूछें।\n\nसच में आर्थिक सीमा हो तो उसका सम्मान करें। खर्च उठाने की क्षमता से व्यक्ति के चरित्र का फैसला न करें।",
+      "after": "उपलब्ध बजट, अपेक्षित कीमत, भुगतान का समय और फायदा समझने की बात अलग-अलग जाँचें।"
+    },
+    "mr": {
+      "title": "खरोखर बजेटची अडचण आहे हे कसं ओळखू?",
+      "quick": "‘बजेटची अडचण आहे’ म्हणजे ग्राहकाकडे पैसेच नाहीत असं समजू नका. मंजूर रक्कम कमी असू शकते, किंमत अपेक्षेपेक्षा जास्त असेल, पैसे नंतर येणार असतील किंवा फायदा अजून ठरलेला नसेल.\n\nविचारा: ‘सध्या मंजूर रक्कम कमी आहे की पैसे देण्याची वेळ योग्य नाही?’ ग्राहकाला सोयीचं असेल तरच पुढे विचारा.\n\nखरी आर्थिक मर्यादा असेल तर तिचा आदर करा. परवडण्यावरून व्यक्तीच्या स्वभावाचा निर्णय घेऊ नका.",
+      "after": "उपलब्ध बजेट, अपेक्षित किंमत, पैसे देण्याची वेळ आणि फायदा या गोष्टी वेगवेगळ्या तपासा."
+    },
+    "hinglish": {
+      "title": "Kaise samjhun ki sach mein budget ka issue hai?",
+      "quick": "‘Budget issue hai’ sunke yeh mat maaniye ki buyer ke paas paisa nahi hai. Approved limit kam ho sakti hai, price expectation se zyada ho, funds baad mein aane hon, ya value abhi decide nahi hui ho.\n\nPoochhiye: ‘Abhi approved amount kam hai ya payment ka time sahi nahi hai?’ Buyer comfortable ho tabhi aur clarify karein.\n\nGenuine financial boundary ko respect karein. Affordability se character judge mat karein.",
+      "after": "Available budget, expected price, payment timing aur value ko alag check karein."
+    }
+  },
+  "PB05": {
+    "source": "40d7648a00bd7f343f107ae15851f928947c454fddb4e1449eac3e99701364eb",
+    "en": {
+      "title": "When should I offer a discount?",
+      "quick": "A discount is not an emergency button. If a buyer pauses at the price, first understand the actual concern.\n\nDiscuss an approved discount transparently only if it genuinely helps with budget or terms and the product is suitable. Be honest about the total fee, scope, payment conditions and any expiry.\n\nIf the buyer is unsure about value, first clarify how the solution addresses the problem.",
+      "after": "Discuss a discount only when the concern is clear and the concession is approved, useful and honestly described."
+    },
+    "hi": {
+      "title": "छूट कब देनी चाहिए?",
+      "quick": "छूट कोई आपातकालीन बटन नहीं है। कीमत सुनकर ग्राहक रुके तो पहले उसकी असली चिंता समझिए।\n\nउत्पाद उपयुक्त हो और मंज़ूर छूट सच में बजट या शर्तों की समस्या हल करे, तभी साफ तरीके से बात करें। कुल शुल्क, काम का दायरा, भुगतान की शर्तें और समय सीमा सच-सच बताएँ।\n\nफायदे पर संदेह हो तो पहले समस्या और समाधान का संबंध साफ करें।",
+      "after": "असली चिंता साफ हो और छूट मंज़ूर, उपयोगी और ईमानदारी से बताई गई हो, तभी चर्चा करें।"
+    },
+    "mr": {
+      "title": "सवलत कधी द्यावी?",
+      "quick": "सवलत हे घाईत दाबायचं बटण नाही. किंमत ऐकून ग्राहक थांबला तर आधी त्याची खरी अडचण समजून घ्या.\n\nउत्पादन योग्य असेल आणि मंजूर सवलतीने बजेट किंवा अटींची अडचण सुटत असेल तरच स्पष्टपणे चर्चा करा. एकूण फी, कामाचा आवाका, पैसे देण्याच्या अटी आणि मुदत प्रामाणिकपणे सांगा.\n\nफायद्याबद्दल शंका असेल तर आधी समस्या आणि उपायाचा संबंध स्पष्ट करा.",
+      "after": "अडचण समजल्यावरच मंजूर, उपयोगी आणि प्रामाणिकपणे सांगितलेल्या सवलतीची चर्चा करा."
+    },
+    "hinglish": {
+      "title": "Discount kab offer karna chahiye?",
+      "quick": "Discount emergency button nahi hai. Price sunkar buyer pause le toh pehle actual concern samjhiye.\n\nApproved discount budget ya terms ka issue solve kare aur product suitable ho, tabhi transparently discuss karein. Total fee, scope, payment conditions aur expiry sach batayein.\n\nBuyer value par unsure hai toh pehle problem aur solution ka connection clear karein.",
+      "after": "Concern clear ho aur concession approved, useful aur honestly represented ho, tabhi discount discuss karein."
+    }
+  },
+  "EX02": {
+    "source": "9360e3e187c100e9adedd52ef35a03acd32868d5063fdbc98145e3bddbe0d708",
+    "en": {
+      "title": "What's the difference between features, benefits and outcomes?",
+      "quick": "A feature is what the product contains. A benefit is how it may make work easier. An outcome is what actually changed in the customer's situation.\n\nFor example, a reminder is a feature. It may help someone remember a follow-up date. Any additional sales are a separate result that must be measured.\n\nDo not turn a feature into a guaranteed outcome without evidence.",
+      "after": "Separate what the product does, how it may help and the customer's actual result."
+    },
+    "hi": {
+      "title": "विशेषता, लाभ और परिणाम में क्या अंतर है?",
+      "quick": "विशेषता बताती है कि उत्पाद में क्या है। लाभ बताता है कि उससे काम कैसे आसान हो सकता है। परिणाम बताता है कि ग्राहक की स्थिति में सच में क्या बदला।\n\nयाद दिलाने की सुविधा एक विशेषता है। उससे अगली बातचीत की तारीख याद रखने में मदद हो सकती है। लेकिन कितनी अतिरिक्त बिक्री हुई, यह अलग नतीजा है जिसे मापना होगा।\n\nबिना सबूत किसी सुविधा से निश्चित नतीजे का वादा न करें।",
+      "after": "उत्पाद क्या करता है, कैसे मदद कर सकता है और ग्राहक को सच में क्या नतीजा मिला—इन्हें अलग रखें।"
+    },
+    "mr": {
+      "title": "वैशिष्ट्य, फायदा आणि परिणाम यात काय फरक आहे?",
+      "quick": "वैशिष्ट्य म्हणजे उत्पादनात काय आहे. फायदा म्हणजे त्याने काम कसं सोपं होऊ शकतं. परिणाम म्हणजे ग्राहकाच्या परिस्थितीत प्रत्यक्षात काय बदललं.\n\nआठवण करून देणारी सुविधा हे वैशिष्ट्य आहे. त्याने पुढच्या संपर्काची तारीख लक्षात राहायला मदत होऊ शकते. पण किती अतिरिक्त विक्री झाली हा वेगळा परिणाम आहे; तो मोजावा लागतो.\n\nपुराव्याशिवाय एखाद्या सुविधेमुळे ठरावीक परिणामाची हमी देऊ नका.",
+      "after": "उत्पादन काय करतं, कशी मदत होऊ शकते आणि प्रत्यक्ष परिणाम काय आहे हे वेगळं ठेवा."
+    },
+    "hinglish": {
+      "title": "Features, benefits aur outcomes mein kya farq hai?",
+      "quick": "Feature matlab product mein kya hai. Benefit matlab usse kaam kaise aasaan ho sakta hai. Outcome matlab customer ki situation mein sach mein kya badla.\n\nReminder ek feature hai. Follow-up date yaad rakhne mein help ho sakti hai. Kitni additional sales hui, woh alag result hai jise measure karna hoga.\n\nBina proof feature ko guaranteed outcome se mat jodiye.",
+      "after": "Product kya karta hai, kaise help kar sakta hai aur actual result kya hua—alag rakhein."
+    }
+  },
+  "OB02": {
+    "source": "d8a4784caae489ed363b5b3ee865eecc096d77efd64c7f1a0cb38b6f57440072",
+    "en": {
+      "title": "How do I find the real reason behind an objection?",
+      "quick": "If a customer says the price is high, ask ‘Compared with what?’ If they need to think, ask ‘Which part needs more clarity?’\n\nSometimes ask whether anything else remains before a decision, but do not interrogate them.\n\nOnce the reason is clear, address it and briefly check whether that point is now resolved.",
+      "after": "Keep possible meanings open. Ask the smallest useful question to understand the actual blocker before offering a solution."
+    },
+    "hi": {
+      "title": "आपत्ति की असली वजह कैसे समझूँ?",
+      "quick": "ग्राहक कीमत ज़्यादा बताए तो पूछिए ‘किससे तुलना करने पर?’ सोचना हो तो पूछिए ‘किस हिस्से पर और स्पष्टता चाहिए?’\n\nकभी पूछना उपयोगी होगा कि इसके अलावा फैसले में कुछ और बाकी है क्या। लेकिन पूछताछ जैसा व्यवहार न करें।\n\nवजह साफ हो तो उसी पर बात करें, फिर छोटा सवाल करके जाँचें कि वह बात साफ हुई या नहीं।",
+      "after": "अलग संभावनाएँ खुली रखें। सबसे छोटा उपयोगी सवाल पूछकर असली रुकावट समझें, फिर समाधान दें।"
+    },
+    "mr": {
+      "title": "आक्षेपामागचं खरं कारण कसं समजून घेऊ?",
+      "quick": "ग्राहक किंमत जास्त म्हणाला तर विचारा ‘कशाशी तुलना केल्यावर?’ विचार करायचा असेल तर विचारा ‘कोणता भाग अजून स्पष्ट व्हायला हवा?’\n\nकधी याशिवाय निर्णयासाठी आणखी काय बाकी आहे हे विचारणं उपयोगी ठरेल. पण चौकशी केल्यासारखं वागू नका.\n\nकारण स्पष्ट झालं की त्यावर बोला आणि ती शंका सुटली का ते थोडक्यात तपासा.",
+      "after": "वेगवेगळ्या शक्यता खुल्या ठेवा. छोटा उपयोगी प्रश्न विचारून खरी अडचण समजून घ्या, मग उपाय द्या."
+    },
+    "hinglish": {
+      "title": "Objection ka real reason kaise samjhun?",
+      "quick": "Customer price high bole toh poochhiye ‘Kis comparison mein?’ Sochega bole toh ‘Kis hisse par clarity chahiye?’\n\nKabhi poochhein ki iske alawa decision mein aur kuch baaki hai kya, lekin interrogation mat kijiye.\n\nReason clear ho toh usi ko address karein, phir short check karein ki point clear hua ya nahi.",
+      "after": "Possible meanings khule rakhein. Chhota useful sawaal poochhkar actual blocker samjhein, phir solution dein."
+    }
+  },
+  "OB03": {
+    "source": "5454b82d9fdd461ebc43b97c62bc5dfd814641a4de1bd421f253e09bb11d242e",
+    "en": {
+      "title": "What should I say when a customer says, ‘I'll think about it’?",
+      "quick": "‘I'll think about it’ may mean comparing prices, talking to a partner, reviewing implementation or genuinely needing time.\n\nCalmly ask: ‘Of course. Which part would you like time to consider, so no important information is missing?’\n\nRespect a clear request for space or to stop discussing. Do not treat a vague follow-up date as an agreed promise.",
+      "after": "Politely clarify once what they need to consider. Give genuine space without pressure."
+    },
+    "hi": {
+      "title": "ग्राहक कहे ‘मैं सोचकर बताऊँगा’, तो क्या कहूँ?",
+      "quick": "‘मैं सोचूँगा’ का मतलब कीमत की तुलना, साथी से बात, लागू करने की योजना देखना या सच में समय चाहिए होना हो सकता है।\n\nशांत होकर पूछिए: ‘बिल्कुल। किस हिस्से पर सोचने का समय चाहिए, ताकि कोई ज़रूरी जानकारी अधूरी न रहे?’\n\nग्राहक को जगह चाहिए या आगे बात नहीं करनी तो सम्मान करें। अस्पष्ट तारीख को पक्का वादा न मानें।",
+      "after": "एक बार विनम्रता से समझिए कि किस बात पर सोचना है। सच में समय चाहिए तो बिना दबाव दीजिए।"
+    },
+    "mr": {
+      "title": "ग्राहक म्हणतो ‘विचार करून सांगतो’, मग काय बोलू?",
+      "quick": "‘विचार करतो’ याचा अर्थ किंमतींची तुलना, जोडीदाराशी चर्चा, वापराची योजना तपासणं किंवा खरोखर वेळ हवा असणं असा असू शकतो.\n\nशांतपणे विचारा: ‘नक्की. कोणत्या भागावर विचार करायला वेळ हवा आहे, म्हणजे काही महत्त्वाची माहिती राहणार नाही?’\n\nग्राहकाला वेळ हवा असेल किंवा पुढे चर्चा नको असेल तर आदर करा. अस्पष्ट तारखेला पक्का शब्द समजू नका.",
+      "after": "एकदा नम्रपणे समजून घ्या की कशावर विचार करायचा आहे. खरोखर वेळ हवा तर दबाव न आणता द्या."
+    },
+    "hinglish": {
+      "title": "Customer bole ‘sochkar bataunga’, toh kya bolun?",
+      "quick": "‘Sochunga’ ka matlab price compare karna, partner se baat, implementation dekhna ya sach mein time chahiye hona ho sakta hai.\n\nShaanti se poochhiye: ‘Bilkul. Kis hisse par sochne ka time chahiye, taaki zaroori information adhuri na rahe?’\n\nBuyer space maange ya aage discuss na karna chahe toh respect karein. Vague follow-up date ko agreed promise mat banayein.",
+      "after": "Ek baar politely samjhiye ki kis point par sochna hai. Genuine space bina pressure dijiye."
+    }
+  },
+  "NEW-030": {
+    "source": "9ef3a1fc0462edbc81b2645222bb00e49ecbf1479ac7f3cd0729a9213e6825d3",
+    "en": {
+      "title": "What if the same objection has different meanings?",
+      "quick": "‘The price is high’, ‘No time’ and ‘I'll think’ can each describe very different situations. Do not list ten possibilities to the buyer. Ask one small question that clarifies the most important difference, such as ‘Expensive compared with what?’ Only after the answer decide whether to discuss value, payment timing, a competitor or genuine affordability.",
+      "after": "Keep possible meanings separate and let the buyer's answer guide you."
+    },
+    "mr": {
+      "title": "एकाच आक्षेपाचे वेगवेगळे अर्थ असतील तर काय करू?",
+      "quick": "‘किंमत जास्त आहे’, ‘वेळ नाही’ आणि ‘विचार करतो’ ही वाक्यं वेगवेगळ्या परिस्थितीत वापरली जाऊ शकतात. ग्राहकासमोर दहा शक्यता मांडू नका. महत्त्वाचा फरक स्पष्ट करणारा एक छोटा प्रश्न विचारा, जसं ‘कशाशी तुलना केल्यावर महाग वाटतं?’ उत्तरानंतरच फायदा, पैसे देण्याची वेळ, दुसरा पर्याय किंवा खरंच परवडत नाही यापैकी कशावर बोलायचं ते ठरवा.",
+      "after": "एकाच वाक्याचे शक्य अर्थ वेगळे ठेवा; ग्राहकाच्या उत्तरावरून दिशा ठरवा."
+    },
+    "hinglish": {
+      "title": "Ek objection ke alag meanings hon toh kya karun?",
+      "quick": "‘Price high hai’, ‘Time nahi’ aur ‘Sochunga’ alag situations mein bole ja sakte hain. Buyer ke saamne das possibilities mat ginaiye. Ek chhota sawaal poochhiye jo zaroori farq clear kare, jaise ‘Expensive kis comparison mein?’ Answer ke baad decide karein ki value, payment timing, competitor ya actual affordability par baat karni hai.",
+      "after": "Possible meanings alag rakhein; buyer ke answer se direction chunein."
+    },
+    "hi": {
+      "title": "एक ही आपत्ति के अलग अर्थ हों तो क्या करूँ?",
+      "quick": "“Price high है”, “Time नहीं” और “सोचूँगा”—इनमें से हर line कई अलग situations में कही जा सकती है।\n\nआपको दस possibilities buyer के सामने गिनानी नहीं हैं। एक छोटा question पूछिए जो सबसे जरूरी फर्क clear करे।\n\nजैसे “Expensive किसके comparison में?” Answer आने पर ही decide करें value, payment timing, competitor या actual affordability की बात करनी है।",
+      "after": "एक ही sentence के possible meanings अलग रखें; buyer के answer से सही direction चुनें।"
+    }
+  },
+  "NEW-033": {
+    "source": "a1ee1f42b0be8c48f7eda38d49770b56e675233f1cd4b3fb6722c790bb49db79",
+    "en": {
+      "title": "How can I negotiate approved payment terms?",
+      "quick": "If the buyer cannot pay the fee at once, first clarify whether the issue is total affordability or payment timing. Share instalments, a deposit or a smaller plan only if the company officially allows them, with accurate written terms. Do not promise an unapproved discount or reimbursement. A payment structure can help some buyers; use it neither to push an unsuitable product nor to override a genuine no.",
+      "after": "Understand the actual constraint and offer only approved options with clear amounts and truthful terms."
+    },
+    "mr": {
+      "title": "मंजूर पेमेंटच्या अटींबद्दल चर्चा कशी करू?",
+      "quick": "ग्राहक पूर्ण फी एकदम देऊ शकत नसेल तर एकूण खर्च परवडत नाही की पैसे देण्याच्या वेळेची अडचण आहे ते आधी समजून घ्या. कंपनीने अधिकृतपणे मान्यता दिली असेल तरच हप्ते, ठेव किंवा छोटा प्लॅन योग्य लिखित अटींसह सांगा. स्वतःहून सवलत किंवा परतफेडीचं वचन देऊ नका. पैसे देण्याची रचना काहींना मदत करू शकते; अयोग्य उत्पादन लादण्यासाठी किंवा खऱ्या नकाराकडे दुर्लक्ष करण्यासाठी वापरू नका.",
+      "after": "खरी मर्यादा समजून घ्या; फक्त मंजूर पर्याय, स्पष्ट रक्कम आणि खऱ्या अटी द्या."
+    },
+    "hinglish": {
+      "title": "Approved payment terms par negotiation kaise karun?",
+      "quick": "Buyer fees ek saath nahi de sakta toh pehle poochhein ki total affordability ka issue hai ya payment timing ka. Company ne officially instalments, deposit ya smaller plan allow kiya ho tabhi sahi written terms share karein. Apni taraf se discount ya reimbursement promise mat karein. Payment structure help kar sakta hai, lekin wrong-fit product ya genuine no ko force karne ke liye nahi.",
+      "after": "Actual constraint samjhein; sirf approved options, clear amounts aur truthful terms offer karein."
+    },
+    "hi": {
+      "title": "बिना मंज़ूरी वादा किए भुगतान की शर्तों पर कैसे बात करूँ?",
+      "quick": "Buyer fees एक साथ नहीं दे सकता, तो पहले clarify करें कि total affordability की problem है या payment timing की।\n\nअगर company ने officially instalments, deposit या smaller plan allow किया है, तभी उसे सही written terms के साथ share करें। अपनी तरफ से discount या reimbursement promise न करें।\n\nPayment structure कुछ buyers की मदद कर सकती है, लेकिन wrong-fit product या genuine no को force करने के लिए नहीं।",
+      "after": "Negotiation में buyer की actual constraint समझिए; केवल approved options, clear amounts और truthful terms offer करें।"
+    }
+  },
+  "DP02": {
+    "source": "64dd2bec70865f9942f365ee23bb90a1a2029e3500228ce717d87e0bcbd735ce",
+    "en": {
+      "title": "How are interest and buying readiness different?",
+      "quick": "‘This is very good’ may show interest. It does not confirm immediate buying readiness until budget approval, timing, decision makers and practical use are clear. Ask: ‘You like this option. What still needs to be clear before moving ahead?’ When both fit and readiness are clear, ask for a decision directly. Excitement is not consent.",
+      "after": "Interest means liking an option; readiness means being prepared to decide under suitable conditions."
+    },
+    "mr": {
+      "title": "आवड आणि खरेदीची तयारी यात काय फरक आहे?",
+      "quick": "ग्राहक ‘खूप छान आहे’ म्हणाला तर त्याला आवड असू शकते. पण बजेटची मंजुरी, वेळ, निर्णय घेणारे लोक आणि प्रत्यक्ष वापर स्पष्ट होईपर्यंत लगेच खरेदीची तयारी आहे असं ठरत नाही. विचारा: ‘हा पर्याय आवडतोय. पुढे जाण्यासाठी अजून काय स्पष्ट व्हायला हवं?’ योग्य पर्याय आणि तयारी दोन्ही स्पष्ट असतील तर थेट निर्णय विचारा. उत्साह म्हणजे संमती नाही.",
+      "after": "आवड म्हणजे पर्याय पसंत असणं; तयारी म्हणजे योग्य परिस्थितीत निर्णय घ्यायला तयार असणं."
+    },
+    "hinglish": {
+      "title": "Interest aur buying readiness mein kya farq hai?",
+      "quick": "Customer ‘bahut achha hai’ bole toh interest ho sakti hai. Budget approval, timing, decision people aur practical use clear hone tak immediate readiness confirm nahi hai. Poochhein: ‘Yeh option pasand aa raha hai. Aage badhne ke liye kya clear hona baaki hai?’ Fit aur readiness clear hon toh decision poochhein. Excitement ko consent mat banayein.",
+      "after": "Interest matlab pasand; readiness matlab sahi conditions mein decision ki taiyaari."
+    },
+    "hi": {
+      "title": "रुचि और खरीदने की तैयारी में क्या अंतर है?",
+      "quick": "Customer कहता है “बहुत अच्छा है,” तो यह interest हो सकती है। लेकिन उसकी budget approval, timing, decision people और practical use clear नहीं होने तक immediate buying readiness confirmed नहीं।\n\nSimple पूछिए: “यह option पसंद आ रहा है। आगे बढ़ने के लिए अभी कौन-सी चीज clear होनी बाकी है?”\n\nजब fit और readiness दोनों clear हों, direct decision पूछ सकते हैं। Excitement को consent मत बनाइए।",
+      "after": "Interest का मतलब पसंद; readiness का मतलब सही conditions में decision लेने की तैयारी।"
+    }
+  },
+  "CL01": {
+    "source": "9c4ded7858b96e798f58c8efec16806f89fcd2c7bc303a08a0b450c48fbc3688",
+    "en": {
+      "title": "How do I know when it's the right time to close?",
+      "quick": "There is no fixed minute for closing. When you understand the customer's main problem, the solution fits and the important decision questions have been discussed, ask directly for the next step. Questions about onboarding, start dates or payment can be useful signals, but do not mean payment is agreed. If approval, timing or an important doubt remains, move toward that real next step instead.",
+      "after": "When need, fit and important doubts are clear and the buyer can decide, ask respectfully for a decision."
+    },
+    "mr": {
+      "title": "विक्रीचा निर्णय कधी विचारावा?",
+      "quick": "निर्णय विचारण्याची ठरावीक मिनिटाची वेळ नसते. ग्राहकाची मुख्य अडचण, उपाय योग्य आहे का आणि निर्णयासाठी महत्त्वाच्या गोष्टी स्पष्ट असतील तर थेट पुढचं पाऊल विचारा. सुरुवात, नोंदणी किंवा पैसे देण्याबद्दलचे प्रश्न उपयोगी संकेत असू शकतात; पण पैसे देण्याचं ठरलं असं होत नाही. मंजुरी, वेळ किंवा महत्त्वाची शंका बाकी असेल तर त्या खऱ्या पुढच्या पावलाकडे जा.",
+      "after": "गरज, उपायाची योग्यता आणि महत्त्वाच्या शंका स्पष्ट असतील व ग्राहक निर्णय घेऊ शकत असेल, तर आदराने निर्णय विचारा."
+    },
+    "hinglish": {
+      "title": "Close karne ka right time kaise samjhun?",
+      "quick": "Close ka koi fixed minute nahi hai. Main problem samajh aa gayi, solution ka fit clear hai aur zaroori decision points discuss ho gaye hon toh next step poochhein. Onboarding, start date ya payment ke questions useful signal ho sakte hain, lekin payment agreed nahi ho jaati. Approval, timing ya important doubt baaki ho toh usi real next step ki taraf jaayein.",
+      "after": "Need, fit aur doubts clear hon aur buyer decision le sakta ho, toh respectfully decision poochhna sahi hai."
+    },
+    "hi": {
+      "title": "कैसे पहचानूँ कि फैसला पूछने का सही समय है?",
+      "quick": "Right time to close का कोई fixed minute नहीं। जब customer की main problem समझ आ गई, solution का fit clear है और decision में बची जरूरी बातें discuss हो चुकी हैं, तब direct next-step question पूछ सकते हैं।\n\nBuyer onboarding, start date या payment पूछे तो यह useful signal हो सकता है—लेकिन इससे payment agreed नहीं हो जाती।\n\nऔर buyer की approval, timing या important doubt बाकी है, तो close को उसी real next step की तरफ ले जाएँ।",
+      "after": "Need, fit और जरूरी doubts clear हों, और buyer decision लेने की स्थिति में हो, तो respectfully decision पूछना सही है।"
+    }
+  },
+  "CF01": {
+    "source": "e2aecc1723afc3ba805c4bc3f731f600e33b125e8d0a56606c4fe6bc36fb26eb",
+    "en": {
+      "title": "How do I become more confident in sales?",
+      "quick": "You do not need every answer memorised to be confident. If someone asks whether training will guarantee more sales and you do not know their team's performance, giving a guarantee would be a guess. Say: ‘Let's first understand your team's situation. Then I can explain which behaviours training may realistically help with.’ That is an honest next step. Real confidence is not controlling every result; it is calmly asking a useful question, sharing checked information or making a responsible commitment in a difficult moment. Practice makes this behaviour natural.",
+      "after": "Real confidence means telling the truth and taking the right next step, even when the question is difficult."
+    },
+    "mr": {
+      "title": "विक्रीत आत्मविश्वास कसा वाढवू?",
+      "quick": "आत्मविश्वासासाठी प्रत्येक उत्तर पाठ असणं गरजेचं नाही. ग्राहक प्रशिक्षणानंतर विक्री वाढण्याची हमी विचारतो आणि त्याच्या टीमची सध्याची कामगिरी माहीत नसेल, तर हमी देणं म्हणजे अंदाज असेल. म्हणा: ‘आधी तुमच्या टीमची परिस्थिती समजून घेऊ. मग प्रशिक्षणाने कोणत्या वागण्यात वास्तवात मदत होऊ शकते ते सांगतो.’ हे प्रामाणिक पुढचं पाऊल आहे. खरा आत्मविश्वास म्हणजे प्रत्येक परिणामावर नियंत्रण नाही; कठीण क्षणी शांतपणे उपयोगी प्रश्न, तपासलेली माहिती किंवा जबाबदार वचन देणं. सरावाने हे सहज जमतं.",
+      "after": "कठीण प्रश्न आला तरी खरं बोलून पुढचं योग्य पाऊल घेणं हाच खरा आत्मविश्वास."
+    },
+    "hinglish": {
+      "title": "Sales mein confident kaise banun?",
+      "quick": "Confident hone ke liye har answer yaad hona zaroori nahi. Buyer training ke baad sales guarantee poochhe aur team ki current performance hi maloom na ho, toh guarantee guess hogi. Kahein: ‘Pehle team ki situation samjhte hain. Phir bataunga training kis behaviour mein realistically help kar sakti hai.’ Yeh honest next step hai. Real confidence har result control karna nahi; difficult moment mein calmly useful sawaal, checked information ya responsible commitment dena hai. Practice se yeh natural hota hai.",
+      "after": "Mushkil sawaal aaye tab bhi sach bolkar agla sahi kadam lena real confidence hai."
+    },
+    "hi": {
+      "title": "बिक्री में आत्मविश्वास कैसे बढ़ाऊँ?",
+      "quick": "आपको confident बनने के लिए हर question का answer याद होना जरूरी नहीं। मान लीजिए customer ने पूछा, “Training के बाद हमारी sales guaranteed बढ़ेंगी?” और आपके पास उसकी team की current performance ही नहीं है। अब कोई भी guarantee बोल देना confidence नहीं, guess होगा।\n\nBetter response हो सकता है: “पहले आपकी team की situation समझते हैं। फिर बताऊँगा कि training realistically किस behavior में help कर सकती है।” आपने sale से भागने की कोशिश नहीं की; आपने honest next step लिया।\n\nReal confidence का मतलब हर result control करना नहीं। Difficult moment में भी calmly काम का सवाल, check की हुई सही जानकारी या responsible commitment देना है। यही behavior practice से natural बनता है।",
+      "after": "मुश्किल सवाल आए तब भी सच बोलकर अगला सही कदम लेना ही असली confidence है।"
+    }
+  },
+  "DM02": {
+    "source": "0f09d8d133f8005169dd9f90eea351daa447933f604f7dd60739a43facdacc94",
+    "en": {
+      "title": "What if the customer needs to ask their partner?",
+      "quick": "Do not immediately call a request to discuss with a spouse or partner a fake objection. Many households and businesses make large financial decisions together. Ask naturally: ‘Of course. Do you both make the final decision together, or do they just need the details?’ If helpful, provide approved information in writing or arrange a joint conversation with the buyer's permission. Never contact the partner without that permission.",
+      "after": "A shared decision may genuinely be necessary. Respectfully understand the partner's role and the next step."
+    },
+    "mr": {
+      "title": "ग्राहकाला जोडीदाराला विचारायचं असेल तर?",
+      "quick": "ग्राहक पत्नी, पती किंवा भागीदाराशी बोलायचं म्हणाला तर लगेच खोटा आक्षेप समजू नका. अनेक घरांमध्ये आणि व्यवसायांत मोठे आर्थिक निर्णय एकत्र घेतात. सहज विचारा: ‘नक्की. अंतिम निर्णय तुम्ही दोघं मिळून घेता की त्यांना फक्त माहिती द्यायची आहे?’ उपयोगी असेल तर मंजूर माहिती लिहून द्या किंवा ग्राहकाच्या परवानगीने एकत्र चर्चा ठरवा. परवानगीशिवाय भागीदाराशी संपर्क साधू नका.",
+      "after": "एकत्र निर्णय घेणं खरोखर आवश्यक असू शकतं. आधी भागीदाराची भूमिका आणि पुढचं पाऊल आदराने समजून घ्या."
+    },
+    "hinglish": {
+      "title": "Buyer ko wife, husband ya partner se poochhna ho toh?",
+      "quick": "Wife, husband ya partner se baat karne ko turant fake objection mat boliye. Bade financial decisions aksar milkar liye jaate hain. Natural poochhein: ‘Bilkul. Final decision aap dono milkar lete hain ya unhe bas details batani hain?’ Useful ho toh approved information likhkar dein ya buyer ki permission se joint discussion rakhein. Bina permission partner ko contact mat karein.",
+      "after": "Shared decision genuinely zaroori ho sakta hai. Partner ka role aur next step respect se samjhein."
+    },
+    "hi": {
+      "title": "ग्राहक को पत्नी, पति या साथी से पूछना हो तो?",
+      "quick": "Customer कहता है “मुझे wife/husband/partner से बात करनी है,” तो तुरंत इसे fake objection मत बोलिए। बड़े financial decisions कई घरों और businesses में मिलकर लिए जाते हैं।\n\nNatural question पूछ सकते हैं: “बिल्कुल। क्या आप दोनों मिलकर final decide करते हैं, या उन्हें बस details बतानी हैं?”\n\nअगर helpful हो तो approved information लिखकर दें या buyer की permission से joint discussion रखें। बिना उसकी मंजूरी partner को contact न करें।",
+      "after": "Shared decision सच में जरूरी हो सकता है। पहले partner की role और next step respect से समझिए।"
+    }
+  },
+  "PG01": {
+    "source": "c112a651f08a9970b2fe6f18b437f03a14f54c76d4f346bb018f8cc0bd0aaf17",
+    "en": {
+      "title": "How do I find the customer's real problem?",
+      "quick": "If the customer says sales are low, find out where the sale is getting stuck: too few enquiries, no first calls, or interested people not progressing? First confirm their statement in your own words, then ask one small question based on it. Do not decide a hidden reason before hearing the answer. Finding the real problem means clarifying things together, rather than proving the customer wrong.",
+      "after": "Treat the first statement as a starting point. Use useful questions to understand where the problem actually occurs."
+    },
+    "mr": {
+      "title": "ग्राहकाची खरी अडचण कशी शोधू?",
+      "quick": "ग्राहक विक्री कमी आहे म्हणतो तेव्हा विक्री कुठे अडकते ते समजून घ्या. चौकशा कमी आहेत, पहिला फोन होत नाही की आवड दाखवणारे पुढे जात नाहीत? आधी त्याचं म्हणणं स्वतःच्या शब्दांत खात्री करून घ्या आणि त्यावर एक छोटा प्रश्न विचारा. उत्तर ऐकल्याशिवाय लपलेलं कारण ठरवू नका. खरी अडचण शोधणं म्हणजे ग्राहकाला चुकीचं ठरवणं नाही; एकत्र गोष्टी स्पष्ट करणं आहे.",
+      "after": "पहिलं म्हणणं सुरुवात समजा; योग्य प्रश्नांनी अडचण नेमकी कुठे येते ते समजून घ्या."
+    },
+    "hinglish": {
+      "title": "Customer ki real problem kaise samjhun?",
+      "quick": "Customer ‘sales kam hain’ bole toh samjhein sale kahan ruk rahi hai: enquiries kam, first call nahi ho rahi, ya interested log aage nahi badh rahe? Pehle uski baat apne words mein confirm karein, phir usi se ek chhota sawaal poochhein. Answer sune bina hidden reason decide mat karein. Real problem dhoondhna customer ko galat prove karna nahi, saath milkar clarity laana hai.",
+      "after": "Pehli baat ko shuruaat maanein; sahi sawaalon se actual difficulty samjhein."
+    },
+    "hi": {
+      "title": "ग्राहक की असली समस्या कैसे समझूँ?",
+      "quick": "Customer कहे “Sales कम हैं”, तो यह जानना जरूरी है कि sale किस जगह रुक रही है। क्या enquiries कम हैं, first call नहीं हो रही, या interested people आगे नहीं बढ़ रहे?\n\nपहले customer की बात अपने words में confirm करें, फिर उसी से एक छोटा सवाल पूछें। उसका जवाब सुने बिना कोई hidden reason तय न करें।\n\nReal problem ढूँढ़ने का मतलब customer को गलत साबित करना नहीं—उसके साथ मिलकर चीजें clear करना है।",
+      "after": "पहली बात को शुरुआत मानिए; सही सवालों से समझिए कि परेशानी सच में कहाँ हो रही है।"
+    }
+  }
+}

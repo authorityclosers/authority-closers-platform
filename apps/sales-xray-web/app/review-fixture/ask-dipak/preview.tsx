@@ -94,6 +94,19 @@ function install() {
           : { enabled },
       );
     }
+    if (path.startsWith(`${COACH}/conversations`)) {
+      if (new URLSearchParams(window.location.search).get("chat") === "1")
+        return real(input, init);
+      return path === `${COACH}/conversations`
+        ? json({ conversations: [] })
+        : new Response(
+            JSON.stringify({
+              detail:
+                "Use the chat acceptance fixture with its disposable API.",
+            }),
+            { status: 404 },
+          );
+    }
     if (path === PROGRESS_PATH)
       return new Response(JSON.stringify({ ...PROGRESS, missions_done: 1 }), {
         status: 200,

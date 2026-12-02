@@ -85,4 +85,27 @@ class SalesXrayAskDipakLibraryVersion(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-__all__ = ["KINDS", "SalesXrayAskDipakEvent", "SalesXrayAskDipakLibraryVersion"]
+__all__ = [
+    "KINDS",
+    "SalesXrayAskDipakEvent",
+    "SalesXrayAskDipakLibraryVersion",
+    "AskDipakConversation",
+]
+
+
+class AskDipakConversation(Base):
+    """Private rendered transcript. Row locks serialize appends; reads never regenerate."""
+
+    __tablename__ = "sales_xray_ask_dipak_conversations"
+    __table_args__ = (
+        ForeignKeyConstraint(["person_id"], ["persons.id"], ondelete="CASCADE"),
+        ForeignKeyConstraint(["tenant_id"], ["tenants.id"], ondelete="CASCADE"),
+        Index("ix_sx_ad_chat_owner", "tenant_id", "person_id", "updated_at"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(Uuid)
+    person_id: Mapped[UUID] = mapped_column(Uuid)
+    title: Mapped[str] = mapped_column(String(160))
+    messages: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

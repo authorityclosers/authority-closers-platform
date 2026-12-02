@@ -126,3 +126,54 @@ it("stops on language change/unmount and ignores a late result after Stop", asyn
   await act(async () => root.render(<div />));
   expect(last.abort).toHaveBeenCalledOnce();
 });
+
+it("hides an unsupported chat mic, explains it once and keeps editable typing", async () => {
+  sessionStorage.clear();
+  vi.stubGlobal("SpeechRecognition", undefined);
+  await act(async () => root.render(<MentorComposer compact onSend={send} />));
+  expect(button("Speak question")).toBeUndefined();
+  expect(button("Send")).toBeUndefined();
+  expect(notices).toHaveBeenCalledOnce();
+  await type("Typed without a mic");
+  expect(button("Send")).toBeDefined();
+  await submit();
+  expect(send).toHaveBeenCalledWith("Typed without a mic");
+  await act(async () => root.render(<div />));
+  await act(async () => root.render(<MentorComposer compact onSend={send} />));
+  expect(notices).toHaveBeenCalledOnce();
+});
+
+it("cancels voice back to the original draft and follows the reply-language picker", async () => {
+  await act(async () =>
+    root.render(<MentorComposer compact voiceLanguage="mr-IN" onSend={send} />),
+  );
+  await type("Keep my original");
+  await click("Speak question");
+  expect(latest().lang).toBe("mr-IN");
+  await act(async () =>
+    latest().onresult?.({ results: [[{ transcript: "spoken addition" }]] }),
+  );
+  expect(host.querySelector("textarea")!.value).toContain("spoken addition");
+  await click("Cancel");
+  expect(host.querySelector("textarea")!.value).toBe("Keep my original");
+  expect(send).not.toHaveBeenCalled();
+  await click("Speak question");
+  const previous = latest();
+  await act(async () =>
+    root.render(<MentorComposer compact voiceLanguage="en-IN" onSend={send} />),
+  );
+  expect(previous.abort).toHaveBeenCalledOnce();
+});
+
+it("uses recognition Stop to receive final words without sending automatically", async () => {
+  await act(async () => root.render(<MentorComposer compact onSend={send} />));
+  await click("Speak question");
+  latest().stop = vi.fn();
+  await click("Stop microphone");
+  expect(latest().stop).toHaveBeenCalledOnce();
+  await act(async () =>
+    latest().onresult?.({ results: [[{ transcript: "final words" }]] }),
+  );
+  expect(host.querySelector("textarea")!.value).toBe("final words");
+  expect(send).not.toHaveBeenCalled();
+});

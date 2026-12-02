@@ -4,6 +4,7 @@ connected apps (ask_dipak/integration.py, /v1/api/ask-dipak)."""
 
 from fastapi import FastAPI
 
+from ac_platform.ask_dipak.chat_http import install_ask_dipak_chat_http
 from ac_platform.ask_dipak.coaching_http import install_ask_dipak_coaching_http
 from ac_platform.ask_dipak.http import install_ask_dipak_http
 from ac_platform.ask_dipak.integration import install_ask_dipak_api
@@ -14,5 +15,6 @@ ORDER = 1620
 
 def install(app: FastAPI, ctx: RouteContext) -> None:
     install_ask_dipak_http(app, ctx)
+    install_ask_dipak_chat_http(app, ctx)
     install_ask_dipak_coaching_http(app, ctx)
     install_ask_dipak_api(app, ctx)

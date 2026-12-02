@@ -1,0 +1,199 @@
+"""Stored-first chat planning. Pure routing; no model can modify canonical lessons."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Mapping
+from functools import cache
+from importlib.resources import files
+from typing import Any, cast
+
+from ac_platform.ask_dipak import catalogue, library
+from ac_platform.ask_dipak.chat_language import COPY, Choice, Language, detect
+
+AI_LABEL = "AI guidance based on Dipak's material, not reviewed by Dipak"
+
+
+@cache
+def translations() -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(
+        files("ac_platform.ask_dipak").joinpath("chat_translations.json").read_text()
+    )
+    return data
+
+
+def translated(code: str, language: Language, lessons: Mapping[str, Any]) -> dict[str, str] | None:
+    entry = translations().get(code)
+    if entry and entry["source"] == library.content_sha256(lessons[code]):
+        return cast(dict[str, str] | None, entry.get(language))
+    return None
+
+
+def label(code: str, language: Language, lessons: Mapping[str, Any]) -> str:
+    local = translated(code, language, lessons)
+    if local:
+        return local["title"]
+    return str(lessons[code].get("title", code))
+
+
+def suggestions(
+    code: str, language: Language, lessons: Mapping[str, Any], answered: set[str]
+) -> list[dict[str, str]]:
+    return [
+        {"id": target, "text": label(target, language, lessons)}
+        for target in lessons[code]["next"]
+        if target in lessons and target not in answered and target != code
+    ][:3]
+
+
+def lesson_reply(
+    code: str, language: Language, served: library.Served, answered: set[str]
+) -> dict[str, Any]:
+    lesson = served.lessons[code]
+    local = translated(code, language, served.lessons)
+    # No silent machine translation or stale translations after a canonical edit.
+    quick = local["quick"] if local else lesson["quick"]
+    better = local["after"] if local else lesson.get("after", "")
+    return {
+        "text": quick + (f"\n\n{COPY[language]['better']}: {better}" if better else ""),
+        "source": "approved",
+        "lesson_id": code,
+        "version": served.version,
+        "language": language,
+        "translated": bool(local),
+        "translation_reviewed": False if local else None,
+        "translation_unavailable": not bool(local),
+        "suggestions": suggestions(code, language, served.lessons, answered | {code}),
+    }
+
+
+def normalize(text: str) -> str:
+    return re.sub(r"[^\w\s\u0900-\u097f]", " ", text.casefold()).strip()
+
+
+def plan(
+    text: str,
+    served: library.Served,
+    history: list[dict[str, Any]],
+    *,
+    choice: Choice = "auto",
+    suggestion_id: str | None = None,
+) -> dict[str, Any]:
+    previous = next((m for m in reversed(history) if m.get("role") == "assistant"), {})
+    language = detect(text, previous.get("language", "en"), choice)
+    answered = {m["lesson_id"] for m in history if m.get("lesson_id")}
+    offered = {s["id"]: s for s in previous.get("suggestions", [])}
+    code: str | None = None
+    # Only a server-offered choice on the latest answer can select a hidden branch.
+    if suggestion_id:
+        if suggestion_id not in offered or text != offered[suggestion_id]["text"]:
+            raise ValueError("That choice is no longer active. Read the latest reply.")
+        if suggestion_id.startswith("price:"):
+            code = {"price:budget": "PB04", "price:competitor": "PB03", "price:value": "EX02"}[
+                suggestion_id
+            ]
+        else:
+            code = suggestion_id
+    normalized = normalize(text)
+    if not code:
+        code = next(
+            (
+                key
+                for key, lesson in served.lessons.items()
+                if normalized in {normalize(key), normalize(lesson.get("title", ""))}
+            ),
+            None,
+        )
+    if not code:
+        code = next(
+            (
+                key
+                for key in served.lessons
+                if (local := translated(key, language, served.lessons))
+                and normalized == normalize(local["title"])
+            ),
+            None,
+        )
+    if code:
+        return lesson_reply(code, language, served, answered)
+    price = re.search(
+        r"price|expensive|costly|meh[ae]ng|mah[ae]ng|किंमत|मह[ँं]?ग|कीमत|महाग|प्राइस", normalized
+    )
+    specific = re.search(
+        r"competitor|compare|comparison|budget|afford|value|प्रतिस्पर्ध|तुलना|परवड|बजट|बजेट|फायदा|स्वस्त|cheaper|सस्त",
+        normalized,
+    )
+    if price and not specific:
+        return {
+            "text": COPY[language]["diagnose"],
+            "source": "diagnosis",
+            "language": language,
+            "version": served.version,
+            "suggestions": [
+                {"id": "price:" + key, "text": COPY[language][key]}
+                for key in ("budget", "competitor", "value")
+            ],
+            "other": COPY[language]["other"],
+        }
+    # Multilingual intent aliases augment the existing library retrieval.
+    intents = [
+        (r"budget|afford|परवड|बजट|बजेट|खर्च उठाना", "PB04"),
+        (r"competitor|cheaper|स्वस्त|सस्त|प्रतिस्पर्ध", "PB03"),
+        (r"discount|सवलत|छूट", "PB05"),
+        (r"value|फायदा|मूल्य", "EX02"),
+        (r"think about|soch|सोचकर|विचार करून", "OB03"),
+        (r"confiden|आत्मविश्वास", "CF01"),
+        (r"partner|wife|husband|पत्नी|पती|साथीदार|पार्टनर", "DM02"),
+        (r"closing|close|क्लोज|बंद.*सौदा", "CL01"),
+        (r"next step|अगला कदम|पुढच.*पाऊल", "NX02"),
+        (r"discovery|real problem|खरी अडचण|असली समस्या", "PG01"),
+    ]
+    intent_target: str | None = None
+    for pattern, target in intents:
+        if re.search(pattern, normalized):
+            # Long personalised situations need conditional grounded adaptation.
+            if len(text.split()) < 30:
+                return lesson_reply(target, language, served, answered)
+            intent_target = target
+            break
+    found = catalogue.search(text)[:3]
+    candidates = list(
+        dict.fromkeys(
+            ([intent_target] if intent_target else [])
+            + [q.id for q in found if q.id in served.lessons]
+        )
+    )[:3]
+    # An arbitrary token shared with a title is insufficient for an exact match.
+    if candidates and len(text.split()) < 12:
+        first = served.lessons[candidates[0]]
+        query_words = set(normalized.split()) - {
+            "how",
+            "do",
+            "i",
+            "a",
+            "the",
+            "is",
+            "to",
+            "what",
+            "my",
+            "can",
+            "in",
+            "it",
+            "of",
+            "and",
+        }
+        title_words = set(normalize(first.get("title", "")).split())
+        if (
+            len(query_words & title_words) >= 2
+            and len(query_words & title_words) / max(len(query_words), 1) >= 0.6
+        ):
+            return lesson_reply(candidates[0], language, served, answered)
+    if not candidates:
+        candidates = ["OB02", "PG01", "CF01"]
+    result = lesson_reply(candidates[0], language, served, answered)
+    result.update({"source": "fallback", "needs_ai": True, "retrieved": candidates})
+    result["text"] = (
+        COPY[language]["unavailable"] + "\n\n" + result["text"] + "\n\n" + COPY[language]["clarify"]
+    )
+    return result

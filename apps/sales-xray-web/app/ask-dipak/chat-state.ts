@@ -1,0 +1,148 @@
+export type Language = "auto" | "en" | "hi" | "mr" | "hinglish";
+export type Suggestion = Readonly<{ id: string; text: string }>;
+export type ChatMessage = Readonly<{
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  language?: Exclude<Language, "auto">;
+  source?: "approved" | "diagnosis" | "fallback" | "ai";
+  lesson_id?: string;
+  version?: string;
+  translated?: boolean;
+  translation_unavailable?: boolean;
+  suggestions?: readonly Suggestion[];
+  other?: string;
+  label?: string;
+}>;
+export type Conversation = Readonly<{
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  messages: readonly ChatMessage[];
+}>;
+export type Summary = Omit<Conversation, "messages">;
+export type ChatState = {
+  active: string | null;
+  draft: string;
+  language: Language;
+  introduced: boolean;
+  challengeDismissed: string | null;
+  pending?: {
+    id: string;
+    thread: string;
+    text: string;
+    after: string | null;
+    suggestion_id?: string;
+    language: Language;
+  };
+};
+export const EMPTY_CHAT_STATE: ChatState = {
+  active: null,
+  draft: "",
+  language: "auto",
+  introduced: false,
+  challengeDismissed: null,
+};
+const memory = new Map<string, ChatState>();
+export const storageKey = (person: string, tenant: string) =>
+  `ask-dipak-chat:v1:${person}:${tenant}`;
+export function readState(key: string): ChatState {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    if (
+      saved &&
+      typeof saved.draft === "string" &&
+      (saved.active === null || typeof saved.active === "string") &&
+      ["auto", "en", "hi", "mr", "hinglish"].includes(saved.language)
+    ) {
+      const state = { ...EMPTY_CHAT_STATE, ...saved } as ChatState;
+      memory.set(key, state);
+      return state;
+    }
+  } catch {
+    /* A blocked storage policy must not break chat. */
+  }
+  const remembered = memory.get(key);
+  if (remembered) return remembered;
+  try {
+    const preferences = JSON.parse(
+      localStorage.getItem(`${key}:preferences`) ?? "null",
+    );
+    if (preferences)
+      return {
+        ...EMPTY_CHAT_STATE,
+        introduced: preferences.introduced === true,
+        challengeDismissed:
+          typeof preferences.challengeDismissed === "string"
+            ? preferences.challengeDismissed
+            : null,
+        language: ["auto", "en", "hi", "mr", "hinglish"].includes(
+          preferences.language,
+        )
+          ? preferences.language
+          : "auto",
+      };
+  } catch {
+    /* Optional preferences do not contain the private draft. */
+  }
+  return { ...EMPTY_CHAT_STATE };
+}
+export function saveState(key: string, state: ChatState) {
+  memory.set(key, state);
+  try {
+    sessionStorage.setItem(key, JSON.stringify(state));
+    localStorage.setItem(
+      `${key}:preferences`,
+      JSON.stringify({
+        introduced: state.introduced,
+        challengeDismissed: state.challengeDismissed,
+        language: state.language,
+      }),
+    );
+  } catch {
+    /* In-memory tab switching still works. */
+  }
+}
+export async function chatRequest<T>(
+  path = "",
+  init: RequestInit = {},
+): Promise<T> {
+  const response = await fetch(
+    `/v1/sales-xray/ask-dipak/conversations${path}`,
+    {
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "error",
+      ...init,
+      headers: {
+        accept: "application/json",
+        ...(init.body ? { "content-type": "application/json" } : {}),
+        ...init.headers,
+      },
+    },
+  );
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data)
+    throw new Error(
+      typeof data?.detail === "string"
+        ? data.detail
+        : "Couldn’t load your chat. Your draft is kept. Try again.",
+    );
+  const isList = path === "";
+  const valid = isList
+    ? Array.isArray(data.conversations)
+    : init.method === "DELETE"
+      ? data.deleted === true
+      : typeof data.id === "string" && Array.isArray(data.messages);
+  if (!valid)
+    throw new Error("Couldn’t read your chat. Your draft is kept. Try again.");
+  return data as T;
+}
+export const speechLanguage = (
+  language: Language,
+  recent?: ChatMessage["language"],
+) => {
+  const chosen = language === "auto" ? recent : language;
+  return chosen === "mr" ? "mr-IN" : chosen === "en" ? "en-IN" : "hi-IN";
+};
