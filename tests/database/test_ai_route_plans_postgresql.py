@@ -520,6 +520,47 @@ def test_actual_cost_bound_failure_keeps_usage_and_does_not_try_another_provider
     assert caught.value.attempts[0].cost_usd == row.cost_usd
 
 
+def test_replaying_accepted_plan_cannot_send_another_paid_request(postgres_harness: Any) -> None:
+    case = setup(postgres_harness)
+    plan = case.resolve()
+    receipt = execute(
+        case, plan, lambda connection, request: httpx.Response(200, json=response(connection.kind))
+    )
+    with pytest.raises(plans.ExecutionFailure, match="route_dispatch_unavailable"):
+        execute(
+            case,
+            plan,
+            lambda *args: pytest.fail("accepted plan already dispatched"),
+            open_key=lambda *args: pytest.fail("must not reopen dispatched key"),
+        )
+    assert len(case.rows()) == 1 and case.rows()[0].id == receipt.attempts[0].id
+
+
+def test_fallback_retired_after_primary_rejection_is_not_replaced_by_latest_key(
+    postgres_harness: Any,
+) -> None:
+    case = setup(postgres_harness, kinds=("openai", "anthropic"))
+    opened = []
+
+    def loader(row: Any, environment: str) -> str:
+        opened.append(row.id)
+        return case.open_key(row, environment)
+
+    def handler(connection: Connection, request: httpx.Request) -> httpx.Response:
+        with case.engine.begin() as database:
+            database.execute(
+                update(IntegrationSecret)
+                .where(IntegrationSecret.id == case.identifiers[1])
+                .values(retired_at=NOW, retired_by="fixture")
+            )
+        return httpx.Response(429, json={})
+
+    with pytest.raises(plans.ExecutionFailure) as caught:
+        execute(case, case.resolve(), handler, open_key=loader)
+    assert opened == [case.identifiers[0]]
+    assert len(caught.value.attempts) == len(case.rows()) == 1
+
+
 def test_no_route_and_explicit_empty_revision_keep_legacy_default(
     postgres_harness: Any,
     monkeypatch: pytest.MonkeyPatch,

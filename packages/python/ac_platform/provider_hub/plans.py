@@ -21,7 +21,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Literal
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import insert, select, update
 from sqlalchemy.engine import Engine
@@ -132,6 +132,7 @@ class ApprovedTarget:
 
 @dataclass(frozen=True, slots=True)
 class Plan:
+    id: UUID
     operations_tenant_id: UUID
     environment: str
     route_id: UUID
@@ -265,6 +266,7 @@ def resolve(
                     raise Failure("route_price_not_approved")
             targets.append(ApprovedTarget(candidate, grant))
         return Plan(
+            uuid4(),
             operations_tenant_id,
             environment,
             row.id,
@@ -361,7 +363,10 @@ def execute(
     for index, target in enumerate(plan.targets):
         candidate, grant = target.candidate, target.grant
         chosen = Request(**{**asdict(request), "model": candidate.model})
-        identifier = uuid4()
+        # A retried worker cannot dispatch the same accepted plan twice. The
+        # primary key fences concurrent/replayed starts, including uncertain
+        # attempts whose finish write or worker process was interrupted.
+        identifier = uuid5(plan.id, f"{plan.sha256}:{index}")
         try:
             with engine.begin() as database:
                 row = _row(database, candidate.connection_id, plan.operations_tenant_id)

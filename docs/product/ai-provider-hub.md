@@ -92,7 +92,9 @@ re-reads the latest route. Receipts identify the actual successful destination a
 every attempted connection/model/usage/cost, including failures. Only explicit
 retryable provider rejection can reach an already approved fallback. Unknown cost
 remains unknown; ledger failure stops dispatch/fallback, and failure receipts keep
-attempts for canonical feature settlement. Native audio/tier plans explicitly
+attempts for canonical feature settlement. Each accepted plan has a nonce and
+deterministic attempt ids; the ledger primary key fences replay/concurrent starts
+before credentials or HTTP. Native audio/tier plans explicitly
 require native executors; they cannot acquire text capability through a model list.
 
 This module is an integration primitive. Existing feature entrypoints have
