@@ -1,0 +1,20 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "fad77b417ee148feb9832ff99bf9af8822eb7573",
+  "full": false,
+  "checks": [
+    "py"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/chats/chats.module.css"
+  ],
+  "routes": [],
+  "py_tests": [
+    "tests/infra/test_ci_prerequisite_bundle.py",
+    "tests/infra/test_ci_prerequisites.py",
+    "tests/infra/test_workbench_artifact_retention.py"
+  ],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
