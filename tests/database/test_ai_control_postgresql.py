@@ -22,7 +22,12 @@ from ac_platform.provider_hub.storage import ATTEMPTS
 from tests.database.test_conversation_reviews_postgresql import ReviewCase, run
 from tests.database.test_conversation_reviews_postgresql import postgres_harness as postgres_harness
 from tests.database.test_conversation_reviews_postgresql import review_case as review_case
-from tests.database.test_provider_keys_postgresql import FIRST, PLATFORM, _settings_for
+from tests.database.test_provider_keys_postgresql import FIRST, PLATFORM
+from tests.database.test_provider_keys_postgresql import _settings_for as _base_settings_for
+
+
+def _settings_for(case: ReviewCase) -> Any:
+    return _base_settings_for(case).model_copy(update={"environment": "staging"})
 
 
 class Fake:
@@ -96,6 +101,9 @@ async def exercise(case: ReviewCase, engine: Any, monkeypatch: pytest.MonkeyPatc
     )
     assert feature_test["ok"] is True and feature_test["model"] == "test-model"
     assert FIRST not in str(feature_test)
+    assert (await change("route", {**route, "feature": "ask_dipak"}))["revision"] == 1
+    draft_test = await change("feature_test", {"feature": "ask_dipak", "expected_revision": 1})
+    assert draft_test["ok"] is True and FIRST not in str(draft_test)
     with pytest.raises(Failure, match="save_route_before_test"):
         await change("feature_test", {"feature": "call_data.fast", "expected_revision": 2})
     with pytest.raises(Failure, match="feature_uses_default"):
@@ -135,6 +143,7 @@ async def exercise(case: ReviewCase, engine: Any, monkeypatch: pytest.MonkeyPatc
     assert row is not None and row.sealed.startswith("v2.") and FIRST not in row.sealed
     assert all(row["unknown_cost"] == 1 for row in view["usage"])
     assert view["execution"] == "two_feature_preferences"
+    assert {f["id"] for f in view["features"] if f["selectable"]} == {"ask_dipak", "call_data.fast"}
     assert next(f for f in view["features"] if f["id"] == "call_data.fast")["revision"] == 1
     await change("remove", {"provider": "openai"})
     with pytest.raises(Failure, match="route_target_invalid"):

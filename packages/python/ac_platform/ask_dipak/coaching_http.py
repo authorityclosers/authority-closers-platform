@@ -148,12 +148,11 @@ def install_ask_dipak_coaching_http(app: FastAPI, ctx: RouteContext) -> None:
         on_app_host(request)
         from ac_platform.provider_hub import features
 
-        if settings.operations_tenant_id is None or settings.external_side_effects_hold:
+        operations = settings.operations_tenant_id
+        if operations is None or settings.external_side_effects_hold:
             return {"enabled": False}
         selected = await auth.database.run_sync(
-            lambda db: features.latest(
-                db, settings.operations_tenant_id, settings.environment, "ask_dipak"
-            )
+            lambda db: features.latest(db, operations, settings.environment, "ask_dipak")
         )
         return {"enabled": selected is not None and bool(selected.targets)}
 
@@ -166,7 +165,8 @@ def install_ask_dipak_coaching_http(app: FastAPI, ctx: RouteContext) -> None:
     ) -> dict[str, Any]:
         response.headers.update(PRIVATE)
         writer(request)
-        if settings.external_side_effects_hold or settings.operations_tenant_id is None:
+        operations = settings.operations_tenant_id
+        if settings.external_side_effects_hold or operations is None:
             return {"enabled": False}
         import asyncio
 
@@ -174,9 +174,7 @@ def install_ask_dipak_coaching_http(app: FastAPI, ctx: RouteContext) -> None:
         from ac_platform.provider_hub.adapters import Failure
 
         selected = await auth.database.run_sync(
-            lambda db: features.latest(
-                db, settings.operations_tenant_id, settings.environment, "ask_dipak"
-            )
+            lambda db: features.latest(db, operations, settings.environment, "ask_dipak")
         )
         if selected is None or not selected.targets:
             return {"enabled": False}

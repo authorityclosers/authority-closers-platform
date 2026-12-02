@@ -1,8 +1,8 @@
 """Call-data fast admission and actual destination accounting for the admin preference.
 
 Original prompt/schema, consent, retention, erasure, attempts and result validation
-remain in the call-data engine. Unknown-priced/uncertain routed work keeps its full
-remaining pipeline budget hold instead of becoming a zero-cost completion.
+remain in the call-data engine. Unknown-priced/uncertain routed work keeps its planning
+pipeline budget hold instead of becoming a zero-cost completion.
 """
 
 from __future__ import annotations
@@ -72,13 +72,25 @@ class Prepared:
     def _cost(self, attempts: Any) -> Decimal | None:
         if not attempts or any(a.cost_usd is None for a in attempts):
             return None
-        return (sum((a.cost_usd for a in attempts), Decimal(0)) * USD_TO_INR).quantize(
+        amount = (sum((a.cost_usd for a in attempts), Decimal(0)) * USD_TO_INR).quantize(
             Decimal("0.0001"), rounding=ROUND_CEILING
         )
+        # Full amounts remain in the hub ledger; preserve a budget hold when the
+        # older Numeric(12,4) display cannot represent hostile usage counters.
+        return amount if amount < Decimal(100_000_000) else None
 
     @staticmethod
     def _usage(usage: Any) -> dict[str, Any]:
-        return {"promptTokenCount": usage.input_tokens, "candidatesTokenCount": usage.output_tokens}
+        # Complete counters remain in the hub ledger. Legacy display columns are
+        # int32; a hostile counter must not prevent the canonical failure write.
+        return {
+            "promptTokenCount": usage.input_tokens
+            if usage.input_tokens is not None and usage.input_tokens < 2**31
+            else None,
+            "candidatesTokenCount": usage.output_tokens
+            if usage.output_tokens is not None and usage.output_tokens < 2**31
+            else None,
+        }
 
     def settled(self) -> Decimal:
         return self.cost if self.cost is not None else self.hold
@@ -126,4 +138,9 @@ def prepare(
     )
     if plan is None:
         return None
-    return Prepared(runtime, plan, request, remaining)
+    return Prepared(
+        runtime,
+        plan,
+        request,
+        (plan[0].ceiling_usd * USD_TO_INR).quantize(Decimal("0.0001"), rounding=ROUND_CEILING),
+    )
