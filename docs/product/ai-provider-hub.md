@@ -1,9 +1,75 @@
 # Unified AI provider hub: implementation status
 
 Owner brief: one platform control panel for provider keys, models, routes and usage.
-This change extends the existing `/sales-xray/providers` hub and key store. It is a
-foundation for that brief; universal runtime routing is **not complete** and this
-branch must not be presented as a finished staging release.
+This change extends the existing `/sales-xray/providers` hub and key store. The
+2 December Release 2 steer limits selectable routing to Call analysis and Ask
+Dipak. Universal routing remains a follow-up. No staging or production deployment
+is implied by the implementation or hosted fictional-provider tests.
+
+## Release 2 behavior
+
+- The existing Providers screen accepts Anthropic, OpenAI, Gemini, xAI, native
+  Deepgram/ElevenLabs and compatible gateways including Groq. Paste a key, discover
+  or enter a model, Test connection, then Save key. Saving requires the exact
+  successful probe receipt. Keys clear after save; only the last four characters
+  are returned. Replacing/removing retires the prior row without erasing history.
+- Routing has exactly two editable features. Call analysis means the existing
+  call-data fast extraction of details and follow-ups; transcription, report
+  scoring and the deep pipeline keep their current defaults. Other features show
+  Uses default. Only tested text connections and their model lists are selectable.
+- Saving a nonempty preference applies to new requests immediately. Changing the
+  provider/model requires another save before Test this feature is enabled.
+  Feature tests exercise real feature prompt/schema and validation with synthetic
+  input; they can incur provider charges. Choosing Uses default and saving appends
+  an empty route revision and restores the original behavior.
+- Both features use `provider_hub.features.Runtime` and the existing immutable
+  planner/executor. Source, route revision, exact key row, model, endpoint and
+  request are frozen before admission and checked again before dispatch. A
+  removed key, changed source, edited route or exhausted allowance refuses; there
+  is no silent provider replacement or fallback in this release.
+- Call-data retains its consent, retention, erasure, newest-transcript, pipeline
+  cap and result-validation checks. Its start/outcome rows record the chosen
+  provider/model, usage and estimate once. Hub attempts are informational for this
+  feature, avoiding a second spend settlement. Interrupted/unknown-cost work
+  keeps its planning hold. Legacy numeric displays cannot overflow on hostile
+  token counters; the full counters remain in the hub ledger.
+- Ask Dipak 2's stored lessons, practice sequence, missions and scores remain the
+  default. An explicit Ask Dipak route exposes a separate Use AI drafts choice.
+  Only after the seller opts in does Send call the shared hub. The answer is
+  labelled AI draft / Not reviewed by Dipak. The request includes only the
+  question and seller-visible approved lesson fields; internal locks stay on the
+  server. A model never writes lessons, missions, scores or private history.
+  Leaving aborts the browser request and prevents stale replies from appearing.
+- Ask Dipak's status/reply endpoints retain signed-in app-host and safe-origin
+  admission and no-store responses. The external-side-effects hold disables this
+  path. Dispatch serializes across API workers, rechecks the served library
+  version, environment daily/monthly caps and a 20-attempt/minute platform limit,
+  and commits its reservation before network work. Known model estimates use
+  existing immutable price snapshots; missing price/usage stays unknown and keeps
+  a ₹10 planning estimate. This is a budget estimate, never a customer charge.
+- Migration chain is 0166 → 0167 (explicit Ask Dipak practice answers) → 0168
+  (route revisions and content-free attempts, including separate reservation
+  amounts). All three backup/restore parity maps recognize both new heads. The
+  combined post-call check-in flag stays OFF.
+
+### Operator requirements and acceptance
+
+API key storage uses the environment's injected `AC_INTEGRATIONS_SEAL_KEY` and
+operations workspace, as the existing hub does. The call-data orchestration
+process must have the same environment/operations workspace and authorized master
+key source (injected platform key, or the existing typed `provider_hub` service
+entry's private master-key file). Its normalized HTTP child receives one selected
+provider key and no platform key/database credentials. Legacy/native service
+launchers retain their existing boundaries. Installing the approved worker
+manifest and its private key-file access belongs to the release operator; it is
+not performed by a route save. A route that cannot open its key fails closed.
+
+On staging, the operator should add the existing key without printing it, verify
+both feature tests, run one eligible call-data analysis and one opted-in mentor
+question, check actual model/attempt/usage records, then restore defaults and
+confirm the original behavior. Verify replacement/removal and stale-route refusal.
+Do not claim paid-provider or staging acceptance from mocked HTTP tests. Keep
+`NEXT_PUBLIC_ASK_DIPAK_COMBINED_CHECKIN` unset/zero.
 
 ## Implemented
 
@@ -76,7 +142,7 @@ branch must not be presented as a finished staging release.
   Legacy service entries retain their original launch path; dry runs and erasure
   cleanup do not require hub keys.
 
-## Required before runtime activation
+## Remaining universal routing work (outside Release 2)
 
 `provider_hub.plans` supplies a key-free pre-admission contract for the remaining
 integrations. `resolve` snapshots one route revision and the exact connection,
@@ -98,7 +164,7 @@ before credentials or HTTP. Native audio/tier plans explicitly
 require native executors; they cannot acquire text capability through a model list.
 
 This module is an integration primitive. The lead-reply queue now adopts it in the explicit release-approved route mode;
-other feature entrypoints have **not** adopted it; the synthetic route-storage/adapter contract matrix is not
+Release 2 call-data and Ask Dipak adopt it as described above; the remaining feature entrypoints have **not** adopted it; the synthetic route-storage/adapter contract matrix is not
 full active feature integration evidence. There is no new runtime toggle, launcher,
 activation, migration or staging deployment. The previously verified native
 credential launch/admission paths are unchanged. Each real feature still needs
@@ -113,7 +179,7 @@ also have exact-row launch/admission, preserving their current model and canonic
 usage/cost records. Universal model/provider/fallback selection from draft routes
 and connection/attempt attribution across changed destinations remain incomplete.
 
-Therefore route edits are currently drafts. The bridge defaults to the existing
+For features outside the two Release 2 preferences, prior draft route records remain inactive. The bridge defaults to the existing
 feature callback. Even its internal rollout switch refuses a changed provider or
 model, preventing an accidental switch from mispricing old feature records. This
 switch is not an activation recipe. Do not enable it on staging or production as
