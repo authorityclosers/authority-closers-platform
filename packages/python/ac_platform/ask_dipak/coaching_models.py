@@ -65,6 +65,11 @@ class SalesXrayAskDipakCallCheck(Base):
             "call_event_id IS NOT NULL OR submission_id IS NOT NULL",
             name="sx_adc_call",
         ),
+        CheckConstraint(
+            "answer IS NULL OR (answer IN ('yes', 'partly', 'not_yet', 'no_opportunity') "
+            "AND done = (answer = 'yes'))",
+            name="sx_adc_answer",
+        ),
         Index("ix_sx_ask_dipak_check_person", "person_id", "created_at"),
         Index("ix_sx_ask_dipak_check_tenant", "tenant_id", "created_at"),
     )
@@ -79,6 +84,7 @@ class SalesXrayAskDipakCallCheck(Base):
     lead_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
     question_id: Mapped[str] = mapped_column(String(16))
     done: Mapped[bool] = mapped_column(Boolean)
+    answer: Mapped[str | None] = mapped_column(String(20), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

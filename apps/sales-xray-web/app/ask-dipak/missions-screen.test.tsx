@@ -98,11 +98,14 @@ function serve() {
       if (check) {
         const [answer] = body.answers as {
           question_id: string;
-          done: boolean;
+          done?: boolean;
+          answer?: string;
         }[];
         fake.answers[check[1]] = {
           ...(fake.answers[check[1]] ?? {}),
-          [answer.question_id]: answer.done,
+          [answer.question_id]: answer.answer
+            ? answer.answer === "yes"
+            : Boolean(answer.done),
         };
         return json({});
       }

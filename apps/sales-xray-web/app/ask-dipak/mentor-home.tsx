@@ -1,0 +1,281 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Button } from "../ds";
+import { DsScope } from "../ds/scope";
+import { notify } from "../notice-center";
+import { MentorComposer } from "./mentor-composer";
+import { retryLesson, useLesson } from "./lessons";
+import { questionById, questionLabel, searchQuestions } from "./library";
+import { setActive } from "./coaching-client";
+import { setItem } from "./progress";
+import { go } from "./nav";
+import css from "./mentor.module.css";
+
+const DIAGNOSIS = [
+  [
+    "हाँ, बात समझता हूँ लेकिन apply नहीं कर पाता।",
+    "Theory समझना और live call में apply करना अलग है।",
+  ],
+  ["कभी-कभी भूल जाता हूँ।", "एक छोटा cue और next-call action रखें।"],
+  [
+    "अभी इस situation का मौका नहीं आया।",
+    "Relevant opportunity आने पर ही practice assess करें।",
+  ],
+] as const;
+
+/** Approved retrieval only. Arbitrary personal replies await the shared AI router. */
+function MentorLesson({
+  id,
+  initialPicked,
+}: {
+  id: string;
+  initialPicked?: number;
+}) {
+  const served = useLesson(id);
+  const lesson = served.lesson;
+  const [picked, setPicked] = useState<number | null>(initialPicked ?? null);
+  const [compared, setCompared] = useState(false);
+  const [diagnosis, setDiagnosis] = useState<number | null>(null);
+  const [ended, setEnded] = useState(false);
+  const [pinning, setPinning] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [deep, setDeep] = useState(false);
+  useEffect(() => {
+    if (served.status === "failed")
+      notify({
+        id: "ask-dipak-lesson",
+        tone: "error",
+        title: "Lesson is waiting to open",
+        action: {
+          label: "Retry",
+          run: () => {
+            void retryLesson(id);
+          },
+        },
+      });
+  }, [served.status, id]);
+  if (!lesson)
+    return (
+      <div
+        className={css.skeleton}
+        aria-busy={served.status === "loading"}
+        role="status"
+      >
+        {served.status === "loading"
+          ? "Opening Dipak’s lesson…"
+          : "Lesson is waiting to open. You can keep typing below."}
+      </div>
+    );
+  const pin = async () => {
+    if (pinning || pinned) return;
+    setPinning(true);
+    try {
+      if (!(await setItem(id, "mission", true)))
+        throw new Error("Mission was not saved");
+      await setActive(id, true);
+      setPinned(true);
+    } catch {
+      notify({
+        id: "ask-dipak-pin",
+        tone: "error",
+        title: "Mission isn’t active yet",
+        message:
+          "You can keep up to six active missions. Open My missions to check, then try again.",
+        action: { label: "My missions", run: () => go({ kind: "missions" }) },
+      });
+    } finally {
+      setPinning(false);
+    }
+  };
+  return (
+    <article className={css.lesson}>
+      <p className={css.source}>Ask Dipak · Approved stored lesson</p>
+      <div className={css.answer}>{lesson.quick}</div>
+      <div className={css.actions}>
+        <Button type="button" onClick={() => setDeep((value) => !value)}>
+          {deep ? "Hide deep lesson" : "Explain more"}
+        </Button>
+        <Button type="button" onClick={() => go({ kind: "lesson", id })}>
+          Full lesson
+        </Button>
+        {!ended && (
+          <Button type="button" onClick={() => setEnded(true)}>
+            End practice
+          </Button>
+        )}
+      </div>
+      {deep && (
+        <div className={css.answer}>
+          {lesson.deep.map((paragraph, index) => (
+            <p key={index}>{paragraph}</p>
+          ))}
+        </div>
+      )}
+      {!ended && picked === null && (
+        <section aria-label="Your turn" className={css.prompt}>
+          <h3>अब आपकी बारी — आप क्या जवाब देंगे?</h3>
+          <p>{lesson.scenario}</p>
+          {lesson.options.map((option, index) => (
+            <button
+              className={css.option}
+              type="button"
+              key={index}
+              onClick={() => setPicked(index)}
+            >
+              <span>{"ABC"[index]}.</span>
+              {option[0]}
+            </button>
+          ))}
+          <Button type="button" variant="ghost" onClick={() => setEnded(true)}>
+            Skip for now
+          </Button>
+        </section>
+      )}
+      {picked !== null && (
+        <section className={css.feedback} aria-label="Dipak’s feedback">
+          <strong>Dipak की बात</strong>
+          <p>{lesson.options[picked][1]}</p>
+          <p>{lesson.options[picked][2]}</p>
+          <Button type="button" onClick={() => setCompared((value) => !value)}>
+            {compared ? "Hide comparisons" : "Compare other options"}
+          </Button>
+          {compared &&
+            lesson.options.map((option, index) => (
+              <p key={index}>
+                {"ABC"[index]}. {option[1]} {option[2]}
+              </p>
+            ))}
+        </section>
+      )}
+      {!ended && picked !== null && diagnosis === null && (
+        <section className={css.prompt} aria-label="One follow-up question">
+          <h3>क्या यह situation आपके साथ भी होती है?</h3>
+          {DIAGNOSIS.map(([label], index) => (
+            <button
+              type="button"
+              className={css.option}
+              key={label}
+              onClick={() => setDiagnosis(index)}
+            >
+              {label}
+            </button>
+          ))}
+          <Button type="button" variant="ghost" onClick={() => setEnded(true)}>
+            Not now
+          </Button>
+        </section>
+      )}
+      {diagnosis !== null && <p>{DIAGNOSIS[diagnosis][1]}</p>}
+      {(ended || diagnosis !== null) && (
+        <section className={css.prompt}>
+          <h3>याद रखने वाली बात</h3>
+          <p>{lesson.cue}</p>
+          <h3>Next-call mission</h3>
+          <p>{lesson.mission}</p>
+          <Button
+            type="button"
+            onClick={() => void pin()}
+            disabled={pinning || pinned}
+          >
+            {pinned ? "Mission pinned" : "Pin this mission"}
+          </Button>
+          <p className={css.hint}>
+            Your own practice report is separate from observed call evidence.
+          </p>
+        </section>
+      )}
+    </article>
+  );
+}
+
+export function MentorHome({
+  initialLesson,
+  initialPicked,
+}: { initialLesson?: string; initialPicked?: number } = {}) {
+  const [question, setQuestion] = useState("");
+  const [selected, setSelected] = useState<string | null>(
+    initialLesson ?? null,
+  );
+  const [matches, setMatches] = useState<readonly string[]>([]);
+  const send = (text: string) => {
+    setQuestion(text);
+    const exact =
+      questionById(text.toUpperCase()) ??
+      searchQuestions(text).find(
+        (item) => item.title.toLowerCase() === text.toLowerCase(),
+      );
+    const found = exact ? [exact] : searchQuestions(text);
+    // A related lesson is not presented as a generated answer to an arbitrary situation.
+    setSelected(exact?.id ?? (found.length === 1 ? found[0].id : null));
+    setMatches(found.slice(0, 3).map((item) => item.id));
+  };
+  return (
+    <DsScope>
+      <section className={css.mentor} aria-label="Interactive sales mentor">
+        <p className={css.title}>आज किस चीज़ में मदद चाहिए?</p>
+        <p className={css.hint}>
+          Learn and practise with Dipak’s approved lessons. This is a learning
+          guide; Dipak is not replying live.
+        </p>
+        {question && <p className={css.user}>{question}</p>}
+        {selected ? (
+          <MentorLesson
+            key={selected + question}
+            id={selected}
+            initialPicked={initialPicked}
+          />
+        ) : question ? (
+          <div className={css.prompt}>
+            <p>
+              {matches.length
+                ? "Which approved lesson matches your situation?"
+                : "I couldn’t find an approved lesson for this question. Try a sales topic such as price, trust or closing."}
+            </p>
+            {matches.map((id) => (
+              <button
+                type="button"
+                key={id}
+                className={css.option}
+                onClick={() => setSelected(id)}
+              >
+                {questionLabel(questionById(id)!)}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className={css.actions}>
+            {["PB03", "DM02", "OB03"].map((id) => (
+              <Button
+                type="button"
+                key={id}
+                onClick={() => {
+                  setQuestion(questionLabel(questionById(id)!));
+                  setSelected(id);
+                  setMatches([]);
+                }}
+              >
+                {questionLabel(questionById(id)!)}
+              </Button>
+            ))}
+          </div>
+        )}
+        {(selected || question) && (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setSelected(null);
+              setQuestion("");
+              setMatches([]);
+            }}
+          >
+            New question
+          </Button>
+        )}
+        <MentorComposer onSend={send} />
+        <p className={css.hint}>Practice resets when you leave this page.</p>
+      </section>
+    </DsScope>
+  );
+}

@@ -22,6 +22,7 @@ import {
 import styles from "./ask-dipak.module.css";
 import {
   answerCall,
+  answerPractice,
   CoachingError,
   readCalls,
   readGrowth,
@@ -38,7 +39,7 @@ import { toneOfCategory } from "./tones";
 
 const WORDS = {
   title: "My Next-call missions",
-  sub: "Keep up to 3 active. After each call, say whether you did them.",
+  sub: "Keep up to 6 active. After each call, say whether you did them.",
   waiting: "Waiting for your answer",
   active: "Active",
   ticked: "Ticked, not active",
@@ -54,7 +55,7 @@ const WORDS = {
   explore: "Explore situations",
   noCalls: "Your calls from leads show here, to answer after each one.",
   noActive: "Make a mission active to be asked about it after calls.",
-  full: "3 are active. Drop one to add another.",
+  full: "6 are active. Drop one to add another.",
   failed: "Couldn’t open your missions",
   retry: "Try again",
 };
@@ -312,10 +313,38 @@ export function MissionsScreen({ open }: { open?: (view: AskView) => void }) {
                       className={styles.smallBtn}
                       disabled={busy}
                       onClick={() =>
-                        void run(() => answerCall(call.call_id, code, false))
+                        void run(() =>
+                          answerPractice(call.call_id, {
+                            [code]: "no_opportunity",
+                          }),
+                        )
                       }
                     >
                       {WORDS.didnt}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.smallBtn}
+                      disabled={busy}
+                      onClick={() =>
+                        void run(() =>
+                          answerPractice(call.call_id, { [code]: "partly" }),
+                        )
+                      }
+                    >
+                      Partly
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.smallBtn}
+                      disabled={busy}
+                      onClick={() =>
+                        void run(() =>
+                          answerPractice(call.call_id, { [code]: "not_yet" }),
+                        )
+                      }
+                    >
+                      Not yet
                     </button>
                   </span>
                 </div>

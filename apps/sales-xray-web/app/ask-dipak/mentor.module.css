@@ -1,0 +1,185 @@
+.mentor {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  color: var(--sx-ink);
+}
+.title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+.hint,
+.source {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.source {
+  font-weight: 650;
+}
+.lesson {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.answer {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+  font-size: 16px;
+}
+.answer p {
+  margin: 0 0 12px;
+}
+.user {
+  margin: 0 0 0 auto;
+  padding: 12px 16px;
+  max-width: 92%;
+  border-radius: 16px;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.prompt,
+.feedback,
+.composer {
+  border: 1px solid var(--sx-line);
+  background: var(--sx-surface);
+  border-radius: 16px;
+  padding: 16px;
+  min-width: 0;
+}
+.prompt h3,
+.feedback p {
+  margin: 0 0 10px;
+}
+.prompt p {
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.feedback {
+  border-inline-start: 3px solid var(--sx-accent);
+  line-height: 1.65;
+}
+.option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  margin: 8px 0;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 12px;
+  padding: 12px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: start;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.option[aria-pressed="true"] {
+  border-color: var(--sx-accent);
+  box-shadow: inset 0 0 0 1px var(--sx-accent);
+}
+.option:focus-visible,
+.composer :focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 3px;
+}
+.composer {
+  display: grid;
+  gap: 12px;
+  position: sticky;
+  bottom: 0;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+.language {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.language select {
+  min-height: 44px;
+  max-width: 100%;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 8px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font-size: 16px;
+  padding: 6px;
+}
+.draft {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+.draft textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-height: 160px;
+  resize: vertical;
+  border: 1px solid var(--sx-line-strong);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  border-radius: 10px;
+  padding: 10px;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.skeleton {
+  min-height: 160px;
+  background: var(--sx-surface);
+  border: 1px solid var(--sx-line);
+  border-radius: 16px;
+  padding: 16px;
+  color: var(--sx-muted);
+}
+.browse {
+  margin-top: 24px;
+}
+.browse summary {
+  min-height: 48px;
+  padding: 12px 0;
+  cursor: pointer;
+  font-weight: 650;
+}
+.checks {
+  margin-top: 16px;
+}
+.checks fieldset {
+  border: 0;
+  padding: 0;
+  margin: 16px 0;
+  min-width: 0;
+}
+.checks legend {
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.checkOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.checkOptions .option {
+  margin: 0;
+}

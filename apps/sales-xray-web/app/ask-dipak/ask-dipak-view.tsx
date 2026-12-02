@@ -22,6 +22,7 @@ import {
   type RefObject,
 } from "react";
 
+import { useWorkspaceAccess } from "../workspace-access";
 import { useTabAgain } from "../shell/tab-again";
 import styles from "./ask-dipak.module.css";
 import { COPY } from "./copy";
@@ -34,6 +35,8 @@ import { CharacterStill, type CharacterStillName } from "./characters";
 import { AskDipakLockup } from "./lockup";
 import { LessonScreen } from "./lesson-screen";
 import { MissionsScreen } from "./missions-screen";
+import { MentorHome } from "./mentor-home";
+import mentorCss from "./mentor.module.css";
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -713,6 +716,7 @@ export function AskDipakView({
   }>;
 } = {}) {
   const params = useSearchParams();
+  const identity = useWorkspaceAccess()?.context;
   const view = parseView(params);
   const href = viewHref(view);
   const progress = useProgress();
@@ -777,7 +781,17 @@ export function AskDipakView({
   let screen: ReactNode;
   switch (view.kind) {
     case "home":
-      screen = <HomeScreen open={open} />;
+      screen = (
+        <>
+          <MentorHome
+            key={`${identity?.personId ?? "review"}:${identity?.tenantId ?? "review"}`}
+          />
+          <details className={mentorCss.browse}>
+            <summary>Browse lessons and missions</summary>
+            <HomeScreen open={open} />
+          </details>
+        </>
+      );
       break;
     case "topics":
       screen = <TopicsScreen open={open} back={back} />;
