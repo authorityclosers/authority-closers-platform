@@ -1,0 +1,47 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "454f1c171ee8c453980466fa7c060bb0bf623376",
+  "full": false,
+  "checks": [
+    "py"
+  ],
+  "changed_files": [
+    "packages/python/ac_platform/call_data/deep_runner.py",
+    "packages/python/ac_platform/call_data/runner.py",
+    "packages/python/ac_platform/conversation_intelligence/brain4_shadow.py",
+    "packages/python/ac_platform/conversation_intelligence/pointer_review_cli.py",
+    "packages/python/ac_platform/lead_desk/ai_replies/cli.py",
+    "packages/python/ac_platform/one_pass/gemini.py",
+    "packages/python/ac_platform/one_pass/runner.py",
+    "packages/python/ac_platform/partner_events/cli.py",
+    "packages/python/ac_platform/partner_events/pipeline.py",
+    "packages/python/ac_platform/provider_hub/runtime.py",
+    "packages/python/ac_platform/provider_hub/workers.py",
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    "tests/database/test_ai_worker_admission_postgresql.py",
+    "tests/unit/provider_hub/test_workers.py"
+  ],
+  "routes": [],
+  "py_tests": [
+    "tests/unit/provider_hub/test_workers.py",
+    "tests/unit/provider_hub/test_feature_bridge.py",
+    "tests/unit/one_pass/test_one_pass.py",
+    "tests/unit/lead_desk_ai_replies/test_ai_reply_registry.py",
+    "tests/unit/call_data",
+    "tests/unit/conversation_intelligence/test_pointer_review.py",
+    "tests/unit/conversation_intelligence/test_brain4.py",
+    "tests/database/test_ai_worker_admission_postgresql.py",
+    "tests/database/test_call_data_postgresql.py",
+    "tests/database/test_call_data_deep_postgresql.py",
+    "tests/database/test_one_pass_postgresql.py",
+    "tests/database/test_pointer_review_admission_postgresql.py",
+    "tests/database/test_brain4_shadow_postgresql.py",
+    "tests/database/test_partner_events_postgresql.py",
+    "tests/database/test_lead_desk_ai_replies_postgresql.py"
+  ],
+  "include_paths": [
+    "scripts/ci/ci-prerequisite-bootstrap.json"
+  ],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
