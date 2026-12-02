@@ -105,7 +105,7 @@ def test_real_alarm_writes_failure_record(tmp_path, monkeypatch):
 
 
 def test_request_loop_does_not_swallow_deadline(monkeypatch):
-    def expired(*args):
+    def expired(*args, **kwargs):
         raise TimeoutError("deadline")
 
     monkeypatch.setattr(SMOKE, "probe", expired)
