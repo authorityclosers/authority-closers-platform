@@ -109,7 +109,10 @@ SPEND_SQL = text(
              OR NOT EXISTS (SELECT 1 FROM call_data_runs o WHERE o.supersedes_id = d.id))
       UNION ALL
       SELECT 'lead_desk_ai', CASE WHEN a.mode = 'auto' THEN 'auto' ELSE 'person' END,
-             {_REPLY_AT}, coalesce(a.provider, 'gemini'), coalesce(a.model, ''),
+             {_REPLY_AT},
+             CASE WHEN a.usage_ref LIKE 'hub:%' THEN 'reserved'
+                  ELSE coalesce(a.provider, 'gemini') END,
+             CASE WHEN a.usage_ref LIKE 'hub:%' THEN '' ELSE coalesce(a.model, '') END,
              coalesce(a.input_tokens, 0), coalesce(a.output_tokens, 0), 0,
              coalesce(a.cost_inr, 0)
       FROM lead_desk_ai_replies a

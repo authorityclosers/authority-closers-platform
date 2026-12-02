@@ -137,10 +137,13 @@ def source_digest(database: Any, reply_id: UUID) -> str:
         if lead is None:
             raise Failure("route_source_unavailable")
         values.append(list(lead))
-        # Hash the exact relevant channel history, including erased rows. Meta lead
-        # names stay excluded by service.prepare; hashes cannot enter a prompt.
+        # Match service.prepare's filters BEFORE limiting the history. Otherwise
+        # newer comments/erased rows could hide an older prompt message from this
+        # fingerprint. Meta lead names stay excluded by service.prepare.
         messages: Any = LeadWhatsAppMessage if row.channel == "whatsapp" else LeadSocialMessage
-        query = select(messages.__table__).where(messages.tenant_id == row.tenant_id)
+        query = select(messages.__table__).where(
+            messages.tenant_id == row.tenant_id, messages.erased_at.is_(None)
+        )
         if row.channel == "whatsapp":
             from ac_platform.lead_desk.whatsapp.cloud import wa_id
 
@@ -148,7 +151,20 @@ def source_digest(database: Any, reply_id: UUID) -> str:
                 (messages.lead_id == row.lead_id) | (messages.wa_id == wa_id(lead.phone))
             )
         else:
-            query = query.where(messages.lead_id == row.lead_id, messages.channel == row.channel)
+            account = database.execute(
+                select(LeadSocialMessage.account_id).where(
+                    LeadSocialMessage.id == row.message_id,
+                    LeadSocialMessage.tenant_id == row.tenant_id,
+                )
+            ).scalar_one_or_none()
+            values.append(str(account))
+            query = query.where(
+                messages.lead_id == row.lead_id,
+                messages.channel == row.channel,
+                messages.kind != "comment",
+            )
+            if account is not None:
+                query = query.where(messages.account_id == account)
         values.append(
             [
                 list(item)
@@ -349,9 +365,9 @@ class Runtime:
                     row.outcome, row.reason, row.settled_at = "failed", "route_interrupted", now
                 return {"reply": str(reply_id), "mode": row.mode, "outcome": row.outcome}
             try:
-                before = await db.run_sync(lambda sync: source_digest(sync, row.id))
+                before = await db.run_sync(lambda sync: source_digest(sync, reply_id))
                 ready = await service.prepare_row(db, row, now=now)
-                after = await db.run_sync(lambda sync: source_digest(sync, row.id))
+                after = await db.run_sync(lambda sync: source_digest(sync, reply_id))
             except Failure:
                 before, after = "", "changed"
             late = None if ready is None or row.mode != "auto" else service.gone_by(row, ready)
@@ -377,7 +393,7 @@ class Runtime:
                     max_tokens=approval.max_output_tokens,
                     schema=registry.SCHEMA,
                 )
-                source_sha = await db.run_sync(lambda sync: source_digest(sync, row.id))
+                source_sha = await db.run_sync(lambda sync: source_digest(sync, reply_id))
                 context = Context(
                     row.id,
                     plans.Source(row.tenant_id, "lead_desk_ai", source_sha),
@@ -471,7 +487,7 @@ class Runtime:
             # Unknown paid usage retains the approved ceiling. It never settles as
             # free. Each actual provider/model gets its own canonical audit receipt.
             fx = approval.usd_to_inr
-            entries = []
+            entries: list[dict[str, Any]] = []
             for attempt in attempts:
                 target = next(t for t in plan.targets if t.candidate == attempt.candidate)
                 entries.append(
@@ -483,6 +499,7 @@ class Runtime:
                         "outcome": attempt.outcome,
                         "input_tokens": attempt.usage.input_tokens,
                         "output_tokens": attempt.usage.output_tokens,
+                        "cached_tokens": attempt.usage.cached_tokens,
                         "cost_usd": None if attempt.cost_usd is None else str(attempt.cost_usd),
                         "cost_inr": str(
                             money(
@@ -536,7 +553,7 @@ class Runtime:
                     },
                 )
                 try:
-                    current_source = await db.run_sync(lambda sync: source_digest(sync, row.id))
+                    current_source = await db.run_sync(lambda sync: source_digest(sync, reply_id))
                 except Failure:
                     current_source = ""
                 if current_source != plan.source.source_sha256:

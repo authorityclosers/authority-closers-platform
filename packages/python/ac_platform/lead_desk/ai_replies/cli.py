@@ -279,7 +279,9 @@ async def _run(
     if url.startswith("postgresql://"):
         url = "postgresql+psycopg://" + url[len("postgresql://") :]
     # psycopg's async driver, as the API's own engine (``db.session``).
-    database = create_async_engine(url.replace("+asyncpg", "+psycopg"), pool_pre_ping=True)
+    database = create_async_engine(
+        url.replace("+asyncpg", "+psycopg"), pool_pre_ping=True, hide_parameters=True
+    )
     sessions = async_sessionmaker(database, expire_on_commit=False)
     try:
         async with database.connect() as lock:

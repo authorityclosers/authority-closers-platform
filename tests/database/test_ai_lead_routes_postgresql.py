@@ -21,8 +21,18 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from ac_platform.ai_spend import ledger
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import verify_audit_chain
+from ac_platform.integrations.models import IntegrationSecret
 from ac_platform.lead_desk.ai_replies import admin_settings, cli, rules
-from ac_platform.lead_desk.models import LeadAiReply, LeadAiSettings, LeadDeskSettings
+from ac_platform.lead_desk.models import (
+    Lead,
+    LeadAiReply,
+    LeadAiSettings,
+    LeadDeskSettings,
+    LeadSocialAccount,
+    LeadSocialMessage,
+    LeadWhatsAppMessage,
+    LeadWhatsAppNumber,
+)
 from ac_platform.provider_hub import lead_replies as hub
 from ac_platform.provider_hub import text_worker
 from ac_platform.provider_hub.adapters import BASES, HttpAdapter
@@ -437,3 +447,197 @@ def test_existing_rules_still_decide_without_any_route_or_key(
     runtime.approval = lambda: pytest.fail("rules need no paid plan")
     assert run(case, runtime)[0]["outcome"] == outcome
     assert not receipts(case) and not case.rows()
+
+
+def conversation(
+    case: Case,
+    identifier: Any,
+    approval: hub.Approval,
+    runtime: hub.Runtime,
+    *,
+    mode: str,
+    channel: str,
+) -> tuple[Any, Any]:
+    """Give the actual service.prepare path a synthetic lead and real message rows."""
+    lead, message, account = uuid4(), uuid4(), uuid4()
+    body = approval.model_dump(mode="json")
+    body["scopes"][0]["channels"] = [channel]
+    runtime.approval = lambda: hub.Approval.model_validate(body)
+    with case.engine.begin() as db:
+        db.execute(
+            insert(Lead).values(
+                id=lead,
+                tenant_id=case.source.tenant_id,
+                revision=1,
+                source="meta",
+                payload={},
+                name="Fictional name excluded from AI",
+                phone="919999000001",
+                stage="new",
+                attempts=0,
+                calls=0,
+                repeats=0,
+                test_data=True,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        if channel == "whatsapp":
+            db.execute(
+                insert(LeadWhatsAppNumber).values(
+                    id=account,
+                    tenant_id=case.source.tenant_id,
+                    waba_id="10000001",
+                    phone_number_id="10000002",
+                    display_number="fictional",
+                    token={},
+                    status="active",
+                    config={},
+                    connected_by_person_id=uuid4(),
+                    created_at=NOW,
+                    updated_at=NOW,
+                )
+            )
+            db.execute(
+                insert(LeadWhatsAppMessage).values(
+                    id=message,
+                    tenant_id=case.source.tenant_id,
+                    number_id=account,
+                    lead_id=lead,
+                    wa_id="919999000001",
+                    direction="in",
+                    kind="text",
+                    body="Can I come for a site visit on Sunday?",
+                    status="received",
+                    created_at=NOW,
+                )
+            )
+        else:
+            db.execute(
+                insert(LeadSocialAccount).values(
+                    id=account,
+                    tenant_id=case.source.tenant_id,
+                    page_id="10000003",
+                    page_name="fictional",
+                    token={},
+                    status="active",
+                    config={},
+                    connected_by_person_id=uuid4(),
+                    created_at=NOW,
+                    updated_at=NOW,
+                )
+            )
+            db.execute(
+                insert(LeadSocialMessage).values(
+                    id=message,
+                    tenant_id=case.source.tenant_id,
+                    account_id=account,
+                    lead_id=lead,
+                    channel=channel,
+                    user_id="10000004",
+                    direction="in",
+                    kind="text",
+                    body="Can I come for a site visit on Sunday?",
+                    status="received",
+                    created_at=NOW,
+                )
+            )
+        db.execute(
+            update(LeadAiReply)
+            .where(LeadAiReply.id == identifier)
+            .values(
+                mode=mode,
+                channel=channel,
+                lead_id=lead,
+                message_id=message,
+                sample=None,
+            )
+        )
+    return lead, message
+
+
+@pytest.mark.parametrize("mode", ["auto", "suggest"])
+@pytest.mark.parametrize("channel", ["whatsapp", "messenger", "instagram"])
+def test_real_conversation_drafts_keep_channel_rules_meta_name_exclusion_and_never_send(
+    postgres_harness: Any,
+    monkeypatch: Any,
+    mode: str,
+    channel: str,
+) -> None:
+    case, identifier, approval, runtime = prepare(postgres_harness)
+    conversation(case, identifier, approval, runtime, mode=mode, channel=channel)
+    calls = mock_child(
+        monkeypatch, case, identifier, lambda c, r: httpx.Response(200, json=answer(c.kind))
+    )
+    assert run(case, runtime)[0]["outcome"] == "drafted"
+    row = get(case, identifier)
+    assert row.mode == mode and row.channel == channel and row.sent_message_id is None
+    assert (row.settled_at is None) == (mode == "auto")
+    assert "Fictional name excluded from AI" not in json.dumps(calls)
+
+
+@pytest.mark.parametrize("change", ["source", "settings", "retired", "reservation", "approval"])
+def test_dispatch_rechecks_current_source_settings_connection_and_canonical_reservation(
+    postgres_harness: Any,
+    monkeypatch: Any,
+    change: str,
+) -> None:
+    case, identifier, approval, runtime = prepare(postgres_harness)
+    execute = hub.plans.execute
+
+    def changed(*args: Any, **kwargs: Any) -> Any:
+        with case.engine.begin() as db:
+            if change == "source":
+                db.execute(
+                    update(LeadAiReply)
+                    .where(LeadAiReply.id == identifier)
+                    .values(sample="Changed after reservation")
+                )
+            elif change == "settings":
+                db.execute(
+                    insert(LeadAiSettings).values(
+                        id=uuid4(),
+                        revision=2,
+                        config={**admin_settings.DEFAULTS, "enabled": False},
+                        created_at=NOW,
+                    )
+                )
+            elif change == "retired":
+                db.execute(update(IntegrationSecret).values(retired_at=NOW))
+            elif change == "reservation":
+                db.execute(
+                    update(LeadAiReply).where(LeadAiReply.id == identifier).values(cost_inr=0)
+                )
+            else:
+
+                def unavailable() -> Any:
+                    raise hub.Failure("route_approval_unavailable")
+
+                runtime.approval = unavailable
+        return execute(*args, **kwargs)
+
+    monkeypatch.setattr(hub.plans, "execute", changed)
+    runtime.open_key = lambda row, env: pytest.fail("refused dispatch must never open a key")
+    assert run(case, runtime)[0]["outcome"] == "failed"
+    assert not case.rows() and get(case, identifier).cost_inr == 0
+
+
+def test_erased_source_after_paid_response_keeps_usage_but_discards_draft(
+    postgres_harness: Any,
+    monkeypatch: Any,
+) -> None:
+    case, identifier, approval, runtime = prepare(postgres_harness)
+
+    def handler(connection: Any, request: Any) -> httpx.Response:
+        with case.engine.begin() as db:
+            db.execute(
+                update(LeadAiReply)
+                .where(LeadAiReply.id == identifier)
+                .values(erased_at=NOW, sample=None)
+            )
+        return httpx.Response(200, json=answer(connection.kind))
+
+    mock_child(monkeypatch, case, identifier, handler)
+    assert run(case, runtime)[0]["outcome"] == "failed"
+    row = get(case, identifier)
+    assert row.cost_inr == Decimal("0.0252") and row.input_tokens == 100 and row.draft is None
