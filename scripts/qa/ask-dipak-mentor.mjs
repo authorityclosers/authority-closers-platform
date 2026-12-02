@@ -10,8 +10,15 @@ if (!origin || !output)
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const checks = [];
+const consoleErrors = [];
+const uncaught = [];
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.on("console", (message) => {
+    if (message.type() === "error")
+      consoleErrors.push(message.text().slice(0, 2000));
+  });
+  page.on("pageerror", (error) => uncaught.push(error.message.slice(0, 2000)));
   const route = (state) => `${origin}/review-fixture/ask-dipak?mentor=${state}`;
   await page.goto(route("lesson"));
   await page.getByText("Approved stored lesson", { exact: false }).waitFor();
@@ -97,15 +104,41 @@ try {
       ),
       false,
     );
+    const smallTargets = await page
+      .locator('[aria-label="Interactive sales mentor"] button')
+      .evaluateAll(
+        (buttons) =>
+          buttons.filter((button) => {
+            const box = button.getBoundingClientRect();
+            return (
+              box.width > 0 &&
+              box.height > 0 &&
+              (box.width < 44 || box.height < 44)
+            );
+          }).length,
+      );
+    assert.equal(smallTargets, 0);
     await page.screenshot({
       path: `${output}/mentor-${width}-${theme}.png`,
       fullPage: true,
     });
   }
   checks.push("No horizontal page overflow at 360, 390 light/dark and 1440");
+  checks.push("Mentor button hit areas are at least 44 by 44 pixels");
+  assert.equal(uncaught.length, 0);
+  checks.push("No uncaught browser errors");
   await writeFile(
     `${output}/results.json`,
-    JSON.stringify({ status: "passed", checks }, null, 2),
+    JSON.stringify(
+      {
+        status: "passed",
+        checks,
+        console_errors: [...new Set(consoleErrors)],
+        uncaught,
+      },
+      null,
+      2,
+    ),
   );
   process.stdout.write(`${checks.length} mentor browser checks passed\n`);
 } finally {
