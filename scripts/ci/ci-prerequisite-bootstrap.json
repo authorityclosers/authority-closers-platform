@@ -20,13 +20,13 @@
     "review": "Re-pin 14 Nov 2026 (ux-audit for the orchestrator, during the v1.60 hold while the CI queue was quiet; the 14025987287 pin from run 43402793658, made 09:40Z on 13 Nov, would pass its 36-hour window at about 21:40Z on 14 Nov): producer run 43619970592 (workbench-checks.yml, push, success) on a request whose only parent is workbench 0f33427e8 (dev/live HEAD; its lockfiles, packages, workflows and scripts/ci match main except .github/workflows/sales-xray-native-image.yml, checked by diff), and which changes only .wb-ci/request.json. Same identity 8fed5c6d; artifact digest from the API. The pinned 14025987287 bundle was deleted first so a fresh bundle could publish."
   },
   {
-    "artifact_id": 14922239368,
-    "digest": "e111e4d1626149708c83eef08d80ab1b4ffc122e6733101bbc003f28ce17bdea",
+    "artifact_id": 15430987535,
+    "digest": "79e73fbc5b9312d06b5207278b7e8e464f080422bb401695386c64661aa06f95",
     "identity": "df10b24de0db7bee94c7d0e374e55de165d998c577dfd93f3664144c284e3144",
     "repository": "authorityclosers/authority-closers-platform",
-    "run_id": 45399620044,
-    "source_sha": "be01f1b6555bdf514d6da7998267d96989d0b36e",
-    "reviewed_source_sha": "79a582042d2d6dd4c9b872a404cbf4c21e4441ef",
-    "review": "Re-pin 24 Nov 2026 (SX-SHIP on ac, for the v1.96 cut): the df10b24d pin 14770453082 passed its 36-hour window at about 07:59Z on 24 Nov. Producer run 45399620044 (workbench-checks.yml, push, success) on request be01f1b65 whose only parent is workbench 79a582042 (dev/live HEAD) and which changes only .wb-ci/request.json; identity df10b24d, which main shares (same lockfiles and producer code); artifact 14922239368 made 13:07:08Z, reusable until about 01:07Z on 26 Nov; digest from the API. Nothing was deleted."
+    "run_id": 46528672019,
+    "source_sha": "1e9a8ba4ce5ac80a66a4046e390bd1c6ed4306ca",
+    "reviewed_source_sha": "ceb9b7404c17fc26dcf7a69453d0135d61860a7d",
+    "review": "SX-DIPAK-FIX 2 Dec 2026: GitHub API verified successful push workbench-checks producer run 46528672019; request differs from sole parent ceb9b7404 only in .wb-ci/request.json. Exact artifact ID, digest and identity verified by API. Created 30 Nov 22:39:28Z, reuse window ends 2 Dec 10:39:28Z. CI request overlay only; no product or shared workbench files changed."
   }
 ]
