@@ -435,21 +435,35 @@ def test_timeout_records_uncertain_attempt_without_running_fallback(postgres_har
     assert KEY not in str(caught.value)
 
 
-@pytest.mark.parametrize("key_error", [False, True])
+@pytest.mark.parametrize("reflection", ["text", "encoded_json", "encoded_tool", "finish", "loader"])
 def test_secret_reflections_and_loader_errors_stay_out_of_receipts_and_logs(
     postgres_harness: Any,
-    key_error: bool,
+    reflection: str,
     caplog: Any,
 ) -> None:
     case = setup(postgres_harness)
 
     def handler(connection: Connection, request: httpx.Request) -> httpx.Response:
         data = response("openai")
-        data["choices"][0]["message"]["content"] = KEY
+        choice = data["choices"][0]
+        encoded = "".join("\\u" + format(ord(char), "04x") for char in KEY)
+        if reflection == "finish":
+            choice["finish_reason"] = KEY
+        elif reflection == "encoded_tool":
+            choice["message"]["tool_calls"] = [
+                {
+                    "type": "function",
+                    "function": {"name": "synthetic", "arguments": '{"value":"' + encoded + '"}'},
+                }
+            ]
+        else:
+            choice["message"]["content"] = (
+                '{"value":"' + encoded + '"}' if reflection == "encoded_json" else KEY
+            )
         return httpx.Response(200, json=data)
 
     def loader(row: Any, environment: str) -> str:
-        if key_error:
+        if reflection == "loader":
             raise ValueError(KEY)
         return case.open_key(row, environment)
 
@@ -534,6 +548,22 @@ def test_replaying_accepted_plan_cannot_send_another_paid_request(postgres_harne
             open_key=lambda *args: pytest.fail("must not reopen dispatched key"),
         )
     assert len(case.rows()) == 1 and case.rows()[0].id == receipt.attempts[0].id
+
+
+def test_output_bound_failure_preserves_actual_usage_without_fallback(
+    postgres_harness: Any,
+) -> None:
+    case = setup(postgres_harness, kinds=("openai", "anthropic"))
+
+    def handler(connection: Connection, request: httpx.Request) -> httpx.Response:
+        data = response("openai")
+        data["usage"]["completion_tokens"] = 30
+        return httpx.Response(200, json=data)
+
+    with pytest.raises(plans.ExecutionFailure, match="route_output_bound_exceeded") as caught:
+        execute(case, case.resolve(), handler)
+    assert len(case.rows()) == len(caught.value.attempts) == 1
+    assert case.rows()[0].output_tokens == 30
 
 
 def test_fallback_retired_after_primary_rejection_is_not_replaced_by_latest_key(
