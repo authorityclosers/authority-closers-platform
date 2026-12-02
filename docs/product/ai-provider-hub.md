@@ -97,8 +97,8 @@ deterministic attempt ids; the ledger primary key fences replay/concurrent start
 before credentials or HTTP. Native audio/tier plans explicitly
 require native executors; they cannot acquire text capability through a model list.
 
-This module is an integration primitive. Existing feature entrypoints have
-**not** adopted it; the synthetic route-storage/adapter contract matrix is not
+This module is an integration primitive. The lead-reply queue now adopts it in the explicit release-approved route mode;
+other feature entrypoints have **not** adopted it; the synthetic route-storage/adapter contract matrix is not
 full active feature integration evidence. There is no new runtime toggle, launcher,
 activation, migration or staging deployment. The previously verified native
 credential launch/admission paths are unchanged. Each real feature still needs
@@ -207,7 +207,16 @@ reservation cannot automatically replay. Canonical per-attempt audit receipts
 feed provider/model spend without counting the hub informational ledger twice.
 A queued reply admitted on a later day counts on admission day.
 
-This is one feature adoption, pending hosted verification at the initial source pin.
+This is one feature adoption. Hosted evidence and exact source pins are recorded
+in the worker/output `LEAD-ROUTE-VERIFICATION.md`.
 It does not complete universal routing: all other classic/non-classic/native
 features and staged journeys remain Next1. No installed approval file, route
 activation, paid provider call, deployment or production change is performed.
+
+The canonical lead-reply audit receipts also preserve usage exceeding the narrower
+legacy display columns. Those columns become unknown if they cannot represent the
+provider counters/cost; both the feature cap and platform spend read the complete
+canonical receipt. Unresolved reservations are labelled `reserved` in spend totals,
+not attributed to an actual provider. A source change/erasure during HTTP suppresses
+the draft while retaining the paid attempt. The same source fingerprint brackets
+preparation and is checked at dispatch and settlement.

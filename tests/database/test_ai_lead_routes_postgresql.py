@@ -620,7 +620,7 @@ def test_dispatch_rechecks_current_source_settings_connection_and_canonical_rese
                     )
                 )
             elif change == "retired":
-                db.execute(update(IntegrationSecret).values(retired_at=NOW))
+                db.execute(update(IntegrationSecret).values(retired_at=NOW, retired_by="fixture"))
             elif change == "reservation":
                 db.execute(
                     update(LeadAiReply).where(LeadAiReply.id == identifier).values(cost_inr=0)
