@@ -125,6 +125,7 @@ def prepare(
     selected = features.latest(database, runtime.tenant, runtime.environment, "call_data.fast")
     if selected is None or not selected.targets:
         return None
+    request = replace(request, schema=features.analysis_schema())
     if remaining <= 0:
         raise Failure("route_budget_exhausted")
     plan = runtime.prepare(

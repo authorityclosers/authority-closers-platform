@@ -76,6 +76,28 @@ def adapter(
         if mutate:
             mutate()
         assert KEY not in str(request.url)
+        body = json.loads(request.content)
+        schema = (
+            body.get("generationConfig", {}).get("responseJsonSchema")
+            if kind == "gemini"
+            else body.get("output_config", {}).get("format", {}).get("schema")
+            if kind == "anthropic"
+            else body.get("response_format", {}).get("json_schema", {}).get("schema")
+        )
+        if schema:
+
+            def strict(value: Any) -> None:
+                if isinstance(value, list):
+                    for item in value:
+                        strict(item)
+                elif isinstance(value, dict):
+                    if value.get("type") == "object":
+                        assert value["additionalProperties"] is False
+                        assert set(value["required"]) == set(value["properties"])
+                    for item in value.values():
+                        strict(item)
+
+            strict(schema)
         text = answer if isinstance(answer, str) else json.dumps(answer)
         if kind == "gemini":
             payload = {

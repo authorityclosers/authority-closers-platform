@@ -205,6 +205,35 @@ def from_service(engine: Engine, service: dict[str, Any]) -> Runtime | None:
     return Runtime(engine, UUID(str(tenant)), environment, master)
 
 
+def analysis_schema() -> dict[str, Any]:
+    """Portable strict output without changing the native extraction contract.
+
+    Strict JSON providers require every object closed and all properties required.
+    Previously optional fields remain semantically optional through null values;
+    the existing extractor already removes empty model fields before validation.
+    """
+    from ac_platform.call_data import extraction, taxonomy
+
+    def closed(value: Any) -> Any:
+        if isinstance(value, list):
+            return [closed(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        result = {key: closed(item) for key, item in value.items()}
+        if result.get("type") == "object":
+            properties = result.get("properties", {})
+            required = result.get("required", [])
+            result["properties"] = {
+                name: item if name in required else {"anyOf": [item, {"type": "null"}]}
+                for name, item in properties.items()
+            }
+            result["required"] = list(properties)
+            result["additionalProperties"] = False
+        return result
+
+    return dict(closed(extraction.response_schema(taxonomy.FAST_TYPES)))
+
+
 def analysis_probe() -> tuple[Request, Callable[[str], None]]:
     from ac_platform.call_data import extraction, taxonomy
 
@@ -227,7 +256,7 @@ def analysis_probe() -> tuple[Request, Callable[[str], None]]:
         "default",
         [{"role": "user", "content": user}],
         system=system,
-        schema=extraction.response_schema(taxonomy.FAST_TYPES),
+        schema=analysis_schema(),
         max_tokens=12000,
         temperature=0.1,
     ), validate
