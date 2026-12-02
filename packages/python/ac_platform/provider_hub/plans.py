@@ -333,6 +333,27 @@ class ExecutionFailure(Failure):
         self.attempts = tuple(attempts)
 
 
+def _reflects(answer: Answer, key: str) -> bool:
+    if key in json.dumps(asdict(answer), ensure_ascii=False):
+        return True
+    # Feature JSON and tool arguments may contain a second layer of JSON escapes.
+    # Inspect only bounded provider output, without retaining the decoded content.
+    values = [answer.text]
+    values.extend(
+        tool.get("function", {}).get("arguments")
+        for tool in answer.tools
+        if isinstance(tool, dict) and isinstance(tool.get("function"), dict)
+    )
+    for value in values:
+        if isinstance(value, str):
+            try:
+                if key in json.dumps(json.loads(value), ensure_ascii=False):
+                    return True
+            except (ValueError, TypeError):
+                pass
+    return False
+
+
 def execute(
     engine: Engine,
     plan: Plan,
@@ -407,8 +428,10 @@ def execute(
                 Connection(str(candidate.connection_id), candidate.kind, candidate.base_url, key)
             ).chat(chosen)
             usage, amount = answer.usage, cost(answer.usage, grant)
-            if key in answer.text or key in json.dumps(answer.tools, ensure_ascii=False):
+            if _reflects(answer, key):
                 raise Failure("provider_response_invalid")
+            if usage.output_tokens is not None and usage.output_tokens > grant.max_output_tokens:
+                raise Failure("route_output_bound_exceeded")
             if amount is not None and amount > grant.max_cost_usd:
                 raise Failure("route_cost_bound_exceeded")
             error_code = "succeeded"
