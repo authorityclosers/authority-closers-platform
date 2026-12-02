@@ -1,0 +1,22 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "f7ab7045d3ef4dfef41e13a157198d6f55c8dbd0",
+  "full": false,
+  "checks": [
+    "control",
+    "migrations"
+  ],
+  "changed_files": [
+    "db/migrations/versions/20261202_0167_ask_dipak_practice_answers.py",
+    "packages/python/ac_platform/ask_dipak/coaching_http.py",
+    "packages/python/ac_platform/ask_dipak/coaching_models.py",
+    "scripts/ci/ci-prerequisite-bootstrap.json"
+  ],
+  "routes": [],
+  "py_tests": [],
+  "include_paths": [
+    "scripts/ci/ci-prerequisite-bootstrap.json"
+  ],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
