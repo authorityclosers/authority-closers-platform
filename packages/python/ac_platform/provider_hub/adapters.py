@@ -113,7 +113,14 @@ def base_url(kind: str, value: str = "") -> str:
 def public_address(host: str) -> str:
     try:
         addresses = {item[4][0] for item in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}
-        if not addresses or any(not ipaddress.ip_address(a).is_global for a in addresses):
+        if not addresses or any(
+            not address.is_global
+            or address.is_multicast
+            or address.is_reserved
+            or address.is_unspecified
+            or getattr(address, "is_site_local", False)
+            for address in (ipaddress.ip_address(a) for a in addresses)
+        ):
             raise Failure("provider_url_private")
         return str(sorted(addresses)[0])
     except (OSError, ValueError):
