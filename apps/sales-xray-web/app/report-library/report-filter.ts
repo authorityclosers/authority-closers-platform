@@ -57,6 +57,10 @@ export type ReportRow = Readonly<{
   prospect: string | null;
   topic: string;
   summary: string | null;
+  /** Only the report's retained improvement, never its overall assessment. */
+  improvement?: string | null;
+  /** The server says this recording is stored and has no report yet. */
+  storedRecording?: boolean;
   durationSeconds: number;
   /** "Report ready", "Analysis in progress", … (call-status.ts). */
   status: string;

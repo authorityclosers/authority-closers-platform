@@ -1275,3 +1275,11 @@
   display: inline-block;
   min-height: 24px;
 }
+
+/* A retained improvement stays readable on narrow phones. */
+.rowImprovement {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}

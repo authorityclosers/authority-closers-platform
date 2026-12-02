@@ -77,7 +77,10 @@ vi.mock("../display-clock", () => ({
     today: "2026-11-13",
   }),
 }));
-vi.mock("../notice-center", () => ({ notify: vi.fn() }));
+vi.mock("../notice-center", () => ({
+  notify: vi.fn(),
+  dismissNotice: vi.fn(),
+}));
 vi.mock("../acquisition-client", async (original) => ({
   ...(await original<typeof import("../acquisition-client")>()),
   acquisition: api.acquisition,
@@ -667,5 +670,85 @@ describe("Analyse a call", () => {
     expect(
       router.back.mock.calls.length + router.replace.mock.calls.length,
     ).toBe(1);
+  });
+});
+
+describe("recording source and report improvements", () => {
+  it("offers the stored recording source without uploading anything", async () => {
+    await open("/analysis/calls?view=analyse");
+    expect(byText("button", "Upload Recording")).toBeTruthy();
+    await click($("[data-choose-saved]"));
+    expect(router.push).toHaveBeenCalledWith("/analysis/calls?view=recordings");
+    expect(handOff.files).toEqual([]);
+  });
+
+  it("lists only stored recordings without a report and links to their existing call", async () => {
+    const stored = { ...submission(FIXTURES[4]), state: "ready" };
+    api.acquisition.mockResolvedValue({
+      submissions: [
+        stored,
+        ...FIXTURES.slice(0, 2).map(submission),
+        {
+          ...submission(FIXTURES[3]),
+          state: "processing",
+          has_report: false,
+        },
+        { ...stored, submission_id: id(70), state: "awaiting_upload" },
+      ],
+      next_cursor: null,
+    });
+    await open("/analysis/calls?view=recordings");
+    const links = all<HTMLAnchorElement>("[data-saved-recordings] a");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      `/analysis/calls/${id(5)}`,
+    ]);
+    expect(links[0].textContent).toContain("Neha Sample");
+    expect(api.acquisition.mock.calls.every((call) => !call[1]?.method)).toBe(
+      true,
+    );
+    await click(byText("button", "Back to recording source"));
+    expect(
+      router.back.mock.calls.length + router.replace.mock.calls.length,
+    ).toBe(1);
+  });
+
+  it("offers upload when none are eligible, and never claims an empty list while loading", async () => {
+    api.acquisition.mockReturnValue(new Promise(() => {}));
+    await open("/analysis/calls?view=recordings");
+    expect($("[aria-busy='true']")).toBeTruthy();
+    expect(host.textContent).not.toContain("No saved recordings");
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    api.acquisition.mockResolvedValue({ submissions: [], next_cursor: null });
+    await open("/analysis/calls?view=recordings");
+    expect(host.textContent).toContain(
+      "No saved recordings are ready to analyse.",
+    );
+    await click(byText("button", "Upload Recording"));
+    expect(router.replace).toHaveBeenCalledWith("/analysis/calls?view=analyse");
+  });
+
+  it("shows a retained improvement, without relabelling an assessment as one", async () => {
+    const first = submission(FIXTURES[0]);
+    api.acquisition.mockResolvedValue({
+      submissions: [
+        {
+          ...first,
+          summary: {
+            ...first.summary,
+            fix_first: "Agree a time for the next call.",
+          },
+        },
+        submission(FIXTURES[1]),
+      ],
+      next_cursor: null,
+    });
+    await open();
+    expect(
+      all("[data-report-improvement]").map((node) => node.textContent),
+    ).toEqual(["Improvement: Agree a time for the next call."]);
+    expect($("[data-report-improvement]")?.textContent).not.toContain(
+      first.summary.assessment,
+    );
   });
 });

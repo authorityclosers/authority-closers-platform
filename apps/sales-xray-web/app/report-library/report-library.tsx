@@ -59,7 +59,7 @@ import { CALLS_PAGE_NAME } from "../calls-page-name";
 import { RecordingLine } from "../capture-setup/recording-check";
 import { useDisplayDates } from "../display-clock";
 import type { DisplayDates } from "../display-dates";
-import { notify } from "../notice-center";
+import { dismissNotice, notify } from "../notice-center";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
 import { useTabAgain } from "../shell/tab-again";
 import { OVERLAY_DEPTH_KEY } from "../ui/back-close";
@@ -300,7 +300,11 @@ function LibraryBody({
   const dates = useDisplayDates();
   const view = params.get("view");
   const phoneFilter = callsFilter(params);
-  const listShown = view !== "analyse" && view !== "calls" && !phoneFilter;
+  const listShown =
+    view !== "analyse" &&
+    view !== "recordings" &&
+    view !== "calls" &&
+    !phoneFilter;
   const [tab, setTab] = useState<Tab>(() => tabFromAddress(params));
   const [filters, setFilters] = useState<ReportQuery>(() =>
     filtersFromAddress(params),
@@ -352,9 +356,24 @@ function LibraryBody({
   if (view === "analyse")
     return (
       <AnalyseScreen
+        onChooseSaved={() => router.push(`${CALLS_PATH}?view=recordings`)}
         onBack={() =>
           window.history.length > 1 ? router.back() : router.replace(CALLS_PATH)
         }
+      />
+    );
+  if (view === "recordings")
+    return (
+      <SavedRecordings
+        load={load}
+        dates={dates}
+        retry={retry}
+        onBack={() =>
+          window.history.length > 1
+            ? router.back()
+            : router.replace(`${CALLS_PATH}?view=analyse`)
+        }
+        onUpload={() => router.replace(`${CALLS_PATH}?view=analyse`)}
       />
     );
   if (view === "calls" || phoneFilter)
@@ -867,7 +886,7 @@ function avatarTone(name: string): string {
   return AVATAR_TONES[sum % AVATAR_TONES.length];
 }
 
-function CallRow({
+export function CallRow({
   row,
   dates,
   onOpen,
@@ -914,6 +933,11 @@ function CallRow({
             <span className={styles.metaOwner}> · {row.owner}</span>
           ) : null}
         </span>
+        {row.ready && row.improvement ? (
+          <span className={styles.rowImprovement} data-report-improvement="">
+            Improvement: {row.improvement}
+          </span>
+        ) : null}
       </span>
       <span className={styles.rowChips}>
         {row.owner ? (
@@ -1043,7 +1067,13 @@ export function durationWords(seconds: number): string {
   return `${Math.round(seconds / 60)} min`;
 }
 
-function AnalyseScreen({ onBack }: { onBack: () => void }) {
+export function AnalyseScreen({
+  onBack,
+  onChooseSaved,
+}: {
+  onBack: () => void;
+  onChooseSaved: () => void;
+}) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -1066,7 +1096,7 @@ function AnalyseScreen({ onBack }: { onBack: () => void }) {
           className={`${styles.primary} ${styles.uploadButton}`}
           onClick={() => input.current?.click()}
         >
-          Choose audio file
+          Upload Recording
         </button>
         <input
           ref={input}
@@ -1087,7 +1117,108 @@ function AnalyseScreen({ onBack }: { onBack: () => void }) {
           {chosen ? `Selected: ${chosen}` : "No file selected"}
         </p>
         <p className={styles.formats}>{RECORDING_FORMATS}</p>
+        <p className={styles.chosen}>Choose an audio file from this device.</p>
       </div>
+      <button
+        type="button"
+        className={styles.callLog}
+        onClick={onChooseSaved}
+        data-choose-saved=""
+      >
+        <span className={styles.linkIcon} aria-hidden="true">
+          <FileAudio size={20} />
+        </span>
+        <span>
+          <b>Choose Saved Recording</b>
+          <small>Pick a recording already uploaded to Sales X-Ray.</small>
+        </span>
+        <ChevronRight size={18} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+/** Only recordings the server marks ready; phone logs awaiting an upload stay out. */
+export function SavedRecordings({
+  load,
+  dates,
+  retry,
+  onBack,
+  onUpload,
+}: {
+  load: Load;
+  dates: DisplayDates;
+  retry: () => void;
+  onBack: () => void;
+  onUpload: () => void;
+}) {
+  const rows = newestFirst(load.rows.filter((row) => row.storedRecording));
+  useEffect(() => {
+    if (load.status !== "error") return;
+    notify({
+      id: "saved-recordings-load",
+      tone: "error",
+      title: "Saved recordings could not be loaded",
+      action: { label: "Try again", run: retry },
+    });
+    return () => dismissNotice("saved-recordings-load");
+  }, [load.status, retry]);
+  return (
+    <div className={styles.page} data-saved-recordings="">
+      <button type="button" className={styles.back} onClick={onBack}>
+        <ChevronLeft size={20} aria-hidden="true" />
+        Back to recording source
+      </button>
+      <h1 className={styles.uploadTitle}>Choose Saved Recording</h1>
+      <p className={styles.subtitle}>
+        Open a call to check the recording and start its analysis.
+      </p>
+      {load.status === "loading" ||
+      (!load.complete && !rows.length && load.status !== "error") ? (
+        <div aria-label="Loading saved recordings" aria-busy="true">
+          <Skeleton height={72} />
+          <Skeleton height={72} />
+        </div>
+      ) : load.status === "error" ? (
+        <div className={styles.empty}>
+          <p>
+            Saved recordings are unavailable. You can upload a recording
+            instead.
+          </p>
+          <button type="button" className={styles.primary} onClick={onUpload}>
+            Upload Recording
+          </button>
+        </div>
+      ) : rows.length ? (
+        <div className={styles.links}>
+          {rows.map((row) => (
+            <Link
+              key={row.id}
+              href={callPath(row.id)}
+              className={styles.callLog}
+            >
+              <span className={styles.linkIcon} aria-hidden="true">
+                <FileAudio size={20} />
+              </span>
+              <span>
+                <b>{row.prospect ?? row.topic}</b>
+                <small>
+                  {lengthWords(row.durationSeconds)} · {cardWhen(row, dates)}
+                </small>
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <div className={styles.empty}>
+          <p>No saved recordings are ready to analyse.</p>
+          <p>Upload a recording from this device to start.</p>
+          <button type="button" className={styles.primary} onClick={onUpload}>
+            Upload Recording
+          </button>
+        </div>
+      )}
     </div>
   );
 }

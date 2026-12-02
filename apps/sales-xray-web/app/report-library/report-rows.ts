@@ -162,6 +162,10 @@ export function toReportRow(
     topic: topicOf(submission, facts),
     summary:
       summary?.assessment ?? summary?.fixFirst ?? summary?.nextFocus ?? null,
+    improvement: submission.hasReport
+      ? summary?.fixFirst?.trim() || summary?.nextFocus?.trim() || null
+      : null,
+    storedRecording: !submission.hasReport && submission.state === "ready",
     durationSeconds: submission.durationSeconds,
     status: submissionState(submission),
     ready: submission.hasReport,

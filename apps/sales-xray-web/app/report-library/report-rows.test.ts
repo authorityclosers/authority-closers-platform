@@ -199,3 +199,47 @@ describe("the shelf", () => {
     expect(shelvedReports("me")?.rows[0].saved).toBe(false);
   });
 });
+
+it("uses only retained improvement fields and the server's stored-recording state", async () => {
+  const summary = {
+    outcome: null,
+    assessment: "A balanced call.",
+    fix_first: "  Agree a next step.  ",
+    next_focus: "Ask about the need.",
+    strengths: 1,
+    missed: 1,
+  };
+  api.acquisition.mockResolvedValue({
+    submissions: [
+      row(1, { state: "report_ready", has_report: true, summary }),
+      row(2, {
+        state: "report_ready",
+        has_report: true,
+        summary: { ...summary, fix_first: "  " },
+      }),
+      row(3, { state: "ready", summary }),
+      row(4, { state: "awaiting_upload" }),
+      row(5, {
+        state: "report_ready",
+        has_report: true,
+        summary: { ...summary, fix_first: null, next_focus: null },
+      }),
+    ],
+    next_cursor: null,
+  });
+  const rows = await readReports({ timeZone: "UTC" }, null);
+  expect(rows.map((item) => item.improvement)).toEqual([
+    "Agree a next step.",
+    "Ask about the need.",
+    null,
+    null,
+    null,
+  ]);
+  expect(rows.map((item) => item.storedRecording)).toEqual([
+    false,
+    false,
+    true,
+    false,
+    false,
+  ]);
+});
