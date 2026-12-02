@@ -2,6 +2,7 @@
   display: flex;
   flex-direction: column;
   height: var(--mentor-height, 70dvh);
+  max-width: 760px;
   overflow: auto;
   overscroll-behavior: contain;
   gap: 12px;
@@ -166,6 +167,7 @@
   font-weight: 650;
 }
 .checks {
+  max-width: 760px;
   margin-top: 16px;
 }
 .checks fieldset {
