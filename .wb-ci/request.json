@@ -1,0 +1,28 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "8a3ee88f1bfd5e323d9de975310e7236693305ed",
+  "full": false,
+  "checks": [
+    "visual"
+  ],
+  "changed_files": [
+    ".github/workflows/workbench-checks.yml",
+    "apps/sales-xray-web/app/ask-dipak/mentor.module.css",
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    "scripts/ci/wb_screens.mjs",
+    "scripts/qa/ask-dipak-mentor.mjs",
+    "scripts/qa/mentor-end-shot.mjs"
+  ],
+  "routes": [
+    "/review-fixture/ask-dipak?mentor=lesson"
+  ],
+  "py_tests": [],
+  "include_paths": [
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    "scripts/ci/wb_screens.mjs",
+    "scripts/qa/mentor-end-shot.mjs",
+    ".github/workflows/workbench-checks.yml"
+  ],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
