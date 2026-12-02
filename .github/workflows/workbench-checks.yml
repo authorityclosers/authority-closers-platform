@@ -272,6 +272,14 @@ jobs:
       - name: Screenshots at 390 and 1440, light and dark, fictional data only (${{ needs.plan.outputs.scope }})
         timeout-minutes: 10
         run: node scripts/ci/wb_screens.mjs "$RUNNER_TEMP/wb-screens" .wb-ci/request.json
+      - name: Retain admin fixture evidence before shared checks
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wb-ai-provider-visual
+          path: ${{ runner.temp }}/wb-screens
+          if-no-files-found: warn
+          retention-days: 1
       # Owner, 17 Nov 2026 (Shivam's review: the lead page's stage strip overlapped, "How did this get through?"):
       # the lead page and the Leads list at 360, 363 and 412 px, 100% and 130% text, light and dark. Fails when
       # visible text runs into other text or is cut off with no ellipsis.

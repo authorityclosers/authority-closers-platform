@@ -20,10 +20,11 @@ import {
   selectFrames,
   sizeOf,
   unavailable,
-  viewports,
-  waitForFixtureServer,
+  viewports as standardViewports,
+  waitForFixtureServer as waitForSalesFixtureServer,
 } from "./sales_xray_visual.mjs";
 
+const viewports = standardViewports;
 const origin = "http://127.0.0.1:18216";
 const schemes = ["light", "dark"];
 
@@ -52,6 +53,21 @@ export function selectedFrames(request) {
   return picked.filter((item) => !item.tab);
 }
 
+// Admin's review fixture uses its existing local-preview guard. Only loopback is allowed.
+async function waitForFixtureServer(url, alive) {
+  const target = new URL(url);
+  if (target.origin !== origin || target.pathname !== "/review-fixture/ai-providers") throw new Error("fixture URL");
+  const deadline = Date.now() + 90000;
+  while (Date.now() < deadline && alive()) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+      if (response.status === 200) return;
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error("Admin fixture did not become ready");
+}
+
 async function main() {
   const [output, requestPath = ".wb-ci/request.json"] = process.argv.slice(2);
   await mkdir(output, { recursive: true });
@@ -74,7 +90,7 @@ async function main() {
   const require = createRequire(import.meta.url);
   const nextRequire = createRequire(
     require.resolve("eslint-config-next", {
-      paths: [resolve("apps/sales-xray-web")],
+      paths: [resolve("apps/admin-web")],
     }),
   );
   const axePath = createRequire(
@@ -88,7 +104,7 @@ async function main() {
   const server = spawn(
     process.execPath,
     [
-      resolve("apps/sales-xray-web/node_modules/next/dist/bin/next"),
+      resolve("apps/admin-web/node_modules/next/dist/bin/next"),
       "dev",
       "--turbopack",
       "--hostname",
@@ -97,10 +113,10 @@ async function main() {
       "18216",
     ],
     {
-      cwd: resolve("apps/sales-xray-web"),
+      cwd: resolve("apps/admin-web"),
       detached: true,
       stdio: "ignore",
-      env: { ...env, AC_SALES_XRAY_REVIEW: "1", NEXT_TELEMETRY_DISABLED: "1" },
+      env: { ...env, AC_SALES_XRAY_REVIEW: "1", AC_ADMIN_LOCAL_PREVIEW: "1", NEXT_TELEMETRY_DISABLED: "1" },
     },
   );
   const stop = () => {
@@ -115,7 +131,7 @@ async function main() {
   let browser;
   try {
     await waitForFixtureServer(
-      `${origin}/review-fixture/shell`,
+      `${origin}/review-fixture/ai-providers`,
       () => server.exitCode === null,
     );
     browser = await chromium.launch();
@@ -142,7 +158,7 @@ async function main() {
           if (scheme === "dark")
             await context.addInitScript(() => {
               try {
-                localStorage.setItem("sales-xray:theme", "dark");
+                localStorage.setItem("ac:admin-theme", "dark");
               } catch {}
             });
           await context.route("**/*", (route) =>
