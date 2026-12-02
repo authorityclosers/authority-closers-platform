@@ -1,0 +1,19 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "34f9dd17ef54dfceef7e5165b005c1a6db5c7fe7",
+  "full": false,
+  "checks": [
+    "web"
+  ],
+  "changed_files": [
+    "apps/admin-web/app/sales-xray/ai-control.tsx",
+    "scripts/ci/ci-prerequisite-bootstrap.json"
+  ],
+  "routes": [],
+  "py_tests": [],
+  "include_paths": [
+    "scripts/ci/ci-prerequisite-bootstrap.json"
+  ],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
