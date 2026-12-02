@@ -1278,10 +1278,6 @@
 
 /* A retained improvement stays readable on narrow phones. */
 .rowImprovement {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
   color: var(--sx-ink-2);
   font-size: var(--sx-text-sm);
   line-height: var(--sx-leading-20);
