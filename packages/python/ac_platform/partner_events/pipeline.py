@@ -444,6 +444,7 @@ async def extract(
     daily_cap: int,
     call_provider: Callable[[dict[str, Any]], dict[str, Any]],
     clock: Callable[[], datetime],
+    routes: Any = None,
 ) -> tuple[Extraction | None, dict[str, Any]]:
     """The candidate's extraction when ready (complete, failed or skipped), else None to wait.
 
@@ -474,6 +475,13 @@ async def extract(
             return None, {"facts_wait": left}
         if await ledger.attempts_today(session, clock()) >= daily_cap:
             return None, {"facts_wait": "daily_cap"}
+        before = None
+        if routes is not None and apply:
+            from ac_platform.provider_hub.partner_facts import source_digest
+
+            before = await session.run_sync(
+                lambda sync: source_digest(sync, candidate, profile, clock())
+            )
         view = await transcript_view(session, candidate)
     try:
         system, user = build_prompt(profile, view.segments, view.speakers)
@@ -482,6 +490,10 @@ async def extract(
     digest = prompt_sha256(profile, system, user)
     if not apply:
         return None, {"facts": "would_extract", "prompt_chars": len(system) + len(user)}
+    if routes is not None:
+        return await routes.extract(
+            sessions, candidate, profile, daily_cap=daily_cap, view=view, before=before
+        )
     async with sessions() as session, session.begin():
         from ac_platform.provider_hub.workers import admit
 

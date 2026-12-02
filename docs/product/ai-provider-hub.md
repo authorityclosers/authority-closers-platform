@@ -220,3 +220,24 @@ canonical receipt. Unresolved reservations are labelled `reserved` in spend tota
 not attributed to an actual provider. A source change/erasure during HTTP suppresses
 the draft while retaining the paid attempt. The same source fingerprint brackets
 preparation and is checked at dispatch and settlement.
+
+Partner quote-facts continuation (source pin recorded in worker evidence): the real
+`partner_events.pipeline.extract` can adopt the same immutable planner through
+`provider_hub.partner_facts.Runtime`. A pinned approval names each tenant/endpoint,
+its exact configuration hash, the checked-in facts profile hash, every destination,
+independent price/cost ceiling and expiry. Prompt preparation, dispatch and
+settlement fingerprint report, C2, sensitive marks (including shared revisions),
+speaker maps and guest/uploader dependencies; existing consent/retention/source
+admission remains mandatory. The canonical claim and summed fallback reservation
+commit together before HTTP. Each actual destination settles into append-only
+receipts consumed once by the existing spend ledger. Interrupted claims keep their
+whole reservation; unknown paid usage keeps its target ceiling. Legacy fact rows
+keep validated content and display attribution while the audit retains all attempt
+costs and counters, including counts too large for legacy columns.
+
+Explicit `partner_events.cli --route-approval ... --route-approval-sha256 ... run
+--apply` is a parent-only extractor/enqueuer. It uses the existing exclusive runner
+lock and attempt caps, and never runs delivery, owner alerts or native Gemini key
+launchers. The existing delivery worker retains webhook signing credentials.
+Native/default behavior is preserved; no approval is installed or route activated.
+This is one real feature integration, not universal routing or staging acceptance.
