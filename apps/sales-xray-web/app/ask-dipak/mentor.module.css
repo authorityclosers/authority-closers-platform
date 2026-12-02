@@ -217,3 +217,10 @@
   flex: 1;
   min-width: 0;
 }
+
+/* The kit's compact buttons grow to the phone's minimum hit area here. */
+.mentor button,
+.checks button {
+  min-height: 44px;
+  min-width: 44px;
+}
