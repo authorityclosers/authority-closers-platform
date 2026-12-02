@@ -169,12 +169,17 @@ def test_control_speech_probe_save_receipt_and_safe_projection(
             await change(
                 "save", {**body, "receipt": tested["receipt"], "key": "changed-synthetic-key"}
             )
+        async with case.sessions() as db:
+            view = await Control(ProviderKeys(db, _settings_for(case), environ=PLATFORM)).view(
+                case.admin_actor
+            )
+        revision = next(f["revision"] for f in view["features"] if f["id"] == "lead_desk_ai")
         with pytest.raises(Failure, match="route_requires_native_audio"):
             await change(
                 "route",
                 {
                     "feature": "lead_desk_ai",
-                    "expected_revision": 0,
+                    "expected_revision": revision,
                     "targets": [{"connection_id": saved["id"], "model": model}],
                 },
             )
