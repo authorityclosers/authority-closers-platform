@@ -6,8 +6,8 @@ Base: main `c7f34bba2b7721073c6323830bdc302ec5e1f9c5`.
 
 This checkpoint implements private conversations and the price-coaching chat
 journey. It is a draft, not a release candidate for the complete SPEC slice.
-Remaining scope is explicit: 137 untranslated lessons, report→chat authorised
-context/return entry, broader existing-flow browser coverage, driver review,
+Remaining scope is explicit: report→chat authorised context/return entry,
+broader existing-flow browser coverage, driver review,
 staging and real-device approval. Existing lesson/report routes and mission
 state are preserved. No canonical words or approved answer keys changed.
 
@@ -48,6 +48,39 @@ loopback database. On this host Chromium also needs the already-cached shared
 libraries in `/home/acdev/.cache/aut2-libs/root/usr/lib/x86_64-linux-gnu`.
 Phone recognition accuracy and actual OS keyboard behaviour remain unverified;
 short desktop viewports are not a substitute for DEVICE-OK.
+
+## Catalogue language continuation
+
+The separate chat asset now covers all 150 IDs × EN/HI/MR/Hinglish, adding the
+137 missing entries without changing the previous 13. Each entry contains only
+the translated title, Quick Answer and better-thinking line plus its source
+hash. Hindi Quick Answers and better-thinking lines retain the approved text.
+Existing full lessons, missions, Next Questions IDs and MCQ answer keys are
+unchanged. The 14 proposed Mindset source revisions remain for driver review;
+translations are pinned to the currently bundled lessons, not those proposals.
+
+Translations were authored from the source's meaning, including its conditions
+on consent, evidence, estimates, approvals, prices and guarantees. These chat
+adaptations use concise wording; examples are illustrative, not new company
+claims. This is an engineering meaning check, not Dipak or independent native
+speaker approval. The API continues to return `translation_reviewed=false`.
+The rejected offline sample was not reused.
+
+Catalogue checks exercise all 600 exact titles in Auto and explicit mode (1,200
+routes), all 1,800 Next Questions edges, language continuity, suppression of
+answered IDs, explicit-picker override, forged-choice rejection and stale-source
+fallback for all 600 entries. They exposed a language switch on valid Marathi or
+Roman Hindi suggestion taps; trusted choices now inherit the last answer's
+language, while free text and the picker can still switch it. A source-pinned
+translated title resolves directly even when the general recognizer is unsure.
+
+The continuation's focused Ask Dipak unit + chat backup suite passes 83 tests;
+Ruff, formatting, focused mypy and the application import check also pass.
+
+This continuation's checks and source integrity receipt are retained under
+`/home/acdev/orch/out/ask-dipak-chat/translation-*`. The earlier browser evidence
+still belongs to its recorded source pin; this continuation does not certify a
+new browser-ready head, real phones or the full SPEC scope.
 
 Process: driver 2 December 18:05 UTC amendment, explicitly extended by this worker
 brief: one `task/sales-xray/680-ask-dipak-chat` branch, no `ac_task.py start`,

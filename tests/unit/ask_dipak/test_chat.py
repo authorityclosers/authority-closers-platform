@@ -1,5 +1,6 @@
 """Stored routing, source order, language switches and contextual suggestions."""
 
+import re
 from copy import deepcopy
 
 import pytest
@@ -102,3 +103,103 @@ def test_translations_are_pinned_to_source_and_never_rewrite_lessons():
         for lang in ("en", "hi", "mr", "hinglish"):
             local = chat.translated(code, lang, served.lessons)
             assert local and all(local[k] for k in ("title", "quick", "after"))
+
+
+def test_translation_catalogue_covers_every_lesson_and_keeps_canonical_content_separate():
+    served = library.bundled()
+    data = chat.translations()
+    assert set(data) == set(served.lessons)
+    for code, entry in data.items():
+        assert set(entry) == {"source", "en", "hi", "mr", "hinglish"}, code
+        assert entry["source"] == library.content_sha256(served.lessons[code]), code
+        for language in ("en", "hi", "mr", "hinglish"):
+            local = entry[language]
+            # No translated exercise/answer key can override canonical practice.
+            assert set(local) == {"title", "quick", "after"}, (code, language)
+            assert all(isinstance(v, str) and v.strip() for v in local.values())
+            if language in ("en", "hinglish"):
+                assert not any(re.search(r"[\u0900-\u097f]", v) for v in local.values()), code
+            else:
+                assert all(re.search(r"[\u0900-\u097f]", v) for v in local.values()), code
+
+
+@pytest.mark.parametrize("language", ["en", "hi", "mr", "hinglish"])
+def test_every_localised_title_routes_in_auto_and_explicit_language(language):
+    served = library.bundled()
+    before = deepcopy(dict(served.lessons))
+    titles = set()
+    for code in served.lessons:
+        local = chat.translated(code, language, served.lessons)
+        title = local["title"]
+        assert chat.normalize(title) not in titles, (code, language, title)
+        titles.add(chat.normalize(title))
+        for choice in ("auto", language):
+            answer = chat.plan(title, served, [], choice=choice)
+            assert answer["lesson_id"] == code, (code, language, choice)
+            assert answer["language"] == language, (code, language, choice)
+            assert answer["source"] == "approved"
+            assert answer["translated"] is True
+            assert answer["translation_reviewed"] is False
+            assert answer["translation_unavailable"] is False
+    assert served.lessons == before
+
+
+@pytest.mark.parametrize("language", ["en", "hi", "mr", "hinglish"])
+def test_every_catalogue_suggestion_is_translated_and_keeps_thread_language(language):
+    served = library.bundled()
+    for code, lesson in served.lessons.items():
+        first = chat.lesson_reply(code, language, served, set())
+        offered = first["suggestions"]
+        expected_ids = [target for target in lesson["next"] if target != code][:3]
+        assert [s["id"] for s in offered] == expected_ids, (code, language)
+        for option in offered:
+            target = option["id"]
+            assert option["text"] == chat.translated(target, language, served.lessons)["title"]
+            second = chat.plan(
+                option["text"],
+                served,
+                [{"role": "assistant", **first}],
+                suggestion_id=target,
+            )
+            assert second["lesson_id"] == target, (code, language, target)
+            assert second["language"] == language, (code, language, target)
+            assert second["translated"] is True
+            assert code not in [s["id"] for s in second["suggestions"]]
+
+
+def test_suggestion_language_can_be_overridden_without_trusting_forged_choices():
+    served = library.bundled()
+    first = chat.lesson_reply("CF01", "mr", served, set())
+    option = first["suggestions"][0]
+    history = [{"role": "assistant", **first}]
+    answer = chat.plan(option["text"], served, history, suggestion_id=option["id"], choice="hi")
+    assert answer["language"] == "hi"
+    with pytest.raises(ValueError, match="no longer active"):
+        chat.plan("changed choice text", served, history, suggestion_id=option["id"])
+
+
+def test_exact_translated_title_switches_language_but_explicit_picker_wins():
+    served = library.bundled()
+    history = [{"role": "assistant", **chat.lesson_reply("PB03", "hi", served, set())}]
+    title = chat.translated("CF02", "mr", served.lessons)["title"]
+    assert chat.plan(title, served, history)["language"] == "mr"
+    assert chat.plan(title, served, history, choice="en")["language"] == "en"
+    # Ordinary free text remains capable of switching after a translated reply.
+    history = [{"role": "assistant", **chat.lesson_reply("CF02", "mr", served, set())}]
+    assert chat.plan("customer says price is high", served, history)["language"] == "en"
+
+
+@pytest.mark.parametrize("language", ["en", "hi", "mr", "hinglish"])
+def test_all_stale_translation_hashes_fall_back_without_claiming_translation(language):
+    served = library.bundled()
+    changed = deepcopy(dict(served.lessons))
+    for lesson in changed.values():
+        lesson["quick"] = "A newly approved revision."
+    revised = library.Served(version=library.content_sha256(changed)[:16], lessons=changed)
+    for code in changed:
+        assert chat.translated(code, language, changed) is None
+        reply = chat.lesson_reply(code, language, revised, set())
+        assert reply["translation_unavailable"] is True
+        assert reply["translated"] is False
+        assert reply["translation_reviewed"] is None
+        assert reply["text"].startswith("A newly approved revision.")

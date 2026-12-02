@@ -195,9 +195,14 @@ Translations are presentation assets in `chat_translations.json`, separate from
 the canonical lesson library, and pinned to each source lesson's content hash.
 They are labelled translated and not reviewed by Dipak. A later source edit
 invalidates the translation instead of silently teaching stale content. The
-current work-in-progress asset covers 13 lessons in EN/HI/MR/Hinglish; remaining
-lessons explicitly show their original Hindi/Hinglish rather than inventing a
-translation. Catalogue-wide language coverage and report-to-chat context entry
-remain release blockers for the complete SPEC slice. Existing report/full-lesson
-links are preserved. Desktop browser evidence does not certify Android/iPhone
+asset covers all 150 lesson titles, Quick Answers and better-thinking lines in
+EN/HI/MR/Hinglish. Hindi replies retain the approved Hindi text, including its
+familiar English sales terms. These are chat presentation translations, not
+translated exercises or new canonical lessons; full lessons and answer keys
+remain unchanged. Follow-ups use the same source lesson's Next Questions IDs and
+their translated titles. Validated suggestion taps preserve the thread language;
+an explicit picker still overrides it. Exact translated titles also work in Auto
+mode, including Marathi titles the general language recognizer cannot identify.
+Report-to-chat context entry and expanded final acceptance remain unfinished.
+Existing report/full-lesson links are preserved. Desktop browser evidence does not certify Android/iPhone
 microphone recognition; the real-phone gate remains required.

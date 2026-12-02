@@ -89,6 +89,10 @@ def plan(
     if suggestion_id:
         if suggestion_id not in offered or text != offered[suggestion_id]["text"]:
             raise ValueError("That choice is no longer active. Read the latest reply.")
+        # A server-authored choice is already in the last reply's language. Do not
+        # reinterpret a short Marathi/Roman Hindi title as a user language switch.
+        if choice == "auto":
+            language = previous.get("language", language)
         if suggestion_id.startswith("price:"):
             code = {"price:budget": "PB04", "price:competitor": "PB03", "price:value": "EX02"}[
                 suggestion_id
@@ -105,16 +109,23 @@ def plan(
             ),
             None,
         )
-    if not code:
-        code = next(
-            (
-                key
-                for key in served.lessons
-                if (local := translated(key, language, served.lessons))
-                and normalized == normalize(local["title"])
-            ),
-            None,
-        )
+    if not suggestion_id:
+        # Exact source-pinned titles are stronger language evidence than the
+        # small general recognizer (Hindi and Marathi share the same script).
+        title_matches = [
+            (key, lang)
+            for key, entry in translations().items()
+            if key in served.lessons
+            for lang in ("en", "hi", "mr", "hinglish")
+            if (local := entry.get(lang))
+            and normalized == normalize(local["title"])
+            and translated(key, lang, served.lessons) is not None
+        ]
+        if title_matches:
+            code = code or title_matches[0][0]
+            title_languages = [lang for key, lang in title_matches if key == code]
+            if choice == "auto" and language not in title_languages:
+                language = cast(Language, title_languages[0])
     if code:
         return lesson_reply(code, language, served, answered)
     price = re.search(
