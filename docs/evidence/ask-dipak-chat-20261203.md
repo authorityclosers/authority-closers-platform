@@ -6,8 +6,7 @@ Base: main `c7f34bba2b7721073c6323830bdc302ec5e1f9c5`.
 
 This checkpoint implements private conversations and the price-coaching chat
 journey. It is a draft, not a release candidate for the complete SPEC slice.
-Remaining scope is explicit: report→chat authorised context/return entry,
-broader existing-flow browser coverage, driver review,
+Remaining scope follows the driver’s 22:13Z slice order below, plus driver review,
 staging and real-device approval. Existing lesson/report routes and mission
 state are preserved. No canonical words or approved answer keys changed.
 
@@ -86,3 +85,40 @@ Process: driver 2 December 18:05 UTC amendment, explicitly extended by this work
 brief: one `task/sales-xray/680-ask-dipak-chat` branch, no `ac_task.py start`,
 unchanged single-track and required checks. No messages/notices, real account/key
 changes, merge, staging deployment or production release performed.
+
+
+## Driver slice 1 browser continuation
+
+The driver’s 2 December 22:13Z order makes report-grounded chat a separate slice 4,
+the remaining 137 translations slice 2, and the 14 revised Mindset lessons slice 3.
+This continuation changes the browser proof only; it does not change those lesson
+or translation assets. The currently committed 150-lesson translation catalogue
+still needs to be narrowed to the original 13 before slice 1 is marked ready.
+
+The branch is rebased onto main d811eaef5 (#679). The checked-in proof now opens
+the production `/ask-dipak` route. Each of the 24 price journeys clicks the real
+mobile Leads tab (or desktop Work sidebar), renders `/leads`, and returns to the
+same transcript and unsent draft. Desktop returns with browser Back because its
+shipped sidebar groups Coaching under Results. Neither navigation is replaced
+with an internal Ask Dipak view.
+
+Six additional viewport/theme journeys open PB03 directly from the chat answer,
+load its canonical practice screen, save its bookmark and mark its mission, then
+open Missions from the chat menu. A ticked mission can be made active there;
+Back from both screens restores the transcript and draft. The proof retains
+reduced-motion, 420px short-viewport/composer clearance, history and changed
+suggestion checks. No layout, global navigation, test gate or baseline changes.
+
+All chat, lesson, bookmark and mission requests use the real API and disposable
+migrated PostgreSQL. Browser identity, empty Leads and empty recent-report list
+responses are fictional; other non-Ask-Dipak API calls are refused and nonlocal
+browser requests are blocked. Report-grounded chat and real-device speech/keyboard
+behaviour are outside this proof.
+
+Receipts and screenshots: `/home/acdev/orch/out/ask-dipak-chat/browser-expanded/`.
+`acceptance.json` records the 24 language journeys; `entry-points.json` records
+the six lesson/mission journeys; `source.json` pins the exact tested commit and
+proof-script SHA-256. Success receipts are cleared before a rerun, so a failure
+cannot retain an earlier success claim. The output-root log retains the result.
+All required GitHub checks must pass on the eventual ready head; this browser
+proof alone does not mark the draft PR ready.
