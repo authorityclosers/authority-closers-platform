@@ -77,3 +77,9 @@ def test_a_tested_keys_models_join_the_hub_without_repeating_known_ones() -> Non
     groq_row = next(row for row in view["providers"] if row["id"] == "groq")
     assert groq_row["models"] >= 2
     assert {row["id"] for row in view["models"]} >= {"llama-4-70b", "llama-4-70b-again"}
+
+
+def test_legacy_discovery_also_rejects_echoed_credentials() -> None:
+    credential = "fictional-provider-credential"
+    document = {"data": [{"id": credential}, {"id": "prefix-" + credential}, {"id": "real-model"}]}
+    assert model_ids(LIST, document, forbidden=credential) == ["real-model"]

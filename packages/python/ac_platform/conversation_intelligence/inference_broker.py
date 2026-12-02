@@ -70,6 +70,8 @@ _STABLE_ERROR_CODES = frozenset(
         "broker_input_too_large",
         "broker_input_sha256_mismatch",
         "broker_launcher_provider_mismatch",
+        "broker_hub_reference_invalid",
+        "broker_hub_connection_unavailable",
         "broker_operation_not_supported",
         "broker_payload_must_be_bytes",
         "broker_process_failed",
@@ -1009,12 +1011,16 @@ class ProcessInferenceBroker:
         *,
         python_executable: str | Path = sys.executable,
         infisical: InfisicalLauncher | None = None,
+        credential_loader: Callable[[Reservation], Awaitable[str]] | None = None,
         limits: BrokerLimits | None = None,
         runner: ProcessRunner | Callable[..., Awaitable[bytes]] | None = None,
     ) -> None:
         executable = _python_executable(python_executable)
+        if infisical is not None and credential_loader is not None:
+            raise ValueError("broker_credential_source_ambiguous")
         self._python_executable = executable
         self._infisical = infisical
+        self._credential_loader = credential_loader
         self._limits = limits or BrokerLimits()
         self._runner = runner
 
@@ -1046,12 +1052,30 @@ class ProcessInferenceBroker:
         provider_id = reservation.quote.provider_id
         request = _encode_frame(header, payload)
         runner = self._runner
+        environment = self._environment()
         try:
+            if self._credential_loader is not None:
+                name = _CREDENTIAL_ENV.get(provider_id)
+                if name is None:
+                    raise InferenceBrokerError("provider_model_not_supported")
+                try:
+                    credential = await self._credential_loader(reservation)
+                    if (
+                        not isinstance(credential, str)
+                        or not credential
+                        or len(credential) > 4096
+                        or any(ord(c) <= 32 for c in credential)
+                    ):
+                        raise ValueError
+                except Exception:
+                    raise InferenceBrokerError("broker_hub_connection_unavailable") from None
+                environment[name] = credential
+                del credential
             if runner is None:
                 output = await _run_subprocess(
                     self._argv(provider_id),
                     request,
-                    environment=self._environment(),
+                    environment=environment,
                     timeout_seconds=self._limits.timeout_seconds,
                     max_output_bytes=min(
                         MAX_OUTPUT_FRAME_BYTES,
@@ -1063,7 +1087,7 @@ class ProcessInferenceBroker:
                 output = await run(
                     self._argv(provider_id),
                     request,
-                    environment=self._environment(),
+                    environment=environment,
                     timeout_seconds=self._limits.timeout_seconds,
                     max_output_bytes=4 + MAX_HEADER_BYTES + self._limits.max_raw_response_bytes,
                 )
@@ -1072,7 +1096,7 @@ class ProcessInferenceBroker:
                 output = await run(
                     self._argv(provider_id),
                     request,
-                    environment=self._environment(),
+                    environment=environment,
                     timeout_seconds=self._limits.timeout_seconds,
                     max_output_bytes=4 + MAX_HEADER_BYTES + self._limits.max_raw_response_bytes,
                 )
@@ -1082,6 +1106,9 @@ class ProcessInferenceBroker:
             raise
         except Exception:
             raise InferenceBrokerError("broker_process_failed") from None
+        finally:
+            for name in _PROVIDER_ENV_NAMES:
+                environment.pop(name, None)
         return _decode_response(
             output,
             reservation,
@@ -1211,7 +1238,7 @@ def _child_execute(frame: bytes) -> bytes:
             raise InferenceBrokerError("broker_provider_result_binding_mismatch")
         if len(result.raw_json) > MAX_JSON_BYTES:
             raise InferenceBrokerError("broker_response_too_large")
-        return _encode_frame(
+        response_frame = _encode_frame(
             {
                 "schema": BROKER_SCHEMA,
                 "kind": "response",
@@ -1226,6 +1253,14 @@ def _child_execute(frame: bytes) -> bytes:
             },
             result.raw_json,
         )
+        # A successful native response or request-id may reflect a credential.
+        # Never send it across the child boundary or into canonical receipts.
+        if credential and (
+            credential.encode() in response_frame
+            or credential in json.dumps(result.data, ensure_ascii=False)
+        ):
+            raise ProviderError("provider_response_invalid")
+        return response_frame
     except InferenceBrokerError as error:
         return _child_response_error(error.code)
     except ProviderError as error:

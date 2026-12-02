@@ -112,7 +112,11 @@ class GoogleGemini:
         flex_tries: int = 3,
         standard_tries: int = 3,
     ) -> None:
-        self._key = key if key is not None else os.environ.get("GEMINI_API_KEY", "")
+        from ac_platform.provider_hub.runtime import saved_key
+
+        self._key = (
+            key if key is not None else saved_key("gemini", os.environ.get("GEMINI_API_KEY", ""))
+        )
         self._client = client
         self._sleep = sleep
         self._flex_tries = flex_tries
@@ -129,6 +133,8 @@ class GoogleGemini:
 
     def _upload(self, audio: bytes, mime: str) -> tuple[str, str]:
         """Files API (resumable) for audio too large to send inline; (uri, name)."""
+        from ac_platform.provider_hub.workers import checked_response
+
         http = self._http()
         try:
             start = http.post(
@@ -143,6 +149,7 @@ class GoogleGemini:
                 json={"file": {"display_name": "call-audio"}},
                 timeout=60,
             )
+            checked_response(start, self._key)
             upload_url = start.headers.get("x-goog-upload-url")
             if start.status_code != 200 or not upload_url:
                 raise OnePassFailure(f"upload_http_{start.status_code}")
@@ -152,6 +159,7 @@ class GoogleGemini:
                 content=audio,
                 timeout=600,
             )
+            checked_response(done, self._key)
             if done.status_code != 200:
                 raise OnePassFailure(f"upload_http_{done.status_code}")
             info = done.json().get("file") or {}
@@ -161,10 +169,13 @@ class GoogleGemini:
                 if info.get("state") == "FAILED":
                     raise OnePassFailure("upload_failed")
                 self._sleep(2)
-                info = http.get(
-                    f"{GEMINI}/v1beta/{info['name']}",
-                    headers={"x-goog-api-key": self._key},
-                    timeout=30,
+                info = checked_response(
+                    http.get(
+                        f"{GEMINI}/v1beta/{info['name']}",
+                        headers={"x-goog-api-key": self._key},
+                        timeout=30,
+                    ),
+                    self._key,
                 ).json()
             return str(info["uri"]), str(info["name"])
         except httpx.HTTPError:
@@ -205,14 +216,29 @@ class GoogleGemini:
         }
 
     def _post(self, model: str, body: dict[str, Any], tier: str) -> httpx.Response:
+        from ac_platform.provider_hub.workers import checked_response, dispatch
+
+        dispatch(
+            "one_pass.transcription"
+            if any(
+                "inline_data" in part or "file_data" in part
+                for content in body.get("contents", [])
+                for part in content.get("parts", [])
+            )
+            else "one_pass.analysis",
+            model,
+        )
         payload = {**body, "service_tier": "flex"} if tier == "flex" else body
         try:
-            return self._http().post(
-                f"{GEMINI}/v1beta/models/{model}:generateContent",
-                headers={"x-goog-api-key": self._key, "content-type": "application/json"},
-                json=payload,
-                # Flex may queue: Google advises ten minutes or more.
-                timeout=httpx.Timeout(900.0 if tier == "flex" else 300.0, connect=20.0),
+            return checked_response(
+                self._http().post(
+                    f"{GEMINI}/v1beta/models/{model}:generateContent",
+                    headers={"x-goog-api-key": self._key, "content-type": "application/json"},
+                    json=payload,
+                    # Flex may queue: Google advises ten minutes or more.
+                    timeout=httpx.Timeout(900.0 if tier == "flex" else 300.0, connect=20.0),
+                ),
+                self._key,
             )
         except httpx.TimeoutException:
             raise OnePassFailure("timeout") from None
@@ -222,6 +248,11 @@ class GoogleGemini:
     def generate(self, *, model: str, request: Request, tier: str) -> Reply:
         if not self._key:
             raise OnePassFailure("credential_missing")
+        from ac_platform.provider_hub.workers import dispatch
+
+        dispatch(
+            "one_pass.transcription" if request.audio is not None else "one_pass.analysis", model
+        )
         uploaded: str | None = None
         audio_part: dict[str, Any] | None = None
         if request.audio is not None:

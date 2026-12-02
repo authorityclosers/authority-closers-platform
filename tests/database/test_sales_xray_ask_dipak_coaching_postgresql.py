@@ -159,7 +159,7 @@ def test_missions_active_answers_counts_and_the_team_read(
             manager = await _person(setup, "Meera", role="manager")
             other = await _person(setup, "Ravi", role="member")
 
-            # Only a ticked mission can be active, and three at most.
+            # Only a ticked mission can be active; the six-mission limit is tested below.
             async with setup.sessions() as db, db.begin():
                 with pytest.raises(coaching.NotTicked):
                     await coaching.set_active(
@@ -190,15 +190,6 @@ def test_missions_active_answers_counts_and_the_team_read(
                         person_id=seller,
                         tenant_id=tenant,
                         question_id=code,
-                        on=True,
-                        now=NOW,
-                    )
-                with pytest.raises(coaching.TooManyActive):
-                    await coaching.set_active(
-                        db,
-                        person_id=seller,
-                        tenant_id=tenant,
-                        question_id="NX02",
                         on=True,
                         now=NOW,
                     )
@@ -513,6 +504,87 @@ def test_answers_follow_a_call_to_the_recording_attached_later(
                     for m in growth["missions"]
                 }
                 assert counts["PB03"] == (1, 0) and counts["OB03"] == (1, 0)
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_six_missions_and_four_answers_preserve_history(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            seller = await _person(setup, "Sam", role="member")
+            codes = ("PB03", "OB03", "DM02", "NX02", "CF01", "RP01", "TP03")
+            await _tick(setup, seller, *codes)
+            async with setup.sessions() as db, db.begin():
+                for code in codes[:6]:
+                    await coaching.set_active(
+                        db,
+                        person_id=seller,
+                        tenant_id=setup.state.tenant_id,
+                        question_id=code,
+                        on=True,
+                        now=NOW,
+                    )
+                with pytest.raises(coaching.TooManyActive):
+                    await coaching.set_active(
+                        db,
+                        person_id=seller,
+                        tenant_id=setup.state.tenant_id,
+                        question_id=codes[6],
+                        on=True,
+                        now=NOW,
+                    )
+            _, event = await _call(setup, seller, minutes_ago=1)
+            async with setup.sessions() as db, db.begin():
+                call = await coaching.resolve_call(
+                    db, person_id=seller, tenant_id=setup.state.tenant_id, call_id=event
+                )
+                assert call is not None
+                answers: list[tuple[str, bool | str]] = list(
+                    zip(codes, ["yes", "partly", "not_yet", "no_opportunity"], strict=False)
+                )
+                for _ in range(2):
+                    result = await coaching.record_answers(
+                        db, person_id=seller, call=call, answers=answers, now=NOW
+                    )
+                assert [mission["answer"] for mission in result["missions"]][:4] == [
+                    "yes",
+                    "partly",
+                    "not_yet",
+                    "no_opportunity",
+                ]
+                assert (
+                    await db.scalar(select(func.count()).select_from(SalesXrayAskDipakCallCheck))
+                    == 4
+                )
+                await coaching.set_active(
+                    db,
+                    person_id=seller,
+                    tenant_id=setup.state.tenant_id,
+                    question_id="PB03",
+                    on=False,
+                    now=NOW,
+                )
+                await coaching.record_answers(
+                    db, person_id=seller, call=call, answers=[("PB03", "no_opportunity")], now=NOW
+                )
+                counts = {
+                    mission["question_id"]: mission
+                    for mission in (await coaching.my_growth(db, person_id=seller))["missions"]
+                }
+                assert (
+                    counts["PB03"]["done_calls"] == 0
+                    and counts["PB03"]["no_opportunity_calls"] == 1
+                )
+                assert counts["OB03"]["partly_calls"] == 1 and counts["OB03"]["not_done_calls"] == 0
+                assert (
+                    counts["NX02"]["no_opportunity_calls"] == 1
+                    and counts["NX02"]["not_done_calls"] == 0
+                )
         finally:
             await setup.engine.dispose()
 

@@ -118,6 +118,12 @@ def _gemini_provider(config: Path) -> dict[str, Any]:
 
 def _reexec_inside_infisical(argv: list[str], arguments: argparse.Namespace) -> None:
     provider = _gemini_provider(arguments.service_config)
+    from ac_platform.provider_hub.workers import launch
+
+    if launch(
+        provider, arguments, argv, "ac_platform.conversation_intelligence.pointer_review_cli", INNER
+    ):
+        return
     token_file = arguments.token_file or Path(provider["token_file_ref"])
     token = token_file.read_text().strip()
     if token.startswith("INFISICAL_TOKEN="):
@@ -300,25 +306,35 @@ class _ProviderFailure(RuntimeError):
         self.outcome, self.usage = outcome, usage
 
 
-def _call_gemini(body: dict[str, Any], *, flex: bool = False) -> dict[str, Any]:
+def _call_gemini(
+    body: dict[str, Any], *, flex: bool = False, feature: str = "pointer_review"
+) -> dict[str, Any]:
     """One review request. On Flex (when the active provider configuration runs on Gemini
     Flex, gemini_tiers) it asks for Flex for up to five minutes, then once on standard."""
     import httpx
 
     from ac_platform.conversation_intelligence import gemini_tiers
     from ac_platform.conversation_intelligence.pointer_review import MODEL_ID
+    from ac_platform.provider_hub.runtime import saved_key
 
-    key = os.environ.get("GEMINI_API_KEY", "")
+    key = saved_key("gemini", os.environ.get("GEMINI_API_KEY", ""))
     if not key:
         raise SystemExit("pointer_review_credential_missing")
 
     def post(payload: dict[str, Any], seconds: float) -> Any:
         try:
-            return httpx.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL_ID}:generateContent",
-                headers={"x-goog-api-key": key, "content-type": "application/json"},
-                json=payload,
-                timeout=httpx.Timeout(seconds, connect=20.0),
+            from ac_platform.provider_hub.runtime import gemini_post
+
+            return gemini_post(
+                feature,
+                MODEL_ID,
+                payload,
+                lambda: httpx.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL_ID}:generateContent",
+                    headers={"x-goog-api-key": key, "content-type": "application/json"},
+                    json=payload,
+                    timeout=httpx.Timeout(seconds, connect=20.0),
+                ),
             )
         except httpx.TimeoutException:
             raise _ProviderFailure("timeout") from None
@@ -438,6 +454,7 @@ async def _review_one(
     """Admit, call the provider once, then save or record why not (AUT-2010)."""
     from ac_platform.conversation_intelligence import pointer_review_admission as admission
     from ac_platform.conversation_intelligence.pointer_review import (
+        MODEL_ID,
         PointerReviewError,
         admission_refusal,
         build_prompt,
@@ -486,6 +503,9 @@ async def _review_one(
             line["would_refuse"] = refusal
         return line
     async with sessions() as session, session.begin():
+        from ac_platform.provider_hub.workers import admit
+
+        await session.run_sync(lambda sync: admit(sync, "pointer_review", MODEL_ID))
         claimed = await admission.claim(
             session,
             report,
@@ -749,6 +769,10 @@ def _inner(arguments: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     arguments = _arguments(raw)
+    if arguments.inner and arguments.apply and not arguments.erase_erased_calls:
+        from ac_platform.provider_hub.workers import verify_child
+
+        verify_child(arguments, "ac_platform.conversation_intelligence.pointer_review_cli")
     if arguments.inner:
         return _inner(arguments)
     if not arguments.apply or arguments.erase_erased_calls:

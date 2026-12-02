@@ -35,7 +35,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 
-from ac_platform.conversation_intelligence.admin_pricing import PRICING_SNAPSHOTS
+from ac_platform.conversation_intelligence.admin_pricing import FX_USD_TO_INR, PRICING_SNAPSHOTS
 
 INDIA = ZoneInfo("Asia/Kolkata")
 OPEN_ATTEMPT_INR = Decimal(2)  # the call data engine's own count for a start with no outcome
@@ -60,6 +60,11 @@ _CANARY = """EXISTS (
       JOIN conversation_canary_submissions c
         ON c.submission_id = g.submission_id AND c.tenant_id = g.tenant_id
       WHERE g.recording_id = {recording})"""
+_REPLY_AT = """coalesce((SELECT e.occurred_at FROM audit_events e
+      WHERE e.tenant_id = a.tenant_id AND e.resource_type = 'lead_ai_reply'
+        AND e.resource_id = a.id::text AND e.action = 'lead.ai_route_reserved'
+        AND e.payload ->> 'usage_ref' = a.usage_ref
+      ORDER BY e.sequence_no LIMIT 1), a.created_at)"""
 
 SPEND_SQL = text(
     f"""
@@ -91,12 +96,21 @@ SPEND_SQL = text(
       FROM conversation_pointer_reviews p
       WHERE p.created_at >= :since
       UNION ALL
+      SELECT 'ask_dipak', 'person', h.started_at,
+             coalesce(k.meta->>'provider', 'unknown'), h.model,
+             coalesce(h.input_tokens, 0), coalesce(h.output_tokens, 0),
+             coalesce(h.cached_tokens, 0),
+             CASE WHEN h.cost_usd IS NOT NULL THEN h.cost_usd * {FX_USD_TO_INR}
+                  ELSE coalesce(h.reserved_cost_usd * {FX_USD_TO_INR}, {OPEN_ATTEMPT_INR}) END
+      FROM ai_provider_attempts h JOIN integration_secrets k ON k.id = h.connection_id
+      WHERE h.feature = 'ask_dipak' AND h.started_at >= :since
+      UNION ALL
       SELECT 'call_data_' || d.pipeline,
              CASE WHEN d.trigger = 'backfill' THEN 'backfill'
                   WHEN d.trigger = 'operator' THEN 'operator' ELSE 'auto' END,
              d.created_at, coalesce(d.provider, 'gemini'), coalesce(d.model_id, ''),
              coalesce(d.input_tokens, 0), coalesce(d.output_tokens, 0), 0,
-             CASE WHEN d.state = 'running' THEN {OPEN_ATTEMPT_INR}
+             CASE WHEN d.state = 'running' THEN coalesce(d.cost_inr, {OPEN_ATTEMPT_INR})
                   ELSE coalesce(d.cost_inr, 0) END
       FROM call_data_runs d
       WHERE d.created_at >= :since
@@ -104,16 +118,70 @@ SPEND_SQL = text(
              OR NOT EXISTS (SELECT 1 FROM call_data_runs o WHERE o.supersedes_id = d.id))
       UNION ALL
       SELECT 'lead_desk_ai', CASE WHEN a.mode = 'auto' THEN 'auto' ELSE 'person' END,
-             a.created_at, coalesce(a.provider, 'gemini'), coalesce(a.model, ''),
+             {_REPLY_AT},
+             CASE WHEN a.usage_ref LIKE 'hub:%' THEN 'reserved'
+                  ELSE coalesce(a.provider, 'gemini') END,
+             CASE WHEN a.usage_ref LIKE 'hub:%' THEN '' ELSE coalesce(a.model, '') END,
              coalesce(a.input_tokens, 0), coalesce(a.output_tokens, 0), 0,
              coalesce(a.cost_inr, 0)
       FROM lead_desk_ai_replies a
-      WHERE a.created_at >= :since AND a.input_tokens IS NOT NULL
+      WHERE {_REPLY_AT} >= :since AND a.input_tokens IS NOT NULL
+        AND (a.usage_ref IS NULL OR a.usage_ref NOT LIKE 'hub:%'
+             OR NOT EXISTS (
+               SELECT 1 FROM audit_events e
+               WHERE e.tenant_id = a.tenant_id AND e.resource_type = 'lead_ai_reply'
+                 AND e.resource_id = a.id::text AND e.action = 'lead.ai_route_settled'
+                 AND e.payload ->> 'usage_ref' = a.usage_ref))
+      UNION ALL
+      SELECT 'lead_desk_ai', CASE WHEN a.mode = 'auto' THEN 'auto' ELSE 'person' END,
+             {_REPLY_AT}, attempt ->> 'provider', attempt ->> 'model',
+             coalesce((attempt ->> 'input_tokens')::bigint, 0),
+             coalesce((attempt ->> 'output_tokens')::bigint, 0), 0,
+             (attempt ->> 'cost_inr')::numeric
+      FROM lead_desk_ai_replies a
+      JOIN audit_events e ON e.tenant_id = a.tenant_id
+        AND e.resource_type = 'lead_ai_reply' AND e.resource_id = a.id::text
+        AND e.action = 'lead.ai_route_settled' AND e.payload ->> 'usage_ref' = a.usage_ref
+      CROSS JOIN LATERAL jsonb_array_elements(e.payload::jsonb -> 'attempts') attempt
+      WHERE {_REPLY_AT} >= :since AND a.usage_ref LIKE 'hub:%'
       UNION ALL
       SELECT 'partner_quote_facts', 'auto', f.created_at, 'gemini', coalesce(f.model_id, ''),
              coalesce(f.input_tokens, 0), coalesce(f.output_tokens, 0), 0, NULL::numeric
       FROM partner_quote_facts f
       WHERE f.created_at >= :since AND f.input_tokens IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM audit_events s JOIN audit_events r
+            ON r.tenant_id = s.tenant_id AND r.resource_type = s.resource_type
+            AND r.resource_id = s.resource_id
+            AND r.payload ->> 'attempt_id' = s.payload ->> 'attempt_id'
+            AND r.action = 'partner_events.ai_route_reserved'
+          WHERE s.tenant_id = f.tenant_id AND s.resource_type = 'conversation_recording'
+            AND s.resource_id = f.recording_id::text
+            AND s.action = 'partner_events.quote_facts.dispatch_started'
+            AND s.payload ->> 'report_draft_id' = f.report_draft_id::text
+            AND s.payload ->> 'profile' = f.profile
+            AND s.payload ->> 'attempt' = f.attempt::text)
+      UNION ALL
+      SELECT 'partner_quote_facts', 'auto', r.occurred_at, 'reserved', '', 0, 0, 0,
+             (r.payload ->> 'reserved_inr')::numeric
+      FROM audit_events r
+      WHERE r.action = 'partner_events.ai_route_reserved' AND r.occurred_at >= :since
+        AND NOT EXISTS (SELECT 1 FROM audit_events e
+          WHERE e.tenant_id = r.tenant_id AND e.resource_type = r.resource_type
+            AND e.resource_id = r.resource_id AND e.action = 'partner_events.ai_route_settled'
+            AND e.payload ->> 'attempt_id' = r.payload ->> 'attempt_id')
+      UNION ALL
+      SELECT 'partner_quote_facts', 'auto', r.occurred_at,
+             attempt ->> 'provider', attempt ->> 'model',
+             coalesce((attempt ->> 'input_tokens')::bigint, 0),
+             coalesce((attempt ->> 'output_tokens')::bigint, 0), 0,
+             (attempt ->> 'cost_inr')::numeric
+      FROM audit_events r JOIN audit_events e
+        ON e.tenant_id = r.tenant_id AND e.resource_type = r.resource_type
+        AND e.resource_id = r.resource_id AND e.action = 'partner_events.ai_route_settled'
+        AND e.payload ->> 'attempt_id' = r.payload ->> 'attempt_id'
+      CROSS JOIN LATERAL jsonb_array_elements(e.payload::jsonb -> 'attempts') attempt
+      WHERE r.action = 'partner_events.ai_route_reserved' AND r.occurred_at >= :since
       UNION ALL
       SELECT 'one_pass', CASE WHEN o.trigger = 'operator' THEN 'operator' ELSE 'auto' END,
              o.created_at, 'gemini', coalesce(o.transcription_model, ''),

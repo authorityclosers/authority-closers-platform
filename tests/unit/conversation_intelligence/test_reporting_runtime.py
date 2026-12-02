@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, cast
 from uuid import UUID
 
@@ -24,6 +25,7 @@ from ac_platform.conversation_intelligence.inference_broker import (
     InfisicalLauncher,
     ProcessInferenceBroker,
 )
+from ac_platform.provider_hub.classic import HubLauncher
 
 TENANT_ID = UUID("10000000-0000-4000-8000-000000000001")
 PERSON_ID = UUID("20000000-0000-4000-8000-000000000002")
@@ -180,7 +182,7 @@ def _sessions() -> async_sessionmaker[AsyncSession]:
 def _compose(
     monkeypatch: pytest.MonkeyPatch,
     bundle: HostedApprovalBundle,
-    launchers: dict[str, InfisicalLauncher],
+    launchers: dict[str, InfisicalLauncher | HubLauncher],
     *,
     sessions: async_sessionmaker[AsyncSession] | None = None,
     storage: object | None = None,
@@ -199,6 +201,47 @@ def _compose(
         launchers=launchers,
     )
     return result, authority, resolved_storage
+
+
+def test_hub_composition_binds_approved_connection_without_reading_master_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    reference = "ref:ai-hub/10000000-0000-4000-8000-000000000001"
+    now = int(datetime.now(UTC).timestamp())
+    stage = _stage(
+        "C4",
+        "groq",
+        "openai/gpt-oss-120b",
+        "facts-v1",
+        reference,
+        expires_at_epoch=now + 1800,
+        index=21,
+    )
+    launcher = HubLauncher("groq", reference, tmp_path / "master")
+    result, _, _ = _compose(monkeypatch, _current_bundle((stage,)), {reference: launcher})
+    assert result is not None
+    broker = result.inference.broker._routes["groq"].broker
+    assert broker._infisical is None
+    assert broker._credential_loader is not None
+    assert not launcher.master_key_file.exists()
+
+
+def test_hub_reference_cannot_be_satisfied_by_legacy_launcher(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reference = "ref:ai-hub/10000000-0000-4000-8000-000000000001"
+    now = int(datetime.now(UTC).timestamp())
+    stage = _stage(
+        "C4",
+        "groq",
+        "openai/gpt-oss-120b",
+        "facts-v1",
+        reference,
+        expires_at_epoch=now + 1800,
+        index=22,
+    )
+    with pytest.raises(ValueError, match="^hosted_reporting_launcher_scope_mismatch$"):
+        _compose(monkeypatch, _current_bundle((stage,)), {reference: _launcher("groq")})
 
 
 def test_disabled_composition_is_inert_and_does_not_construct_provider_children(

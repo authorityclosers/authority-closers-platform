@@ -121,6 +121,10 @@ def _provider_config(config: Path) -> dict[str, Any]:
 def _reexec_inside_infisical(argv: list[str], arguments: argparse.Namespace) -> None:
     """The same launch as the pointer review: the key exists only in the child."""
     provider = _provider_config(arguments.service_config)
+    from ac_platform.provider_hub.workers import launch
+
+    if launch(provider, arguments, argv, "ac_platform.call_data.runner", INNER):
+        return
     token_file = arguments.token_file or Path(provider["token_file_ref"])
     token = token_file.read_text().strip()
     if token.startswith("INFISICAL_TOKEN="):
@@ -171,6 +175,7 @@ def process_call(
     created_by: str,
     model_client: Any,
     test_sources: set[str],
+    hub: Any = None,
 ) -> dict[str, Any]:
     """Admit, extract, validate and save one call. Returns a content-free log line."""
     from ac_platform.call_data import engine, extraction, policy, taxonomy
@@ -179,6 +184,8 @@ def process_call(
 
     fast = settings["fast"]
     model = str(fast["model"])
+    provider = "gemini"
+    routed = None
     line: dict[str, Any] = {"recording": str(call.recording_id)}
     with sessions() as session, session.begin():
         connection = session.connection()
@@ -243,11 +250,42 @@ def process_call(
             line["dry_run"] = True
             line["prompt_chars"] = len(system) + len(user)
             return line
+        if hub is not None:
+            from ac_platform.provider_hub.adapters import Failure, Request
+            from ac_platform.provider_hub.call_analysis import prepare
+
+            try:
+                routed = prepare(
+                    connection,
+                    hub,
+                    call,
+                    settings,
+                    Request(
+                        model,
+                        [{"role": "user", "content": user}],
+                        system=system,
+                        schema=extraction.response_schema(taxonomy.FAST_TYPES),
+                        max_tokens=12000,
+                        temperature=0.1,
+                    ),
+                )
+            except Failure as error:
+                line["skipped"] = error.code
+                return line
+            if routed is not None:
+                provider, model = routed.provider, routed.model
+                digest = _prompt_sha256(model, system, user)
+        if routed is None:
+            from ac_platform.provider_hub.workers import admit
+
+            admit(connection, "call_data.fast", model)
         started = engine.start_run(
             connection,
             call,
             pipeline="fast",
             model=model,
+            provider=provider,
+            reserved_cost=routed.hold if routed is not None else None,
             trigger=trigger,
             prompt_sha256=digest,
             created_by=created_by,
@@ -259,11 +297,15 @@ def process_call(
     outcome, reason = "failed", "runner_error"
     counts: dict[str, Any] = {}
     try:
-        answer = model_client.generate_json(
-            model=model,
-            system=system,
-            user=user,
-            schema=extraction.response_schema(taxonomy.FAST_TYPES),
+        answer = (
+            routed.run()
+            if routed is not None
+            else model_client.generate_json(
+                model=model,
+                system=system,
+                user=user,
+                schema=extraction.response_schema(taxonomy.FAST_TYPES),
+            )
         )
         usage = answer.usage
         drafts, dropped = extraction.validate_response(
@@ -296,9 +338,12 @@ def process_call(
                     reason=None,
                     pipeline="fast",
                     model=model,
+                    provider=provider,
                     trigger=trigger,
                     usage=usage,
-                    cost_inr=cost_inr(
+                    cost_inr=routed.settled()
+                    if routed is not None
+                    else cost_inr(
                         model, usage.get("promptTokenCount"), usage.get("candidatesTokenCount")
                     ),
                     duration_ms=round((time.monotonic() - clock) * 1000),
@@ -333,9 +378,12 @@ def process_call(
                     reason=reason,
                     pipeline="fast",
                     model=model,
+                    provider=provider,
                     trigger=trigger,
                     usage=usage,
-                    cost_inr=cost_inr(
+                    cost_inr=routed.settled()
+                    if routed is not None
+                    else cost_inr(
                         model,
                         (usage or {}).get("promptTokenCount"),
                         (usage or {}).get("candidatesTokenCount"),
@@ -422,12 +470,14 @@ def run_pass(
     created_by: str,
     storage_root: Path | None = None,
     spend_environment: str | None = None,
+    hub: Any = None,
 ) -> list[dict[str, Any]]:
     """One pass. ``spend_environment`` turns the AI spend guard on (the real runner
     always passes it; tests with a fake model may leave it out)."""
     from ac_platform.ai_spend import guard as spend_guard
     from ac_platform.call_data import engine
     from ac_platform.call_data.deep_runner import process_deep_call
+    from ac_platform.call_data.provider import Gemini
     from ac_platform.call_data.settings import fast_calls
 
     pipelines = ("fast", "deep") if arguments.pipeline == "both" else (arguments.pipeline,)
@@ -528,6 +578,11 @@ def run_pass(
                 lines.append(stop)
                 continue
         for call in calls:
+            client = (
+                model_client.for_feature("call_data." + pipeline)
+                if isinstance(model_client, Gemini)
+                else model_client
+            )
             if pipeline == "fast":
                 line = process_call(
                     sessions,
@@ -536,8 +591,9 @@ def run_pass(
                     apply=arguments.apply,
                     trigger=trigger,
                     created_by=created_by,
-                    model_client=model_client,
+                    model_client=client,
                     test_sources=test_sources,
+                    hub=hub,
                 )
             else:
                 line = process_deep_call(
@@ -547,7 +603,7 @@ def run_pass(
                     apply=arguments.apply,
                     trigger=trigger,
                     created_by=created_by,
-                    model_client=model_client,
+                    model_client=client,
                     test_sources=test_sources,
                     storage_root=storage_root,
                 )
@@ -578,6 +634,9 @@ def _inner(arguments: argparse.Namespace, model_client: Any = None) -> int:
     sessions = sessionmaker(database, expire_on_commit=False)
     created_by = BACKFILL if arguments.backfill else OPERATOR if arguments.recording else AUTOMATIC
     service = json.loads(arguments.service_config.read_text())
+    from ac_platform.provider_hub.features import from_service
+
+    hub = from_service(database, service) if model_client is None else None
     root = service.get("sales_xray_storage_root")
     storage_root = Path(root) if isinstance(root, str) and root else None
     # A real model is always behind the AI spend guard (owner, 20 Oct 2026).
@@ -612,6 +671,7 @@ def _inner(arguments: argparse.Namespace, model_client: Any = None) -> int:
                     created_by=created_by,
                     storage_root=storage_root,
                     spend_environment=spend_environment,
+                    hub=hub,
                 ):
                     stop = line.get("stopped")
                     if stop is not None:
@@ -633,6 +693,10 @@ def _inner(arguments: argparse.Namespace, model_client: Any = None) -> int:
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     arguments = _arguments(raw)
+    if arguments.inner and arguments.apply:
+        from ac_platform.provider_hub.workers import verify_child
+
+        verify_child(arguments, "ac_platform.call_data.runner")
     if arguments.inner or not arguments.apply:
         return _inner(arguments)
     _reexec_inside_infisical([item for item in raw if item != INNER], arguments)

@@ -25,9 +25,10 @@ from decimal import Decimal
 from typing import Any, Final
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import Numeric, String, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ac_platform.audit.models import AuditEvent
 from ac_platform.call_data import settings as model_menu
 from ac_platform.lead_desk.models import LeadAiReply, LeadAiSettings
 
@@ -137,9 +138,35 @@ async def save(
 async def spent(db: AsyncSession, config: Mapping[str, Any], now: datetime) -> Decimal:
     """This period's AI reply spend across organisations (list-price estimates)."""
     start = period_start(str(config.get("period") or "daily"), now)
-    query = select(func.coalesce(func.sum(LeadAiReply.cost_inr), 0))
+    settled_cost = (
+        select(cast(AuditEvent.payload["cost_inr"].as_string(), Numeric(30, 10)))
+        .where(
+            AuditEvent.tenant_id == LeadAiReply.tenant_id,
+            AuditEvent.resource_type == "lead_ai_reply",
+            AuditEvent.resource_id == cast(LeadAiReply.id, String),
+            AuditEvent.action == "lead.ai_route_settled",
+            AuditEvent.payload["usage_ref"].as_string() == LeadAiReply.usage_ref,
+        )
+        .order_by(AuditEvent.sequence_no)
+        .limit(1)
+        .scalar_subquery()
+    )
+    query = select(func.coalesce(func.sum(func.coalesce(settled_cost, LeadAiReply.cost_inr)), 0))
     if start is not None:
-        query = query.where(LeadAiReply.created_at >= start)
+        reserved_at = (
+            select(AuditEvent.occurred_at)
+            .where(
+                AuditEvent.tenant_id == LeadAiReply.tenant_id,
+                AuditEvent.resource_type == "lead_ai_reply",
+                AuditEvent.resource_id == cast(LeadAiReply.id, String),
+                AuditEvent.action == "lead.ai_route_reserved",
+                AuditEvent.payload["usage_ref"].as_string() == LeadAiReply.usage_ref,
+            )
+            .order_by(AuditEvent.sequence_no)
+            .limit(1)
+            .scalar_subquery()
+        )
+        query = query.where(func.coalesce(reserved_at, LeadAiReply.created_at) >= start)
     return Decimal(await db.scalar(query) or 0)
 
 

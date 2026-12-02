@@ -2,9 +2,9 @@
 meeting, section 5, decisions D7 and D9; migration 0155).
 
 1. A seller ticks Next-call missions in lessons (store.set_item). From the ticked ones they keep
-   up to three active ("one at a time; capable sellers take three").
-2. After each call they answer yes or no for each active mission. Answering again for the same
-   call and mission adds a row; the newest stands.
+   up to six active (December interactive mentor spec §19).
+2. After each call they answer Yes, Partly, Not yet or No opportunity per active mission.
+   Answering again for the same call and mission adds a row; the newest stands.
 3. The count per mission is the calls whose answer stands at yes, with the calls answered no
    beside it. Nothing else is tracked or scored (D7), and a tick is the seller's own word.
 
@@ -36,10 +36,22 @@ from ac_platform.ask_dipak.store import (
 from ac_platform.conversation_intelligence.acquisition_models import (
     ConversationAcquisitionUsage,
 )
+from ac_platform.identity.models import Person
 from ac_platform.lead_desk.models import Lead, LeadEvent
 
 #: At most this many missions are active at a time (meeting, section 5, point 7).
-MAX_ACTIVE = 3
+MAX_ACTIVE = 6
+
+ANSWERS = ("yes", "partly", "not_yet", "no_opportunity")
+
+
+def answer_value(value: bool | str) -> str:
+    """Old yes/no callers remain supported; no opportunity is never failure."""
+    if isinstance(value, bool):
+        return "yes" if value else "legacy_no"
+    if value not in ANSWERS:
+        raise ValueError("Unknown practice answer")
+    return value
 
 
 class NotTicked(ValueError):
@@ -47,7 +59,7 @@ class NotTicked(ValueError):
 
 
 class TooManyActive(ValueError):
-    """Three missions are already active; one has to be dropped first."""
+    """Six missions are already active; one has to be dropped first."""
 
 
 class NotAsked(ValueError):
@@ -99,8 +111,10 @@ async def set_active(
     on: bool,
     now: datetime,
 ) -> tuple[str, ...]:
-    """Makes a ticked mission active (up to three) or drops it; a repeat changes nothing."""
+    """Makes a ticked mission active (up to six) or drops it; a repeat changes nothing."""
     _lesson_mission(question_id)
+    # Serialize the cap check and append for concurrent taps on two devices.
+    await db.execute(select(Person.id).where(Person.id == person_id).with_for_update())
     active = await active_missions(db, person_id)
     if (question_id in active) == on:
         return active
@@ -261,6 +275,7 @@ class CallAnswer:
     question_id: str
     done: bool
     at: datetime
+    answer: str | None
 
 
 def _call_matches(call: CallRef) -> Any:
@@ -284,12 +299,14 @@ async def call_answers(
             SalesXrayAskDipakCallCheck.question_id,
             SalesXrayAskDipakCallCheck.done,
             SalesXrayAskDipakCallCheck.created_at,
+            SalesXrayAskDipakCallCheck.answer,
         )
         .where(SalesXrayAskDipakCallCheck.person_id == person_id, _call_matches(call))
         .order_by(SalesXrayAskDipakCallCheck.created_at, SalesXrayAskDipakCallCheck.id)
     )
     return {
-        question_id: CallAnswer(question_id, bool(done), at) for question_id, done, at in rows.all()
+        question_id: CallAnswer(question_id, bool(done), at, answer)
+        for question_id, done, at, answer in rows.all()
     }
 
 
@@ -315,6 +332,7 @@ async def call_check(db: AsyncSession, *, person_id: UUID, call: CallRef) -> dic
                 **mission_public(question_id),
                 "active": question_id in active,
                 "done": answers[question_id].done if question_id in answers else None,
+                "answer": answers[question_id].answer if question_id in answers else None,
                 "answered_at": (
                     answers[question_id].at.isoformat() if question_id in answers else None
                 ),
@@ -329,12 +347,14 @@ async def record_answers(
     *,
     person_id: UUID,
     call: CallRef,
-    answers: Sequence[tuple[str, bool]],
+    answers: Sequence[tuple[str, bool | str]],
     now: datetime,
 ) -> dict[str, Any]:
     """Stores the seller's yes or no per mission for their call. Only active missions, or ones
     already answered for this call, can be answered; an answer that already stands adds
     nothing."""
+    # The timestamp fold and idempotence check must see the previous writer.
+    await db.execute(select(Person.id).where(Person.id == person_id).with_for_update())
     active = set(await active_missions(db, person_id))
     standing = await call_answers(db, person_id=person_id, call=call)
     for question_id, _ in answers:
@@ -342,8 +362,14 @@ async def record_answers(
         if question_id not in active and question_id not in standing:
             raise NotAsked(question_id)
     at = await after_latest(db, SalesXrayAskDipakCallCheck, person_id, now)
-    for question_id, done in dict(answers).items():
-        if question_id in standing and standing[question_id].done == done:
+    for question_id, value in dict(answers).items():
+        answer = None if isinstance(value, bool) else answer_value(value)
+        done = value if isinstance(value, bool) else answer == "yes"
+        if (
+            question_id in standing
+            and standing[question_id].answer == answer
+            and standing[question_id].done == done
+        ):
             continue
         db.add(
             SalesXrayAskDipakCallCheck(
@@ -355,6 +381,7 @@ async def record_answers(
                 lead_id=call.lead_id,
                 question_id=question_id,
                 done=done,
+                answer=answer,
                 created_at=at,
             )
         )
@@ -427,19 +454,33 @@ async def recent_calls(
 
 
 def _fold_counts(
-    rows: Iterable[tuple[UUID, UUID, str, bool, datetime]],
+    rows: Iterable[tuple[UUID, UUID, str, bool | str, datetime]],
 ) -> dict[UUID, dict[str, dict[str, Any]]]:
     """(person, call key, mission, done, at) rows, oldest first -> per person, per mission:
     calls done, calls not done and the last answer's time."""
-    standing: dict[tuple[UUID, UUID, str], tuple[bool, datetime]] = {}
+    standing: dict[tuple[UUID, UUID, str], tuple[str, datetime]] = {}
     for person_id, submission_id, question_id, done, at in rows:
-        standing[(person_id, submission_id, question_id)] = (bool(done), at)
+        standing[(person_id, submission_id, question_id)] = (answer_value(done), at)
     counts: dict[UUID, dict[str, dict[str, Any]]] = {}
-    for (person_id, _, question_id), (done, at) in standing.items():
+    for (person_id, _, question_id), (answer, at) in standing.items():
         mission = counts.setdefault(person_id, {}).setdefault(
-            question_id, {"done_calls": 0, "not_done_calls": 0, "last_answered_at": at}
+            question_id,
+            {
+                "done_calls": 0,
+                "not_done_calls": 0,
+                "partly_calls": 0,
+                "no_opportunity_calls": 0,
+                "last_answered_at": at,
+            },
         )
-        mission["done_calls" if done else "not_done_calls"] += 1
+        counter = {
+            "yes": "done_calls",
+            "not_yet": "not_done_calls",
+            "legacy_no": "not_done_calls",
+            "partly": "partly_calls",
+            "no_opportunity": "no_opportunity_calls",
+        }[answer]
+        mission[counter] += 1
         mission["last_answered_at"] = max(mission["last_answered_at"], at)
     return counts
 
@@ -455,6 +496,8 @@ def _missions_out(
             "ticked": question_id in ticked,
             "done_calls": per_mission.get(question_id, {}).get("done_calls", 0),
             "not_done_calls": per_mission.get(question_id, {}).get("not_done_calls", 0),
+            "partly_calls": per_mission.get(question_id, {}).get("partly_calls", 0),
+            "no_opportunity_calls": per_mission.get(question_id, {}).get("no_opportunity_calls", 0),
             "last_answered_at": (
                 per_mission[question_id]["last_answered_at"].isoformat()
                 if question_id in per_mission
@@ -509,7 +552,7 @@ async def _call_keys(
 
 async def _check_rows(
     db: AsyncSession, *, person_ids: Sequence[UUID] | None, tenant_id: UUID | None
-) -> list[tuple[UUID, UUID, str, bool, datetime]]:
+) -> list[tuple[UUID, UUID, str, bool | str, datetime]]:
     query = select(
         SalesXrayAskDipakCallCheck.person_id,
         SalesXrayAskDipakCallCheck.call_event_id,
@@ -517,6 +560,7 @@ async def _check_rows(
         SalesXrayAskDipakCallCheck.question_id,
         SalesXrayAskDipakCallCheck.done,
         SalesXrayAskDipakCallCheck.created_at,
+        SalesXrayAskDipakCallCheck.answer,
     ).order_by(SalesXrayAskDipakCallCheck.created_at, SalesXrayAskDipakCallCheck.id)
     if person_ids is not None:
         query = query.where(SalesXrayAskDipakCallCheck.person_id.in_(person_ids))
@@ -525,8 +569,14 @@ async def _check_rows(
     rows = (await db.execute(query)).all()
     keys = await _call_keys(db, [(event, submission) for _, event, submission, *_ in rows])
     return [
-        (person_id, keys[(event, submission)], question_id, done, at)
-        for person_id, event, submission, question_id, done, at in rows
+        (
+            person_id,
+            keys[(event, submission)],
+            question_id,
+            answer if answer is not None else bool(done),
+            at,
+        )
+        for person_id, event, submission, question_id, done, at, answer in rows
     ]
 
 

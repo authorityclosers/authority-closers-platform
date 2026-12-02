@@ -132,5 +132,5 @@ export const COPY = {
   lessonCount: (count: number) =>
     `${count} ${count === 1 ? "lesson" : "lessons"}`,
   missionFull:
-    "3 missions पहले से active हैं। My missions में एक हटाकर इसे active करें।",
+    "6 missions पहले से active हैं। My missions में एक हटाकर इसे active करें।",
 } as const;

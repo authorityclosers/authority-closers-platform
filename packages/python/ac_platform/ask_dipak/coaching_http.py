@@ -11,7 +11,7 @@ GET  /v1/sales-xray/ask-dipak/videos                the lessons' approved videos
 GET  /v1/sales-xray/ask-dipak/how-to-improve?skills=&objections=
                                                     Dipak's questions for a report's weaknesses
 GET  /v1/sales-xray/ask-dipak/growth                my ticked and active missions, with counts
-PUT  /v1/sales-xray/ask-dipak/focus/{id}  {active}  make a ticked mission active (max 3) or drop it
+PUT  /v1/sales-xray/ask-dipak/focus/{id}  {active}  make a ticked mission active (max 6) or drop it
 GET  /v1/sales-xray/ask-dipak/calls                 my latest calls from leads, with what each
                                                     still waits on
 GET  /v1/sales-xray/ask-dipak/calls/{call}/check    the after-call question for one of my calls
@@ -25,11 +25,11 @@ GET  /v1/sales-xray/ask-dipak/team                  per seller, per mission, the
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ac_platform.ask_dipak import (
     catalogue,
@@ -49,6 +49,13 @@ QUESTION = r"^([A-Z]{2}[0-9]{2}|NEW-[0-9]{3})$"
 KEYS = r"^[a-z_,]{0,400}$"
 
 
+class MentorQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=1, max_length=2000)
+    lesson_id: str | None = Field(default=None, pattern=QUESTION, max_length=16)
+
+
 class FocusChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -59,7 +66,20 @@ class MissionAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     question_id: str = Field(pattern=QUESTION)
-    done: bool
+    done: bool | None = None
+    answer: Literal["yes", "partly", "not_yet", "no_opportunity"] | None = None
+
+    @model_validator(mode="after")
+    def compatible_answer(self) -> MissionAnswer:
+        if self.done is None and self.answer is None:
+            raise ValueError("Choose a practice answer")
+        if (
+            self.answer is not None
+            and self.done is not None
+            and self.done != (self.answer == "yes")
+        ):
+            raise ValueError("Practice answer and done disagree")
+        return self
 
 
 class CallAnswers(BaseModel):
@@ -119,6 +139,72 @@ def install_ask_dipak_coaching_http(app: FastAPI, ctx: RouteContext) -> None:
         if tenant_id is None:
             raise HTTPException(409, "Open a workspace first.", headers=PRIVATE)
         return tenant_id
+
+    @router.get("/mentor")
+    async def mentor_status(
+        request: Request, response: Response, auth: AuthenticatedTransaction = read_dependency
+    ) -> dict[str, Any]:
+        response.headers.update(PRIVATE)
+        on_app_host(request)
+        from ac_platform.provider_hub import features
+
+        operations = settings.operations_tenant_id
+        if operations is None or settings.external_side_effects_hold:
+            return {"enabled": False}
+        selected = await auth.database.run_sync(
+            lambda db: features.latest(db, operations, settings.environment, "ask_dipak")
+        )
+        return {"enabled": selected is not None and bool(selected.targets)}
+
+    @router.post("/mentor")
+    async def mentor_reply(
+        command: MentorQuestion,
+        request: Request,
+        response: Response,
+        auth: AuthenticatedTransaction = dependency,
+    ) -> dict[str, Any]:
+        response.headers.update(PRIVATE)
+        writer(request)
+        operations = settings.operations_tenant_id
+        if settings.external_side_effects_hold or operations is None:
+            return {"enabled": False}
+        import asyncio
+
+        from ac_platform.provider_hub import features, mentor
+        from ac_platform.provider_hub.adapters import Failure
+
+        selected = await auth.database.run_sync(
+            lambda db: features.latest(db, operations, settings.environment, "ask_dipak")
+        )
+        if selected is None or not selected.targets:
+            return {"enabled": False}
+        served = await library.served(auth.database)
+        ids = (
+            [command.lesson_id]
+            if command.lesson_id
+            else [q.id for q in catalogue.search(command.question)[:3]]
+        )
+        lessons = {code: served.lessons[code] for code in ids if code in served.lessons}
+        if not lessons:
+            return {"enabled": True, "answer": None, "draft": False, "lesson_ids": []}
+        actor = auth.resolved.actor
+        try:
+            result = await asyncio.to_thread(
+                mentor.reply,
+                features.from_settings(settings),
+                tenant=workspace(auth),
+                person=actor.person_id,
+                question=command.question,
+                lessons=lessons,
+                version=served.version,
+            )
+        except Failure:
+            raise HTTPException(
+                503,
+                "The AI draft is unavailable. You can still open the approved lesson.",
+                headers=PRIVATE,
+            ) from None
+        return {"enabled": result is not None, **(result or {})}
 
     @router.get("/lessons")
     async def lessons(
@@ -270,7 +356,10 @@ def install_ask_dipak_coaching_http(app: FastAPI, ctx: RouteContext) -> None:
                 auth.database,
                 person_id=auth.resolved.actor.person_id,
                 call=call,
-                answers=[(item.question_id, item.done) for item in command.answers],
+                answers=[
+                    (item.question_id, item.answer if item.answer is not None else bool(item.done))
+                    for item in command.answers
+                ],
                 now=datetime.now(UTC),
             )
         except (store.UnknownQuestion, store.NoMission, ValueError) as error:

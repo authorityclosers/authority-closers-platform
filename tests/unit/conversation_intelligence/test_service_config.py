@@ -51,6 +51,61 @@ def write_config(tmp_path: Path, value: dict[str, Any]) -> tuple[Path, str]:
     return path, hashlib.sha256(raw).hexdigest()
 
 
+@pytest.mark.parametrize("provider", ["gemini", "deepgram", "elevenlabs"])
+def test_hub_launcher_is_explicit_and_reads_no_credentials_during_configuration(
+    tmp_path: Path,
+    provider: str,
+) -> None:
+    from ac_platform.conversation_intelligence.service import configured_launchers
+    from ac_platform.provider_hub.classic import HubLauncher
+
+    value = manifest(tmp_path)
+    reference = "ref:ai-hub/10000000-0000-4000-8000-000000000001"
+    value["providers"] = [
+        {
+            "mode": "provider_hub",
+            "credential_ref": reference,
+            "provider_id": provider,
+            "master_key_file": str(tmp_path / "hub-master"),
+        }
+    ]
+    config = load_service_config(*write_config(tmp_path, value))
+    launcher = configured_launchers(config)[reference]
+    assert isinstance(launcher, HubLauncher)
+    assert not launcher.master_key_file.exists()
+    assert launcher.credential_ref == reference
+
+
+@pytest.mark.parametrize(
+    "change", ["database", "storage", "relative", "legacy", "unsupported", "mixed"]
+)
+def test_hub_manifest_rejects_ambiguous_identity_or_unsupported_native_provider(
+    tmp_path: Path, change: str
+) -> None:
+    value = manifest(tmp_path)
+    hub = {
+        "mode": "provider_hub",
+        "credential_ref": "ref:ai-hub/10000000-0000-4000-8000-000000000001",
+        "provider_id": "gemini",
+        "master_key_file": str(tmp_path / "master"),
+    }
+    if change == "database":
+        hub["master_key_file"] = value["database_url_file"]
+    elif change == "storage":
+        hub["master_key_file"] = str(Path(value["sales_xray_storage_root"]) / "master")
+    elif change == "relative":
+        hub["master_key_file"] = "relative-master"
+    elif change == "legacy":
+        hub["credential_ref"] = "ref:credential/gemini/v1"
+    elif change == "unsupported":
+        hub["provider_id"] = "anthropic"
+    else:
+        hub["token_file_ref"] = str(tmp_path / "token")
+    value["providers"] = [hub]
+    with pytest.raises(ValueError, match="^worker_config_invalid$"):
+        load_service_config(*write_config(tmp_path, value))
+
+
 def test_configuration_check_reads_no_credential_or_dotenv(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

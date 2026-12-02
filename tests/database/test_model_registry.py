@@ -207,6 +207,8 @@ def test_g1_model_registry_contains_every_migrated_table() -> None:
         "lead_desk_site_pages",
         "person_photos",
         "person_profile_details",
+        "ai_feature_routes",
+        "ai_provider_attempts",
         "ai_spend_settings",
         "analysis_pipeline_settings",
         "one_pass_runs",

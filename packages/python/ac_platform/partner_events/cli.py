@@ -74,6 +74,12 @@ def _arguments(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--token-file", type=Path)
     parser.add_argument("--infisical", type=Path)
     parser.add_argument("--app-url", help="Sales X-Ray web origin for analysis_url")
+    parser.add_argument(
+        "--route-approval",
+        type=Path,
+        help="approved routes: extract/enqueue only; delivery worker stays separate",
+    )
+    parser.add_argument("--route-approval-sha256")
     parser.add_argument(INNER, action="store_true", help=argparse.SUPPRESS)
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -126,7 +132,17 @@ def _arguments(argv: list[str]) -> argparse.Namespace:
     test = commands.add_parser("test-event")
     test.add_argument("--endpoint-id", required=True, type=UUID)
     test.add_argument("--apply", action="store_true")
-    return parser.parse_args(argv)
+    arguments = parser.parse_args(argv)
+    if bool(arguments.route_approval) != bool(arguments.route_approval_sha256):
+        parser.error("route approval requires its exact SHA256")
+    if arguments.route_approval and (
+        arguments.command != "run"
+        or arguments.inner
+        or arguments.token_file is not None
+        or arguments.infisical is not None
+    ):
+        parser.error("route orchestrator requires run in the parent, without a native launcher")
+    return arguments
 
 
 def _service(config: Path) -> dict[str, Any]:
@@ -165,6 +181,10 @@ def _reexec_inside_infisical(argv: list[str], arguments: argparse.Namespace) -> 
     )
     if provider is None:
         raise SystemExit("partner_events_provider_missing")
+    from ac_platform.provider_hub.workers import launch
+
+    if launch(provider, arguments, argv, "ac_platform.partner_events.cli", INNER):
+        return
     token_file = arguments.token_file or Path(provider["token_file_ref"])
     token = token_file.read_text().strip()
     if token.startswith("INFISICAL_TOKEN="):
@@ -204,16 +224,24 @@ def _call_gemini_for(model_id: str) -> Callable[[dict[str, Any]], dict[str, Any]
         import httpx
 
         from ac_platform.partner_events.pipeline import ProviderFailure
+        from ac_platform.provider_hub.runtime import saved_key
 
-        key = os.environ.get("GEMINI_API_KEY", "")
+        key = saved_key("gemini", os.environ.get("GEMINI_API_KEY", ""))
         if not key:
             raise SystemExit("partner_events_credential_missing")
         try:
-            response = httpx.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent",
-                headers={"x-goog-api-key": key, "content-type": "application/json"},
-                json=body,
-                timeout=httpx.Timeout(120.0, connect=20.0),
+            from ac_platform.provider_hub.runtime import gemini_post
+
+            response = gemini_post(
+                "partner_quote_facts",
+                model_id,
+                body,
+                lambda: httpx.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent",
+                    headers={"x-goog-api-key": key, "content-type": "application/json"},
+                    json=body,
+                    timeout=httpx.Timeout(120.0, connect=20.0),
+                ),
             )
         except httpx.TimeoutException:
             raise ProviderFailure("timeout") from None
@@ -271,6 +299,7 @@ async def _settle(
     call_provider: Callable[[dict[str, Any]], dict[str, Any]] | None,
     clock: Callable[[], datetime],
     totals: dict[str, int],
+    routes: Any = None,
 ) -> dict[str, Any]:
     """Quote facts and enqueue for one report, or its final row; the line to log."""
     from ac_platform.partner_events import pipeline
@@ -280,10 +309,18 @@ async def _settle(
     try:
         reason = candidate.skip
         if reason is None:
-            provider = call_provider or _call_gemini_for(
-                load_profile(candidate.facts_profile).model_id
-                if candidate.facts_profile
-                else "none"
+
+            def no_native(body: dict[str, Any]) -> dict[str, Any]:
+                raise pipeline.ProviderFailure("route_native_dispatch_refused")
+
+            provider = call_provider or (
+                no_native
+                if routes is not None
+                else _call_gemini_for(
+                    load_profile(candidate.facts_profile).model_id
+                    if candidate.facts_profile
+                    else "none"
+                )
             )
             extraction, detail = await pipeline.extract(
                 sessions,
@@ -292,6 +329,7 @@ async def _settle(
                 daily_cap=arguments.daily_cap,
                 call_provider=provider,
                 clock=clock,
+                **({"routes": routes} if routes is not None else {}),
             )
             line.update(detail)
             if extraction is not None and arguments.apply:
@@ -390,6 +428,7 @@ async def _one_pass(
     deadline: float,
     totals: dict[str, int],
     cache: dict[str, Any],
+    routes: Any = None,
 ) -> bool:
     """One extract -> enqueue -> deliver -> sweep pass; False when no endpoint is active.
 
@@ -451,6 +490,7 @@ async def _one_pass(
                     call_provider=call_provider,
                     clock=clock,
                     totals=totals,
+                    **({"routes": routes} if routes is not None else {}),
                 )
                 if arguments.apply and _waiting(line):
                     totals["waiting"] += 1
@@ -461,7 +501,7 @@ async def _one_pass(
                 break
             if time.monotonic() >= deadline:
                 break
-        if not cache.get("aged_checked"):
+        if routes is None and not cache.get("aged_checked"):
             cache["aged_checked"] = True  # once per run (about a minute)
             try:
                 await _age_out(
@@ -475,6 +515,10 @@ async def _one_pass(
             except Exception as error:  # never stops delivery
                 totals["errors"] += 1
                 _print({"age_out_error": type(error).__name__})
+    if routes is not None:
+        # This parent owns only AI routing and enqueue. Existing webhook/hand-over
+        # workers keep their separate signing credentials and delivery behavior.
+        return bool(active)
     if not arguments.apply:
         from sqlalchemy import func, select
 
@@ -580,11 +624,13 @@ async def _run(
     call_provider: Callable[[dict[str, Any]], dict[str, Any]] | None,
     client: Any,
     clock: Callable[[], datetime],
+    routes: Any = None,
 ) -> int:
     from ac_platform.partner_events.delivery import http_client, release_run_lock, try_run_lock
 
     if (
         arguments.apply
+        and routes is None
         and call_provider is None
         and not os.environ.get("GEMINI_API_KEY")
         and await _gemini_needed(sessions)
@@ -609,8 +655,8 @@ async def _run(
     )
     cache: dict[str, Any] = {}
     deadline = time.monotonic() + arguments.seconds
-    own_client = client is None and arguments.apply
-    client = client or (http_client() if arguments.apply else None)
+    own_client = client is None and arguments.apply and routes is None
+    client = client or (http_client() if own_client else None)
     try:
         async with engine.connect() as lock:
             if arguments.apply and not await try_run_lock(lock):
@@ -629,6 +675,7 @@ async def _run(
                         deadline=deadline,
                         totals=totals,
                         cache=cache,
+                        **({"routes": routes} if routes is not None else {}),
                     )
                     totals["passes"] += 1
                     if not active:
@@ -736,6 +783,7 @@ async def _inner_async(
     call_provider: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     client: Any = None,
     clock: Callable[[], datetime] = _now,
+    routes: Any = None,
 ) -> int:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -757,6 +805,7 @@ async def _inner_async(
                 call_provider=call_provider,
                 client=client,
                 clock=clock,
+                **({"routes": routes} if routes is not None else {}),
             )
         if arguments.command == "test-event":
             return await _test_event(
@@ -857,12 +906,58 @@ async def _preflight_async(
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     arguments = _arguments(raw)
+    if arguments.route_approval is not None and arguments.apply:
+        return _routes(arguments)
+    if arguments.inner and _needs_secrets(arguments):
+        from ac_platform.provider_hub.workers import verify_child
+
+        verify_child(arguments, "ac_platform.partner_events.cli")
     if arguments.inner or not _needs_secrets(arguments):
         return asyncio.run(_inner_async(arguments))
     if arguments.command == "run" and not asyncio.run(_preflight_async(arguments)):
         return 0
     _reexec_inside_infisical([item for item in raw if item != INNER], arguments)
     return 0  # pragma: no cover - execvpe replaces this process
+
+
+def _routes(arguments: argparse.Namespace) -> int:
+    """Parent-only AI extractor; never runs delivery, alerts or a native launcher."""
+    from sqlalchemy import create_engine
+
+    from ac_platform.conversation_intelligence.service_config import (
+        WorkerServiceConfig,
+        _unique_object,
+        read_private_file,
+    )
+    from ac_platform.provider_hub.partner_facts import from_files
+    from ac_platform.provider_hub.workers import binding
+
+    if binding() is not None:
+        raise SystemExit("route_orchestrator_requires_parent")
+    config = WorkerServiceConfig.model_validate(
+        json.loads(
+            read_private_file(arguments.service_config, limit=65536),
+            object_pairs_hook=_unique_object,
+        )
+    )
+    if Path(config.database_url_file) != arguments.database_url_file:
+        raise SystemExit("route_database_scope_invalid")
+    url = (
+        read_private_file(arguments.database_url_file, limit=8192, confidential=True)
+        .decode()
+        .strip()
+    )
+    engine = create_engine(url.replace("+asyncpg", "+psycopg"), hide_parameters=True)
+    try:
+        routes = from_files(
+            engine,
+            config=config,
+            path=arguments.route_approval,
+            sha256=arguments.route_approval_sha256,
+        )
+        return asyncio.run(_inner_async(arguments, routes=routes))
+    finally:
+        engine.dispose()
 
 
 if __name__ == "__main__":

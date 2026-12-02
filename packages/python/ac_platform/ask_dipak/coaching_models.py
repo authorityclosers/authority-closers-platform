@@ -1,7 +1,7 @@
 """Ask Dipak's coaching loop (13 Nov 2026 meeting, section 5; migration 0155).
 
 ``sales_xray_ask_dipak_focus_events``: which ticked Next-call missions a seller keeps active, at
-most three at a time (activated, deactivated), append-only.
+most six at a time (activated, deactivated), append-only.
 
 ``sales_xray_ask_dipak_call_checks``: after a call, the seller's yes or no for each active
 mission, linked to the call and its lead. The newest row per call and mission stands; the count
@@ -52,7 +52,7 @@ class SalesXrayAskDipakFocusEvent(Base):
 
 
 class SalesXrayAskDipakCallCheck(Base):
-    """The seller's yes or no, after a call, for one active mission."""
+    """One append-only practice report; NULL answer preserves legacy boolean history."""
 
     __tablename__ = "sales_xray_ask_dipak_call_checks"
     __table_args__ = (
@@ -64,6 +64,11 @@ class SalesXrayAskDipakCallCheck(Base):
         CheckConstraint(
             "call_event_id IS NOT NULL OR submission_id IS NOT NULL",
             name="sx_adc_call",
+        ),
+        CheckConstraint(
+            "answer IS NULL OR (answer IN ('yes', 'partly', 'not_yet', 'no_opportunity') "
+            "AND done = (answer = 'yes'))",
+            name="sx_adc_answer",
         ),
         Index("ix_sx_ask_dipak_check_person", "person_id", "created_at"),
         Index("ix_sx_ask_dipak_check_tenant", "tenant_id", "created_at"),
@@ -79,6 +84,7 @@ class SalesXrayAskDipakCallCheck(Base):
     lead_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
     question_id: Mapped[str] = mapped_column(String(16))
     done: Mapped[bool] = mapped_column(Boolean)
+    answer: Mapped[str | None] = mapped_column(String(20), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

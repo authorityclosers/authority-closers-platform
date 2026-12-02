@@ -76,6 +76,17 @@ class ProviderLauncherConfig(StrictConfig):
     _paths = field_validator("executable", "token_file_ref")(absolute_path)
 
 
+class ProviderHubLauncherConfig(StrictConfig):
+    mode: Literal["provider_hub"]
+    credential_ref: Annotated[
+        str, Field(pattern=r"^ref:ai-hub/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+    ]
+    provider_id: Literal["groq", "gemini", "openai", "deepgram", "elevenlabs"]
+    master_key_file: str
+
+    _paths = field_validator("master_key_file")(absolute_path)
+
+
 class WorkerServiceConfig(StrictConfig):
     schema_version: Literal["ac.sales_xray.worker_service/1"]
     environment: Literal["development", "staging", "production"]
@@ -92,7 +103,9 @@ class WorkerServiceConfig(StrictConfig):
     database_url_file: str
     native_socket_path: str
     native_image_ref: Annotated[str, Field(pattern=r"^(?:[A-Za-z0-9._/-]+@)?sha256:[0-9a-f]{64}$")]
-    providers: Annotated[list[ProviderLauncherConfig], Field(min_length=0, max_length=5)]
+    providers: Annotated[
+        list[ProviderLauncherConfig | ProviderHubLauncherConfig], Field(min_length=0, max_length=5)
+    ]
     # Provider stages waiting on their providers at once (launch capacity,
     # 23 Oct 2026). Each one holds a DB connection and one provider child.
     provider_consumers: Annotated[int, Field(ge=1, le=8)] = 1
@@ -121,9 +134,18 @@ class WorkerServiceConfig(StrictConfig):
         roots = [Path(self.sales_xray_storage_root), Path(self.sales_xray_scratch_root)]
         if roots[0].is_relative_to(roots[1]) or roots[1].is_relative_to(roots[0]):
             raise ValueError("worker_storage_scope_invalid")
-        credentials = [self.database_url_file, *(p.token_file_ref for p in self.providers)]
+        credentials = [
+            self.database_url_file,
+            *(p.token_file_ref for p in self.providers if isinstance(p, ProviderLauncherConfig)),
+        ]
         if len(set(credentials)) != len(credentials):
             raise ValueError("worker_identity_scope_invalid")
+        hub_files = {
+            p.master_key_file for p in self.providers if isinstance(p, ProviderHubLauncherConfig)
+        }
+        if hub_files.intersection(credentials):
+            raise ValueError("worker_identity_scope_invalid")
+        credentials.extend(hub_files)
         if any(Path(value).is_relative_to(root) for value in credentials for root in roots):
             raise ValueError("worker_identity_scope_invalid")
         if len({p.credential_ref for p in self.providers}) != len(self.providers):

@@ -80,6 +80,7 @@ from ac_platform.plans import models as plan_models
 from ac_platform.practice import focus_models
 from ac_platform.practice import models as practice_models
 from ac_platform.product_updates import models as product_update_models
+from ac_platform.provider_hub import storage as ai_hub_storage
 from ac_platform.providers import models as provider_models
 from ac_platform.pulse import models as pulse_models
 from ac_platform.tenancy import models as tenancy_models
@@ -88,6 +89,7 @@ from ac_platform.testers import models as tester_models
 from ac_platform.usage_people import models as usage_people_models
 
 MODEL_MODULES = (
+    ai_hub_storage,
     identity_models,
     google_profile_models,
     sales_xray_profile_models,
