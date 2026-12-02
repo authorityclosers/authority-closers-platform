@@ -9,11 +9,13 @@ branch must not be presented as a finished staging release.
 
 - Providers / Models / Routing / Usage in the existing admin page; previous engine,
   approved routes, benchmarks and public catalogue remain under Advanced tools.
-- Anthropic, OpenAI, Gemini, xAI and OpenAI-compatible endpoint kinds. Compatibility
+- Anthropic, OpenAI, Gemini, xAI, Deepgram, ElevenLabs and OpenAI-compatible endpoint kinds. Compatibility
   presets include OpenRouter, Groq, Mistral and DeepSeek; custom HTTPS endpoints are
   supported. Discovery can return “manual” when the endpoint has no list API.
 - A short synthetic connection test, with a five-minute credential/actor/model/URL
-  bound receipt required for save. Testing uses provider tokens. Keys clear after
+  bound receipt required for save. Testing may incur provider charges. Speech
+  probes send only a generated quarter-second mono silent WAV, never a recording.
+  Keys clear after
   save, never return in API responses, and display only their last four characters.
 - New provider-only envelope encryption, fresh data key and nonces per credential,
   authenticated row/workspace/environment binding; read compatibility for legacy
@@ -33,7 +35,7 @@ branch must not be presented as a finished staging release.
   requests remain exact while routing is disabled. This requires worker access to
   its environment's injected platform key, database and operations workspace.
 - Classic C2/C4/C5 can use a release-approved `ref:ai-hub/<connection UUID>`
-  credential for the existing native Gemini, OpenAI and Groq destinations.
+  credential for the existing native Gemini, OpenAI, Groq, Deepgram and ElevenLabs destinations.
   Authority checks its active, tested connection/model before issuing a quote
   or reserving budget, and checks again before worker dispatch. The existing
   source approval, provider configuration, consent, recipe and price snapshot
@@ -44,6 +46,16 @@ branch must not be presented as a finished staging release.
   master key, database URL, other provider key or key-file reference. Temporary
   parent environment entries clear on success, error and cancellation. Legacy
   Infisical launchers retain their existing path.
+- Deepgram `nova-3` and ElevenLabs `scribe_v2` share their native speech request
+  contract between the hub probe and classic C2. The real worker retains its
+  bounded transport, source hash, native transcript parsing, failure observations
+  and canonical provider/model/price receipts. Neither model nor destination
+  changes inside an accepted plan; there is no new automatic speech retry.
+  Model discovery filters to implemented native speech models; a missing Scribe
+  entry in ElevenLabs' primarily TTS catalogue requires manual entry and a probe.
+  Speech connections cannot be saved as text-feature targets. Probe responses
+  never return transcripts or invented token counts. Native child frames reject
+  reflected keys even when the response encodes them with JSON Unicode escapes.
 
 ## Required before runtime activation
 
@@ -59,7 +71,7 @@ model, preventing an accidental switch from mispricing old feature records. This
 switch is not an activation recipe. Do not enable it on staging or production as
 an alternative to completing the pre-admission integration.
 
-Remaining: classic model/provider route selection and native speech adapters;
+Remaining: classic model/provider route selection;
 non-classic worker admission/launcher and attribution changes; full streaming cancellation
 accounting; durable tests/discovery accounting; stored model refresh without
 repasting a key; legacy/new ledger reconciliation; envelope rewrap/key ring;
@@ -94,6 +106,17 @@ The native model/destination and existing price remain pinned. Retiring or
 replacing a connection refuses its old reference; neither a newer connection nor
 a changed draft route can substitute after admission. This opt-in seam is not
 universal route activation or deployment authorization.
+
+### Speech protocol references
+
+The existing classic options are preserved. Official endpoint, authentication,
+multipart/binary payload and model catalogue contracts were checked against
+[Deepgram prerecorded audio](https://developers.deepgram.com/reference/speech-to-text/listen-pre-recorded),
+[Deepgram model listing](https://developers.deepgram.com/reference/manage/models/list),
+[ElevenLabs transcription](https://elevenlabs.io/docs/api-reference/speech-to-text/convert)
+and [ElevenLabs model listing](https://elevenlabs.io/docs/api-reference/models/list).
+Only the already implemented `nova-3` / `scribe_v2` models are admitted here;
+new catalogue models do not acquire an execution capability or price approval.
 
 Migration 0167 belongs to the unmerged Ask Dipak lane. Migration 0168 currently
 follows released 0166. The release operator must reconcile the two heads and

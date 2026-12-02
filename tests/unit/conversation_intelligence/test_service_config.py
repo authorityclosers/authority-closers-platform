@@ -51,8 +51,10 @@ def write_config(tmp_path: Path, value: dict[str, Any]) -> tuple[Path, str]:
     return path, hashlib.sha256(raw).hexdigest()
 
 
+@pytest.mark.parametrize("provider", ["gemini", "deepgram", "elevenlabs"])
 def test_hub_launcher_is_explicit_and_reads_no_credentials_during_configuration(
     tmp_path: Path,
+    provider: str,
 ) -> None:
     from ac_platform.conversation_intelligence.service import configured_launchers
     from ac_platform.provider_hub.classic import HubLauncher
@@ -63,7 +65,7 @@ def test_hub_launcher_is_explicit_and_reads_no_credentials_during_configuration(
         {
             "mode": "provider_hub",
             "credential_ref": reference,
-            "provider_id": "gemini",
+            "provider_id": provider,
             "master_key_file": str(tmp_path / "hub-master"),
         }
     ]
@@ -74,7 +76,9 @@ def test_hub_launcher_is_explicit_and_reads_no_credentials_during_configuration(
     assert launcher.credential_ref == reference
 
 
-@pytest.mark.parametrize("change", ["database", "storage", "relative", "legacy", "speech", "mixed"])
+@pytest.mark.parametrize(
+    "change", ["database", "storage", "relative", "legacy", "unsupported", "mixed"]
+)
 def test_hub_manifest_rejects_ambiguous_identity_or_unsupported_native_provider(
     tmp_path: Path, change: str
 ) -> None:
@@ -93,8 +97,8 @@ def test_hub_manifest_rejects_ambiguous_identity_or_unsupported_native_provider(
         hub["master_key_file"] = "relative-master"
     elif change == "legacy":
         hub["credential_ref"] = "ref:credential/gemini/v1"
-    elif change == "speech":
-        hub["provider_id"] = "deepgram"
+    elif change == "unsupported":
+        hub["provider_id"] = "anthropic"
     else:
         hub["token_file_ref"] = str(tmp_path / "token")
     value["providers"] = [hub]

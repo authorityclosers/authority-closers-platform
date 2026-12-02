@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 from sqlalchemy import insert, select, update
 
@@ -16,6 +17,7 @@ from ac_platform.integrations.models import IntegrationSecret
 from ac_platform.provider_hub.adapters import Answer, Failure, Usage
 from ac_platform.provider_hub.control import Control
 from ac_platform.provider_hub.keys import ProviderKeys
+from ac_platform.provider_hub.speech import MODELS, SpeechAdapter
 from ac_platform.provider_hub.storage import ATTEMPTS
 from tests.database.test_conversation_reviews_postgresql import ReviewCase, run
 from tests.database.test_conversation_reviews_postgresql import postgres_harness as postgres_harness
@@ -117,3 +119,83 @@ def test_control_account_can_test_save_route_and_disable_without_secret_output(
     review_case: ReviewCase,
 ) -> None:
     run(exercise(review_case))
+
+
+@pytest.mark.parametrize("provider", MODELS)
+def test_control_speech_probe_save_receipt_and_safe_projection(
+    review_case: ReviewCase, provider: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def speech_exercise() -> None:
+        case = review_case
+        model = next(iter(MODELS[provider]))
+        seen = []
+
+        def handle(request: httpx.Request) -> httpx.Response:
+            seen.append(request)
+            assert FIRST not in str(request.url)
+            return httpx.Response(
+                200,
+                json={"text": ""}
+                if provider == "elevenlabs"
+                else {"results": {"channels": [{"alternatives": [{"transcript": ""}]}]}},
+            )
+
+        def adapter(connection: Any) -> SpeechAdapter:
+            return SpeechAdapter(
+                connection, transport=httpx.MockTransport(handle), resolve=lambda _: "93.184.216.34"
+            )
+
+        async with case.sessions() as db, db.begin():
+            await db.execute(
+                update(Session)
+                .where(Session.id == case.admin_actor.session_id)
+                .values(created_at=datetime.now(UTC))
+            )
+
+        async def change(action: str, body: dict[str, Any]) -> Any:
+            async with case.sessions() as db, db.begin():
+                return await Control(
+                    ProviderKeys(db, _settings_for(case), environ=PLATFORM)
+                ).change(case.admin_actor, action, body, adapter=adapter)
+
+        body = {"provider": provider, "kind": provider, "key": FIRST, "model": model}
+        with pytest.raises(Failure, match="test_required"):
+            await change("save", {**body, "receipt": "invalid"})
+        tested = await change("test", body)
+        assert tested["ok"] is True
+        assert tested["input_tokens"] is None and tested["output_tokens"] is None
+        saved = await change("save", {**body, "receipt": tested["receipt"]})
+        with pytest.raises(Failure, match="test_required"):
+            await change(
+                "save", {**body, "receipt": tested["receipt"], "key": "changed-synthetic-key"}
+            )
+        with pytest.raises(Failure, match="route_requires_native_audio"):
+            await change(
+                "route",
+                {
+                    "feature": "lead_desk_ai",
+                    "expected_revision": 0,
+                    "targets": [{"connection_id": saved["id"], "model": model}],
+                },
+            )
+        async with case.sessions() as db:
+            service = Control(ProviderKeys(db, _settings_for(case), environ=PLATFORM))
+            view = await service.view(case.admin_actor)
+            row = await db.get(IntegrationSecret, UUID(saved["id"]))
+            events = (
+                await db.scalars(select(AuditEvent).where(AuditEvent.action.like("admin.ai.%")))
+            ).all()
+        assert row is not None and row.sealed.startswith("v2.")
+        assert row.meta["models"] == [model] and row.meta["tested"] is True
+        assert (
+            FIRST
+            not in str(view)
+            + str(saved)
+            + str(tested)
+            + str([e.payload for e in events])
+            + caplog.text
+        )
+        assert len(seen) == 1
+        await change("remove", {"provider": provider})
+
+    run(speech_exercise())

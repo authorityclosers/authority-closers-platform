@@ -25,6 +25,8 @@ from ac_platform.provider_hub import envelope
 from ac_platform.provider_hub.adapters import MODEL, Connection, Failure, HttpAdapter, Request
 from ac_platform.provider_hub.keys import KEY_TEXT, ProviderKeys
 from ac_platform.provider_hub.routing import FEATURES, FROZEN_FEATURES
+from ac_platform.provider_hub.speech import MODELS as SPEECH_MODELS
+from ac_platform.provider_hub.speech import SpeechAdapter
 from ac_platform.provider_hub.storage import ATTEMPTS, ROUTES
 
 SLUG = re.compile(r"[a-z][a-z0-9_-]{0,31}")
@@ -205,9 +207,14 @@ class Control:
             raise Failure("platform_key_missing")
         if action in {"discover", "test", "save"}:
             connection = binding(body)
+            speech = connection.kind in SPEECH_MODELS
+            if speech and adapter is HttpAdapter:
+                adapter = SpeechAdapter
             model = text(body, "model", 128, optional=action == "discover")
             if model and (not MODEL.fullmatch(model) or connection.key in model):
                 raise Failure("invalid_model")
+            if speech and model and model not in SPEECH_MODELS[connection.kind]:
+                raise Failure("provider_speech_model_unsupported")
             if action == "discover":
                 # Synchronous transport runs off the API event loop.
                 import asyncio
@@ -224,14 +231,17 @@ class Control:
             if action == "test":
                 import asyncio
 
-                answer = await asyncio.to_thread(
-                    adapter(connection).chat,
-                    Request(
-                        model=model,
-                        messages=[{"role": "user", "content": "Reply with OK."}],
-                        max_tokens=16,
-                    ),
-                )
+                if speech:
+                    answer = await asyncio.to_thread(adapter(connection).test, model)
+                else:
+                    answer = await asyncio.to_thread(
+                        adapter(connection).chat,
+                        Request(
+                            model=model,
+                            messages=[{"role": "user", "content": "Reply with OK."}],
+                            max_tokens=16,
+                        ),
+                    )
                 await self.audit(
                     actor,
                     "connection_tested",
@@ -257,7 +267,10 @@ class Control:
                 not isinstance(models, list)
                 or len(models) > 1000
                 or any(
-                    not isinstance(m, str) or not MODEL.fullmatch(m) or connection.key in m
+                    not isinstance(m, str)
+                    or not MODEL.fullmatch(m)
+                    or connection.key in m
+                    or (speech and m not in SPEECH_MODELS[connection.kind])
                     for m in models
                 )
             ):
@@ -346,6 +359,8 @@ class Control:
                     or (target_id, model) in seen
                 ):
                     raise Failure("route_target_invalid")
+                if (row.meta or {}).get("kind") in SPEECH_MODELS:
+                    raise Failure("route_requires_native_audio")
                 # Native-audio and tier-specific pipelines cannot be translated to text.
                 if feature.startswith("one_pass.") and row.meta.get("kind") != "gemini":
                     raise Failure("route_requires_native_audio")

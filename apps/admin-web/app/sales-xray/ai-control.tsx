@@ -14,6 +14,8 @@ const KINDS = [
   ["openai", "OpenAI"],
   ["gemini", "Google Gemini"],
   ["xai", "xAI / Grok"],
+  ["deepgram", "Deepgram speech to text"],
+  ["elevenlabs", "ElevenLabs speech to text"],
   ["openai_compatible", "OpenAI-compatible"],
 ];
 const PRESETS = [
@@ -43,7 +45,13 @@ export function AiControl({ data, tab }: { data: AiControlData; tab: string }) {
     setKind(value);
     setProvider(value === "openai_compatible" ? "custom" : value);
     setUrl("");
-    setModel("");
+    setModel(
+      value === "deepgram"
+        ? "nova-3"
+        : value === "elevenlabs"
+          ? "scribe_v2"
+          : "",
+    );
     setModels([]);
     invalidate();
     if (key.current) key.current.value = "";
@@ -142,7 +150,8 @@ export function AiControl({ data, tab }: { data: AiControlData; tab: string }) {
           <Panel title="Connect a provider">
             <p>
               Paste a key, choose a model, test it, then save. A connection test
-              sends a short synthetic request and may use paid tokens.
+              sends a short synthetic request and may incur provider charges.
+              Speech tests send a quarter-second of generated silence.
             </p>
             {!data.sealing ? (
               <p>
