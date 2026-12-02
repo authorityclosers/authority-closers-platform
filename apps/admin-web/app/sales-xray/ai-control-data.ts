@@ -20,6 +20,7 @@ export type AiFeature = {
 };
 export type AiUsage = {
   day: string;
+  provider?: string | null;
   connection_id: string;
   feature: string;
   attempts: number;

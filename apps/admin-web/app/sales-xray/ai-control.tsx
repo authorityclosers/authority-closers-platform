@@ -377,8 +377,10 @@ export function AiControl({ data, tab }: { data: AiControlData; tab: string }) {
                 <li key={`${u.day}-${u.connection_id}-${u.feature}`}>
                   <div>
                     <strong>
-                      {data.connections.find((c) => c.id === u.connection_id)
-                        ?.provider ?? "Retired provider"}{" "}
+                      {u.provider ??
+                        data.connections.find((c) => c.id === u.connection_id)
+                          ?.provider ??
+                        "Retired provider"}{" "}
                       ·{" "}
                       {data.features.find((f) => f.id === u.feature)?.name ??
                         u.feature}

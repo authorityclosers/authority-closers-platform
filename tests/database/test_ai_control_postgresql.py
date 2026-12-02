@@ -146,6 +146,12 @@ async def exercise(case: ReviewCase, engine: Any, monkeypatch: pytest.MonkeyPatc
     assert {f["id"] for f in view["features"] if f["selectable"]} == {"ask_dipak", "call_data.fast"}
     assert next(f for f in view["features"] if f["id"] == "call_data.fast")["revision"] == 1
     await change("remove", {"provider": "openai"})
+    async with case.sessions() as db, db.begin():
+        retired_view = await Control(ProviderKeys(db, _settings_for(case), environ=PLATFORM)).view(
+            case.admin_actor
+        )
+    assert all(row["provider"] == "openai" for row in retired_view["usage"])
+    assert FIRST not in str(retired_view)
     with pytest.raises(Failure, match="route_target_invalid"):
         await change("route", {**route, "expected_revision": 1})
 

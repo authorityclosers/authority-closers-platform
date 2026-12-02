@@ -143,12 +143,14 @@ class Control:
                 routes[row["feature"]] = {"revision": row["revision"], "targets": row["targets"]}
         since = datetime.now(UTC) - timedelta(days=30)
         day = func.date(ATTEMPTS.c.started_at)
+        provider = IntegrationSecret.meta["provider"].as_string()
         usage = (
             (
                 await self.database.execute(
                     select(
                         day.label("day"),
                         ATTEMPTS.c.connection_id,
+                        provider.label("provider"),
                         ATTEMPTS.c.feature,
                         func.count().label("attempts"),
                         func.sum(ATTEMPTS.c.input_tokens).label("input_tokens"),
@@ -156,12 +158,18 @@ class Control:
                         func.sum(ATTEMPTS.c.cost_usd).label("cost_usd"),
                         func.count().filter(ATTEMPTS.c.cost_usd.is_(None)).label("unknown_cost"),
                     )
+                    .select_from(
+                        ATTEMPTS.join(
+                            IntegrationSecret.__table__,
+                            ATTEMPTS.c.connection_id == IntegrationSecret.id,
+                        )
+                    )
                     .where(
                         ATTEMPTS.c.tenant_id == tenant,
                         ATTEMPTS.c.environment == self.settings.environment,
                         ATTEMPTS.c.started_at >= since,
                     )
-                    .group_by(day, ATTEMPTS.c.connection_id, ATTEMPTS.c.feature)
+                    .group_by(day, ATTEMPTS.c.connection_id, provider, ATTEMPTS.c.feature)
                     .order_by(day.desc())
                     .limit(1000)
                 )

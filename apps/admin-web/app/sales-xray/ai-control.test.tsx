@@ -222,7 +222,7 @@ it("saves a tested provider/model, requires save before feature test and restore
   expect(button("Test this feature").disabled).toBe(true);
 });
 
-it("shows unknown cost and points legacy usage to the existing ledger", async () => {
+it("keeps a retired provider identifiable, shows unknown cost and links the existing ledger", async () => {
   await act(async () =>
     root.render(
       <AiControl
@@ -232,6 +232,7 @@ it("shows unknown cost and points legacy usage to the existing ledger", async ()
             {
               day: "2026-12-02",
               connection_id: "retired",
+              provider: "Example provider",
               feature: "lead_desk_ai",
               attempts: 1,
               input_tokens: null,
@@ -247,6 +248,7 @@ it("shows unknown cost and points legacy usage to the existing ledger", async ()
   );
   expect(host.textContent).toContain("Cost unknown");
   expect(host.textContent).toContain("1 unpriced");
+  expect(host.textContent).toContain("Example provider");
   expect(host.querySelector('a[href="/ai-spend"]')).not.toBeNull();
 });
 

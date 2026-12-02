@@ -239,10 +239,14 @@ export function MentorHome({
   const [aiBusy, setAiBusy] = useState(false);
   const [aiAnswer, setAiAnswer] = useState<string | null>(null);
   useLayoutEffect(() => {
-    if (!aiAnswer) return;
     const panel = conversation.current;
+    if (!panel) return;
+    if (!aiAnswer) {
+      panel.scrollTop = 0;
+      return;
+    }
     const answer = aiResponse.current;
-    if (!panel || !answer) return;
+    if (!answer) return;
     const reveal = () => {
       panel.scrollTop +=
         answer.getBoundingClientRect().top - panel.getBoundingClientRect().top;
