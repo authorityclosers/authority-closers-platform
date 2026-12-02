@@ -74,7 +74,8 @@ def test_http_status_and_latency(monkeypatch):
             return b"secret-body"
 
     class Opener:
-        def open(self, url, timeout):
+        def open(self, request, timeout):
+            assert request.get_header("User-agent") == "AuthorityClosers-ReleaseSmoke/1.0"
             assert timeout == 8
             return Response()
 
@@ -104,9 +105,127 @@ def test_real_alarm_writes_failure_record(tmp_path, monkeypatch):
 
 
 def test_request_loop_does_not_swallow_deadline(monkeypatch):
-    def expired(*args):
+    def expired(*args, **kwargs):
         raise TimeoutError("deadline")
 
     monkeypatch.setattr(SMOKE, "probe", expired)
     with pytest.raises(TimeoutError):
         SMOKE.run_checks("staging")
+
+
+@pytest.mark.parametrize(
+    "status,locations,expected_ok",
+    [
+        (307, ["/dashboard"], True),
+        (307, ["/login"], False),
+        (307, ["https://outside.example/dashboard"], False),
+        (307, ["https://salesxray-staging.authorityclosers.com/dashboard"], False),
+        (307, ["//outside.example/dashboard"], False),
+        (307, ["/other"], False),
+        (307, ["/dashboard?next=/login"], False),
+        (307, ["/dashboard/"], False),
+        (307, [], False),
+        (307, ["/dashboard", "/login"], False),
+        (302, ["/dashboard"], False),
+        (308, ["/dashboard"], False),
+        (200, [], False),
+    ],
+)
+def test_root_requires_exact_redirect(monkeypatch, status, locations, expected_ok):
+    from email.message import Message
+    from urllib.error import HTTPError
+
+    headers = Message()
+    for location in locations:
+        headers.add_header("Location", location)
+
+    class Opener:
+        def open(self, request, timeout):
+            assert request.full_url == "https://salesxray-staging.authorityclosers.com/"
+            assert request.get_header("User-agent") == "AuthorityClosers-ReleaseSmoke/1.0"
+            assert timeout == 8
+            raise HTTPError(request.full_url, status, "fixture", headers, None)
+
+    ticks = iter([0, 0.1])
+    monkeypatch.setattr(SMOKE.time, "monotonic", lambda: next(ticks))
+    result = SMOKE.probe(
+        Opener(),
+        "https://salesxray-staging.authorityclosers.com/",
+        307,
+        expected_location="/dashboard",
+    )
+    assert result["ok"] is expected_ok
+    # Only the boolean comparison leaves the probe; no Location/body is recorded.
+    assert set(result) == {"status", "elapsed_ms", "ok"}
+
+
+@pytest.mark.parametrize("status", [302, 307, 401, 403, 500])
+def test_unhealthy_dashboard_fails(status):
+    from email.message import Message
+    from urllib.error import HTTPError
+
+    class Opener:
+        def open(self, request, timeout):
+            raise HTTPError(request.full_url, status, "fixture", Message(), None)
+
+    assert not SMOKE.probe(Opener(), "https://example.com/dashboard", 200)["ok"]
+
+
+def test_redirect_handler_refuses_to_follow():
+    assert SMOKE.NoRedirect().redirect_request(None, None, 307, "", {}, "/login") is None
+    assert SMOKE.NoRedirect().redirect_request(None, None, 307, "", {}, "/dashboard") is None
+
+
+@pytest.mark.parametrize("environment,suffix", [("staging", "-staging"), ("production", "")])
+def test_entry_contract_preserves_all_other_targets(monkeypatch, environment, suffix):
+    from urllib.request import OpenerDirector
+
+    seen = []
+
+    def probe(opener, url, expected, expected_location=None):
+        assert isinstance(opener, OpenerDirector)
+        assert any(isinstance(handler, SMOKE.NoRedirect) for handler in opener.handlers)
+        seen.append((url, expected, expected_location))
+        return {"ok": True}
+
+    monkeypatch.setattr(SMOKE, "probe", probe)
+    results = SMOKE.run_checks(environment)
+    domain = ".authorityclosers.com"
+    assert seen == [
+        (f"https://learner{suffix}{domain}/", 200, None),
+        (f"https://learner{suffix}{domain}/healthz", 200, None),
+        (f"https://coach{suffix}{domain}/login", 200, None),
+        (f"https://salesxray{suffix}{domain}/", 307, "/dashboard"),
+        (f"https://salesxray{suffix}{domain}/dashboard", 200, None),
+        (f"https://salesxray{suffix}{domain}/health", 200, None),
+        (f"https://api{suffix}{domain}/health/live", 200, None),
+        (f"https://api{suffix}{domain}/health/ready", 200, None),
+        (f"https://api{suffix}{domain}/v1/programs", 200, None),
+        (f"https://api{suffix}{domain}/docs", 404, None),
+        (f"https://api{suffix}{domain}/openapi.json", 404, None),
+    ]
+    assert len(results) == 11
+    assert all(result["ok"] for result in results)
+    assert SMOKE.REQUEST_MS == 8000
+    assert SMOKE.TOTAL_SECONDS == 110
+
+
+def test_legitimate_redirect_still_obeys_request_deadline(monkeypatch):
+    from email.message import Message
+    from urllib.error import HTTPError
+
+    headers = Message()
+    headers["Location"] = "/dashboard"
+
+    class Opener:
+        def open(self, request, timeout):
+            raise HTTPError(request.full_url, 307, "fixture", headers, None)
+
+    ticks = iter([0, 9])
+    monkeypatch.setattr(SMOKE.time, "monotonic", lambda: next(ticks))
+    assert not SMOKE.probe(
+        Opener(),
+        "https://example.com/",
+        307,
+        expected_location="/dashboard",
+    )["ok"]
