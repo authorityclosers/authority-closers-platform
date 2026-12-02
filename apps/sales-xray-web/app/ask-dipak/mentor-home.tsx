@@ -194,6 +194,8 @@ export function MentorHome({
   initialPicked,
 }: { initialLesson?: string; initialPicked?: number } = {}) {
   const root = useRef<HTMLElement>(null);
+  const conversation = useRef<HTMLDivElement>(null);
+  const aiResponse = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const node = root.current;
     if (!node) return;
@@ -236,6 +238,21 @@ export function MentorHome({
   const [aiMode, setAiMode] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiAnswer, setAiAnswer] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!aiAnswer) return;
+    const panel = conversation.current;
+    const answer = aiResponse.current;
+    if (!panel || !answer) return;
+    const reveal = () => {
+      panel.scrollTop +=
+        answer.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+    };
+    reveal();
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reveal);
+    observer?.observe(panel);
+    return () => observer?.disconnect();
+  }, [aiAnswer]);
   const generation = useRef(0);
   const sending = useRef(false);
   const aiRequest = useRef<AbortController | null>(null);
@@ -356,10 +373,14 @@ export function MentorHome({
             </span>
           </div>
         )}
-        <div className={css.conversation}>
+        <div ref={conversation} className={css.conversation}>
           {question && <p className={css.user}>{question}</p>}
           {aiAnswer && (
-            <article className={css.lesson} aria-label="AI draft">
+            <article
+              ref={aiResponse}
+              className={css.lesson}
+              aria-label="AI draft"
+            >
               <p className={css.source}>AI draft · Not reviewed by Dipak</p>
               <div className={css.answer} style={{ whiteSpace: "pre-wrap" }}>
                 {aiAnswer}
