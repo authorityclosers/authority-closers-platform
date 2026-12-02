@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
+import os
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,7 +19,12 @@ from ac_platform.conversation_intelligence.inference_broker import (
     InferenceBrokerError,
     InfisicalLauncher,
     ProcessInferenceBroker,
+    _child_execute,
+    _decode_frame,
+    _encode_frame,
+    _request_header,
 )
+from ac_platform.conversation_intelligence.providers import ProviderResult
 from ac_platform.integrations import sealed
 from ac_platform.provider_hub import classic, envelope
 from tests.unit.conversation_intelligence.test_inference_broker import (
@@ -234,3 +241,41 @@ async def test_invalid_payload_does_not_open_credential_and_sources_cannot_be_co
                 secret_path_ref="/synthetic/gemini",  # noqa: S106 - non-secret reference
             ),
         )
+
+
+@pytest.mark.parametrize("echo", ["body", "request_id"])
+def test_native_child_refuses_reflected_key_before_receipt_or_response(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, echo: str
+) -> None:
+    payload = canonical({"synthetic": True})
+    reservation = _reservation(payload)
+    frame = _encode_frame(_request_header(reservation, payload), payload)
+    raw = canonical({"answer": SECRET if echo == "body" else "synthetic"})
+
+    class ReflectingProvider:
+        def __init__(self, *, credentials: Any, authorize: Any) -> None:
+            assert credentials == {"gemini": SECRET}
+
+        def generate(self, current: Any, body: Any) -> ProviderResult:
+            return ProviderResult(
+                provider="gemini",
+                model=reservation.quote.provider_model,
+                request_id=SECRET if echo == "request_id" else "synthetic-request",
+                input_sha256=hashlib.sha256(payload).hexdigest(),
+                response_sha256=hashlib.sha256(raw).hexdigest(),
+                raw_json=raw,
+                data={},
+                usage={},
+            )
+
+    with monkeypatch.context() as child:
+        child.setattr(os, "environ", {"GEMINI_API_KEY": SECRET})
+        child.setattr(
+            "ac_platform.conversation_intelligence.inference_broker.BoundedProviders",
+            ReflectingProvider,
+        )
+        output = _child_execute(frame)
+    header, body = _decode_frame(output, maximum_payload=4096)
+    assert header["status"] == "error" and header["error_code"] == "provider_response_invalid"
+    assert body == b"" and SECRET.encode() not in output
+    assert SECRET not in caplog.text

@@ -76,7 +76,7 @@ async def admitted_connection(
         ).first()
     except Exception:
         raise InferenceBrokerError("broker_hub_connection_unavailable") from None
-    meta = (row.meta or {}) if row is not None else {}
+    meta = row.meta if row is not None and isinstance(row.meta, dict) else {}
     native = NATIVE.get(provider)
     if (
         row is None
