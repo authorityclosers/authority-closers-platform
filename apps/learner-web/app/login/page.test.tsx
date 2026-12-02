@@ -45,7 +45,7 @@ async function mount(content: ReactNode | Promise<ReactNode>) {
 }
 function knownHost() {
   vi.spyOn(places, "salesXrayForHost").mockReturnValue(
-    "https://salesxray.authorityclosers.com",
+    "https://app.salesxray.in",
   );
 }
 it("has one heading, Sales then Google then email, and recovery/registration links", async () => {
@@ -97,7 +97,7 @@ it("stores a fresh verifier and navigates with only its challenge and intended r
   const url = new URL(assign.mock.calls[0][0] as string);
   expect(verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
   expect(url.origin + url.pathname).toBe(
-    "https://salesxray.authorityclosers.com/connect/reflex",
+    "https://app.salesxray.in/connect/reflex",
   );
   expect(url.searchParams.get("challenge")).toBe(
     await handoffChallenge(verifier),

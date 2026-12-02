@@ -160,15 +160,12 @@ it("opens the shared Account sheet with identity, workspace, account rows and to
     sheet.querySelector('a[href^="mailto:"]')?.getAttribute("href"),
   ).toContain("Learner%20Support");
   expect(sheet.querySelector('a[target="_blank"]')?.getAttribute("href")).toBe(
-    "https://salesxray.authorityclosers.com",
+    "https://app.salesxray.in",
   );
 });
 it.each([
-  ["learner.authorityclosers.com", "https://salesxray.authorityclosers.com"],
-  [
-    "learner-staging.authorityclosers.com",
-    "https://salesxray-staging.authorityclosers.com",
-  ],
+  ["learner.authorityclosers.com", "https://app.salesxray.in"],
+  ["learner-staging.authorityclosers.com", "https://app-staging.salesxray.in"],
   ["localhost", null],
   ["constructor", null],
   ["learner.authorityclosers.com.attacker.test", null],
