@@ -7,6 +7,7 @@
  * lead at a time, and the next one appears only after this one is saved.
  */
 
+import { appOrigin } from "../app-origin";
 import { AutoCaptureState } from "./auto-capture-state";
 import {
   ChevronDown,
@@ -5537,7 +5538,7 @@ function CopyLeadLink({
   row?: boolean;
 }) {
   const copy = async () => {
-    const link = leadLink(leadId, window.location.origin);
+    const link = leadLink(leadId, appOrigin(window.location.origin));
     try {
       await navigator.clipboard.writeText(link);
       notify({

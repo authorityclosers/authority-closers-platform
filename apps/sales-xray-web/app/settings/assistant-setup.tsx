@@ -27,7 +27,7 @@ type Assistant =
   | "cursor"
   | "vscode";
 
-const PRODUCTION = "https://salesxray.authorityclosers.com";
+const PRODUCTION = "https://app.salesxray.in";
 const KEY = "paste-your-key-here";
 
 const ASSISTANTS: { key: Assistant; label: string; where: string }[] = [

@@ -20,8 +20,8 @@ import httpx
 from ac_platform.conversation_intelligence import recording_import_cli
 
 EDGE = "http://127.0.0.1:8080"
-HOST = "salesxray.authorityclosers.com"
-ORIGIN = "https://salesxray.authorityclosers.com"
+HOST = "app.salesxray.in"
+ORIGIN = "https://app.salesxray.in"
 PREFIX = "/v1/conversation/acquisition/"
 AC_ORGANISATION = "02150758-5316-46bb-975b-4cd0f0041df2"
 

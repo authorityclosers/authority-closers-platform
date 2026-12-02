@@ -20,8 +20,8 @@ from ac_platform.conversation_intelligence.checkpoints import content_hash
 
 ORIGINS = {
     "development": "https://salesxray-dev.authorityclosers.com",
-    "production": "https://salesxray.authorityclosers.com",
-    "staging": "https://salesxray-staging.authorityclosers.com",
+    "production": "https://app.salesxray.in",
+    "staging": "https://app-staging.salesxray.in",
 }
 PREFIX = "/v1/conversation/acquisition"
 _FAILURE_CODES = frozenset(

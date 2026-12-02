@@ -68,7 +68,7 @@ def origin(value: str) -> str:
         return value.rstrip("/")
     if (
         url.scheme == "https"
-        and url.hostname == "salesxray-staging.authorityclosers.com"
+        and url.hostname in {"app-staging.salesxray.in", "salesxray-staging.authorityclosers.com"}
         and url.port in {None, 443}
     ):
         return value.rstrip("/")

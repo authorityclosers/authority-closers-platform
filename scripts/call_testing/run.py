@@ -34,7 +34,7 @@ DEFAULT_SERIAL = "7505cec"  # the Redmi 13 (automated QA only)
 QA_LEAD = "85957539-12bd-44da-be7c-8f44c807ba1d"  # "QA Redmi 10 Nov - test", production
 IVR_NUMBER = "18008899999"  # Jio's toll-free customer care: a real call with nobody to bother
 REMOTE_AUDIO = "/home/acdev/simlab/call-testing"
-MANIFEST_URL = "https://salesxray.authorityclosers.com/v1/app-web/manifest.json"
+MANIFEST_URL = "https://app.salesxray.in/v1/app-web/manifest.json"
 # Measured on production (13 Nov 2026): a report Rs 3.3 a call, a hold about Rs 0.3.
 REPORT_RUPEES, HOLD_RUPEES = 3.5, 0.3
 

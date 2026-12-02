@@ -19,7 +19,7 @@ it("keeps the embedded Sales X-Ray area out of Reflex navigation", () => {
   expect(markup).toContain('href="/learning"');
   expect(markup).toContain('aria-current="page"');
   expect(salesXrayForHost("learner.authorityclosers.com")).toBe(
-    "https://salesxray.authorityclosers.com",
+    "https://app.salesxray.in",
   );
 });
 it("keeps reviewer navigation out of the learner shell and preserves the embedded route", () => {

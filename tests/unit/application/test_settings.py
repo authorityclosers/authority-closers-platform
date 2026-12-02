@@ -666,7 +666,10 @@ def test_staging_keeps_only_its_own_sales_xray_address() -> None:
 
     values["sales_xray_app_url"] = "https://salesxray-staging.authorityclosers.com"
     settings = Settings(environment="staging", _env_file=None, **values)  # type: ignore[arg-type]
-    assert settings.sales_xray_hosts == {"salesxray-staging.authorityclosers.com"}
+    assert settings.sales_xray_hosts == {
+        "salesxray-staging.authorityclosers.com",
+        "app-staging.salesxray.in",
+    }
     assert settings.sales_xray_origin_for("app.salesxray.in") == values["sales_xray_app_url"]
 
 
@@ -729,3 +732,28 @@ def test_trial_15_days_instant_is_optional_and_needs_v2_and_an_offset() -> None:
     )
     assert fifteen.sales_xray_trial_15_days_from is not None
     assert fifteen.sales_xray_trial_15_days_from.isoformat() == "2026-11-26T06:30:00+00:00"
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_released_sales_xray_profile_emits_only_the_canonical_family(environment: str) -> None:
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3]
+    profile = root / f"infra/application/environments/{environment}.env"
+    origin = next(
+        line.split("=", 1)[1]
+        for line in profile.read_text().splitlines()
+        if line.startswith("AC_SALES_XRAY_APP_URL=")
+    )
+    suffix = "-staging" if environment == "staging" else ""
+    assert origin == f"https://app{suffix}.salesxray.in"
+    values = {**_deployment_values(environment), "sales_xray_app_url": origin}
+    settings = Settings(environment=environment, _env_file=None, **values)
+    assert settings.sales_xray_origin_for(None) == origin
+    assert settings.sales_xray_app_origins[f"app{suffix}.salesxray.in"] == origin
+    assert origin in settings.allowed_origins
+    assert settings.is_sales_xray_host(f"salesxray{suffix}.authorityclosers.com")
+    assert not settings.is_sales_xray_host("app.salesxray.in.evil.example")
+    assert not settings.is_sales_xray_host(
+        "app.salesxray.in" if suffix else "app-staging.salesxray.in"
+    )

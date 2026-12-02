@@ -28,5 +28,6 @@ export function publicPolicyMetadata(slug: PublicPolicy): Metadata {
   return {
     title: `${PUBLIC_TITLES[slug]} · Sales X-Ray`,
     robots: { index: true, follow: true },
+    alternates: { canonical: `https://app.salesxray.in/${slug}` },
   };
 }

@@ -51,6 +51,8 @@ class Edge(BaseHTTPRequestHandler):
             and not url.path.startswith(("/v1", "/.well-known/oauth-protected-resource"))
         ):
             return self._answer(302, Location=f"https://{APP}{self.path}")
+        if host == OLD and url.path in {"/login", "/leads"}:
+            return self._answer(301, Location=f"https://{APP}{self.path}")
         if url.path == "/login":
             return self._answer(200, X_Authority_Closers_Route="sales-xray-production")
         if url.path == "/.well-known/oauth-protected-resource/v1/mcp":

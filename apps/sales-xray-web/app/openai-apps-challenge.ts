@@ -1,6 +1,6 @@
 /**
  * ChatGPT app directory domain verification: OpenAI's portal shows a token, and
- * https://salesxray.authorityclosers.com/.well-known/openai-apps-challenge must answer
+ * https://app.salesxray.in/.well-known/openai-apps-challenge must answer
  * with it as plain text (side notes, developer-platform-listings-20261024.md, gap 3).
  *
  * The token is public by design (anyone can read it at that address), so it is
@@ -15,7 +15,7 @@
 /** The production domain's token from OpenAI's portal (27 Oct 2026). */
 export const PRODUCTION_CHALLENGE =
   "n_uv0N5uDalm5S7pWaa_0a7TPI-ZIIBakradLS-xitM";
-export const PRODUCTION_HOST = "salesxray.authorityclosers.com";
+export const PRODUCTION_HOST = "app.salesxray.in";
 
 // What a portal token looks like: one printable word, no spaces or markup.
 const TOKEN = /^[A-Za-z0-9._~+/=-]{8,512}$/;
@@ -28,7 +28,10 @@ export function challengeToken(
 ): string | null {
   const fromConfig = configured?.trim() ?? "";
   if (TOKEN.test(fromConfig)) return fromConfig;
-  if (host === PRODUCTION_HOST && TOKEN.test(PRODUCTION_CHALLENGE))
+  if (
+    (host === PRODUCTION_HOST || host === "salesxray.authorityclosers.com") &&
+    TOKEN.test(PRODUCTION_CHALLENGE)
+  )
     return PRODUCTION_CHALLENGE;
   return null;
 }

@@ -8,7 +8,7 @@ import { createReviewService } from "./sales-xray-review-service.mjs";
 import { reviewHtml, reviewScript } from "./sales-xray-review-controls.mjs";
 
 export const PRODUCTION_UPSTREAM_ORIGIN =
-  "https://salesxray.authorityclosers.com";
+  "https://app.salesxray.in";
 export const DEFAULT_BROWSER_ORIGIN = "http://salesxray.localhost:3016";
 export const DEFAULT_INNER_ORIGIN = "http://127.0.0.1:3116";
 export const LOCAL_SESSION_COOKIE = "ac_sales_xray_dev_session";

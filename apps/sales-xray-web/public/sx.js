@@ -1,7 +1,7 @@
 /*! Sales X-Ray website line (sx.js), v1.
  *
  * Paste once into the site's <head>:
- *   <script src="https://salesxray.authorityclosers.com/sx.js" data-key="sxw_..." async></script>
+ *   <script src="https://app.salesxray.in/sx.js" data-key="sxw_..." async></script>
  *
  * What it does, and nothing else:
  * - Says hello once per page: the page's address, title and how many lead forms it has.

@@ -276,6 +276,7 @@ const PROVIDER_MARKS = {
 const subscribeHostname = () => () => {};
 const serverHostname = () => "";
 const LEARNER_ORIGINS_BY_SOURCE_HOST = {
+  "app-staging.salesxray.in": "https://learner-staging.authorityclosers.com",
   "salesxray-staging.authorityclosers.com":
     "https://learner-staging.authorityclosers.com",
   "salesxray.authorityclosers.com": "https://learner.authorityclosers.com",

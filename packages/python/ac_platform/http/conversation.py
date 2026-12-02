@@ -53,7 +53,7 @@ def install_conversation_http(
         sign_in_url = None
         if settings is not None:
             if settings.is_sales_xray_host(request.url.hostname):
-                sign_in_url = f"{settings.sales_xray_origin_for(request.url.hostname)}/login"
+                sign_in_url = f"{settings.sales_xray_origin_for(None)}/login"
             else:
                 sign_in_url = str(settings.public_app_url).rstrip("/") + "/login?next=/sales-xray"
         answer: dict[str, Any] = {

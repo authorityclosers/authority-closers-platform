@@ -23,7 +23,7 @@ CURL=${AC_WEB_BUNDLE_CURL:-curl}
 PAUSE=${AC_WEB_BUNDLE_PAUSE:-20}
 ROUNDS=${AC_WEB_BUNDLE_ROUNDS:-90}
 PLATFORM=authorityclosers/authority-closers-platform
-HOST=salesxray.authorityclosers.com
+HOST=${AC_WEB_BUNDLE_HOST:-app.salesxray.in}
 # The production API's media volume, mounted in the api at /var/lib/ac-media (AC_APP_WEB_ROOT=/var/lib/ac-media/app-web).
 ROOT=/srv/authority-closers/volumes/media-video/production/app-web
 # The apps' native contract this release's web needs (sales-xray-apps LiveWebRules.NATIVE_CONTRACT).
@@ -42,6 +42,26 @@ gh() {
   if [ -n "${AC_WEB_BUNDLE_GH:-}" ]; then "$AC_WEB_BUNDLE_GH" "$@"; else sudo -u acdev -H /home/acdev/.local/bin/gh "$@"; fi
 }
 [[ "$PUBLIC_KEY" =~ ^[0-9a-f]{64}$ ]] || { say "PUBLIC_KEY in $CONF is not a 64-character hex key; nothing published"; exit 1; }
+
+# A manifest is signed for exactly one host. Publish both independently; never
+# replace the old root with a manifest installed clients cannot verify.
+if [ -z "${AC_WEB_BUNDLE_HOST:-}" ]; then
+  result=0
+  for bundle_host in app.salesxray.in salesxray.authorityclosers.com; do
+    bundle_root="$ROOT/$bundle_host"
+    [ "$bundle_host" != salesxray.authorityclosers.com ] || bundle_root="$ROOT"
+    AC_WEB_BUNDLE_HOST="$bundle_host" AC_WEB_BUNDLE_ROOT="$bundle_root" \
+      AC_WEB_BUNDLE_STATE="$STATE_DIR/$bundle_host" bash "$0" || result=1
+  done
+  exit "$result"
+fi
+HOST="$AC_WEB_BUNDLE_HOST"
+ROOT="${AC_WEB_BUNDLE_ROOT:-$ROOT}"
+case "$HOST" in
+  app.salesxray.in|salesxray.authorityclosers.com) ;;
+  *) say "Unsupported production bundle host"; exit 1 ;;
+esac
+
 
 VER=$(grep -oE "v[0-9]+\.[0-9]+\.[0-9]+ is live on production" "$SHIPLOG" 2>/dev/null | tail -1 | awk '{print $1}')
 [ -n "$VER" ] || exit 0

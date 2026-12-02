@@ -39,7 +39,7 @@ the orchestrator is already retrying is never a `blocked`.
 • Growth tiles balanced and tappable, hour chart in AM/PM
 • Also: Didn't call with Undo; analysis time left shown in New analysis and Settings, per seller for owners; …
 
-Open it: https://salesxray.authorityclosers.com
+Open it: https://app.salesxray.in
 📱 The phone app picks this up by itself; no Play Store update needed.
 ```
 

@@ -32,7 +32,7 @@ Cloud project: `ac-sales-xray-ads`.
 
 **Company:** Authority Closers, India. Website https://authorityclosers.com. Contact admin@authorityclosers.com.
 
-**Product:** Sales Xray (https://salesxray.authorityclosers.com), a sales CRM and call-coaching
+**Product:** Sales Xray (https://app.salesxray.in), a sales CRM and call-coaching
 app for small and mid-sized businesses in India. It runs on the web, with an Android app on Google Play.
 
 **What the tool does with the Google Ads API.** A business owner or admin connects **their own**
@@ -83,10 +83,10 @@ Google lead form ── webhook (per-source key) ─────────▶ 
 
 **Data handling:**
 - Lead answers are stored in that business's organisation only.
-- They're kept until the business deletes them or asks us to: https://salesxray.authorityclosers.com/data-deletion.
+- They're kept until the business deletes them or asks us to: https://app.salesxray.in/data-deletion.
 - Lead data goes to no AI model, and isn't sold or shared.
 - Hosting: Hostinger (Mumbai), Cloudflare (network), Google Drive (encrypted backups).
-- Privacy: https://salesxray.authorityclosers.com/privacy. Terms: https://salesxray.authorityclosers.com/terms.
+- Privacy: https://app.salesxray.in/privacy. Terms: https://app.salesxray.in/terms.
 
 **Screens to attach:**
 - Settings → Connected apps (the Google Ads lead forms card), from `/review-fixture/meta-connect` at 1440 px;
@@ -103,13 +103,13 @@ Google lead form ── webhook (per-source key) ─────────▶ 
 | App name | Sales Xray |
 | User support email | admin@authorityclosers.com |
 | App logo | `brand-20261023/icon/sales-xray-icon-1024.png`, exported at 120×120 PNG |
-| Application home page | https://salesxray.authorityclosers.com |
-| Privacy policy | https://salesxray.authorityclosers.com/privacy |
-| Terms of service | https://salesxray.authorityclosers.com/terms |
+| Application home page | https://app.salesxray.in |
+| Privacy policy | https://app.salesxray.in/privacy |
+| Terms of service | https://app.salesxray.in/terms |
 | Authorised domains | authorityclosers.com (verified in Google Search Console by the owner) |
 | Developer contact | admin@authorityclosers.com |
 | Scopes | `openid`, `email` (non-sensitive) and `https://www.googleapis.com/auth/adwords` (**sensitive**) |
-| Redirect URIs (Web client) | `https://salesxray.authorityclosers.com/v1/lead-desk/google/callback`, plus the `salesxray-staging` and `salesxray-dev` equivalents |
+| Redirect URIs (Web client) | `https://app.salesxray.in/v1/lead-desk/google/callback`, plus the `salesxray-staging` and `salesxray-dev` equivalents |
 
 **Scope justification (adwords):**
 > Sales Xray is a CRM. A business connects its own Google Ads account so that leads from its
@@ -126,7 +126,7 @@ Google lead form ── webhook (per-source key) ─────────▶ 
 
 **Demo video script** (unlisted YouTube, about 2 minutes, English captions, production site, test account):
 1. Title card: "Sales Xray · Google Ads lead forms · OAuth demo".
-2. Sign in to salesxray.authorityclosers.com, then Settings → Connected apps → Google Ads lead forms → **Connect**.
+2. Sign in to app.salesxray.in, then Settings → Connected apps → Google Ads lead forms → **Connect**.
 3. Google's consent screen fills the frame. Hold 3 seconds on the **app name "Sales Xray"** and the **Google Ads scope**. Show the browser's address bar with the client ID visible. Press Allow.
 4. Back in Sales Xray, the accessible accounts are listed. Turn one test account on, and a caption says "Sales Xray adds its webhook to this account's lead forms".
 5. In Google Ads, a lead form preview sends a test lead, and it appears under Leads within seconds. Open it to show the form's answers.
@@ -153,3 +153,9 @@ Expected time:
 - Explorer: same day.
 - OAuth sensitive-scope verification: typically 3–5 business days. Google says it can be longer.
 - Basic: minutes to hours after brand verification passes.
+
+
+Domain migration (2 December 2026): these are the new canonical registration
+values. Add them to existing provider clients first; retain legacy callback
+registrations while installed clients and in-flight state use them. See
+[the migration runbook](../../ops/SALESXRAY-DOMAIN-MIGRATION.md).

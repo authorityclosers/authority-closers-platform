@@ -9,7 +9,7 @@ landing pages, migration 0145 and `apps/sales-xray-web/public/sx.js`.
 1. Leads → Sources → **Add website**. The sheet shows one line with the organisation's key:
 
    ```html
-   <script src="https://salesxray.authorityclosers.com/sx.js" data-key="sxw_…" async></script>
+   <script src="https://app.salesxray.in/sx.js" data-key="sxw_…" async></script>
    ```
 
 2. They copy it (or tap **Email it to your web person**) and paste it where their builder takes a head script. The sheet

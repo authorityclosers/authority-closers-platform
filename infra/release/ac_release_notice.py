@@ -52,7 +52,7 @@ except ImportError:  # pragma: no cover - non-POSIX test hosts
     fcntl = None  # type: ignore[assignment]
 
 PRODUCT = "Sales X-Ray"
-LINK = "https://salesxray.authorityclosers.com"
+LINK = "https://app.salesxray.in"
 PHONES_LINE = "📱 The phone app picks this up by itself; no Play Store update needed."
 MAX_BULLETS = 5
 BULLET_CHARS = 220

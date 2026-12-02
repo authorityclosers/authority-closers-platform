@@ -460,7 +460,7 @@ validate_release_profile() {
     case "$target_environment" in
       staging)
         expected_profile_assignments+=(
-          "AC_SALES_XRAY_APP_URL=https://salesxray-staging.authorityclosers.com"
+          "AC_SALES_XRAY_APP_URL=https://app-staging.salesxray.in"
         )
         ;;
       production)

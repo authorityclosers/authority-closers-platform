@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 import { ProviderReview } from "./provider-review";
 
-const STAGING_HOST = "salesxray-staging.authorityclosers.com";
+const STAGING_HOST = "app-staging.salesxray.in";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 type PageProps = {

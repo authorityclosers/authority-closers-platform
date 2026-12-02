@@ -34,7 +34,7 @@ import { TryApi } from "./try-api";
 import { addressesFor, useOrigin } from "./use-origin";
 import styles from "./developers.module.css";
 
-const PRODUCTION = "https://salesxray.authorityclosers.com";
+const PRODUCTION = "https://app.salesxray.in";
 
 /** Copies an address on the console card, and says so for two seconds. */
 function CopyAddress({ text, label }: { text: string; label: string }) {

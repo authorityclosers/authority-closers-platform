@@ -85,7 +85,7 @@ printf '%s\\n' "${{profile_values[AC_SALES_XRAY_APP_URL]-MISSING}}"
 @pytest.mark.parametrize(
     ("target_environment", "expected_origin"),
     (
-        ("staging", "https://salesxray-staging.authorityclosers.com"),
+        ("staging", "https://app-staging.salesxray.in"),
         # The customer domain is canonical in production (owner, 10 Nov 2026).
         ("production", "https://app.salesxray.in"),
     ),
@@ -105,9 +105,7 @@ def test_installer_accepts_exact_sales_xray_origin_in_frozen_profiles(
 
 def test_installer_keeps_sales_xray_origin_optional_for_older_profiles(tmp_path: Path) -> None:
     profile = (APPLICATION / "environments" / "staging.env").read_bytes()
-    profile = profile.replace(
-        b"AC_SALES_XRAY_APP_URL=https://salesxray-staging.authorityclosers.com\n", b""
-    )
+    profile = profile.replace(b"AC_SALES_XRAY_APP_URL=https://app-staging.salesxray.in\n", b"")
 
     result = _run_profile(tmp_path, profile, target_environment="staging")
 
@@ -118,7 +116,7 @@ def test_installer_keeps_sales_xray_origin_optional_for_older_profiles(tmp_path:
 @pytest.mark.parametrize(
     ("target_environment", "reviewed_origin"),
     (
-        ("staging", "https://salesxray-staging.authorityclosers.com"),
+        ("staging", "https://app-staging.salesxray.in"),
         # The customer domain is canonical in production (owner, 10 Nov 2026).
         ("production", "https://app.salesxray.in"),
     ),
@@ -173,7 +171,7 @@ def test_compose_profile_cannot_be_overridden_by_ambient_sales_xray_url(tmp_path
     release = tmp_path / "release"
     (release / "environments").mkdir(parents=True)
     (release / "environments" / "staging.env").write_text(
-        "AC_SALES_XRAY_APP_URL=https://salesxray-staging.authorityclosers.com\n",
+        "AC_SALES_XRAY_APP_URL=https://app-staging.salesxray.in\n",
         encoding="utf-8",
     )
     (release / "release-images.env").write_text("", encoding="utf-8")

@@ -17,6 +17,7 @@ import pytest
 from sqlalchemy import Engine, update
 
 from ac_platform.lead_desk import hours, reassign
+from ac_platform.lead_desk import store as lead_store
 from ac_platform.lead_desk.models import Lead
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run, seed
@@ -181,11 +182,17 @@ def test_a_pipeline_takes_new_leads_from_the_sources_picked_for_it(
     run(exercise())
 
 
-def test_work_hours_hold_new_leads_until_work_starts(postgres_harness: Any, tmp_path: Path) -> None:
+def test_work_hours_hold_new_leads_until_work_starts(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The active-hours scenario must not run in 23:59's excluded final minute.
+    # Freeze only the desk clock; identity/session clocks and all assertions stay real.
+    now = datetime(2026, 12, 2, 12, 0, tzinfo=ZoneInfo("Asia/Kolkata"))
+    monkeypatch.setattr(lead_store, "utcnow", lambda: now.astimezone(UTC))
+
     async def exercise() -> None:
         async with world(postgres_harness, tmp_path) as here:
-            india = ZoneInfo("Asia/Kolkata")
-            tomorrow = datetime.now(india) + timedelta(days=1)
+            tomorrow = now + timedelta(days=1)
 
             async def hours_are(**body: Any) -> None:
                 team = await _team(here)

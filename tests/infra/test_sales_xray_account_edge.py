@@ -159,9 +159,10 @@ def edge(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactor
             self.send_response(status)
             self.send_header("Content-Length", str(len(result)))
             self.end_headers()
-            self.wfile.write(result)
+            if self.command != "HEAD":
+                self.wfile.write(result)
 
-        do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = handle_request
+        do_GET = do_HEAD = do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = handle_request
 
     upstream = ThreadingHTTPServer(("127.0.0.1", 0), Api)
     thread = threading.Thread(target=upstream.serve_forever, daemon=True)
@@ -391,20 +392,24 @@ def _visit(
 )
 def test_a_browser_visit_to_an_old_page_moves_to_the_customer_domain(edge: Edge, path: str):
     status, where, cache = _visit(edge, path, VISIT)
-    if edge.environment != "production":
-        assert (status, where) == (200, None)  # staging keeps its one address
-        return
-    # 301 with no-store: browsers and Cloudflare don't keep it, so taking it out works at once.
-    assert (status, where, cache) == (301, f"https://app.salesxray.in{path}", "no-store")
+    target = "app-staging.salesxray.in" if edge.environment == "staging" else "app.salesxray.in"
+    assert (status, where, cache) == (301, f"https://{target}{path}", "no-store")
     assert edge.seen == []
 
 
 @pytest.mark.parametrize("version", ("1.0.45", "0.3"))
-def test_the_installed_android_app_stays_on_the_old_address(edge: Edge, version: str):
-    # The app's WebView adds SalesXrayApp/<version> to its user agent (sales-xray-apps).
+@pytest.mark.parametrize("path", ("/leads", "/leads?_rsc=fictional"))
+@pytest.mark.parametrize("method", ("GET", "HEAD"))
+def test_the_installed_android_app_stays_on_the_old_address(
+    edge: Edge, version: str, path: str, method: str
+):
+    # Released WebViews open another host in an external browser. Preserve both
+    # document navigation and RSC fetches until canonical-host builds are adopted.
     app = f"Mozilla/5.0 (Linux; Android 14; K; wv) AppleWebKit/537.36 SalesXrayApp/{version}"
-    assert _visit(edge, "/leads", {**VISIT, "User-Agent": app})[:2] == (200, None)
-    assert edge.seen[0][:2] == ("GET", "/leads")
+    headers = {"User-Agent": app} if "_rsc=" in path else {**VISIT, "User-Agent": app}
+    assert _visit(edge, path, headers, method=method)[:2] == (200, None)
+    assert edge.seen[0][:2] == (method, path)
+    assert len(edge.seen) == 1
 
 
 @pytest.mark.parametrize(
@@ -417,9 +422,10 @@ def test_the_installed_android_app_stays_on_the_old_address(edge: Edge, version:
         {"Sec-Fetch-Mode": "navigate", "User-Agent": BROWSER},
     ),
 )
-def test_what_is_not_a_top_level_page_visit_stays(edge: Edge, headers: dict[str, str]):
-    assert _visit(edge, "/privacy", headers)[:2] == (200, None)
-    assert edge.seen[0][:2] == ("GET", "/privacy")
+def test_pages_migrate_without_requiring_browser_fetch_headers(edge: Edge, headers: dict[str, str]):
+    target = "app-staging.salesxray.in" if edge.environment == "staging" else "app.salesxray.in"
+    assert _visit(edge, "/privacy", headers)[:2] == (301, f"https://{target}/privacy")
+    assert edge.seen == []
 
 
 @pytest.mark.parametrize(
@@ -446,14 +452,55 @@ def test_only_reading_a_page_moves(edge: Edge):
     # A form post would lose its body in a redirect: it stays.
     assert _visit(edge, "/leads", VISIT, method="POST")[:2] == (200, None)
     assert edge.seen[0][:2] == ("POST", "/leads")
-    if edge.environment == "production":
-        assert _visit(edge, "/leads", VISIT, method="HEAD")[:2] == (
-            301,
-            "https://app.salesxray.in/leads",
-        )
+    target = "app-staging.salesxray.in" if edge.environment == "staging" else "app.salesxray.in"
+    assert _visit(edge, "/leads", VISIT, method="HEAD")[:2] == (301, f"https://{target}/leads")
 
 
 def test_the_customer_domain_never_moves_to_itself(edge: Edge):
     _production_only(edge)
     assert _visit(edge, "/leads", VISIT, host="app.salesxray.in")[:2] == (200, None)
     assert edge.seen[0][:2] == ("GET", "/leads")
+
+
+@pytest.mark.parametrize(
+    "path",
+    (
+        "/leads/a%2Fb?x=a%2Bb&x=2",
+        "//evil.example/leads?to=https://evil.example",
+        "/%2F%2Fevil.example",
+    ),
+)
+def test_legacy_redirect_keeps_encoded_uri_and_has_a_fixed_authority(edge: Edge, path: str):
+    from urllib.parse import urlsplit
+
+    target = "app-staging.salesxray.in" if edge.environment == "staging" else "app.salesxray.in"
+    status, location, _ = _visit(edge, path, {"X-Forwarded-Host": "evil.example"})
+    assert status == 301 and location == f"https://{target}{path}"
+    assert urlsplit(location).hostname == target
+    assert edge.seen == []
+
+
+@pytest.mark.parametrize("method", ("GET", "POST", "PUT", "PATCH", "DELETE"))
+@pytest.mark.parametrize(
+    "path",
+    (
+        "/v1/lead-desk/meta/webhook?hub.challenge=fictional",
+        "/v1/payments/webhooks/fictional",
+        "/v1/app-web/manifest.json",
+        "/v1/auth/google/callback?state=fictional",
+    ),
+)
+def test_compatibility_routes_preserve_method_uri_and_bytes(edge: Edge, method: str, path: str):
+    assert edge.request(method, path) == (200, b"synthetic-audio-bytes")
+    assert edge.seen[0][:3] == (method, path, b"synthetic-audio-bytes")
+    assert len(edge.seen) == 1
+
+
+def test_new_staging_routes_do_not_fall_through_or_loop(edge: Edge):
+    if edge.environment != "staging":
+        return
+    host = "app-staging.salesxray.in"
+    assert _visit(edge, "/dashboard?from=old", {}, host=host)[:2] == (200, None)
+    assert edge.seen[0][:2] == ("GET", "/dashboard?from=old")
+    assert edge.request("PUT", PROCESSING[1][1], surface=host)[0] == 401
+    assert edge.seen == [("GET", ELIGIBILITY, b"", "PUT", PROCESSING[1][1])]

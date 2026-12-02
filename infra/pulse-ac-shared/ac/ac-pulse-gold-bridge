@@ -94,7 +94,7 @@ def plan_for(assignments: list[dict], people: dict[str, str], state: dict[str, s
             due = (ts(a["created_at"]).astimezone(IST) + dt.timedelta(days=2)).date()
             until = expires.astimezone(IST).strftime("%d %b %Y") if expires else "no end date"
             notes = (
-                f"Open on your phone: https://salesxray.authorityclosers.com/review#call={a['id']}\n"
+                f"Open on your phone: https://app.salesxray.in/review#call={a['id']}\n"
                 f"Or on a computer: {marker} (sign in at {ADMIN}/reviewer/login with your authorityclosers.com email).\n"
                 f"Give your view on each of the {LINES} lines. This task closes itself once all {LINES} are saved.\n"
                 f"Open until {until}."

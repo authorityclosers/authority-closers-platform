@@ -192,7 +192,10 @@ it("writes each assistant's setup, naming the API address only off production", 
   expect(production.mcpServers["sales-xray"]).toEqual({
     command: "python3",
     args: ["/path/to/sx.py", "mcp"],
-    env: { SX_API_KEY: "paste-your-key-here" },
+    env: {
+      SX_API_KEY: "paste-your-key-here",
+      SX_API_BASE: "https://api.salesxray.in/v1/api",
+    },
   });
   const dev = JSON.parse(
     assistantSnippet("vscode", "https://salesxray-dev.authorityclosers.com"),
@@ -215,6 +218,7 @@ it("writes each assistant's setup, naming the API address only off production", 
     [
       "claude mcp add sales-xray",
       "  --env SX_API_KEY=paste-your-key-here",
+      "  --env SX_API_BASE=https://api.salesxray.in/v1/api",
       "  -- python3 /path/to/sx.py mcp",
     ].join(" \\\n"),
   );
@@ -239,10 +243,10 @@ it("writes the remote server's setup for each assistant at this site's address",
   );
   expect(
     remoteSnippet("chatgpt", "https://salesxray.authorityclosers.com"),
-  ).toBe("https://salesxray.authorityclosers.com/v1/mcp");
+  ).toBe("https://mcp.salesxray.in/v1/mcp");
   // Drawn on the server first: production's address until the page knows its own.
   expect(remoteSnippet("claude-desktop", "")).toBe(
-    "https://salesxray.authorityclosers.com/v1/mcp",
+    "https://mcp.salesxray.in/v1/mcp",
   );
 });
 

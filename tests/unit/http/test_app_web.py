@@ -102,3 +102,23 @@ def test_writes_are_not_routes(tmp_path: Path) -> None:
     test_client = client(published(tmp_path))
     assert test_client.put("/v1/app-web/manifest.json", content=b"{}").status_code == 405
     assert test_client.delete(f"/v1/app-web/bundles/{DIGEST}.zip").status_code == 405
+
+
+def test_new_host_never_receives_an_old_host_signed_manifest(tmp_path: Path) -> None:
+    root = published(tmp_path)
+    test_client = client(root)
+    new = "https://app.salesxray.in/v1/app-web/manifest.json"
+    old = "https://salesxray.authorityclosers.com/v1/app-web/manifest.json"
+    assert test_client.get(new).status_code == 404
+    assert test_client.get(old).content == MANIFEST
+    canonical = root / "app.salesxray.in"
+    (canonical / "bundles").mkdir(parents=True)
+    (canonical / "manifest.json").write_bytes(b'{"host":"app.salesxray.in"}')
+    (canonical / "bundles" / f"{DIGEST}.zip").write_bytes(ZIP)
+    assert test_client.get(new).json() == {"host": "app.salesxray.in"}
+    assert test_client.get(old).content == MANIFEST
+    assert (
+        test_client.get(f"https://app.salesxray.in/v1/app-web/bundles/{DIGEST}.zip").content == ZIP
+    )
+    # Forwarded host cannot select a host-specific filesystem directory.
+    assert test_client.get(old, headers={"X-Forwarded-Host": "../../outside"}).content == MANIFEST

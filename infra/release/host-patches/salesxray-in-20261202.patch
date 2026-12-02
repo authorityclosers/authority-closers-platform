@@ -1,0 +1,8 @@
+--- a/usr/local/sbin/ac-ship
++++ b/usr/local/sbin/ac-ship
+@@ -325 +325 @@
+-tell "$VER is live on staging and its canary passed: https://salesxray-staging.authorityclosers.com"
++tell "$VER is live on staging and its canary passed: https://app-staging.salesxray.in"
+@@ -369 +369 @@
+-say "$VER is live on production and its canary passed: https://salesxray.authorityclosers.com"
++say "$VER is live on production and its canary passed: https://app.salesxray.in"

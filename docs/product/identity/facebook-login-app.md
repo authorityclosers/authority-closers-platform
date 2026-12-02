@@ -76,19 +76,19 @@ another app's secret.
 
 | App | Valid OAuth Redirect URI |
 | --- | --- |
-| production | `https://salesxray.authorityclosers.com/v1/auth/facebook/callback` |
-| staging | `https://salesxray-staging.authorityclosers.com/v1/auth/facebook/callback` |
+| production | `https://app.salesxray.in/v1/auth/facebook/callback` |
+| staging | `https://app-staging.salesxray.in/v1/auth/facebook/callback` |
 | dev | `https://salesxray-dev.authorityclosers.com/v1/auth/facebook/callback` |
 
 Basic settings (filled on the parent, 19 Oct): App domain
-`salesxray.authorityclosers.com`, privacy, terms and data-deletion URLs. Each
+`app.salesxray.in`, privacy, terms and data-deletion URLs. Each
 test app needs its own host as App domain (`salesxray-staging…`,
 `salesxray-dev…`).
 
 ### Data deletion
 
 Use the **Data deletion instructions URL**
-`https://salesxray.authorityclosers.com/data-deletion`; no callback is needed.
+`https://app.salesxray.in/data-deletion`; no callback is needed.
 Sales Xray keeps only the Facebook person id, the email and the name it used to
 make the account, and deletes them with the account on request.
 
@@ -135,7 +135,7 @@ on the app can sign in.
 
 **Screencast plan** (about 90 seconds, production app, a reviewer test user):
 
-1. Open `https://salesxray.authorityclosers.com/login` in a desktop browser.
+1. Open `https://app.salesxray.in/login` in a desktop browser.
 2. Show the Terms and Privacy links, tick the box, click **Continue with
    Facebook**.
 3. Facebook's dialog lists `public_profile` and `email`; continue.
@@ -147,7 +147,7 @@ on the app can sign in.
 
 Reviewer access: the reviewer signs in with their own Facebook test user; no
 Sales Xray password is needed. Steps for the reviewer note: "Open
-https://salesxray.authorityclosers.com/login, tick the Terms box, press Continue
+https://app.salesxray.in/login, tick the Terms box, press Continue
 with Facebook."
 
 ## Dev check (needs a person with a role on the dev test app)
@@ -160,3 +160,9 @@ with Facebook."
    started from.
 4. Again with an email that already has an account: the corner card says that
    email already has an account, and nothing is linked.
+
+
+Domain migration (2 December 2026): these are the new canonical registration
+values. Add them to existing provider clients first; retain legacy callback
+registrations while installed clients and in-flight state use them. See
+[the migration runbook](../../ops/SALESXRAY-DOMAIN-MIGRATION.md).

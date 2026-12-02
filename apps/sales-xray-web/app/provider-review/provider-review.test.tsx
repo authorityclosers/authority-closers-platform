@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   acquisition: vi.fn(),
-  host: "salesxray-staging.authorityclosers.com",
+  host: "app-staging.salesxray.in",
   headers: vi.fn(),
 }));
 
@@ -128,7 +128,7 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  mocks.host = "salesxray-staging.authorityclosers.com";
+  mocks.host = "app-staging.salesxray.in";
   mocks.acquisition.mockReset();
   mocks.headers.mockClear();
   vi.stubEnv("AC_SALES_XRAY_STATIC_PREVIEW", "0");
@@ -164,7 +164,7 @@ describe("provider review staging owner action", () => {
     await expect(
       Page({ searchParams: Promise.resolve({ call: submissionId }) }),
     ).rejects.toThrow("NEXT_NOT_FOUND");
-    mocks.host = "salesxray-staging.authorityclosers.com";
+    mocks.host = "app-staging.salesxray.in";
     await expect(
       Page({
         searchParams: Promise.resolve({ call: [submissionId, submissionId] }),

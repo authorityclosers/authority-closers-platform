@@ -3,7 +3,7 @@
 	# Existing report reads, explicit claims, and privacy deletion stay outside
 	# this matcher. The foundation bootstrap routes do not activate this feature.
 	@staging_xray_processing_write {
-		host learner-staging.authorityclosers.com salesxray-staging.authorityclosers.com api-staging.authorityclosers.com admin-staging.authorityclosers.com coach-staging.authorityclosers.com
+		host learner-staging.authorityclosers.com salesxray-staging.authorityclosers.com app-staging.salesxray.in api-staging.authorityclosers.com admin-staging.authorityclosers.com coach-staging.authorityclosers.com
 		method POST PUT PATCH
 		path_regexp staging_xray_write ^/v1/conversation/(acquisition/(session|submissions/[^/]+/(source|plan(/quote)?))|recordings(/[^/]+/(source|analysis(/quote)?|plan(/quote)?))?|runs|intake/quote|quotes/[^/]+/approve)/?$
 	}
@@ -132,7 +132,7 @@
 	}
 
 	@staging_sales_xray_api {
-		host salesxray-staging.authorityclosers.com
+		host salesxray-staging.authorityclosers.com app-staging.salesxray.in
 		path /v1 /v1/*
 	}
 	handle @staging_sales_xray_api {
@@ -142,9 +142,21 @@
 		header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 		reverse_proxy ac-staging-api:8000
 	}
+	# Match production's migration, including plain clients and crawlers.
+	@staging_sales_xray_old_pages {
+		host salesxray-staging.authorityclosers.com
+		method GET HEAD
+		not header User-Agent *SalesXrayApp/*
+		not path /v1 /v1/* /.well-known/* /connect /connect/* /auth /auth/* /_next/* /sx.js
+	}
+	handle @staging_sales_xray_old_pages {
+		import base_security_headers
+		header Cache-Control "no-store"
+		redir https://app-staging.salesxray.in{uri} 301
+	}
 	# Content-hashed build files are immutable: let browsers and Cloudflare keep them (AUT-1342).
 	@staging_sales_xray_static {
-		host salesxray-staging.authorityclosers.com
+		host salesxray-staging.authorityclosers.com app-staging.salesxray.in
 		path /_next/static/*
 	}
 	handle @staging_sales_xray_static {
@@ -155,7 +167,7 @@
 	# The website line runs on customers' own sites on every page view. The app lets browsers and
 	# Cloudflare keep it a few minutes (next.config.ts); it holds no key (30 Oct 2026).
 	@staging_sales_xray_script {
-		host salesxray-staging.authorityclosers.com
+		host salesxray-staging.authorityclosers.com app-staging.salesxray.in
 		path /sx.js
 	}
 	handle @staging_sales_xray_script {
@@ -163,7 +175,7 @@
 		header X-Authority-Closers-Route "sales-xray-staging"
 		reverse_proxy ac-staging-sales-xray-web:3016
 	}
-	@staging_sales_xray host salesxray-staging.authorityclosers.com
+	@staging_sales_xray host salesxray-staging.authorityclosers.com app-staging.salesxray.in
 	handle @staging_sales_xray {
 		# base_security_headers, but this site may use the microphone itself (voice notes, #11,
 		# 26 Oct 2026). Like the snippet, the block deletes Server, so Caddy applies it last:

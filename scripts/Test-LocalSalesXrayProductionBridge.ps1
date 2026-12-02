@@ -24,7 +24,7 @@ elseif (([uri]$BrowserOrigin).Port -ne $BrowserPort) {
     throw "BrowserOrigin must use BrowserPort ($BrowserPort)."
 }
 $InnerOrigin = "http://127.0.0.1:$InnerPort"
-$ProductionOrigin = "https://salesxray.authorityclosers.com"
+$ProductionOrigin = "https://app.salesxray.in"
 
 function Get-TrackedProcess {
     param([Parameter(Mandatory)] [object]$Tracked)

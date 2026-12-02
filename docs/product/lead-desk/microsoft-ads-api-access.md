@@ -26,7 +26,7 @@ Owner, 25 Oct 2026: LinkedIn, Microsoft Ads "and so on", with accounts and sign-
 |---|---|
 | Name | Sales Xray |
 | Supported account types | Accounts in any organizational directory **and personal Microsoft accounts** (multitenant + personal). Advertisers sign in with either |
-| Redirect URIs (Web) | `https://salesxray.authorityclosers.com/v1/lead-desk/microsoft/callback`, plus the `salesxray-staging` and `salesxray-dev` equivalents |
+| Redirect URIs (Web) | `https://app.salesxray.in/v1/lead-desk/microsoft/callback`, plus the `salesxray-staging` and `salesxray-dev` equivalents |
 | API permissions | Microsoft Advertising API → delegated `msads.manage`, plus `offline_access`. The API appears only after the account has signed in to ads.microsoft.com once |
 | Branding | logo `brand-20261023/icon/sales-xray-icon-1024.png`; home page, terms and privacy URLs as for Meta and Google |
 | Publisher verification | link the Microsoft Partner Network ID of Authority Closers. Without it, consent shows "unverified" |
@@ -53,3 +53,9 @@ Owner, 25 Oct 2026: LinkedIn, Microsoft Ads "and so on", with accounts and sign-
 Sources: [Microsoft Q&A on lead forms](https://learn.microsoft.com/en-us/answers/questions/2288903/does-bingads-offer-lead-forms-like-on-facebook-or),
 [Cyclr Microsoft Ads setup](https://community.cyclr.com/connector-guides/microsoft/microsoft-ads-setup),
 [unified.to: Microsoft Advertising API key](https://unified.to/blog/how_to_get_your_microsoft_advertising_api_key).
+
+
+Domain migration (2 December 2026): these are the new canonical registration
+values. Add them to existing provider clients first; retain legacy callback
+registrations while installed clients and in-flight state use them. See
+[the migration runbook](../../ops/SALESXRAY-DOMAIN-MIGRATION.md).

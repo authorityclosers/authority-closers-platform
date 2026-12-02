@@ -32,7 +32,7 @@ The settings keep their `AC_WHATSAPP_*` names (section 5): they are this app's.
 
 Created by the orchestrator on 19 Oct 2026 with three use cases (WhatsApp, Messenger,
 Instagram), in development mode; basic settings filled (privacy, terms and data-deletion
-URLs, domain salesxray.authorityclosers.com, category Business, contact admin@). Still
+URLs, domain app.salesxray.in, category Business, contact admin@). Still
 to do there: the icon, the dev and staging test apps, the Embedded Signup and the
 Messenger and Instagram login configurations, the app secret into Infisical, the
 verify token and the webhooks.
@@ -75,7 +75,7 @@ connects each number in them.
 Facebook Login for Business → Settings, per app:
 
 - Valid OAuth redirect URI:
-  `https://salesxray.authorityclosers.com/v1/lead-desk/whatsapp/callback`
+  `https://app.salesxray.in/v1/lead-desk/whatsapp/callback`
   (staging: `salesxray-staging…`, dev: `salesxray-dev…`, each on its own app). The
   person's browser makes this request, so it needs no Cloudflare Access bypass.
 - **Check** whether Embedded Signup v4 in this account allows the redirect flow; if the
@@ -179,3 +179,9 @@ Then the two review screencasts, on dev with the test number:
 Each customer's WhatsApp account has its own billing with Meta: the customer adds a
 payment method in WhatsApp Manager during or after Embedded Signup. Authority Closers
 never pays for customers' messages and Sales Xray never shows a price.
+
+
+Domain migration (2 December 2026): these are the new canonical registration
+values. Add them to existing provider clients first; retain legacy callback
+registrations while installed clients and in-flight state use them. See
+[the migration runbook](../../ops/SALESXRAY-DOMAIN-MIGRATION.md).

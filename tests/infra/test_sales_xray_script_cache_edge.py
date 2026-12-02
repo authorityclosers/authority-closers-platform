@@ -29,7 +29,7 @@ def test_the_website_line_passes_the_app_cache_and_nothing_else_does(environment
     host = "salesxray" + ("-staging" if environment == "staging" else "")
     assert f"host {host}.authorityclosers.com" in matcher["body"]
     # Production's customer domain serves the same app (salesxray.in, 2 Nov 2026).
-    also = " app.salesxray.in" if environment == "production" else ""
+    also = " app.salesxray.in" if environment == "production" else " app-staging.salesxray.in"
     # Only the one file: every other path keeps the page's no-store.
     assert [line.strip() for line in matcher["body"].strip().splitlines()] == [
         f"host {host}.authorityclosers.com{also}",
