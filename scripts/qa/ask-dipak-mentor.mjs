@@ -125,6 +125,34 @@ try {
   }
   checks.push("No horizontal page overflow at 360, 390 light/dark and 1440");
   checks.push("Mentor button hit areas are at least 44 by 44 pixels");
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.evaluate(() => localStorage.setItem("sales-xray:theme", "dark"));
+  await page.goto(route("empty"));
+  await page.getByRole("textbox", { name: "Your sales question" }).waitFor();
+  await page.evaluate(async () => {
+    document.documentElement.style.fontSize = "130%";
+    await new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(done)),
+    );
+  });
+  const sideways = await page
+    .locator(
+      '[aria-label="Interactive sales mentor"], [aria-label="Interactive sales mentor"] [class*="conversation"]',
+    )
+    .evaluateAll(
+      (panels) =>
+        panels.filter((panel) => panel.scrollWidth > panel.clientWidth + 1)
+          .length,
+    );
+  assert.equal(sideways, 0);
+  await page.screenshot({
+    path: `${output}/mentor-empty-360-dark-130.png`,
+    fullPage: true,
+  });
+  checks.push(
+    "Large text at 360 dark has no horizontal scrolling inside the mentor",
+  );
   assert.equal(uncaught.length, 0);
   checks.push("No uncaught browser errors");
   await writeFile(

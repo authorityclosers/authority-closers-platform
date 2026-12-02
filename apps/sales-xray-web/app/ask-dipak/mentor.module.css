@@ -224,3 +224,12 @@
   min-height: 44px;
   min-width: 44px;
 }
+
+.mentor .conversation .actions > button {
+  max-width: 100%;
+  box-sizing: border-box;
+  white-space: normal;
+  height: auto;
+  padding-block: 8px;
+  line-height: var(--sx-leading-20);
+}
