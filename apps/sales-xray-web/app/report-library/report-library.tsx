@@ -224,6 +224,8 @@ type Load = {
   rows: ReportRow[];
   status: "loading" | "ready" | "error";
   complete: boolean;
+  /** A failed later page must not look like a still-loading empty result. */
+  failed?: boolean;
 };
 
 /** Every report of this identity: the shelf at once, then a fresh read. */
@@ -238,6 +240,7 @@ function useReports(identity: string, viewerId: string): [Load, () => void] {
     shelf ? "ready" : "loading",
   );
   const [round, setRound] = useState(0);
+  const [failed, setFailed] = useState(false);
   const timeZone = dates.timeZone;
   useEffect(() => {
     const controller = new AbortController();
@@ -247,10 +250,13 @@ function useReports(identity: string, viewerId: string): [Load, () => void] {
       const known = shelvedReports(identity);
       if (complete || !known || rows.length >= known.rows.length)
         shelveReports(identity, { rows, complete });
+      setFailed(false);
       setStatus("ready");
     }).catch(() => {
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted) {
+        setFailed(true);
         setStatus((current) => (current === "ready" ? current : "error"));
+      }
     });
     return () => controller.abort();
   }, [identity, viewerId, timeZone, round]);
@@ -273,6 +279,7 @@ function useReports(identity: string, viewerId: string): [Load, () => void] {
     return () => document.removeEventListener("visibilitychange", again);
   }, []);
   const retry = useCallback(() => {
+    setFailed(false);
     setStatus("loading");
     setRound((value) => value + 1);
   }, []);
@@ -281,6 +288,7 @@ function useReports(identity: string, viewerId: string): [Load, () => void] {
       rows,
       status: shelf ? "ready" : status,
       complete: shelf?.complete ?? false,
+      failed,
     },
     retry,
   ];
@@ -934,7 +942,11 @@ export function CallRow({
           ) : null}
         </span>
         {row.ready && row.improvement ? (
-          <span className={styles.rowImprovement} data-report-improvement="">
+          <span
+            className={styles.rowImprovement}
+            title={row.improvement}
+            data-report-improvement=""
+          >
             Improvement: {row.improvement}
           </span>
         ) : null}
@@ -1154,7 +1166,7 @@ export function SavedRecordings({
 }) {
   const rows = newestFirst(load.rows.filter((row) => row.storedRecording));
   useEffect(() => {
-    if (load.status !== "error") return;
+    if (load.status !== "error" && !load.failed) return;
     notify({
       id: "saved-recordings-load",
       tone: "error",
@@ -1162,7 +1174,7 @@ export function SavedRecordings({
       action: { label: "Try again", run: retry },
     });
     return () => dismissNotice("saved-recordings-load");
-  }, [load.status, retry]);
+  }, [load.status, load.failed, retry]);
   return (
     <div className={styles.page} data-saved-recordings="">
       <button type="button" className={styles.back} onClick={onBack}>
@@ -1173,13 +1185,14 @@ export function SavedRecordings({
       <p className={styles.subtitle}>
         Open a call to check the recording and start its analysis.
       </p>
-      {load.status === "loading" ||
-      (!load.complete && !rows.length && load.status !== "error") ? (
+      {!load.failed &&
+      (load.status === "loading" ||
+        (!load.complete && !rows.length && load.status !== "error")) ? (
         <div aria-label="Loading saved recordings" aria-busy="true">
           <Skeleton height={72} />
           <Skeleton height={72} />
         </div>
-      ) : load.status === "error" ? (
+      ) : (load.status === "error" || load.failed) && !rows.length ? (
         <div className={styles.empty}>
           <p>
             Saved recordings are unavailable. You can upload a recording

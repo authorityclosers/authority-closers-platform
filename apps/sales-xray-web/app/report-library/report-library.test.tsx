@@ -752,3 +752,23 @@ describe("recording source and report improvements", () => {
     );
   });
 });
+
+it("shows a retry notice instead of an endless saved-recording skeleton when a later page fails", async () => {
+  api.acquisition
+    .mockResolvedValueOnce({
+      submissions: [submission(FIXTURES[0])],
+      next_cursor: id(1),
+    })
+    .mockRejectedValueOnce(new Error("Connection lost"));
+  await open("/analysis/calls?view=recordings");
+  expect($("[aria-busy='true']")).toBeNull();
+  expect(host.textContent).toContain("Saved recordings are unavailable.");
+  const { notify } = await import("../notice-center");
+  expect(notify).toHaveBeenCalledWith(
+    expect.objectContaining({
+      id: "saved-recordings-load",
+      action: expect.objectContaining({ label: "Try again" }),
+    }),
+  );
+  expect(host.textContent).not.toContain("No saved recordings");
+});
