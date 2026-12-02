@@ -1,7 +1,14 @@
 "use client";
 
 import { Mic, Send, Square } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Button } from "../ds";
 import { DsScope } from "../ds/scope";
 import { notify } from "../notice-center";
@@ -21,6 +28,7 @@ export type Recognition = {
   onend: (() => void) | null;
   start: () => void;
   abort: () => void;
+  stop?: () => void;
 };
 type SpeechWindow = Window & {
   SpeechRecognition?: new () => Recognition;
@@ -30,16 +38,66 @@ type SpeechWindow = Window & {
 export function MentorComposer({
   onSend,
   busy = false,
+  value,
+  onChange,
+  voiceLanguage,
+  compact = false,
 }: {
   onSend: (text: string) => void;
   busy?: boolean;
+  value?: string;
+  onChange?: (text: string) => void;
+  voiceLanguage?: string;
+  compact?: boolean;
 }) {
-  const [draft, setDraft] = useState("");
+  const [localDraft, setLocalDraft] = useState("");
+  const draft = value ?? localDraft;
+  const draftRef = useRef(draft);
+  useLayoutEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+  const setDraft = (next: string | ((text: string) => string)) => {
+    const text = typeof next === "function" ? next(draftRef.current) : next;
+    draftRef.current = text;
+    if (onChange) onChange(text);
+    else setLocalDraft(text);
+  };
+  const supported = useSyncExternalStore(
+    () => () => {},
+    () =>
+      Boolean(
+        (window as SpeechWindow).SpeechRecognition ??
+          (window as SpeechWindow).webkitSpeechRecognition,
+      ),
+    () => false,
+  );
+  const beforeSpeech = useRef("");
+  useEffect(() => {
+    const win = window as SpeechWindow;
+    const available = Boolean(
+      win.SpeechRecognition ?? win.webkitSpeechRecognition,
+    );
+    if (compact && !available) {
+      try {
+        if (!sessionStorage.getItem("ask-dipak-voice-unavailable")) {
+          sessionStorage.setItem("ask-dipak-voice-unavailable", "1");
+          notify({
+            id: "ask-dipak-mic",
+            tone: "info",
+            title: "Voice input is unavailable on this browser",
+            message: "You can type your question below.",
+          });
+        }
+      } catch {
+        /* Text input stays available if storage is blocked. */
+      }
+    }
+  }, [compact]);
   const [language, setLanguage] = useState("hi-IN");
   const [listening, setListening] = useState(false);
   const recognition = useRef<Recognition | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const stop = () => {
+  const stop = useCallback(() => {
     const active = recognition.current;
     recognition.current = null;
     if (active) {
@@ -51,7 +109,7 @@ export function MentorComposer({
       }
     }
     setListening(false);
-  };
+  }, []);
   useEffect(
     () => () => {
       const active = recognition.current;
@@ -68,9 +126,17 @@ export function MentorComposer({
     [],
   );
 
+  useEffect(() => {
+    const active = recognition.current;
+    if (active && voiceLanguage && active.lang !== voiceLanguage) stop();
+    // Recognition belongs to the selected language, never to an old picker value.
+  }, [voiceLanguage, stop]);
+
   const speak = () => {
     if (recognition.current) {
-      stop();
+      const active = recognition.current;
+      if (active.stop) active.stop();
+      else stop();
       return;
     }
     const win = window as SpeechWindow;
@@ -91,7 +157,8 @@ export function MentorComposer({
     try {
       const active = new Speech();
       recognition.current = active;
-      active.lang = language;
+      beforeSpeech.current = draftRef.current;
+      active.lang = voiceLanguage ?? language;
       active.continuous = false;
       active.interimResults = false;
       active.onresult = (event) => {
@@ -131,64 +198,90 @@ export function MentorComposer({
     <DsScope>
       <form
         className={css.composer}
+        data-compact={compact || undefined}
         onSubmit={(event) => {
           event.preventDefault();
           const text = draft.trim();
           if (!text || busy) return;
           stop();
           onSend(text);
-          setDraft("");
+          if (value === undefined) setDraft("");
         }}
       >
-        <label className={css.language}>
-          <span className={css.srOnly}>Voice language</span>
-          <select
-            value={language}
-            onChange={(event) => {
-              stop();
-              setLanguage(event.target.value);
-            }}
-          >
-            <option value="hi-IN">Hindi / Hinglish</option>
-            <option value="en-IN">English</option>
-            <option value="mr-IN">Marathi</option>
-          </select>
-        </label>
+        {!compact && (
+          <label className={css.language}>
+            <span className={css.srOnly}>Voice language</span>
+            <select
+              value={language}
+              onChange={(event) => {
+                stop();
+                setLanguage(event.target.value);
+              }}
+            >
+              <option value="hi-IN">Hindi / Hinglish</option>
+              <option value="en-IN">English</option>
+              <option value="mr-IN">Marathi</option>
+            </select>
+          </label>
+        )}
         <label className={css.draft}>
-          Your sales question
+          <span className={compact ? css.srOnly : undefined}>
+            Your sales question
+          </span>
           <textarea
             ref={field}
-            rows={2}
+            rows={compact ? 1 : 2}
             value={draft}
             maxLength={2000}
-            placeholder="आज किस चीज़ में मदद चाहिए?"
+            placeholder={
+              compact
+                ? "Ask anything about sales…"
+                : "आज किस चीज़ में मदद चाहिए?"
+            }
             onChange={(event) => setDraft(event.target.value)}
           />
         </label>
         <div className={css.actions}>
-          <Button
-            type="button"
-            aria-label={listening ? "Stop microphone" : "Speak question"}
-            aria-pressed={listening}
-            icon={listening ? <Square size={18} /> : <Mic size={18} />}
-            onClick={speak}
-            disabled={busy}
-          >
-            {listening ? "Stop" : null}
-          </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            icon={<Send size={18} />}
-            disabled={busy || !draft.trim()}
-          >
-            Send question
-          </Button>
+          {(!compact || supported) && (
+            <Button
+              type="button"
+              aria-label={listening ? "Stop microphone" : "Speak question"}
+              aria-pressed={listening}
+              icon={listening ? <Square size={18} /> : <Mic size={18} />}
+              onClick={speak}
+              disabled={busy}
+            >
+              {listening ? "Stop" : null}
+            </Button>
+          )}
+          {listening && compact && (
+            <Button
+              type="button"
+              onClick={() => {
+                stop();
+                setDraft(beforeSpeech.current);
+              }}
+            >
+              Cancel
+            </Button>
+          )}
+          {(!compact || draft.trim()) && (
+            <Button
+              type="submit"
+              variant="primary"
+              icon={<Send size={18} />}
+              disabled={busy || !draft.trim()}
+            >
+              {compact ? "Send" : "Send question"}
+            </Button>
+          )}
         </div>
         <p className={css.hint} role="status">
           {listening
             ? "Listening… tap Stop when finished."
-            : "Browser speech. Review your words, then Send."}
+            : compact && !supported
+              ? "Review your question, then Send."
+              : "Browser speech. Review your words, then Send."}
         </p>
       </form>
     </DsScope>

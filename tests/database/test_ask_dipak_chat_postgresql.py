@@ -1,0 +1,238 @@
+"""Real migrated PostgreSQL: private history, safe origin, retry/concurrency and erasure."""
+
+from __future__ import annotations
+
+import asyncio
+import importlib.util
+from pathlib import Path
+from typing import Any, cast
+from uuid import uuid4
+
+import httpx
+import pytest
+
+from ac_platform.ask_dipak.chat_http import install_ask_dipak_chat_http
+from ac_platform.http.routes import RouteContext
+from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
+from tests.database.test_conversation_postgresql import run
+from tests.database.test_conversation_submission_http_postgresql import ORIGIN, _setup
+
+BASE = "/v1/sales-xray/ask-dipak/conversations"
+WRITE = {"Origin": ORIGIN}
+
+
+@pytest.fixture
+def postgres_harness() -> Any:
+    yield from cast(Any, _postgres_harness).__wrapped__()
+
+
+def migration_module():
+    path = (
+        Path(__file__).parents[2]
+        / "db/migrations/versions/20261203_0169_ask_dipak_conversations.py"
+    )
+    spec = importlib.util.spec_from_file_location("ask_dipak_chat_migration", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_migration_is_additive_and_refuses_to_destroy_history():
+    from scripts.ci.migration_schema_gate import check_operations
+    from scripts.ops.migration_safety import classify_source
+
+    module = migration_module()
+    path = Path(module.__file__)
+    assert module.down_revision == "20261202_0168"
+    check_operations([classify_source(path.read_text(), str(path))], set())
+    from types import SimpleNamespace
+
+    module.op = SimpleNamespace(
+        execute=lambda statement: None,
+        get_bind=lambda: SimpleNamespace(scalar=lambda statement: True),
+    )
+    with pytest.raises(RuntimeError, match="forward recovery"):
+        module.downgrade()
+
+
+def test_chat_history_retry_private_scope_and_no_key_fallback(postgres_harness, tmp_path):
+    async def exercise():
+        setup = await _setup(postgres_harness, tmp_path)
+        setup.settings.external_side_effects_hold = False
+        (tmp_path / "stranger").mkdir()
+        stranger = await _setup(postgres_harness, tmp_path / "stranger")
+        for item in (setup, stranger):
+            install_ask_dipak_chat_http(
+                item.app, RouteContext(item.settings, item.require_actor, item.sessions)
+            )
+        try:
+            async with (
+                httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+                ) as client,
+                httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=stranger.app), base_url=ORIGIN
+                ) as other,
+            ):
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+                other.cookies.set(stranger.settings.session_cookie_name, stranger.token)
+                thread = str(uuid4())
+                path = f"{BASE}/{thread}/messages"
+                request = {"request_id": str(uuid4()), "text": "customer says price is high"}
+                denied = await client.post(
+                    path, json=request, headers={"Origin": "https://evil.example.test"}
+                )
+                assert denied.status_code == 403
+                assert (await client.get(BASE)).json() == {"conversations": []}
+                answers = await asyncio.gather(
+                    *(client.post(path, json=request, headers=WRITE) for _ in range(2))
+                )
+                assert [a.status_code for a in answers] == [200, 200]
+                first = answers[0].json()
+                assert first == answers[1].json()
+                assert len(first["messages"]) == 2
+                assert first["messages"][-1]["source"] == "diagnosis"
+                assert answers[0].headers["cache-control"] == "private, no-store"
+                option = first["messages"][-1]["suggestions"][0]
+                followup = {
+                    "request_id": str(uuid4()),
+                    "text": option["text"],
+                    "suggestion_id": option["id"],
+                    "after": first["messages"][-1]["id"],
+                }
+                reply = await client.post(path, json=followup, headers=WRITE)
+                assert reply.status_code == 200, reply.text
+                body = reply.json()
+                assert len(body["messages"]) == 4
+                assert body["messages"][-1]["lesson_id"] == "PB04"
+                assert (await client.get(f"{BASE}/{thread}")).json() == body
+                stale = await client.post(
+                    path, json={**followup, "request_id": str(uuid4())}, headers=WRITE
+                )
+                assert stale.status_code == 409
+                listed = (await client.get(BASE)).json()["conversations"]
+                assert len(listed) == 1 and "messages" not in listed[0]
+                for method, suffix, payload in [
+                    ("GET", "", None),
+                    ("POST", "/messages", request),
+                    ("PATCH", "", {"title": "Stolen"}),
+                    ("DELETE", "", None),
+                ]:
+                    response = await other.request(
+                        method, f"{BASE}/{thread}{suffix}", json=payload, headers=WRITE
+                    )
+                    assert response.status_code == 404
+                assert (await other.get(BASE)).json() == {"conversations": []}
+                renamed = await client.patch(
+                    f"{BASE}/{thread}", json={"title": "My price question"}, headers=WRITE
+                )
+                assert renamed.json()["title"] == "My price question"
+                fallback = await client.post(
+                    f"{BASE}/{uuid4()}/messages",
+                    json={
+                        "request_id": str(uuid4()),
+                        "text": "A completely unusual sales situation about lunar exports",
+                    },
+                    headers=WRITE,
+                )
+                assert fallback.status_code == 200, fallback.text
+                answer = fallback.json()["messages"][-1]
+                assert answer["source"] == "fallback"
+                assert "related approved lesson" in answer["text"]
+                assert "needs_ai" not in answer and "retrieved" not in answer
+                assert (await client.delete(f"{BASE}/{thread}", headers=WRITE)).json() == {
+                    "deleted": True
+                }
+                assert (await client.get(f"{BASE}/{thread}")).status_code == 404
+                assert (await client.get(f"{BASE}?unknown=1")).status_code == 404
+        finally:
+            await setup.engine.dispose()
+            await stranger.engine.dispose()
+
+    run(exercise())
+
+
+def test_generated_guidance_uses_existing_hub_and_is_labelled_and_saved(
+    postgres_harness, tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from ac_platform.provider_hub import features, mentor
+
+    calls = []
+    monkeypatch.setattr(
+        features, "latest", lambda *args: SimpleNamespace(targets=["fictional-route"])
+    )
+    monkeypatch.setattr(features, "from_settings", lambda settings: object())
+
+    def fake_reply(runtime, **kwargs):
+        calls.append(kwargs)
+        return {
+            "answer": (
+                "If the buyer's concern is value, clarify their priority first. "
+                "What matters most to them?"
+            ),
+            "draft": True,
+        }
+
+    monkeypatch.setattr(mentor, "reply", fake_reply)
+
+    async def exercise():
+        setup = await _setup(postgres_harness, tmp_path)
+        setup.settings.external_side_effects_hold = False
+        install_ask_dipak_chat_http(
+            setup.app, RouteContext(setup.settings, setup.require_actor, setup.sessions)
+        )
+        try:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+                thread = str(uuid4())
+                request = {
+                    "request_id": str(uuid4()),
+                    "text": "A novel situation selling handmade orbital exports",
+                }
+                response = await client.post(
+                    f"{BASE}/{thread}/messages", json=request, headers=WRITE
+                )
+                assert response.status_code == 200, response.text
+                answer = response.json()["messages"][-1]
+                assert answer["source"] == "ai"
+                assert (
+                    answer["label"]
+                    == "AI guidance based on Dipak's material, not reviewed by Dipak"
+                )
+                assert len(calls) == 1
+                assert calls[0]["tenant"] == setup.state.tenant_id
+                assert calls[0]["person"] == setup.state.person_id
+                assert set(answer["lesson_ids"]) == set(calls[0]["lessons"])
+                assert (await client.get(f"{BASE}/{thread}")).json() == response.json()
+                assert (
+                    await client.post(f"{BASE}/{thread}/messages", json=request, headers=WRITE)
+                ).json() == response.json()
+                assert len(calls) == 1
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_empty_schema_roundtrip_rehearses_without_erasing_history(postgres_harness):
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy import inspect
+
+    module = migration_module()
+    with postgres_harness.begin() as connection:
+        module.op = Operations(MigrationContext.configure(connection))
+        module.downgrade()
+        assert "sales_xray_ask_dipak_conversations" not in inspect(connection).get_table_names()
+        module.upgrade()
+        assert "sales_xray_ask_dipak_conversations" in inspect(connection).get_table_names()
+        columns = {
+            column["name"]
+            for column in inspect(connection).get_columns("sales_xray_ask_dipak_conversations")
+        }
+        assert {"tenant_id", "person_id", "messages", "title", "updated_at"} <= columns

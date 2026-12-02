@@ -36,7 +36,9 @@ def request_for(question: str, lessons: dict[str, Any]) -> Request:
             "Use only these lessons; say when they do not cover the question. "
             "Reply in the question's language, briefly. Never claim to be Dipak "
             "or that this AI draft is an approved lesson. Do not assign scores, "
-            "change missions or claim observed call evidence."
+            "change missions or claim observed call evidence. Never invent prices, company facts, "
+            "benefits or guarantees. If context is thin, give conditional guidance and ask "
+            "exactly one brief clarifying question. Follow the requested reply language."
         ),
         max_tokens=1024,
     )

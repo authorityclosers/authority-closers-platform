@@ -1,6 +1,6 @@
 # Ask Dipak and the coaching loop
 
-Ask Dipak is Dipak's sales-learning library: 10 categories, 150 questions with stable IDs, and 150 complete bundled lessons. Its sources are Dipak's spec and clickable sample, dated 13 Nov 2026. Its December mentor entry retrieves approved lessons and offers guided practice; it has no personal AI reply endpoint yet.
+Ask Dipak is Dipak's sales-learning library: 10 categories, 150 questions with stable IDs, and 150 complete bundled lessons. Its sources are Dipak's spec and clickable sample, dated 13 Nov 2026. Its December mentor entry retrieves approved lessons, offers guided practice and can use the budgeted provider-hub draft route. The private-chat implementation and remaining release gates are documented below.
 
 The coaching loop around it comes from the 13 Nov 2026 meeting (section 5; decisions D7, D9 and D10):
 
@@ -151,3 +151,58 @@ Migration `20261202_0167` adds nullable `answer` to call checks. Modern app writ
 `NEXT_PUBLIC_ASK_DIPAK_COMBINED_CHECKIN=1` enables an optional practice section within the existing **saved connected-call** wrap-up. It defaults OFF pending owner approval of timing and pilot feedback. It reads the saved canonical call, never creates a call, has one batch practice save and Skip, and never blocks saving the call outcome. No additional dialog appears. A failed practice save keeps selected answers for Retry; My missions remains available later.
 
 The migration is additive and has no backfill. Backup/restore mappings recognize its new schema revision with the existing full-table set. Downgrade refuses after explicit answer history exists; recover forward. Production promotion is not authorized by this branch.
+
+## Private chat implementation (December 2.1, issue #680)
+
+The chat home adds user/mentor bubbles, a compact text/voice composer, progressive
+visual reveal with an immediate full-reply action, optional A/B/C suggestions and
+History. Reduced motion displays the answer immediately. Stored answers are
+retrieved without a provider request; history reopens the exact saved reply.
+Existing full lessons, optional MCQ practice, bookmarks and missions retain their
+IDs and screens. Global navigation keeps its deployed labels.
+
+The server tries an exact approved lesson first, diagnoses broad price questions,
+then uses multilingual intents and conservative retrieval. Only a question without
+a confident fit can reach `provider_hub.mentor.reply`, with retrieved lessons and
+the existing feature preferences, spend reservations and ledger. No configured
+route or an external-side-effects hold returns a related approved lesson plus one
+clarifying question. It creates no provider account or key. Generated guidance has
+the explicit “AI guidance based on Dipak's material, not reviewed by Dipak” label.
+
+Migration `20261203_0169` adds `sales_xray_ask_dipak_conversations`. Every query is
+scoped to both the signed-in person and workspace; team and integration readers do
+not expose these conversations. Appends serialize on the person row, request IDs
+make retries idempotent, and the latest message ID rejects stale choices. The
+stored transcript includes rendered text, source IDs/version, language and
+suggestions. Account/workspace erasure cascades to private transcripts. The
+migration refuses downgrade after history exists; restore or recover forward. All three full-table
+backup/restore consumers recognize the new revision/table.
+
+| Method and path                                     | Behaviour                                                                                                                                     |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/sales-xray/ask-dipak/conversations`        | My latest 100 conversation titles/dates                                                                                                       |
+| `GET /v1/sales-xray/ask-dipak/conversations/{uuid}` | My saved rendered transcript                                                                                                                  |
+| `POST .../{uuid}/messages`                          | Append a user message and grounded answer; body has `request_id`, `text`, `language`, optional `suggestion_id` and prior assistant ID `after` |
+| `PATCH .../{uuid}`                                  | Rename my conversation                                                                                                                        |
+| `DELETE .../{uuid}`                                 | Delete my conversation after the UI confirmation; saved lessons/missions stay separate                                                        |
+
+Writes require a safe app origin. Responses are `private, no-store`. Neither a
+workspace owner role nor a guessed thread ID grants access to another seller's
+chat. Drafts and pending request IDs stay in account/workspace-scoped session
+storage; only language/introduction/challenge preferences use local storage.
+
+Translations are presentation assets in `chat_translations.json`, separate from
+the canonical lesson library, and pinned to each source lesson's content hash.
+They are labelled translated and not reviewed by Dipak. A later source edit
+invalidates the translation instead of silently teaching stale content. The
+asset covers all 150 lesson titles, Quick Answers and better-thinking lines in
+EN/HI/MR/Hinglish. Hindi replies retain the approved Hindi text, including its
+familiar English sales terms. These are chat presentation translations, not
+translated exercises or new canonical lessons; full lessons and answer keys
+remain unchanged. Follow-ups use the same source lesson's Next Questions IDs and
+their translated titles. Validated suggestion taps preserve the thread language;
+an explicit picker still overrides it. Exact translated titles also work in Auto
+mode, including Marathi titles the general language recognizer cannot identify.
+Report-to-chat context entry and expanded final acceptance remain unfinished.
+Existing report/full-lesson links are preserved. Desktop browser evidence does not certify Android/iPhone
+microphone recognition; the real-phone gate remains required.

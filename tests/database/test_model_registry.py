@@ -225,6 +225,7 @@ def test_g1_model_registry_contains_every_migrated_table() -> None:
         "lead_desk_revenue_targets",
         "sales_xray_tester_events",
         "conversation_report_saves",
+        "sales_xray_ask_dipak_conversations",
         "sales_xray_ask_dipak_events",
         "sales_xray_ask_dipak_focus_events",
         "sales_xray_ask_dipak_call_checks",
