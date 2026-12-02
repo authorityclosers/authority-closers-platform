@@ -1,0 +1,9 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "e2368f70e1640dfed18bc598505c67edf11b7d44",
+  "routes": [
+    "/review-fixture/ai-providers"
+  ],
+  "diagnostic_only": true,
+  "scope": "Release2 route save/test/reset and optional labelled mentor draft, four sizes/themes and measured 130% input. Mocked fictional fixtures; no staging/provider proof."
+}
