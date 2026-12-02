@@ -7,8 +7,8 @@ Deploy staging first, validate it, then promote the same verified image to produ
 
 | Environment | Exact public host                        | Edge alias                          |
 | ----------- | ---------------------------------------- | ----------------------------------- |
-| Staging     | `salesxray-staging.authorityclosers.com` | `ac-staging-sales-xray-web:3016`    |
-| Production  | `salesxray.authorityclosers.com`         | `ac-production-sales-xray-web:3016` |
+| Staging     | `app-staging.salesxray.in` | `ac-staging-sales-xray-web:3016`    |
+| Production  | `app.salesxray.in`         | `ac-production-sales-xray-web:3016` |
 
 ## Identity and routing
 
@@ -21,10 +21,11 @@ authenticate entry, or use explicit register with the same consent fields. The
 callback returns to its signed same-host path; guest report ownership still
 requires the separate current guest/account claim. Provider linking remains in
 Academy settings. Register these exact
-callbacks on the current approved Google web client before Google browser testing:
+callbacks on the current approved Google web client before Google browser testing.
+Retain old callback registrations for installed clients and in-flight sign-ins:
 
-- `https://salesxray-staging.authorityclosers.com/v1/auth/google/callback`
-- `https://salesxray.authorityclosers.com/v1/auth/google/callback`
+- `https://app-staging.salesxray.in/v1/auth/google/callback`
+- `https://app.salesxray.in/v1/auth/google/callback`
 
 The existing app fetches `/v1/me/workspaces` when no tenant is selected and uses
 the canonical `/v1/context` endpoint. A completed consent-aware Google entry has

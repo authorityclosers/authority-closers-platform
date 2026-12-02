@@ -275,3 +275,27 @@ def test_duplicate_source_keeps_its_real_analysis_state_without_another_upload_o
     assert receipt["state"] == expected
     assert sum(r.method == "PUT" for r in sent) == 0
     assert not any("/plan" in r.url.path or "/retry" in r.url.path for r in sent)
+
+
+@pytest.mark.parametrize(
+    "host", ["app-staging.salesxray.in", "salesxray-staging.authorityclosers.com"]
+)
+def test_staging_import_origins_preserve_sandbox_and_environment_fences(host):
+    from ac_platform.conversation_intelligence import synthetic_import_cli as synthetic
+
+    origin = f"https://{host}"
+    assert cli.origin(origin) == origin
+    assert synthetic.allowed_origin(origin, synthetic.AC_SANDBOX) == origin
+    with pytest.raises(ValueError):
+        synthetic.allowed_origin(origin, uuid4())
+    for invalid in [
+        f"{origin}.evil.example",
+        f"https://user@{host}",
+        "https://app.salesxray.in",
+        f"{origin}/v1",
+        f"{origin}?next=evil",
+    ]:
+        with pytest.raises(ValueError):
+            cli.origin(invalid)
+        with pytest.raises(ValueError):
+            synthetic.allowed_origin(invalid, synthetic.AC_SANDBOX)
