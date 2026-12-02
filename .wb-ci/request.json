@@ -1,0 +1,15 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "0d48a88e9e75d9a774b680cf41c6fcf8627e1d16",
+  "full": true,
+  "checks": [],
+  "changed_files": null,
+  "routes": [],
+  "py_tests": [],
+  "include_paths": [
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    ".github/workflows/workbench-checks.yml"
+  ],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
