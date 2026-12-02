@@ -333,3 +333,18 @@ def test_model_discovery_not_supported_allows_manual_but_invalid_json_does_not()
     adapter.transport = httpx.MockTransport(lambda _: httpx.Response(200, text="invalid"))
     with pytest.raises(Failure, match="provider_response_invalid"):
         adapter.models()
+
+
+def test_stream_bounds_unterminated_lines_before_decoder_buffering(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("ac_platform.provider_hub.adapters.MAX_BYTES", 32)
+    adapter = HttpAdapter(
+        connection("openai"),
+        resolve=lambda _: "93.184.216.34",
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, content=b"data: " + b"x" * 100)
+        ),
+    )
+    with pytest.raises(Failure, match="provider_response_too_large"):
+        list(adapter.stream(Request("m-one", [])))

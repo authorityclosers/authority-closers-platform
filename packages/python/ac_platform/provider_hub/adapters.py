@@ -155,6 +155,22 @@ def normalized_usage(kind: str, raw: dict[str, Any]) -> Usage:
     )
 
 
+def bounded_lines(response: httpx.Response) -> Iterator[str]:
+    """Bound bytes before buffering/decoding, including an unterminated SSE line."""
+    pending = b""
+    size = 0
+    for chunk in response.iter_bytes():
+        size += len(chunk)
+        if size > MAX_BYTES:
+            raise Failure("provider_response_too_large")
+        pending += chunk
+        while b"\n" in pending:
+            line, _, pending = pending.partition(b"\n")
+            yield line.rstrip(b"\r").decode("utf-8")
+    if pending:
+        yield pending.decode("utf-8")
+
+
 class HttpAdapter:
     def __init__(
         self,
@@ -454,11 +470,7 @@ class HttpAdapter:
         try:
             with client, closing(client.send(wire, stream=True)) as response:
                 self._status(response.status_code)
-                size = 0
-                for line in response.iter_lines():
-                    size += len(line)
-                    if size > MAX_BYTES:
-                        raise Failure("provider_response_too_large")
+                for line in bounded_lines(response):
                     if not line.startswith("data:") or line[5:].strip() == "[DONE]":
                         continue
                     data = json.loads(line[5:])
