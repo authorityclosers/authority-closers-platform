@@ -4,7 +4,9 @@ App: https://app.salesxray.in. Marketing: https://salesxray.in.
 Staging: https://app-staging.salesxray.in (public DNS is an admin action).
 
 Legacy GET/HEAD app pages return 301 with the original path and query to a
-constant destination. All other methods remain proxied. `/v1` (including GET),
+constant destination, except installed clients with a `SalesXrayApp/` user agent.
+Their page navigations and RSC fetches stay proxied on the old host, preserving
+the WebView session and native bridge. All other methods remain proxied. `/v1` (including GET),
 `/.well-known/*`, `/connect`, `/auth`, `/_next/*` and `/sx.js` remain proxied
 for installed clients, in-flight provider callbacks, signed manifests and
 existing integration issuers. Never use request/forwarded host in the redirect
@@ -51,6 +53,11 @@ checks the legacy 301 including query. Until public staging DNS exists, pass
 the exact target Host and keeps every status/location assertion; the receipt
 records the Host-header transport. Production always uses public HTTPS. Keep all release gates unchanged.
 Canary runs inside the API; smoke separately verifies the public app address.
+
+Remove the `SalesXrayApp/` page-redirect exclusion only after a Play/App Store
+build with `server.url = https://app.salesxray.in` is live and edge logs show no
+old-host `SalesXrayApp/` page traffic for 14 days. A source change or internal
+build alone does not satisfy this condition.
 
 Retire each legacy provider callback only after its console registration moves,
 signed/challenge deliveries pass, in-flight state expires and legacy traffic

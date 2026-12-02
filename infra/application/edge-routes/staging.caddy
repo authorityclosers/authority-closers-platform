@@ -146,6 +146,7 @@
 	@staging_sales_xray_old_pages {
 		host salesxray-staging.authorityclosers.com
 		method GET HEAD
+		not header User-Agent *SalesXrayApp/*
 		not path /v1 /v1/* /.well-known/* /connect /connect/* /auth /auth/* /_next/* /sx.js
 	}
 	handle @staging_sales_xray_old_pages {

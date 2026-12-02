@@ -159,9 +159,10 @@ def edge(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactor
             self.send_response(status)
             self.send_header("Content-Length", str(len(result)))
             self.end_headers()
-            self.wfile.write(result)
+            if self.command != "HEAD":
+                self.wfile.write(result)
 
-        do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = handle_request
+        do_GET = do_HEAD = do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = handle_request
 
     upstream = ThreadingHTTPServer(("127.0.0.1", 0), Api)
     thread = threading.Thread(target=upstream.serve_forever, daemon=True)
@@ -397,17 +398,18 @@ def test_a_browser_visit_to_an_old_page_moves_to_the_customer_domain(edge: Edge,
 
 
 @pytest.mark.parametrize("version", ("1.0.45", "0.3"))
-def test_installed_android_page_navigation_also_uses_the_canonical_address(
-    edge: Edge, version: str
+@pytest.mark.parametrize("path", ("/leads", "/leads?_rsc=fictional"))
+@pytest.mark.parametrize("method", ("GET", "HEAD"))
+def test_the_installed_android_app_stays_on_the_old_address(
+    edge: Edge, version: str, path: str, method: str
 ):
-    # The app's WebView adds SalesXrayApp/<version> to its user agent (sales-xray-apps).
+    # Released WebViews open another host in an external browser. Preserve both
+    # document navigation and RSC fetches until canonical-host builds are adopted.
     app = f"Mozilla/5.0 (Linux; Android 14; K; wv) AppleWebKit/537.36 SalesXrayApp/{version}"
-    target = "app-staging.salesxray.in" if edge.environment == "staging" else "app.salesxray.in"
-    assert _visit(edge, "/leads", {**VISIT, "User-Agent": app})[:2] == (
-        301,
-        f"https://{target}/leads",
-    )
-    assert edge.seen == []
+    headers = {"User-Agent": app} if "_rsc=" in path else {**VISIT, "User-Agent": app}
+    assert _visit(edge, path, headers, method=method)[:2] == (200, None)
+    assert edge.seen[0][:2] == (method, path)
+    assert len(edge.seen) == 1
 
 
 @pytest.mark.parametrize(
