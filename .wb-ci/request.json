@@ -1,0 +1,63 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "e8977aee6e6cce5c531f00ef4236956d51c41cdf",
+  "full": false,
+  "checks": [
+    "visual",
+    "web"
+  ],
+  "changed_files": [
+    ".github/workflows/workbench-checks.yml",
+    "apps/admin-web/app/(console)/sales-xray/providers/page.tsx",
+    "apps/admin-web/app/review-fixture/ai-providers/page.tsx",
+    "apps/admin-web/app/sales-xray/ai-control-data.ts",
+    "apps/admin-web/app/sales-xray/ai-control.module.css",
+    "apps/admin-web/app/sales-xray/ai-control.test.tsx",
+    "apps/admin-web/app/sales-xray/ai-control.tsx",
+    "apps/admin-web/app/sales-xray/provider-hub.tsx",
+    "db/migrations/versions/20261202_0168_ai_provider_routes.py",
+    "docs/product/ai-provider-hub.md",
+    "infra/application/scripts/restore-drill.py",
+    "infra/vps-foundation/scripts/ac-postgres-backup.py",
+    "infra/vps-foundation/scripts/ac-restic-postgres-restore-proof.py",
+    "packages/python/ac_platform/call_data/provider.py",
+    "packages/python/ac_platform/conversation_intelligence/pointer_review_cli.py",
+    "packages/python/ac_platform/db/models.py",
+    "packages/python/ac_platform/lead_desk/ai_replies/registry.py",
+    "packages/python/ac_platform/one_pass/gemini.py",
+    "packages/python/ac_platform/partner_events/cli.py",
+    "packages/python/ac_platform/provider_hub/adapters.py",
+    "packages/python/ac_platform/provider_hub/catalogue.py",
+    "packages/python/ac_platform/provider_hub/control.py",
+    "packages/python/ac_platform/provider_hub/control_http.py",
+    "packages/python/ac_platform/provider_hub/envelope.py",
+    "packages/python/ac_platform/provider_hub/http.py",
+    "packages/python/ac_platform/provider_hub/keys.py",
+    "packages/python/ac_platform/provider_hub/routing.py",
+    "packages/python/ac_platform/provider_hub/runtime.py",
+    "packages/python/ac_platform/provider_hub/storage.py",
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    "scripts/ci/wb_screens.mjs",
+    "tests/database/test_ai_control_postgresql.py",
+    "tests/infra/test_ai_hub_backup_parity.py",
+    "tests/unit/provider_hub/test_ai_adapters.py",
+    "tests/unit/provider_hub/test_control_http.py",
+    "tests/unit/provider_hub/test_feature_bridge.py",
+    "tests/unit/provider_hub/test_provider_keys.py"
+  ],
+  "routes": [
+    "/review-fixture/ai-providers",
+    "/review-fixture/ai-providers?tab=models",
+    "/review-fixture/ai-providers?tab=routing",
+    "/review-fixture/ai-providers?tab=usage",
+    "/review-fixture/ai-providers?empty=1"
+  ],
+  "py_tests": [],
+  "include_paths": [
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    "scripts/ci/wb_screens.mjs",
+    ".github/workflows/workbench-checks.yml"
+  ],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
