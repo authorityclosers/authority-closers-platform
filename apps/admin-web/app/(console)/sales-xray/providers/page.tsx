@@ -1,3 +1,5 @@
+import { AiControl } from "@/app/sales-xray/ai-control";
+import { normalizeAiControl } from "@/app/sales-xray/ai-control-data";
 import { AdminShell } from "@/app/components/admin-shell";
 import { read } from "@/app/lib/read";
 import { adminRead } from "@/app/lib/server-api";
@@ -21,9 +23,9 @@ export const dynamic = "force-dynamic";
 
 const TABS = [
   { key: "hub", label: "Providers" },
-  { key: "overview", label: "Overview" },
-  { key: "providers", label: "Routes (advanced)" },
-  { key: "benchmark", label: "Benchmark" },
+  { key: "models", label: "Models" },
+  { key: "routing", label: "Routing" },
+  { key: "usage", label: "Usage" },
 ];
 
 const PROVIDER_ID = /^[a-z_]{1,32}$/;
@@ -73,17 +75,43 @@ export default async function ProvidersPage({
   searchParams: Promise<{ tab?: string; provider?: string }>;
 }) {
   const { tab, provider } = await searchParams;
-  const current = TABS.some((item) => item.key === tab) ? tab! : "hub";
+  const current = [
+    ...TABS.map((item) => item.key),
+    "catalogue",
+    "providers",
+    "benchmark",
+    "overview",
+  ].includes(tab ?? "")
+    ? tab!
+    : "hub";
   const chosen = provider && PROVIDER_ID.test(provider) ? provider : null;
-  const data = current === "hub" ? await readHub(chosen) : null;
+  const data = current === "catalogue" ? await readHub(chosen) : null;
+  const control = TABS.some((item) => item.key === current)
+    ? await adminRead("/v1/admin/providers/control", normalizeAiControl)
+    : null;
   return (
     <AdminShell
       active="sales-xray"
-      title="Providers & costs"
-      description="Find a provider, see every model it offers and what each costs, and which models do each job."
+      title="AI providers"
+      description="One place for platform AI keys, models, feature routing and usage."
     >
       <QueryTabs base="/sales-xray/providers" items={TABS} current={current} />
-      {data ? (
+      <details>
+        <summary>Advanced provider tools</summary>
+        <p>
+          <a href="?tab=catalogue">Model catalogue</a> ·{" "}
+          <a href="?tab=providers">Approved call routes</a> ·{" "}
+          <a href="?tab=benchmark">Benchmarks</a> ·{" "}
+          <a href="?tab=overview">Engine overview</a>
+        </p>
+      </details>
+      {control ? (
+        control.ok ? (
+          <AiControl data={control.data} tab={current} />
+        ) : (
+          <Unavailable title="AI settings" reason={control.error} />
+        )
+      ) : data ? (
         <>
           <StageAssignments
             metrics={data.metrics}

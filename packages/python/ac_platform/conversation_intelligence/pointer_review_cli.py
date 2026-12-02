@@ -307,18 +307,26 @@ def _call_gemini(body: dict[str, Any], *, flex: bool = False) -> dict[str, Any]:
 
     from ac_platform.conversation_intelligence import gemini_tiers
     from ac_platform.conversation_intelligence.pointer_review import MODEL_ID
+    from ac_platform.provider_hub.runtime import saved_key
 
-    key = os.environ.get("GEMINI_API_KEY", "")
+    key = saved_key("gemini", os.environ.get("GEMINI_API_KEY", ""))
     if not key:
         raise SystemExit("pointer_review_credential_missing")
 
     def post(payload: dict[str, Any], seconds: float) -> Any:
         try:
-            return httpx.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL_ID}:generateContent",
-                headers={"x-goog-api-key": key, "content-type": "application/json"},
-                json=payload,
-                timeout=httpx.Timeout(seconds, connect=20.0),
+            from ac_platform.provider_hub.runtime import gemini_post
+
+            return gemini_post(
+                "pointer_review",
+                MODEL_ID,
+                payload,
+                lambda: httpx.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL_ID}:generateContent",
+                    headers={"x-goog-api-key": key, "content-type": "application/json"},
+                    json=payload,
+                    timeout=httpx.Timeout(seconds, connect=20.0),
+                ),
             )
         except httpx.TimeoutException:
             raise _ProviderFailure("timeout") from None

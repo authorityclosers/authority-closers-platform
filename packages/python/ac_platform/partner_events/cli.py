@@ -204,16 +204,24 @@ def _call_gemini_for(model_id: str) -> Callable[[dict[str, Any]], dict[str, Any]
         import httpx
 
         from ac_platform.partner_events.pipeline import ProviderFailure
+        from ac_platform.provider_hub.runtime import saved_key
 
-        key = os.environ.get("GEMINI_API_KEY", "")
+        key = saved_key("gemini", os.environ.get("GEMINI_API_KEY", ""))
         if not key:
             raise SystemExit("partner_events_credential_missing")
         try:
-            response = httpx.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent",
-                headers={"x-goog-api-key": key, "content-type": "application/json"},
-                json=body,
-                timeout=httpx.Timeout(120.0, connect=20.0),
+            from ac_platform.provider_hub.runtime import gemini_post
+
+            response = gemini_post(
+                "partner_quote_facts",
+                model_id,
+                body,
+                lambda: httpx.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent",
+                    headers={"x-goog-api-key": key, "content-type": "application/json"},
+                    json=body,
+                    timeout=httpx.Timeout(120.0, connect=20.0),
+                ),
             )
         except httpx.TimeoutException:
             raise ProviderFailure("timeout") from None

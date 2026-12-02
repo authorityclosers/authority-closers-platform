@@ -42,6 +42,15 @@ class Provider:
 
 PROVIDERS: tuple[Provider, ...] = (
     Provider(
+        "xai",
+        "xAI / Grok",
+        "llm",
+        "Grok language models.",
+        "https://console.x.ai",
+        compatible=True,
+        aliases=("grok",),
+    ),
+    Provider(
         "openrouter",
         "OpenRouter",
         "router",

@@ -40,8 +40,13 @@ class TextModel(Protocol):
 class Gemini:
     """Google Gemini generateContent with native JSON output."""
 
-    def __init__(self, key: str | None = None) -> None:
-        self._key = key if key is not None else os.environ.get("GEMINI_API_KEY", "")
+    def __init__(self, key: str | None = None, *, feature: str = "call_data.fast") -> None:
+        from ac_platform.provider_hub.runtime import saved_key
+
+        self.feature = feature
+        self._key = (
+            key if key is not None else saved_key("gemini", os.environ.get("GEMINI_API_KEY", ""))
+        )
 
     @property
     def ready(self) -> bool:
@@ -67,11 +72,18 @@ class Gemini:
             },
         }
         try:
-            response = httpx.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                headers={"x-goog-api-key": self._key, "content-type": "application/json"},
-                json=body,
-                timeout=httpx.Timeout(TIMEOUT_SECONDS, connect=20.0),
+            from ac_platform.provider_hub.runtime import gemini_post
+
+            response = gemini_post(
+                self.feature,
+                model,
+                body,
+                lambda: httpx.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                    headers={"x-goog-api-key": self._key, "content-type": "application/json"},
+                    json=body,
+                    timeout=httpx.Timeout(TIMEOUT_SECONDS, connect=20.0),
+                ),
             )
         except httpx.TimeoutException:
             raise ProviderFailure("timeout") from None
