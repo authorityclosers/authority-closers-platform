@@ -11,8 +11,10 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import threading
 import urllib.error
 import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -2909,3 +2911,71 @@ def test_prepare_native_cli_passes_environment_and_pins(
     )
     assert calls == [((environment, HEAD, units, "a" * 64), {"dry_run": True})]
     assert json.loads(capsys.readouterr().out)["environment"] == environment
+
+
+@pytest.mark.parametrize("environment", ("staging", "production"))
+@pytest.mark.parametrize("reply", ("current", "wrong-release", "invalid-json"))
+def test_web_health_checks_canonical_host_after_legacy_page_redirect(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, environment: str, reply: str
+) -> None:
+    suffix = "-staging" if environment == "staging" else ""
+    canonical = f"app{suffix}.salesxray.in"
+    legacy = f"salesxray{suffix}.authorityclosers.com"
+    seen: list[tuple[str, str]] = []
+
+    class Edge(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 - http.server API
+            host = self.headers.get("Host", "")
+            seen.append((host, self.path))
+            if host == legacy:
+                status, body = 301, b""
+            elif host == canonical and self.path == "/health":
+                status = 200
+                body = (
+                    b"not JSON"
+                    if reply == "invalid-json"
+                    else json.dumps({"release_id": HEAD if reply == "current" else OLD}).encode()
+                )
+            else:
+                status, body = 404, b""
+            self.send_response(status)
+            if status == 301:
+                self.send_header("Location", f"https://{canonical}{self.path}")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args: object) -> None:
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Edge)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    monkeypatch.setattr(MODULE, "EDGE", f"http://127.0.0.1:{server.server_port}")
+    engine = make_engine(tmp_path)
+
+    def healthy(container, image, require_healthy, release, log):
+        assert (container, image, require_healthy, release) == (
+            engine.web_container(environment),
+            DIGEST,
+            True,
+            None,
+        )
+
+    def curl(argv, **kwargs):
+        assert argv[0] == "curl"
+        return subprocess.run(argv, capture_output=True, text=True, **kwargs)  # noqa: S603
+
+    engine.wait_for_container = healthy
+    engine.run = curl
+    try:
+        if reply == "current":
+            engine.check_web(environment, HEAD, DIGEST, tmp_path / "web.log")
+        else:
+            with pytest.raises(MODULE.ReleaseError, match="does not report the new release"):
+                engine.check_web(environment, HEAD, DIGEST, tmp_path / "web.log")
+        assert seen == [(canonical, "/health")]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)

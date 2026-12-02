@@ -4561,7 +4561,7 @@ class Engine:
     def check_web(self, environment: str, sha: str, runtime_ref: str, log: Path) -> None:
         suffix = "-staging" if environment == "staging" else ""
         self.wait_for_container(self.web_container(environment), runtime_ref, True, None, log)
-        body = self.expect_http(f"salesxray{suffix}.authorityclosers.com", "/health", 200, None)
+        body = self.expect_http(f"app{suffix}.salesxray.in", "/health", 200, None)
         with contextlib.suppress(ValueError):
             if json.loads(body).get("release_id") == sha:
                 return
