@@ -167,10 +167,9 @@ async def main(engine):
                                 "/v1/lead-desk/leads": {
                                     "leads": [],
                                     "total": 0,
-                                    "next_cursor": None,
+                                    "next_offset": None,
                                     "stage_counts": {},
-                                    "offset": 0,
-                                    "limit": 50,
+                                    "view_counts": {"to_call": 0, "follow_ups": 0, "all": 0},
                                 },
                                 "/v1/lead-desk/next": None,
                                 "/v1/lead-desk/sides": {
