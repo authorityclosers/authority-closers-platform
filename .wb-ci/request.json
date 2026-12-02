@@ -1,0 +1,42 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "3ab5037cbf17d7dd46b1ef26c066695534bae8c6",
+  "full": false,
+  "checks": [
+    "py",
+    "web"
+  ],
+  "changed_files": [
+    "apps/admin-web/app/sales-xray/ai-control.test.tsx",
+    "apps/admin-web/app/sales-xray/ai-control.tsx",
+    "docs/product/ai-provider-hub.md",
+    "packages/python/ac_platform/conversation_intelligence/inference_broker.py",
+    "packages/python/ac_platform/conversation_intelligence/providers.py",
+    "packages/python/ac_platform/conversation_intelligence/service_config.py",
+    "packages/python/ac_platform/provider_hub/adapters.py",
+    "packages/python/ac_platform/provider_hub/classic.py",
+    "packages/python/ac_platform/provider_hub/control.py",
+    "packages/python/ac_platform/provider_hub/speech.py",
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    "tests/database/test_ai_control_postgresql.py",
+    "tests/database/test_ai_speech_admission_postgresql.py",
+    "tests/unit/conversation_intelligence/test_service_config.py",
+    "tests/unit/provider_hub/test_speech.py"
+  ],
+  "routes": [],
+  "py_tests": [
+    "tests/unit/provider_hub",
+    "tests/unit/conversation_intelligence/test_providers.py",
+    "tests/unit/conversation_intelligence/test_inference_broker.py",
+    "tests/unit/conversation_intelligence/test_service_config.py",
+    "tests/unit/conversation_intelligence/test_reporting_runtime.py",
+    "tests/database/test_ai_speech_admission_postgresql.py",
+    "tests/database/test_ai_classic_admission_postgresql.py",
+    "tests/database/test_ai_control_postgresql.py"
+  ],
+  "include_paths": [
+    "scripts/ci/ci-prerequisite-bootstrap.json"
+  ],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
