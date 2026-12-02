@@ -1,0 +1,24 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "e8977aee6e6cce5c531f00ef4236956d51c41cdf",
+  "full": false,
+  "checks": [
+    "visual"
+  ],
+  "changed_files": [
+    ".github/workflows/workbench-checks.yml",
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    "scripts/ci/wb_screens.mjs"
+  ],
+  "routes": [
+    "/review-fixture/ai-providers"
+  ],
+  "py_tests": [],
+  "include_paths": [
+    ".github/workflows/workbench-checks.yml",
+    "scripts/ci/wb_screens.mjs",
+    "scripts/ci/ci-prerequisite-bootstrap.json"
+  ],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}

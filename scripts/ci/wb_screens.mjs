@@ -8,24 +8,27 @@
 // routes and ?sx-fixture= states do). Otherwise a changed-files request captures the frames the visual advisory selects
 // for those paths, and a full request captures every frame. Report-tab frames are left out: they click a "Tabbed view"
 // control the review fixture no longer has (they failed in every run on 20 Oct).
+import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
 import {
+  allowedRequest,
   capture,
   frames,
   routeFixtureRequest,
   selectFrames,
   sizeOf,
   unavailable,
-  viewports,
-  waitForFixtureServer,
+  viewports as standardViewports,
+  waitForFixtureServer as waitForSalesFixtureServer,
 } from "./sales_xray_visual.mjs";
 
+const viewports = [{ width: 360, height: 780, touch: true }];
 const origin = "http://127.0.0.1:18216";
-const schemes = ["light", "dark"];
+const schemes = ["light"];
 
 function slug(route) {
   return (
@@ -52,6 +55,21 @@ export function selectedFrames(request) {
   return picked.filter((item) => !item.tab);
 }
 
+// Admin's review fixture uses its existing local-preview guard. Only loopback is allowed.
+async function waitForFixtureServer(url, alive) {
+  const target = new URL(url);
+  if (target.origin !== origin || target.pathname !== "/review-fixture/ai-providers") throw new Error("fixture URL");
+  const deadline = Date.now() + 90000;
+  while (Date.now() < deadline && alive()) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+      if (response.status === 200) return;
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error("Admin fixture did not become ready");
+}
+
 async function main() {
   const [output, requestPath = ".wb-ci/request.json"] = process.argv.slice(2);
   await mkdir(output, { recursive: true });
@@ -74,7 +92,7 @@ async function main() {
   const require = createRequire(import.meta.url);
   const nextRequire = createRequire(
     require.resolve("eslint-config-next", {
-      paths: [resolve("apps/sales-xray-web")],
+      paths: [resolve("apps/admin-web")],
     }),
   );
   const axePath = createRequire(
@@ -88,7 +106,7 @@ async function main() {
   const server = spawn(
     process.execPath,
     [
-      resolve("apps/sales-xray-web/node_modules/next/dist/bin/next"),
+      resolve("apps/admin-web/node_modules/next/dist/bin/next"),
       "dev",
       "--turbopack",
       "--hostname",
@@ -97,10 +115,10 @@ async function main() {
       "18216",
     ],
     {
-      cwd: resolve("apps/sales-xray-web"),
+      cwd: resolve("apps/admin-web"),
       detached: true,
       stdio: "ignore",
-      env: { ...env, AC_SALES_XRAY_REVIEW: "1", NEXT_TELEMETRY_DISABLED: "1" },
+      env: { ...env, AC_SALES_XRAY_REVIEW: "1", AC_ADMIN_LOCAL_PREVIEW: "1", NEXT_TELEMETRY_DISABLED: "1" },
     },
   );
   const stop = () => {
@@ -115,7 +133,7 @@ async function main() {
   let browser;
   try {
     await waitForFixtureServer(
-      `${origin}/review-fixture/shell`,
+      `${origin}/review-fixture/ai-providers`,
       () => server.exitCode === null,
     );
     browser = await chromium.launch();
@@ -142,20 +160,89 @@ async function main() {
           if (scheme === "dark")
             await context.addInitScript(() => {
               try {
-                localStorage.setItem("sales-xray:theme", "dark");
+                localStorage.setItem("ac:admin-theme", "dark");
               } catch {}
             });
-          await context.route("**/*", (route) =>
-            routeFixtureRequest(route, origin, routes),
-          );
+          const blockedRequests = [];
+          const syntheticActions = [];
+          let failNextTest = true;
+          await context.addInitScript(() => {
+            document.addEventListener("DOMContentLoaded", () => {
+              document.documentElement.style.fontSize = "130%";
+            });
+          });
+          await context.route("**/*", async (route) => {
+            const request = route.request();
+            const url = new URL(request.url());
+            const action = url.pathname.match(/^\/v1\/admin\/providers\/control\/(discover|test|save|remove)$/)?.[1];
+            if (url.origin === origin && request.method() === "POST" && action) {
+              const payload = request.postDataJSON();
+              if (action !== "remove") assert.equal(payload.key, "fictional-browser-only-key");
+              if (action === "save") assert.equal(payload.receipt, "fictional-browser-receipt");
+              syntheticActions.push(action);
+              await new Promise(resolve => setTimeout(resolve, 150));
+              const failed = action === "test" && failNextTest;
+              if (action === "test") failNextTest = false;
+              return route.fulfill({
+                status: failed ? 422 : 200,
+                contentType: "application/json",
+                body: JSON.stringify(failed ? { detail: "Synthetic test refused" } : action === "discover" ? { models: ["fictional-browser-model"] } : action === "test" ? { receipt: "fictional-browser-receipt" } : { ok: true }),
+              });
+            }
+            if (!allowedRequest(request, origin, routes) && url.pathname !== "/health") {
+              blockedRequests.push({ method: request.method(), path: url.origin === origin ? url.pathname : url.origin + url.pathname, resourceType: request.resourceType() });
+            }
+            return routeFixtureRequest(route, origin, routes);
+          });
           const page = await context.newPage();
           page.setDefaultTimeout(8000);
+          const consoleDetails = [];
+          const failedRequests = [];
+          page.on("console", message => { if (message.type() === "error") consoleDetails.push({ text: message.text().slice(0, 1000), location: message.location() }); });
+          page.on("requestfailed", request => { const url = new URL(request.url()); failedRequests.push({ path: url.origin === origin ? url.pathname : url.origin + url.pathname, resourceType: request.resourceType(), failure: request.failure()?.errorText }); });
           rows[index] = {
             ...(await capture(page, item, viewport, output, axePath)),
             scheme,
+            consoleDetails,
+            failedRequests,
+            blockedRequests,
           };
-        } catch {
-          rows[index] = { ...unavailable(item, viewport), scheme };
+          const key = page.getByLabel("API key", { exact: true });
+          const model = page.getByLabel("Model", { exact: true });
+          const test = page.getByRole("button", { name: "Test connection", exact: true });
+          const save = page.getByRole("button", { name: "Save key", exact: true });
+          assert.equal(await save.isDisabled(), true);
+          await key.fill("fictional-browser-only-key");
+          await page.getByRole("button", { name: "Find models", exact: true }).click();
+          await page.getByText("1 models found. Choose one and test the key.", { exact: true }).waitFor();
+          assert.equal(await model.inputValue(), "fictional-browser-model");
+          await test.click();
+          await page.getByText("Synthetic test refused", { exact: true }).waitFor();
+          assert.equal(await save.isDisabled(), true);
+          await test.click();
+          await page.getByText("Connection works. Save this key within five minutes.", { exact: true }).waitFor();
+          assert.equal(await save.isEnabled(), true);
+          await model.fill("fictional-changed-model");
+          assert.equal(await save.isDisabled(), true);
+          await test.click();
+          await page.getByText("Connection works. Save this key within five minutes.", { exact: true }).waitFor();
+          await save.click();
+          await page.getByText("Key saved. Only its last four characters are kept on this page.", { exact: true }).waitFor();
+          assert.equal(await key.inputValue(), "");
+          assert.equal(await save.isDisabled(), true);
+          assert.equal((await page.locator("body").innerText()).includes("fictional-browser-only-key"), false);
+          await page.getByRole("button", { name: "Disable", exact: true }).click();
+          await page.getByRole("button", { name: "Keep key", exact: true }).click();
+          assert.equal(syntheticActions.includes("remove"), false);
+          await page.getByRole("button", { name: "Disable", exact: true }).click();
+          await page.getByRole("button", { name: "Disable key", exact: true }).click();
+          await page.getByText("Key disabled. Routes using it will stop until updated.", { exact: true }).waitFor();
+          rows[index].interactions = { status: "pass", syntheticActions, fontScale: "130%", scope: "Mocked browser commands only; no API/provider integration or staging" };
+          rows[index].afterInteractionOverflow = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth));
+          await page.screenshot({ path: resolve(output, "after-interactions-360-130.png"), fullPage: true });
+        } catch (error) {
+          rows[index] = { ...(rows[index] ?? unavailable(item, viewport)), scheme, diagnosticFailure: String(error).slice(0, 1500) };
+          await writeFile(resolve(output, "diagnostic-failure.json"), JSON.stringify(rows[index], null, 2));
         } finally {
           await context.close();
         }
@@ -201,7 +288,7 @@ async function main() {
       flag: "a",
     });
   console.log(table);
-  process.exit(measured.length === jobs.length ? 0 : 1);
+  process.exit(measured.length === jobs.length && done.every(row => row.interactions?.status === "pass" && !row.diagnosticFailure) ? 0 : 1);
 }
 
 await main();
