@@ -12,16 +12,19 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from ac_platform.ai_spend import ledger as spend
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import verify_audit_chain
 from ac_platform.conversation_intelligence.models import (
+    ConversationCheckpoint,
     ConversationPermission,
     ConversationReportDraft,
 )
+from ac_platform.conversation_intelligence.speaker_map_models import ConversationSpeakerMapRevision
+from ac_platform.identity.models import Person
 from ac_platform.integrations.models import IntegrationSecret
 from ac_platform.partner_events import cli, delivery, pipeline
 from ac_platform.partner_events.models import PartnerQuoteFacts, PartnerWebhookEndpoint
@@ -324,7 +327,9 @@ def test_refused_routes_never_start_paid_work(
                         )
                     elif change == "retired":
                         await session.execute(
-                            update(IntegrationSecret).values(retired_at=clock(), retired_by=uuid4())
+                            update(IntegrationSecret).values(
+                                retired_at=clock(), retired_by="fictional-test"
+                            )
                         )
                     else:
                         await session.execute(
@@ -358,7 +363,9 @@ def test_refused_routes_never_start_paid_work(
     asyncio.run(exercise())
 
 
-@pytest.mark.parametrize("change", ["endpoint", "transcript", "erasure"])
+@pytest.mark.parametrize(
+    "change", ["endpoint", "transcript", "erasure", "checkpoint", "speaker", "uploader"]
+)
 def test_changes_during_http_retain_spend_and_discard_content(
     postgres_harness: Any,
     report_fixture: Any,
@@ -374,16 +381,57 @@ def test_changes_during_http_retain_spend_and_discard_content(
             with case.engine.begin() as sync:
                 if change == "endpoint":
                     sync.execute(update(PartnerWebhookEndpoint).values(reason="changed"))
-                else:
+                elif change == "checkpoint":
                     sync.execute(
-                        update(ConversationReportDraft).values(
-                            **(
-                                {"erased_at": clock(), "transcript": None, "payload": None}
-                                if change == "erasure"
-                                else {"transcript": {"normalized": {"segments": []}}}
-                            )
+                        update(ConversationCheckpoint)
+                        .where(
+                            ConversationCheckpoint.recording_id == candidate.recording_id,
+                            ConversationCheckpoint.stage == "C2",
+                        )
+                        .values(payload=None, manifest=None, erased_at=clock())
+                    )
+                elif change == "speaker":
+                    sync.execute(
+                        insert(ConversationSpeakerMapRevision).values(
+                            id=uuid4(),
+                            tenant_id=candidate.tenant_id,
+                            submission_id=candidate.submission_id,
+                            revision=1,
+                            transcript_revision=candidate.transcript_revision,
+                            speakers=[],
+                            actor_person_id=report_fixture.prepared.state.person_id,
+                            created_at=clock(),
                         )
                     )
+                elif change == "uploader":
+                    sync.execute(
+                        update(Person)
+                        .where(Person.id == report_fixture.prepared.state.person_id)
+                        .values(display_name="Changed fictional speaker")
+                    )
+                elif change == "erasure":
+                    sync.execute(
+                        update(ConversationReportDraft)
+                        .where(ConversationReportDraft.id == candidate.draft_id)
+                        .values(
+                            erased_at=clock(), transcript=None, payload=None, evidence_receipt=None
+                        )
+                    )
+                else:
+                    # Reports are immutable. A changed transcript arrives as a new
+                    # report; the current-source admission must reject the old one.
+                    row = sync.execute(
+                        select(ConversationReportDraft.__table__).where(
+                            ConversationReportDraft.id == candidate.draft_id
+                        )
+                    ).one()
+                    values = dict(row._mapping)
+                    values.update(
+                        id=uuid4(),
+                        report_sha256=uuid4().hex * 2,
+                        created_at=clock() + timedelta(microseconds=1),
+                    )
+                    sync.execute(insert(ConversationReportDraft).values(**values))
             return response(connection, request)
 
         mock_child(monkeypatch, case, candidate, handler)
@@ -473,6 +521,83 @@ def test_real_runner_routes_without_native_key_deliveries_or_alerts(
                 == 0
             )
             assert canonical(case, clock())[0].provider == "openai"
+        finally:
+            await db.dispose()
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("change", ["budget", "fallback_approval", "dry_run"])
+def test_full_chain_is_approved_and_reserved_before_any_claim(
+    postgres_harness: Any,
+    report_fixture: Any,
+    change: str,
+) -> None:
+    async def exercise() -> None:
+        case, sessions, db, candidate, approval, routes, clock = await prepare(
+            postgres_harness, report_fixture, kinds=("openai", "anthropic")
+        )
+
+        def forbidden(*args: Any) -> Any:
+            raise AssertionError("no credential or HTTP before whole-chain approval")
+
+        routes.open_key = forbidden
+        scope = approval.scopes[0]
+        if change == "budget":
+            scope = scope.model_copy(
+                update={
+                    "destinations": [
+                        item.model_copy(update={"max_cost_usd": Decimal(".25")})
+                        for item in scope.destinations
+                    ]
+                }
+            )
+        elif change == "fallback_approval":
+            scope = scope.model_copy(update={"destinations": scope.destinations[:1]})
+        routes.approval = lambda: approval.model_copy(update={"scopes": [scope]})
+        try:
+            result, line = await extract(
+                sessions, candidate, routes, clock, apply=change != "dry_run"
+            )
+            assert result is None
+            assert (
+                line.get("facts_wait")
+                == ("route_budget" if change == "budget" else "route_refused")
+                or change == "dry_run"
+                and line["facts"] == "would_extract"
+            )
+            assert not case.rows() and canonical(case, clock()) == []
+        finally:
+            await db.dispose()
+
+    asyncio.run(exercise())
+
+
+def test_each_fallback_rechecks_current_destination_before_opening_its_key(
+    postgres_harness: Any,
+    report_fixture: Any,
+    monkeypatch: Any,
+) -> None:
+    async def exercise() -> None:
+        case, sessions, db, candidate, approval, routes, clock = await prepare(
+            postgres_harness, report_fixture, kinds=("openai", "anthropic")
+        )
+
+        def handler(connection: Any, request: httpx.Request) -> httpx.Response:
+            with case.engine.begin() as database:
+                database.execute(
+                    update(IntegrationSecret)
+                    .where(IntegrationSecret.id == case.identifiers[1])
+                    .values(retired_at=clock(), retired_by="fictional-test")
+                )
+            return httpx.Response(503)
+
+        calls = mock_child(monkeypatch, case, candidate, handler)
+        try:
+            result, line = await extract(sessions, candidate, routes, clock)
+            assert result is None and line["facts_outcome"] == "route_failed" and len(calls) == 1
+            (row,) = canonical(case, clock())
+            assert row.provider == "openai" and row.inr == Decimal("4.5")
         finally:
             await db.dispose()
 

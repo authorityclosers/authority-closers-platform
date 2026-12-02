@@ -105,6 +105,33 @@ class Approval(Strict):
     scopes: list[Scope] = Field(min_length=1, max_length=100)
 
 
+def response_schema(profile: Profile) -> dict[str, Any]:
+    """Close the profile schema for strict JSON providers; optional values are nullable.
+
+    Validation still uses the original facts contract. Never mutate the cached
+    native Gemini profile or relax its source/evidence checks.
+    """
+
+    def closed(value: Any) -> Any:
+        if isinstance(value, list):
+            return [closed(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        result = {key: closed(item) for key, item in value.items()}
+        if result.get("type") == "object":
+            properties = result.get("properties", {})
+            required = result.get("required", [])
+            result["properties"] = {
+                name: item if name in required else {"anyOf": [item, {"type": "null"}]}
+                for name, item in properties.items()
+            }
+            result["required"] = list(properties)
+            result["additionalProperties"] = False
+        return result
+
+    return dict(closed(profile.response_schema))
+
+
 def endpoint(database: Any, candidate: Any) -> Any:
     row = database.execute(
         select(PartnerWebhookEndpoint.__table__).where(
@@ -327,7 +354,7 @@ class Runtime:
             [{"role": "user", "content": user}],
             system=system,
             max_tokens=profile.max_output_tokens,
-            schema=profile.response_schema,
+            schema=response_schema(profile),
         )
         source = plans.Source(candidate.tenant_id, "partner_quote_facts", before)
         context = Context(candidate, profile, source, request)
@@ -409,7 +436,7 @@ class Runtime:
             attempts = error.attempts
         except Failure:
             attempts = ()
-        entries = []
+        entries: list[dict[str, Any]] = []
         for attempt in attempts:
             target = next(item for item in plan.targets if item.candidate == attempt.candidate)
             entries.append(
@@ -444,7 +471,8 @@ class Runtime:
         # canonical in append-only destination receipts, even for hostile usage.
         if any(value > 2**31 - 1 for value in usage.values()):
             usage = {}
-        facts, dropped = [], 0
+        facts: list[dict[str, Any]] = []
+        dropped = 0
         outcome = "route_failed"
         if receipt is not None:
             try:

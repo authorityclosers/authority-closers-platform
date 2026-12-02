@@ -24,7 +24,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
 from ac_platform.partner_events import extraction as ledger
@@ -50,6 +50,9 @@ from ac_platform.partner_events.quote_facts import (
     speaker_label,
     unknown,
 )
+
+if TYPE_CHECKING:
+    from ac_platform.provider_hub.partner_facts import Runtime as PartnerFactsRuntime
 
 # Final rows carry no body; their digest is that of an empty body.
 NO_BODY_SHA256 = hashlib.sha256(b"").hexdigest()
@@ -444,7 +447,7 @@ async def extract(
     daily_cap: int,
     call_provider: Callable[[dict[str, Any]], dict[str, Any]],
     clock: Callable[[], datetime],
-    routes: Any = None,
+    routes: PartnerFactsRuntime | None = None,
 ) -> tuple[Extraction | None, dict[str, Any]]:
     """The candidate's extraction when ready (complete, failed or skipped), else None to wait.
 
@@ -475,7 +478,7 @@ async def extract(
             return None, {"facts_wait": left}
         if await ledger.attempts_today(session, clock()) >= daily_cap:
             return None, {"facts_wait": "daily_cap"}
-        before = None
+        before = ""
         if routes is not None and apply:
             from ac_platform.provider_hub.partner_facts import source_digest
 
