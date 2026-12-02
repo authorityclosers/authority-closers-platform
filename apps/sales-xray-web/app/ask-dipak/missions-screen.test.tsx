@@ -216,7 +216,7 @@ it("asks after a call for each active mission, and counts the yes", async () => 
   await click(button(MISSION_WORDS.did, call ?? page())[0]);
   expect(fake.writes.at(-1)).toEqual({
     path: "/calls/call-1/check",
-    body: { answers: [{ question_id: "PB03", done: true }] },
+    body: { answers: [{ question_id: "PB03", answer: "yes" }] },
   });
   expect(page().querySelector('[data-mission="PB03"]')?.textContent).toContain(
     COPY.triedOn(1),

@@ -44,7 +44,11 @@ export function MentorComposer({
     recognition.current = null;
     if (active) {
       active.onresult = active.onerror = active.onend = null;
-      active.abort();
+      try {
+        active.abort();
+      } catch {
+        /* Some WebViews are already stopped. */
+      }
     }
     setListening(false);
   };
@@ -54,7 +58,11 @@ export function MentorComposer({
       recognition.current = null;
       if (active) {
         active.onresult = active.onerror = active.onend = null;
-        active.abort();
+        try {
+          active.abort();
+        } catch {
+          /* Some WebViews are already stopped. */
+        }
       }
     },
     [],

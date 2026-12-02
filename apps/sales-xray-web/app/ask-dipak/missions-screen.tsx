@@ -21,7 +21,6 @@ import {
 
 import styles from "./ask-dipak.module.css";
 import {
-  answerCall,
   answerPractice,
   CoachingError,
   readCalls,
@@ -303,7 +302,9 @@ export function MissionsScreen({ open }: { open?: (view: AskView) => void }) {
                       className={`${styles.smallBtn} ${styles.primary}`}
                       disabled={busy}
                       onClick={() =>
-                        void run(() => answerCall(call.call_id, code, true))
+                        void run(() =>
+                          answerPractice(call.call_id, { [code]: "yes" }),
+                        )
                       }
                     >
                       {WORDS.did}
