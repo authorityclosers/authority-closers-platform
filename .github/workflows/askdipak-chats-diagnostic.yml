@@ -1,0 +1,41 @@
+name: Ask Dipak Chats diagnostic
+on:
+  push:
+    branches: ["askdipak-diagnostic/**"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: askdipak-chats-diagnostic-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24.19.0
+      - name: Install locked Node dependencies
+        run: corepack enable && corepack prepare pnpm@11.19.0 --activate && pnpm install --frozen-lockfile
+      - name: Verify existing immutable browser prerequisites
+        uses: ./.github/actions/ci-prerequisites
+        with:
+          bundle: '{"artifact_id":15430987535,"digest":"79e73fbc5b9312d06b5207278b7e8e464f080422bb401695386c64661aa06f95","identity":"df10b24de0db7bee94c7d0e374e55de165d998c577dfd93f3664144c284e3144","repository":"authorityclosers/authority-closers-platform","run_id":46528672019,"source_sha":"1e9a8ba4ce5ac80a66a4046e390bd1c6ed4306ca"}'
+          components: browser
+          python: python3
+          node-browser: "true"
+      - name: Controlled Chats investigation, radar only, no release verdict
+        timeout-minutes: 14
+        run: node .askdipak-diagnostic/chats-brand-diagnostic.mjs --repo . --source "$GITHUB_SHA" --output "$RUNNER_TEMP/chats-brand-diagnostic"
+      - name: Retain all diagnostic evidence including failures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: askdipak-chats-diagnostic
+          path: ${{ runner.temp }}/chats-brand-diagnostic/**
+          if-no-files-found: error
+          retention-days: 7
