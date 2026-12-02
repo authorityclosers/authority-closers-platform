@@ -113,3 +113,28 @@ def test_pinned_approval_never_opens_master_during_preparation(tmp_path: Path) -
     config.environment = "staging"
     with pytest.raises(Failure, match="credential_unavailable"):
         runtime.open_key(None, "staging")
+
+
+def test_cross_provider_schema_is_closed_nullable_and_preserves_native_profile() -> None:
+    from ac_platform.partner_events.quote_facts import load_profile
+
+    profile = load_profile("rooftop-solar-quote-v1")
+    before = json.dumps(profile.response_schema, sort_keys=True)
+    schema = hub.response_schema(profile)
+
+    def check(node: Any) -> None:
+        if isinstance(node, dict):
+            if node.get("type") == "object":
+                assert node["additionalProperties"] is False
+                assert set(node["required"]) == set(node["properties"])
+            for value in node.values():
+                check(value)
+        elif isinstance(node, list):
+            for value in node:
+                check(value)
+
+    check(schema)
+    facts = schema["properties"]["facts"]["items"]["properties"]
+    assert facts["alternatives"]["anyOf"][-1] == {"type": "null"}
+    assert facts["value"]["properties"]["stated_as"]["anyOf"][-1] == {"type": "null"}
+    assert json.dumps(profile.response_schema, sort_keys=True) == before
