@@ -1,0 +1,19 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "17f30fae19bfadd7ae12a0520a421cb6c61ab219",
+  "full": false,
+  "checks": [
+    "visual",
+    "web"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/ask-dipak/mentor-home.tsx"
+  ],
+  "routes": [
+    "/review-fixture/ask-dipak?mentor=lesson&ai=1"
+  ],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
