@@ -190,15 +190,13 @@ async def thinking_pass(
         else:
             assert model is not None
             lines.append(await _answer(sessions, model, reply_id, now=now))
-        async with sessions() as db:
+        async with sessions() as db, db.begin():
             if await admin_settings.capped(db, config, now):
-                async with db.begin():
-                    lines.append(await _wait_for_budget(db, config, now))
+                lines.append(await _wait_for_budget(db, config, now))
                 break
             stop = await refused(db)
             if stop is not None:
-                async with db.begin():
-                    lines.append({**await _wait_for_budget(db, config, now), **stop})
+                lines.append({**await _wait_for_budget(db, config, now), **stop})
                 break
     return lines
 
