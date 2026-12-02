@@ -124,6 +124,30 @@ def count(value: Any) -> int | None:
     return value if type(value) is int and 0 <= value <= 10**12 else None
 
 
+def normalized_usage(kind: str, raw: dict[str, Any]) -> Usage:
+    if kind == "gemini":
+        output = count(raw.get("candidatesTokenCount"))
+        return Usage(
+            count(raw.get("promptTokenCount")),
+            None if output is None else output + (count(raw.get("thoughtsTokenCount")) or 0),
+            count(raw.get("cachedContentTokenCount")),
+        )
+    if kind == "anthropic":
+        tokens = count(raw.get("input_tokens"))
+        cached = count(raw.get("cache_read_input_tokens"))
+        created = count(raw.get("cache_creation_input_tokens"))
+        return Usage(
+            None if tokens is None else tokens + (cached or 0) + (created or 0),
+            count(raw.get("output_tokens")),
+            cached,
+        )
+    return Usage(
+        count(raw.get("prompt_tokens")),
+        count(raw.get("completion_tokens")),
+        count((raw.get("prompt_tokens_details") or {}).get("cached_tokens")),
+    )
+
+
 class HttpAdapter:
     def __init__(
         self,
@@ -203,7 +227,13 @@ class HttpAdapter:
             for row in items
             if isinstance(row, dict)
         ]
-        return list(dict.fromkeys(value for value in values if MODEL.fullmatch(value)))[:1000]
+        return list(
+            dict.fromkeys(
+                value
+                for value in values
+                if MODEL.fullmatch(value) and self.connection.key not in value
+            )
+        )[:1000]
 
     def payload(self, request: Request, *, stream: bool = False) -> tuple[str, dict[str, Any]]:
         if not MODEL.fullmatch(request.model) or not 1 <= request.max_tokens <= 65536:
@@ -448,7 +478,7 @@ class HttpAdapter:
                             )
                         usage = data.get("usage") or (data.get("message") or {}).get("usage")
                         if usage:
-                            yield Event("usage", usage)
+                            yield Event("usage", normalized_usage(self.connection.kind, usage))
                     elif self.connection.kind == "gemini":
                         if data.get("error"):
                             raise Failure("provider_stream_failed")
@@ -459,7 +489,10 @@ class HttpAdapter:
                             for tool in answer.tools:
                                 yield Event("tool", tool)
                         if data.get("usageMetadata"):
-                            yield Event("usage", data["usageMetadata"])
+                            yield Event(
+                                "usage",
+                                normalized_usage(self.connection.kind, data["usageMetadata"]),
+                            )
                     else:
                         if data.get("error"):
                             raise Failure("provider_stream_failed")
@@ -470,7 +503,9 @@ class HttpAdapter:
                             for tool in delta.get("tool_calls", []):
                                 yield Event("tool_delta", tool)
                         if data.get("usage"):
-                            yield Event("usage", data["usage"])
+                            yield Event(
+                                "usage", normalized_usage(self.connection.kind, data["usage"])
+                            )
         except httpx.HTTPError:
             raise Failure("provider_transport") from None
         except (ValueError, KeyError, TypeError):
