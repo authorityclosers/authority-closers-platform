@@ -1,0 +1,25 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "ebc62dea7e047d61e6cd9608fb110b3247e62d2e",
+  "full": false,
+  "checks": [
+    "py"
+  ],
+  "changed_files": [
+    "docs/product/ai-provider-hub.md",
+    "packages/python/ac_platform/provider_hub/plans.py",
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    "tests/database/test_ai_route_plans_postgresql.py",
+    "tests/unit/provider_hub/test_plans.py"
+  ],
+  "routes": [],
+  "py_tests": [
+    "tests/unit/provider_hub/test_plans.py",
+    "tests/database/test_ai_route_plans_postgresql.py"
+  ],
+  "include_paths": [
+    "scripts/ci/ci-prerequisite-bootstrap.json"
+  ],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
