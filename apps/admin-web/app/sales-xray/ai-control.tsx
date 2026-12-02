@@ -14,8 +14,8 @@ const KINDS = [
   ["openai", "OpenAI"],
   ["gemini", "Google Gemini"],
   ["xai", "xAI / Grok"],
-  ["deepgram", "Deepgram speech to text"],
-  ["elevenlabs", "ElevenLabs speech to text"],
+  ["deepgram", "Deepgram"],
+  ["elevenlabs", "ElevenLabs"],
   ["openai_compatible", "OpenAI-compatible"],
 ];
 const PRESETS = [
