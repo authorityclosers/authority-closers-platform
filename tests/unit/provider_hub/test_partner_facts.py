@@ -138,3 +138,16 @@ def test_cross_provider_schema_is_closed_nullable_and_preserves_native_profile()
     assert facts["alternatives"]["anyOf"][-1] == {"type": "null"}
     assert facts["value"]["properties"]["stated_as"]["anyOf"][-1] == {"type": "null"}
     assert json.dumps(profile.response_schema, sort_keys=True) == before
+
+
+def test_budget_reserves_each_fallback_rounding_unit() -> None:
+    from decimal import Decimal
+
+    targets = tuple(
+        SimpleNamespace(grant=SimpleNamespace(max_cost_usd=Decimal(".000001"))) for _ in range(4)
+    )
+    plan = SimpleNamespace(targets=targets)
+    assert hub.reservation_inr(plan, Decimal(90)) == Decimal(".0004")
+    assert hub.money(Decimal(".000004") * 90) == Decimal(".0004")
+    assert hub.reservation_inr(plan, Decimal(1)) == Decimal(".0004")
+    assert hub.money(Decimal(".000004")) == Decimal(".0001")
