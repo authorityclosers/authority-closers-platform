@@ -205,9 +205,7 @@ async def test_dispatch_refusal_does_not_launch_or_echo_secret(
     path.chmod(0o644 if failure == "permissions" else 0o600)
     database = Database(None if failure == "retired" else row())
     payload = canonical({"synthetic": True})
-    reservation = _reservation(payload)
-    if failure == "provider":
-        reservation = replace(reservation, quote=replace(reservation.quote, provider_id="openai"))
+    reservation = _reservation(payload, provider="groq" if failure == "provider" else "gemini")
     launcher = classic.HubLauncher("gemini", REFERENCE, path)
     loader = launcher.loader(
         lambda: database,
