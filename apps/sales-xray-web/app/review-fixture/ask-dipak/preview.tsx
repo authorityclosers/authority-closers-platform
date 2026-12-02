@@ -7,11 +7,17 @@
  * themselves are read from the dev API, as the real page reads them.
  */
 
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { AcquisitionShell } from "../../acquisition-shell";
 import { AskDipakName } from "../../ask-dipak/ask-dipak-page";
 import { AskDipakView } from "../../ask-dipak/ask-dipak-view";
+import { MentorHome } from "../../ask-dipak/mentor-home";
+import { CombinedCheckin } from "../../ask-dipak/combined-checkin";
+import { primeLessons } from "../../ask-dipak/lessons";
+import mentorLesson from "./mentor-lesson.json";
+import type { Lesson } from "../../ask-dipak/library";
 import { COPY } from "../../ask-dipak/copy";
 import { LESSON_PATH } from "../../ask-dipak/lessons";
 import { PROGRESS_PATH, loadProgress } from "../../ask-dipak/progress";
@@ -66,6 +72,9 @@ const json = (value: unknown) =>
 
 function install() {
   if (typeof window === "undefined") return true;
+  const mentor = new URLSearchParams(window.location.search).get("mentor");
+  if (mentor && mentor !== "loading")
+    primeLessons({ PG01: mentorLesson as unknown as Lesson });
   const real = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const url = String(input instanceof Request ? input.url : input);
@@ -74,6 +83,19 @@ function install() {
       return new Response(JSON.stringify({ ...PROGRESS, missions_done: 1 }), {
         status: 200,
         headers: { "content-type": "application/json" },
+      });
+    if (mentor === "loading" && path.startsWith(LESSON_PATH))
+      return new Promise<Response>(() => {});
+    if (mentor && path === `${COACH}/calls/review-call/check`)
+      return json({
+        missions: [
+          {
+            question_id: "PG01",
+            title: "Discovery question",
+            mission: mentorLesson.mission,
+            answer: null,
+          },
+        ],
       });
     if (path === `${COACH}/growth`) return json(await growth(real));
     if (path === `${COACH}/calls`) {
@@ -106,6 +128,7 @@ function install() {
 
 export function AskDipakFixture({ pick }: { pick: string | null }) {
   useState(install);
+  const mentor = useSearchParams().get("mentor");
   return (
     <WorkspaceAccessContext.Provider
       value={{
@@ -126,11 +149,24 @@ export function AskDipakFixture({ pick }: { pick: string | null }) {
     >
       <AcquisitionShell authenticated active="coaching" pageName={COPY.title}>
         <AskDipakName />
-        <AskDipakView
-          initial={
-            pick ? { picked: { [pick]: 1 }, deep: { [pick]: true } } : undefined
-          }
-        />
+        {mentor ? (
+          mentor === "checkin" ? (
+            <CombinedCheckin callId="review-call" />
+          ) : (
+            <MentorHome
+              initialLesson={mentor === "empty" ? undefined : "PG01"}
+              initialPicked={mentor === "feedback" ? 0 : undefined}
+            />
+          )
+        ) : (
+          <AskDipakView
+            initial={
+              pick
+                ? { picked: { [pick]: 1 }, deep: { [pick]: true } }
+                : undefined
+            }
+          />
+        )}
       </AcquisitionShell>
     </WorkspaceAccessContext.Provider>
   );

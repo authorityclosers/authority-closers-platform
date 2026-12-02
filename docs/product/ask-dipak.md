@@ -1,12 +1,12 @@
 # Ask Dipak and the coaching loop
 
-Ask Dipak is Dipak's sales-learning library: 10 categories, 150 questions with stable IDs, and 12 complete lessons. Its sources are Dipak's spec and clickable sample, dated 13 Nov 2026. It is not a chatbot.
+Ask Dipak is Dipak's sales-learning library: 10 categories, 150 questions with stable IDs, and 150 complete bundled lessons. Its sources are Dipak's spec and clickable sample, dated 13 Nov 2026. Its December mentor entry retrieves approved lessons and offers guided practice; it has no personal AI reply endpoint yet.
 
 The coaching loop around it comes from the 13 Nov 2026 meeting (section 5; decisions D7, D9 and D10):
 
 1. A report's weaknesses lead to Dipak's questions.
 2. Reading a lesson, the seller ticks its Next-call mission.
-3. The seller keeps up to three ticked missions active.
+3. The seller keeps up to six ticked missions active.
 4. After each call, the seller answers yes or no for each active mission.
 5. The count per mission is the number of calls it was done on. The seller sees their own counts; the owner sees every seller's.
 
@@ -27,7 +27,7 @@ Nothing else is tracked or scored. A tick or a "yes" is the seller's own word, n
 
 All three tables are append-only. Where a person stands is folded from their newest rows.
 
-- Unticking a mission also drops it from the active three.
+- Unticking a mission also drops it from the active six.
 - A call is the lead's call event, because the after-call question comes before any recording exists. When the call is also analysed, it is the analysed call too. Answering by either ID gives one answer per mission.
 - All three tables are erased with the person's account.
 
@@ -43,7 +43,7 @@ Writes need the app's own origin. Every answer is `private, no-store`.
 | `GET /v1/sales-xray/ask-dipak/lessons/{id}`                                          | `{question, lesson}`. `lesson` is null while the question has none.                                                             |
 | `GET /v1/sales-xray/ask-dipak/how-to-improve?skills=&objections=`                    | Dipak's questions for a report's weaknesses (see the table below).                                                              |
 | `GET /v1/sales-xray/ask-dipak/growth`                                                | `{max_active, active, missions[]}`. Each mission has `active`, `ticked`, `done_calls`, `not_done_calls` and `last_answered_at`. |
-| `PUT /v1/sales-xray/ask-dipak/focus/{id}` `{active}`                                 | Makes a ticked mission active or drops it. A fourth active mission is refused with 409.                                         |
+| `PUT /v1/sales-xray/ask-dipak/focus/{id}` `{active}`                                 | Makes a ticked mission active or drops it. A seventh active mission is refused with 409.                                        |
 | `GET /v1/sales-xray/ask-dipak/calls`                                                 | My latest calls from leads in this workspace. Each lists `waiting`: the active missions not yet answered for it.                |
 | `GET /v1/sales-xray/ask-dipak/calls/{call}/check`                                    | The after-call question for one of my calls.                                                                                    |
 | `PUT /v1/sales-xray/ask-dipak/calls/{call}/check` `{answers: [{question_id, done}]}` | Records my yes or no. Only an active mission, or one already answered for this call, can be answered.                           |
@@ -112,7 +112,7 @@ A report's weaknesses are:
 - its skills whose `call_state` is `needs_attention`, in the report's order;
 - the kinds of objection raised on the call (`call_map.objections[].kind`).
 
-`how_to_improve.questions_for` takes one question per weakness first, then each weakness's next one, never the same question twice, and returns up to 4. `how_to_improve.for_report(report)` does the same for a report's JSON.
+`how_to_improve.questions_for` takes one question per weakness first, then each weakness's next one, never the same question twice, and returns up to 4 (the §18 change to exactly three and report return context is still open). `how_to_improve.for_report(report)` does the same for a report's JSON.
 
 The table below is the one in the code, printed for Dipak to review. To change a row, edit `how_to_improve.py`; its test checks that every ID is one of Dipak's 150.
 
@@ -139,3 +139,15 @@ The table below is the one in the code, printed for Dipak to review. To change a
 | `other`                                  | OB02 — How do I find the real reason behind an objection?<br>OB01 — What is an objection and why does it happen?                                                                                            |
 
 Fallback when nothing above applies: NEW-035 — How do I use Sales X-Ray coaching for my next five calls?, CO02 — How do I identify my biggest weakness?.
+
+## December interactive mentor (askdipak-2)
+
+The home starts with a typed/spoken draft and approved stored-lesson practice. Speech is optional browser recognition in Hindi/Hinglish, English or Marathi; the seller reviews the words and explicitly sends. Unsupported/declined speech keeps typing available. No generated voice, provider request, personal evaluation or autonomous CRM action is added. New questions with ambiguous keyword matches offer three related lessons to choose from. The standalone lesson keeps its existing MCQ-first order; the mentor gives the stored answer first.
+
+The mentor has MCQ reasoning, compare options, one diagnosis, Skip/End and mission pinning. This visit's practice resets on leaving; durable private conversation history remains open. All approved SQL lesson words and 150 IDs are preserved. An account/workspace change remounts practice, clearing the previous draft/question.
+
+Migration `20261202_0167` adds nullable `answer` to call checks. Modern app writes accept `yes`, `partly`, `not_yet`, `no_opportunity`. Only `yes` increments `done_calls`. Partly and No opportunity have separate counters. Old boolean rows and API clients keep their existing counts; a legacy False is not relabelled as one of the new specific answers. Repeated answers are idempotent; edits append superseding events. Person-row locks serialize cap and check writes from multiple devices.
+
+`NEXT_PUBLIC_ASK_DIPAK_COMBINED_CHECKIN=1` enables an optional practice section within the existing **saved connected-call** wrap-up. It defaults OFF pending owner approval of timing and pilot feedback. It reads the saved canonical call, never creates a call, has one batch practice save and Skip, and never blocks saving the call outcome. No additional dialog appears. A failed practice save keeps selected answers for Retry; My missions remains available later.
+
+The migration is additive and has no backfill. Backup/restore mappings recognize its new schema revision with the existing full-table set. Downgrade refuses after explicit answer history exists; recover forward. Production promotion is not authorized by this branch.

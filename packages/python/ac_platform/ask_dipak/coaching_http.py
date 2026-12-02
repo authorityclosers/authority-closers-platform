@@ -11,7 +11,7 @@ GET  /v1/sales-xray/ask-dipak/videos                the lessons' approved videos
 GET  /v1/sales-xray/ask-dipak/how-to-improve?skills=&objections=
                                                     Dipak's questions for a report's weaknesses
 GET  /v1/sales-xray/ask-dipak/growth                my ticked and active missions, with counts
-PUT  /v1/sales-xray/ask-dipak/focus/{id}  {active}  make a ticked mission active (max 3) or drop it
+PUT  /v1/sales-xray/ask-dipak/focus/{id}  {active}  make a ticked mission active (max 6) or drop it
 GET  /v1/sales-xray/ask-dipak/calls                 my latest calls from leads, with what each
                                                     still waits on
 GET  /v1/sales-xray/ask-dipak/calls/{call}/check    the after-call question for one of my calls
@@ -25,11 +25,11 @@ GET  /v1/sales-xray/ask-dipak/team                  per seller, per mission, the
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ac_platform.ask_dipak import (
     catalogue,
@@ -59,7 +59,20 @@ class MissionAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     question_id: str = Field(pattern=QUESTION)
-    done: bool
+    done: bool | None = None
+    answer: Literal["yes", "partly", "not_yet", "no_opportunity"] | None = None
+
+    @model_validator(mode="after")
+    def compatible_answer(self) -> MissionAnswer:
+        if self.done is None and self.answer is None:
+            raise ValueError("Choose a practice answer")
+        if (
+            self.answer is not None
+            and self.done is not None
+            and self.done != (self.answer == "yes")
+        ):
+            raise ValueError("Practice answer and done disagree")
+        return self
 
 
 class CallAnswers(BaseModel):
@@ -270,7 +283,10 @@ def install_ask_dipak_coaching_http(app: FastAPI, ctx: RouteContext) -> None:
                 auth.database,
                 person_id=auth.resolved.actor.person_id,
                 call=call,
-                answers=[(item.question_id, item.done) for item in command.answers],
+                answers=[
+                    (item.question_id, item.answer if item.answer is not None else bool(item.done))
+                    for item in command.answers
+                ],
                 now=datetime.now(UTC),
             )
         except (store.UnknownQuestion, store.NoMission, ValueError) as error:
