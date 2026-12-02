@@ -1,0 +1,33 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "cb7202020734940d2bbab54be174b9361a2761b1",
+  "full": false,
+  "checks": [
+    "py"
+  ],
+  "changed_files": [
+    "packages/python/ac_platform/ask_dipak/coaching_http.py",
+    "packages/python/ac_platform/provider_hub/call_analysis.py",
+    "packages/python/ac_platform/provider_hub/features.py",
+    "packages/python/ac_platform/provider_hub/mentor.py",
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    "tests/database/test_ai_control_postgresql.py",
+    "tests/database/test_ai_release2_features_postgresql.py"
+  ],
+  "routes": [],
+  "py_tests": [
+    "tests/unit/provider_hub",
+    "tests/database/test_ai_release2_features_postgresql.py",
+    "tests/database/test_ai_control_postgresql.py",
+    "tests/database/test_call_data_postgresql.py",
+    "tests/database/test_sales_xray_ask_dipak_coaching_postgresql.py",
+    "tests/database/test_sales_xray_ask_dipak_library_postgresql.py",
+    "tests/unit/ask_dipak",
+    "tests/infra/test_ai_hub_backup_parity.py"
+  ],
+  "include_paths": [
+    "scripts/ci/ci-prerequisite-bootstrap.json"
+  ],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
