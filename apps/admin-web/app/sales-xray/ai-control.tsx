@@ -246,7 +246,7 @@ export function AiControl({ data, tab }: { data: AiControlData; tab: string }) {
                   Test connection
                 </Button>
                 <Button
-                  primary
+                  variant="primary"
                   onClick={() => void execute("save")}
                   disabled={busy || !receipt || !data.sealing}
                 >

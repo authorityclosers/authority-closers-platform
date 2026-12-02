@@ -71,7 +71,7 @@ def create(
 
     secret_id = uuid4()
     connection.execute(
-        insert(IntegrationSecret.__table__).values(
+        insert(IntegrationSecret).values(
             id=secret_id,
             tenant_id=tenant_id,
             purpose="provider_key",

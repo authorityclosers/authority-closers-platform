@@ -47,6 +47,7 @@ def binding(body: dict[str, Any]) -> Connection:
         not SLUG.fullmatch(provider)
         or not KEY_TEXT.fullmatch(value)
         or (kind != "openai_compatible" and provider != kind)
+        or (kind == "openai_compatible" and provider in {"openai", "anthropic", "gemini", "xai"})
     ):
         raise Failure("invalid_input")
     url = base_url(kind, text(body, "base_url", 512, optional=True))
@@ -331,20 +332,20 @@ class Control:
             for target in targets:
                 if not isinstance(target, dict):
                     raise Failure("route_invalid")
-                identifier, model = text(target, "connection_id", 36), text(target, "model", 128)
-                row = active.get(identifier)
+                target_id, model = text(target, "connection_id", 36), text(target, "model", 128)
+                row = active.get(target_id)
                 if (
                     row is None
                     or not (row.meta or {}).get("tested")
                     or model not in (row.meta or {}).get("models", [])
-                    or (identifier, model) in seen
+                    or (target_id, model) in seen
                 ):
                     raise Failure("route_target_invalid")
                 # Native-audio and tier-specific pipelines cannot be translated to text.
                 if feature.startswith("one_pass.") and row.meta.get("kind") != "gemini":
                     raise Failure("route_requires_native_audio")
-                seen.add((identifier, model))
-                clean: dict[str, Any] = {"connection_id": identifier, "model": model}
+                seen.add((target_id, model))
+                clean: dict[str, Any] = {"connection_id": target_id, "model": model}
                 for name in ("input_rate", "output_rate"):
                     value = target.get(name)
                     if value is not None:
