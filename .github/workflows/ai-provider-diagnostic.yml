@@ -1,0 +1,37 @@
+name: Release 2 provider and mentor browser proof
+on:
+  push:
+    branches: ["wb-diag/ai-provider-*"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24.19.0
+      - name: Install locked Node dependencies
+        run: corepack enable && corepack prepare pnpm@11.19.0 --activate && pnpm install --frozen-lockfile
+      - name: Require verified locked Node browser
+        uses: ./.github/actions/ci-prerequisites
+        with:
+          bundle: '{"artifact_id":15592794996,"digest":"0c9b3e853930da57bd7ec09f803c01742a262b0835e0ddfcc4d18e9c74e3a8b1","identity":"df10b24de0db7bee94c7d0e374e55de165d998c577dfd93f3664144c284e3144","repository":"authorityclosers/authority-closers-platform","run_id":46863481985,"source_sha":"d2404af5d017f372498a822b99732b9ebb631233","reviewed_source_sha":"fad77b417ee148feb9832ff99bf9af8822eb7573","review":"Re-pin 2 Dec 2026 (CI-BOOTSTRAP-REPIN on ac, for the Mac driver's reviewed PR #672 under the owner's 2 Dec 14:10 IST release delegation): producer run 46863481985 (workbench-checks.yml, push, success) on request d2404af5d017f372498a822b99732b9ebb631233 whose sole parent is reviewed Chats head fad77b417ee148feb9832ff99bf9af8822eb7573 and which changes only .wb-ci/request.json. Same identity df10b24d; all reference fields verified through GitHub API, ZIP/payload digests and 286 Debian archive hashes independently verified; 96 prerequisite/acquisition/retention tests passed. Normal bounded age recovery after artifact 15430987535 passed its 36-hour window at 10:39:28Z; both admission checks passed with it retained. Artifact 15592794996 created 2 Dec 10:43:17Z, reusable through 3 Dec 22:43:17Z; exact digest from the API. Nothing deleted or force-republished."}'
+          components: browser
+          python: python3
+          node-browser: "true"
+      - name: Focused fictional admin browser diagnostic
+        run: node scripts/ci/ai_release2_browser.mjs "$RUNNER_TEMP/ai-provider-diagnostic" .wb-ci/request.json
+      - name: Retain diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ai-provider-focused-diagnostic
+          path: ${{ runner.temp }}/ai-provider-diagnostic
+          if-no-files-found: error
+          retention-days: 1
