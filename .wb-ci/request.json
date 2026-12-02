@@ -1,0 +1,21 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "81e583afe93e6dce585e3de2957f6bc0b69b1d6f",
+  "full": false,
+  "checks": [
+    "py",
+    "visual"
+  ],
+  "changed_files": [
+    "tests/database/test_model_registry.py"
+  ],
+  "routes": [
+    "/review-fixture/ask-dipak?mentor=lesson&ai=1"
+  ],
+  "py_tests": [
+    "tests/database/test_model_registry.py"
+  ],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
