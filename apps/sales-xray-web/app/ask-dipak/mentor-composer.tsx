@@ -141,7 +141,7 @@ export function MentorComposer({
         }}
       >
         <label className={css.language}>
-          Voice language
+          <span className={css.srOnly}>Voice language</span>
           <select
             value={language}
             onChange={(event) => {
@@ -174,7 +174,7 @@ export function MentorComposer({
             onClick={speak}
             disabled={busy}
           >
-            {listening ? "Stop" : "Speak"}
+            {listening ? "Stop" : null}
           </Button>
           <Button
             type="submit"
@@ -188,7 +188,7 @@ export function MentorComposer({
         <p className={css.hint} role="status">
           {listening
             ? "Listening… tap Stop when finished."
-            : "Review or edit the words, then Send. Voice uses your browser’s speech service when available."}
+            : "Browser speech. Review your words, then Send."}
         </p>
       </form>
     </DsScope>

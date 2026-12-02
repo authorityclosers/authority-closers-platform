@@ -2,6 +2,8 @@
   display: flex;
   flex-direction: column;
   height: var(--mentor-height, 70dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
   gap: 12px;
   min-width: 0;
   color: var(--sx-ink);
@@ -197,4 +199,21 @@
 }
 .mentor > :not(.conversation) {
   flex-shrink: 0;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.composer .actions {
+  flex-wrap: nowrap;
+}
+.composer .actions > button:last-child {
+  flex: 1;
+  min-width: 0;
 }
