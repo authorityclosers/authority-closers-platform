@@ -184,3 +184,30 @@ All tests/builds run on hosted GitHub runners, never on the production VPS.
 Synthetic fixtures exist at `/review-fixture/ai-providers` in development only,
 with `tab=models|routing|usage` and `empty=1`. They never contact a provider.
 Full run results and exact tested pins live in the worker's `TEST-REPORT.md`.
+
+## Lead-reply route adoption (Next1 continuation)
+
+The actual `thinking_pass` queue-to-draft path now has an explicit route-orchestrator
+mode, reusing `plans.resolve/execute`. It does not change the native launch mode.
+A release-pinned non-secret approval file must name operations environment/release,
+source tenant, AI settings revision, organisation rules hash, allowed channels/modes,
+and every exact connection/provider/kind/URL/model with independent rates, expiry
+and bounds. Routes alone cannot grant consent or prices. No route in this explicit
+mode refuses admission; the default worker mode retains its existing native defaults.
+
+Existing lead rules run first. Source/provenance hashes, the accepted key-free plan
+and summed fallback ceiling are persisted through the existing reply row and
+append-only audit chain before any key/network access. Dispatch rechecks source,
+settings, approval file, exact credential fingerprint and canonical reservation.
+Only the parent reads the private master file; each normalized HTTP attempt runs
+in the existing bounded/joined process-tree IO contract with one key over stdin
+and no DB/master/provider environment. Native classic/speech/Gemini launchers
+are unchanged. Unknown paid usage retains its approved ceiling; an interrupted
+reservation cannot automatically replay. Canonical per-attempt audit receipts
+feed provider/model spend without counting the hub informational ledger twice.
+A queued reply admitted on a later day counts on admission day.
+
+This is one feature adoption, pending hosted verification at the initial source pin.
+It does not complete universal routing: all other classic/non-classic/native
+features and staged journeys remain Next1. No installed approval file, route
+activation, paid provider call, deployment or production change is performed.

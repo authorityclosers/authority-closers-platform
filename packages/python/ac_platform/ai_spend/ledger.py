@@ -60,6 +60,11 @@ _CANARY = """EXISTS (
       JOIN conversation_canary_submissions c
         ON c.submission_id = g.submission_id AND c.tenant_id = g.tenant_id
       WHERE g.recording_id = {recording})"""
+_REPLY_AT = """coalesce((SELECT e.occurred_at FROM audit_events e
+      WHERE e.tenant_id = a.tenant_id AND e.resource_type = 'lead_ai_reply'
+        AND e.resource_id = a.id::text AND e.action = 'lead.ai_route_reserved'
+        AND e.payload ->> 'usage_ref' = a.usage_ref
+      ORDER BY e.sequence_no LIMIT 1), a.created_at)"""
 
 SPEND_SQL = text(
     f"""
@@ -104,11 +109,29 @@ SPEND_SQL = text(
              OR NOT EXISTS (SELECT 1 FROM call_data_runs o WHERE o.supersedes_id = d.id))
       UNION ALL
       SELECT 'lead_desk_ai', CASE WHEN a.mode = 'auto' THEN 'auto' ELSE 'person' END,
-             a.created_at, coalesce(a.provider, 'gemini'), coalesce(a.model, ''),
+             {_REPLY_AT}, coalesce(a.provider, 'gemini'), coalesce(a.model, ''),
              coalesce(a.input_tokens, 0), coalesce(a.output_tokens, 0), 0,
              coalesce(a.cost_inr, 0)
       FROM lead_desk_ai_replies a
-      WHERE a.created_at >= :since AND a.input_tokens IS NOT NULL
+      WHERE {_REPLY_AT} >= :since AND a.input_tokens IS NOT NULL
+        AND (a.usage_ref IS NULL OR a.usage_ref NOT LIKE 'hub:%'
+             OR NOT EXISTS (
+               SELECT 1 FROM audit_events e
+               WHERE e.tenant_id = a.tenant_id AND e.resource_type = 'lead_ai_reply'
+                 AND e.resource_id = a.id::text AND e.action = 'lead.ai_route_settled'
+                 AND e.payload ->> 'usage_ref' = a.usage_ref))
+      UNION ALL
+      SELECT 'lead_desk_ai', CASE WHEN a.mode = 'auto' THEN 'auto' ELSE 'person' END,
+             {_REPLY_AT}, attempt ->> 'provider', attempt ->> 'model',
+             coalesce((attempt ->> 'input_tokens')::bigint, 0),
+             coalesce((attempt ->> 'output_tokens')::bigint, 0), 0,
+             (attempt ->> 'cost_inr')::numeric
+      FROM lead_desk_ai_replies a
+      JOIN audit_events e ON e.tenant_id = a.tenant_id
+        AND e.resource_type = 'lead_ai_reply' AND e.resource_id = a.id::text
+        AND e.action = 'lead.ai_route_settled' AND e.payload ->> 'usage_ref' = a.usage_ref
+      CROSS JOIN LATERAL jsonb_array_elements(e.payload::jsonb -> 'attempts') attempt
+      WHERE {_REPLY_AT} >= :since AND a.usage_ref LIKE 'hub:%'
       UNION ALL
       SELECT 'partner_quote_facts', 'auto', f.created_at, 'gemini', coalesce(f.model_id, ''),
              coalesce(f.input_tokens, 0), coalesce(f.output_tokens, 0), 0, NULL::numeric

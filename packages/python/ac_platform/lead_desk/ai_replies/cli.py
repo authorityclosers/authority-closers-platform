@@ -56,12 +56,20 @@ def _arguments(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--token-file", type=Path)
     parser.add_argument("--infisical", type=Path)
+    parser.add_argument("--route-approval", type=Path)
+    parser.add_argument("--route-approval-sha256")
     parser.add_argument(INNER, action="store_true", help=argparse.SUPPRESS)
     arguments = parser.parse_args(argv)
     if not 1 <= arguments.limit <= 50:
         parser.error("--limit must be 1-50")
     if not 1.0 <= arguments.interval <= 300.0:
         parser.error("--interval must be 1-300 seconds")
+    if bool(arguments.route_approval) != bool(arguments.route_approval_sha256):
+        parser.error("route approval requires its exact SHA256")
+    if arguments.route_approval and (
+        arguments.inner or arguments.token_file is not None or arguments.infisical is not None
+    ):
+        parser.error("route orchestrator cannot use a native child launcher")
     return arguments
 
 
@@ -124,6 +132,7 @@ async def thinking_pass(
     now: datetime,
     limit: int = 10,
     spend_environment: str | None = None,
+    routes: Any = None,
 ) -> list[dict[str, Any]]:
     """One pass: the switch, the cap, then the queued replies.
 
@@ -150,7 +159,8 @@ async def thinking_pass(
             return [{**await _wait_for_budget(db, config, now), **stop}]
         from ac_platform.provider_hub.workers import admit
 
-        await db.run_sync(lambda sync: admit(sync, "lead_desk_ai", registry.model_name(config)))
+        if routes is None:
+            await db.run_sync(lambda sync: admit(sync, "lead_desk_ai", registry.model_name(config)))
         # Under the cap: what waited for budget is asked again.
         await db.execute(
             update(LeadAiReply)
@@ -172,10 +182,14 @@ async def thinking_pass(
             await db.execute(
                 update(LeadAiReply).where(LeadAiReply.id.in_(claimed)).values(reason=THINKING)
             )
-    model = model_for(config)
+    model = model_for(config) if routes is None else None
     lines: list[dict[str, Any]] = []
     for reply_id in claimed:
-        lines.append(await _answer(sessions, model, reply_id, now=now))
+        if routes is not None:
+            lines.append(await routes.answer(sessions, reply_id, now=now))
+        else:
+            assert model is not None
+            lines.append(await _answer(sessions, model, reply_id, now=now))
         async with sessions() as db:
             if await admin_settings.capped(db, config, now):
                 async with db.begin():
@@ -259,6 +273,7 @@ async def _run(
     model_for: ModelFactory,
     *,
     spend_environment: str | None = None,
+    routes: Any = None,
 ) -> int:
     url = arguments.database_url_file.read_text().strip()
     if url.startswith("postgresql://"):
@@ -281,6 +296,8 @@ async def _run(
                 print(json.dumps(await status(sessions, now=datetime.now(UTC))), flush=True)
                 return 0
             async with sessions() as db, db.begin():
+                if routes is not None:
+                    await routes.recover(db, datetime.now(UTC))
                 # What this runner was answering when it last stopped is asked again.
                 await db.execute(
                     update(LeadAiReply)
@@ -297,6 +314,7 @@ async def _run(
                     now=datetime.now(UTC),
                     limit=arguments.limit,
                     spend_environment=spend_environment,
+                    routes=routes,
                 ):
                     stop = line.get("stopped")
                     if stop is not None:
@@ -359,6 +377,8 @@ def _inner(arguments: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     arguments = _arguments(raw)
+    if arguments.route_approval is not None and arguments.apply:
+        return _routes(arguments)
     if arguments.inner and arguments.apply:
         from ac_platform.provider_hub.workers import verify_child
 
@@ -367,6 +387,53 @@ def main(argv: list[str] | None = None) -> int:
         return _inner(arguments)
     _reexec_inside_infisical([item for item in raw if item != INNER], arguments)
     return 0  # not reached: the process is replaced
+
+
+def _routes(arguments: argparse.Namespace) -> int:
+    """Explicit route orchestrator; provider transports run in isolated children."""
+    from sqlalchemy import create_engine
+
+    from ac_platform.conversation_intelligence.service_config import (
+        WorkerServiceConfig,
+        _unique_object,
+        read_private_file,
+    )
+    from ac_platform.provider_hub.lead_replies import from_files
+    from ac_platform.provider_hub.workers import binding
+
+    if binding() is not None:
+        raise SystemExit("route_orchestrator_requires_parent")
+    config = WorkerServiceConfig.model_validate(
+        json.loads(
+            read_private_file(arguments.service_config, limit=65536),
+            object_pairs_hook=_unique_object,
+        )
+    )
+    if Path(config.database_url_file) != arguments.database_url_file:
+        raise SystemExit("route_database_scope_invalid")
+    url = (
+        read_private_file(arguments.database_url_file, limit=8192, confidential=True)
+        .decode()
+        .strip()
+    )
+    engine = create_engine(url.replace("+asyncpg", "+psycopg"), hide_parameters=True)
+    try:
+        routes = from_files(
+            engine,
+            config=config,
+            path=arguments.route_approval,
+            sha256=arguments.route_approval_sha256,
+        )
+        return asyncio.run(
+            _run(
+                arguments,
+                lambda config: registry.ProviderModel(config),
+                spend_environment=config.environment,
+                routes=routes,
+            )
+        )
+    finally:
+        engine.dispose()
 
 
 if __name__ == "__main__":
