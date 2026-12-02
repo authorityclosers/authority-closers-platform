@@ -1,0 +1,31 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "f7ab7045d3ef4dfef41e13a157198d6f55c8dbd0",
+  "full": false,
+  "checks": [
+    "visual"
+  ],
+  "changed_files": [
+    ".github/workflows/workbench-checks.yml",
+    "db/migrations/versions/20261202_0167_ask_dipak_practice_answers.py",
+    "packages/python/ac_platform/ask_dipak/coaching_http.py",
+    "packages/python/ac_platform/ask_dipak/coaching_models.py",
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    "scripts/ci/wb_screens.mjs"
+  ],
+  "routes": [
+    "/review-fixture/ask-dipak?mentor=empty",
+    "/review-fixture/ask-dipak?mentor=lesson",
+    "/review-fixture/ask-dipak?mentor=feedback",
+    "/review-fixture/ask-dipak?mentor=loading",
+    "/review-fixture/ask-dipak?mentor=checkin"
+  ],
+  "py_tests": [],
+  "include_paths": [
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    "scripts/ci/wb_screens.mjs",
+    ".github/workflows/workbench-checks.yml"
+  ],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
