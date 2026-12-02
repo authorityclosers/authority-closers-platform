@@ -3044,7 +3044,8 @@ span.homeName {
     right: 6px;
     background: var(--sx-bad);
     box-shadow: 0 0 0 2px var(--lx-paper);
-    color: white;
+    /* Inverse ink follows the theme: white on light red, dark on dark coral. */
+    color: var(--lx-on-teal);
   }
 
   .mobileBar[data-home] .barAdd {
