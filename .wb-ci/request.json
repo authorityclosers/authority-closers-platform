@@ -1,0 +1,28 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "e95f9baa48f61617b2f5ab79631d1636924b69a6",
+  "full": false,
+  "checks": [
+    "py"
+  ],
+  "changed_files": [
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    "tests/database/test_ai_control_postgresql.py"
+  ],
+  "routes": [],
+  "py_tests": [
+    "tests/unit/provider_hub",
+    "tests/unit/conversation_intelligence/test_providers.py",
+    "tests/unit/conversation_intelligence/test_inference_broker.py",
+    "tests/unit/conversation_intelligence/test_service_config.py",
+    "tests/unit/conversation_intelligence/test_reporting_runtime.py",
+    "tests/database/test_ai_speech_admission_postgresql.py",
+    "tests/database/test_ai_classic_admission_postgresql.py",
+    "tests/database/test_ai_control_postgresql.py"
+  ],
+  "include_paths": [
+    "scripts/ci/ci-prerequisite-bootstrap.json"
+  ],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
