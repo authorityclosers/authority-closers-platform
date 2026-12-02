@@ -118,6 +118,12 @@ def _gemini_provider(config: Path) -> dict[str, Any]:
 
 def _reexec_inside_infisical(argv: list[str], arguments: argparse.Namespace) -> None:
     provider = _gemini_provider(arguments.service_config)
+    from ac_platform.provider_hub.workers import launch
+
+    if launch(
+        provider, arguments, argv, "ac_platform.conversation_intelligence.pointer_review_cli", INNER
+    ):
+        return
     token_file = arguments.token_file or Path(provider["token_file_ref"])
     token = token_file.read_text().strip()
     if token.startswith("INFISICAL_TOKEN="):
@@ -446,6 +452,7 @@ async def _review_one(
     """Admit, call the provider once, then save or record why not (AUT-2010)."""
     from ac_platform.conversation_intelligence import pointer_review_admission as admission
     from ac_platform.conversation_intelligence.pointer_review import (
+        MODEL_ID,
         PointerReviewError,
         admission_refusal,
         build_prompt,
@@ -494,6 +501,9 @@ async def _review_one(
             line["would_refuse"] = refusal
         return line
     async with sessions() as session, session.begin():
+        from ac_platform.provider_hub.workers import admit
+
+        await session.run_sync(lambda sync: admit(sync, "pointer_review", MODEL_ID))
         claimed = await admission.claim(
             session,
             report,
@@ -757,6 +767,10 @@ def _inner(arguments: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     arguments = _arguments(raw)
+    if arguments.inner and arguments.apply:
+        from ac_platform.provider_hub.workers import verify_child
+
+        verify_child(arguments, "ac_platform.conversation_intelligence.pointer_review_cli")
     if arguments.inner:
         return _inner(arguments)
     if not arguments.apply or arguments.erase_erased_calls:

@@ -483,6 +483,9 @@ async def extract(
     if not apply:
         return None, {"facts": "would_extract", "prompt_chars": len(system) + len(user)}
     async with sessions() as session, session.begin():
+        from ac_platform.provider_hub.workers import admit
+
+        await session.run_sync(lambda sync: admit(sync, "partner_quote_facts", profile.model_id))
         claimed = await ledger.claim(
             session, report, profile, prompt_digest=digest, daily_cap=daily_cap, now=clock()
         )

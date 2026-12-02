@@ -261,6 +261,9 @@ async def read_one(
     system = system_prompt()
     digest = prompt_sha256(system, user)
     async with sessions() as session, session.begin():
+        from ac_platform.provider_hub.workers import admit
+
+        await session.run_sync(lambda sync: admit(sync, "brain4_shadow", MODEL_ID))
         begun = await session.run_sync(
             lambda sync: _begin(sync.connection(), report, digest, datetime.now(UTC))
         )

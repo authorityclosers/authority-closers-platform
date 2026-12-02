@@ -76,6 +76,10 @@ def _provider_config(config: Path) -> dict[str, Any]:
 def _reexec_inside_infisical(argv: list[str], arguments: argparse.Namespace) -> None:
     """The call data engine's launch: the key exists only in the child."""
     provider = _provider_config(arguments.service_config)
+    from ac_platform.provider_hub.workers import launch
+
+    if launch(provider, arguments, argv, "ac_platform.lead_desk.ai_replies.cli", INNER):
+        return
     token_file = arguments.token_file or Path(provider["token_file_ref"])
     token = token_file.read_text().strip()
     if token.startswith("INFISICAL_TOKEN="):
@@ -144,6 +148,9 @@ async def thinking_pass(
         stop = await refused(db)
         if stop is not None:
             return [{**await _wait_for_budget(db, config, now), **stop}]
+        from ac_platform.provider_hub.workers import admit
+
+        await db.run_sync(lambda sync: admit(sync, "lead_desk_ai", registry.model_name(config)))
         # Under the cap: what waited for budget is asked again.
         await db.execute(
             update(LeadAiReply)
@@ -352,6 +359,10 @@ def _inner(arguments: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     arguments = _arguments(raw)
+    if arguments.inner and arguments.apply:
+        from ac_platform.provider_hub.workers import verify_child
+
+        verify_child(arguments, "ac_platform.lead_desk.ai_replies.cli")
     if arguments.inner or not arguments.apply:
         return _inner(arguments)
     _reexec_inside_infisical([item for item in raw if item != INNER], arguments)

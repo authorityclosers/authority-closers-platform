@@ -121,6 +121,10 @@ def _provider_config(config: Path) -> dict[str, Any]:
 def _reexec_inside_infisical(argv: list[str], arguments: argparse.Namespace) -> None:
     """The same launch as the pointer review: the key exists only in the child."""
     provider = _provider_config(arguments.service_config)
+    from ac_platform.provider_hub.workers import launch
+
+    if launch(provider, arguments, argv, "ac_platform.call_data.runner", INNER):
+        return
     token_file = arguments.token_file or Path(provider["token_file_ref"])
     token = token_file.read_text().strip()
     if token.startswith("INFISICAL_TOKEN="):
@@ -243,6 +247,9 @@ def process_call(
             line["dry_run"] = True
             line["prompt_chars"] = len(system) + len(user)
             return line
+        from ac_platform.provider_hub.workers import admit
+
+        admit(connection, "call_data.fast", model)
         started = engine.start_run(
             connection,
             call,
@@ -633,6 +640,10 @@ def _inner(arguments: argparse.Namespace, model_client: Any = None) -> int:
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     arguments = _arguments(raw)
+    if arguments.inner and arguments.apply:
+        from ac_platform.provider_hub.workers import verify_child
+
+        verify_child(arguments, "ac_platform.call_data.runner")
     if arguments.inner or not arguments.apply:
         return _inner(arguments)
     _reexec_inside_infisical([item for item in raw if item != INNER], arguments)

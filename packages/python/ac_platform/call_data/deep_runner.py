@@ -134,6 +134,9 @@ def process_deep_call(
             line["dry_run"] = True
             line["chunks"] = len(classifier.chunks(segments))
             return line
+        from ac_platform.provider_hub.workers import admit
+
+        admit(connection, "call_data.deep", model)
         inputs = engine.audio_inputs(connection, call)
         started = engine.start_run(
             connection,

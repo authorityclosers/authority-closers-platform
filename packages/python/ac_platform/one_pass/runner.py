@@ -117,6 +117,10 @@ def _provider_config(config: Path) -> dict[str, Any]:
 def _reexec_inside_infisical(argv: list[str], arguments: argparse.Namespace) -> None:
     """The same launch as the call data engine: the key exists only in the child."""
     provider = _provider_config(arguments.service_config)
+    from ac_platform.provider_hub.workers import launch
+
+    if launch(provider, arguments, argv, "ac_platform.one_pass.runner", INNER):
+        return
     token_file = arguments.token_file or Path(provider["token_file_ref"])
     token = token_file.read_text().strip()
     if token.startswith("INFISICAL_TOKEN="):
@@ -395,6 +399,10 @@ def process_call(
         if not apply:
             line["dry_run"] = True
             return line
+        from ac_platform.provider_hub.workers import admit
+
+        for stage, model in models.items():
+            admit(connection, "one_pass." + stage, model)
         started = store.start_run(
             connection,
             subject,
@@ -650,6 +658,10 @@ def _bench(arguments: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     arguments = _arguments(raw)
+    if arguments.inner and arguments.apply:
+        from ac_platform.provider_hub.workers import verify_child
+
+        verify_child(arguments, "ac_platform.one_pass.runner")
     if arguments.bench is not None:
         return _bench(arguments)
     if arguments.inner or not arguments.apply:
