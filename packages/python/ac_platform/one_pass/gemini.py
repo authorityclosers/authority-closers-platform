@@ -112,7 +112,11 @@ class GoogleGemini:
         flex_tries: int = 3,
         standard_tries: int = 3,
     ) -> None:
-        self._key = key if key is not None else os.environ.get("GEMINI_API_KEY", "")
+        from ac_platform.provider_hub.runtime import saved_key
+
+        self._key = (
+            key if key is not None else saved_key("gemini", os.environ.get("GEMINI_API_KEY", ""))
+        )
         self._client = client
         self._sleep = sleep
         self._flex_tries = flex_tries

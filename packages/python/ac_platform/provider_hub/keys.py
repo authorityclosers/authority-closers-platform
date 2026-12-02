@@ -48,6 +48,7 @@ from ac_platform.integrations import sealed
 from ac_platform.integrations.errors import IntegrationError
 from ac_platform.integrations.models import IntegrationSecret
 from ac_platform.kernel.authz import ActorContext
+from ac_platform.provider_hub import envelope
 from ac_platform.provider_hub.catalogue import BY_ID
 from ac_platform.provider_hub.health import plain_words
 
@@ -316,11 +317,11 @@ class ProviderKeys:
         before = await self._active(tenant, provider)
         await self._retire(before, actor, now)
         secret_id = await self.database.run_sync(
-            lambda sync: sealed.create(
+            lambda sync: envelope.create(
                 sync.connection(),
                 key,
                 tenant_id=tenant,
-                purpose=PURPOSE,
+                environment=self.settings.environment,
                 value=text,
                 person_id=actor.person_id,
                 meta={"provider": provider, "source": "admin"},
@@ -383,7 +384,7 @@ class ProviderKeys:
             )
         row = rows[0]
         try:
-            value = sealed.unseal(key, row).decode("utf-8")
+            value = envelope.unseal(key, row, self.settings.environment).decode("utf-8")
         except IntegrationError:
             raise ConversationError(
                 "This key was sealed under another platform key. Add it again."

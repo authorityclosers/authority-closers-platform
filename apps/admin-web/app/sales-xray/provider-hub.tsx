@@ -32,7 +32,6 @@ import {
   type ProviderHealthRow,
   type ProviderKeys,
 } from "./provider-hub-data";
-import { ProviderKey } from "./provider-key";
 import styles from "./provider-hub.module.css";
 
 const KIND_CHIPS: { key: KindFilter; label: string }[] = [
@@ -313,7 +312,9 @@ export function ProviderHub({
                 <strong>Data terms.</strong> {chosen.dataTerms}
               </p>
             ) : null}
-            {keys ? <ProviderKey provider={chosen} keys={keys} /> : null}
+            <p>
+              <a href="/sales-xray/providers">Manage API keys</a>
+            </p>
             {health ? <HealthHere provider={chosen} health={health} /> : null}
             <div className={styles.modelTools}>
               <input

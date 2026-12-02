@@ -144,7 +144,6 @@ def install_provider_hub_http(
     @router.post("/v1/admin/providers/{provider}/key", status_code=201)
     async def add_key(
         provider: str,
-        body: KeyRequest,
         request: Request,
         response: Response,
         auth: AuthenticatedTransaction = dependency,
@@ -153,9 +152,26 @@ def install_provider_hub_http(
         require_admin_surface(request, settings)
         response.headers.update(PRIVATE)
         browser_only(request)
+        raw = bytearray()
+        async for chunk in request.stream():
+            raw.extend(chunk)
+            if len(raw) > 4096:
+                raise HTTPException(413, "The request is too large.")
+        try:
+            import json
+
+            body = json.loads(raw)
+            if (
+                not isinstance(body, dict)
+                or set(body) != {"key"}
+                or not isinstance(body["key"], str)
+            ):
+                raise ValueError
+        except ValueError:
+            raise HTTPException(422, "Paste a valid provider key.") from None
         try:
             return await keys.ProviderKeys(auth.database, settings).add(
-                auth.resolved.actor, known(provider), body.key, now=datetime.now(UTC)
+                auth.resolved.actor, known(provider), body["key"], now=datetime.now(UTC)
             )
         except ConversationError as error:
             raise HTTPException(error.status, str(error)) from None
@@ -196,4 +212,7 @@ def install_provider_hub_http(
         except ConversationError as error:
             raise HTTPException(error.status, str(error)) from None
 
+    from ac_platform.provider_hub.control_http import install
+
+    install(router, settings, dependency, admit, browser_only)
     application.include_router(router)

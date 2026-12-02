@@ -52,7 +52,9 @@ class ProviderModel:
         self,
         config: Mapping[str, Any],
         *,
-        client: Callable[[], text_models.TextModel] = text_models.Gemini,
+        client: Callable[[], text_models.TextModel] = lambda: text_models.Gemini(
+            feature="lead_desk_ai"
+        ),
     ) -> None:
         self.provider = str(config.get("provider") or "gemini")
         self.model = model_name(config)
