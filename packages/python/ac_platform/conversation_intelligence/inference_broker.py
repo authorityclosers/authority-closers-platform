@@ -1238,7 +1238,7 @@ def _child_execute(frame: bytes) -> bytes:
             raise InferenceBrokerError("broker_provider_result_binding_mismatch")
         if len(result.raw_json) > MAX_JSON_BYTES:
             raise InferenceBrokerError("broker_response_too_large")
-        return _encode_frame(
+        response_frame = _encode_frame(
             {
                 "schema": BROKER_SCHEMA,
                 "kind": "response",
@@ -1253,6 +1253,11 @@ def _child_execute(frame: bytes) -> bytes:
             },
             result.raw_json,
         )
+        # A successful native response or request-id may reflect a credential.
+        # Never send it across the child boundary or into canonical receipts.
+        if credential and credential.encode() in response_frame:
+            raise ProviderError("provider_response_invalid")
+        return response_frame
     except InferenceBrokerError as error:
         return _child_response_error(error.code)
     except ProviderError as error:
