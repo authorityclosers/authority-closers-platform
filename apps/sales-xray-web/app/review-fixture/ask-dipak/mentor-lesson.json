@@ -44,11 +44,7 @@
   ],
   "cue": "Customer की पहली complaint को पूरी कहानी मत मानिए।",
   "mission": "अगली तीन discovery calls में customer की बड़ी problem सुनकर एक सवाल पूछें: “यह problem किस step पर दिखती है?”",
-  "next": [
-    "PG02",
-    "CS01",
-    "PG05"
-  ],
+  "next": ["PG02", "CS01", "PG05"],
   "before": "Customer ने जो problem बताई, वही पूरी problem होगी।",
   "after": "पहली बात को शुरुआत मानिए; सही सवालों से समझिए कि परेशानी सच में कहाँ हो रही है।"
 }

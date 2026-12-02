@@ -19,18 +19,16 @@ vi.mock("../notice-center", () => ({ notify: fake.notify }));
 let root: Root;
 let host: HTMLDivElement;
 beforeEach(() => {
-  fake.read
-    .mockReset()
-    .mockResolvedValue({
-      missions: [
-        {
-          question_id: "PG01",
-          title: "Ask deeper questions",
-          mission: "Ask one connected question",
-          answer: null,
-        },
-      ],
-    });
+  fake.read.mockReset().mockResolvedValue({
+    missions: [
+      {
+        question_id: "PG01",
+        title: "Ask deeper questions",
+        mission: "Ask one connected question",
+        answer: null,
+      },
+    ],
+  });
   fake.write.mockReset().mockResolvedValue({});
   fake.notify.mockClear();
   host = document.createElement("div");
