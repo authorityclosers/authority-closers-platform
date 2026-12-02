@@ -1,0 +1,20 @@
+--- a/usr/local/sbin/ac-ship
++++ b/usr/local/sbin/ac-ship
+@@ -322,7 +322,7 @@
+ /usr/local/sbin/ac-release pause staging >/dev/null
+ systemctl start ac-canary@staging.service
+ [ "$(systemctl show ac-canary@staging.service -p Result --value)" = success ] || fail "staging canary failed for ${M:0:7}"
+-tell "$VER is live on staging and its canary passed: https://salesxray-staging.authorityclosers.com"
++tell "$VER is live on staging and its canary passed: https://app-staging.salesxray.in"
+ [ "$STAGING_ONLY" = 1 ] && { say "staging only: done"; exit 0; }
+ 
+ fi
+@@ -366,7 +366,7 @@
+ if [ "$(systemctl show ac-canary@production.service -p Result --value)" != success ]; then
+   fail "production canary failed after $VER; check now (rollback: ac-release rollback production)"
+ fi
+-say "$VER is live on production and its canary passed: https://salesxray.authorityclosers.com"
++say "$VER is live on production and its canary passed: https://app.salesxray.in"
+ # The owner's one message for this release: 3-5 plain bullets from the title and the link, sent once per version.
+ /usr/local/sbin/ac-release-notice live --version "$VER" --title "$TITLE" >/dev/null 2>&1 \
+   || say "WARN: the owner's live note for $VER was not sent (see /var/log/ac-notify.log)"

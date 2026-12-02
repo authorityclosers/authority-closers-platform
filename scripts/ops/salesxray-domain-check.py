@@ -37,7 +37,7 @@ from uuid import uuid4
 
 ROUTE = "x-authority-closers-route"
 FAMILIES: dict[str, dict[str, object]] = {
-    # The old address serves its API and MCP itself, for good.
+    # The old address proxies installed-client APIs and existing OAuth connections.
     "old": {
         "app": "salesxray.authorityclosers.com",
         "api": "salesxray.authorityclosers.com",
@@ -115,6 +115,9 @@ def checks(
     def page() -> Result:
         status, headers, _ = get(app, "GET", "/login")
         route = headers.get(ROUTE, "-")
+        if family == "old":
+            where = headers.get("location", "")
+            return (status == 301 and where == "https://app.salesxray.in/login"), f"{status} canonical"
         return status == 200 and route.startswith("sales-xray-"), f"{status} {route}"
 
     def resource() -> Result:
@@ -190,6 +193,8 @@ def checks(
         ("website-line", script),
     ]
     if forward:
+        if family == "old":
+            found.append(("page-path-query", forwards(app, "app.salesxray.in", 301)))
         to_landing = [str(host) for host in names["landing"]]  # type: ignore[union-attr]
         found += [
             (f"forward-{host}", forwards(str(host), to_landing[0], 301))

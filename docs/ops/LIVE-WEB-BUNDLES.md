@@ -1,3 +1,11 @@
+> Domain migration, 2 December 2026: new builds open `https://app.salesxray.in`.
+> The publisher builds and signs one manifest per production host. The canonical
+> host reads `AC_APP_WEB_ROOT/app.salesxray.in/`; the compatibility host retains
+> the historical root. Never overwrite either with the other host’s signature.
+> `AC_WEB_BUNDLE_HOST` selects a single host for a controlled retry; the normal
+> timer publishes both. State is separate per host. Existing old-host examples
+> below document the installed-client compatibility contract.
+
 # Live web updates: signed web bundles for the phone apps
 
 Owner, 28 Oct 2026: "Why aren't I getting the app update on Play Store automatically ... I need new updated".

@@ -69,10 +69,8 @@ def install_websites_http(application: FastAPI, ctx: RouteContext) -> None:
     read_actor = getattr(ctx.require_actor, "read_only", ctx.require_actor)
 
     def app_url(request: Request) -> str:
-        # The website line a new install copies names the app of the address the owner is on:
-        # app.salesxray.in or the old one. Lines already on customers' sites keep the old
-        # address, which stays served for good (2 Nov 2026).
-        return settings.sales_xray_origin_for(request.url.hostname) or ""
+        # Existing snippets stay compatible; newly copied snippets use the canonical app.
+        return settings.sales_xray_origin_for(None) or ""
 
     def same_host(request: Request, headers: dict[str, str]) -> None:
         if not settings.is_sales_xray_host(request.url.hostname):

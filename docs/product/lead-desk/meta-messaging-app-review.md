@@ -19,7 +19,7 @@ password and confirms the declarations; Submit only on the owner's clear yes.
 | Tech Provider | accepted 20 Oct. Access verification for the AC business was "In review" | Owner checks Business Suite → Security center |
 | API calls per permission (`api_precheck`) | not complete for 9 permissions. Parent app: 0 calls in 30 days; dev test app 1116775534070252: also 0, although the 20 Oct dev test made calls inside the 30-day window (the counter may not count every call type; make fresh calls anyway) | One real call per permission within 30 days before submitting. Run the dev checklist in §4 the day before |
 | `test_page` step for pages_messaging | not complete | Meta wants a Page used for the test. Pick "Sales Xray Test Leads" 1326368220570095 in the form |
-| Prod webhooks | none on the parent; prod verify token held back on purpose | Owner's yes, then subscribe prod `whatsapp_business_account`, `page` (messages, messaging_postbacks, message_deliveries, message_reads, message_echoes, feed) and `instagram` (messages, messaging_postbacks, messaging_seen, comments) to salesxray.authorityclosers.com, and set the prod verify token in Infisical. Reviewers test against production |
+| Prod webhooks | none on the parent; prod verify token held back on purpose | Owner's yes, then subscribe prod `whatsapp_business_account`, `page` (messages, messaging_postbacks, message_deliveries, message_reads, message_echoes, feed) and `instagram` (messages, messaging_postbacks, messaging_seen, comments) to app.salesxray.in, and set the prod verify token in Infisical. Reviewers test against production |
 | App icon | not uploaded (`app_icon_url: null`) | Upload with the file-input trick (the console's Choose file opens a native picker: patch `HTMLInputElement.prototype.click` to append the input, then upload to it) |
 | Contact email | `contact_email_verified: false` | Owner clicks Meta's verify mail |
 | Instagram test account | none linked to the test Page (20 Oct note §4) | Owner links an Instagram professional test account to the Page and turns on "Allow access to messages" |
@@ -93,7 +93,7 @@ Blur Telegram pop-ups, cut other windows, and use no real customer data (as for 
 
 ## 4. Reviewer instructions (draft)
 
-1. Go to https://salesxray.authorityclosers.com and sign in with the test account below (email and password).
+1. Go to https://app.salesxray.in and sign in with the test account below (email and password).
 2. Open **Settings → Connected apps**.
 3. **WhatsApp:** press Connect and finish Meta's Embedded Signup with a WhatsApp Business account you control. Then open Chats, send a WhatsApp message to that number from any phone, and reply from Sales Xray.
 4. **Messenger and Instagram:** press Connect on "Messenger", sign in with a Facebook account that manages a Page (and its linked Instagram professional account), grant the permissions, and pick the Page. Message the Page from another account: the conversation appears under Chats; reply from there.
@@ -184,7 +184,7 @@ selling stays on the sellers' numbers). The same values go on the test number no
 | About (139 max) | Sales X-Ray: calls, leads and AI coaching for sales teams. |
 | Description | Sales X-Ray is a sales CRM and AI call-coaching app for sales teams, by Authority Closers. This number sends Sales X-Ray updates and answers your questions about the app. |
 | Email | admin@authorityclosers.com |
-| Website | https://salesxray.authorityclosers.com |
+| Website | https://app.salesxray.in |
 | Vertical | PROF_SERVICES (Professional Services) |
 
 Until approval: Meta's test number +1 555 656 0179 (WABA 1000985176354249) for test
@@ -198,3 +198,9 @@ about a submission that seems stuck: developers.facebook.com/support → AI Deve
 Assistant → if it can't help, its prefilled support request (an app admin submits it),
 naming the app ID, the submission ID, business verification (16 Oct 2026) and Tech
 Provider status. Check the app's Required actions and the business's Alerts first.
+
+
+Domain migration (2 December 2026): these are the new canonical registration
+values. Add them to existing provider clients first; retain legacy callback
+registrations while installed clients and in-flight state use them. See
+[the migration runbook](../../ops/SALESXRAY-DOMAIN-MIGRATION.md).

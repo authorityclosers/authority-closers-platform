@@ -5,6 +5,7 @@
    Design system v2 (20 Oct): it is the kit Sheet, so a phone swipes it away
    and a computer gets the right-side panel; focus, Escape and the dimmed
    page are the sheet's. */
+import { appOrigin } from "./app-origin";
 import {
   ArrowRight,
   CalendarCheck,
@@ -78,7 +79,7 @@ export function CallsDrawer({
   }
 
   async function copyLink() {
-    const link = `${window.location.origin}${callHref(id)}`;
+    const link = `${appOrigin(window.location.origin)}${callHref(id)}`;
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);

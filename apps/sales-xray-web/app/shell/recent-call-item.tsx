@@ -1,5 +1,6 @@
 "use client";
 
+import { appOrigin } from "../app-origin";
 import { Ellipsis, ExternalLink, Link2, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import {
@@ -205,7 +206,7 @@ export function RecentCallItem({
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(
-        new URL(href, window.location.origin).toString(),
+        new URL(href, appOrigin(window.location.origin)).toString(),
       );
       setCopied(true);
       window.setTimeout(() => {

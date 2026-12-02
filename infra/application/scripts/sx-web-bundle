@@ -41,7 +41,10 @@ from pathlib import Path
 FORMAT = "sx-web-bundle/1"
 CONTEXT = (FORMAT + "\n").encode("utf-8")
 KEY_ENV = "AC_SX_WEB_BUNDLE_SIGNING_KEY"
-HOSTS = ("salesxray.authorityclosers.com", "salesxray-dev.authorityclosers.com")
+HOSTS = (
+    "app.salesxray.in", "app-staging.salesxray.in",
+    "salesxray.authorityclosers.com", "salesxray-dev.authorityclosers.com",
+)
 TYPES = frozenset(
     {
         "html", "js", "mjs", "css", "json", "txt",

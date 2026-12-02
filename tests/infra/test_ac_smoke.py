@@ -195,16 +195,21 @@ def test_entry_contract_preserves_all_other_targets(monkeypatch, environment, su
         (f"https://learner{suffix}{domain}/", 200, None),
         (f"https://learner{suffix}{domain}/healthz", 200, None),
         (f"https://coach{suffix}{domain}/login", 200, None),
-        (f"https://salesxray{suffix}{domain}/", 307, "/dashboard"),
-        (f"https://salesxray{suffix}{domain}/dashboard", 200, None),
-        (f"https://salesxray{suffix}{domain}/health", 200, None),
+        (f"https://app{suffix}.salesxray.in/", 307, "/dashboard"),
+        (f"https://app{suffix}.salesxray.in/dashboard", 200, None),
+        (f"https://app{suffix}.salesxray.in/health", 200, None),
+        (
+            f"https://salesxray{suffix}{domain}/dashboard?from=release&path=a%2Fb",
+            301,
+            f"https://app{suffix}.salesxray.in/dashboard?from=release&path=a%2Fb",
+        ),
         (f"https://api{suffix}{domain}/health/live", 200, None),
         (f"https://api{suffix}{domain}/health/ready", 200, None),
         (f"https://api{suffix}{domain}/v1/programs", 200, None),
         (f"https://api{suffix}{domain}/docs", 404, None),
         (f"https://api{suffix}{domain}/openapi.json", 404, None),
     ]
-    assert len(results) == 11
+    assert len(results) == 12
     assert all(result["ok"] for result in results)
     assert SMOKE.REQUEST_MS == 8000
     assert SMOKE.TOTAL_SECONDS == 110
@@ -229,3 +234,46 @@ def test_legitimate_redirect_still_obeys_request_deadline(monkeypatch):
         307,
         expected_location="/dashboard",
     )["ok"]
+
+
+def test_staging_dns_fallback_keeps_the_new_host_path_query_and_status_checks():
+    class Opener:
+        def open(self, request, timeout):
+            return request, timeout
+
+    edge = SMOKE.StagingEdge(Opener(), "http://127.0.0.1:8080")
+    from urllib.request import Request
+
+    request, timeout = edge.open(Request("https://app-staging.salesxray.in/dashboard?x=a%2Fb"), 8)
+    assert request.full_url == "http://127.0.0.1:8080/dashboard?x=a%2Fb"
+    assert request.get_header("Host") == "app-staging.salesxray.in"
+    assert timeout == 8
+    public, _ = edge.open(Request("https://api-staging.authorityclosers.com/health/ready"), 8)
+    assert public.full_url == "https://api-staging.authorityclosers.com/health/ready"
+
+
+@pytest.mark.parametrize(
+    "environment,edge",
+    [
+        ("production", "http://127.0.0.1:8080"),
+        ("staging", "http://evil.example:8080"),
+        ("staging", "http://127.0.0.1:8080/path"),
+    ],
+)
+def test_dns_fallback_cannot_override_production_or_select_an_external_origin(
+    tmp_path, environment, edge
+):
+    with pytest.raises(SystemExit):
+        SMOKE.main(
+            [
+                environment,
+                "--core",
+                "a" * 40,
+                "--web",
+                "b" * 40,
+                "--state-dir",
+                str(tmp_path),
+                "--sales-xray-edge",
+                edge,
+            ]
+        )

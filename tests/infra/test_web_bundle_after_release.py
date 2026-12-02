@@ -72,7 +72,7 @@ def _fake(path: Path, body: str) -> None:
     path.chmod(path.stat().st_mode | stat.S_IEXEC)
 
 
-def _artifact(tmp_path: Path) -> Path:
+def _artifact(tmp_path: Path, host: str = "salesxray.authorityclosers.com") -> Path:
     export = tmp_path / "export"
     for name in (
         "index.html",
@@ -87,7 +87,7 @@ def _artifact(tmp_path: Path) -> Path:
     command = [sys.executable, str(TOOL), "pack", str(export), "--out", str(artifact)]
     command += [
         "--host",
-        "salesxray.authorityclosers.com",
+        host,
         "--sha",
         FULL,
         "--commit-at-ms",
@@ -105,6 +105,7 @@ def _run(
     state: str | None = None,
     run_file: str | None = None,
     outcome: str = "success",
+    host: str = "salesxray.authorityclosers.com",
 ) -> subprocess.CompletedProcess[str]:
     _fake(tmp_path / "gh", GH)
     _fake(tmp_path / "secrets", SECRETS)
@@ -129,6 +130,7 @@ def _run(
         (state_dir / "run").write_text(run_file + "\n")
     env = dict(os.environ)
     env.update(
+        AC_WEB_BUNDLE_HOST=host,
         AC_WEB_BUNDLE_SHIP_LOG=str(tmp_path / "ac-ship.log"),
         AC_WEB_BUNDLE_LOG=str(tmp_path / "hook.log"),
         AC_WEB_BUNDLE_STATE=str(state_dir),
@@ -140,7 +142,7 @@ def _run(
         AC_WEB_BUNDLE_CURL=str(tmp_path / "curl"),
         AC_WEB_BUNDLE_PAUSE="0",
         AC_WEB_BUNDLE_ROUNDS="3",
-        ARTIFACT=str(_artifact(tmp_path)),
+        ARTIFACT=str(_artifact(tmp_path, host)),
         PUBLISHED=str(published),
         FAKE_GH_OUTCOME=outcome,
     )
@@ -239,3 +241,12 @@ def test_units_run_the_installed_hook_every_five_minutes() -> None:
     assert "ExecStart=/usr/local/sbin/ac-web-bundle-after-release" in service
     assert "OnCalendar=*:2/5" in timer
     assert "WantedBy=timers.target" in timer
+
+
+def test_canonical_bundle_is_signed_and_verified_for_the_new_host(tmp_path: Path) -> None:
+    result = _run(tmp_path, host="app.salesxray.in")
+    assert result.returncode == 0, (tmp_path / "hook.log").read_text()
+    manifest = json.loads((tmp_path / "app-web" / "manifest.json").read_text())
+    assert json.loads(manifest["payload"])["host"] == "app.salesxray.in"
+    dispatch = next(c for c in _calls(tmp_path) if c[:2] == ["workflow", "run"])
+    assert "host=app.salesxray.in" in dispatch

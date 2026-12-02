@@ -27,7 +27,7 @@ from collections.abc import Iterable, Mapping
 from datetime import datetime
 from typing import Any
 
-APP_HOST = "https://salesxray.authorityclosers.com"
+APP_HOST = "https://app.salesxray.in"
 SHORT_HOLDS = {"ai_short_call": "short_call", "ai_no_conversation": "no_conversation"}
 # The plan is held before coaching because the call isn't sales (luna-pipeline's first step).
 HOLDS = {**SHORT_HOLDS, "ai_not_sales": "not_sales"}

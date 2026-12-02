@@ -30,7 +30,7 @@ elseif (([uri]$BrowserOrigin).Port -ne $BrowserPort) {
 }
 $Bundler = if ($Webpack) { "--webpack" } else { "--turbopack" }
 $InnerOrigin = "http://127.0.0.1:$InnerPort"
-$ProductionOrigin = "https://salesxray.authorityclosers.com"
+$ProductionOrigin = "https://app.salesxray.in"
 
 if ($BrowserPort -eq $InnerPort) {
     throw "BrowserPort and InnerPort must be different."

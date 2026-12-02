@@ -48,8 +48,8 @@ Code: `packages/python/ac_platform/http/identity_provider_apple.py`; routes
 
    | | Domain | Return URL |
    | --- | --- | --- |
-   | production | `salesxray.authorityclosers.com` | `https://salesxray.authorityclosers.com/v1/auth/apple/callback` |
-   | staging | `salesxray-staging.authorityclosers.com` | `https://salesxray-staging.authorityclosers.com/v1/auth/apple/callback` |
+   | production | `app.salesxray.in` | `https://app.salesxray.in/v1/auth/apple/callback` |
+   | staging | `app-staging.salesxray.in` | `https://app-staging.salesxray.in/v1/auth/apple/callback` |
    | dev | `salesxray-dev.authorityclosers.com` | `https://salesxray-dev.authorityclosers.com/v1/auth/apple/callback` |
 
    One Services ID can hold all three, or make one per environment (cleaner if
@@ -96,3 +96,9 @@ Access cookie). Production is not behind Access.
 4. Sign in again: the same account, no new link.
 5. An Apple ID whose email already has a Sales Xray account: linked and signed
    in; for a staff account the corner card says to sign in another way.
+
+
+Domain migration (2 December 2026): these are the new canonical registration
+values. Add them to existing provider clients first; retain legacy callback
+registrations while installed clients and in-flight state use them. See
+[the migration runbook](../../ops/SALESXRAY-DOMAIN-MIGRATION.md).

@@ -139,7 +139,7 @@ def test_the_live_note_is_one_plain_message_with_at_most_five_bullets_and_the_li
     assert 3 <= len(bullets) <= 5
     assert bullets[0].startswith("Ask Dipak learning library")
     assert bullets[-1].startswith("Also: Didn't call with Undo")
-    assert "Open it: https://salesxray.authorityclosers.com" in text
+    assert "Open it: https://app.salesxray.in" in text
     assert notice.PHONES_LINE not in text
     for word in ("canary", "staging", "merged", "Sales Xray v1.60:", "PR", "CI"):
         assert word not in text

@@ -25,6 +25,10 @@ describe("OAuth discovery", () => {
       "https://salesxray-dev.authorityclosers.com",
     );
     expect(of("app.salesxray.in")).toBe("https://app.salesxray.in");
+    expect(of("app-staging.salesxray.in")).toBe(
+      "https://app-staging.salesxray.in",
+    );
+    expect(of("app-staging.salesxray.in.evil.example")).toBeNull();
     expect(of("127.0.0.1:3026")).toBe("http://127.0.0.1:3026");
     expect(of("evil.example")).toBeNull();
     expect(of("salesxray.authorityclosers.com.evil.example")).toBeNull();

@@ -1,5 +1,6 @@
 "use client";
 
+import { appOrigin } from "./app-origin";
 import { CALLS_PATH } from "./analysis-routes";
 import { callHref } from "./acquisition-client";
 import {
@@ -1219,7 +1220,7 @@ function CallsLibraryContent({
             String(insight?.questions ?? ""),
             String(insight?.signals.commitments ?? ""),
             String(insight?.signals.business ?? ""),
-            `${window.location.origin}${callHref(submission.id, studioHref)}`,
+            `${appOrigin(window.location.origin)}${callHref(submission.id, studioHref)}`,
           ];
         }),
       ],

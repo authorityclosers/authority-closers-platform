@@ -666,7 +666,10 @@ def test_staging_keeps_only_its_own_sales_xray_address() -> None:
 
     values["sales_xray_app_url"] = "https://salesxray-staging.authorityclosers.com"
     settings = Settings(environment="staging", _env_file=None, **values)  # type: ignore[arg-type]
-    assert settings.sales_xray_hosts == {"salesxray-staging.authorityclosers.com"}
+    assert settings.sales_xray_hosts == {
+        "salesxray-staging.authorityclosers.com",
+        "app-staging.salesxray.in",
+    }
     assert settings.sales_xray_origin_for("app.salesxray.in") == values["sales_xray_app_url"]
 
 

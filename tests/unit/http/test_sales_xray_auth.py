@@ -1510,11 +1510,11 @@ def test_sales_xray_app_exchange_is_only_on_the_sales_xray_host() -> None:
 SALES_NEW_ORIGIN = "https://app.salesxray.in"
 
 
-def _sales_production_settings() -> Settings:
+def _sales_production_settings(canonical: str = SALES_PRODUCTION_ORIGIN) -> Settings:
     values = _deployment_values("production")
     values.update(
         {
-            "sales_xray_app_url": SALES_PRODUCTION_ORIGIN,
+            "sales_xray_app_url": canonical,
             "learner_consent_version": "production-test-document-v1",
             "public_learner_tenant_id": "22222222-2222-4222-8222-222222222222",
             "operations_tenant_id": "33333333-3333-4333-8333-333333333333",
@@ -1523,13 +1523,14 @@ def _sales_production_settings() -> Settings:
     return Settings(environment="production", _env_file=None, **values)  # type: ignore[arg-type]
 
 
+@pytest.mark.parametrize("canonical", [SALES_PRODUCTION_ORIGIN, SALES_NEW_ORIGIN])
 @pytest.mark.parametrize("origin", [SALES_PRODUCTION_ORIGIN, SALES_NEW_ORIGIN])
 def test_google_sign_in_ends_on_the_sales_xray_address_it_started_on(
-    origin: str, monkeypatch: pytest.MonkeyPatch
+    origin: str, canonical: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(auth_module, "AsyncIdentityApplication", _CallbackIdentityApplication)
     provider = _SuccessfulProvider()
-    settings = _sales_production_settings()
+    settings = _sales_production_settings(canonical)
     client = _client(settings=settings, provider=provider)
     host = urlsplit(origin).hostname
     started = client.get(
@@ -1568,6 +1569,8 @@ def test_google_sign_in_ends_on_the_sales_xray_address_it_started_on(
         if value.lower().startswith(f"{DEPLOYMENT_SESSION_COOKIE.lower()}=")
     )
     assert "domain=" not in session_cookie
+    for attribute in ("secure", "httponly", "path=/", "samesite=lax"):
+        assert attribute in session_cookie
 
 
 def test_nobody_starts_a_sales_xray_sign_in_on_the_api_only_host() -> None:

@@ -31,7 +31,7 @@ import {
 import { pathToFileURL } from "node:url";
 import { isJunk } from "../../ci/wb_readability_lib.mjs";
 
-export const HOST = process.env.SX_HOST || "salesxray.authorityclosers.com";
+export const HOST = process.env.SX_HOST || "app.salesxray.in";
 const ORIGIN = `https://${HOST}`;
 const EDGE = process.env.SX_EDGE || "http://127.0.0.1:8080";
 const ROOT = process.env.SX_MONITOR_ROOT || "/home/acdev/qa-monitor";

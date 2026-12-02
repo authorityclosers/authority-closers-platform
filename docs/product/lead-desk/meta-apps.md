@@ -27,7 +27,7 @@ app can use them), and a parent can have up to 50.
 | | dev | staging | production |
 | --- | --- | --- | --- |
 | App | test app "… (dev)" | test app "… (staging)" | the parent app |
-| Return address | `https://salesxray-dev.authorityclosers.com/v1/lead-desk/meta/callback` | `https://salesxray-staging.authorityclosers.com/v1/lead-desk/meta/callback` | `https://salesxray.authorityclosers.com/v1/lead-desk/meta/callback` |
+| Return address | `https://salesxray-dev.authorityclosers.com/v1/lead-desk/meta/callback` | `https://app-staging.salesxray.in/v1/lead-desk/meta/callback` | `https://app.salesxray.in/v1/lead-desk/meta/callback` |
 | Lead webhook | same host, `/v1/lead-desk/meta/webhook` | same | same |
 | Who can connect | people with a role on the app | same | any business, after Advanced Access |
 | Infisical | `dev` `/sales-xray-dev` | `staging` `/application` | `prod` `/application` |
@@ -123,3 +123,9 @@ variable explicitly, so these five must be added there (and to
 - **WhatsApp Business Tools MCP** (Meta, released 15 Sep 2026): business
   account, numbers, templates, webhooks. Its address still has to be read from
   Meta's WhatsApp docs.
+
+
+Domain migration (2 December 2026): these are the new canonical registration
+values. Add them to existing provider clients first; retain legacy callback
+registrations while installed clients and in-flight state use them. See
+[the migration runbook](../../ops/SALESXRAY-DOMAIN-MIGRATION.md).

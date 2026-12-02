@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 TOTAL_SECONDS = 110
 REQUEST_MS = 8000
@@ -28,14 +29,16 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def targets(environment):
     suffix = "-staging" if environment == "staging" else ""
     domain = ".authorityclosers.com"
+    app = f"app{suffix}.salesxray.in"
     return (
         [
             ("learner", "learner", "/", 200),
             ("learner_health", "learner", "/healthz", 200),
             ("coach_login", "coach", "/login", 200),
-            ("salesxray", "salesxray", "/", 307),
-            ("salesxray_dashboard", "salesxray", "/dashboard", 200),
-            ("salesxray_health", "salesxray", "/health", 200),
+            ("salesxray", app, "/", 307),
+            ("salesxray_dashboard", app, "/dashboard", 200),
+            ("salesxray_health", app, "/health", 200),
+            ("salesxray_old_redirect", "salesxray", "/dashboard?from=release&path=a%2Fb", 301),
             ("api_live", "api", "/health/live", 200),
             ("api_ready", "api", "/health/ready", 200),
             ("api_programs", "api", "/v1/programs", 200),
@@ -72,17 +75,44 @@ def probe(opener, url, expected, expected_location=None):
     }
 
 
-def run_checks(environment):
+class StagingEdge:
+    """Brief-authorized DNS fallback; identical target Host, path and status checks."""
+
+    def __init__(self, opener, edge):
+        self.opener, self.edge = opener, edge
+
+    def open(self, request, timeout):
+        parsed = urlsplit(request.full_url)
+        if parsed.hostname in {
+            "app-staging.salesxray.in",
+            "salesxray-staging.authorityclosers.com",
+        }:
+            request = urllib.request.Request(  # noqa: S310 - validated loopback edge only
+                self.edge + urlunsplit(("", "", parsed.path, parsed.query, "")),
+                headers={**dict(request.header_items()), "Host": parsed.hostname},
+            )
+        return self.opener.open(request, timeout=timeout)
+
+
+def run_checks(environment, sales_xray_edge=None):
     checks, suffix, domain = targets(environment)
     opener = urllib.request.build_opener(NoRedirect())
+    if sales_xray_edge:
+        opener = StagingEdge(opener, sales_xray_edge)
     results = []
     for name, host, path, expected in checks:
         try:
             result = probe(
                 opener,
-                "https://" + host + suffix + domain + path,
+                "https://" + (host if "." in host else host + suffix + domain) + path,
                 expected,
-                expected_location="/dashboard" if name == "salesxray" else None,
+                expected_location=(
+                    "/dashboard"
+                    if name == "salesxray"
+                    else f"https://app{suffix}.salesxray.in{path}"
+                    if name == "salesxray_old_redirect"
+                    else None
+                ),
             )
         except TimeoutError:
             raise
@@ -132,14 +162,39 @@ def main(argv=None):
     parser.add_argument("--core", required=True)
     parser.add_argument("--web", required=True)
     parser.add_argument("--state-dir", required=True, type=Path)
+    parser.add_argument(
+        "--sales-xray-edge", help="staging only: HTTP loopback edge with target Host"
+    )
     args = parser.parse_args(argv)
+    if args.sales_xray_edge:
+        edge = urlsplit(args.sales_xray_edge)
+        if (
+            args.environment != "staging"
+            or edge.scheme != "http"
+            or edge.hostname != "127.0.0.1"
+            or not edge.port
+            or edge.username
+            or edge.password
+            or edge.path
+            or edge.query
+            or edge.fragment
+        ):
+            parser.error("--sales-xray-edge requires staging and http://127.0.0.1:PORT")
     if not all(re.fullmatch(r"[0-9a-f]{7,64}", sha) for sha in (args.core, args.web)):
         parser.error("invalid source revision")
     previous = signal.signal(signal.SIGALRM, deadline)
     signal.alarm(TOTAL_SECONDS)
     try:
         try:
-            checks = run_checks(args.environment)
+            checks = (
+                run_checks(args.environment, args.sales_xray_edge)
+                if args.sales_xray_edge
+                else run_checks(args.environment)
+            )
+            if args.sales_xray_edge:
+                for check in checks:
+                    if check["check"].startswith("salesxray"):
+                        check["transport"] = "staging-edge-host-header"
             result = "pass" if checks and all(item["ok"] for item in checks) else "fail"
         except TimeoutError:
             checks, result = [{"check": "deadline", "ok": False, "reason": "timeout"}], "fail"

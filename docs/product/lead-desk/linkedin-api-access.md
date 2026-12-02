@@ -12,13 +12,13 @@ Nothing works until LinkedIn grants each product.
 |---|---|
 | App name | Sales Xray |
 | LinkedIn Page | Authority Closers' Company Page. The owner names it; a **Page admin must verify** the app (step 3) |
-| Privacy policy URL | https://salesxray.authorityclosers.com/privacy |
+| Privacy policy URL | https://app.salesxray.in/privacy |
 | App logo | `brand-20261023/icon/sales-xray-icon-1024.png` (square PNG; LinkedIn asks for at least 100×100) |
 | Legal agreement | the owner ticks LinkedIn's API Terms (his account) |
 | Description (Settings tab) | Sales Xray is a sales CRM and call-coaching app for small and mid-sized businesses in India. A business connects its own LinkedIn ad account so its Lead Gen Form leads reach its sales team within minutes, and so it can tell LinkedIn which leads became customers. |
-| Website | https://salesxray.authorityclosers.com |
+| Website | https://app.salesxray.in |
 | Business email | admin@authorityclosers.com |
-| Authorized redirect URLs (Auth tab) | `https://salesxray.authorityclosers.com/v1/lead-desk/linkedin/callback`, plus `https://salesxray-staging.authorityclosers.com/v1/lead-desk/linkedin/callback` and `https://salesxray-dev.authorityclosers.com/v1/lead-desk/linkedin/callback` |
+| Authorized redirect URLs (Auth tab) | `https://app.salesxray.in/v1/lead-desk/linkedin/callback`, plus `https://app-staging.salesxray.in/v1/lead-desk/linkedin/callback` and `https://salesxray-dev.authorityclosers.com/v1/lead-desk/linkedin/callback` |
 
 ## 2. Product requests (Products tab), with the answers
 
@@ -30,12 +30,12 @@ Account Manager, Campaign Manager or Lead Gen Forms Manager on the ad account.
 
 | Question (wording varies) | Answer |
 |---|---|
-| Company and product | Authority Closers (India). Sales Xray, a sales CRM with call coaching, used by SMB sales teams in India: https://salesxray.authorityclosers.com |
+| Company and product | Authority Closers (India). Sales Xray, a sales CRM with call coaching, used by SMB sales teams in India: https://app.salesxray.in |
 | Use case | CRM lead sync. A business connects its own LinkedIn ad account in Sales Xray (Settings → Connected apps). New Lead Gen Form responses arrive in that business's Sales Xray lead list so its sellers call back within minutes. |
 | How do you use the API? | OAuth 2.0 (3-legged) per business. We list the ad accounts the person can manage and their lead forms (`/rest/leadForms`). We subscribe to `/rest/leadNotifications` for real-time delivery, verifying LinkedIn's challenge with our client secret. We read each response (`/rest/leadFormResponses`), and we pull every 10 minutes as a safety net. |
 | Who are your customers? | Businesses using Sales Xray. Each connects only ad accounts it manages. |
 | Expected volume | Up to 100 businesses in the first 6 months, a few hundred leads a day in total |
-| Data use | Lead answers are stored only in that business's organisation, encrypted at rest and in transit. Nothing is sold or used for advertising, and nothing goes to AI models. Deletion on request: https://salesxray.authorityclosers.com/data-deletion |
+| Data use | Lead answers are stored only in that business's organisation, encrypted at rest and in transit. Nothing is sold or used for advertising, and nothing goes to AI models. Deletion on request: https://app.salesxray.in/data-deletion |
 | Do you share data with third parties? | No. Hosting (Hostinger, Mumbai), network (Cloudflare) and backups (Google Drive, encrypted) are our processors. |
 | Screenshots or video | Settings → Connected apps, Leads → Lead sources, a lead from LinkedIn. Recorded once the connector is on dev, like the Meta and Google demos |
 
@@ -82,3 +82,9 @@ This mirrors `connectors/meta.py`:
 
 Sources: [Lead Sync access](https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/getting-access-leadsync?view=li-lms-2024-07),
 [Lead Sync use case and webhooks](https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/lead-sync-usecase).
+
+
+Domain migration (2 December 2026): these are the new canonical registration
+values. Add them to existing provider clients first; retain legacy callback
+registrations while installed clients and in-flight state use them. See
+[the migration runbook](../../ops/SALESXRAY-DOMAIN-MIGRATION.md).

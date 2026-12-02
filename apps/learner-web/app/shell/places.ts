@@ -58,10 +58,10 @@ export function routeTitle(path: string) {
 /** Reverse of Sales X-Ray's learner-auth map; unknown hosts never guess. */
 export function salesXrayForHost(hostname: string): string | null {
   const origins = new Map([
-    ["learner.authorityclosers.com", "https://salesxray.authorityclosers.com"],
+    ["learner.authorityclosers.com", "https://app.salesxray.in"],
     [
       "learner-staging.authorityclosers.com",
-      "https://salesxray-staging.authorityclosers.com",
+      "https://app-staging.salesxray.in",
     ],
   ]);
   return origins.get(hostname.toLowerCase()) ?? null;

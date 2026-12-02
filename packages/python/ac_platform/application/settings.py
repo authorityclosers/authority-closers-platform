@@ -44,11 +44,14 @@ _DEPLOYMENT_LEARNER_ORIGINS = {
 # Every family of addresses Sales Xray answers on, per environment: its app and, where it has them,
 # its own API and MCP hosts. AC_SALES_XRAY_APP_URL names one family's app, the canonical one used
 # for links made without a request (emails); the others work the same. The customer domain
-# salesxray.in joined on 2 Nov 2026 (owner); the authorityclosers.com address stays for good, since
+# salesxray.in joined on 2 Nov 2026 (owner). The old API is a compatibility alias while
 # installed apps, Meta's webhooks, existing MCP connections and website snippets use it. Nobody
 # signs in on an API or MCP host, so a sign-in or a link back into the app uses its family's app.
 _SALES_XRAY_FAMILIES: dict[str, tuple[dict[str, str], ...]] = {
-    "staging": ({"app": "https://salesxray-staging.authorityclosers.com"},),
+    "staging": (
+        {"app": "https://app-staging.salesxray.in"},
+        {"app": "https://salesxray-staging.authorityclosers.com"},
+    ),
     "production": (
         {"app": "https://salesxray.authorityclosers.com"},
         {

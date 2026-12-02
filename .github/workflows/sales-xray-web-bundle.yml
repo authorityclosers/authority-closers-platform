@@ -15,14 +15,14 @@ on:
       host:
         description: "The site the bundle is for"
         required: false
-        default: salesxray.authorityclosers.com
+        default: app.salesxray.in
         type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: sales-xray-web-bundle-${{ inputs.frozen_sha }}
+  group: sales-xray-web-bundle-${{ inputs.frozen_sha }}-${{ inputs.host }}
   cancel-in-progress: false
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           [[ "$FROZEN_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "frozen_sha must be 40 lowercase hex characters" >&2; exit 2; }
           case "$BUNDLE_HOST" in
-            salesxray.authorityclosers.com|salesxray-dev.authorityclosers.com) ;;
+            app.salesxray.in|app-staging.salesxray.in|salesxray.authorityclosers.com|salesxray-dev.authorityclosers.com) ;;
             *) echo "unknown site $BUNDLE_HOST" >&2; exit 2 ;;
           esac
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
