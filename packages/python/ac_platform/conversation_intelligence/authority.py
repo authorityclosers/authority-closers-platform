@@ -641,6 +641,21 @@ class ConversationAuthority:
         )
         if approval is None or approval.expires_at_epoch <= int(now.timestamp()):
             raise ConversationDenied("This recording and processing stage need current approval.")
+        from ac_platform.conversation_intelligence.inference_broker import InferenceBrokerError
+        from ac_platform.provider_hub.classic import admitted_connection
+
+        try:
+            await admitted_connection(
+                app.database,
+                reference=approval.credential_ref,
+                tenant_id=self.operations_tenant_id,
+                provider=approval.provider_id,
+                model=approval.model_id,
+            )
+        except InferenceBrokerError:
+            raise ConversationDenied(
+                "The approved AI provider connection is unavailable."
+            ) from None
         if (
             plan.duration_ms > approval.max_source_duration_ms
             or (approval.stage == "C2" and recording.source_bytes > MAX_AUDIO_BYTES)
