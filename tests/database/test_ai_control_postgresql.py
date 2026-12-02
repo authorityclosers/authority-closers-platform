@@ -123,7 +123,10 @@ def test_control_account_can_test_save_route_and_disable_without_secret_output(
 
 @pytest.mark.parametrize("provider", MODELS)
 def test_control_speech_probe_save_receipt_and_safe_projection(
-    review_case: ReviewCase, provider: str, caplog: pytest.LogCaptureFixture
+    review_case: ReviewCase,
+    provider: str,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def speech_exercise() -> None:
         case = review_case
@@ -145,6 +148,8 @@ def test_control_speech_probe_save_receipt_and_safe_projection(
                 connection, transport=httpx.MockTransport(handle), resolve=lambda _: "93.184.216.34"
             )
 
+        monkeypatch.setattr("ac_platform.provider_hub.control.SpeechAdapter", adapter)
+
         async with case.sessions() as db, db.begin():
             await db.execute(
                 update(Session)
@@ -156,11 +161,13 @@ def test_control_speech_probe_save_receipt_and_safe_projection(
             async with case.sessions() as db, db.begin():
                 return await Control(
                     ProviderKeys(db, _settings_for(case), environ=PLATFORM)
-                ).change(case.admin_actor, action, body, adapter=adapter)
+                ).change(case.admin_actor, action, body)
 
         body = {"provider": provider, "kind": provider, "key": FIRST, "model": model}
         with pytest.raises(Failure, match="test_required"):
             await change("save", {**body, "receipt": "invalid"})
+        with pytest.raises(Failure, match="provider_speech_model_unsupported"):
+            await change("test", {**body, "model": "unsupported-speech-model"})
         tested = await change("test", body)
         assert tested["ok"] is True
         assert tested["input_tokens"] is None and tested["output_tokens"] is None
@@ -169,7 +176,7 @@ def test_control_speech_probe_save_receipt_and_safe_projection(
             await change(
                 "save", {**body, "receipt": tested["receipt"], "key": "changed-synthetic-key"}
             )
-        async with case.sessions() as db:
+        async with case.sessions() as db, db.begin():
             view = await Control(ProviderKeys(db, _settings_for(case), environ=PLATFORM)).view(
                 case.admin_actor
             )
@@ -183,7 +190,7 @@ def test_control_speech_probe_save_receipt_and_safe_projection(
                     "targets": [{"connection_id": saved["id"], "model": model}],
                 },
             )
-        async with case.sessions() as db:
+        async with case.sessions() as db, db.begin():
             service = Control(ProviderKeys(db, _settings_for(case), environ=PLATFORM))
             view = await service.view(case.admin_actor)
             row = await db.get(IntegrationSecret, UUID(saved["id"]))
