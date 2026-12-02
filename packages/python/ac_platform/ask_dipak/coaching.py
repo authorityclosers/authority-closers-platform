@@ -2,9 +2,9 @@
 meeting, section 5, decisions D7 and D9; migration 0155).
 
 1. A seller ticks Next-call missions in lessons (store.set_item). From the ticked ones they keep
-   up to three active ("one at a time; capable sellers take three").
-2. After each call they answer yes or no for each active mission. Answering again for the same
-   call and mission adds a row; the newest stands.
+   up to six active (December interactive mentor spec §19).
+2. After each call they answer Yes, Partly, Not yet or No opportunity per active mission.
+   Answering again for the same call and mission adds a row; the newest stands.
 3. The count per mission is the calls whose answer stands at yes, with the calls answered no
    beside it. Nothing else is tracked or scored (D7), and a tick is the seller's own word.
 
@@ -36,6 +36,7 @@ from ac_platform.ask_dipak.store import (
 from ac_platform.conversation_intelligence.acquisition_models import (
     ConversationAcquisitionUsage,
 )
+from ac_platform.identity.models import Person
 from ac_platform.lead_desk.models import Lead, LeadEvent
 
 #: At most this many missions are active at a time (meeting, section 5, point 7).
@@ -58,7 +59,7 @@ class NotTicked(ValueError):
 
 
 class TooManyActive(ValueError):
-    """Three missions are already active; one has to be dropped first."""
+    """Six missions are already active; one has to be dropped first."""
 
 
 class NotAsked(ValueError):
@@ -110,8 +111,10 @@ async def set_active(
     on: bool,
     now: datetime,
 ) -> tuple[str, ...]:
-    """Makes a ticked mission active (up to three) or drops it; a repeat changes nothing."""
+    """Makes a ticked mission active (up to six) or drops it; a repeat changes nothing."""
     _lesson_mission(question_id)
+    # Serialize the cap check and append for concurrent taps on two devices.
+    await db.execute(select(Person.id).where(Person.id == person_id).with_for_update())
     active = await active_missions(db, person_id)
     if (question_id in active) == on:
         return active
@@ -350,6 +353,8 @@ async def record_answers(
     """Stores the seller's yes or no per mission for their call. Only active missions, or ones
     already answered for this call, can be answered; an answer that already stands adds
     nothing."""
+    # The timestamp fold and idempotence check must see the previous writer.
+    await db.execute(select(Person.id).where(Person.id == person_id).with_for_update())
     active = set(await active_missions(db, person_id))
     standing = await call_answers(db, person_id=person_id, call=call)
     for question_id, _ in answers:
@@ -457,7 +462,7 @@ def _fold_counts(
     for person_id, submission_id, question_id, done, at in rows:
         standing[(person_id, submission_id, question_id)] = (answer_value(done), at)
     counts: dict[UUID, dict[str, dict[str, Any]]] = {}
-    for (person_id, _, question_id), (done, at) in standing.items():
+    for (person_id, _, question_id), (answer, at) in standing.items():
         mission = counts.setdefault(person_id, {}).setdefault(
             question_id,
             {
@@ -474,7 +479,7 @@ def _fold_counts(
             "legacy_no": "not_done_calls",
             "partly": "partly_calls",
             "no_opportunity": "no_opportunity_calls",
-        }[done]
+        }[answer]
         mission[counter] += 1
         mission["last_answered_at"] = max(mission["last_answered_at"], at)
     return counts
