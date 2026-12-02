@@ -1,0 +1,9 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "e8977aee6e6cce5c531f00ef4236956d51c41cdf",
+  "routes": [
+    "/review-fixture/ai-providers"
+  ],
+  "diagnostic_only": true,
+  "scope": "Browser mocks and full computed 130% text; existing shared gates retained in 46823878160 and 46825143322. Not release CI."
+}
