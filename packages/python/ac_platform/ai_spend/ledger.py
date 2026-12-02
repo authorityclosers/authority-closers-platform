@@ -140,6 +140,39 @@ SPEND_SQL = text(
              coalesce(f.input_tokens, 0), coalesce(f.output_tokens, 0), 0, NULL::numeric
       FROM partner_quote_facts f
       WHERE f.created_at >= :since AND f.input_tokens IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM audit_events s JOIN audit_events r
+            ON r.tenant_id = s.tenant_id AND r.resource_type = s.resource_type
+            AND r.resource_id = s.resource_id
+            AND r.payload ->> 'attempt_id' = s.payload ->> 'attempt_id'
+            AND r.action = 'partner_events.ai_route_reserved'
+          WHERE s.tenant_id = f.tenant_id AND s.resource_type = 'conversation_recording'
+            AND s.resource_id = f.recording_id::text
+            AND s.action = 'partner_events.quote_facts.dispatch_started'
+            AND s.payload ->> 'report_draft_id' = f.report_draft_id::text
+            AND s.payload ->> 'profile' = f.profile
+            AND s.payload ->> 'attempt' = f.attempt::text)
+      UNION ALL
+      SELECT 'partner_quote_facts', 'auto', r.occurred_at, 'reserved', '', 0, 0, 0,
+             (r.payload ->> 'reserved_inr')::numeric
+      FROM audit_events r
+      WHERE r.action = 'partner_events.ai_route_reserved' AND r.occurred_at >= :since
+        AND NOT EXISTS (SELECT 1 FROM audit_events e
+          WHERE e.tenant_id = r.tenant_id AND e.resource_type = r.resource_type
+            AND e.resource_id = r.resource_id AND e.action = 'partner_events.ai_route_settled'
+            AND e.payload ->> 'attempt_id' = r.payload ->> 'attempt_id')
+      UNION ALL
+      SELECT 'partner_quote_facts', 'auto', r.occurred_at,
+             attempt ->> 'provider', attempt ->> 'model',
+             coalesce((attempt ->> 'input_tokens')::bigint, 0),
+             coalesce((attempt ->> 'output_tokens')::bigint, 0), 0,
+             (attempt ->> 'cost_inr')::numeric
+      FROM audit_events r JOIN audit_events e
+        ON e.tenant_id = r.tenant_id AND e.resource_type = r.resource_type
+        AND e.resource_id = r.resource_id AND e.action = 'partner_events.ai_route_settled'
+        AND e.payload ->> 'attempt_id' = r.payload ->> 'attempt_id'
+      CROSS JOIN LATERAL jsonb_array_elements(e.payload::jsonb -> 'attempts') attempt
+      WHERE r.action = 'partner_events.ai_route_reserved' AND r.occurred_at >= :since
       UNION ALL
       SELECT 'one_pass', CASE WHEN o.trigger = 'operator' THEN 'operator' ELSE 'auto' END,
              o.created_at, 'gemini', coalesce(o.transcription_model, ''),
