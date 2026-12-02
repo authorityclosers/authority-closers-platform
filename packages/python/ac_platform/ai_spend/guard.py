@@ -92,6 +92,7 @@ def check(
     environment: str,
     trigger: str = "auto",
     now: datetime | None = None,
+    additional_inr: Decimal = Decimal(0),
 ) -> Refusal | None:
     """None to go ahead, else why not. ``connection`` is synchronous."""
     analysis = feature in policy.CAPPED_ANALYSIS
@@ -100,6 +101,12 @@ def check(
     environment = policy.environment_name(environment)
     now = now or datetime.now(UTC)
     zero = Decimal(0)
+    if not additional_inr.is_finite() or additional_inr < zero:
+        raise ValueError("invalid AI reservation")
+
+    def exceeds(spent: Decimal, cap: int) -> bool:
+        return spent >= cap or spent + additional_inr > cap
+
     if environment == "development" and trigger == "backfill":
         return Refusal("ai_spend_no_backfill_on_development", feature, zero, 0)
     if environment == "development" and feature == "call_data_deep" and trigger == "auto":
@@ -110,22 +117,22 @@ def check(
     if not config["background_enabled"] and trigger != "person" and not analysis:
         return Refusal("ai_spend_background_off", feature, zero, 0)
     day = ledger.totals(ledger.read(connection, now - timedelta(hours=24)))
-    if trigger == "backfill" and day.backfill >= config["backfill_daily_cap_inr"]:
+    if trigger == "backfill" and exceeds(day.backfill, config["backfill_daily_cap_inr"]):
         return Refusal(
             "ai_spend_backfill_cap", feature, day.backfill, config["backfill_daily_cap_inr"]
         )
     if feature in policy.CAPPED_HERE:
         cap = int(config["feature_caps_inr"][feature])
         spent = day.by_feature.get(feature, zero)
-        if spent >= cap:
+        if exceeds(spent, cap):
             return Refusal("ai_spend_feature_cap", feature, spent, cap)
     if analysis:
         # Its spend counts towards the totals below, so background jobs stop first.
         return None
-    if day.total >= config["daily_cap_inr"]:
+    if exceeds(day.total, config["daily_cap_inr"]):
         return Refusal("ai_spend_daily_cap", feature, day.total, config["daily_cap_inr"])
     month = ledger.totals(ledger.read(connection, ledger.month_start(now)))
-    if month.total >= config["monthly_cap_inr"]:
+    if exceeds(month.total, config["monthly_cap_inr"]):
         return Refusal("ai_spend_monthly_cap", feature, month.total, config["monthly_cap_inr"])
     return None
 
@@ -137,11 +144,17 @@ async def check_async(
     environment: str,
     trigger: str = "auto",
     now: datetime | None = None,
+    additional_inr: Decimal = Decimal(0),
 ) -> Refusal | None:
     """``check`` for an ``AsyncSession``."""
     refusal: Refusal | None = await database.run_sync(
         lambda sync: check(
-            sync.connection(), feature, environment=environment, trigger=trigger, now=now
+            sync.connection(),
+            feature,
+            environment=environment,
+            trigger=trigger,
+            now=now,
+            additional_inr=additional_inr,
         )
     )
     return refusal
