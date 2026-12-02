@@ -21,7 +21,7 @@ from sqlalchemy import func, insert, select
 from ac_platform.audit.service import AuditRepository
 from ac_platform.integrations import sealed
 from ac_platform.integrations.models import IntegrationSecret
-from ac_platform.provider_hub import envelope
+from ac_platform.provider_hub import envelope, features
 from ac_platform.provider_hub.adapters import MODEL, Connection, Failure, HttpAdapter, Request
 from ac_platform.provider_hub.keys import KEY_TEXT, ProviderKeys
 from ac_platform.provider_hub.routing import FEATURES, FROZEN_FEATURES
@@ -173,13 +173,14 @@ class Control:
             "environment": self.settings.environment,
             "sealing": self.keys.seal_key is not None,
             "connections": [public(row) for row in connections],
-            "execution": "pending_feature_plan_integration",
+            "execution": "two_feature_preferences",
             "features": [
                 {
                     "id": feature,
                     "name": name,
                     "frozen": feature in FROZEN_FEATURES,
-                    "deterministic": feature == "ask_dipak",
+                    "deterministic": False,
+                    "selectable": feature in features.SELECTABLE,
                     **routes.get(feature, {"revision": 0, "targets": []}),
                 }
                 for feature, name in FEATURES.items()
@@ -316,6 +317,76 @@ class Control:
             await self.keys._retire(await self.keys._active(tenant, provider), actor, now)
             await self.audit(actor, "connection_removed", tenant, provider=provider)
             return {"ok": True}
+        if action == "feature_test":
+            import asyncio
+
+            feature = text(body, "feature", 64)
+            if feature not in features.SELECTABLE:
+                raise Failure("feature_uses_default")
+            expected = body.get("expected_revision")
+            if type(expected) is not int or expected < 1:
+                raise Failure("save_route_before_test")
+            runtime = features.from_settings(self.settings)
+            from ac_platform.ask_dipak import library
+
+            served = await library.served(self.database) if feature == "ask_dipak" else None
+
+            def test_feature() -> dict[str, Any]:
+                if feature == "call_data.fast":
+                    request, validate = features.analysis_probe()
+                else:
+                    from ac_platform.provider_hub.mentor import probe
+
+                    request, validate = probe()
+                with runtime.engine.begin() as database:
+                    selected = features.latest(database, tenant, self.settings.environment, feature)
+                    if selected is None or selected.revision != expected or not selected.targets:
+                        raise Failure("save_route_before_test")
+                    if feature == "ask_dipak":
+                        from ac_platform.provider_hub import mentor
+
+                        assert served is not None
+                        draft = mentor.prepare(
+                            runtime,
+                            database,
+                            tenant=tenant,
+                            person=actor.person_id,
+                            question="How can I practise this lesson?",
+                            lessons={"PB03": served.lessons["PB03"]},
+                            version=served.version,
+                        )
+                        prepared, request = draft if draft else (None, request)
+                    else:
+                        prepared = runtime.prepare(
+                            database,
+                            feature=feature,
+                            tenant=tenant,
+                            source=features.digest(["synthetic-feature-test", feature]),
+                            request=request,
+                            check=lambda _: None,
+                        )
+                if prepared is None:
+                    raise Failure("save_route_before_test")
+                result = runtime.execute(prepared, request)
+                validate(result.answer.text)
+                return {
+                    "ok": True,
+                    "revision": prepared[0].revision,
+                    "model": result.actual.model,
+                    "input_tokens": result.answer.usage.input_tokens,
+                    "output_tokens": result.answer.usage.output_tokens,
+                }
+
+            result = await asyncio.to_thread(test_feature)
+            await self.audit(
+                actor,
+                "feature_tested",
+                tenant,
+                feature=feature,
+                revision=result["revision"],
+                model=result["model"],
+            )
+            return result
         if action == "route":
             feature = text(body, "feature", 64)
             if feature not in FEATURES or feature == "provider_test":
@@ -326,10 +397,10 @@ class Control:
                 type(expected) is not int
                 or expected < 0
                 or not isinstance(targets, list)
-                or len(targets) > 4
+                or len(targets) > 1
             ):
                 raise Failure("route_invalid")
-            if feature in FROZEN_FEATURES or feature == "ask_dipak":
+            if feature not in features.SELECTABLE:
                 raise Failure("route_requires_feature_activation")
             await self.lock(tenant)
             latest = (

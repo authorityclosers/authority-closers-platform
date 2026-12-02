@@ -68,7 +68,7 @@ class Source:
         if (
             not isinstance(self.tenant_id, UUID)
             or self.feature not in FEATURES
-            or self.feature in {"ask_dipak", "provider_test"}
+            or self.feature == "provider_test"
             or not _SHA.fullmatch(self.source_sha256)
             or self.operation not in {"text", "gemini_native", "speech"}
             or (self.feature.startswith("one_pass.") and self.operation != "gemini_native")
@@ -407,6 +407,7 @@ def execute(
                         route_revision=plan.revision,
                         started_at=clock(),
                         outcome="started",
+                        reserved_cost_usd=grant.max_cost_usd,
                     )
                 )
         except Failure as error:

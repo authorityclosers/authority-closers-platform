@@ -36,7 +36,7 @@ class Fake:
         return Answer("OK", [], Usage(4, 2))
 
 
-async def exercise(case: ReviewCase) -> None:
+async def exercise(case: ReviewCase, engine: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     async with case.sessions() as db, db.begin():
         await db.execute(
             update(Session)
@@ -69,16 +69,42 @@ async def exercise(case: ReviewCase) -> None:
     with pytest.raises(ConversationDenied):
         await change("save", body, case.foreign_actor)
     route = {
-        "feature": "lead_desk_ai",
+        "feature": "call_data.fast",
         "expected_revision": 0,
         "targets": [{"connection_id": saved["id"], "model": "test-model"}],
     }
+    from ac_platform.integrations import sealed
+    from ac_platform.provider_hub import features
+
+    class FeatureFake(Fake):
+        def chat(self, request: Any) -> Answer:
+            return Answer('{"facts":[]}' if request.schema else "Synthetic draft", [], Usage(4, 2))
+
+    runtime = features.Runtime(
+        engine,
+        case.operations_tenant_id,
+        _settings_for(case).environment,
+        lambda: sealed.load_key(PLATFORM),
+        adapter=FeatureFake,
+    )
+    monkeypatch.setattr(features, "from_settings", lambda _: runtime)
+    with pytest.raises(Failure, match="save_route_before_test"):
+        await change("feature_test", {"feature": "call_data.fast", "expected_revision": 0})
     assert (await change("route", route))["revision"] == 1
+    feature_test = await change(
+        "feature_test", {"feature": "call_data.fast", "expected_revision": 1}
+    )
+    assert feature_test["ok"] is True and feature_test["model"] == "test-model"
+    assert FIRST not in str(feature_test)
+    with pytest.raises(Failure, match="save_route_before_test"):
+        await change("feature_test", {"feature": "call_data.fast", "expected_revision": 2})
+    with pytest.raises(Failure, match="feature_uses_default"):
+        await change("feature_test", {"feature": "call_report", "expected_revision": 1})
     with pytest.raises(Failure, match="route_conflict"):
         await change("route", route)
-    with pytest.raises(Failure, match="route_target_invalid"):
+    with pytest.raises(Failure, match="route_invalid"):
         await change("route", {**route, "expected_revision": 1, "targets": [*route["targets"]] * 2})
-    for feature in ("call_facts", "call_report", "call_transcription", "ask_dipak"):
+    for feature in ("call_facts", "call_report", "call_transcription", "lead_desk_ai"):
         with pytest.raises(Failure, match="route_requires_feature_activation"):
             await change("route", {**route, "feature": feature})
     async with case.sessions() as db, db.begin():
@@ -107,9 +133,9 @@ async def exercise(case: ReviewCase) -> None:
         row = await db.get(IntegrationSecret, UUID(saved["id"]))
     assert FIRST not in str(view) and all(FIRST not in str(e.payload) for e in events)
     assert row is not None and row.sealed.startswith("v2.") and FIRST not in row.sealed
-    assert view["usage"][0]["unknown_cost"] == 1
-    assert view["execution"] == "pending_feature_plan_integration"
-    assert next(f for f in view["features"] if f["id"] == "lead_desk_ai")["revision"] == 1
+    assert all(row["unknown_cost"] == 1 for row in view["usage"])
+    assert view["execution"] == "two_feature_preferences"
+    assert next(f for f in view["features"] if f["id"] == "call_data.fast")["revision"] == 1
     await change("remove", {"provider": "openai"})
     with pytest.raises(Failure, match="route_target_invalid"):
         await change("route", {**route, "expected_revision": 1})
@@ -117,8 +143,10 @@ async def exercise(case: ReviewCase) -> None:
 
 def test_control_account_can_test_save_route_and_disable_without_secret_output(
     review_case: ReviewCase,
+    postgres_harness: Any,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    run(exercise(review_case))
+    run(exercise(review_case, postgres_harness, monkeypatch))
 
 
 @pytest.mark.parametrize("provider", MODELS)
@@ -180,12 +208,12 @@ def test_control_speech_probe_save_receipt_and_safe_projection(
             view = await Control(ProviderKeys(db, _settings_for(case), environ=PLATFORM)).view(
                 case.admin_actor
             )
-        revision = next(f["revision"] for f in view["features"] if f["id"] == "lead_desk_ai")
+        revision = next(f["revision"] for f in view["features"] if f["id"] == "call_data.fast")
         with pytest.raises(Failure, match="route_requires_native_audio"):
             await change(
                 "route",
                 {
-                    "feature": "lead_desk_ai",
+                    "feature": "call_data.fast",
                     "expected_revision": revision,
                     "targets": [{"connection_id": saved["id"], "model": model}],
                 },

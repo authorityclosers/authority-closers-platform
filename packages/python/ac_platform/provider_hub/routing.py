@@ -22,7 +22,7 @@ FEATURES: dict[str, str] = {
     "one_pass.analysis": "One pass analysis",
     "pointer_review": "Pointer review",
     "brain4_shadow": "Brain 4",
-    "call_data.fast": "Call data: fast",
+    "call_data.fast": "Call analysis",
     "call_data.deep": "Call data: deep",
     "lead_desk_ai": "Lead replies",
     "partner_quote_facts": "Partner quote facts",

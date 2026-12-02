@@ -13,6 +13,10 @@ let root: Root;
 let host: HTMLDivElement;
 beforeEach(() => {
   resetLessons();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify({ enabled: false }))),
+  );
   primeLessons(LESSONS);
   host = document.createElement("div");
   document.body.append(host);
@@ -22,6 +26,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   resetLessons();
+  vi.unstubAllGlobals();
 });
 const click = async (label: string) => {
   const el = Array.from(host.querySelectorAll("button")).find(
@@ -62,4 +67,62 @@ it("allows Skip without an answer and never evaluates arbitrary text as if it we
   expect(host.textContent).toContain("Approved stored lesson");
   await click("New question");
   expect(host.querySelector("article")).toBeNull();
+});
+
+it("shows optional labelled AI drafts only after the admin enables a route and the seller opts in", async () => {
+  const requests: { path: string; init?: RequestInit }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init?: RequestInit) => {
+      requests.push({ path, init });
+      return new Response(
+        JSON.stringify(
+          init?.method === "POST"
+            ? {
+                enabled: true,
+                draft: true,
+                answer: "A synthetic AI draft",
+                lesson_ids: ["PB03"],
+              }
+            : { enabled: true },
+        ),
+      );
+    }),
+  );
+  await act(async () => root.render(<MentorHome initialLesson="PB03" />));
+  expect(requests.filter((r) => r.init?.method === "POST")).toHaveLength(0);
+  expect(host.textContent).toContain(LESSONS.PB03.quick);
+  await click("Use AI drafts");
+  const field = host.querySelector("textarea")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )!.set!.call(field, "How can I practise?");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await act(async () =>
+    host
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+  );
+  expect(host.querySelector('[aria-label="AI draft"]')?.textContent).toContain(
+    "Not reviewed by Dipak",
+  );
+  expect(host.textContent).toContain("A synthetic AI draft");
+  expect(
+    JSON.parse(
+      requests.find((r) => r.init?.method === "POST")!.init!.body as string,
+    ),
+  ).toEqual({ question: "How can I practise?", lesson_id: "PB03" });
+  await click("Use approved lessons");
+  expect(host.querySelector('[aria-label="AI draft"]')).toBeNull();
+  expect(host.textContent).toContain(LESSONS.PB03.quick);
+});
+
+it("keeps approved lessons available when no AI route exists", async () => {
+  await act(async () => root.render(<MentorHome initialLesson="PB03" />));
+  expect(host.textContent).not.toContain("Use AI drafts");
+  expect(host.textContent).toContain(LESSONS.PB03.quick);
 });

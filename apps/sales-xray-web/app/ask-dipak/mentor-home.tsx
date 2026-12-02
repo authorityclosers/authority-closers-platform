@@ -24,7 +24,7 @@ const DIAGNOSIS = [
   ],
 ] as const;
 
-/** Approved retrieval only. Arbitrary personal replies await the shared AI router. */
+/** The approved practice sequence remains separate from optional routed AI drafts. */
 function MentorLesson({
   id,
   initialPicked,
@@ -232,7 +232,87 @@ export function MentorHome({
     initialLesson ?? null,
   );
   const [matches, setMatches] = useState<readonly string[]>([]);
-  const send = (text: string) => {
+  const [aiAvailable, setAiAvailable] = useState(false);
+  const [aiMode, setAiMode] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiAnswer, setAiAnswer] = useState<string | null>(null);
+  const generation = useRef(0);
+  const sending = useRef(false);
+  const aiRequest = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/v1/sales-xray/ask-dipak/mentor", {
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "error",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (response.ok) {
+          const body = await response.json();
+          if (!controller.signal.aborted) setAiAvailable(body.enabled === true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      controller.abort();
+      aiRequest.current?.abort();
+      generation.current += 1;
+    };
+  }, []);
+  const send = async (text: string) => {
+    if (sending.current) return;
+    setAiAnswer(null);
+    if (aiMode && aiAvailable) {
+      sending.current = true;
+      setAiBusy(true);
+      setQuestion(text);
+      const current = ++generation.current;
+      const controller = new AbortController();
+      aiRequest.current = controller;
+      try {
+        const response = await fetch("/v1/sales-xray/ask-dipak/mentor", {
+          signal: controller.signal,
+          method: "POST",
+          credentials: "same-origin",
+          cache: "no-store",
+          redirect: "error",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify({ question: text, lesson_id: selected }),
+        });
+        if (!response.ok) throw new Error("Draft unavailable");
+        const body = await response.json();
+        if (generation.current !== current) return;
+        if (body.enabled !== true) {
+          setAiAvailable(false);
+          setAiMode(false);
+        }
+        if (
+          body.enabled === true &&
+          typeof body.answer === "string" &&
+          body.draft === true
+        ) {
+          setAiAnswer(body.answer);
+          return;
+        }
+      } catch {
+        if (!controller.signal.aborted && generation.current === current)
+          notify({
+            id: "ask-dipak-ai",
+            tone: "error",
+            title: "AI draft is unavailable",
+            message: "You can still use the approved lessons.",
+          });
+      } finally {
+        aiRequest.current = null;
+        sending.current = false;
+        if (generation.current === current) setAiBusy(false);
+      }
+      if (generation.current !== current) return;
+    }
     setQuestion(text);
     const exact =
       questionById(text.toUpperCase()) ??
@@ -258,54 +338,85 @@ export function MentorHome({
           Dipak’s approved lessons, not live replies. Practice resets on
           leaving.
         </p>
+        {aiAvailable && (
+          <div className={css.actions}>
+            <Button
+              type="button"
+              disabled={aiBusy}
+              aria-pressed={aiMode}
+              onClick={() => {
+                setAiMode((value) => !value);
+                setAiAnswer(null);
+              }}
+            >
+              {aiMode ? "Use approved lessons" : "Use AI drafts"}
+            </Button>
+            <span className={css.hint}>
+              AI drafts are separate from Dipak’s approved lessons.
+            </span>
+          </div>
+        )}
         <div className={css.conversation}>
           {question && <p className={css.user}>{question}</p>}
-          {selected ? (
-            <MentorLesson
-              key={selected + question}
-              id={selected}
-              initialPicked={initialPicked}
-            />
-          ) : question ? (
-            <div className={css.prompt}>
-              <p>
-                {matches.length
-                  ? "Which approved lesson matches your situation?"
-                  : "I couldn’t find an approved lesson for this question. Try a sales topic such as price, trust or closing."}
-              </p>
-              {matches.map((id) => (
-                <button
-                  type="button"
-                  key={id}
-                  className={css.option}
-                  onClick={() => setSelected(id)}
-                >
-                  {questionLabel(questionById(id)!)}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className={css.actions}>
-              {["PB03", "DM02", "OB03"].map((id) => (
-                <Button
-                  type="button"
-                  key={id}
-                  onClick={() => {
-                    setQuestion(questionLabel(questionById(id)!));
-                    setSelected(id);
-                    setMatches([]);
-                  }}
-                >
-                  {questionLabel(questionById(id)!)}
-                </Button>
-              ))}
-            </div>
+          {aiAnswer && (
+            <article className={css.lesson} aria-label="AI draft">
+              <p className={css.source}>AI draft · Not reviewed by Dipak</p>
+              <div className={css.answer} style={{ whiteSpace: "pre-wrap" }}>
+                {aiAnswer}
+              </div>
+            </article>
           )}
+          {aiBusy && <p role="status">Preparing an AI draft…</p>}
+          {!aiAnswer &&
+            !aiBusy &&
+            (selected ? (
+              <MentorLesson
+                key={selected + question}
+                id={selected}
+                initialPicked={initialPicked}
+              />
+            ) : question ? (
+              <div className={css.prompt}>
+                <p>
+                  {matches.length
+                    ? "Which approved lesson matches your situation?"
+                    : "I couldn’t find an approved lesson for this question. Try a sales topic such as price, trust or closing."}
+                </p>
+                {matches.map((id) => (
+                  <button
+                    type="button"
+                    key={id}
+                    className={css.option}
+                    onClick={() => setSelected(id)}
+                  >
+                    {questionLabel(questionById(id)!)}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className={css.actions}>
+                {["PB03", "DM02", "OB03"].map((id) => (
+                  <Button
+                    type="button"
+                    key={id}
+                    onClick={() => {
+                      setQuestion(questionLabel(questionById(id)!));
+                      setSelected(id);
+                      setMatches([]);
+                    }}
+                  >
+                    {questionLabel(questionById(id)!)}
+                  </Button>
+                ))}
+              </div>
+            ))}
           {(selected || question) && (
             <Button
               type="button"
               variant="ghost"
+              disabled={aiBusy}
               onClick={() => {
+                setAiAnswer(null);
                 setSelected(null);
                 setQuestion("");
                 setMatches([]);
@@ -315,7 +426,7 @@ export function MentorHome({
             </Button>
           )}
         </div>
-        <MentorComposer onSend={send} />
+        <MentorComposer onSend={(text) => void send(text)} busy={aiBusy} />
       </section>
     </DsScope>
   );

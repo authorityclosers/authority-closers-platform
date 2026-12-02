@@ -36,8 +36,12 @@ ATTEMPTS = sa.Table(
     sa.Column("output_tokens", sa.BigInteger()),
     sa.Column("cached_tokens", sa.BigInteger()),
     sa.Column("cost_usd", sa.Numeric(20, 10)),
+    sa.Column("reserved_cost_usd", sa.Numeric(20, 10)),
     sa.CheckConstraint("input_tokens IS NULL OR input_tokens >= 0", name="ai_attempt_input"),
     sa.CheckConstraint("output_tokens IS NULL OR output_tokens >= 0", name="ai_attempt_output"),
     sa.CheckConstraint("cost_usd IS NULL OR cost_usd >= 0", name="ai_attempt_cost"),
+    sa.CheckConstraint(
+        "reserved_cost_usd IS NULL OR reserved_cost_usd >= 0", name="ai_attempt_reserve"
+    ),
     sa.Index("ix_ai_attempt_environment_started", "tenant_id", "environment", "started_at"),
 )
