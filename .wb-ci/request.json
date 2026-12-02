@@ -1,0 +1,9 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "eef92fc4b31c8a5449f7819b6a4c86c4a1410464",
+  "routes": [
+    "/review-fixture/ai-providers"
+  ],
+  "diagnostic_only": true,
+  "scope": "Speech provider controls, four sizes/themes and measured 130% input; mocked API, no provider/staging proof. Not release CI."
+}
