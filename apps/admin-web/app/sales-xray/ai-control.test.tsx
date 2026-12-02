@@ -155,3 +155,12 @@ it("projects connection fields without carrying secrets from unexpected server p
   });
   expect(JSON.stringify(data)).not.toContain("fictional-secret");
 });
+
+it("shows an unavailable state when an older server has no control schema", async () => {
+  await act(async () =>
+    root.render(<AiControl data={normalizeAiControl({})} tab="hub" />),
+  );
+  expect(host.textContent).toContain("AI settings unavailable");
+  expect(host.querySelector('input[type="password"]')).toBeNull();
+  expect(host.textContent).not.toContain("No providers saved");
+});
