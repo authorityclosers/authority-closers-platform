@@ -79,6 +79,21 @@ function install() {
   window.fetch = async (input, init) => {
     const url = String(input instanceof Request ? input.url : input);
     const path = url.replace(/^https?:\/\/[^/]+/, "").split("?")[0];
+    if (path === `${COACH}/mentor`) {
+      const enabled =
+        new URLSearchParams(window.location.search).get("ai") === "1";
+      return json(
+        init?.method === "POST" && enabled
+          ? {
+              enabled: true,
+              draft: true,
+              answer:
+                "Synthetic AI draft: practise the approved lesson on your next suitable call.",
+              lesson_ids: ["PG01"],
+            }
+          : { enabled },
+      );
+    }
     if (path === PROGRESS_PATH)
       return new Response(JSON.stringify({ ...PROGRESS, missions_done: 1 }), {
         status: 200,
