@@ -12,6 +12,7 @@ import json
 import re
 import socket
 from collections.abc import Callable, Iterator
+from contextlib import closing
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 from urllib.parse import quote, urlsplit
@@ -114,7 +115,7 @@ def public_address(host: str) -> str:
         addresses = {item[4][0] for item in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}
         if not addresses or any(not ipaddress.ip_address(a).is_global for a in addresses):
             raise Failure("provider_url_private")
-        return sorted(addresses)[0]
+        return str(sorted(addresses)[0])
     except (OSError, ValueError):
         raise Failure("provider_dns") from None
 
@@ -165,7 +166,7 @@ class HttpAdapter:
     def _json(self, method: str, suffix: str, body: Any = None) -> Any:
         client, request = self._request(method, suffix, body)
         try:
-            with client, client.send(request, stream=True) as response:
+            with client, closing(client.send(request, stream=True)) as response:
                 if response.status_code in (404, 405) and method == "GET":
                     return None
                 self._status(response.status_code)
@@ -266,6 +267,7 @@ class HttpAdapter:
         elif kind == "gemini":
             contents = []
             for message in messages:
+                parts: list[dict[str, Any]]
                 role = "model" if message["role"] == "assistant" else "user"
                 if message["role"] == "tool":
                     parts = [
@@ -312,7 +314,7 @@ class HttpAdapter:
                     [{"role": "system", "content": request.system}] if request.system else []
                 )
                 + messages,
-                "max_completion_tokens": request.max_tokens,
+                ("max_completion_tokens" if kind == "openai" else "max_tokens"): request.max_tokens,
                 "stream": stream,
             }
             if kind == "openai":
@@ -413,7 +415,7 @@ class HttpAdapter:
         suffix, body = self.payload(request, stream=True)
         client, wire = self._request("POST", suffix, body)
         try:
-            with client, client.send(wire, stream=True) as response:
+            with client, closing(client.send(wire, stream=True)) as response:
                 self._status(response.status_code)
                 size = 0
                 for line in response.iter_lines():

@@ -55,12 +55,13 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("SET LOCAL lock_timeout = '5s'")
+    op.execute(sa.text("LOCK TABLE ai_provider_attempts IN ACCESS EXCLUSIVE MODE"))
+    op.execute(sa.text("LOCK TABLE ai_feature_routes IN ACCESS EXCLUSIVE MODE"))
     connection = op.get_bind()
     for name in ("ai_provider_attempts", "ai_feature_routes"):
-        if connection.execute(
-            sa.select(sa.literal(1)).select_from(sa.table(name)).limit(1)
-        ).first():
-            raise RuntimeError("AI provider history exists; use forward recovery.")
+        rows = sa.table(name, sa.column("id"))
+        if connection.scalar(sa.select(sa.exists().where(rows.c.id.is_not(None)))):
+            raise RuntimeError("AI provider hub: that history requires forward recovery.")
+    op.drop_index("ix_ai_attempt_environment_started", table_name="ai_provider_attempts")
     op.drop_table("ai_provider_attempts")
     op.drop_table("ai_feature_routes")
