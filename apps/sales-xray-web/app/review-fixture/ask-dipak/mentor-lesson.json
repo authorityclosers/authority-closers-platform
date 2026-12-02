@@ -1,0 +1,54 @@
+{
+  "quick": "Customer कहे “Sales कम हैं”, तो यह जानना जरूरी है कि sale किस जगह रुक रही है। क्या enquiries कम हैं, first call नहीं हो रही, या interested people आगे नहीं बढ़ रहे?\n\nपहले customer की बात अपने words में confirm करें, फिर उसी से एक छोटा सवाल पूछें। उसका जवाब सुने बिना कोई hidden reason तय न करें।\n\nReal problem ढूँढ़ने का मतलब customer को गलत साबित करना नहीं—उसके साथ मिलकर चीजें clear करना है।",
+  "scenario": "एक shop owner बोलता है, “मुझे अच्छे salespeople चाहिए। मेरी दुकान में sales नहीं हो रही।” आपको अभी actual process नहीं पता।\n\nआप क्या बोलेंगे?",
+  "options": [
+    [
+      "पहले दो-तीन lost sales की calls सुनूँगा, ताकि staff की selling में कोई gap है या नहीं समझ सकूँ।",
+      "Real calls देखना useful है।\nलेकिन sales कम होने की वजह staff ही हो, यह अभी पता नहीं। Footfall या stock भी problem हो सकती है।\nछोटा example: Customer आया ही नहीं, तो salesperson की call review से वह कमी नहीं दिखेगी।",
+      "Staff behavior के साथ पूरी buying journey देखें।",
+      "Better सोच"
+    ],
+    [
+      "दुकान में कितने लोग आते हैं और कितने खरीदते हैं, यह पूछूँगा। फिर देखूँगा कि conversion कम है या footfall।",
+      "Count से problem की direction मिल सकती है।\nलेकिन सिर्फ numbers से कारण clear नहीं होता। Product availability, price और staff conversation भी असर डाल सकती हैं।\nछोटा example: लोग खूब आते हों, पर उनका size stock में न हो।",
+      "Numbers के बाद एक recent real case भी समझें।",
+      "Better सोच"
+    ],
+    [
+      "पहले पूछूँगा कि लोग कम आते हैं या आकर नहीं खरीदते। फिर एक recent customer का पूरा experience समझकर gap check करूँगा।",
+      "यह सबसे balanced शुरुआत है।\nआपने hiring को solution मानने से पहले problem का stage पूछा, फिर एक actual example से reason समझने की कोशिश की।\nछोटा example: Owner बताए कि ग्राहक sizes न मिलने पर जाते हैं; अब सिर्फ hiring pitch सही नहीं होगी।",
+      "पहले stage, फिर example, फिर suitable solution।",
+      "Better सोच"
+    ]
+  ],
+  "deep": [
+    "“भाई, मेरी दुकान में sales नहीं हो रही। मुझे अच्छे salespeople चाहिए।”",
+    "मान लीजिए एक shop owner आपको यही बात कहता है। सुनते ही आपके दिमाग में आ सकता है—staff training करवानी होगी, नए लोग hire करने होंगे, या closing improve करनी होगी।",
+    "लेकिन एक simple सवाल है। क्या हमें यह भी पता है कि दुकान में customer आते कितने हैं?",
+    "अब इसे एक normal जिंदगी के example से समझिए। आपने किसी restaurant से online food order किया। App पर लिखा है “Delivery late”। आप तुरंत मान लेते हैं कि delivery rider slow है।",
+    "लेकिन order kitchen में ही 30 minutes late ready हुआ हो सकता है। या restaurant ने wrong address mark किया हो। या रास्ते में traffic हो।",
+    "Problem दिखाई दे रही है—food late आया। लेकिन actual delay कहाँ हुआ, यह अलग बात है। बिना check किए rider को blame करना शायद गलत होगा।",
+    "Sales में भी “Sales कम हैं” ऐसा ही एक बड़ा statement है। यह result बताता है, पूरी कहानी नहीं।",
+    "वापस shop owner पर आइए। आप पूछते हैं, “दुकान में लोग कम आ रहे हैं, या लोग आते हैं लेकिन खरीदते नहीं?”",
+    "Owner कहता है, “लोग तो आते हैं। कई बार पूछकर चले जाते हैं।”",
+    "अच्छा। अब अगला सवाल हो सकता है—“किस type का product पूछते हैं? वह available होता है? और staff क्या जवाब देता है?”",
+    "Owner कहता है, “Sizes अक्सर available नहीं होते।” अब सोचिए—क्या पहले वाला hiring वाला solution अभी भी सबसे obvious है?",
+    "शायद नहीं। Inventory की problem भी हो सकती है। फिर भी हमें थोड़ी और जानकारी चाहिए। एक example से पूरी business problem का final reason तय नहीं होगा।",
+    "यहाँ seller की एक common गलती है। वह customer के पहले problem word को अपने product से match कर देता है। “Sales कम” सुना और sales training pitch कर दी। “Leads कम” सुना और ads package बेचने लगा।",
+    "लेकिन customer की कही हुई बात और उसका actual reason अलग हो सकते हैं। दोनों को सही तरीके से connect करने के लिए छोटे सवाल जरूरी हैं।",
+    "एक और important बात। Customer को बार-बार “आपकी real problem कुछ और है” कहकर challenge मत करिए। इससे उसे लग सकता है कि आप उसकी बात ignore कर रहे हैं।",
+    "बेहतर है कहना: “हो सकता है ऐसा ही हो। बस एक बात समझना चाहता हूँ...”",
+    "और जब problem का stage साफ हो जाए, तब आगे fit check करें। हर business issue आपके solution से solve होगा, यह पहले से मानना भी गलत है।",
+    "अगली तीन calls में एक habit बनाइए। Customer कोई बड़ी problem बताए तो पूछिए—“यह problem किस step पर ज्यादा दिखती है?”",
+    "पहले complaint सुनिए। फिर actual situation समझिए। उसके बाद ही recommendation की बारी आती है।"
+  ],
+  "cue": "Customer की पहली complaint को पूरी कहानी मत मानिए।",
+  "mission": "अगली तीन discovery calls में customer की बड़ी problem सुनकर एक सवाल पूछें: “यह problem किस step पर दिखती है?”",
+  "next": [
+    "PG02",
+    "CS01",
+    "PG05"
+  ],
+  "before": "Customer ने जो problem बताई, वही पूरी problem होगी।",
+  "after": "पहली बात को शुरुआत मानिए; सही सवालों से समझिए कि परेशानी सच में कहाँ हो रही है।"
+}

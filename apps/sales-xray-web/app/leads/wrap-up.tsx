@@ -32,6 +32,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Avatar } from "../ui/kit";
+import { CombinedCheckin } from "../ask-dipak/combined-checkin";
 import { trackFor, watchCapture, type Track } from "./auto-capture-state";
 import { when, type LeadDetail } from "./leads-client";
 import styles from "./wrap-up.module.css";
@@ -325,6 +326,11 @@ export function WrapUpDone({
       </p>
       {talked && reportExpected ? (
         <ReportOnItsWay eventId={callId} first={first} />
+      ) : null}
+      {process.env.NEXT_PUBLIC_ASK_DIPAK_COMBINED_CHECKIN === "1" &&
+      talked &&
+      callId ? (
+        <CombinedCheckin key={callId} callId={callId} />
       ) : null}
       <div className={styles.doneActions}>
         {onCallNext ? (

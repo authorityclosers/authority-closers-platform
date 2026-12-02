@@ -84,3 +84,28 @@ export const answerCall = (callId: string, questionId: string, done: boolean) =>
     method: "PUT",
     body: JSON.stringify({ answers: [{ question_id: questionId, done }] }),
   });
+
+export type PracticeAnswer = "yes" | "partly" | "not_yet" | "no_opportunity";
+export type PracticeCheck = Readonly<{
+  missions: readonly Readonly<{
+    question_id: string;
+    title: string;
+    mission: string | null;
+    answer: PracticeAnswer | null;
+  }>[];
+}>;
+export const readCheck = (callId: string) =>
+  call<PracticeCheck>(`/calls/${encodeURIComponent(callId)}/check`);
+export const answerPractice = (
+  callId: string,
+  answers: Readonly<Record<string, PracticeAnswer>>,
+) =>
+  call<PracticeCheck>(`/calls/${encodeURIComponent(callId)}/check`, {
+    method: "PUT",
+    body: JSON.stringify({
+      answers: Object.entries(answers).map(([question_id, answer]) => ({
+        question_id,
+        answer,
+      })),
+    }),
+  });
