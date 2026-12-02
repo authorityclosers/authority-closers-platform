@@ -1,0 +1,33 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "d455fd1f3c244fa24829196cfceb3d737b1f28bb",
+  "full": false,
+  "checks": [
+    "py"
+  ],
+  "changed_files": [
+    "docs/product/ai-provider-hub.md",
+    "packages/python/ac_platform/ai_spend/ledger.py",
+    "packages/python/ac_platform/partner_events/cli.py",
+    "packages/python/ac_platform/partner_events/pipeline.py",
+    "packages/python/ac_platform/provider_hub/partner_facts.py",
+    "scripts/ci/ci-prerequisite-bootstrap.json",
+    "tests/database/test_ai_partner_routes_postgresql.py",
+    "tests/unit/provider_hub/test_partner_facts.py"
+  ],
+  "routes": [],
+  "py_tests": [
+    "tests/database/test_ai_partner_routes_postgresql.py",
+    "tests/database/test_partner_events_postgresql.py",
+    "tests/database/test_ai_lead_routes_postgresql.py",
+    "tests/unit/provider_hub/test_partner_facts.py",
+    "tests/unit/provider_hub/test_text_worker.py",
+    "tests/unit/partner_events/test_cli.py",
+    "tests/unit/ai_spend"
+  ],
+  "include_paths": [
+    "scripts/ci/ci-prerequisite-bootstrap.json"
+  ],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
