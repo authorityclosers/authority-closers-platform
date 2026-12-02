@@ -10,8 +10,9 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -19,7 +20,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 
-from ac_platform.conversation_intelligence.admin_pricing import PRICING_SNAPSHOTS
+from ac_platform.conversation_intelligence.admin_pricing import FX_USD_TO_INR, PRICING_SNAPSHOTS
 from ac_platform.integrations import sealed
 from ac_platform.provider_hub import envelope, plans
 from ac_platform.provider_hub.adapters import Adapter, Connection, Failure, Request
@@ -31,6 +32,34 @@ SELECTABLE = frozenset({"call_data.fast", "ask_dipak"})
 
 def digest(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def reservation_usd(request: Request, target: plans.Candidate) -> Decimal:
+    """Planning hold, never a bill: known worst-case token estimate or ₹10 unknown.
+
+    One UTF-8 byte per input token plus protocol overhead overestimates ordinary
+    text. Use the highest snapshot rate across context tiers; caches never reduce
+    a reservation. The ledger keeps unknown holds until reconciliation.
+    """
+    price = PRICING_SNAPSHOTS.get((target.provider, target.model))
+    if (
+        price is None
+        or price.input_usd_per_million_tokens is None
+        or price.output_usd_per_million_tokens is None
+    ):
+        return Decimal(10) / FX_USD_TO_INR
+    input_rate = max(
+        price.input_usd_per_million_tokens, price.long_input_usd_per_million_tokens or Decimal(0)
+    )
+    output_rate = max(
+        price.output_usd_per_million_tokens, price.long_output_usd_per_million_tokens or Decimal(0)
+    )
+    input_bytes = len(json.dumps(asdict(request), ensure_ascii=False).encode()) + 1024
+    estimate = (input_rate * input_bytes + output_rate * request.max_tokens) / Decimal(1_000_000)
+    return max(
+        Decimal(2) / FX_USD_TO_INR,
+        estimate.quantize(Decimal("0.0000000001"), rounding=ROUND_CEILING),
+    )
 
 
 def latest(database: Any, tenant: UUID, environment: str, feature: str) -> Any:
@@ -68,7 +97,7 @@ class Runtime:
         source: str,
         request: Request,
         check: Callable[[Any], None],
-        ceiling_usd: Decimal = Decimal(50000),
+        ceiling_usd: Decimal | None = None,
     ) -> tuple[plans.Plan, plans.Authorize] | None:
         if feature not in SELECTABLE:
             raise Failure("feature_uses_default")
@@ -90,13 +119,16 @@ class Runtime:
             selected = latest(db, self.tenant, self.environment, feature)
             if selected is None or selected.id != route.id:
                 raise Failure("route_settings_changed")
+            reserve = reservation_usd(request, target)
+            if ceiling_usd is not None and reserve > ceiling_usd:
+                raise Failure("route_budget_exhausted")
             price = PRICING_SNAPSHOTS.get((target.provider, target.model))
             return plans.Grant(
                 authority,
                 expires,
                 1_000_000,
                 request.max_tokens,
-                ceiling_usd,
+                reserve,
                 price.input_usd_per_million_tokens if price else None,
                 price.output_usd_per_million_tokens if price else None,
             )

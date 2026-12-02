@@ -25,7 +25,7 @@ from ac_platform.provider_hub.storage import ATTEMPTS, ROUTES
 from tests.database.test_call_data_postgresql import ANSWER, FakeModel, _call
 from tests.database.test_call_data_postgresql import postgres_harness as postgres_harness
 
-MASTER = sealed.SealKey(b"r" * 32, "release2-test")
+MASTER = sealed.SealKey(b"r" * 32, "c" * 16)
 KEY = "fictional-release2-provider-secret"  # noqa: S105 - sentinel, not a credential
 
 
@@ -297,6 +297,21 @@ def test_mentor_unknown_usage_keeps_hold_and_prevents_second_dispatch(
     tenant, person = seeded["owner"].tenant_id, seeded["owner"].person_id
     with postgres_harness.begin() as db:
         configured(db, tenant, "ask_dipak", "openai")
+        from ac_platform.ai_spend.models import AiSpendSettings
+        from ac_platform.ai_spend.policy import defaults
+
+        config = defaults("staging")
+        config["daily_cap_inr"] = 10
+        db.execute(
+            insert(AiSpendSettings).values(
+                id=uuid4(),
+                revision=1,
+                config=config,
+                created_at=datetime.now(UTC),
+                created_by_person_id=person,
+            )
+        )
+
     seen: list[Any] = []
     runtime = features.Runtime(
         postgres_harness,
@@ -319,7 +334,7 @@ def test_mentor_unknown_usage_keeps_hold_and_prevents_second_dispatch(
         row = db.execute(select(ATTEMPTS)).one()
         totals = ledger.totals(ledger.read(db, datetime.now(UTC) - timedelta(hours=24)))
     assert row.cost_usd is None and row.reserved_cost_usd > 0
-    assert totals.by_feature["ask_dipak"] == 150 and len(seen) == 1
+    assert totals.by_feature["ask_dipak"] == 10 and len(seen) == 1
 
 
 @pytest.mark.parametrize("change", ["route", "retire", "budget", "library"])
@@ -406,6 +421,21 @@ def test_two_mentor_plans_cannot_both_spend_the_same_headroom(postgres_harness: 
     tenant, person = seeded["owner"].tenant_id, seeded["owner"].person_id
     with postgres_harness.begin() as db:
         configured(db, tenant, "ask_dipak", "openai")
+        from ac_platform.ai_spend.models import AiSpendSettings
+        from ac_platform.ai_spend.policy import defaults
+
+        config = defaults("staging")
+        config["daily_cap_inr"] = 10
+        db.execute(
+            insert(AiSpendSettings).values(
+                id=uuid4(),
+                revision=1,
+                config=config,
+                created_at=datetime.now(UTC),
+                created_by_person_id=person,
+            )
+        )
+
     seen: list[Any] = []
     runtime = features.Runtime(
         postgres_harness,
@@ -504,3 +534,37 @@ def test_mentor_http_auth_origin_optional_route_and_labelled_draft(
             await setup.engine.dispose()
 
     run(exercise())
+
+
+def test_known_model_mentor_settles_estimate_and_releases_reservation(
+    postgres_harness: Any,
+) -> None:
+    seeded = _call(postgres_harness)
+    tenant, person = seeded["owner"].tenant_id, seeded["owner"].person_id
+    with postgres_harness.begin() as db:
+        configured(db, tenant, "ask_dipak", "gemini", model="gemini-3.8-flash")
+    seen: list[Any] = []
+    runtime = features.Runtime(
+        postgres_harness,
+        tenant,
+        "staging",
+        lambda: MASTER,
+        adapter=adapter("gemini", seen, answer="Synthetic draft"),
+    )
+    for _ in range(2):
+        assert mentor.reply(
+            runtime,
+            tenant=tenant,
+            person=person,
+            question="Synthetic",
+            lessons={"PB03": library.bundled().lessons["PB03"]},
+            version=library.bundled().version,
+        )
+    with postgres_harness.connect() as db:
+        rows = db.execute(select(ATTEMPTS)).all()
+        totals = ledger.totals(ledger.read(db, datetime.now(UTC) - timedelta(hours=24)))
+    assert len(rows) == 2 and len(seen) == 2
+    assert all(
+        row.cost_usd is not None and 0 < row.cost_usd < row.reserved_cost_usd for row in rows
+    )
+    assert 0 < totals.by_feature["ask_dipak"] < 2

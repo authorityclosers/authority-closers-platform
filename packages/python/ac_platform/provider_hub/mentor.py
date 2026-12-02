@@ -64,7 +64,7 @@ def prepare(
 ) -> tuple[tuple[plans.Plan, plans.Authorize], Request] | None:
     from sqlalchemy import func, select
 
-    from ac_platform.ai_spend import guard, ledger
+    from ac_platform.ai_spend import guard
     from ac_platform.ask_dipak.models import SalesXrayAskDipakLibraryVersion as Version
     from ac_platform.conversation_intelligence.admin_pricing import FX_USD_TO_INR
     from ac_platform.provider_hub.storage import ATTEMPTS
@@ -75,19 +75,7 @@ def prepare(
     request = request_for(question, lessons)
     lock_key = runtime.tenant.int % 2**31
     database.execute(select(func.pg_advisory_xact_lock(725907, lock_key)))
-    now = datetime.now(UTC)
-    config, _ = guard.read_settings(database, runtime.environment)
-    remaining = min(
-        Decimal(config["daily_cap_inr"])
-        - ledger.totals(ledger.read(database, now - timedelta(hours=24))).total,
-        Decimal(config["monthly_cap_inr"])
-        - ledger.totals(ledger.read(database, ledger.month_start(now))).total,
-    )
-    if remaining <= 0:
-        raise Failure("feature_spend_unavailable")
-    # Reserve all remaining headroom until actual cost is known. Unknown prices,
-    # missing usage and interrupted requests keep the hold; they never become free.
-    hold_usd = (remaining / FX_USD_TO_INR).quantize(Decimal("0.0000000001"))
+    hold_inr = Decimal(0)
 
     def check(db: Any) -> None:
         # The same lock is taken by plans.execute before its committed start. This
@@ -98,7 +86,7 @@ def prepare(
             "ask_dipak",
             environment=runtime.environment,
             trigger="person",
-            additional_inr=hold_usd * FX_USD_TO_INR,
+            additional_inr=hold_inr,
         )
         if refusal is not None:
             raise Failure("feature_spend_unavailable")
@@ -129,9 +117,12 @@ def prepare(
         source=features.digest([str(person), question, version, lessons]),
         request=request,
         check=check,
-        ceiling_usd=hold_usd,
     )
-    return (prepared, request) if prepared else None
+    if prepared is None:
+        return None
+    hold_inr = prepared[0].ceiling_usd * FX_USD_TO_INR
+    check(database)
+    return prepared, request
 
 
 def reply(
