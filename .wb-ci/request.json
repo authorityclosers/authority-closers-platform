@@ -1,0 +1,31 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "c16592ea47dc10b64aae53f2a09f3f9aecd551bb",
+  "full": false,
+  "checks": [
+    "e2e"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/calls/old-calls/old-calls-rules.ts",
+    "apps/sales-xray-web/app/calls/old-calls/old-calls-sheet.tsx",
+    "apps/sales-xray-web/app/calls/old-calls/old-calls.test.tsx",
+    "apps/sales-xray-web/app/leads/lead-sheet.tsx",
+    "apps/sales-xray-web/app/review-fixture/call-uploads/preview.tsx",
+    "apps/sales-xray-web/app/settings/auto-analysis-panel.tsx",
+    "apps/sales-xray-web/app/settings/call-uploads/call-uploads.module.css",
+    "apps/sales-xray-web/app/settings/resume-after-agreeing.test.ts",
+    "apps/sales-xray-web/app/settings/resume-after-agreeing.ts",
+    "apps/sales-xray-web/app/ui/accent-fill-ink.test.ts",
+    "packages/python/ac_platform/lead_desk/contracts.py",
+    "packages/python/ac_platform/lead_desk/hours.py",
+    "packages/python/ac_platform/lead_desk/store.py",
+    "scripts/sandbox_feed/feed.py",
+    "tests/database/test_lead_desk_postgresql.py",
+    "tests/unit/sandbox_feed/test_sandbox_feed.py"
+  ],
+  "routes": [],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "root@ac-kvm4-prod"
+}
