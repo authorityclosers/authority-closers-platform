@@ -105,3 +105,13 @@
     max-width: 640px;
   }
 }
+
+.area > section > :not(:first-child) {
+  margin-inline: 16px;
+}
+.area > section > :last-child {
+  margin-bottom: 16px;
+}
+.area button {
+  min-height: 48px;
+}
