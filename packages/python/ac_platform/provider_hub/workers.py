@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+import httpx
 from sqlalchemy import create_engine, select
 
 from ac_platform.conversation_intelligence.service_config import (
@@ -146,12 +147,29 @@ def dispatch(feature: str, model: str) -> None:
         raise Failure("worker_hub_connection_unavailable") from None
 
 
+def checked_response(response: httpx.Response, key: str) -> httpx.Response:
+    """Keep a native provider's reflected credential out of feature receipts."""
+    if binding() is None:
+        return response
+    try:
+        decoded = json.dumps(response.json(), ensure_ascii=False)
+    except (ValueError, TypeError):
+        decoded = ""
+    if key and (
+        key.encode() in response.content
+        or key in decoded
+        or key in json.dumps(dict(response.headers), ensure_ascii=False)
+    ):
+        raise Failure("provider_response_invalid")
+    return response
+
+
 def verify_child(arguments: Namespace, module: str) -> None:
     """Refuse --inner without the matching parent binding for a hub config."""
     try:
         raw = read_private_file(arguments.service_config, limit=65536)
         document = json.loads(raw, object_pairs_hook=_unique_object)
-        provider = next(
+        provider: dict[str, Any] = next(
             (p for p in document.get("providers", []) if p.get("provider_id") == "gemini"), {}
         )
         bound = binding()

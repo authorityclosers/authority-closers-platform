@@ -279,7 +279,7 @@ async def read_one(
         response = (
             call_provider(body)
             if call_provider is not None
-            else runner._call_gemini(body, flex=flex)
+            else runner._call_gemini(body, flex=flex, feature="brain4_shadow")
         )
         usage = dict(response.get("usageMetadata") or {})
         try:

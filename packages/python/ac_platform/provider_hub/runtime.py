@@ -162,11 +162,11 @@ def _gemini(answer: Answer) -> dict[str, Any]:
 def gemini_post(
     feature: str, model: str, body: dict[str, Any], legacy: Callable[[], httpx.Response]
 ) -> httpx.Response:
-    from ac_platform.provider_hub.workers import binding, dispatch
+    from ac_platform.provider_hub.workers import binding, checked_response, dispatch
 
     if binding() is not None:
         dispatch(feature, model)
-        return legacy()
+        return checked_response(legacy(), os.environ.get("GEMINI_API_KEY", ""))
     # Activation stays off until each feature resolves this route before its budget
     # reservation and persists the actual provider/model. A post-dispatch swap would
     # misprice existing jobs. Saving routes alone must never activate that behavior.

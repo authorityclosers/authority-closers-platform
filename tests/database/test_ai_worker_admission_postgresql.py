@@ -27,7 +27,7 @@ from ac_platform.tenancy.models import Tenant
 from tests.database.test_brain4_shadow_postgresql import answer as brain_answer
 from tests.database.test_call_data_deep_postgresql import DeepModel, _deep
 from tests.database.test_call_data_postgresql import FakeModel, _call, _process
-from tests.database.test_conversation_postgresql import postgres_harness as postgres_harness
+from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_conversation_reports_postgresql import _build_fixture
 from tests.database.test_lead_desk_ai_replies_postgresql import (
@@ -47,6 +47,12 @@ from tests.database.test_partner_events_postgresql import (
 from tests.database.test_pointer_review_admission_postgresql import _provider_answer, _report
 
 MODELS = [MODEL_ID, choices.TRANSCRIPTION_MODEL, choices.ANALYSIS_MODEL]
+
+
+@pytest.fixture
+def postgres_harness() -> Any:
+    # Feature fixtures seed globally unique identities; each case needs its own schema.
+    yield from _postgres_harness.__wrapped__()  # type: ignore[attr-defined]
 
 
 def install(
@@ -152,7 +158,7 @@ def test_async_report_workers_admit_before_paid_attempt(
     feature: str,
     retired: bool,
 ) -> None:
-    fixture = run(_build_fixture(postgres_harness, tmp_path / "report"))
+    fixture = run(_build_fixture(postgres_harness, tmp_path))
     module = (
         "ac_platform.partner_events.cli"
         if feature == "partner_quote_facts"

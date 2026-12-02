@@ -52,6 +52,9 @@ class Gemini:
     def ready(self) -> bool:
         return bool(self._key)
 
+    def for_feature(self, feature: str) -> Gemini:
+        return Gemini(self._key, feature=feature)
+
     def generate_json(
         self, *, model: str, system: str, user: str, schema: dict[str, Any]
     ) -> Answer:

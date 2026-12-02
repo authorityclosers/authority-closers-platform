@@ -56,14 +56,35 @@ branch must not be presented as a finished staging release.
   Speech connections cannot be saved as text-feature targets. Probe responses
   never return transcripts or invented token counts. Native child frames reject
   reflected keys even when the response encodes them with JSON Unicode escapes.
+- Non-classic Gemini runners can use the same explicit `provider_hub` service
+  entry: call-data fast/deep, lead replies, one-pass transcription/analysis,
+  pointer review/Brain 4 and partner quote facts. The parent validates the
+  release config and exact tested connection, reads its private master file,
+  and execs the fixed runner module with one Gemini key. No platform key,
+  master-file reference, inherited provider key or database URL is injected.
+  A non-secret binding pins the config digest, operations workspace, environment,
+  connection UUID, module and the worker's existing database-file path.
+- Each non-classic feature checks that exact active native row and its existing
+  model in its pre-start transaction, before committing a paid attempt or claiming
+  lead replies. Native dispatch checks again, including before one-pass uploads
+  and on native retries. Retired/replaced/untested/wrong-destination connections
+  cannot resolve to a newer saved row. `--inner` requires a matching parent binding
+  when the service config names a hub connection; mixed Infisical overrides fail.
+  Literal/JSON-escaped key reflections and echoed key headers are refused before
+  native responses reach feature parsers, including one-pass upload responses.
+  Fast/deep and pointer/Brain 4 native callbacks identify their actual feature.
+  Legacy service entries retain their original launch path; dry runs and erasure
+  cleanup do not require hub keys.
 
 ## Required before runtime activation
 
 Every feature must resolve and pin its route **before** consent/destination checks,
 price quote/reservation, budget admission and start receipts. Its saved provider,
 model and cost attribution must identify every actual attempt. Classic launchers
-now support an exact approved hub credential; universal model/provider selection
-from draft routes and non-classic worker admission remain incomplete.
+now support an exact approved hub credential. Non-classic native Gemini workers
+also have exact-row launch/admission, preserving their current model and canonical
+usage/cost records. Universal model/provider/fallback selection from draft routes
+and connection/attempt attribution across changed destinations remain incomplete.
 
 Therefore route edits are currently drafts. The bridge defaults to the existing
 feature callback. Even its internal rollout switch refuses a changed provider or
@@ -71,8 +92,8 @@ model, preventing an accidental switch from mispricing old feature records. This
 switch is not an activation recipe. Do not enable it on staging or production as
 an alternative to completing the pre-admission integration.
 
-Remaining: classic model/provider route selection;
-non-classic worker admission/launcher and attribution changes; full streaming cancellation
+Remaining: classic and non-classic model/provider/fallback route selection;
+cross-provider worker capabilities and attribution changes; full streaming cancellation
 accounting; durable tests/discovery accounting; stored model refresh without
 repasting a key; legacy/new ledger reconciliation; envelope rewrap/key ring;
 source boundary CI enforcement; feature-specific synthetic integration and real
@@ -106,6 +127,13 @@ The native model/destination and existing price remain pinned. Retiring or
 replacing a connection refuses its old reference; neither a newer connection nor
 a changed draft route can substitute after admission. This opt-in seam is not
 universal route activation or deployment authorization.
+
+The non-classic launcher accepts this same service entry only for native Gemini.
+Its model must also appear in the tested connection's saved model list. The
+one-pass worker requires both its transcription and analysis models before it
+records a paid start. Other providers/custom destinations cannot inherit native
+Gemini payload, consent or price contracts through this launch path. The binding
+does not activate draft routes or create a cross-provider fallback.
 
 ### Speech protocol references
 

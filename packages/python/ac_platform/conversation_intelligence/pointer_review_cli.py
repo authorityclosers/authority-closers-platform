@@ -306,7 +306,9 @@ class _ProviderFailure(RuntimeError):
         self.outcome, self.usage = outcome, usage
 
 
-def _call_gemini(body: dict[str, Any], *, flex: bool = False) -> dict[str, Any]:
+def _call_gemini(
+    body: dict[str, Any], *, flex: bool = False, feature: str = "pointer_review"
+) -> dict[str, Any]:
     """One review request. On Flex (when the active provider configuration runs on Gemini
     Flex, gemini_tiers) it asks for Flex for up to five minutes, then once on standard."""
     import httpx
@@ -324,7 +326,7 @@ def _call_gemini(body: dict[str, Any], *, flex: bool = False) -> dict[str, Any]:
             from ac_platform.provider_hub.runtime import gemini_post
 
             return gemini_post(
-                "pointer_review",
+                feature,
                 MODEL_ID,
                 payload,
                 lambda: httpx.post(
@@ -767,7 +769,7 @@ def _inner(arguments: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     arguments = _arguments(raw)
-    if arguments.inner and arguments.apply:
+    if arguments.inner and arguments.apply and not arguments.erase_erased_calls:
         from ac_platform.provider_hub.workers import verify_child
 
         verify_child(arguments, "ac_platform.conversation_intelligence.pointer_review_cli")

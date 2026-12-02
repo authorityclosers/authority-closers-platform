@@ -133,6 +133,8 @@ class GoogleGemini:
 
     def _upload(self, audio: bytes, mime: str) -> tuple[str, str]:
         """Files API (resumable) for audio too large to send inline; (uri, name)."""
+        from ac_platform.provider_hub.workers import checked_response
+
         http = self._http()
         try:
             start = http.post(
@@ -147,6 +149,7 @@ class GoogleGemini:
                 json={"file": {"display_name": "call-audio"}},
                 timeout=60,
             )
+            checked_response(start, self._key)
             upload_url = start.headers.get("x-goog-upload-url")
             if start.status_code != 200 or not upload_url:
                 raise OnePassFailure(f"upload_http_{start.status_code}")
@@ -156,6 +159,7 @@ class GoogleGemini:
                 content=audio,
                 timeout=600,
             )
+            checked_response(done, self._key)
             if done.status_code != 200:
                 raise OnePassFailure(f"upload_http_{done.status_code}")
             info = done.json().get("file") or {}
@@ -165,10 +169,13 @@ class GoogleGemini:
                 if info.get("state") == "FAILED":
                     raise OnePassFailure("upload_failed")
                 self._sleep(2)
-                info = http.get(
-                    f"{GEMINI}/v1beta/{info['name']}",
-                    headers={"x-goog-api-key": self._key},
-                    timeout=30,
+                info = checked_response(
+                    http.get(
+                        f"{GEMINI}/v1beta/{info['name']}",
+                        headers={"x-goog-api-key": self._key},
+                        timeout=30,
+                    ),
+                    self._key,
                 ).json()
             return str(info["uri"]), str(info["name"])
         except httpx.HTTPError:
@@ -209,7 +216,7 @@ class GoogleGemini:
         }
 
     def _post(self, model: str, body: dict[str, Any], tier: str) -> httpx.Response:
-        from ac_platform.provider_hub.workers import dispatch
+        from ac_platform.provider_hub.workers import checked_response, dispatch
 
         dispatch(
             "one_pass.transcription"
@@ -223,12 +230,15 @@ class GoogleGemini:
         )
         payload = {**body, "service_tier": "flex"} if tier == "flex" else body
         try:
-            return self._http().post(
-                f"{GEMINI}/v1beta/models/{model}:generateContent",
-                headers={"x-goog-api-key": self._key, "content-type": "application/json"},
-                json=payload,
-                # Flex may queue: Google advises ten minutes or more.
-                timeout=httpx.Timeout(900.0 if tier == "flex" else 300.0, connect=20.0),
+            return checked_response(
+                self._http().post(
+                    f"{GEMINI}/v1beta/models/{model}:generateContent",
+                    headers={"x-goog-api-key": self._key, "content-type": "application/json"},
+                    json=payload,
+                    # Flex may queue: Google advises ten minutes or more.
+                    timeout=httpx.Timeout(900.0 if tier == "flex" else 300.0, connect=20.0),
+                ),
+                self._key,
             )
         except httpx.TimeoutException:
             raise OnePassFailure("timeout") from None
