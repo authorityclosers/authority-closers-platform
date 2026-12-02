@@ -78,6 +78,31 @@ branch must not be presented as a finished staging release.
 
 ## Required before runtime activation
 
+`provider_hub.plans` supplies a key-free pre-admission contract for the remaining
+integrations. `resolve` snapshots one route revision and the exact connection,
+provider, URL, model and credential fingerprint for every fallback. A feature
+authority must grant each candidate's source, destination, capability, expiry,
+request bounds and price ceiling before the caller reserves their summed ceiling.
+Draft rates must match that independent authority. Source and request hashes bind
+the immutable plan; the plan contains neither credentials nor content.
+
+Its normalized text executor rechecks each exact candidate and source authority,
+opens only that attempt's key and commits its ledger start before HTTP. It never
+re-reads the latest route. Receipts identify the actual successful destination and
+every attempted connection/model/usage/cost, including failures. Only explicit
+retryable provider rejection can reach an already approved fallback. Unknown cost
+remains unknown; ledger failure stops dispatch/fallback, and failure receipts keep
+attempts for canonical feature settlement. Native audio/tier plans explicitly
+require native executors; they cannot acquire text capability through a model list.
+
+This module is an integration primitive. Existing feature entrypoints have
+**not** adopted it; the synthetic route-storage/adapter contract matrix is not
+full active feature integration evidence. There is no new runtime toggle, launcher,
+activation, migration or staging deployment. The previously verified native
+credential launch/admission paths are unchanged. Each real feature still needs
+its source/quote/consent authority and canonical reservation/receipt integration,
+preserving its native worker isolation boundaries.
+
 Every feature must resolve and pin its route **before** consent/destination checks,
 price quote/reservation, budget admission and start receipts. Its saved provider,
 model and cost attribution must identify every actual attempt. Classic launchers
