@@ -165,6 +165,10 @@ def _reexec_inside_infisical(argv: list[str], arguments: argparse.Namespace) -> 
     )
     if provider is None:
         raise SystemExit("partner_events_provider_missing")
+    from ac_platform.provider_hub.workers import launch
+
+    if launch(provider, arguments, argv, "ac_platform.partner_events.cli", INNER):
+        return
     token_file = arguments.token_file or Path(provider["token_file_ref"])
     token = token_file.read_text().strip()
     if token.startswith("INFISICAL_TOKEN="):
@@ -865,6 +869,10 @@ async def _preflight_async(
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     arguments = _arguments(raw)
+    if arguments.inner and _needs_secrets(arguments):
+        from ac_platform.provider_hub.workers import verify_child
+
+        verify_child(arguments, "ac_platform.partner_events.cli")
     if arguments.inner or not _needs_secrets(arguments):
         return asyncio.run(_inner_async(arguments))
     if arguments.command == "run" and not asyncio.run(_preflight_async(arguments)):

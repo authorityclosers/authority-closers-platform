@@ -209,6 +209,18 @@ class GoogleGemini:
         }
 
     def _post(self, model: str, body: dict[str, Any], tier: str) -> httpx.Response:
+        from ac_platform.provider_hub.workers import dispatch
+
+        dispatch(
+            "one_pass.transcription"
+            if any(
+                "inline_data" in part or "file_data" in part
+                for content in body.get("contents", [])
+                for part in content.get("parts", [])
+            )
+            else "one_pass.analysis",
+            model,
+        )
         payload = {**body, "service_tier": "flex"} if tier == "flex" else body
         try:
             return self._http().post(
@@ -226,6 +238,11 @@ class GoogleGemini:
     def generate(self, *, model: str, request: Request, tier: str) -> Reply:
         if not self._key:
             raise OnePassFailure("credential_missing")
+        from ac_platform.provider_hub.workers import dispatch
+
+        dispatch(
+            "one_pass.transcription" if request.audio is not None else "one_pass.analysis", model
+        )
         uploaded: str | None = None
         audio_part: dict[str, Any] | None = None
         if request.audio is not None:

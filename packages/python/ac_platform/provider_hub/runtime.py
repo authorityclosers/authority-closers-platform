@@ -79,6 +79,12 @@ def _connection(row: Any, environment: str) -> Connection:
 
 
 def saved_key(provider: str, legacy: str) -> str:
+    from ac_platform.provider_hub.workers import binding
+
+    if binding() is not None:
+        if provider != "gemini" or not legacy:
+            raise Failure("worker_hub_credential_missing")
+        return legacy
     engine = database()
     if engine is None:
         return legacy
@@ -156,6 +162,11 @@ def _gemini(answer: Answer) -> dict[str, Any]:
 def gemini_post(
     feature: str, model: str, body: dict[str, Any], legacy: Callable[[], httpx.Response]
 ) -> httpx.Response:
+    from ac_platform.provider_hub.workers import binding, dispatch
+
+    if binding() is not None:
+        dispatch(feature, model)
+        return legacy()
     # Activation stays off until each feature resolves this route before its budget
     # reservation and persists the actual provider/model. A post-dispatch swap would
     # misprice existing jobs. Saving routes alone must never activate that behavior.
