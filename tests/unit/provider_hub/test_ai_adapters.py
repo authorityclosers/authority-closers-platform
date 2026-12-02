@@ -308,3 +308,28 @@ def test_router_never_retries_uncertain_dispatch() -> None:
             revision=1,
         )
     assert len(seen) == 1
+
+
+def test_model_discovery_cannot_reflect_a_provider_echoed_credential() -> None:
+    adapter = HttpAdapter(
+        connection("openai"),
+        resolve=lambda _: "93.184.216.34",
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(
+                200, json={"data": [{"id": KEY}, {"id": "prefix-" + KEY}, {"id": "real-model"}]}
+            )
+        ),
+    )
+    assert adapter.models() == ["real-model"]
+
+
+def test_model_discovery_not_supported_allows_manual_but_invalid_json_does_not() -> None:
+    adapter = HttpAdapter(
+        connection("openai"),
+        resolve=lambda _: "93.184.216.34",
+        transport=httpx.MockTransport(lambda _: httpx.Response(404)),
+    )
+    assert adapter.models() is None
+    adapter.transport = httpx.MockTransport(lambda _: httpx.Response(200, text="invalid"))
+    with pytest.raises(Failure, match="provider_response_invalid"):
+        adapter.models()

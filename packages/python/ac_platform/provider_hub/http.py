@@ -22,7 +22,6 @@ from typing import Annotated, Any
 
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
-from pydantic import BaseModel, ConfigDict
 
 from ac_platform.ai_spend import policy
 from ac_platform.conversation_intelligence.application import (
@@ -41,14 +40,6 @@ from ac_platform.provider_hub.catalogue import BY_ID
 from ac_platform.provider_hub.models import CATALOGUE, Fetch, hub_view
 
 PRIVATE = {"Cache-Control": "private, no-store"}
-
-
-class KeyRequest(BaseModel):
-    """The key itself; checked in ``keys.py`` so that no error ever repeats it."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    key: str
 
 
 async def fetch_json(url: str) -> Any:

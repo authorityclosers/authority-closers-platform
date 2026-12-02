@@ -30,7 +30,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.application.settings import Settings
@@ -121,7 +121,9 @@ async def free_read(check: FreeRead, key: str) -> tuple[int, Any]:
         **dict(check.extra),
     }
     try:
-        async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(
+            timeout=15.0, follow_redirects=False, trust_env=False
+        ) as client:
             answer = await client.get(check.url, headers=headers)
     except httpx.HTTPError:
         return 0, None
@@ -205,6 +207,9 @@ class ProviderKeys:
             raise ConversationDenied(
                 "Sign in again to add a key: it needs a sign-in within the last 10 minutes."
             )
+
+    async def _lock(self, tenant: UUID) -> None:
+        await self.database.execute(select(func.pg_advisory_xact_lock(725906, tenant.int % 2**31)))
 
     async def _active(self, tenant: UUID, provider: str | None = None) -> list[IntegrationSecret]:
         rows = (
@@ -314,6 +319,7 @@ class ProviderKeys:
             raise ConversationError(
                 "Paste the key as the provider shows it: 8 to 512 characters, no spaces."
             )
+        await self._lock(tenant)
         before = await self._active(tenant, provider)
         await self._retire(before, actor, now)
         secret_id = await self.database.run_sync(
@@ -346,6 +352,8 @@ class ProviderKeys:
     async def remove(self, actor: ActorContext, provider: str, *, now: datetime) -> dict[str, Any]:
         """Retire a provider's key here; nothing can use it after this."""
         tenant = await self._admit(actor)
+        await self._fresh(actor, now)
+        await self._lock(tenant)
         rows = await self._active(tenant, provider)
         if not rows:
             raise ConversationNotFound("This provider has no key here.")

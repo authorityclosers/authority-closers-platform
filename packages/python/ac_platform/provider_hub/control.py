@@ -51,6 +51,8 @@ def binding(body: dict[str, Any]) -> Connection:
     ):
         raise Failure("invalid_input")
     url = base_url(kind, text(body, "base_url", 512, optional=True))
+    if value in provider or value in url:
+        raise Failure("invalid_input")
     return Connection(provider, kind, url, value)
 
 
@@ -204,7 +206,7 @@ class Control:
         if action in {"discover", "test", "save"}:
             connection = binding(body)
             model = text(body, "model", 128, optional=action == "discover")
-            if model and not MODEL.fullmatch(model):
+            if model and (not MODEL.fullmatch(model) or connection.key in model):
                 raise Failure("invalid_model")
             if action == "discover":
                 # Synchronous transport runs off the API event loop.
@@ -254,7 +256,10 @@ class Control:
             if (
                 not isinstance(models, list)
                 or len(models) > 1000
-                or any(not isinstance(m, str) or not MODEL.fullmatch(m) for m in models)
+                or any(
+                    not isinstance(m, str) or not MODEL.fullmatch(m) or connection.key in m
+                    for m in models
+                )
             ):
                 raise Failure("invalid_models")
             models = list(dict.fromkeys([model, *models]))
