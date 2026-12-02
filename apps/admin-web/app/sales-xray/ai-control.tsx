@@ -343,14 +343,14 @@ export function AiControl({ data, tab }: { data: AiControlData; tab: string }) {
       ) : tab === "routing" ? (
         <Panel title="Feature routing">
           <p>
-            Routes are saved for review. Execution is pending integration with
-            each feature’s consent, budget and provider records. Existing
-            processing keeps its current routes.
+            Choose a tested provider and model for Call analysis or Ask Dipak.
+            Save the route, then test it with synthetic data. With no choice,
+            each feature keeps its current defaults.
           </p>
           <div className={styles.routes}>
             {data.features.map((feature) => (
               <RouteEditor
-                key={feature.id}
+                key={`${feature.id}-${feature.revision}`}
                 feature={feature}
                 data={data}
                 onMessage={setMessage}
@@ -424,124 +424,138 @@ function RouteEditor({
 }) {
   const router = useRouter();
   const [targets, setTargets] = useState<AiTarget[]>(feature.targets);
+  const [revision, setRevision] = useState(feature.revision);
+  const [saved, setSaved] = useState(feature.targets);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  const protectedRoute = feature.frozen || feature.deterministic;
-  const change = (index: number, connectionId: string) =>
-    setTargets(
-      targets.map((t, i) =>
-        i === index
-          ? {
-              connection_id: connectionId,
-              model:
-                data.connections.find((c) => c.id === connectionId)
-                  ?.models[0] ?? "",
-            }
-          : t,
+  const selectable = feature.selectable === true;
+  const target = targets[0];
+  const connections = data.connections.filter(
+    (c) =>
+      c.tested &&
+      ["anthropic", "openai", "gemini", "xai", "openai_compatible"].includes(
+        c.kind ?? "",
       ),
-    );
-  const save = async () => {
+  );
+  const selected = connections.find((c) => c.id === target?.connection_id);
+  const dirty = JSON.stringify(targets) !== JSON.stringify(saved);
+  const valid = !targets.length || !!selected?.models.includes(target.model);
+  const execute = async (action: "route" | "feature_test") => {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
-    const result = await send(
+    const result = await send<{ revision: number }>(
       "POST",
-      "/v1/admin/providers/control/route",
-      { feature: feature.id, expected_revision: feature.revision, targets },
+      `/v1/admin/providers/control/${action}`,
+      { feature: feature.id, expected_revision: revision, targets },
       null,
     );
     inFlight.current = false;
     setBusy(false);
-    onMessage(
-      result.ok
-        ? "Route saved for review. Execution has not been activated."
-        : result.message,
-    );
-    if (result.ok) router.refresh();
+    if (!result.ok) {
+      onMessage(result.message);
+      return;
+    }
+    if (action === "route") {
+      setRevision(result.data.revision);
+      setSaved(targets);
+      onMessage(
+        targets.length
+          ? "Route saved. New requests use this provider and model."
+          : "Default restored. New requests use the current feature defaults.",
+      );
+      router.refresh();
+    } else {
+      onMessage(
+        "Feature test passed with synthetic data using the saved provider and model.",
+      );
+      router.refresh();
+    }
   };
   return (
     <section className={styles.route}>
       <h3>{feature.name}</h3>
-      {protectedRoute ? (
-        <p>
-          {feature.deterministic
-            ? "Uses the approved lesson library. No AI request is added."
-            : "Requires a new approved call plan to change provider or model."}
-        </p>
+      {!selectable ? (
+        <p>Uses default.</p>
       ) : (
         <>
-          {!targets.length ? (
-            <p>Current feature route. No override saved.</p>
-          ) : (
-            targets.map((target, index) => (
-              <div key={index} className={styles.form}>
-                <label>
-                  {index ? `Fallback ${index}` : "Primary provider"}
-                  <select
-                    value={target.connection_id}
-                    onChange={(e) => change(index, e.target.value)}
-                  >
-                    <option value="">Choose a provider</option>
-                    {data.connections
-                      .filter((c) => c.tested)
-                      .map((c) => (
-                        <option value={c.id} key={c.id}>
-                          {c.provider}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                <label>
-                  Model
-                  <select
-                    value={target.model}
-                    onChange={(e) =>
-                      setTargets(
-                        targets.map((t, i) =>
-                          i === index ? { ...t, model: e.target.value } : t,
-                        ),
-                      )
-                    }
-                  >
-                    {(
-                      data.connections.find(
-                        (c) => c.id === target.connection_id,
-                      )?.models ?? []
-                    ).map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <Button
-                  onClick={() =>
-                    setTargets(targets.filter((_, i) => i !== index))
+          <p>
+            {feature.id === "ask_dipak"
+              ? "Default: approved lesson library. A chosen route enables optional AI drafts."
+              : "Extracts call details and follow-ups. Transcription and report scoring use their defaults."}
+          </p>
+          <fieldset className={styles.form} disabled={busy}>
+            <label>
+              Provider for {feature.name}
+              <select
+                value={target?.connection_id ?? ""}
+                onChange={(e) => {
+                  const connection = connections.find(
+                    (c) => c.id === e.target.value,
+                  );
+                  setTargets(
+                    connection
+                      ? [
+                          {
+                            connection_id: connection.id,
+                            model: connection.models[0] ?? "",
+                          },
+                        ]
+                      : [],
+                  );
+                }}
+              >
+                <option value="">Uses default</option>
+                {target && !selected ? (
+                  <option value={target.connection_id}>
+                    Unavailable provider — choose another
+                  </option>
+                ) : null}
+                {connections.map((c) => (
+                  <option value={c.id} key={c.id}>
+                    {c.provider}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {target ? (
+              <label>
+                Model for {feature.name}
+                <select
+                  value={target.model}
+                  onChange={(e) =>
+                    setTargets([{ ...target, model: e.target.value }])
                   }
                 >
-                  Remove target
-                </Button>
-              </div>
-            ))
-          )}
-          <div className={styles.actions}>
-            <Button
-              onClick={() =>
-                setTargets([...targets, { connection_id: "", model: "" }])
-              }
-              disabled={targets.length >= 4 || busy}
-            >
-              Add {targets.length ? "fallback" : "provider"}
-            </Button>
-            <Button
-              onClick={() => void save()}
-              disabled={
-                busy || targets.some((t) => !t.connection_id || !t.model)
-              }
-            >
-              Save route
-            </Button>
-          </div>
+                  {(selected?.models ?? []).map((model) => (
+                    <option key={model} value={model}>
+                      {model}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            {!connections.length ? (
+              <p>Test and save a text provider key first.</p>
+            ) : null}
+            <div className={styles.actions}>
+              <Button
+                onClick={() => void execute("route")}
+                disabled={busy || !dirty || !valid}
+              >
+                Save route
+              </Button>
+              <Button
+                onClick={() => void execute("feature_test")}
+                disabled={busy || dirty || !targets.length || !valid}
+              >
+                Test this feature
+              </Button>
+            </div>
+          </fieldset>
+          <p>
+            Feature tests send synthetic data and may incur provider charges.
+          </p>
         </>
       )}
     </section>

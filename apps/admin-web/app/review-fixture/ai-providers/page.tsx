@@ -21,8 +21,9 @@ const data: AiControlData = {
   ],
   features: [
     {
-      id: "call_facts",
-      name: "Call facts",
+      id: "call_data.fast",
+      name: "Call analysis",
+      selectable: true,
       revision: 0,
       targets: [],
       frozen: true,
@@ -31,6 +32,7 @@ const data: AiControlData = {
     {
       id: "ask_dipak",
       name: "Ask Dipak",
+      selectable: true,
       revision: 0,
       targets: [],
       frozen: false,

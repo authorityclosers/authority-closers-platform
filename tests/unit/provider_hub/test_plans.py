@@ -36,8 +36,8 @@ def test_invalid_price_or_authority_is_refused(changes: dict[str, object]) -> No
         grant(**changes)
 
 
-@pytest.mark.parametrize("feature", ["ask_dipak", "provider_test", "unmapped-feature"])
-def test_deterministic_and_operator_paths_do_not_gain_feature_inference(feature: str) -> None:
+@pytest.mark.parametrize("feature", ["provider_test", "unmapped-feature"])
+def test_operator_and_unmapped_paths_do_not_gain_feature_inference(feature: str) -> None:
     with pytest.raises(Failure, match="route_source_invalid"):
         Source(uuid4(), feature, "a" * 64)
 

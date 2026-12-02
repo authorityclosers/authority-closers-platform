@@ -16,6 +16,7 @@ export type AiFeature = {
   targets: AiTarget[];
   frozen: boolean;
   deterministic: boolean;
+  selectable?: boolean;
 };
 export type AiUsage = {
   day: string;

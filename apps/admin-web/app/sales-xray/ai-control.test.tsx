@@ -23,7 +23,8 @@ const DATA: AiControlData = {
       revision: 0,
       targets: [],
       frozen: false,
-      deterministic: true,
+      deterministic: false,
+      selectable: true,
     },
     {
       id: "call_report",
@@ -153,12 +154,72 @@ it.each([
   },
 );
 
-it("keeps protected features explicit and does not invent Ask Dipak AI calls", async () => {
+it("offers only selectable feature controls and keeps other features on defaults", async () => {
   await act(async () => root.render(<AiControl data={DATA} tab="routing" />));
-  expect(host.textContent).toContain("No AI request is added");
-  expect(host.textContent).toContain("Requires a new approved call plan");
-  expect(host.textContent).toContain("Execution is pending");
-  expect(host.querySelectorAll("button").length).toBe(2);
+  expect(host.textContent).toContain("Default: approved lesson library");
+  expect(host.textContent).toContain("Uses default.");
+  expect(host.querySelectorAll("select").length).toBe(1);
+  expect(button("Save route").disabled).toBe(true);
+  expect(button("Test this feature").disabled).toBe(true);
+});
+
+it("saves a tested provider/model, requires save before feature test and restores default", async () => {
+  const requests: { path: string; body: Record<string, unknown> }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init: RequestInit) => {
+      requests.push({ path, body: JSON.parse(init.body as string) });
+      return new Response(
+        JSON.stringify({ ok: true, revision: requests.length }),
+        { status: 200 },
+      );
+    }),
+  );
+  const connection = {
+    id: "fictional-connection",
+    provider: "Example provider",
+    kind: "openai",
+    base_url: null,
+    hint: "1234",
+    models: ["first-model", "second-model"],
+    tested: true,
+    legacy: false,
+  };
+  await act(async () =>
+    root.render(
+      <AiControl data={{ ...DATA, connections: [connection] }} tab="routing" />,
+    ),
+  );
+  const provider = host.querySelector("select")!;
+  await act(async () => {
+    provider.value = connection.id;
+    provider.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(button("Save route").disabled).toBe(false);
+  expect(button("Test this feature").disabled).toBe(true);
+  const model = host.querySelectorAll("select")[1];
+  await act(async () => {
+    model.value = "second-model";
+    model.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await act(async () => button("Save route").click());
+  expect(requests[0].body).toMatchObject({
+    feature: "ask_dipak",
+    expected_revision: 0,
+    targets: [{ connection_id: connection.id, model: "second-model" }],
+  });
+  expect(button("Test this feature").disabled).toBe(false);
+  await act(async () => button("Test this feature").click());
+  expect(requests[1].path).toBe("/v1/admin/providers/control/feature_test");
+  expect(requests[1].body.expected_revision).toBe(1);
+  await act(async () => {
+    provider.value = "";
+    provider.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await act(async () => button("Save route").click());
+  expect(requests[2].body.targets).toEqual([]);
+  expect(host.textContent).toContain("Default restored");
+  expect(button("Test this feature").disabled).toBe(true);
 });
 
 it("shows unknown cost and points legacy usage to the existing ledger", async () => {

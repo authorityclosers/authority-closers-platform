@@ -49,6 +49,13 @@ QUESTION = r"^([A-Z]{2}[0-9]{2}|NEW-[0-9]{3})$"
 KEYS = r"^[a-z_,]{0,400}$"
 
 
+class MentorQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=1, max_length=2000)
+    lesson_id: str | None = Field(default=None, pattern=QUESTION, max_length=16)
+
+
 class FocusChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -132,6 +139,74 @@ def install_ask_dipak_coaching_http(app: FastAPI, ctx: RouteContext) -> None:
         if tenant_id is None:
             raise HTTPException(409, "Open a workspace first.", headers=PRIVATE)
         return tenant_id
+
+    @router.get("/mentor")
+    async def mentor_status(
+        request: Request, response: Response, auth: AuthenticatedTransaction = read_dependency
+    ) -> dict[str, Any]:
+        response.headers.update(PRIVATE)
+        on_app_host(request)
+        from ac_platform.provider_hub import features
+
+        if settings.operations_tenant_id is None or settings.external_side_effects_hold:
+            return {"enabled": False}
+        selected = await auth.database.run_sync(
+            lambda db: features.latest(
+                db, settings.operations_tenant_id, settings.environment, "ask_dipak"
+            )
+        )
+        return {"enabled": selected is not None and bool(selected.targets)}
+
+    @router.post("/mentor")
+    async def mentor_reply(
+        command: MentorQuestion,
+        request: Request,
+        response: Response,
+        auth: AuthenticatedTransaction = dependency,
+    ) -> dict[str, Any]:
+        response.headers.update(PRIVATE)
+        writer(request)
+        if settings.external_side_effects_hold or settings.operations_tenant_id is None:
+            return {"enabled": False}
+        import asyncio
+
+        from ac_platform.provider_hub import features, mentor
+        from ac_platform.provider_hub.adapters import Failure
+
+        selected = await auth.database.run_sync(
+            lambda db: features.latest(
+                db, settings.operations_tenant_id, settings.environment, "ask_dipak"
+            )
+        )
+        if selected is None or not selected.targets:
+            return {"enabled": False}
+        served = await library.served(auth.database)
+        ids = (
+            [command.lesson_id]
+            if command.lesson_id
+            else [q.id for q in catalogue.search(command.question)[:3]]
+        )
+        lessons = {code: served.lessons[code] for code in ids if code in served.lessons}
+        if not lessons:
+            return {"enabled": True, "answer": None, "draft": False, "lesson_ids": []}
+        actor = auth.resolved.actor
+        try:
+            result = await asyncio.to_thread(
+                mentor.reply,
+                features.from_settings(settings),
+                tenant=workspace(auth),
+                person=actor.person_id,
+                question=command.question,
+                lessons=lessons,
+                version=served.version,
+            )
+        except Failure:
+            raise HTTPException(
+                503,
+                "The AI draft is unavailable. You can still open the approved lesson.",
+                headers=PRIVATE,
+            ) from None
+        return {"enabled": result is not None, **(result or {})}
 
     @router.get("/lessons")
     async def lessons(

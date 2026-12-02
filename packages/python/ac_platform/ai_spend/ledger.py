@@ -35,7 +35,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 
-from ac_platform.conversation_intelligence.admin_pricing import PRICING_SNAPSHOTS
+from ac_platform.conversation_intelligence.admin_pricing import FX_USD_TO_INR, PRICING_SNAPSHOTS
 
 INDIA = ZoneInfo("Asia/Kolkata")
 OPEN_ATTEMPT_INR = Decimal(2)  # the call data engine's own count for a start with no outcome
@@ -96,12 +96,21 @@ SPEND_SQL = text(
       FROM conversation_pointer_reviews p
       WHERE p.created_at >= :since
       UNION ALL
+      SELECT 'ask_dipak', 'person', h.started_at,
+             coalesce(k.meta->>'provider', 'unknown'), h.model,
+             coalesce(h.input_tokens, 0), coalesce(h.output_tokens, 0),
+             coalesce(h.cached_tokens, 0),
+             CASE WHEN h.cost_usd IS NOT NULL THEN h.cost_usd * {FX_USD_TO_INR}
+                  ELSE coalesce(h.reserved_cost_usd * {FX_USD_TO_INR}, {OPEN_ATTEMPT_INR}) END
+      FROM ai_provider_attempts h JOIN integration_secrets k ON k.id = h.connection_id
+      WHERE h.feature = 'ask_dipak' AND h.started_at >= :since
+      UNION ALL
       SELECT 'call_data_' || d.pipeline,
              CASE WHEN d.trigger = 'backfill' THEN 'backfill'
                   WHEN d.trigger = 'operator' THEN 'operator' ELSE 'auto' END,
              d.created_at, coalesce(d.provider, 'gemini'), coalesce(d.model_id, ''),
              coalesce(d.input_tokens, 0), coalesce(d.output_tokens, 0), 0,
-             CASE WHEN d.state = 'running' THEN {OPEN_ATTEMPT_INR}
+             CASE WHEN d.state = 'running' THEN coalesce(d.cost_inr, {OPEN_ATTEMPT_INR})
                   ELSE coalesce(d.cost_inr, 0) END
       FROM call_data_runs d
       WHERE d.created_at >= :since

@@ -241,13 +241,14 @@ def spent_today(connection: Any, pipeline: str, now: datetime) -> Decimal:
     )
     open_attempts = connection.scalar(
         text(
-            "SELECT count(*) FROM call_data_runs r WHERE r.pipeline = :pipeline"
+            "SELECT coalesce(sum(coalesce(r.cost_inr, 2)), 0) FROM call_data_runs r"
+            " WHERE r.pipeline = :pipeline"
             " AND r.created_at > :since AND r.state = 'running' AND NOT EXISTS"
             " (SELECT 1 FROM call_data_runs o WHERE o.supersedes_id = r.id)"
         ),
         {"pipeline": pipeline, "since": since},
     )
-    return Decimal(finished or 0) + Decimal(2) * int(open_attempts or 0)
+    return Decimal(finished or 0) + Decimal(open_attempts or 0)
 
 
 # Owner, 20 Oct 2026: nothing old runs or charges by itself. The automatic runner
@@ -543,6 +544,8 @@ def start_run(
     created_by: str,
     now: datetime,
     version: str = FAST_VERSION,
+    provider: str = "gemini",
+    reserved_cost: Decimal | None = None,
 ) -> UUID:
     run_id = uuid4()
     connection.execute(
@@ -559,7 +562,8 @@ def start_run(
             trigger=trigger,
             transcript_revision=call.transcript_revision,
             source_sha256=call.source_sha256,
-            provider="gemini",
+            provider=provider,
+            cost_inr=reserved_cost,
             model_id=model,
             prompt_sha256=prompt_sha256,
             created_by=created_by,
@@ -586,6 +590,7 @@ def finish_run(
     created_by: str,
     now: datetime,
     version: str = FAST_VERSION,
+    provider: str = "gemini",
 ) -> UUID:
     run_id = uuid4()
     usage = usage or {}
@@ -604,7 +609,7 @@ def finish_run(
             trigger=trigger,
             transcript_revision=call.transcript_revision,
             source_sha256=call.source_sha256,
-            provider="gemini" if model else None,
+            provider=provider if model else None,
             model_id=model,
             input_tokens=usage.get("promptTokenCount"),
             output_tokens=usage.get("candidatesTokenCount"),
