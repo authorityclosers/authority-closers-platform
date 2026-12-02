@@ -382,13 +382,25 @@ def test_changes_during_http_retain_spend_and_discard_content(
                 if change == "endpoint":
                     sync.execute(update(PartnerWebhookEndpoint).values(reason="changed"))
                 elif change == "checkpoint":
+                    # This imported-report fixture has no C2 checkpoint. Append
+                    # newly retained C2 text, rather than pretending an empty
+                    # UPDATE changed it. Its arrival must invalidate the snapshot.
                     sync.execute(
-                        update(ConversationCheckpoint)
-                        .where(
-                            ConversationCheckpoint.recording_id == candidate.recording_id,
-                            ConversationCheckpoint.stage == "C2",
+                        insert(ConversationCheckpoint).values(
+                            id=uuid4(),
+                            tenant_id=candidate.tenant_id,
+                            person_id=report_fixture.prepared.state.person_id,
+                            recording_id=candidate.recording_id,
+                            cache_key=uuid4().hex * 2,
+                            manifest_sha256="a" * 64,
+                            payload_sha256="b" * 64,
+                            stage="C2",
+                            feature_blob_id=None,
+                            manifest={},
+                            payload={"revision": candidate.transcript_revision, "segments": []},
+                            created_at=clock(),
+                            erased_at=None,
                         )
-                        .values(payload=None, manifest=None, erased_at=clock())
                     )
                 elif change == "speaker":
                     sync.execute(

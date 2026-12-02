@@ -70,6 +70,12 @@ def money(value: Decimal) -> Decimal:
     return value.quantize(Decimal("0.0001"), rounding=ROUND_CEILING)
 
 
+def reservation_inr(plan: plans.Plan, fx: Decimal) -> Decimal:
+    # Settlement rounds each actual attempt upwards. Reserve in that same unit
+    # so a chain cannot exceed its hold merely because of per-attempt rounding.
+    return sum((money(target.grant.max_cost_usd * fx) for target in plan.targets), Decimal(0))
+
+
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
@@ -342,7 +348,7 @@ class Runtime:
                     or any(item.action in {SETTLED, ledger.FINISHED} for item in events)
                     or reserves[0].payload.get("plan_sha256") != plan.sha256
                     or reserves[0].payload.get("reserved_inr")
-                    != str(money(plan.ceiling_usd * approval.usd_to_inr))
+                    != str(reservation_inr(plan, approval.usd_to_inr))
                 ):
                     raise Failure("route_reservation_changed")
             item = matches[0]
@@ -413,7 +419,7 @@ class Runtime:
                     "partner_quote_facts",
                     environment=approval.environment,
                     now=self.clock(),
-                    additional_inr=money(plan.ceiling_usd * approval.usd_to_inr),
+                    additional_inr=reservation_inr(plan, approval.usd_to_inr),
                 )
                 if refusal is not None:
                     return None, {"facts_wait": "route_budget"}
@@ -440,7 +446,7 @@ class Runtime:
                         "plan_sha256": plan.sha256,
                         "plan": json.loads(json.dumps(asdict(plan), default=str)),
                         "approval_sha256": self.approval_sha256,
-                        "reserved_inr": str(money(plan.ceiling_usd * approval.usd_to_inr)),
+                        "reserved_inr": str(reservation_inr(plan, approval.usd_to_inr)),
                         "usd_to_inr": str(approval.usd_to_inr),
                     },
                     self.clock(),
