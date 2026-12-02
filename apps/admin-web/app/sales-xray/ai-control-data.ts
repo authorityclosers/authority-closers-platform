@@ -28,6 +28,7 @@ export type AiUsage = {
   unknown_cost: number;
 };
 export type AiControlData = {
+  available?: boolean;
   environment: string;
   sealing: boolean;
   connections: AiConnection[];
@@ -44,7 +45,14 @@ export function normalizeAiControl(value: unknown): AiControlData {
     !Array.isArray(row.features) ||
     !Array.isArray(row.usage)
   )
-    throw new Error("The AI settings could not be read.");
+    return {
+      available: false,
+      environment: "",
+      sealing: false,
+      connections: [],
+      features: [],
+      usage: [],
+    };
   return {
     environment: row.environment,
     sealing: row.sealing === true,

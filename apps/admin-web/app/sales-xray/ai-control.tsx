@@ -120,6 +120,17 @@ export function AiControl({ data, tab }: { data: AiControlData; tab: string }) {
     if (result.ok) router.refresh();
   };
 
+  if (data.available === false)
+    return (
+      <Panel title="AI settings unavailable">
+        <p>
+          The server could not supply AI settings. Retry after the server is
+          updated.
+        </p>
+        <Button onClick={() => router.refresh()}>Retry</Button>
+      </Panel>
+    );
+
   return (
     <div className={styles.area}>
       <p>
