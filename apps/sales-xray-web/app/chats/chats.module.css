@@ -361,6 +361,7 @@
   flex: none;
   width: var(--mark, 16px);
   height: var(--mark, 16px);
+  line-height: 1;
   place-items: center;
   border-radius: 50%;
   color: var(--sx-surface);
@@ -391,10 +392,11 @@
   height: fit-content;
 }
 
+/* Leave room for the initials at 130% text, including a fallback letter. */
 .chatAvatar > .channelMark {
   position: absolute;
-  right: -3px;
-  bottom: -3px;
+  right: -8px;
+  bottom: -8px;
   box-shadow: 0 0 0 2px var(--sx-surface);
 }
 
@@ -1522,11 +1524,11 @@
   box-shadow: inset 0 0 0 1px var(--sx-line);
 }
 
-/* The temporary letter must remain legible while the channel logo loads. */
+/* Keep the brand-sized monogram legible while artwork loads or fails.
+   A text token can be larger than the 10px mark inside a phone channel tag. */
 .channelMark > span[class] {
   background: var(--sx-surface);
   color: var(--lx-ink);
-  font-size: var(--sx-text-xs);
 }
 
 .chatAvatar > .channelMark {
@@ -2227,16 +2229,4 @@
 .emptyMark {
   background: var(--sx-fill);
   color: var(--lx-ink);
-}
-
-/* Readability gate (wb-ci, 21 Nov 2026): a channel mark's monogram stays
-   inside its circle, never running into the row below. */
-.channelMark {
-  overflow: hidden;
-  line-height: 1;
-}
-
-.chatAvatar > .channelMark {
-  right: -2px;
-  bottom: -2px;
 }
