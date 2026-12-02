@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../ds";
 import { DsScope } from "../ds/scope";
 import { notify } from "../notice-center";
@@ -193,6 +193,40 @@ export function MentorHome({
   initialLesson,
   initialPicked,
 }: { initialLesson?: string; initialPicked?: number } = {}) {
+  const root = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const node = root.current;
+    if (!node) return;
+    let scroller = node.parentElement;
+    while (
+      scroller &&
+      !/auto|scroll/.test(getComputedStyle(scroller).overflowY)
+    )
+      scroller = scroller.parentElement;
+    const panel = scroller;
+    const fit = () => {
+      const bottom = Math.min(
+        panel?.getBoundingClientRect().bottom ?? window.innerHeight,
+        (window.visualViewport?.height ?? window.innerHeight) +
+          (window.visualViewport?.offsetTop ?? 0),
+      );
+      node.style.setProperty(
+        "--mentor-height",
+        `${Math.max(280, bottom - node.getBoundingClientRect().top - 64)}px`,
+      );
+    };
+    fit();
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    if (panel) observer?.observe(panel);
+    window.addEventListener("resize", fit);
+    window.visualViewport?.addEventListener("resize", fit);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", fit);
+      window.visualViewport?.removeEventListener("resize", fit);
+    };
+  }, []);
   const [question, setQuestion] = useState("");
   const [selected, setSelected] = useState<string | null>(
     initialLesson ?? null,
@@ -212,67 +246,73 @@ export function MentorHome({
   };
   return (
     <DsScope>
-      <section className={css.mentor} aria-label="Interactive sales mentor">
+      <section
+        ref={root}
+        className={css.mentor}
+        aria-label="Interactive sales mentor"
+      >
         <p className={css.title}>आज किस चीज़ में मदद चाहिए?</p>
         <p className={css.hint}>
           Learn and practise with Dipak’s approved lessons. This is a learning
           guide; Dipak is not replying live.
         </p>
-        {question && <p className={css.user}>{question}</p>}
-        {selected ? (
-          <MentorLesson
-            key={selected + question}
-            id={selected}
-            initialPicked={initialPicked}
-          />
-        ) : question ? (
-          <div className={css.prompt}>
-            <p>
-              {matches.length
-                ? "Which approved lesson matches your situation?"
-                : "I couldn’t find an approved lesson for this question. Try a sales topic such as price, trust or closing."}
-            </p>
-            {matches.map((id) => (
-              <button
-                type="button"
-                key={id}
-                className={css.option}
-                onClick={() => setSelected(id)}
-              >
-                {questionLabel(questionById(id)!)}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className={css.actions}>
-            {["PB03", "DM02", "OB03"].map((id) => (
-              <Button
-                type="button"
-                key={id}
-                onClick={() => {
-                  setQuestion(questionLabel(questionById(id)!));
-                  setSelected(id);
-                  setMatches([]);
-                }}
-              >
-                {questionLabel(questionById(id)!)}
-              </Button>
-            ))}
-          </div>
-        )}
-        {(selected || question) && (
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              setSelected(null);
-              setQuestion("");
-              setMatches([]);
-            }}
-          >
-            New question
-          </Button>
-        )}
+        <div className={css.conversation}>
+          {question && <p className={css.user}>{question}</p>}
+          {selected ? (
+            <MentorLesson
+              key={selected + question}
+              id={selected}
+              initialPicked={initialPicked}
+            />
+          ) : question ? (
+            <div className={css.prompt}>
+              <p>
+                {matches.length
+                  ? "Which approved lesson matches your situation?"
+                  : "I couldn’t find an approved lesson for this question. Try a sales topic such as price, trust or closing."}
+              </p>
+              {matches.map((id) => (
+                <button
+                  type="button"
+                  key={id}
+                  className={css.option}
+                  onClick={() => setSelected(id)}
+                >
+                  {questionLabel(questionById(id)!)}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className={css.actions}>
+              {["PB03", "DM02", "OB03"].map((id) => (
+                <Button
+                  type="button"
+                  key={id}
+                  onClick={() => {
+                    setQuestion(questionLabel(questionById(id)!));
+                    setSelected(id);
+                    setMatches([]);
+                  }}
+                >
+                  {questionLabel(questionById(id)!)}
+                </Button>
+              ))}
+            </div>
+          )}
+          {(selected || question) && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setSelected(null);
+                setQuestion("");
+                setMatches([]);
+              }}
+            >
+              New question
+            </Button>
+          )}
+        </div>
         <MentorComposer onSend={send} />
         <p className={css.hint}>Practice resets when you leave this page.</p>
       </section>

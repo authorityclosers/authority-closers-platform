@@ -83,6 +83,10 @@ try {
   ]) {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ colorScheme: theme });
+    await page.evaluate(
+      (mode) => localStorage.setItem("sales-xray:theme", mode),
+      theme,
+    );
     await page.goto(route("lesson"));
     await page.getByText("Approved stored lesson", { exact: false }).waitFor();
     assert.equal(

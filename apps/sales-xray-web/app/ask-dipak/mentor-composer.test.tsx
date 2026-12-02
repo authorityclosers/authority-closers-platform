@@ -10,9 +10,12 @@ vi.mock("../notice-center", () => ({ notify: notices }));
 ).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root;
 let host: HTMLDivElement;
-let spoken: Recognition & { abort: ReturnType<typeof vi.fn> };
+const recognitions: Array<Recognition & { abort: ReturnType<typeof vi.fn> }> =
+  [];
+const latest = () => recognitions.at(-1)!;
 const send = vi.fn();
 beforeEach(() => {
+  recognitions.length = 0;
   send.mockClear();
   notices.mockClear();
   host = document.createElement("div");
@@ -28,7 +31,7 @@ beforeEach(() => {
     start = vi.fn();
     abort = vi.fn();
     constructor() {
-      spoken = this;
+      recognitions.push(this);
     }
   }
   vi.stubGlobal("SpeechRecognition", Speech);
@@ -71,23 +74,23 @@ it("lets the seller review and correct speech before sending; never auto-sends",
   await mount();
   await type("My buyer");
   await click("Speak question");
-  expect(spoken.lang).toBe("hi-IN");
+  expect(latest().lang).toBe("hi-IN");
   await act(async () =>
-    spoken.onresult?.({ results: [[{ transcript: "price is high" }]] }),
+    latest().onresult?.({ results: [[{ transcript: "price is high" }]] }),
   );
   expect(send).not.toHaveBeenCalled();
   expect(host.querySelector("textarea")!.value).toBe("My buyer price is high");
   await type("My buyer compared two offers");
   await submit();
   expect(send).toHaveBeenCalledExactlyOnceWith("My buyer compared two offers");
-  expect(spoken.abort).toHaveBeenCalledOnce();
+  expect(latest().abort).toHaveBeenCalledOnce();
 });
 
 it("keeps a typed draft when microphone permission fails", async () => {
   await mount();
   await type("Keep these words");
   await click("Speak question");
-  await act(async () => spoken.onerror?.());
+  await act(async () => latest().onerror?.());
   expect(host.querySelector("textarea")!.value).toBe("Keep these words");
   expect(notices).toHaveBeenCalledOnce();
   expect(send).not.toHaveBeenCalled();
@@ -113,13 +116,13 @@ it("stops on language change/unmount and ignores a late result after Stop", asyn
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
   await click("Speak question");
-  expect(spoken.lang).toBe("mr-IN");
-  const late = spoken.onresult;
+  expect(latest().lang).toBe("mr-IN");
+  const late = latest().onresult;
   await click("Stop microphone");
   await act(async () => late?.({ results: [[{ transcript: "late" }]] }));
   expect(host.querySelector("textarea")!.value).toBe("");
   await click("Speak question");
-  const last = spoken;
+  const last = latest();
   await act(async () => root.render(<div />));
   expect(last.abort).toHaveBeenCalledOnce();
 });

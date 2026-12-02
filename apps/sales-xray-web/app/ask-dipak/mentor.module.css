@@ -1,20 +1,22 @@
 .mentor {
-  display: grid;
-  gap: 16px;
+  display: flex;
+  flex-direction: column;
+  height: var(--mentor-height, 70dvh);
+  gap: 12px;
   min-width: 0;
   color: var(--sx-ink);
 }
 .title {
   margin: 0;
-  font-size: 22px;
+  font-size: var(--sx-text-xl);
   font-weight: 700;
 }
 .hint,
 .source {
   margin: 0;
   color: var(--sx-muted);
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-24);
 }
 .source {
   font-weight: 650;
@@ -27,8 +29,8 @@
 .answer {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  line-height: 1.7;
-  font-size: 16px;
+  line-height: var(--sx-leading-24);
+  font-size: var(--sx-text-md);
 }
 .answer p {
   margin: 0 0 12px;
@@ -63,13 +65,13 @@
   margin: 0 0 10px;
 }
 .prompt p {
-  line-height: 1.6;
+  line-height: var(--sx-leading-24);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .feedback {
   border-inline-start: 3px solid var(--sx-accent);
-  line-height: 1.65;
+  line-height: var(--sx-leading-24);
 }
 .option {
   display: flex;
@@ -86,7 +88,7 @@
   color: var(--sx-ink);
   font: inherit;
   text-align: start;
-  line-height: 1.5;
+  line-height: var(--sx-leading-24);
   overflow-wrap: anywhere;
   touch-action: manipulation;
   cursor: pointer;
@@ -112,7 +114,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--sx-text-sm);
 }
 .language select {
   min-height: 44px;
@@ -121,13 +123,13 @@
   border-radius: 8px;
   background: var(--sx-surface);
   color: var(--sx-ink);
-  font-size: 16px;
+  font-size: var(--sx-text-md);
   padding: 6px;
 }
 .draft {
   display: grid;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--sx-text-sm);
 }
 .draft textarea {
   box-sizing: border-box;
@@ -141,8 +143,8 @@
   border-radius: 10px;
   padding: 10px;
   font: inherit;
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
 }
 .skeleton {
   min-height: 160px;
@@ -171,8 +173,8 @@
   min-width: 0;
 }
 .checks legend {
-  font-size: 15px;
-  line-height: 1.6;
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
   overflow-wrap: anywhere;
 }
 .checkOptions {
@@ -182,4 +184,17 @@
 }
 .checkOptions .option {
   margin: 0;
+}
+
+.conversation {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.mentor > :not(.conversation) {
+  flex-shrink: 0;
 }
