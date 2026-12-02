@@ -135,7 +135,7 @@ async def free_read(check: FreeRead, key: str) -> tuple[int, Any]:
         return 200, None
 
 
-def model_ids(check: FreeRead, document: Any) -> list[str]:
+def model_ids(check: FreeRead, document: Any, *, forbidden: str | None = None) -> list[str]:
     """The model ids a free read lists (Gemini's "models/" prefix dropped), at most 1,000."""
     if check.listing is None:
         return []
@@ -150,7 +150,11 @@ def model_ids(check: FreeRead, document: Any) -> list[str]:
             value = item.get("id") or item.get("model_id") or item.get("name")
         if isinstance(value, str):
             value = value.removeprefix("models/")
-            if MODEL_ID.fullmatch(value) and value not in ids:
+            if (
+                MODEL_ID.fullmatch(value)
+                and value not in ids
+                and (forbidden is None or forbidden not in value)
+            ):
                 ids.append(value)
         if len(ids) >= MAX_MODELS:
             break
@@ -398,7 +402,7 @@ class ProviderKeys:
                 "This key was sealed under another platform key. Add it again."
             ) from None
         status, document = await self.read(check, value)
-        ids = model_ids(check, document) if status == 200 else []
+        ids = model_ids(check, document, forbidden=value) if status == 200 else []
         ok, words, fix = outcome_words(status, len(ids), check.listing is not None)
         if ids:
             LISTED[provider] = (now, ids)
