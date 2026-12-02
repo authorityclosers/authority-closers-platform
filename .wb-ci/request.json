@@ -1,0 +1,19 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "abf55a6a77e9037366a34b2e580422ef4ba9cf4d",
+  "full": false,
+  "checks": [
+    "py"
+  ],
+  "changed_files": [
+    "scripts/ops/ac_smoke.py",
+    "tests/infra/test_ac_smoke.py"
+  ],
+  "routes": [],
+  "py_tests": [
+    "tests/infra/test_ac_smoke.py"
+  ],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "root@ac-kvm4-prod"
+}
