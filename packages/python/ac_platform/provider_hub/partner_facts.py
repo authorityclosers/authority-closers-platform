@@ -30,6 +30,8 @@ from ac_platform.conversation_intelligence.acquisition_models import (
 from ac_platform.conversation_intelligence.guest_models import ConversationGuestSubmission
 from ac_platform.conversation_intelligence.models import (
     ConversationCheckpoint,
+    ConversationPermission,
+    ConversationRecording,
     ConversationReportDraft,
 )
 from ac_platform.conversation_intelligence.pointer_review import admission_refusal
@@ -144,7 +146,7 @@ def endpoint(database: Any, candidate: Any) -> Any:
         or row.status != "active"
         or row.facts_profile != candidate.facts_profile
         or "analysis.completed" not in row.events
-        or candidate.created_at < row.events_since
+        or candidate.created_at <= row.events_since
     ):
         raise Failure("route_endpoint_unavailable")
     return row
@@ -162,6 +164,26 @@ def source_digest(database: Any, candidate: Any, profile: Profile, now: datetime
     )
     if admission_refusal(connection, candidate.report, now) is not None:
         raise Failure("route_source_unavailable")
+    draft = database.execute(
+        select(ConversationReportDraft.__table__).where(
+            ConversationReportDraft.id == candidate.draft_id,
+            ConversationReportDraft.tenant_id == candidate.tenant_id,
+        )
+    ).first()
+    guest = database.execute(
+        select(ConversationGuestSubmission.__table__).where(
+            ConversationGuestSubmission.tenant_id == candidate.tenant_id,
+            ConversationGuestSubmission.submission_id == candidate.submission_id,
+        )
+    ).first()
+    if (
+        draft is None
+        or guest is None
+        or draft.created_at != candidate.created_at
+        or guest.recording_id != candidate.recording_id
+        or guest.source_sha256 != candidate.source_sha256
+    ):
+        raise Failure("route_source_unavailable")
     values: list[Any] = [asdict(profile), list(endpoint(database, candidate))]
 
     def rows(model: Any, *where: Any) -> list[Any]:
@@ -175,6 +197,14 @@ def source_digest(database: Any, candidate: Any, profile: Profile, now: datetime
         values.append(result)
         return result
 
+    recording = database.execute(
+        select(ConversationRecording.__table__).where(
+            ConversationRecording.id == candidate.recording_id,
+            ConversationRecording.tenant_id == candidate.tenant_id,
+        )
+    ).one()
+    values.append(list(recording))
+    rows(ConversationPermission, ConversationPermission.id == recording.permission_id)
     rows(
         ConversationReportDraft,
         ConversationReportDraft.id == candidate.draft_id,
