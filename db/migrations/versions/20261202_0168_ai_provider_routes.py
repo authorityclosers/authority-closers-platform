@@ -3,14 +3,14 @@
 Provider credentials reuse integration_secrets, with a provider-only envelope v2.
 No key import or data backfill. No existing table mutation. Downgrade refuses
 while records exist, preserving audit/usage history; forward recovery is required.
-0167 is reserved by Ask Dipak's unmerged lane; this branch follows released 0166.
+Release 2 chains the Ask Dipak practice revision 0167 before these hub tables.
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "20261202_0168"
-down_revision = "20261123_0166"
+down_revision = "20261202_0167"
 branch_labels = None
 depends_on = None
 

@@ -488,6 +488,7 @@ function RouteEditor({
             <label>
               Provider for {feature.name}
               <select
+                aria-label={`Provider for ${feature.name}`}
                 value={target?.connection_id ?? ""}
                 onChange={(e) => {
                   const connection = connections.find(
@@ -522,6 +523,7 @@ function RouteEditor({
               <label>
                 Model for {feature.name}
                 <select
+                  aria-label={`Model for ${feature.name}`}
                   value={target.model}
                   onChange={(e) =>
                     setTargets([{ ...target, model: e.target.value }])
