@@ -233,6 +233,7 @@ def test_reassigned_pin_cannot_block_other_calls_in_batch(
             assert response.status_code == 200, response.text
             assert response.json()["logged"] == 1 and response.json()["skipped"] == 1
             assert response.json()["timed"] == ["valid"]
+            assert response.json()["tracked_ids"] == [row["app_call_id"]]
             assert (await here.detail(lead))["lead"]["calls"] == 1
 
     run(exercise())

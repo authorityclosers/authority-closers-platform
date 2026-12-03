@@ -6119,6 +6119,7 @@ class LeadDesk:
         if tracked:
             tracked_refs: list[tuple[PhoneLogged, bool]] = []
             accepted: list[str] = []
+            accepted_pins: list[UUID] = []
             refused = 0
             # A stale/reassigned lead stays pending on the device, while other calls
             # in the batch continue. Lock ordering also avoids crossed-batch deadlocks.
@@ -6126,6 +6127,8 @@ class LeadDesk:
                 try:
                     tracked_refs.append(await call_evidence.ingest(self, command.device_id, call))
                     accepted.append(call.log_id)
+                    if call.app_call_id is not None:
+                        accepted_pins.append(call.app_call_id)
                 except DeskError as error:
                     if error.status not in {403, 404, 409}:
                         raise
@@ -6140,6 +6143,7 @@ class LeadDesk:
                     "already": rest.already + sum(not created for _, created in tracked_refs),
                     "calls": rest.calls + tuple(ref for ref, _ in tracked_refs),
                     "timed": rest.timed + tuple(accepted),
+                    "tracked_ids": rest.tracked_ids + tuple(accepted_pins),
                     "skipped": rest.skipped + refused,
                 }
             )

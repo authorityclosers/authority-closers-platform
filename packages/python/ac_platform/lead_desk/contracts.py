@@ -2438,6 +2438,8 @@ class PhoneLogResult(Model):
     # The app's own dials' rows that timed a dial (sent again, they are known): the phone
     # stops sending them.
     timed: tuple[str, ...] = ()
+    # Exact native pin receipts; provider row ids may be reused after phone restore.
+    tracked_ids: tuple[UUID, ...] = ()
 
 
 class DeviceView(Model):
