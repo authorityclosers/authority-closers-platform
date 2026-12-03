@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -35,6 +36,17 @@ class Rename(BaseModel):
     title: str = Field(min_length=1, max_length=160)
 
 
+def rendered(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Recover a timed-out pending turn deterministically, without another dispatch."""
+    if not messages or "_pending" not in messages[-1]:
+        return messages
+    pending = messages[-1]["_pending"]
+    if datetime.now(UTC) < datetime.fromisoformat(pending["until"]):
+        return messages
+    user = {k: v for k, v in messages[-1].items() if k != "_pending"}
+    return [*messages[:-1], user, pending["fallback"]]
+
+
 def public(row: Conversation, *, messages: bool = True) -> dict[str, Any]:
     result: dict[str, Any] = {
         "id": str(row.id),
@@ -43,7 +55,11 @@ def public(row: Conversation, *, messages: bool = True) -> dict[str, Any]:
         "updated_at": row.updated_at.isoformat(),
     }
     if messages:
-        result["messages"] = row.messages
+        messages = rendered(row.messages)
+        result["pending"] = bool(messages and "_pending" in messages[-1])
+        result["messages"] = [
+            {k: v for k, v in message.items() if k != "_pending"} for message in messages
+        ]
     return result
 
 
@@ -150,9 +166,16 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                 updated_at=now,
             )
             auth.database.add(row)
-        history = row.messages
+        history = rendered(row.messages)
+        row.messages = history
         if any(m.get("request_id") == str(command.request_id) for m in history):
             return public(row)
+        if history and "_pending" in history[-1]:
+            raise HTTPException(
+                409,
+                "The previous answer is still being prepared. Resume this chat.",
+                headers=PRIVATE,
+            )
         last = history[-1]["id"] if history else None
         if command.after != last:
             raise HTTPException(
@@ -177,54 +200,145 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             )
         except ValueError as error:
             raise HTTPException(409, str(error), headers=PRIVATE) from None
-        if answer.pop("needs_ai", False):
+        needs_ai = answer.pop("needs_ai", False)
+        ids = answer.pop("retrieved", [])
+        user = {
+            "id": str(uuid4()),
+            "role": "user",
+            "text": command.text,
+            "request_id": str(command.request_id),
+            "created_at": now.isoformat(),
+        }
+        assistant = {
+            "id": str(uuid4()),
+            "role": "assistant",
+            **answer,
+            "created_at": now.isoformat(),
+        }
+        runtime, prepared = None, None
+        if needs_ai:
             from ac_platform.provider_hub import features, mentor
             from ac_platform.provider_hub.adapters import Failure
 
-            ids = answer.pop("retrieved")
-            selected = None
             operations = settings.operations_tenant_id
             if operations is not None and not settings.external_side_effects_hold:
-                selected = await auth.database.run_sync(
+                selected = settings.ask_dipak_gemini_enabled or await auth.database.run_sync(
                     lambda db: features.latest(db, operations, settings.environment, "ask_dipak")
                 )
-            if selected is not None and selected.targets:
-                try:
-                    result = await asyncio.to_thread(
-                        mentor.reply,
-                        features.from_settings(settings),
-                        tenant=tenant,
-                        person=person,
-                        question=f"Reply in {answer['language']}. {command.text}",
-                        lessons={code: served.lessons[code] for code in ids},
-                        version=served.version,
-                        history=history,
-                    )
-                except Failure:
-                    result = None
-                if result:
-                    answer.update(
-                        text=result["answer"],
-                        source="ai",
-                        label=chat.AI_LABEL,
-                        translated=False,
-                        translation_unavailable=False,
-                        lesson_ids=ids,
-                    )
-        row.messages = [
-            *history,
-            {
-                "id": str(uuid4()),
-                "role": "user",
-                "text": command.text,
-                "request_id": str(command.request_id),
-                "created_at": now.isoformat(),
-            },
-            {"id": str(uuid4()), "role": "assistant", **answer, "created_at": now.isoformat()},
-        ]
+                if selected and (selected is True or selected.targets):
+                    try:
+                        runtime = mentor.runtime_for(settings)
+                        prepared = await auth.database.run_sync(
+                            lambda db: mentor.prepare(
+                                runtime,
+                                db,
+                                tenant=tenant,
+                                person=person,
+                                question=f"Reply in {answer['language']}. {command.text}",
+                                lessons={code: served.lessons[code] for code in ids},
+                                version=served.version,
+                                history=history,
+                            )
+                        )
+                    except Failure as error:
+                        if error.code == "feature_daily_cap":
+                            assistant["text"] = (
+                                "Detailed AI answers are paused for today; "
+                                "here's Dipak's lesson\n\n"
+                                + chat.lesson_reply(ids[0], answer["language"], served, set())[
+                                    "text"
+                                ]
+                            )
+        row.messages = [*history, user, assistant]
         row.updated_at = now
+        if prepared is None:
+            if needs_ai and settings.operations_tenant_id is not None:
+                from ac_platform.ai_spend.ask_dipak import record_notice
+
+                await record_notice(
+                    auth.database, settings.operations_tenant_id, settings.environment
+                )
+            await auth.database.flush()
+            return public(row)
+        # Persist acceptance + deterministic recovery before provider work. The auth
+        # dependency owns a begin() block: after commit it must never be reused.
+        user["_pending"] = {
+            "until": (now + timedelta(seconds=240)).isoformat(),
+            "fallback": assistant,
+        }
+        assert runtime is not None
+        (plan, authorize), provider_request = prepared
+
+        def still_owned(db: Any, source: Any, target: Any) -> Any:
+            # The committed accepted turn is the dispatch fence. A deletion or
+            # recovery before dispatch refuses before opening the identity.
+            messages = db.scalar(
+                select(Conversation.messages).where(
+                    Conversation.id == thread,
+                    Conversation.tenant_id == tenant,
+                    Conversation.person_id == person,
+                )
+            )
+            if (
+                not messages
+                or messages[-1].get("id") != user["id"]
+                or "_pending" not in messages[-1]
+                or "_pending" not in rendered(messages)[-1]
+            ):
+                raise Failure("route_source_changed")
+            return authorize(db, source, target)
+
+        prepared = (plan, still_owned), provider_request
+        row.messages = [*history, user]
         await auth.database.flush()
-        return public(row)
+        await auth.database.commit()
+        result = None
+        try:
+            result = await asyncio.to_thread(
+                mentor.reply,
+                runtime,
+                tenant=tenant,
+                person=person,
+                question=f"Reply in {answer['language']}. {command.text}",
+                lessons={code: served.lessons[code] for code in ids},
+                version=served.version,
+                history=history,
+                prepared=prepared,
+            )
+        except Failure as error:
+            if error.code == "feature_daily_cap":
+                assistant["text"] = (
+                    "Detailed AI answers are paused for today; here's Dipak's lesson\n\n"
+                    + chat.lesson_reply(ids[0], answer["language"], served, set())["text"]
+                )
+        # Reauthenticate after network latency; deletion/logout/workspace removal
+        # cannot be undone by a late provider response. Never recreate the row.
+        async with asynccontextmanager(ctx.require_actor)(request) as fresh:
+            if scope(request, response, fresh, writing=True) != (tenant, person):
+                raise HTTPException(404, "No such conversation.", headers=PRIVATE)
+            row = await owned(fresh, thread, tenant, person)
+            current = rendered(row.messages)
+            if not current or current[-1].get("id") != user["id"] or "_pending" not in current[-1]:
+                row.messages = current
+                return public(row)
+            if result:
+                assistant.update(
+                    text=result["answer"],
+                    source="ai",
+                    label=chat.AI_LABEL,
+                    translated=False,
+                    translation_unavailable=False,
+                    lesson_ids=ids,
+                )
+            user.pop("_pending", None)
+            row.messages = [*current[:-1], user, assistant]
+            row.updated_at = datetime.now(UTC)
+            from ac_platform.ai_spend.ask_dipak import record_notice
+
+            assert settings.operations_tenant_id is not None
+            await record_notice(fresh.database, settings.operations_tenant_id, settings.environment)
+            await fresh.database.flush()
+            return public(row)
 
     @router.patch("/{thread}")
     async def rename(

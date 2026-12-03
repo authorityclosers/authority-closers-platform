@@ -228,7 +228,10 @@ class ProviderKeys:
             )
         ).all()
         return [
-            row for row in rows if provider is None or (row.meta or {}).get("provider") == provider
+            row
+            for row in rows
+            if (row.meta or {}).get("credential_source", "sealed") == "sealed"
+            and (provider is None or (row.meta or {}).get("provider") == provider)
         ]
 
     async def _retire(

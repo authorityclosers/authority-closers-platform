@@ -165,6 +165,9 @@ def test_generated_guidance_uses_existing_hub_and_is_labelled_and_saved(
         features, "latest", lambda *args: SimpleNamespace(targets=["fictional-route"])
     )
     monkeypatch.setattr(features, "from_settings", lambda settings: object())
+    monkeypatch.setattr(
+        mentor, "prepare", lambda *args, **kwargs: ((object(), lambda *a: None), object())
+    )
 
     def fake_reply(runtime, **kwargs):
         calls.append(kwargs)
@@ -279,3 +282,148 @@ def test_empty_schema_roundtrip_rehearses_without_erasing_history(postgres_harne
             for column in inspect(connection).get_columns("sales_xray_ask_dipak_conversations")
         }
         assert {"tenant_id", "person_id", "messages", "title", "updated_at"} <= columns
+
+
+def test_provider_wait_releases_locks_commits_acceptance_and_never_resurrects_deleted_chat(
+    postgres_harness,
+    tmp_path,
+    monkeypatch,
+):
+    from threading import Event
+    from types import SimpleNamespace
+
+    from ac_platform.provider_hub import features, mentor
+
+    entered, release = Event(), Event()
+    calls = []
+    monkeypatch.setattr(features, "latest", lambda *args: SimpleNamespace(targets=["synthetic"]))
+    monkeypatch.setattr(features, "from_settings", lambda settings: object())
+    monkeypatch.setattr(
+        mentor, "prepare", lambda *args, **kwargs: ((object(), lambda *a: None), object())
+    )
+
+    def blocked(runtime, **kwargs):
+        calls.append(kwargs)
+        entered.set()
+        assert release.wait(10), "synthetic provider was not released"
+        return {"answer": "Synthetic late answer", "draft": True}
+
+    monkeypatch.setattr(mentor, "reply", blocked)
+
+    async def exercise():
+        setup = await _setup(postgres_harness, tmp_path)
+        setup.settings.external_side_effects_hold = False
+        install_ask_dipak_chat_http(
+            setup.app, RouteContext(setup.settings, setup.require_actor, setup.sessions)
+        )
+        try:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+                thread = str(uuid4())
+                path = f"{BASE}/{thread}/messages"
+                command = {
+                    "request_id": str(uuid4()),
+                    "text": "A novel situation selling handmade orbital exports",
+                }
+                pending = asyncio.create_task(client.post(path, json=command, headers=WRITE))
+                try:
+                    assert await asyncio.to_thread(entered.wait, 5)
+                    saved = await asyncio.wait_for(client.get(f"{BASE}/{thread}"), 3)
+                    assert saved.status_code == 200 and saved.json()["pending"] is True
+                    assert len(saved.json()["messages"]) == 1
+                    assert "_pending" not in saved.text
+                    retry = await asyncio.wait_for(
+                        client.post(path, json=command, headers=WRITE), 3
+                    )
+                    assert retry.status_code == 200 and retry.json() == saved.json()
+                    assert len(calls) == 1
+                    busy = await asyncio.wait_for(
+                        client.post(
+                            path, json={**command, "request_id": str(uuid4())}, headers=WRITE
+                        ),
+                        3,
+                    )
+                    assert busy.status_code == 409
+                    # Another conversation for this seller is also free to answer.
+                    independent = await asyncio.wait_for(
+                        client.post(
+                            f"{BASE}/{uuid4()}/messages",
+                            json={
+                                "request_id": str(uuid4()),
+                                "text": "customer says price is high",
+                            },
+                            headers=WRITE,
+                        ),
+                        3,
+                    )
+                    assert independent.status_code == 200
+                    deleted = await asyncio.wait_for(
+                        client.delete(f"{BASE}/{thread}", headers=WRITE), 3
+                    )
+                    assert deleted.status_code == 200
+                finally:
+                    release.set()
+                response = await asyncio.wait_for(pending, 5)
+                assert response.status_code == 404
+                assert (await client.get(f"{BASE}/{thread}")).status_code == 404
+                assert len(calls) == 1
+        finally:
+            release.set()
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_cap_refusal_returns_stored_lesson_without_error_or_provider(
+    postgres_harness,
+    tmp_path,
+    monkeypatch,
+):
+    from types import SimpleNamespace
+
+    from ac_platform.provider_hub import features, mentor
+    from ac_platform.provider_hub.adapters import Failure
+
+    monkeypatch.setattr(features, "latest", lambda *args: SimpleNamespace(targets=["synthetic"]))
+    monkeypatch.setattr(features, "from_settings", lambda settings: object())
+
+    def refuse(*args, **kwargs):
+        raise Failure("feature_daily_cap")
+
+    monkeypatch.setattr(mentor, "prepare", refuse)
+    monkeypatch.setattr(
+        mentor, "reply", lambda *args, **kwargs: pytest.fail("cap must stop dispatch")
+    )
+
+    async def exercise():
+        setup = await _setup(postgres_harness, tmp_path)
+        setup.settings.external_side_effects_hold = False
+        install_ask_dipak_chat_http(
+            setup.app, RouteContext(setup.settings, setup.require_actor, setup.sessions)
+        )
+        try:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+                response = await client.post(
+                    f"{BASE}/{uuid4()}/messages",
+                    json={
+                        "request_id": str(uuid4()),
+                        "text": "A novel situation selling handmade orbital exports",
+                    },
+                    headers=WRITE,
+                )
+                assert response.status_code == 200, response.text
+                assert response.json()["pending"] is False
+                answer = response.json()["messages"][-1]
+                assert answer["source"] == "fallback"
+                assert answer["text"].startswith(
+                    "Detailed AI answers are paused for today; here's Dipak's lesson"
+                )
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())

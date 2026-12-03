@@ -114,6 +114,10 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://ac_runtime:local-runtime-only@127.0.0.1/ac_platform"
     database_migrator_url: str | None = None
     external_side_effects_hold: bool = True
+    # Release/operator opt-in only after driver AI-GO. References, never keys.
+    ask_dipak_gemini_enabled: bool = False
+    ask_dipak_gemini_service_config: str | None = None
+    ask_dipak_gemini_service_sha256: str | None = None
     email_provider: Literal["fake", "resend"] = "fake"
     resend_api_key: SecretStr | None = None
     resend_from: str | None = None

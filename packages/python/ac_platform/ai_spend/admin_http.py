@@ -81,7 +81,11 @@ def _cap_line(target: str, label: str, spent: Decimal, cap: int, window: str) ->
         "spent_inr": _money(spent),
         "cap_inr": cap,
         "level": policy.alert_level(float(spent), cap),
-        "raise_to_inr": policy.raise_to(cap, monthly=target == "monthly"),
+        "raise_to_inr": (
+            min(500, policy.raise_to(cap))
+            if target == "ask_dipak"
+            else policy.raise_to(cap, monthly=target == "monthly")
+        ),
     }
 
 
@@ -139,9 +143,21 @@ def summary(
             _cap_line(
                 feature,
                 policy.FEATURES[feature],
-                day.by_feature.get(feature, Decimal(0)),
+                (
+                    sum(
+                        (
+                            row.inr
+                            for row in rows
+                            if row.feature == feature
+                            and row.day == now.astimezone(ledger.INDIA).date()
+                        ),
+                        Decimal(0),
+                    )
+                    if feature == "ask_dipak"
+                    else day.by_feature.get(feature, Decimal(0))
+                ),
                 int(config["feature_caps_inr"][feature]),
-                "24h",
+                "IST day" if feature == "ask_dipak" else "24h",
             )
             for feature in policy.CAPPED_HERE
         ),
