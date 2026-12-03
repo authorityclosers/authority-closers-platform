@@ -110,3 +110,12 @@ and retains screenshots as the `ask_dipak_recovery` JUnit property. That additio
 context explicitly mocks chat responses; the acquisition journey keeps its original
 zero-interception contract. No real provider is called. The release phone check
 must include airplane mode mid-answer (driver-owned).
+
+
+Admin cap recovery: the existing one-click raise request accepts `ask_dipak`.
+Its implicit preset is clamped to₹500, and explicit requests above₹500 are rejected
+without a settings revision/audit change. Disabled/lowered Ask Dipak caps can be
+restored through the same authorized, revision-checked, audited endpoint. At the
+ceiling another raise is refused. Migrated PostgreSQL coverage verifies0→50,
+50→100,100→300,300→500,499→500, explicit restoration to500, oversize/stale refusals,
+unchanged environment/background settings and exact old/new audit records.

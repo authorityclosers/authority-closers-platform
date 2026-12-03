@@ -42,6 +42,7 @@ from ac_platform.lead_desk.ai_replies import admin_settings as lead_ai
 PRIVATE = {"Cache-Control": "private, no-store"}
 WINDOWS = (7, 14, 30)
 Target = Literal[
+    "ask_dipak",
     "daily",
     "monthly",
     "backfill",
@@ -400,6 +401,11 @@ def install_ai_spend_admin_http(application: FastAPI, ctx: RouteContext) -> None
         current, _ = await store.read(auth.database, environment)
         now_cap = policy.cap_of(current, command.target)
         cap = command.cap_inr or policy.raise_to(now_cap, monthly=command.target == "monthly")
+        if command.target == "ask_dipak":
+            if command.cap_inr is None:
+                cap = min(500, cap)
+            elif cap > 500:
+                raise HTTPException(422, "Ask Dipak has a ₹500 daily maximum.")
         if cap <= now_cap:
             raise HTTPException(422, "Raise the cap above what it is now.")
         return await save_audited(

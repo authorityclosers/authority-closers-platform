@@ -144,3 +144,133 @@ def test_admin_sees_where_ai_money_goes_and_raises_caps_in_one_click(
             await setup.engine.dispose()
 
     run(exercise())
+
+
+def test_ask_dipak_raise_restores_disabled_or_lowered_caps_without_exceeding_500(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(admin_http, "ConversationProviderAdmin", _Admitted)
+    monkeypatch.setattr(admin_http, "require_admin_surface", lambda request, settings: None)
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            staff = RouteContext(
+                setup.settings.model_copy(update={"operations_tenant_id": setup.state.tenant_id}),
+                setup.require_actor,
+                setup.sessions,
+            )
+            admin_http.install_ai_spend_admin_http(setup.app, staff)
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as http:
+                http.cookies.set(setup.settings.session_cookie_name, setup.token)
+                view = (await http.get(ADMIN)).json()
+                for lowered, expected in [(0, 50), (50, 100), (100, 300), (300, 500), (499, 500)]:
+                    config = view["settings"]["config"]
+                    saved = await http.put(
+                        f"{ADMIN}/settings",
+                        headers=WRITE,
+                        json={
+                            "expected_revision": view["settings"]["revision"],
+                            "config": {
+                                **config,
+                                "feature_caps_inr": {
+                                    **config["feature_caps_inr"],
+                                    "ask_dipak": lowered,
+                                },
+                            },
+                        },
+                    )
+                    assert saved.status_code == 200, saved.text
+                    view = saved.json()
+                    revision = view["settings"]["revision"]
+                    before = view["settings"]["config"]
+                    for oversized in (501, 1000):
+                        refused = await http.post(
+                            f"{ADMIN}/raise",
+                            headers=WRITE,
+                            json={
+                                "expected_revision": revision,
+                                "target": "ask_dipak",
+                                "cap_inr": oversized,
+                            },
+                        )
+                        assert refused.status_code == 422
+                    unchanged = (await http.get(ADMIN)).json()["settings"]
+                    assert unchanged["revision"] == revision and unchanged["config"] == before
+                    raised = await http.post(
+                        f"{ADMIN}/raise",
+                        headers=WRITE,
+                        json={"expected_revision": revision, "target": "ask_dipak"},
+                    )
+                    assert raised.status_code == 200, raised.text
+                    view = raised.json()
+                    assert view["settings"]["revision"] == revision + 1
+                    assert view["settings"]["config"]["feature_caps_inr"]["ask_dipak"] == expected
+                    assert view["settings"]["config"]["daily_cap_inr"] == before["daily_cap_inr"]
+                    assert view["settings"]["config"]["background_enabled"] is False
+                revision = view["settings"]["revision"]
+                at_max = await http.post(
+                    f"{ADMIN}/raise",
+                    headers=WRITE,
+                    json={"expected_revision": revision, "target": "ask_dipak"},
+                )
+                assert at_max.status_code == 422
+                assert (await http.get(ADMIN)).json()["settings"]["revision"] == revision
+                config = view["settings"]["config"]
+                saved = await http.put(
+                    f"{ADMIN}/settings",
+                    headers=WRITE,
+                    json={
+                        "expected_revision": revision,
+                        "config": {
+                            **config,
+                            "feature_caps_inr": {**config["feature_caps_inr"], "ask_dipak": 100},
+                        },
+                    },
+                )
+                assert saved.status_code == 200
+                stale = await http.post(
+                    f"{ADMIN}/raise",
+                    headers=WRITE,
+                    json={"expected_revision": revision, "target": "ask_dipak", "cap_inr": 500},
+                )
+                assert stale.status_code == 409
+                restored = await http.post(
+                    f"{ADMIN}/raise",
+                    headers=WRITE,
+                    json={
+                        "expected_revision": saved.json()["settings"]["revision"],
+                        "target": "ask_dipak",
+                        "cap_inr": 500,
+                    },
+                )
+                assert restored.status_code == 200, restored.text
+                assert restored.json()["settings"]["config"]["feature_caps_inr"]["ask_dipak"] == 500
+            async with setup.sessions() as db:
+                events = (
+                    await db.scalars(
+                        select(AuditEvent)
+                        .where(AuditEvent.action == "ai_spend.cap_raised")
+                        .order_by(AuditEvent.sequence_no)
+                    )
+                ).all()
+            assert [
+                (
+                    e.payload["old"]["feature_caps_inr"]["ask_dipak"],
+                    e.payload["new"]["feature_caps_inr"]["ask_dipak"],
+                )
+                for e in events
+            ] == [
+                (0, 50),
+                (50, 100),
+                (100, 300),
+                (300, 500),
+                (499, 500),
+                (100, 500),
+            ]
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
