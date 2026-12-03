@@ -385,8 +385,31 @@ export function ChatHome({
       setRevealing(body.pending ? null : (body.messages.at(-1)?.id ?? null));
       void refreshHistory().catch(() => {});
     } catch (e) {
-      if (alive.current && writeController.current === controller)
-        setError(e instanceof ChatRequestError ? e.message : lost());
+      if (!alive.current || writeController.current !== controller) return;
+      if (e instanceof ChatRequestError && e.status === 404) {
+        update({ active: null, pending: undefined });
+        setThread(null);
+        setError(recoveryCopy(stateRef.current.language).deleted);
+      } else if (e instanceof ChatRequestError && e.status === 409) {
+        try {
+          const latest = await chatRequest<Conversation>(`/${pending.thread}`, {
+            signal: controller.signal,
+          });
+          if (!alive.current || controller.signal.aborted) return;
+          // This request was rejected, so its draft is still unsent. Follow
+          // another device's accepted turn without adopting it as our retry.
+          if (
+            !latest.messages.some(
+              (message) => message.request_id === pending.id,
+            )
+          )
+            update({ pending: undefined });
+          accept(latest);
+          if (!latest.pending) setError(e.message);
+        } catch {
+          setError(lost());
+        }
+      } else setError(e instanceof ChatRequestError ? e.message : lost());
     } finally {
       clearTimeout(timeout);
       if (writeController.current === controller) {

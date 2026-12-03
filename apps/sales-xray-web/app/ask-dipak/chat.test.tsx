@@ -763,3 +763,69 @@ it("retries a lost poll with reads only and preserves the accepted turn", async 
   expect(host.textContent).toContain(firstReply.text);
   expect(server.commands).toHaveLength(2);
 });
+
+it("follows another device's pending turn after a conflict and keeps the rejected draft unsent", async () => {
+  vi.useFakeTimers();
+  await mount();
+  let writes = 0;
+  let ready = false;
+  const remote: Conversation = {
+    id: "remote",
+    title: "Other device question",
+    created_at: "2026-12-03T00:00:00Z",
+    updated_at: "2026-12-03T00:00:00Z",
+    pending: true,
+    messages: [
+      {
+        id: "remote-user",
+        role: "user",
+        text: "Other device question",
+        request_id: "other-device",
+      },
+    ],
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_input: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        writes++;
+        return new Response(
+          JSON.stringify({
+            detail:
+              "The previous answer is still being prepared. Resume this chat.",
+          }),
+          { status: 409 },
+        );
+      }
+      return json(
+        ready
+          ? {
+              ...remote,
+              pending: false,
+              messages: [...remote.messages, firstReply],
+            }
+          : remote,
+      );
+    }),
+  );
+  await type("Keep this new unsent draft");
+  await click("Send");
+  expect(host.textContent).toContain("Please wait a moment");
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(
+    readState(storageKey("chat-test", "workspace")).pending,
+  ).toBeUndefined();
+  expect(host.querySelector("textarea")!.value).toBe(
+    "Keep this new unsent draft",
+  );
+  ready = true;
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(750);
+  });
+  expect(host.textContent).toContain(firstReply.text);
+  expect(host.querySelector("textarea")!.value).toBe(
+    "Keep this new unsent draft",
+  );
+  expect(button("Send").disabled).toBe(false);
+  expect(writes).toBe(1);
+});
