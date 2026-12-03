@@ -66,6 +66,7 @@
 .chat select,
 .drawer input {
   min-height: 44px;
+  min-width: 44px;
   font: inherit;
   color: inherit;
   border: 0;
@@ -392,8 +393,8 @@
   position: absolute;
   z-index: 1;
   top: 12px;
-  left: 18px;
-  width: 40px;
+  left: 14px;
+  width: 44px;
   height: 44px;
   display: grid;
   place-items: center;
