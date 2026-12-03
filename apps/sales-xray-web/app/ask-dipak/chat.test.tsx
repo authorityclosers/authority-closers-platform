@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ChatHome } from "./chat-home";
+import { reconciledState } from "./chat-recovery";
 import { ChatMessage } from "./chat-message";
 import { MentorComposer } from "./mentor-composer";
 import {
@@ -828,4 +829,35 @@ it("follows another device's pending turn after a conflict and keeps the rejecte
   );
   expect(button("Send").disabled).toBe(false);
   expect(writes).toBe(1);
+});
+
+it("does not confuse an older answer with completion, or carry a retry into another history thread", () => {
+  const state = {
+    ...EMPTY_CHAT_STATE,
+    active: "current",
+    draft: "Keep my unsent draft",
+    pending: {
+      id: "current-request",
+      thread: "current",
+      text: "Current question",
+      after: "older-answer",
+      language: "en" as const,
+      accepted: true,
+    },
+  };
+  const older: Conversation = {
+    id: "current",
+    title: "Current",
+    created_at: "",
+    updated_at: "",
+    messages: [firstReply],
+  };
+  expect(reconciledState(state, older).pending).toEqual(state.pending);
+  const switched = reconciledState(state, {
+    ...older,
+    id: "other-history-thread",
+  });
+  expect(switched.pending).toBeUndefined();
+  expect(switched.active).toBe("other-history-thread");
+  expect(switched.draft).toBe("Keep my unsent draft");
 });

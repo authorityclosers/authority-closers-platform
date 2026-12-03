@@ -42,6 +42,7 @@ export function reconciledState(
   return {
     ...current,
     active: body.id,
+    pending: pending?.thread === body.id ? pending : undefined,
     ...(body.pending && index >= 0 && pending
       ? { pending: { ...pending, accepted: true } }
       : {}),
