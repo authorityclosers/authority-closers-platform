@@ -204,6 +204,10 @@ services:
       AC_PULSE_CLIENT_ID: ${AC_PULSE_CLIENT_ID:-}
       AC_PULSE_CLIENT_SECRET: ${AC_PULSE_CLIENT_SECRET:-}
       AC_PULSE_SEAL_KEY: ${AC_PULSE_SEAL_KEY:-}
+      # Only the digest-bound hosted activation overlay may enable this source.
+      AC_ASK_DIPAK_GEMINI_ENABLED: "false"
+      AC_ASK_DIPAK_GEMINI_SERVICE_CONFIG: ""
+      AC_ASK_DIPAK_GEMINI_SERVICE_SHA256: ""
       AC_INTAKE_SPOOL_ROOT: /var/lib/ac-intake-spool
     volumes:
       # Leads a release's hold kept (lead_desk/spool.py); the API files them every minute.

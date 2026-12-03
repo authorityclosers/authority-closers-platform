@@ -1,0 +1,27 @@
+# Selected only by the validated, digest-bound hosted activation opt-in.
+# No database credential, other provider identity or whole secrets-root mount.
+services:
+  api:
+    environment:
+      AC_ASK_DIPAK_GEMINI_ENABLED: "true"
+      AC_ASK_DIPAK_GEMINI_SERVICE_CONFIG: /run/ac-sales-xray/service.json
+      AC_ASK_DIPAK_GEMINI_SERVICE_SHA256: ${AC_XRAY_SERVICE_SHA256:?pinned Gemini launcher manifest required}
+    volumes:
+      - type: bind
+        source: ${AC_XRAY_SERVICE_CONFIG:?validated nonsecret service manifest required}
+        target: /run/ac-sales-xray/service.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${AC_XRAY_GEMINI_IDENTITY_DIR:?existing Gemini-only identity directory required}
+        target: /run/ac-sales-xray/identities/gemini
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${AC_XRAY_INFISICAL_BINARY:?reviewed Infisical executable required}
+        target: /opt/infisical
+        read_only: true
+        bind:
+          create_host_path: false

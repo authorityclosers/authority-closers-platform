@@ -122,6 +122,8 @@ NATIVE_IMAGE_NAME = "ac-sales-xray-native"
 # activation lacks it; the prepare tool validates both.
 OPENAI_PROVIDER_INPUT = "openai-provider.json"
 NEXT_APPROVAL_INPUT = "next-approval.json"
+ASK_DIPAK_INPUT = "ask-dipak-gemini.json"
+ASK_DIPAK_OPERATOR_UID = 0
 OPENAI_OVERLAY = "compose.sales-xray-hosted-openai.yaml"
 OPENAI_IDENTITY_DIRS = {
     "staging": "/etc/authority-closers/secrets/sales-xray/identities/staging/openai",
@@ -4011,7 +4013,7 @@ class Engine:
         descriptor = json.loads(previous.read_text(encoding="utf-8"))
         # The approval the new activation will run with: Root's replacement when one is
         # supplied (release PR #623 review, 15 Nov 2026), else the running one.
-        additions = self.activation_additions(environment, descriptor)
+        additions = self.activation_additions(environment, descriptor, target_release_id=sha)
         running = descriptor
         if additions["approval"]:
             given = additions["argv"]
@@ -4089,6 +4091,11 @@ class Engine:
             or result.get("provider_calls") != 0
             or result.get("approval_replaced") is not additions["approval"]
             or bool(result.get("openai_added")) is not additions["openai"]
+            or (
+                "--ask-dipak-gemini-enabled" in additions["argv"]
+                and result.get("ask_dipak_gemini_enabled")
+                != additions["argv"][additions["argv"].index("--ask-dipak-gemini-enabled") + 1]
+            )
         ):
             raise ReleaseError("the Sales Xray prepare tool returned an unexpected result")
         summary = {
@@ -4096,6 +4103,8 @@ class Engine:
             "sales_xray_native": native_sha,
             "sales_xray_approval_expires": _date(expires),
         }
+        if "--ask-dipak-gemini-enabled" in additions["argv"]:
+            summary["ask_dipak_gemini_enabled"] = result["ask_dipak_gemini_enabled"]
         if additions["openai"]:
             summary["sales_xray_openai"] = "added"
         if additions["approval"]:
@@ -4106,7 +4115,11 @@ class Engine:
         return summary
 
     def activation_additions(
-        self, environment: str, descriptor: Mapping[str, Any]
+        self,
+        environment: str,
+        descriptor: Mapping[str, Any],
+        *,
+        target_release_id: str | None = None,
     ) -> dict[str, Any]:
         """Root's one-time additions in operator-inputs/<environment>/, each passed only
         while the running activation lacks it: the OpenAI provider entry (with the
@@ -4133,7 +4146,88 @@ class Engine:
         )
         if replace:
             argv += ["--approval-file", str(approval), "--approval-sha256", _sha256_file(approval)]
+        if target_release_id is not None:
+            choice = self.ask_dipak_release_choice(environment, target_release_id)
+            if choice is not None:
+                argv += ["--ask-dipak-gemini-enabled", choice]
         return {"argv": argv, "openai": openai, "approval": replace}
+
+    def ask_dipak_release_choice(self, environment: str, sha: str) -> str | None:
+        """Read only a sealed, environment/commit-bound operator choice, never an identity."""
+        path = self.paths.application / "operator-inputs" / environment / ASK_DIPAK_INPUT
+        if not path.exists() and not path.is_symlink():
+            return None
+        for directory in (path.parent, path.parent.parent, self.paths.application):
+            info = directory.lstat()
+            if (
+                not stat.S_ISDIR(info.st_mode)
+                or info.st_uid != ASK_DIPAK_OPERATOR_UID
+                or info.st_mode & 0o022
+            ):
+                raise ReleaseError("Ask Dipak operator input has an untrusted parent")
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as stream:
+            before = os.fstat(stream.fileno())
+            if (
+                not stat.S_ISREG(before.st_mode)
+                or before.st_nlink != 1
+                or before.st_uid != ASK_DIPAK_OPERATOR_UID
+                or before.st_mode & 0o222
+                or not 0 < before.st_size <= 4096
+            ):
+                raise ReleaseError("Ask Dipak operator input must be a sealed bounded file")
+            raw = stream.read(4097)
+
+            def unchanged(info: os.stat_result) -> bool:
+                return all(
+                    getattr(before, field) == getattr(info, field)
+                    for field in (
+                        "st_dev",
+                        "st_ino",
+                        "st_mode",
+                        "st_nlink",
+                        "st_uid",
+                        "st_gid",
+                        "st_size",
+                        "st_mtime_ns",
+                        "st_ctime_ns",
+                    )
+                )
+
+            if (
+                not unchanged(os.fstat(stream.fileno()))
+                or not unchanged(path.lstat())
+                or len(raw) != before.st_size
+            ):
+                raise ReleaseError("Ask Dipak operator input changed while reading")
+
+        def pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
+            value: dict[str, Any] = {}
+            for key, item in items:
+                if key in value:
+                    raise ReleaseError("Ask Dipak operator input contains duplicate keys")
+                value[key] = item
+            return value
+
+        try:
+            value = json.loads(raw, object_pairs_hook=pairs)
+        except ValueError:
+            raise ReleaseError("Ask Dipak operator input is not JSON") from None
+        if (
+            not isinstance(value, dict)
+            or set(value) != {"schema", "environment", "release_id", "enabled", "approval_ref"}
+            or value["schema"] != "ac.ask-dipak.gemini-release/1"
+            or value["environment"] != environment
+            or not isinstance(value["release_id"], str)
+            or SHA_RE.fullmatch(value["release_id"]) is None
+            or type(value["enabled"]) is not bool
+            or not isinstance(value["approval_ref"], str)
+            or re.fullmatch(r"[A-Za-z0-9_./:#-]{1,256}", value["approval_ref"]) is None
+        ):
+            raise ReleaseError("Ask Dipak operator input is not bound to its approved scope")
+        # A retained request for an older build grants no authority to a new one.
+        if value["release_id"] != sha:
+            return None
+        return "true" if value["enabled"] else "false"
 
     def approval_check_packages(self, sha: str, stage: Path) -> Path:
         """The target release's own packages/python, from the mirror (the staged source

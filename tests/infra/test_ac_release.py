@@ -1480,6 +1480,11 @@ class PrepareRunner(FakeRunner):
                 "approval_replaced": "--approval-file" in argv,
                 "approval_sha256": "f" * 64,
                 "openai_added": "--add-openai-provider" in argv,
+                "ask_dipak_gemini_enabled": (
+                    argv[argv.index("--ask-dipak-gemini-enabled") + 1]
+                    if "--ask-dipak-gemini-enabled" in argv
+                    else "false"
+                ),
             }
             return subprocess.CompletedProcess(argv, 0, json.dumps(result), "")
         if argv[:2] == ["docker", "inspect"] and self.inspections:
@@ -2979,3 +2984,82 @@ def test_web_health_checks_canonical_host_after_legacy_page_redirect(
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def _ask_dipak_operator_input(engine, monkeypatch, *, enabled=True, **overrides):
+    monkeypatch.setattr(MODULE, "ASK_DIPAK_OPERATOR_UID", os.getuid())
+    path = engine.paths.application / "operator-inputs" / "staging" / MODULE.ASK_DIPAK_INPUT
+    value = {
+        "schema": "ac.ask-dipak.gemini-release/1",
+        "environment": "staging",
+        "release_id": HEAD,
+        "enabled": enabled,
+        "approval_ref": "AI-GO.md",
+    }
+    value.update(overrides)
+    path.write_text(json.dumps(value))
+    path.chmod(0o444)
+    return path
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_ask_dipak_operator_choice_is_explicit_and_release_bound(tmp_path, monkeypatch, enabled):
+    engine = hosted_setup(tmp_path)
+    _ask_dipak_operator_input(engine, monkeypatch, enabled=enabled)
+    summary = prepare(engine, tmp_path, dry_run=True)
+    choice = "true" if enabled else "false"
+    argv = engine.run.prepared[0]
+    assert argv[argv.index("--ask-dipak-gemini-enabled") + 1] == choice
+    assert summary["ask_dipak_gemini_enabled"] == choice
+    assert not engine.activation_path("staging", HEAD).exists()
+    assert engine.ask_dipak_release_choice("staging", OLD) is None
+    assert engine.ask_dipak_release_choice("production", HEAD) is None
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "symlink",
+        "writable",
+        "oversize",
+        "boolean",
+        "environment",
+        "unknown",
+        "duplicate",
+        "parent",
+        "owner",
+    ],
+)
+def test_ask_dipak_refuses_untrusted_operator_input_before_prepare(tmp_path, monkeypatch, fault):
+    engine = hosted_setup(tmp_path)
+    path = _ask_dipak_operator_input(engine, monkeypatch)
+    if fault == "symlink":
+        target = path.with_suffix(".target")
+        path.rename(target)
+        path.symlink_to(target)
+    elif fault == "writable":
+        path.chmod(0o644)
+    elif fault == "parent":
+        path.parent.chmod(0o777)
+    elif fault == "owner":
+        monkeypatch.setattr(MODULE, "ASK_DIPAK_OPERATOR_UID", os.getuid() + 1)
+    else:
+        path.chmod(0o644)
+        value = json.loads(path.read_text())
+        if fault == "boolean":
+            value["enabled"] = "true"
+        if fault == "environment":
+            value["environment"] = "production"
+        if fault == "unknown":
+            value["budget"] = 999999
+        path.write_text(json.dumps(value))
+        if fault == "oversize":
+            path.write_text("x" * 4097)
+        if fault == "duplicate":
+            path.write_text(
+                path.read_text().replace('"enabled": true', '"enabled": false, "enabled": true')
+            )
+        path.chmod(0o444)
+    with pytest.raises((MODULE.ReleaseError, OSError)):
+        prepare(engine, tmp_path, dry_run=True)
+    assert not engine.run.prepared

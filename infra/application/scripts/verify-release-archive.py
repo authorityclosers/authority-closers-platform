@@ -40,6 +40,7 @@ required_files = {
     source_manifest,
     canonical_script,
     "infra/application/compose.yaml",
+    "infra/application/compose.ask-dipak-gemini.yaml",
     "infra/application/compose.sales-xray-hosted.yaml",
     "infra/application/compose.sales-xray-hosted-openai.yaml",
     "infra/application/compose.filesystem-media.yaml",

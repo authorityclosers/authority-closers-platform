@@ -1006,7 +1006,7 @@ load_sales_xray_hosted_inputs() {
   fi
   [[ -n "$hosted_output" ]] || return 1
   mapfile -t sales_xray_hosted_inputs <<< "$hosted_output"
-  [[ "${#sales_xray_hosted_inputs[@]}" -eq 3 ]] || {
+  [[ "${#sales_xray_hosted_inputs[@]}" -eq 3 || "${#sales_xray_hosted_inputs[@]}" -eq 4 ]] || {
     printf 'Hosted Sales Xray activation policy returned an invalid input contract.\n' >&2
     return 2
   }
@@ -1087,6 +1087,9 @@ compose_for() {
   local -a fixture_compose_files=() hosted_compose_files=() hosted_env_files=() hosted_profiles=()
   if load_sales_xray_hosted_inputs "$target_release"; then
     hosted_compose_files=(--file "${sales_xray_hosted_inputs[0]}")
+    if [[ "${#sales_xray_hosted_inputs[@]}" -eq 4 ]]; then
+      hosted_compose_files+=(--file "${sales_xray_hosted_inputs[3]}")
+    fi
     hosted_env_files=(--env-file "${sales_xray_hosted_inputs[1]}")
     hosted_profiles=(--profile "${sales_xray_hosted_inputs[2]}")
   else
@@ -1166,6 +1169,9 @@ compose_for() {
         -u AC_LEARNER_IMAGE \
         -u AC_ADMIN_IMAGE \
         -u AC_COACH_IMAGE \
+        -u AC_ASK_DIPAK_GEMINI_ENABLED \
+        -u AC_ASK_DIPAK_GEMINI_SERVICE_CONFIG \
+        -u AC_ASK_DIPAK_GEMINI_SERVICE_SHA256 \
         -u AC_XRAY_SERVICE_CONFIG \
         -u AC_XRAY_SERVICE_SHA256 \
         -u AC_XRAY_APPROVAL_FILE \

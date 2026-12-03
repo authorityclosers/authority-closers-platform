@@ -1342,3 +1342,218 @@ def test_installer_lifecycle_names_hosted_worker_for_drain_and_restart() -> None
     assert "runtime_workers+=(sales-xray-worker)" in installer
     assert '"${hosted_profiles[@]}"' in installer
     assert "--remove-orphans" in installer
+
+
+def _ask_dipak_fixture(
+    release: Path, paths: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (release / "compose.ask-dipak-gemini.yaml").write_bytes(
+        (APPLICATION / "compose.ask-dipak-gemini.yaml").read_bytes()
+    )
+    paths["gemini"].mkdir()
+    token = paths["gemini"] / "token"
+    token.write_bytes(b"fictional-identity-never-read")
+    if os.name == "posix":
+        os.chown(paths["gemini"], 10001, 10001)
+        paths["gemini"].chmod(0o700)
+        os.chown(token, 10001, 10001)
+        token.chmod(0o400)
+    monkeypatch.setattr(_VALIDATOR, "GEMINI_HOST_IDENTITY_DIR", str(paths["gemini"]))
+    service = json.loads(paths["service"].read_bytes())
+    provider = {
+        **service["providers"][0],
+        "provider_id": "gemini",
+        "credential_ref": "ref:gemini",
+        "token_file_ref": "/run/ac-sales-xray/identities/gemini/token",
+    }
+    service["providers"].append(provider)
+    # Existing active production manifests omit this optional field (default false).
+    service.pop("bootstrap_only", None)
+    paths["service"].write_bytes(_json_bytes(service))
+    env = paths["env"].read_text().replace(str(paths["infisical"]), "/usr/local/bin/infisical")
+    paths["env"].write_text(env + "AC_ASK_DIPAK_GEMINI_ENABLED=true\n")
+    _refresh_activation_inputs(paths)
+
+
+def test_ask_dipak_overlay_grants_only_three_readonly_api_mounts() -> None:
+    overlay = yaml.safe_load((APPLICATION / "compose.ask-dipak-gemini.yaml").read_bytes())
+    assert set(overlay["services"]) == {"api"}
+    api = overlay["services"]["api"]
+    assert api["environment"]["AC_ASK_DIPAK_GEMINI_ENABLED"] == "true"
+    assert {mount["target"] for mount in api["volumes"]} == {
+        "/run/ac-sales-xray/service.json",
+        "/run/ac-sales-xray/identities/gemini",
+        "/opt/infisical",
+    }
+    assert all(
+        mount["read_only"] and mount["bind"]["create_host_path"] is False
+        for mount in api["volumes"]
+    )
+    base = yaml.safe_load((APPLICATION / "compose.yaml").read_bytes())
+    assert base["services"]["api"]["environment"]["AC_ASK_DIPAK_GEMINI_ENABLED"] == "false"
+    assert "ASK_DIPAK" not in str(base["services"]["worker"])
+    assert "ASK_DIPAK" not in str(base["services"]["migrate"])
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_ask_dipak_selects_exact_target_overlay_without_reading_identity(
+    activation_root: Path, monkeypatch: pytest.MonkeyPatch, environment: str
+) -> None:
+    release, paths = _make_release(activation_root, environment=environment)
+    _ask_dipak_fixture(release, paths, monkeypatch)
+    original = Path.open
+
+    def guarded(path: Path, *args, **kwargs):
+        assert path != paths["gemini"] / "token", "parent must never open identity contents"
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", guarded)
+    assert _VALIDATOR.compose_inputs(release, environment, OPERATIONS_TENANT) == (
+        release / "compose.sales-xray-hosted.yaml",
+        paths["env"],
+        "sales-xray-hosted",
+        release / "compose.ask-dipak-gemini.yaml",
+    )
+    # A disabled historical target projects no grant, even with an enabled ambient flag.
+    paths["env"].write_text(
+        paths["env"]
+        .read_text()
+        .replace("AC_ASK_DIPAK_GEMINI_ENABLED=true", "AC_ASK_DIPAK_GEMINI_ENABLED=false")
+    )
+    _refresh_activation_inputs(paths)
+    monkeypatch.setenv("AC_ASK_DIPAK_GEMINI_ENABLED", "true")
+    assert len(_VALIDATOR.compose_inputs(release, environment, OPERATIONS_TENANT)) == 3
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "missing",
+        "duplicate",
+        "bootstrap",
+        "token_path",
+        "executable",
+        "broad_mount",
+        "binary",
+        "switch",
+        "overlay",
+        "symlink",
+        "token_mode",
+        "sibling",
+        "leaf_owner",
+        "leaf_group",
+        "leaf_mode",
+        "leaf_symlink",
+    ],
+)
+def test_ask_dipak_rejects_unbound_launcher_or_leaf_metadata(
+    activation_root: Path, monkeypatch: pytest.MonkeyPatch, fault: str
+) -> None:
+    release, paths = _make_release(activation_root)
+    _ask_dipak_fixture(release, paths, monkeypatch)
+    service = json.loads(paths["service"].read_bytes())
+    provider = service["providers"][-1]
+    if fault == "missing":
+        service["providers"].pop()
+    if fault == "duplicate":
+        service["providers"].append(dict(provider))
+    if fault == "bootstrap":
+        service["bootstrap_only"] = True
+    if fault == "token_path":
+        provider["token_file_ref"] = "/run/ac-sales-xray/identities/groq/token"  # noqa: S105 - path only
+    if fault == "executable":
+        provider["executable"] = "/usr/local/bin/infisical"
+    paths["service"].write_bytes(_json_bytes(service))
+    env = paths["env"].read_text()
+    if fault == "broad_mount":
+        env = env.replace(str(paths["gemini"]), str(paths["gemini"].parent))
+    if fault == "binary":
+        env = env.replace("/usr/local/bin/infisical", "/usr/bin/false")
+    if fault == "switch":
+        env = env.replace("AC_ASK_DIPAK_GEMINI_ENABLED=true", "AC_ASK_DIPAK_GEMINI_ENABLED=1")
+    paths["env"].write_text(env)
+    _refresh_activation_inputs(paths)
+    if fault == "overlay":
+        (release / "compose.ask-dipak-gemini.yaml").unlink()
+    if fault == "symlink":
+        (release / "compose.ask-dipak-gemini.yaml").unlink()
+        (release / "compose.ask-dipak-gemini.yaml").symlink_to(
+            release / "compose.sales-xray-hosted.yaml"
+        )
+    if fault == "token_mode":
+        (paths["gemini"] / "token").chmod(0o444)
+    if fault == "sibling":
+        (paths["gemini"] / "another-identity").touch()
+    if fault == "leaf_owner":
+        os.chown(paths["gemini"], 10002, 10001)
+    if fault == "leaf_group":
+        os.chown(paths["gemini"], 10001, 10002)
+    if fault == "leaf_mode":
+        paths["gemini"].chmod(0o750)
+    if fault == "leaf_symlink":
+        moved = paths["gemini"].with_name("real-gemini")
+        paths["gemini"].rename(moved)
+        paths["gemini"].symlink_to(moved, target_is_directory=True)
+    with pytest.raises(_VALIDATOR.ActivationError):
+        _VALIDATOR.compose_inputs(release, "staging", OPERATIONS_TENANT)
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_ask_dipak_installer_protocol_selects_only_validated_fourth_overlay(
+    tmp_path: Path, enabled: bool
+) -> None:
+    # The real validator's off/on trust proofs are above. Exercise its shell
+    # protocol separately, without giving a child test process any host identity.
+    release = tmp_path / "release"
+    (release / "capabilities").mkdir(parents=True)
+    (release / "scripts").mkdir()
+    (release / "capabilities" / "sales-xray-hosted-staging.json").write_text("{}")
+    (release / "scripts" / "sales-xray-hosted.py").write_text("# fake protocol peer")
+    output = [str(release / "hosted.yaml"), str(release / "validated.env"), "sales-xray-hosted"]
+    if enabled:
+        output.append(str(release / "compose.ask-dipak-gemini.yaml"))
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    docker = fake_bin / "docker"
+    docker.write_text(
+        '#!/bin/bash\nprintf "%s\\n" "$@" > "$AC_CAPTURE"\n'
+        'printf "ask=%s,%s,%s\\n" "${AC_ASK_DIPAK_GEMINI_ENABLED-unset}" '
+        '"${AC_ASK_DIPAK_GEMINI_SERVICE_CONFIG-unset}" '
+        '"${AC_ASK_DIPAK_GEMINI_SERVICE_SHA256-unset}" >> "$AC_CAPTURE"\n'
+    )
+    docker.chmod(0o755)
+    installer = INSTALLER.read_text()
+    start = installer.index("sales_xray_hosted_inputs=()")
+    end = installer.index('\n\ncompose_for "$release_dir" config --quiet', start)
+    functions = installer[start:end]
+    # This fake returns the exact newline contract from compose_inputs.
+    protocol = "\n".join(output) + "\n"
+    script = f"""set -euo pipefail
+target_environment=staging
+release_dir={shlex.quote(_bash_path(release))}
+compose_project=fictional-staging
+with_practice_pilot_scope() {{ "$@"; }}
+with_release_secrets() {{ printf %s {shlex.quote(protocol)}; }}
+filesystem_media_compose_file_for() {{ :; }}
+export PATH={shlex.quote(_bash_path(fake_bin))}:$PATH
+export AC_ASK_DIPAK_GEMINI_ENABLED=true
+export AC_ASK_DIPAK_GEMINI_SERVICE_CONFIG=/ambient/untrusted
+export AC_ASK_DIPAK_GEMINI_SERVICE_SHA256=ambient
+{functions}
+compose_for "$release_dir" config
+"""
+    capture = tmp_path / "captured"
+    result = subprocess.run(  # noqa: S603 - fixed Bash and fictional protocol peer
+        [_bash_executable(), "-s"],
+        input=script,
+        text=True,
+        capture_output=True,
+        check=False,
+        env={**os.environ, "AC_CAPTURE": _bash_path(capture)},
+    )  # noqa: S603 - fixed test peer
+    assert result.returncode == 0, result.stderr
+    args = capture.read_text().splitlines()
+    files = [args[i + 1] for i, value in enumerate(args[:-1]) if value == "--file"]
+    assert (str(release / "compose.ask-dipak-gemini.yaml") in files) is enabled
+    assert files == [str(release / "compose.yaml"), output[0], *output[3:]]
+    assert args[-1] == "ask=unset,unset,unset"

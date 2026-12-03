@@ -85,6 +85,8 @@ ABSOLUTE_ENV_KEYS = frozenset(
     }
 )
 OPTIONAL_IDENTITY_ENV_KEYS = frozenset({"AC_XRAY_OPENAI_IDENTITY_DIR"})
+GEMINI_HOST_IDENTITY_DIR = "/etc/authority-closers/secrets/sales-xray/identities/gemini"
+ASK_DIPAK_ENV_KEY = "AC_ASK_DIPAK_GEMINI_ENABLED"
 ENV_KEYS = ABSOLUTE_ENV_KEYS | frozenset(
     {
         "AC_XRAY_SERVICE_SHA256",
@@ -266,6 +268,41 @@ def _validate_openai_identity_selection(
         raise _fail("OpenAI identity directory is unexpected without an OpenAI provider")
 
 
+def _validate_ask_dipak_launcher(service: dict[str, Any], env: dict[str, str]) -> None:
+    if env.get(ASK_DIPAK_ENV_KEY, "false") != "true":
+        return
+    providers = service.get("providers")
+    selected = (
+        [
+            item
+            for item in providers
+            if isinstance(item, dict) and item.get("provider_id") == "gemini"
+        ]
+        if isinstance(providers, list)
+        else []
+    )
+    if (
+        service.get("bootstrap_only", False) is not False
+        or len(selected) != 1
+        or set(selected[0])
+        != {
+            "credential_ref",
+            "provider_id",
+            "executable",
+            "project_ref",
+            "environment_ref",
+            "secret_path_ref",
+            "token_file_ref",
+        }
+        or any(not isinstance(value, str) or not value for value in selected[0].values())
+        or selected[0].get("executable") != "/opt/infisical"
+        or selected[0].get("token_file_ref") != "/run/ac-sales-xray/identities/gemini/token"
+        or env.get("AC_XRAY_GEMINI_IDENTITY_DIR") != GEMINI_HOST_IDENTITY_DIR
+        or env.get("AC_XRAY_INFISICAL_BINARY") != "/usr/local/bin/infisical"
+    ):
+        raise _fail("Ask Dipak requires the existing native Gemini launcher and exact leaf mounts")
+
+
 def _parse_env(raw: bytes, environment: str) -> dict[str, str]:
     try:
         text = raw.decode("utf-8")
@@ -278,16 +315,17 @@ def _parse_env(raw: bytes, environment: str) -> dict[str, str]:
         if "=" not in line:
             raise _fail("compose environment must use assignment lines")
         key, value = line.split("=", 1)
-        if ENV_KEY.fullmatch(key) is None or key not in ENV_KEYS | OPTIONAL_IDENTITY_ENV_KEYS:
+        if ENV_KEY.fullmatch(key) is None or key not in ENV_KEYS | OPTIONAL_IDENTITY_ENV_KEYS | {
+            ASK_DIPAK_ENV_KEY
+        }:
             raise _fail("compose environment contains an unapproved key")
         if key in values or not value or ENV_VALUE.fullmatch(value) is None:
             raise _fail("compose environment contains a duplicate or unsafe value")
         values[key] = value
-    if frozenset(values) not in {
-        frozenset(ENV_KEYS),
-        frozenset(ENV_KEYS | OPTIONAL_IDENTITY_ENV_KEYS),
-    }:
+    if not values.keys() >= ENV_KEYS:
         raise _fail("compose environment is incomplete")
+    if values.get(ASK_DIPAK_ENV_KEY, "false") not in {"true", "false"}:
+        raise _fail("Ask Dipak enabled must be the literal true or false")
     for key in ABSOLUTE_ENV_KEYS | OPTIONAL_IDENTITY_ENV_KEYS:
         if key not in values:
             continue
@@ -634,6 +672,7 @@ def prepare(
     openai_identity_dir: str | None = None,
     approval_checked_sha256: str | None = None,
     approval_checked_service_sha256: str | None = None,
+    ask_dipak_gemini_enabled: str | None = None,
 ) -> dict[str, Any]:
     """Validate source inputs and write a new, inactive activation bundle."""
 
@@ -658,6 +697,11 @@ def prepare(
         descriptor, env, service = _with_openai(
             dict(descriptor), dict(env), dict(service), add_openai_provider, openai_identity_dir
         )
+    if ask_dipak_gemini_enabled is not None:
+        if ask_dipak_gemini_enabled not in {"true", "false"}:
+            raise _fail("Ask Dipak enabled must be the literal true or false")
+        env = {**env, ASK_DIPAK_ENV_KEY: ask_dipak_gemini_enabled}
+    _validate_ask_dipak_launcher(service, env)
     _source_commit, image_ref, config_id = _load_native_manifest(
         native_artifact_manifest, native_artifact_sha256
     )
@@ -804,6 +848,7 @@ def prepare(
         "approval_sha256": approval_output_digest,
         "approval_replaced": approval_output_raw is not None,
         "openai_added": add_openai_provider is not None,
+        "ask_dipak_gemini_enabled": next_env.get(ASK_DIPAK_ENV_KEY, "false"),
         "approval_checked_in": (
             None
             if approval_output_raw is None
@@ -835,6 +880,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--add-openai-provider", type=Path)
     parser.add_argument("--openai-identity-dir")
+    parser.add_argument("--ask-dipak-gemini-enabled", choices=("true", "false"))
     parser.add_argument("--approval-checked-sha256")
     parser.add_argument("--approval-checked-service-sha256")
     return parser
@@ -881,6 +927,7 @@ def main(arguments: list[str] | None = None) -> int:
             source_repository=args.source_repository,
             add_openai_provider=args.add_openai_provider,
             openai_identity_dir=args.openai_identity_dir,
+            ask_dipak_gemini_enabled=args.ask_dipak_gemini_enabled,
             approval_checked_sha256=args.approval_checked_sha256,
             approval_checked_service_sha256=args.approval_checked_service_sha256,
         )
