@@ -6175,11 +6175,11 @@ class LeadDesk:
             if isinstance(data, dict) and data.get("via") == "phone":
                 # OEMs may first publish a zero-length row, then fill its talk duration.
                 # Replayed provider ids enrich that same call without rewriting it.
-                lead = await self._lead(lead_id, lock=True)
+                seen_lead = await self._lead(lead_id, lock=True)
                 reading = call_evidence.values(wanted[key][0])
                 if any(data.get(name) != value for name, value in reading.items()):
                     await call_evidence.append_evidence(
-                        self, lead, event_id, command.device_id, reading
+                        self, seen_lead, event_id, command.device_id, reading
                     )
                 refs.append(
                     PhoneLogged(

@@ -323,3 +323,20 @@ it("helps whoever isn't set up from the hero, with the steps for their phone", a
     "On Asha's phone, open Sales X-Ray.",
   );
 });
+
+it("shows the phone confirmation rate separately from manual picks and unresolved calls", async () => {
+  await mount([
+    row("Fictional rep", "set_up", {
+      call_confirmation: {
+        calls: 10,
+        automatic: 7,
+        manual: 2,
+        not_confirmed: 1,
+        rate: 70,
+      },
+    }),
+  ]);
+  expect(host.textContent).toContain("70% confirmed by phone");
+  expect(host.textContent).toContain("2 picked manually");
+  expect(host.textContent).toContain("1 not confirmed");
+});
