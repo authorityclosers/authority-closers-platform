@@ -1123,6 +1123,70 @@ function saveBar(boxes: Map<Element, Box>, body: HTMLElement) {
   });
 }
 
+it("keeps a lead notice above a flex composer through visual viewport changes, then releases the space on leaving chat", async () => {
+  vi.useFakeTimers();
+  const boxes = new Map<Element, Box>();
+  const restore = phone(boxes);
+  const previousViewport = window.visualViewport;
+  const viewport = new EventTarget();
+  Object.defineProperty(window, "visualViewport", {
+    configurable: true,
+    value: viewport,
+  });
+  const composer = document.createElement("div");
+  composer.setAttribute("data-notice-bar", "");
+  composer.style.position = "static";
+  const field = document.createElement("textarea");
+  composer.append(field);
+  document.body.append(composer);
+  boxes.set(composer, {
+    left: 12,
+    top: view() - 220,
+    right: 372,
+    bottom: view() - 86,
+  });
+  try {
+    await act(async () =>
+      notify({
+        id: "fictional",
+        tone: "lead",
+        title: "Asha Fictional is your lead now",
+        timeout: 0,
+      }),
+    );
+    await frames();
+    expect(liftOf()).toBe("228px");
+    expect(
+      document.documentElement.style.getPropertyValue("--sx-corner-h"),
+    ).toBe("");
+    // Typing keeps the notice available and never acknowledges it.
+    field.focus();
+    expect(cornerStack()?.textContent).toContain("Asha Fictional");
+    boxes.set(composer, {
+      left: 12,
+      top: view() - 360,
+      right: 372,
+      // Focus scrolled it up: it no longer overlaps the stack's old place.
+      bottom: view() - 260,
+    });
+    await act(async () => viewport.dispatchEvent(new Event("resize")));
+    await frames();
+    expect(liftOf()).toBe("368px");
+    await act(async () => composer.remove());
+    await frames();
+    expect(liftOf()).toBe("");
+    expect(cornerStack()?.textContent).toContain("Asha Fictional");
+  } finally {
+    composer.remove();
+    Object.defineProperty(window, "visualViewport", {
+      configurable: true,
+      value: previousViewport,
+    });
+    restore();
+    vi.useRealTimers();
+  }
+});
+
 it("lifts a card above the lead sheet's Save & Close bar and folds it to its pill", async () => {
   // Orchestrator, 3 Nov 2026: "… is your lead now" covered the lead sheet's
   // Save bar. A corner card never covers a control (owner's rule).

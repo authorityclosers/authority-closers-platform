@@ -617,7 +617,7 @@ export function ChatHome({
             Show full reply
           </button>
         )}
-        <div className={css.composer}>
+        <div className={css.composer} data-notice-bar="">
           <MentorComposer
             compact
             value={state.draft}
