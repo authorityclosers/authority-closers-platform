@@ -214,6 +214,10 @@ export type LeadEvent = {
   /** A call on My work and Calls, as Home counts it (owner and Dipak, 2 Nov
    *  2026): its outcome, and where its seconds came from. */
   outcome?: "connected" | "not_connected" | "unknown" | null;
+  app_call_id?: string | null;
+  confirmation?: string | null;
+  ring_seconds?: number | null;
+  raw_type?: number | null;
   seconds_from?: "call_log" | "recording" | null;
   changed?: string[] | null;
   /** Archive and Bin: "archive", "bin", "restore_archive" or "restore_bin". */
@@ -2733,17 +2737,33 @@ export function logPhoneCall(
   leadId: string,
   seconds: number | null,
   command = commandId(),
+  trackedStartedMs?: number,
 ) {
   return request<LeadDetail>(
     `/leads/${encodeURIComponent(leadId)}/calls/phone`,
     json("POST", {
       command_id: command,
+      ...(trackedStartedMs
+        ? { tracked_started_at: new Date(trackedStartedMs).toISOString() }
+        : {}),
       ...(seconds == null
         ? {}
         : {
             duration_seconds: Math.min(7200, Math.max(0, Math.round(seconds))),
           }),
     }),
+  );
+}
+
+/** Saves a manual answer only for a call whose phone result is not confirmed. */
+export function confirmPhoneCall(
+  leadId: string,
+  eventId: string,
+  connected: boolean,
+) {
+  return request<LeadDetail>(
+    `/leads/${encodeURIComponent(leadId)}/calls/${encodeURIComponent(eventId)}/confirmation`,
+    json("POST", { command_id: commandId(), connected }),
   );
 }
 

@@ -293,6 +293,11 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
             kept = stored.get(capture_setup.RECORDING_KEY)
             recordings: dict[str, Any] = kept if isinstance(kept, dict) else {}
             now = datetime.now(UTC)
+            from ac_platform.lead_desk.call_evidence import confirmation_rates
+
+            confirmations = await confirmation_rates(
+                auth.database, tenant_id, now - timedelta(days=30)
+            )
             people: list[dict[str, Any]] = []
             for person, member_role in rows:
                 consent = await consent_of(request, auth, tenant_id, person.id)
@@ -350,6 +355,7 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                 )
                 people.append(
                     {
+                        "call_confirmation": confirmations.get(person.id),
                         "person_id": str(person.id),
                         "name": person_name(person),
                         "role": str(member_role),

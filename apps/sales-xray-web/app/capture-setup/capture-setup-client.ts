@@ -57,6 +57,13 @@ export type CaptureTeamRow = Readonly<{
   phones?: readonly string[];
   /** Their connected lead calls today with no recording (owner, fix 5). */
   missing_today?: number;
+  call_confirmation?: {
+    calls: number;
+    automatic: number;
+    manual: number;
+    not_confirmed: number;
+    rate: number | null;
+  } | null;
   /** The phone, by name, with work-call logging off: Connections' rule (ph1-23). */
   call_log_off?: string | null;
   /** Recording on this seller's phone (competitor teardown #7). */

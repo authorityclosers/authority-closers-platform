@@ -21,6 +21,8 @@ import {
   onPhoneCall,
   onPhoneSignal,
   readLastCall,
+  readPendingCalls,
+  setCallAccount,
 } from "../leads/native-phone";
 import type { NativeCall } from "../leads/native-phone";
 import {
@@ -79,16 +81,31 @@ export function AfterCallGuard({
   }, [account]);
 
   useEffect(() => {
+    setCallAccount(account);
     if (!account || !inPhoneApp()) return;
     let live = true;
     const take = (call: NativeCall) => {
-      if (!call.endedMs) return;
+      if (!call.endedMs || (call.identity && call.identity !== account)) return;
+      const held = callToAnswer(account);
+      if (
+        held &&
+        (held.leadId !== call.leadId || held.startedMs !== call.startedMs)
+      )
+        return;
       forgetDial(call.leadId);
       if (rememberCallToAnswer(account, call)) hold();
     };
     // Back in the app: a call whose end this page never heard (Android closed
     // it during the call) is read from the phone.
     const catchUp = () => {
+      void readPendingCalls(account).then((calls) => {
+        if (live && !callToAnswer(account)) {
+          for (const call of calls) {
+            take(call);
+            if (callToAnswer(account)) break;
+          }
+        }
+      });
       const leadId = dialledLead();
       if (!leadId) return hold();
       void readLastCall(leadId).then((call) => {
@@ -100,7 +117,10 @@ export function AfterCallGuard({
     const stopSignal = onPhoneSignal((event) => {
       if (event === "resume") catchUp();
     });
-    const onEvent = () => hold();
+    const onEvent = () => {
+      hold();
+      if (!callToAnswer(account)) catchUp();
+    };
     const onVisible = () => {
       if (document.visibilityState === "visible") catchUp();
     };

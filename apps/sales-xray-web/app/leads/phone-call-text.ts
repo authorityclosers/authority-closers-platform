@@ -17,6 +17,11 @@ export function phoneCallText(
   event: LeadEvent,
   who: string,
 ): { title: string; detail?: string } {
+  if (event.confirmation === "not_confirmed")
+    return {
+      title: `${who} called · Not confirmed`,
+      detail: "Pick what happened in the after-call question.",
+    };
   const talk = event.duration_seconds ? clockTime(event.duration_seconds) : "";
   switch (event.direction) {
     case "incoming":
@@ -42,7 +47,10 @@ export function phoneCallText(
     default:
       return {
         title: `${who} called · ${talk || "not connected"}`,
-        detail: "From the phone dialer",
+        detail:
+          event.ring_seconds != null
+            ? `Rang about ${event.ring_seconds}s`
+            : "From the phone dialer",
       };
   }
 }

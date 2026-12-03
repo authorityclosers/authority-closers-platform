@@ -49,6 +49,10 @@ export type NativeCallResult =
   | "unknown";
 
 export type NativeCall = {
+  appCallId?: string;
+  identity?: string;
+  confirmation?: string;
+  ringSeconds?: number | null;
   leadId: string;
   number: string;
   startedMs: number;
@@ -134,7 +138,8 @@ function listen(target: Channel): void {
     }
     if (message.event === "call") {
       const call = parseCall(message.call);
-      if (call) callListeners.forEach((listener) => listener(call));
+      if (call && (!call.identity || call.identity === callAccount))
+        callListeners.forEach((listener) => listener(call));
       return;
     }
     const waiter = message.id ? waiting.get(message.id) : undefined;
@@ -285,6 +290,13 @@ export function parseCall(raw: unknown): NativeCall | null {
       ? Math.round(value.durationSeconds)
       : null;
   return {
+    ...(text(value.appCallId) ? { appCallId: text(value.appCallId) } : {}),
+    ...(text(value.identity) ? { identity: text(value.identity) } : {}),
+    ...(text(value.confirmation)
+      ? { confirmation: text(value.confirmation) }
+      : {}),
+    ringSeconds:
+      typeof value.ringSeconds === "number" ? value.ringSeconds : null,
     leadId: text(value.leadId),
     number: text(value.number),
     startedMs: count(value.startedMs),
@@ -394,6 +406,34 @@ export function openDialer(): void {
   }
 }
 
+let callAccount: string | null = null;
+
+/** The shell supplies the authenticated workspace/person; no credential is kept. */
+export function setCallAccount(account: string | null): void {
+  callAccount = account;
+}
+
+/** Old apps return no queue; new apps retain every unhandled native pin. */
+export async function readPendingCalls(account: string): Promise<NativeCall[]> {
+  if (!inPhoneApp()) return [];
+  try {
+    const raw = await ask<unknown>(
+      "pendingCalls",
+      { identity: account },
+      8_000,
+    );
+    return Array.isArray(raw)
+      ? raw
+          .map(parseCall)
+          .filter(
+            (call): call is NativeCall => !!call && call.identity === account,
+          )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Places the call from the app; it reports back when the call ends. */
 export async function startPhoneCall(lead: {
   leadId: string;
@@ -404,23 +444,32 @@ export async function startPhoneCall(lead: {
   // (AfterCallGuard, owner 19 Nov 2026).
   rememberDial(lead.leadId);
   // The app's own tick as it dials follows Settings, Vibration (1.0.25+).
-  await ask("call", { ...lead, vibrate: hapticsOn() });
+  await ask("call", { ...lead, identity: callAccount, vibrate: hapticsOn() });
 }
 
 /** The lead's last call from this phone, when it has ended. */
 export async function readLastCall(leadId: string): Promise<NativeCall | null> {
   if (!inPhoneApp()) return null;
   try {
-    return parseCall(await ask("lastCall", { leadId }, 8_000));
+    return parseCall(
+      await ask("lastCall", { leadId, identity: callAccount }, 8_000),
+    );
   } catch {
     return null;
   }
 }
 
 /** Marks the call as handled, so it isn't offered again. */
-export async function forgetCall(leadId: string): Promise<void> {
+export async function forgetCall(
+  leadId: string,
+  appCallId?: string,
+): Promise<void> {
   if (!inPhoneApp()) return;
-  await ask("forgetCall", { leadId }, 5_000).catch(() => undefined);
+  await ask(
+    "forgetCall",
+    { leadId, appCallId, identity: callAccount },
+    5_000,
+  ).catch(() => undefined);
 }
 
 export function onPhoneCall(listener: (call: NativeCall) => void): () => void {
