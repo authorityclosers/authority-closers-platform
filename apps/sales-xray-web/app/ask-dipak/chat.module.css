@@ -387,6 +387,7 @@
   color: var(--sx-chat-control-ink);
 }
 .chat .composer form > div > button:last-child {
+  min-width: 44px;
   flex: unset;
 }
 .composer .language {
