@@ -149,6 +149,11 @@ async def main(output: Path, voice: bool = False) -> None:
                               const send=[...bar.querySelectorAll('button')]
                                 .find(e=>e.textContent.trim()==='Send');
                               const field=bar.querySelector('textarea');
+                              // A placement/resize frame can briefly remove the card.
+                              // Count that as not settled, within the same timeout.
+                              if(!card||!send||!field)return {above:false,send_clear:false,
+                                field_clear:false,onscreen:false,notice_bottom:null,
+                                composer_top:null,measurable:false};
                               const a=card.getBoundingClientRect(),b=bar.getBoundingClientRect();
                               const clear=e=>{const r=e.getBoundingClientRect();
                                 return [0.2,0.5,0.8].every(f=>e.contains(

@@ -349,3 +349,52 @@ it.each([false, true])(
     expect(starters.textContent?.includes("Follow-up")).toBe(!report);
   },
 );
+
+it("keeps drawer actions disabled until saved-thread restoration finishes", async () => {
+  const key = storageKey("drawer-loading-test", "workspace");
+  saveState(key, {
+    ...readState(key),
+    active: "restoring-thread",
+    draft: "Keep my draft",
+  });
+  let finishRestore: ((response: Response) => void) | undefined;
+  const saved: Conversation = {
+    id: "restoring-thread",
+    title: "Saved question",
+    created_at: "2026-12-03T00:00:00Z",
+    updated_at: "2026-12-03T00:00:00Z",
+    messages: [firstReply],
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string) =>
+      input.endsWith("/restoring-thread")
+        ? new Promise<Response>((resolve) => {
+            finishRestore = resolve;
+          })
+        : json({ conversations: [saved] }),
+    ),
+  );
+  await act(async () =>
+    root.render(
+      <ChatHome
+        personId="drawer-loading-test"
+        tenantId="workspace"
+        showHistory
+      />,
+    ),
+  );
+  const start = button("Start new chat");
+  expect(start.disabled).toBe(true);
+  expect(button("Saved question").disabled).toBe(true);
+  await act(async () => start.click());
+  expect(readState(key).active).toBe("restoring-thread");
+  await act(async () => finishRestore!(json(saved)));
+  expect(start.disabled).toBe(false);
+  await click("Start new chat");
+  expect(host.querySelectorAll('[aria-label="Ask Dipak reply"]')).toHaveLength(
+    0,
+  );
+  expect(readState(key).active).toBeNull();
+  expect(host.querySelector("textarea")!.value).toBe("Keep my draft");
+});

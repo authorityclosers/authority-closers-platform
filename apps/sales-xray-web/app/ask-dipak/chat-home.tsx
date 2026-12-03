@@ -354,7 +354,7 @@ export function ChatHome({
           onClose={() => setHistoryOpen(false)}
           history={history}
           active={thread?.id}
-          busy={busy}
+          busy={busy || !loaded}
           onResume={(id) => void resume(id)}
           onNew={newChat}
           onMutate={mutate}
