@@ -15,6 +15,9 @@
   /* H1v2 chat: a quiet canvas and neutral user turns, in both themes. */
   --sx-chat-canvas: var(--lx-surface);
   --sx-chat-user: var(--lx-sunken);
+  --sx-chat-surface: var(--lx-surface);
+  --sx-chat-control-fill: var(--lx-teal);
+  --sx-chat-control-ink: var(--lx-on-teal);
   --sx-paper: var(--lx-paper);
   --sx-surface: var(--lx-surface);
   --sx-sunken: var(--lx-sunken);
@@ -222,6 +225,11 @@
 /* Dark: true black under dark grey cards; floating layers are a lighter
    grey glass with a faint lit rim, and shadows go deep. */
 :root[data-theme="dark"] {
+  --sx-chat-canvas: var(--lx-paper-2);
+  --sx-chat-user: var(--lx-line-soft);
+  --sx-chat-surface: var(--lx-sunken);
+  --sx-chat-control-fill: var(--lx-ink);
+  --sx-chat-control-ink: var(--lx-home-primary);
   --sx-hairline: color-mix(in oklab, white 9%, transparent);
   --sx-fill-soft: color-mix(in oklab, white 5%, transparent);
   --sx-fill: color-mix(in oklab, white 9%, transparent);
