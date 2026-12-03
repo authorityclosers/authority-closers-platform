@@ -239,7 +239,7 @@ export function MentorComposer({
             maxLength={2000}
             placeholder={
               compact
-                ? "Ask anything about sales…"
+                ? "Ask in English, हिंदी or मराठी"
                 : "आज किस चीज़ में मदद चाहिए?"
             }
             onChange={(event) => setDraft(event.target.value)}

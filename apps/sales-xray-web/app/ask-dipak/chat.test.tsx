@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ChatHome } from "./chat-home";
 import { ChatMessage } from "./chat-message";
+import { MentorComposer } from "./mentor-composer";
 import {
   readState,
   saveState,
@@ -397,4 +398,137 @@ it("keeps drawer actions disabled until saved-thread restoration finishes", asyn
   );
   expect(readState(key).active).toBeNull();
   expect(host.querySelector("textarea")!.value).toBe("Keep my draft");
+});
+
+const diagnosisCases = [
+  [
+    "en",
+    "Before offering a discount, ask what they are comparing the price with. ",
+    "Which concern has the buyer actually shared?",
+    "Understand your situation",
+    "No right or wrong answer. Pick the closest.",
+    "Dipak's lesson",
+  ],
+  [
+    "hi",
+    "छूट देने से पहले पूछिए कि ग्राहक किससे तुलना कर रहा है। ",
+    "उसने इनमें से कौन-सी बात कही है?",
+    "आपकी स्थिति समझें",
+    "कोई सही या ग़लत जवाब नहीं। जो सबसे क़रीब लगे, वही चुनिए।",
+    "दीपक का पाठ",
+  ],
+  [
+    "mr",
+    "सवलत देण्याआधी ग्राहक किंमत कशाशी तुलना करतोय ते विचारा. ",
+    "त्याने यापैकी कोणती अडचण सांगितली आहे?",
+    "तुमची परिस्थिती समजून घेऊया",
+    "कोणतेही उत्तर बरोबर किंवा चूक नाही. सर्वात जवळचा पर्याय निवडा.",
+    "दीपक यांचा धडा",
+  ],
+  [
+    "hinglish",
+    "Discount se pehle poochhiye ki buyer price kis se compare kar raha hai. ",
+    "Usne asal mein kaunsi baat batayi hai?",
+    "Aapki situation samjhein",
+    "Koi sahi ya galat jawab nahi. Jo sabse kareeb lage, woh chuniye.",
+    "Dipak ka lesson",
+  ],
+] as const;
+
+it.each(diagnosisCases)(
+  "shows a separate diagnosis question, reassurance and pencil Other action in %s",
+  async (language, lead, question, citation, hint) => {
+    const onOther = vi.fn();
+    const onSuggestion = vi.fn();
+    await act(async () =>
+      root.render(
+        <ChatMessage
+          message={{
+            id: "diagnosis",
+            role: "assistant",
+            source: "diagnosis",
+            language,
+            text: lead + question,
+            suggestions: firstReply.suggestions,
+            other: "Other",
+          }}
+          active
+          reveal={false}
+          busy={false}
+          onSuggestion={onSuggestion}
+          onOther={onOther}
+        />,
+      ),
+    );
+    const article = host.querySelector("article")!;
+    expect(article.querySelector("strong")?.textContent).toBe(question);
+    expect(
+      article.querySelector("strong")?.previousElementSibling?.textContent,
+    ).toBe(lead.trimEnd());
+    expect(article.querySelector("p")?.textContent).toBe(citation);
+    const options = article.querySelector(
+      '[aria-label="Optional next questions"]',
+    )!;
+    expect(options.nextElementSibling?.textContent).toBe(hint);
+    expect(button("Other").querySelector("svg")).not.toBeNull();
+    await click("Other");
+    expect(onOther).toHaveBeenCalledOnce();
+    expect(onSuggestion).not.toHaveBeenCalled();
+    expect(article.textContent).not.toMatch(/₹|stored (answer|guidance)/);
+  },
+);
+
+it.each(diagnosisCases)(
+  "localizes lesson citations and keeps the picked composer placeholder for %s",
+  async (language, _lead, _question, _citation, _hint, lesson) => {
+    for (const source of ["approved", "fallback"] as const) {
+      await act(async () =>
+        root.render(
+          <ChatMessage
+            message={{ ...firstReply, language, source }}
+            active
+            reveal={false}
+            busy={false}
+            onSuggestion={() => {}}
+            onOther={() => {}}
+          />,
+        ),
+      );
+      const citation = host.querySelector("article p")!;
+      expect(citation.textContent).toBe(`${lesson} · PB03`);
+      expect(citation.querySelector("svg")).not.toBeNull();
+      expect(host.textContent).not.toMatch(/₹|stored (answer|guidance)/);
+    }
+    await act(async () =>
+      root.render(
+        <MentorComposer
+          compact
+          voiceLanguage={
+            language === "mr" ? "mr-IN" : language === "en" ? "en-IN" : "hi-IN"
+          }
+          onSend={() => {}}
+        />,
+      ),
+    );
+    expect(host.querySelector("textarea")?.placeholder).toBe(
+      "Ask in English, हिंदी or मराठी",
+    );
+  },
+);
+
+it("preserves the AI fallback identity and review warning", async () => {
+  const label = "AI guidance based on Dipak's material, not reviewed by Dipak";
+  await act(async () =>
+    root.render(
+      <ChatMessage
+        message={{ ...firstReply, source: "ai", label }}
+        active
+        reveal={false}
+        busy={false}
+        onSuggestion={() => {}}
+        onOther={() => {}}
+      />,
+    ),
+  );
+  expect(host.querySelector("article p")?.textContent).toBe(label);
 });

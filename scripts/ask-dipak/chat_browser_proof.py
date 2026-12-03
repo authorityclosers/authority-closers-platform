@@ -413,6 +413,33 @@ async def main(engine):
                             suggestions = page.locator('[aria-label="Optional next questions"]')
                             await suggestions.wait_for()
                             assert await suggestions.locator("button").count() == 4
+                            diagnosis = page.locator('[aria-label="Ask Dipak reply"]').last
+                            question = diagnosis.locator("strong")
+                            await expect(question).to_be_visible()
+                            assert await question.evaluate(
+                                "e=>getComputedStyle(e).display==='block'&&"
+                                "Number(getComputedStyle(e).fontWeight)>=600"
+                            )
+                            expected_hint = {
+                                "en": "No right or wrong answer. Pick the closest.",
+                                "hi": "कोई सही या ग़लत जवाब नहीं। जो सबसे क़रीब लगे, वही चुनिए।",
+                                "mr": "कोणतेही उत्तर बरोबर किंवा चूक नाही. सर्वात जवळचा पर्याय निवडा.",
+                                "hinglish": (
+                                    "Koi sahi ya galat jawab nahi. "
+                                    "Jo sabse kareeb lage, woh chuniye."
+                                ),
+                            }[language]
+                            assert (
+                                await suggestions.evaluate("e=>e.nextElementSibling.textContent")
+                                == expected_hint
+                            )
+                            assert (
+                                await suggestions.locator("button").last.locator("svg").count() == 1
+                            )
+                            assert "₹" not in await diagnosis.inner_text()
+                            assert await field.get_attribute("placeholder") == (
+                                "Ask in English, हिंदी or मराठी"
+                            )
                             await suggestions.locator("button").first.click()
                             full = page.get_by_role("button", name="Show full reply", exact=True)
                             await full.wait_for()

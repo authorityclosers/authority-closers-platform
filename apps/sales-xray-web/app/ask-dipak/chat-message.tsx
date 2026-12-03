@@ -1,11 +1,33 @@
 "use client";
-import { Copy, Check, ArrowUpRight } from "lucide-react";
+import { Copy, Check, ArrowUpRight, BookOpen, Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 import { go } from "./nav";
 import type { ChatMessage as Message, Suggestion } from "./chat-state";
 import css from "./chat.module.css";
 
 const WORDS_PER_FRAME = 8;
+const COPY = {
+  en: {
+    lesson: "Dipak's lesson",
+    diagnosis: "Understand your situation",
+    hint: "No right or wrong answer. Pick the closest.",
+  },
+  hi: {
+    lesson: "दीपक का पाठ",
+    diagnosis: "आपकी स्थिति समझें",
+    hint: "कोई सही या ग़लत जवाब नहीं। जो सबसे क़रीब लगे, वही चुनिए।",
+  },
+  mr: {
+    lesson: "दीपक यांचा धडा",
+    diagnosis: "तुमची परिस्थिती समजून घेऊया",
+    hint: "कोणतेही उत्तर बरोबर किंवा चूक नाही. सर्वात जवळचा पर्याय निवडा.",
+  },
+  hinglish: {
+    lesson: "Dipak ka lesson",
+    diagnosis: "Aapki situation samjhein",
+    hint: "Koi sahi ya galat jawab nahi. Jo sabse kareeb lage, woh chuniye.",
+  },
+};
 export function ChatMessage({
   message,
   active,
@@ -23,6 +45,7 @@ export function ChatMessage({
   onOther: () => void;
   onRevealed?: () => void;
 }) {
+  const copy = COPY[message.language ?? "en"];
   const [copied, setCopied] = useState(false);
   const words = message.text.match(/\S+\s*/g) ?? [];
   const [shown, setShown] = useState(() =>
@@ -66,12 +89,19 @@ export function ChatMessage({
       lang={message.language === "hinglish" ? "hi-Latn" : message.language}
     >
       <p className={css.source}>
-        {message.source === "ai"
-          ? (message.label ??
-            "AI guidance based on Dipak's material, not reviewed by Dipak")
-          : message.source === "diagnosis"
-            ? "Understand your situation · ₹0 stored guidance"
-            : `${message.source === "fallback" ? "Related approved lesson" : "Approved lesson"} · ${message.lesson_id ?? ""} · ₹0 stored answer`}
+        {message.source === "ai" ? (
+          (message.label ??
+          "AI guidance based on Dipak's material, not reviewed by Dipak")
+        ) : message.source === "diagnosis" ? (
+          copy.diagnosis
+        ) : (
+          <>
+            <BookOpen size={16} aria-hidden="true" />
+            <span>
+              {copy.lesson} · {message.lesson_id ?? ""}
+            </span>
+          </>
+        )}
       </p>
       <div className={css.answer}>
         {!complete && (
@@ -163,10 +193,16 @@ export function ChatMessage({
           ))}
           {message.other && (
             <button type="button" disabled={busy} onClick={onOther}>
-              {message.other}
+              <span className={css.letter}>
+                <Pencil size={15} aria-hidden="true" />
+              </span>
+              <span>{message.other}</span>
             </button>
           )}
         </div>
+      )}
+      {complete && active && message.source === "diagnosis" && (
+        <p className={css.diagnosisHint}>{copy.hint}</p>
       )}
     </article>
   );
@@ -174,6 +210,24 @@ export function ChatMessage({
 
 /** Presentation only: split the server's known label; never rewrite lesson wording. */
 function AnswerText({ message, text }: { message: Message; text: string }) {
+  // Separate the existing server question without rewriting saved transcripts.
+  // Use the full message boundary during reveal so the bold line never jumps.
+  if (message.source === "diagnosis") {
+    const question = message.text.match(/[^.।!?]+[?？]\s*$/)?.[0];
+    if (question) {
+      const start = message.text.length - question.length;
+      return (
+        <>
+          <span>{text.slice(0, start).trimEnd()}</span>
+          {text.length > start && (
+            <strong className={css.diagnosisQuestion}>
+              {text.slice(start).trimStart()}
+            </strong>
+          )}
+        </>
+      );
+    }
+  }
   const labels = {
     en: ["Quick answer", "Better thinking"],
     hi: ["जल्दी जवाब", "बेहतर सोच"],
