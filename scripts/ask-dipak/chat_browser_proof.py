@@ -36,7 +36,7 @@ args = parser.parse_args()
 OUT = args.output.resolve()
 OUT.mkdir(parents=True, exist_ok=True)
 # A failed rerun must never leave a previous run's success receipts in place.
-for receipt_name in ("acceptance.json", "entry-points.json", "source.json"):
+for receipt_name in ("acceptance.json", "entry-points.json", "source.json", "h1v2-states.json"):
     (OUT / receipt_name).unlink(missing_ok=True)
 UI = "http://127.0.0.1:3186"
 HEAD = subprocess.check_output(["/usr/bin/git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
@@ -66,6 +66,7 @@ async def main(engine):
         task = asyncio.create_task(server.serve())
         receipts = []
         entry_receipts = []
+        h1v2_receipts = []
         try:
             await asyncio.wait_for(ready.wait(), timeout=10)
             async with async_playwright() as pw:
@@ -96,6 +97,20 @@ async def main(engine):
                             "origin": UI,
                             "cookie": setup.settings.session_cookie_name + "=" + setup.token,
                         }
+                        # Each visual home starts empty for the same disposable seller.
+                        # Delete only harness-owned conversations through the real private API.
+                        existing = await context.request.get(
+                            "http://127.0.0.1:3187/v1/sales-xray/ask-dipak/conversations",
+                            headers=api_headers,
+                        )
+                        assert existing.status == 200
+                        for conversation in (await existing.json())["conversations"]:
+                            removed = await context.request.delete(
+                                "http://127.0.0.1:3187/v1/sales-xray/ask-dipak/conversations/"
+                                + conversation["id"],
+                                headers=api_headers,
+                            )
+                            assert removed.status == 200
                         reset = await context.request.put(
                             "http://127.0.0.1:3187/v1/sales-xray/ask-dipak/progress/PB03",
                             headers=api_headers,
@@ -132,6 +147,7 @@ async def main(engine):
                                         # A slow save deterministically exposes an early focus call.
                                         await asyncio.sleep(0.35)
                                 response = await route.fetch(
+                                    max_retries=2 if route.request.method == "GET" else 0,
                                     url="http://127.0.0.1:3187"
                                     + path
                                     + ("?" + parsed.query if parsed.query else ""),
@@ -250,6 +266,139 @@ async def main(engine):
                         await page.goto(UI + "/ask-dipak", wait_until="domcontentloaded")
                         await page.get_by_role("heading", name="Hey! Dipak this side.").wait_for()
                         await page.screenshot(path=str(OUT / f"{size[0]}-{theme}-home.png"))
+                        small_targets = await page.evaluate("""()=>[...document.querySelectorAll(
+                          '[aria-label="Ask Dipak chat"] button,'+
+                          '[aria-label="Ask Dipak chat"] select'
+                        )].flatMap(e=>{const r=e.getBoundingClientRect();
+                          return r.width&&r.height&&(r.width<43.9||r.height<43.9)
+                            ?[{label:e.getAttribute('aria-label')||e.textContent,
+                               width:r.width,height:r.height}]:[];})""")
+                        assert not small_targets, small_targets
+                        if size[0] < 500:
+                            # The page uses viewport-fit=cover. The chat replaces the
+                            # shell bar, so retain its real env() top safe area.
+                            cdp = await context.new_cdp_session(page)
+                            await cdp.send(
+                                "Emulation.setSafeAreaInsetsOverride",
+                                {
+                                    "insets": {
+                                        "top": 47,
+                                        "topMax": 47,
+                                        "bottom": 0,
+                                        "left": 0,
+                                        "right": 0,
+                                    },
+                                },
+                            )
+                            await page.wait_for_function("""()=>getComputedStyle(
+                              document.querySelector('[aria-label="Ask Dipak chat"] header')
+                            ).paddingTop==='47px'""")
+                            for action in ["History", "New chat"]:
+                                bounds = await page.get_by_role(
+                                    "button", name=action, exact=True
+                                ).bounding_box()
+                                assert bounds and bounds["y"] >= 47, bounds
+                            await page.screenshot(
+                                path=str(OUT / f"{size[0]}-{theme}-safe-area-47.png")
+                            )
+                            await page.set_viewport_size({"width": size[0], "height": 420})
+                            await page.wait_for_function("""()=>{
+                              const bar=document.querySelector('[data-compact]')
+                                .getBoundingClientRect();
+                              const nav=document.querySelector(
+                                'nav[aria-label="Mobile Sales Xray navigation"]'
+                              ).getBoundingClientRect();
+                              return bar.bottom<=nav.top&&bar.bottom<=innerHeight;
+                            }""")
+                            for action in ["History", "New chat"]:
+                                bounds = await page.get_by_role(
+                                    "button", name=action, exact=True
+                                ).bounding_box()
+                                assert bounds and bounds["y"] >= 47, bounds
+                            await page.screenshot(
+                                path=str(OUT / f"{size[0]}-{theme}-safe-area-47-short.png")
+                            )
+                            await page.set_viewport_size({"width": size[0], "height": size[1]})
+                            await cdp.send(
+                                "Emulation.setSafeAreaInsetsOverride",
+                                {
+                                    "insets": {
+                                        "top": 0,
+                                        "topMax": 0,
+                                        "bottom": 0,
+                                        "left": 0,
+                                        "right": 0,
+                                    },
+                                },
+                            )
+                            await page.wait_for_function("""()=>getComputedStyle(
+                              document.querySelector('[aria-label="Ask Dipak chat"] header')
+                            ).paddingTop==='0px'""")
+                            await cdp.detach()
+                        # Picked H1v2 states use real stored guidance, not concept copy.
+                        await page.get_by_role("textbox", name="Your sales question").fill(
+                            "ग्राहक कह रहा है कीमत ज़्यादा है"
+                        )
+                        await page.get_by_role("button", name="Send", exact=True).click()
+                        choices = page.locator('[aria-label="Optional next questions"]')
+                        await choices.wait_for()
+                        await page.screenshot(
+                            path=str(OUT / f"{size[0]}-{theme}-h1v2-2-diagnosis.png")
+                        )
+                        await choices.locator("button").nth(1).click()
+                        full = page.get_by_role("button", name="Show full reply", exact=True)
+                        await full.wait_for()
+                        await page.screenshot(
+                            path=str(OUT / f"{size[0]}-{theme}-h1v2-3-streaming.png")
+                        )
+                        # The screenshot consumes part of the natural reveal interval.
+                        # Observe completion here; all 24 journeys below click Show full
+                        # immediately, without a screenshot racing the transient control.
+                        await (
+                            page.locator('[aria-label="Ask Dipak reply"]')
+                            .last.locator('[aria-label="Optional next questions"]')
+                            .wait_for()
+                        )
+                        await page.screenshot(
+                            path=str(OUT / f"{size[0]}-{theme}-h1v2-4-answer.png")
+                        )
+                        assert await page.locator('[aria-label="Ask Dipak reply"]').last.evaluate(
+                            """e=>[...e.querySelectorAll('button')].every(b=>{
+                              const r=b.getBoundingClientRect();
+                              return r.width>=43.9&&r.height>=43.9;
+                            })"""
+                        )
+                        trigger = page.get_by_role("button", name="History", exact=True)
+                        await trigger.click()
+                        drawer = page.get_by_role("dialog", name="Conversation history")
+                        await expect(drawer).to_be_visible()
+                        # Native modal keeps keyboard focus inside and Escape restores trigger.
+                        await page.keyboard.press("Tab")
+                        assert await drawer.evaluate("d=>d.contains(document.activeElement)")
+                        await page.screenshot(
+                            path=str(OUT / f"{size[0]}-{theme}-h1v2-5-history.png")
+                        )
+                        await page.keyboard.press("Escape")
+                        await expect(drawer).not_to_be_visible()
+                        await expect(trigger).to_be_focused()
+                        await page.goto(UI + "/ask-dipak?view=history")
+                        await expect(
+                            page.get_by_role("dialog", name="Conversation history")
+                        ).to_be_visible()
+                        await page.get_by_role("button", name="Close history", exact=True).click()
+                        await page.goto(UI + "/ask-dipak")
+                        await page.get_by_role("button", name="New chat", exact=True).click()
+                        h1v2_receipts.append(
+                            {
+                                "viewport": size,
+                                "theme": theme,
+                                "five_states": True,
+                                "top_safe_area_47px": size[0] < 500,
+                                "guidance": "real API, competitor branch PB03",
+                                "modal_focus_and_escape": True,
+                                "direct_history_route": True,
+                            }
+                        )
                         for language, text in [
                             ("en", "customer says price is high"),
                             ("hi", "ग्राहक कहता है कीमत बहुत ज्यादा है"),
@@ -264,6 +413,33 @@ async def main(engine):
                             suggestions = page.locator('[aria-label="Optional next questions"]')
                             await suggestions.wait_for()
                             assert await suggestions.locator("button").count() == 4
+                            diagnosis = page.locator('[aria-label="Ask Dipak reply"]').last
+                            question = diagnosis.locator("strong")
+                            await expect(question).to_be_visible()
+                            assert await question.evaluate(
+                                "e=>getComputedStyle(e).display==='block'&&"
+                                "Number(getComputedStyle(e).fontWeight)>=600"
+                            )
+                            expected_hint = {
+                                "en": "No right or wrong answer. Pick the closest.",
+                                "hi": "कोई सही या ग़लत जवाब नहीं। जो सबसे क़रीब लगे, वही चुनिए।",
+                                "mr": "कोणतेही उत्तर बरोबर किंवा चूक नाही. सर्वात जवळचा पर्याय निवडा.",
+                                "hinglish": (
+                                    "Koi sahi ya galat jawab nahi. "
+                                    "Jo sabse kareeb lage, woh chuniye."
+                                ),
+                            }[language]
+                            assert (
+                                await suggestions.evaluate("e=>e.nextElementSibling.textContent")
+                                == expected_hint
+                            )
+                            assert (
+                                await suggestions.locator("button").last.locator("svg").count() == 1
+                            )
+                            assert "₹" not in await diagnosis.inner_text()
+                            assert await field.get_attribute("placeholder") == (
+                                "Ask in English, हिंदी or मराठी"
+                            )
                             await suggestions.locator("button").first.click()
                             full = page.get_by_role("button", name="Show full reply", exact=True)
                             await full.wait_for()
@@ -348,9 +524,15 @@ async def main(engine):
                                 path=str(OUT / f"{size[0]}-{theme}-{language}-thread.png")
                             )
                             await page.get_by_role("button", name="History", exact=True).click()
-                            await page.get_by_role("button", name="New chat", exact=True).click()
+                            await page.get_by_role(
+                                "button", name="Start new chat", exact=True
+                            ).click()
                             await page.get_by_role("button", name="History", exact=True).click()
-                            await page.get_by_role("button", name=text, exact=False).last.click()
+                            await (
+                                page.get_by_role("dialog", name="Conversation history")
+                                .get_by_role("button", name=text, exact=True)
+                                .first.click()
+                            )
                             await expect(
                                 page.locator('[aria-label="Ask Dipak reply"]')
                             ).to_have_count(3)
@@ -441,10 +623,8 @@ async def main(engine):
                         await expect(page.locator('[aria-label="Ask Dipak reply"]')).to_have_count(
                             3
                         )
-                        await page.get_by_label("More Ask Dipak options", exact=True).click()
-                        await page.get_by_role(
-                            "button", name="My Next-Call Missions", exact=True
-                        ).click()
+                        await page.get_by_role("button", name="History", exact=True).click()
+                        await page.get_by_role("button", name="My missions", exact=False).click()
                         await expect(page).to_have_url(UI + "/ask-dipak?view=missions")
                         await page.get_by_role(
                             "heading", name="My Next-call missions", exact=True
@@ -509,6 +689,7 @@ async def main(engine):
             await task
             await setup.engine.dispose()
         (OUT / "acceptance.json").write_text(json.dumps(receipts, indent=2) + "\n")
+        (OUT / "h1v2-states.json").write_text(json.dumps(h1v2_receipts, indent=2) + "\n")
         (OUT / "entry-points.json").write_text(json.dumps(entry_receipts, indent=2) + "\n")
         source = {
             "head": HEAD,

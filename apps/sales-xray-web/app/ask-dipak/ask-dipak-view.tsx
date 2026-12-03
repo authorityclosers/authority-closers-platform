@@ -36,7 +36,6 @@ import { AskDipakLockup } from "./lockup";
 import { LessonScreen } from "./lesson-screen";
 import { MissionsScreen } from "./missions-screen";
 import { ChatHome } from "./chat-home";
-import mentorCss from "./mentor.module.css";
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -780,18 +779,21 @@ export function AskDipakView({
 
   let screen: ReactNode;
   switch (view.kind) {
+    case "history":
     case "home":
       screen = (
         <>
           <ChatHome
             key={`${identity?.personId ?? "review"}:${identity?.tenantId ?? "review"}`}
+            showHistory={view.kind === "history"}
             personId={identity?.personId ?? "review"}
             tenantId={identity?.tenantId ?? "review"}
-          />
-          <details className={mentorCss.browse}>
-            <summary>Browse lessons and missions</summary>
-            <HomeScreen open={open} />
-          </details>
+          >
+            <details>
+              <summary>Browse lessons and missions</summary>
+              <HomeScreen open={open} />
+            </details>
+          </ChatHome>
         </>
       );
       break;
@@ -854,7 +856,9 @@ export function AskDipakView({
 
   return (
     <div ref={rootRef} className={styles.root} data-ask-view={view.kind}>
-      <Tools view={view} open={open} />
+      {view.kind !== "home" && view.kind !== "history" && (
+        <Tools view={view} open={open} />
+      )}
       {screen}
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { Mic, Send, Square } from "lucide-react";
+import { ArrowUp, Mic, Send, Square } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -95,6 +95,7 @@ export function MentorComposer({
   }, [compact]);
   const [language, setLanguage] = useState("hi-IN");
   const [listening, setListening] = useState(false);
+  const [voiceReview, setVoiceReview] = useState(false);
   const recognition = useRef<Recognition | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const stop = useCallback(() => {
@@ -169,6 +170,7 @@ export function MentorComposer({
         )
           .join(" ")
           .trim();
+        if (transcript) setVoiceReview(true);
         if (transcript)
           setDraft((text) =>
             [text.trim(), transcript].filter(Boolean).join(" "),
@@ -199,11 +201,13 @@ export function MentorComposer({
       <form
         className={css.composer}
         data-compact={compact || undefined}
+        data-listening={listening || undefined}
         onSubmit={(event) => {
           event.preventDefault();
           const text = draft.trim();
           if (!text || busy) return;
           stop();
+          setVoiceReview(false);
           onSend(text);
           if (value === undefined) setDraft("");
         }}
@@ -235,7 +239,7 @@ export function MentorComposer({
             maxLength={2000}
             placeholder={
               compact
-                ? "Ask anything about sales…"
+                ? "Ask in English, हिंदी or मराठी"
                 : "आज किस चीज़ में मदद चाहिए?"
             }
             onChange={(event) => setDraft(event.target.value)}
@@ -247,6 +251,11 @@ export function MentorComposer({
               type="button"
               aria-label={listening ? "Stop microphone" : "Speak question"}
               aria-pressed={listening}
+              variant={
+                compact && (!draft.trim() || listening)
+                  ? "primary"
+                  : "secondary"
+              }
               icon={listening ? <Square size={18} /> : <Mic size={18} />}
               onClick={speak}
               disabled={busy}
@@ -269,14 +278,24 @@ export function MentorComposer({
             <Button
               type="submit"
               variant="primary"
-              icon={<Send size={18} />}
+              aria-label={compact ? "Send" : undefined}
+              icon={compact ? <ArrowUp size={20} /> : <Send size={18} />}
               disabled={busy || !draft.trim()}
             >
-              {compact ? "Send" : "Send question"}
+              {compact ? (
+                <span className={css.srOnly}>Send</span>
+              ) : (
+                "Send question"
+              )}
             </Button>
           )}
         </div>
-        <p className={css.hint} role="status">
+        <p
+          className={
+            compact && !listening && !voiceReview ? css.srOnly : css.hint
+          }
+          role="status"
+        >
           {listening
             ? "Listening… tap Stop when finished."
             : compact && !supported

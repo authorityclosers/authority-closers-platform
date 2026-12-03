@@ -1,5 +1,14 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { Menu, SquarePen, Target, ChevronRight, Languages } from "lucide-react";
+import { BrandMark } from "../shell/brand-lockup";
+import { ChatHistory } from "./chat-history";
 import { DsScope } from "../ds/scope";
 import { useWorkspaceAccess } from "../workspace-access";
 import { identityOf, readCallsList } from "../calls-cache";
@@ -26,9 +35,13 @@ import css from "./chat.module.css";
 export function ChatHome({
   personId,
   tenantId,
+  showHistory = false,
+  children,
 }: {
   personId: string;
   tenantId: string;
+  showHistory?: boolean;
+  children?: ReactNode;
 }) {
   const key = storageKey(personId, tenantId);
   const [state, setState] = useState<ChatState>({ ...EMPTY_CHAT_STATE });
@@ -41,8 +54,12 @@ export function ChatHome({
   };
   const [thread, setThread] = useState<Conversation | null>(null);
   const [history, setHistory] = useState<readonly Summary[]>([]);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [query, setQuery] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(showHistory);
+  const [historyRoute, setHistoryRoute] = useState(showHistory);
+  if (historyRoute !== showHistory) {
+    setHistoryRoute(showHistory);
+    setHistoryOpen(showHistory);
+  }
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const alive = useRef(true);
@@ -52,9 +69,6 @@ export function ChatHome({
   const [missions, setMissions] = useState<number | null>(null);
   const [report, setReport] = useState<string | null>(null);
   const [more, setMore] = useState(false);
-  const [deleting, setDeleting] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
   const root = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
@@ -100,6 +114,7 @@ export function ChatHome({
       controller.abort();
     };
   }, [key]);
+
   useEffect(() => {
     const controller = new AbortController();
     if (access?.status === "ready")
@@ -132,7 +147,7 @@ export function ChatHome({
       );
       node.style.setProperty(
         "--chat-height",
-        `${Math.max(160, bottom - node.getBoundingClientRect().top - 12)}px`,
+        `${Math.max(160, bottom - node.getBoundingClientRect().top)}px`,
       );
     };
     fit();
@@ -150,9 +165,22 @@ export function ChatHome({
     };
   }, []);
   useLayoutEffect(() => {
-    if (atBottom.current && scroll.current)
-      scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [thread, busy, historyOpen]);
+    const panel = scroll.current;
+    if (!panel || !atBottom.current) return;
+    const turns = panel.querySelectorAll<HTMLElement>("[data-chat-user]");
+    const user = turns[turns.length - 1];
+    if (user) {
+      panel.style.setProperty(
+        "--chat-turn-height",
+        `${Math.max(0, panel.clientHeight - user.offsetHeight - 48)}px`,
+      );
+      panel.scrollTop +=
+        user.getBoundingClientRect().top -
+        panel.getBoundingClientRect().top -
+        12;
+      atBottom.current = false;
+    }
+  }, [thread, busy]);
   useEffect(() => {
     const panel = scroll.current;
     if (!panel || typeof ResizeObserver === "undefined") return;
@@ -235,6 +263,7 @@ export function ChatHome({
       stateRef.current = next;
       if (!alive.current) return;
       setState(next);
+      atBottom.current = true;
       setThread(body);
       setRevealing(body.messages.at(-1)?.id ?? null);
       await refreshHistory();
@@ -254,7 +283,11 @@ export function ChatHome({
     setError("");
     atBottom.current = true;
   };
-  const mutate = async (id: string, method: "DELETE" | "PATCH") => {
+  const mutate = async (
+    id: string,
+    method: "DELETE" | "PATCH",
+    title?: string,
+  ) => {
     setBusy(true);
     setError("");
     try {
@@ -264,11 +297,11 @@ export function ChatHome({
       });
       if (method === "DELETE" && thread?.id === id) newChat();
       if (method === "PATCH" && thread?.id === id) setThread(body);
-      setDeleting(null);
-      setRenaming(null);
       await refreshHistory();
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -279,58 +312,90 @@ export function ChatHome({
     <DsScope>
       <section ref={root} className={css.chat} aria-label="Ask Dipak chat">
         <header className={css.header}>
-          <div className={css.identity}>
-            <strong>Ask Dipak</strong>
-            <p className={css.hint}>
-              AI mentor based on Dipak’s approved material
-            </p>
-          </div>
-          <div className={css.actions}>
-            <button type="button" onClick={newChat} disabled={busy || !loaded}>
-              New chat
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setHistoryOpen((v) => !v);
-                void refreshHistory().catch((e) => setError(e.message));
-              }}
-              disabled={busy}
-            >
-              History
-            </button>
-            <details className={css.menu}>
-              <summary aria-label="More Ask Dipak options">•••</summary>
-              <div className={css.menuPanel}>
-                <button type="button" onClick={() => go({ kind: "saved" })}>
-                  Saved lessons
-                </button>
-                <button type="button" onClick={() => go({ kind: "missions" })}>
-                  My Next-Call Missions
-                </button>
-                <button type="button" onClick={() => go({ kind: "search" })}>
-                  Search lessons
-                </button>
-              </div>
-            </details>
-          </div>
-        </header>
-        <div className={css.language}>
-          <label htmlFor="chat-language">Reply language</label>
-          <select
-            id="chat-language"
-            value={state.language}
-            onChange={(event) =>
-              update({ language: event.target.value as Language })
-            }
+          <button
+            type="button"
+            aria-label="History"
+            aria-haspopup="dialog"
+            aria-expanded={historyOpen}
+            onClick={() => {
+              setHistoryOpen(true);
+              void refreshHistory().catch((e) => setError(e.message));
+            }}
+            disabled={busy}
           >
-            <option value="auto">Auto</option>
-            <option value="en">EN</option>
-            <option value="hi">हि</option>
-            <option value="mr">म</option>
-            <option value="hinglish">Hinglish</option>
-          </select>
-        </div>
+            <Menu size={24} aria-hidden="true" />
+            <span className={css.srOnly}>History</span>
+          </button>
+          <div className={css.identity}>
+            <BrandMark markOnly />
+            <div>
+              <strong>Ask Dipak</strong>
+              <span
+                className={css.identityNote}
+                title="AI mentor based on Dipak’s approved material"
+                aria-label="AI mentor based on Dipak’s approved material"
+              >
+                AI mentor
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-label="New chat"
+            onClick={newChat}
+            disabled={busy || !loaded}
+          >
+            <SquarePen size={24} aria-hidden="true" />
+            <span className={css.srOnly}>New chat</span>
+          </button>
+        </header>
+        <ChatHistory
+          open={historyOpen}
+          onClose={() => setHistoryOpen(false)}
+          history={history}
+          active={thread?.id}
+          busy={busy || !loaded}
+          onResume={(id) => void resume(id)}
+          onNew={newChat}
+          onMutate={mutate}
+          missions={missions}
+          error={error}
+        >
+          <details
+            className={css.about}
+            open={more}
+            onToggle={(e) => setMore(e.currentTarget.open)}
+          >
+            <summary>About Ask Dipak</summary>
+            <p>AI mentor based on Dipak’s approved material.</p>
+            <p>
+              Ask a sales question, get a practical answer from Dipak’s approved
+              lessons, then practise if you want.
+            </p>
+            {COPY.intro.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </details>
+          {state.challengeDismissed !== today && (
+            <div className={css.challenge}>
+              <p>Daily 2-minute challenge · try an approved lesson scenario</p>
+              <button
+                type="button"
+                onClick={() => go({ kind: "lesson", id: "PB03" })}
+              >
+                Try it
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss daily challenge"
+                onClick={() => update({ challengeDismissed: today })}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+          {children}
+        </ChatHistory>
         <div
           ref={scroll}
           className={css.scroll}
@@ -340,96 +405,7 @@ export function ChatHome({
               panel.scrollHeight - panel.scrollTop - panel.clientHeight < 72;
           }}
         >
-          {historyOpen ? (
-            <section className={css.history} aria-label="Conversation history">
-              <h2>History</h2>
-              <input
-                type="search"
-                aria-label="Search conversations"
-                placeholder="Search conversation titles"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              {!history.length && (
-                <p>No conversations yet. Start with a sales question.</p>
-              )}
-              {history
-                .filter((item) =>
-                  item.title.toLowerCase().includes(query.toLowerCase()),
-                )
-                .map((item) => (
-                  <div key={item.id} className={css.historyItem}>
-                    <button
-                      type="button"
-                      onClick={() => void resume(item.id)}
-                      disabled={busy}
-                    >
-                      {item.title}
-                      <br />
-                      <small>
-                        {new Date(item.updated_at).toLocaleDateString()}
-                      </small>
-                    </button>
-                    <div className={css.actions}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRenaming(item.id);
-                          setTitle(item.title);
-                        }}
-                      >
-                        Rename
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleting(item.id)}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                    {renaming === item.id && (
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          void mutate(item.id, "PATCH");
-                        }}
-                      >
-                        <input
-                          aria-label="Conversation title"
-                          maxLength={160}
-                          value={title}
-                          onChange={(e) => setTitle(e.target.value)}
-                        />
-                        <button disabled={busy || !title.trim()}>
-                          Save title
-                        </button>
-                        <button type="button" onClick={() => setRenaming(null)}>
-                          Cancel
-                        </button>
-                      </form>
-                    )}
-                    {deleting === item.id && (
-                      <div role="alert">
-                        <p>
-                          Delete this conversation permanently? Saved lessons
-                          and missions stay on your account.
-                        </p>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void mutate(item.id, "DELETE")}
-                        >
-                          Delete conversation
-                        </button>
-                        <button type="button" onClick={() => setDeleting(null)}>
-                          Cancel
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-            </section>
-          ) : messages.length ? (
+          {messages.length ? (
             <>
               {messages.map((message) => (
                 <ChatMessage
@@ -449,112 +425,66 @@ export function ChatHome({
                   }}
                 />
               ))}
-              <button
-                type="button"
-                onClick={newChat}
-                disabled={busy || !loaded}
-              >
-                End for now
-              </button>
             </>
           ) : (
             <div className={css.welcome}>
-              <h2>Hey! Dipak this side.</h2>
-              <p>आज किस चीज़ में मदद चाहिए?</p>
-              {(!state.introduced || more) && (
-                <div className={css.intro}>
-                  <p>
-                    Ask a sales question, get a practical answer from Dipak’s
-                    approved lessons, then practise if you want.
-                  </p>
-                  {more && COPY.intro.map((line) => <p key={line}>{line}</p>)}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMore(false);
-                      update({ introduced: true });
-                      root.current?.querySelector("textarea")?.focus();
-                    }}
-                  >
-                    Start asking
-                  </button>
-                </div>
-              )}
-              <button type="button" onClick={() => setMore((v) => !v)}>
-                {more ? "Read less" : "Read more"}
+              <button
+                className={css.missionPill}
+                type="button"
+                onClick={() => go({ kind: "missions" })}
+              >
+                <Target size={18} aria-hidden="true" />
+                <span>My missions</span>
+                <span className={css.missionCount}>
+                  {missions === null ? "" : `· ${missions} active`}
+                </span>
+                <ChevronRight size={16} aria-hidden="true" />
               </button>
+              <div className={css.hero}>
+                <h2>Hey! Dipak this side.</h2>
+                <p lang="hi">आज किस चीज़ में मदद चाहिए?</p>
+                <p className={css.hint}>
+                  AI mentor based on Dipak’s approved material
+                </p>
+                {history[0] && (
+                  <button
+                    className={css.continue}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void resume(history[0].id)}
+                  >
+                    Continue · {history[0].title}
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
               <div className={css.starters} aria-label="Start a conversation">
                 {[
-                  "Customer says price is high",
-                  "When is the right time to close?",
-                ].map((text, index) => (
-                  <button
-                    key={text}
-                    type="button"
-                    disabled={busy || !loaded}
-                    onClick={() => void send(text)}
-                  >
-                    <span className={css.letter}>{"AB"[index]}</span>
-                    {text}
-                  </button>
-                ))}
+                  ["Price objection", "ग्राहक कह रहा है कीमत ज़्यादा है", "hi"],
+                  [
+                    "First call",
+                    "पहिल्या कॉलमध्ये विश्वास कसा जिंकायचा?",
+                    "mr",
+                  ],
+                  ["Follow-up", "Reply nahi aa raha, ab kya karun?", "hi-Latn"],
+                ]
+                  .slice(0, report ? 2 : 3)
+                  .map(([label, text, lang]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      disabled={busy || !loaded}
+                      onClick={() => void send(text)}
+                    >
+                      <strong>{label}</strong>
+                      <span lang={lang}>{text}</span>
+                    </button>
+                  ))}
                 {report && (
                   <a href={`/analysis/calls/${encodeURIComponent(report)}`}>
                     What should I improve from my last call?
                   </a>
                 )}
-              </div>
-              {history[0] && (
-                <div className={css.card}>
-                  <span>Continue · {history[0].title}</span>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void resume(history[0].id)}
-                  >
-                    Resume conversation
-                  </button>
-                </div>
-              )}
-              <div className={css.card}>
-                <span>
-                  My Next-Call Missions{" "}
-                  {missions === null ? "" : `· ${missions} active`}
-                </span>
-                <button type="button" onClick={() => go({ kind: "missions" })}>
-                  Open missions
-                </button>
-              </div>
-              {state.challengeDismissed !== today && (
-                <div className={css.card}>
-                  <span>
-                    Daily 2-minute challenge · try an approved lesson scenario
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => go({ kind: "lesson", id: "PB03" })}
-                  >
-                    Try it
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Dismiss daily challenge"
-                    onClick={() => update({ challengeDismissed: today })}
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              )}
-              <div className={css.secondary}>
-                <button type="button" onClick={() => go({ kind: "topics" })}>
-                  Explore topics
-                </button>
-                <button type="button" onClick={() => go({ kind: "saved" })}>
-                  Saved lessons
-                </button>
-                <button type="button" onClick={() => go({ kind: "search" })}>
-                  Search
-                </button>
               </div>
             </div>
           )}
@@ -612,12 +542,25 @@ export function ChatHome({
             </button>
           )}
         </div>
-        {revealing && (
-          <button type="button" onClick={() => setRevealing(null)}>
-            Show full reply
-          </button>
-        )}
         <div className={css.composer} data-notice-bar="">
+          <label className={css.language}>
+            <Languages size={20} aria-hidden="true" />
+            <span className={css.srOnly}>Reply language</span>
+            <select
+              id="chat-language"
+              aria-label="Reply language"
+              value={state.language}
+              onChange={(event) =>
+                update({ language: event.target.value as Language })
+              }
+            >
+              <option value="auto">Auto</option>
+              <option value="en">EN</option>
+              <option value="hi">हि</option>
+              <option value="mr">म</option>
+              <option value="hinglish">Hinglish</option>
+            </select>
+          </label>
           <MentorComposer
             compact
             value={state.draft}

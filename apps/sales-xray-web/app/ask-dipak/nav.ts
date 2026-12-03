@@ -16,6 +16,7 @@ export const ASK_PATH = "/ask-dipak";
 
 export type AskView =
   | Readonly<{ kind: "home" }>
+  | Readonly<{ kind: "history" }>
   | Readonly<{ kind: "topics" }>
   | Readonly<{ kind: "topic"; id: string }>
   | Readonly<{ kind: "category"; id: string }>
@@ -46,6 +47,7 @@ export function parseView(
   if (topic) return { kind: "topic", id: topic };
   const view = params.get("view");
   if (
+    view === "history" ||
     view === "topics" ||
     view === "search" ||
     view === "saved" ||
@@ -59,6 +61,7 @@ export function viewHref(view: AskView): string {
   switch (view.kind) {
     case "home":
       return ASK_PATH;
+    case "history":
     case "topics":
     case "search":
     case "saved":
