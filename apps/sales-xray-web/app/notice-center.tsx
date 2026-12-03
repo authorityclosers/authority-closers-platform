@@ -751,8 +751,9 @@ function watchCards(
   observer: ResizeObserver,
   stack: HTMLElement,
   seen: Set<Element>,
+  bars: Iterable<Element> = [],
 ) {
-  const now = new Set<Element>([stack, ...Array.from(stack.children)]);
+  const now = new Set<Element>([stack, ...Array.from(stack.children), ...bars]);
   for (const item of seen)
     if (!now.has(item)) {
       observer.unobserve(item);
@@ -770,8 +771,8 @@ function watchCards(
  * is under it; 0 where it stands (it is measured there, unlifted). A bar is
  * the sheet's footer or a short bar held at the bottom, fixed or sticky with a
  * bottom: the tab bar, the lead's Save & Close row, a page's action bar.
- * Content that scrolls is not one: the page and the sheet keep room for the
- * stack, so it scrolls clear.
+ * A composer held by a flex layout opts in with data-notice-bar, even when
+ * its CSS position is static. Content that scrolls keeps room for the stack.
  */
 function liftOverBars(stack: HTMLElement, scope: HTMLElement): number {
   if (typeof document.elementsFromPoint !== "function") return 0;
@@ -802,6 +803,7 @@ function liftOverBars(stack: HTMLElement, scope: HTMLElement): number {
           (style.bottom || "auto") !== "auto";
         if (
           at.hasAttribute("data-sheet-footer") ||
+          at.hasAttribute("data-notice-bar") ||
           (held && at.getBoundingClientRect().height <= view * 0.4)
         ) {
           bar = at;
@@ -815,6 +817,21 @@ function liftOverBars(stack: HTMLElement, scope: HTMLElement): number {
   };
   let bottom = home.bottom;
   let lift = 0;
+  // A chat composer can move with the page when focus scrolls it into view.
+  // Keep the notice above it even after they no longer overlap; otherwise
+  // focus and corner-room changes can send the stack back below the input.
+  for (const bar of scope.querySelectorAll("[data-notice-bar]")) {
+    const box = bar.getBoundingClientRect();
+    if (
+      box.height > 0 &&
+      box.top > 0 &&
+      box.top < view &&
+      box.left < home.right &&
+      home.left < box.right
+    )
+      lift = Math.max(lift, Math.ceil(view - box.top + BAR_GAP));
+  }
+  bottom = Math.min(bottom, view - lift);
   // A bar above a bar (a Save row over a footer): a few rounds, never past
   // the top tenth of the window.
   for (
@@ -1050,6 +1067,8 @@ export function NoticeCenter() {
     };
     const scrolled = { capture: true, passive: true } as const;
     window.addEventListener("scroll", schedule, scrolled);
+    window.visualViewport?.addEventListener("resize", schedule);
+    window.visualViewport?.addEventListener("scroll", schedule);
     // A screen that slid in: its fixed bars (Leads' Call band) reach their
     // place only as the motion ends, which moves no element, so measure again.
     window.addEventListener(SCREEN_SETTLED_EVENT, schedule);
@@ -1058,7 +1077,13 @@ export function NoticeCenter() {
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     const watched = new Set<Element>();
     watch = () => {
-      if (sized) watchCards(sized, stack, watched);
+      if (sized)
+        watchCards(
+          sized,
+          stack,
+          watched,
+          scope.querySelectorAll("[data-notice-bar]"),
+        );
     };
     watch();
     const changed = new MutationObserver(schedule);
@@ -1069,6 +1094,8 @@ export function NoticeCenter() {
       changed.disconnect();
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", schedule, scrolled);
+      window.visualViewport?.removeEventListener("resize", schedule);
+      window.visualViewport?.removeEventListener("scroll", schedule);
       window.removeEventListener(SCREEN_SETTLED_EVENT, schedule);
       cancelAnimationFrame(frame);
       cancelAnimationFrame(glide);
