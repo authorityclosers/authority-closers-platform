@@ -830,6 +830,7 @@ def test_ask_dipak_prepare_carries_or_overrides_bound_choice_without_touching_so
             "token_file_ref": "/run/ac-sales-xray/identities/gemini/token",
         }
     )
+    service.pop("bootstrap_only", None)  # Existing active manifests use the schema default.
     service_raw = _MODULE._json_bytes(service)
     service_path.write_bytes(service_raw)
     env = dict(line.split("=", 1) for line in env_path.read_text().splitlines())

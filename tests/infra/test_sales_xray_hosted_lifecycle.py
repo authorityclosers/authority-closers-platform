@@ -1365,6 +1365,8 @@ def _ask_dipak_fixture(
         "token_file_ref": "/run/ac-sales-xray/identities/gemini/token",
     }
     service["providers"].append(provider)
+    # Existing active production manifests omit this optional field (default false).
+    service.pop("bootstrap_only", None)
     paths["service"].write_bytes(_json_bytes(service))
     env = paths["env"].read_text().replace(str(paths["infisical"]), "/usr/local/bin/infisical")
     paths["env"].write_text(env + "AC_ASK_DIPAK_GEMINI_ENABLED=true\n")

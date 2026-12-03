@@ -282,7 +282,7 @@ def _validate_ask_dipak_launcher(service: dict[str, Any], env: dict[str, str]) -
         else []
     )
     if (
-        service.get("bootstrap_only") is not False
+        service.get("bootstrap_only", False) is not False
         or len(selected) != 1
         or set(selected[0])
         != {
