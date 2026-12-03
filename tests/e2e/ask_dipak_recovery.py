@@ -134,7 +134,9 @@ async def prove_chat_recovery(browser: Any, origin: str) -> dict[str, Any]:
         await context.set_offline(True)
         assert await page.evaluate("navigator.onLine") is False
         drop.set()
-        await expect(page.get_by_text("Connection lost, tap to retry", exact=True)).to_be_visible()
+        await expect(
+            page.get_by_role("alert").get_by_text("Connection lost, tap to retry", exact=True)
+        ).to_be_visible()
         await expect(page.locator("[data-chat-user]")).to_have_text(
             "Fictional mobile connection question"
         )
