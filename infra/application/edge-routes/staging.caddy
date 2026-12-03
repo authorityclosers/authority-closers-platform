@@ -142,8 +142,12 @@
 		header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 		reverse_proxy ac-staging-api:8000
 	}
-	# Match production's migration, including plain clients and crawlers.
+	# Staging phone fallback (3 Dec 2026): the legacy host serves directly
+	# until app-staging.salesxray.in is public. Fixed source switch: change
+	# expression to true only after canonical DNS/tunnel HTTPS is verified.
+	# Keep production's redirect policy ready, including plain clients/crawlers.
 	@staging_sales_xray_old_pages {
+		expression false
 		host salesxray-staging.authorityclosers.com
 		method GET HEAD
 		not header User-Agent *SalesXrayApp/*

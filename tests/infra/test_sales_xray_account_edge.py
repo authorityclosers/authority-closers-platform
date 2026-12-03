@@ -54,6 +54,7 @@ PRESERVED = (
 class Edge:
     port: int
     environment: str
+    canonical_redirect: bool
     seen: list[tuple[str, str, bytes, str, str]]
 
     def host(self, surface: str = "salesxray") -> str:
@@ -81,7 +82,7 @@ class Edge:
             connection.close()
 
 
-@pytest.fixture(scope="module", params=("production", "staging"))
+@pytest.fixture(scope="module", params=("production", "staging", "staging-canonical-ready"))
 def edge(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory):
     caddy = os.environ.get("AC_CADDY_BINARY") or shutil.which("caddy")
     docker = shutil.which("docker")
@@ -123,7 +124,8 @@ def edge(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactor
         if os.environ.get("CI", "").lower() == "true":
             pytest.fail("Caddy binary is required for account-edge HTTP acceptance")
         pytest.skip("Set AC_CADDY_BINARY for the real local Caddy HTTP test")
-    environment = request.param
+    environment = "staging" if request.param.startswith("staging") else "production"
+    canonical_redirect = request.param != "staging"
     seen: list[tuple[str, str, bytes, str, str]] = []
 
     class Api(BaseHTTPRequestHandler):
@@ -171,7 +173,14 @@ def edge(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactor
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
     routes = (ROOT / f"infra/application/edge-routes/{environment}.caddy").read_text()
-    # Preserve every matcher, handler, method and URI. Only replace upstream
+    if environment == "staging":
+        # Exercise the shipped fallback and the retained redirect independently.
+        # This is a fixed source switch, never inferred from DNS or request headers.
+        switch = "\t\texpression false\n"
+        assert routes.count(switch) == 1
+        if canonical_redirect:
+            routes = routes.replace(switch, "\t\texpression true\n")
+    # Preserve every other matcher, handler, method and URI. Only replace upstream
     # destinations with our loopback probe and add a harmless header snippet.
     routes = re.sub(
         r"ac-(production|staging)-[a-z-]+:\d+", f"127.0.0.1:{upstream.server_port}", routes
@@ -202,7 +211,7 @@ def edge(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactor
                     if time.monotonic() >= deadline:
                         pytest.fail("Caddy did not start within ten seconds")
                     time.sleep(0.05)
-            yield Edge(port, environment, seen)
+            yield Edge(port, environment, canonical_redirect, seen)
         finally:
             process.terminate()
             try:
@@ -393,8 +402,12 @@ def _visit(
 def test_a_browser_visit_to_an_old_page_moves_to_the_customer_domain(edge: Edge, path: str):
     status, where, cache = _visit(edge, path, VISIT)
     target = "app-staging.salesxray.in" if edge.environment == "staging" else "app.salesxray.in"
-    assert (status, where, cache) == (301, f"https://{target}{path}", "no-store")
-    assert edge.seen == []
+    if edge.canonical_redirect:
+        assert (status, where, cache) == (301, f"https://{target}{path}", "no-store")
+        assert edge.seen == []
+    else:
+        assert (status, where, cache) == (200, None, "no-store")
+        assert edge.seen[0][:2] == ("GET", path)
 
 
 @pytest.mark.parametrize("version", ("1.0.45", "0.3"))
@@ -424,8 +437,12 @@ def test_the_installed_android_app_stays_on_the_old_address(
 )
 def test_pages_migrate_without_requiring_browser_fetch_headers(edge: Edge, headers: dict[str, str]):
     target = "app-staging.salesxray.in" if edge.environment == "staging" else "app.salesxray.in"
-    assert _visit(edge, "/privacy", headers)[:2] == (301, f"https://{target}/privacy")
-    assert edge.seen == []
+    if edge.canonical_redirect:
+        assert _visit(edge, "/privacy", headers)[:2] == (301, f"https://{target}/privacy")
+        assert edge.seen == []
+    else:
+        assert _visit(edge, "/privacy", headers)[:2] == (200, None)
+        assert edge.seen[0][:2] == ("GET", "/privacy")
 
 
 @pytest.mark.parametrize(
@@ -453,7 +470,10 @@ def test_only_reading_a_page_moves(edge: Edge):
     assert _visit(edge, "/leads", VISIT, method="POST")[:2] == (200, None)
     assert edge.seen[0][:2] == ("POST", "/leads")
     target = "app-staging.salesxray.in" if edge.environment == "staging" else "app.salesxray.in"
-    assert _visit(edge, "/leads", VISIT, method="HEAD")[:2] == (301, f"https://{target}/leads")
+    expected = (301, f"https://{target}/leads") if edge.canonical_redirect else (200, None)
+    assert _visit(edge, "/leads", VISIT, method="HEAD")[:2] == expected
+    if not edge.canonical_redirect:
+        assert edge.seen[0][:2] == ("HEAD", "/leads")
 
 
 def test_the_customer_domain_never_moves_to_itself(edge: Edge):
@@ -475,9 +495,14 @@ def test_legacy_redirect_keeps_encoded_uri_and_has_a_fixed_authority(edge: Edge,
 
     target = "app-staging.salesxray.in" if edge.environment == "staging" else "app.salesxray.in"
     status, location, _ = _visit(edge, path, {"X-Forwarded-Host": "evil.example"})
-    assert status == 301 and location == f"https://{target}{path}"
-    assert urlsplit(location).hostname == target
-    assert edge.seen == []
+    if edge.canonical_redirect:
+        assert status == 301 and location == f"https://{target}{path}"
+        assert urlsplit(location).hostname == target
+        assert edge.seen == []
+    else:
+        assert (status, location) == (200, None)
+        # Python's probe server collapses leading // before exposing self.path.
+        assert edge.seen[0][:2] == ("GET", "/" + path.lstrip("/"))
 
 
 @pytest.mark.parametrize("method", ("GET", "POST", "PUT", "PATCH", "DELETE"))
@@ -504,3 +529,35 @@ def test_new_staging_routes_do_not_fall_through_or_loop(edge: Edge):
     assert edge.seen[0][:2] == ("GET", "/dashboard?from=old")
     assert edge.request("PUT", PROCESSING[1][1], surface=host)[0] == 401
     assert edge.seen == [("GET", ELIGIBILITY, b"", "PUT", PROCESSING[1][1])]
+
+
+@pytest.mark.parametrize("method", ("GET", "HEAD"))
+@pytest.mark.parametrize("path", ("/ask-dipak?phone=fictional", "/login", "/health"))
+def test_staging_phone_pages_keep_same_origin_and_microphone_policy(
+    edge: Edge, method: str, path: str
+):
+    if edge.environment != "staging":
+        return
+    # The canonical host keeps serving directly in either switch position.
+    # With the shipped fallback, the public legacy host has the same behavior.
+    hosts = ["app-staging.salesxray.in"]
+    if not edge.canonical_redirect:
+        hosts.append("salesxray-staging.authorityclosers.com")
+    for host in hosts:
+        edge.seen.clear()
+        connection = http.client.HTTPConnection("127.0.0.1", edge.port, timeout=5)
+        try:
+            connection.request(method, path, headers={"Host": host, **VISIT})
+            response = connection.getresponse()
+            response.read()
+            assert response.status == 200
+            assert response.getheader("Location") is None
+            assert response.getheader("Cache-Control") == "no-store"
+            assert response.getheader("X-Authority-Closers-Route") == "sales-xray-staging"
+            assert response.getheader("Permissions-Policy") == (
+                "camera=(), microphone=(self), geolocation=(), payment=(), usb=()"
+            )
+            assert edge.seen[0][:2] == (method, path)
+            assert len(edge.seen) == 1
+        finally:
+            connection.close()
