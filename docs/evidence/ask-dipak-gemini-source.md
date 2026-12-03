@@ -14,7 +14,7 @@ latency. Deletion is never undone by a late answer. An interrupted request rende
 a deterministic stored fallback after its 240-second lease; a subsequent send
 persists that recovery. No retry resumes uncertain paid work. Pending metadata is
 excluded from public messages and bounded model memory. The API adds `pending`;
-the later streaming PR will add live status/reconnect UI.
+the consumer now retains accepted requests/drafts and polls private reads to completion.
 
 `AC_ASK_DIPAK_GEMINI_ENABLED` defaults false. With the switch off, existing routing
 and stored-first answers continue. The opt-in source reads only the nonsecret
@@ -83,3 +83,30 @@ This source change does not install mounts, alter deployed service configuration
 probe the identity or enable a route. A real staging request needs explicit driver
 go; production requires the driver's AI-GO.md. OWNER-SWITCH.md in the worker output
 records the handoff and supersedes the earlier Claude/panel-key instructions.
+
+
+Driver17:36/17:38Z recovery correction in the same PR: a successful pending response
+keeps the exact saved request and draft; the accepted request ID is reconciled only
+when its following assistant turn arrives. The user bubble remains visible across
+a failed write. EN/HI/MR connection-loss actions replace the waiting status; retry
+reuses the original request until acceptance is known, then uses private GET only.
+Polling backs off from750ms to5s, at most65 reads (each15s timeout), stops on
+completion/stored fallback/deletion/navigation, and offers retry on network loss.
+The original write has a75s client deadline. New sends stay disabled with a calm
+wait note during pending work. Deletion clears recovery and keeps the draft;
+changed drafts survive completion. A history-refresh failure cannot turn a completed
+answer into a failed send. The240s server fallback and paid dispatch fence remain
+unchanged. True streaming/partial-token rendering and Stop are the next PR.
+
+New verification: component tests cover lost write→same-ID retry→pending→GET
+completion, interrupted→240s fallback contract, saved pending remount, deletion,
+changed-draft retention, a second lost poll→read-only retry, and localized loss text.
+A real migrated-PostgreSQL interruption test advances only the chat clock beyond
+240s and verifies GET + same-ID retry return the stored fallback after one mock
+provider dispatch. The existing compiled acquisition browser gate also runs a
+separate390×844 synthetic chat context, toggles network offline mid-request and
+back online, verifies the question/draft/pending/completed states and exact retry,
+and retains screenshots as the `ask_dipak_recovery` JUnit property. That additional
+context explicitly mocks chat responses; the acquisition journey keeps its original
+zero-interception contract. No real provider is called. The release phone check
+must include airplane mode mid-answer (driver-owned).

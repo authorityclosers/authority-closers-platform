@@ -427,3 +427,71 @@ def test_cap_refusal_returns_stored_lesson_without_error_or_provider(
             await setup.engine.dispose()
 
     run(exercise())
+
+
+def test_interrupted_pending_turn_recovers_stored_fallback_after_240s_without_redispatch(
+    postgres_harness, tmp_path, monkeypatch
+):
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    from ac_platform.ask_dipak import chat_http
+    from ac_platform.provider_hub import features, mentor
+
+    calls = []
+    monkeypatch.setattr(features, "latest", lambda *args: SimpleNamespace(targets=["synthetic"]))
+    monkeypatch.setattr(features, "from_settings", lambda settings: object())
+    monkeypatch.setattr(
+        mentor, "prepare", lambda *args, **kwargs: ((object(), lambda *a: None), object())
+    )
+
+    def interrupted(runtime, **kwargs):
+        calls.append(kwargs)
+        raise RuntimeError("Synthetic worker interruption after committed acceptance")
+
+    monkeypatch.setattr(mentor, "reply", interrupted)
+
+    async def exercise():
+        setup = await _setup(postgres_harness, tmp_path)
+        setup.settings.external_side_effects_hold = False
+        install_ask_dipak_chat_http(
+            setup.app, RouteContext(setup.settings, setup.require_actor, setup.sessions)
+        )
+        try:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+                path = f"{BASE}/{uuid4()}"
+                command = {
+                    "request_id": str(uuid4()),
+                    "text": "A novel situation selling handmade orbital exports",
+                }
+                with pytest.raises(RuntimeError, match="Synthetic worker interruption"):
+                    await client.post(path + "/messages", json=command, headers=WRITE)
+                accepted = (await client.get(path)).json()
+                assert accepted["pending"] is True and len(accepted["messages"]) == 1
+                assert (
+                    await client.post(path + "/messages", json=command, headers=WRITE)
+                ).json() == accepted
+                future = datetime.now(UTC) + timedelta(seconds=241)
+
+                class RecoveredClock(datetime):
+                    @classmethod
+                    def now(cls, tz=None):
+                        return future
+
+                monkeypatch.setattr(chat_http, "datetime", RecoveredClock)
+                recovered = (await client.get(path)).json()
+                assert recovered["pending"] is False and len(recovered["messages"]) == 2
+                assert recovered["messages"][0]["request_id"] == command["request_id"]
+                assert recovered["messages"][1]["source"] == "fallback"
+                assert "_pending" not in str(recovered)
+                assert (
+                    await client.post(path + "/messages", json=command, headers=WRITE)
+                ).json() == recovered
+                assert len(calls) == 1
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())

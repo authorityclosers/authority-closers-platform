@@ -5,6 +5,7 @@ import { ChatHome } from "./chat-home";
 import { ChatMessage } from "./chat-message";
 import { MentorComposer } from "./mentor-composer";
 import {
+  EMPTY_CHAT_STATE,
   readState,
   saveState,
   storageKey,
@@ -63,6 +64,7 @@ beforeEach(() => {
   callsMock.mockResolvedValue({ submissions: [] });
   sessionStorage.clear();
   localStorage.clear();
+  saveState(storageKey("chat-test", "workspace"), { ...EMPTY_CHAT_STATE });
   threads = new Map();
   posts = [];
   host = document.createElement("div");
@@ -90,7 +92,12 @@ beforeEach(() => {
           updated_at: "2026-12-02T20:00:00Z",
           messages: [
             ...(old?.messages ?? []),
-            { id: `u${posts.length}`, role: "user", text: command.text },
+            {
+              id: `u${posts.length}`,
+              role: "user",
+              text: command.text,
+              request_id: command.request_id,
+            },
             old ? secondReply : firstReply,
           ],
         };
@@ -247,8 +254,10 @@ it("preserves draft and permits retry on an offline write", async () => {
   await click("Send");
   expect(host.querySelector("textarea")!.value).toBe("Do not lose my question");
   expect(host.querySelector('[role="alert"]')?.textContent).toContain(
-    "Offline",
+    "Connection lost, tap to retry",
   );
+  expect(host.textContent).toContain("Do not lose my question");
+  expect(host.textContent).not.toContain("Please wait a moment");
   expect(button("Retry message")).toBeDefined();
 });
 
@@ -531,4 +540,226 @@ it("preserves the AI fallback identity and review warning", async () => {
     ),
   );
   expect(host.querySelector("article p")?.textContent).toBe(label);
+});
+
+function pendingServer() {
+  let body: Conversation;
+  const commands: { request_id: string }[] = [];
+  let reads = 0;
+  let finished = false;
+  let deleted = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, init?: RequestInit) => {
+      const path = input.replace("/v1/sales-xray/ask-dipak/conversations", "");
+      if (!path) return json({ conversations: [] });
+      if (init?.method === "POST") {
+        const command = JSON.parse(String(init.body));
+        commands.push(command);
+        if (commands.length === 1) {
+          body = {
+            id: path.split("/")[1],
+            title: command.text,
+            created_at: "2026-12-03T00:00:00Z",
+            updated_at: "2026-12-03T00:00:00Z",
+            pending: true,
+            messages: [
+              {
+                id: "accepted",
+                role: "user",
+                text: command.text,
+                request_id: command.request_id,
+              },
+            ],
+          };
+          throw new TypeError("Failed to fetch");
+        }
+        return json(body!);
+      }
+      reads++;
+      if (deleted)
+        return new Response(
+          JSON.stringify({ detail: "No such conversation." }),
+          { status: 404 },
+        );
+      return json(
+        finished
+          ? {
+              ...body!,
+              pending: false,
+              messages: [...body!.messages, firstReply],
+            }
+          : body!,
+      );
+    }),
+  );
+  return {
+    commands,
+    get reads() {
+      return reads;
+    },
+    finish: () => {
+      finished = true;
+    },
+    delete: () => {
+      deleted = true;
+    },
+  };
+}
+
+it("recovers connection loss → exact retry → pending → completion using GET-only polling", async () => {
+  vi.useFakeTimers();
+  await mount();
+  const server = pendingServer();
+  await type("Keep the accepted question");
+  await click("Send");
+  const key = storageKey("chat-test", "workspace");
+  const pending = readState(key).pending;
+  expect(pending).toBeDefined();
+  expect(host.textContent).toContain("Keep the accepted question");
+  expect(host.textContent).toContain("Connection lost, tap to retry");
+  await click("Retry message");
+  expect(server.commands[0]).toEqual(server.commands[1]);
+  expect(readState(key).pending?.id).toBe(pending!.id);
+  expect(readState(key).pending?.accepted).toBe(true);
+  expect(readState(key).draft).toBe("Keep the accepted question");
+  expect(host.querySelectorAll("[data-chat-user]")).toHaveLength(1);
+  expect(host.querySelector('[role="status"]')?.textContent).toContain(
+    "Please wait",
+  );
+  expect(button("Send").disabled).toBe(true);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(750);
+  });
+  expect(server.reads).toBe(1);
+  await type("A different draft while waiting");
+  server.finish();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1500);
+  });
+  expect(host.textContent).toContain(firstReply.text);
+  expect(readState(key).pending).toBeUndefined();
+  expect(readState(key).draft).toBe("A different draft while waiting");
+  const reads = server.reads;
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(20_000);
+  });
+  expect(server.reads).toBe(reads);
+  expect(server.commands).toHaveLength(2);
+});
+
+it("polls interrupted work through the server's 240s stored fallback without another dispatch", async () => {
+  vi.useFakeTimers();
+  await mount();
+  const server = pendingServer();
+  await type("Interrupted request");
+  await click("Send");
+  await click("Retry message");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(239_000);
+  });
+  expect(readState(storageKey("chat-test", "workspace")).pending).toBeDefined();
+  server.finish(); // The HTTP fallback contract is independently covered with real server time below.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+  expect(host.textContent).toContain(firstReply.text);
+  expect(
+    readState(storageKey("chat-test", "workspace")).pending,
+  ).toBeUndefined();
+  expect(host.querySelector("textarea")!.value).toBe("");
+  expect(server.commands).toHaveLength(2);
+  expect(server.reads).toBeGreaterThan(40);
+});
+
+it("restores accepted work on remount and stops on deletion without recreating it", async () => {
+  vi.useFakeTimers();
+  await mount();
+  const server = pendingServer();
+  await type("Retain my deleted-thread draft");
+  await click("Send");
+  await click("Retry message");
+  await act(async () => root.render(<div>Other tab</div>));
+  await mount();
+  expect(host.querySelector('[role="status"]')?.textContent).toContain(
+    "Please wait",
+  );
+  server.delete();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(750);
+  });
+  expect(host.textContent).toContain("This conversation was deleted");
+  const key = storageKey("chat-test", "workspace");
+  expect(readState(key).pending).toBeUndefined();
+  expect(readState(key).draft).toBe("Retain my deleted-thread draft");
+  const reads = server.reads;
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(20_000);
+  });
+  expect(server.reads).toBe(reads);
+  expect(server.commands).toHaveLength(2);
+});
+
+it.each([
+  ["hi", "कनेक्शन टूट गया", "फिर कोशिश करें"],
+  ["mr", "कनेक्शन तुटले", "पुन्हा प्रयत्न करा"],
+] as const)(
+  "shows a calm localized %s reconnect action with no spinner",
+  async (language, lost, retry) => {
+    saveState(storageKey("chat-test", "workspace"), {
+      ...EMPTY_CHAT_STATE,
+      language,
+    });
+    await mount();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new TypeError("Network error")),
+    );
+    await type("मेरा प्रश्न");
+    await click("Send");
+    expect(host.textContent).toContain(lost);
+    expect(button(retry)).toBeDefined();
+    expect(host.textContent).not.toContain("Please wait a moment");
+    expect(host.querySelector("[data-chat-user]")?.textContent).toBe(
+      "मेरा प्रश्न",
+    );
+  },
+);
+
+it("retries a lost poll with reads only and preserves the accepted turn", async () => {
+  vi.useFakeTimers();
+  await mount();
+  const server = pendingServer();
+  await type("Keep this through another network drop");
+  await click("Send");
+  await click("Retry message");
+  const base = fetch;
+  let drop = true;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/conversations/") && !init?.method && drop) {
+        drop = false;
+        throw new TypeError("Connection dropped during poll");
+      }
+      return base(input, init);
+    }),
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(750);
+  });
+  expect(host.textContent).toContain("Connection lost, tap to retry");
+  expect(host.textContent).not.toContain("Please wait a moment");
+  expect(
+    readState(storageKey("chat-test", "workspace")).pending?.accepted,
+  ).toBe(true);
+  await click("Retry message");
+  expect(server.commands).toHaveLength(2);
+  expect(host.textContent).toContain("Please wait a moment");
+  server.finish();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(750);
+  });
+  expect(host.textContent).toContain(firstReply.text);
+  expect(server.commands).toHaveLength(2);
 });
