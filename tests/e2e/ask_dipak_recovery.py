@@ -14,13 +14,12 @@ from typing import Any
 from playwright.async_api import expect
 
 
-async def prove_chat_recovery(browser: Any, origin: str, storage: Any) -> dict[str, Any]:
+async def prove_chat_recovery(browser: Any, origin: str) -> dict[str, Any]:
     context = await browser.new_context(
         viewport={"width": 390, "height": 844},
         is_mobile=True,
         has_touch=True,
         reduced_motion="reduce",
-        storage_state=storage,
         service_workers="block",
     )
     prefix = "/v1/sales-xray/ask-dipak/conversations"
@@ -80,8 +79,51 @@ async def prove_chat_recovery(browser: Any, origin: str, storage: Any) -> dict[s
                 }
             await route.fulfill(json=body)
 
+    async def fixture_api(route: Any) -> None:
+        path = route.request.url.split(origin)[-1].split("?", 1)[0]
+        if path.startswith(prefix):
+            await chat_api(route)
+            return
+        person = "00000000-0000-4000-8000-000000000002"
+        tenant = "00000000-0000-4000-8000-000000000004"
+        workspace = {"tenant_id": tenant, "name": "Fictional recovery workspace"}
+        fixtures = {
+            "/v1/me/workspaces": {
+                "person_id": person,
+                "session_id": "00000000-0000-4000-8000-000000000005",
+                "selected_tenant_id": tenant,
+                "workspaces": [workspace],
+            },
+            "/v1/me/sales-xray-workspaces": {
+                "selected_tenant_id": tenant,
+                "workspaces": [
+                    {**workspace, "kind": "personal", "role": None, "sales_xray_enabled": True}
+                ],
+            },
+            "/v1/me/sales-xray-workspaces/leads": {"workspaces": []},
+            "/v1/me/consent": {
+                "status": "current",
+                "current_version": "synthetic-v1",
+                "document": {
+                    "version": "synthetic-v1",
+                    "acknowledgement": "Fictional current consent",
+                    "terms_path": "/terms",
+                    "privacy_path": "/privacy",
+                },
+            },
+            "/v1/sales-xray/ask-dipak/growth": {"active": [], "missions": [], "max_active": 3},
+            "/v1/conversation/acquisition/submissions": {"submissions": [], "next_cursor": None},
+        }
+        if path in fixtures:
+            await route.fulfill(json=fixtures[path])
+        else:
+            await route.fulfill(status=404, json={"detail": "Synthetic recovery fixture only"})
+
+    page = None
     try:
-        await context.route(f"**{prefix}**", chat_api)
+        # The acquisition account was deliberately signed out above. This
+        # independent UI proof has its own fictional identity and no cookies.
+        await context.route("**/v1/**", fixture_api)
         page = await context.new_page()
         await page.goto(origin + "/ask-dipak")
         field = page.get_by_role("textbox", name="Your sales question")
@@ -115,6 +157,7 @@ async def prove_chat_recovery(browser: Any, origin: str, storage: Any) -> dict[s
             "viewport": [390, 844],
             "compiled_ui": True,
             "chat_api": "explicit synthetic responses",
+            "identity": "fictional fixture; no account cookies",
             "offline_mid_request": True,
             "back_online": True,
             "exact_request_reused": True,
@@ -130,6 +173,12 @@ async def prove_chat_recovery(browser: Any, origin: str, storage: Any) -> dict[s
                 "completed": completed_shot,
             },
         }
+    except Exception as failure:
+        if page is not None:
+            failure.add_note(
+                "Synthetic recovery UI: " + (await page.locator("body").inner_text())[:1500]
+            )
+        raise
     finally:
         drop.set()
         await context.close()
