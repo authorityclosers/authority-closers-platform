@@ -6117,9 +6117,19 @@ class LeadDesk:
 
         tracked = [call for call in command.calls if call.app_call_id is not None]
         if tracked:
-            tracked_refs = [
-                await call_evidence.ingest(self, command.device_id, call) for call in tracked
-            ]
+            tracked_refs: list[tuple[PhoneLogged, bool]] = []
+            accepted: list[str] = []
+            refused = 0
+            # A stale/reassigned lead stays pending on the device, while other calls
+            # in the batch continue. Lock ordering also avoids crossed-batch deadlocks.
+            for call in sorted(tracked, key=lambda item: str(item.lead_id)):
+                try:
+                    tracked_refs.append(await call_evidence.ingest(self, command.device_id, call))
+                    accepted.append(call.log_id)
+                except DeskError as error:
+                    if error.status not in {403, 404, 409}:
+                        raise
+                    refused += 1
             legacy = command.model_copy(
                 update={"calls": tuple(call for call in command.calls if call.app_call_id is None)}
             )
@@ -6129,7 +6139,8 @@ class LeadDesk:
                     "logged": rest.logged + sum(created for _, created in tracked_refs),
                     "already": rest.already + sum(not created for _, created in tracked_refs),
                     "calls": rest.calls + tuple(ref for ref, _ in tracked_refs),
-                    "timed": rest.timed + tuple(call.log_id for call in tracked),
+                    "timed": rest.timed + tuple(accepted),
+                    "skipped": rest.skipped + refused,
                 }
             )
         _, config = await self.settings()

@@ -12,6 +12,8 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import Engine, select
 
+from ac_platform.call_ai.capture_setup_http import install_capture_setup_http
+from ac_platform.http.routes import RouteContext
 from ac_platform.lead_desk.call_evidence import confirmation_rates
 from ac_platform.lead_desk.models import LeadEvent
 from tests.database.conversation_harness import conversation_harness
@@ -129,11 +131,42 @@ def test_unknown_oem_manual_pick_and_confirmation_rate_are_persisted(
                 assert rates[here.seller.person_id]["manual"] == 1
                 stored = await db.scalar(select(LeadEvent).where(LeadEvent.id == UUID(event)))
                 assert stored.data["confirmation"] == "not_confirmed"  # audit history immutable
+            # The real Phones HTTP contract returns the rep's rate, and another
+            # caller cannot replace this seller's manual pick.
+            settings = here.setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()})
+            install_capture_setup_http(
+                here.setup.app,
+                RouteContext(settings, here.setup.require_actor, here.setup.sessions),
+            )
+            here.as_admin()
+            team = await here.client.get("/v1/sales-xray/call-ai/capture-setup/team")
+            assert team.status_code == 200, team.text
+            rep = next(
+                person
+                for person in team.json()["people"]
+                if person["person_id"] == str(here.seller.person_id)
+            )
+            assert rep["call_confirmation"]["manual"] == 1
+            assert rep["call_confirmation"]["rate"] == 0
+            denied = await here.client.post(
+                f"{BASE}/leads/{lead}/calls/{event}/confirmation",
+                json={"command_id": str(uuid4()), "connected": False},
+                headers=WRITE,
+            )
+            assert denied.status_code == 403
+            here.as_seller()
+            switched = await here.client.post(
+                f"{BASE}/phone-log",
+                json={"device_id": device, "calls": [row]},
+                headers={**WRITE, "X-Auto-Capture-Identity": f"{uuid4()}:{here.seller.person_id}"},
+            )
+            assert switched.status_code == 409
             wrong = dict(row, number="9876072999", app_call_id=str(uuid4()))
             refused = await here.client.post(
                 f"{BASE}/phone-log", json={"device_id": device, "calls": [wrong]}, headers=WRITE
             )
-            assert refused.status_code == 409
+            assert refused.status_code == 200
+            assert refused.json()["skipped"] == 1 and refused.json()["timed"] == []
 
     run(exercise())
 
@@ -171,5 +204,35 @@ def test_late_oem_duration_repairs_same_provider_row(postgres_harness: Any, tmp_
                 )
                 assert rates[here.seller.person_id]["automatic"] == 1
                 assert rates[here.seller.person_id]["rate"] == 100
+
+    run(exercise())
+
+
+def test_reassigned_pin_cannot_block_other_calls_in_batch(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            lead = await here.add("Fictional Replay Batch", "98760 72004")
+            row = {
+                "log_id": "valid",
+                "number": "9876072004",
+                "started_at": datetime.now(UTC).isoformat(),
+                "duration_seconds": 12,
+                "direction": "outgoing",
+                "in_app": True,
+                "app_call_id": str(uuid4()),
+                "lead_id": lead,
+            }
+            stale = dict(row, log_id="stale", lead_id=str(uuid4()), app_call_id=str(uuid4()))
+            response = await here.client.post(
+                f"{BASE}/phone-log",
+                json={"device_id": str(uuid4()), "calls": [stale, row]},
+                headers=WRITE,
+            )
+            assert response.status_code == 200, response.text
+            assert response.json()["logged"] == 1 and response.json()["skipped"] == 1
+            assert response.json()["timed"] == ["valid"]
+            assert (await here.detail(lead))["lead"]["calls"] == 1
 
     run(exercise())
