@@ -1156,6 +1156,9 @@ it("keeps a lead notice above a flex composer through visual viewport changes, t
     );
     await frames();
     expect(liftOf()).toBe("228px");
+    expect(
+      document.documentElement.style.getPropertyValue("--sx-corner-h"),
+    ).toBe("");
     // Typing keeps the notice available and never acknowledges it.
     field.focus();
     expect(cornerStack()?.textContent).toContain("Asha Fictional");

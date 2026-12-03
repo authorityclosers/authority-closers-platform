@@ -861,6 +861,21 @@ function liftOverBars(stack: HTMLElement, scope: HTMLElement): number {
 
 /** The page's room for the stack (--sx-corner-h): its top to the window's bottom. */
 function keepCornerRoom(node: HTMLElement) {
+  // Chat scrolls its transcript inside a fitted frame. Adding page-end room
+  // there resizes the frame, which can scroll a focused input and move the
+  // notice again. Its explicit composer avoidance already keeps input clear.
+  const composer = document
+    .querySelector("[data-notice-bar]")
+    ?.getBoundingClientRect();
+  if (
+    composer &&
+    composer.height > 0 &&
+    composer.bottom > 0 &&
+    composer.top < window.innerHeight
+  ) {
+    setCornerRoom(0);
+    return;
+  }
   const box = stackBox(node);
   setCornerRoom(box.height < 1 ? 0 : Math.ceil(window.innerHeight - box.top));
 }

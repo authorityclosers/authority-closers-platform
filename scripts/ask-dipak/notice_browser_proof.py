@@ -155,13 +155,21 @@ async def main(output: Path) -> None:
                         )
 
                     async def settled(page=page, geometry=geometry, name=name):
-                        for _ in range(40):
+                        stable = 0
+                        for _ in range(60):
                             result = await geometry()
-                            if all(
-                                result[k]
-                                for k in ["above", "send_clear", "field_clear", "onscreen"]
+                            if (
+                                all(
+                                    result[k]
+                                    for k in ["above", "send_clear", "field_clear", "onscreen"]
+                                )
+                                and result["composer_top"] - result["notice_bottom"] <= 24
                             ):
-                                return result
+                                stable += 1
+                                if stable >= 6:
+                                    return result
+                            else:
+                                stable = 0
                             await page.wait_for_timeout(50)
                         result["layout"] = await page.evaluate("""()=>({
                             scroll:scrollY,
@@ -181,6 +189,7 @@ async def main(output: Path) -> None:
                         await folded.click()
                     expanded = await settled()
                     await field.focus()
+                    expanded = await settled()
                     await expect(field).to_have_value("Keep my editable fictional draft")
                     await expect(notice).to_be_visible()
                     await page.screenshot(path=str(output / f"{name}.png"))

@@ -9,7 +9,9 @@ The chat composer now explicitly participates in the existing notice center’s
 bar avoidance. This covers its flex layout without changing it to a fixed bar.
 The stack stays above a visible composer with overlapping horizontal bounds,
 even when input focus scrolls the composer away from the stack’s original place.
-Composer resize and visual viewport resize/scroll trigger placement. Removing the
+Composer resize and visual viewport resize/scroll trigger placement. The fitted
+chat frame uses composer avoidance instead of page-end notice padding, preventing
+a padding/resize/focus-scroll cycle while typing. Removing the
 composer releases the reserved placement; other destinations retain their
 existing bar detection. Notifications retain their actions and explicit dismissal.
 
@@ -23,7 +25,8 @@ Validation:
 -`scripts/ask-dipak/notice_browser_proof.py` exercises12 fictional browser cases:
  360×740,390×844,1440×1000 ×light/dark ×normal/reduced motion. It leaves the real
  notification UI present while focusing/editing the draft, opens the notification,
- checks Send/input hit targets, resizes phone viewports to420px, grows the composer
+ checks stable placement over six consecutive samples after focus plus Send/input
+ hit targets, resizes phone viewports to420px, grows the composer
  without a viewport resize, then uses the actual Dismiss control. No typing action
  sends a message or acknowledges the notification. Every API response is fictional;
  no account, database or provider is used. Nonlocal requests are blocked.
