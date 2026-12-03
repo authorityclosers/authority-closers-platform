@@ -2875,16 +2875,13 @@ class LeadDesk:
         evidence = await evidence_for(
             self.db,
             self.tenant_id,
-            [
-                event.id
-                for event in events
-                if event.kind == "call" and event.data.get("confirmation")
-            ],
+            [event.id for event in events if event.kind == "call"],
         )
         tracked_data = {
             event.id: overlay(event.data, evidence.get(str(event.id), ()))
             for event in events
-            if event.kind == "call" and event.data.get("confirmation")
+            if event.kind == "call"
+            and (event.data.get("confirmation") or str(event.id) in evidence)
         }
         return LeadDetail(
             lead=row.model_copy(

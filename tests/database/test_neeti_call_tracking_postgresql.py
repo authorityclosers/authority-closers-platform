@@ -10,7 +10,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, select, update
 
 from ac_platform.call_ai.capture_setup_http import install_capture_setup_http
 from ac_platform.http.routes import RouteContext
@@ -79,6 +79,12 @@ def test_native_and_browser_retries_share_one_call_and_save_ring(
                 and call["confirmation"] == "call_log"
                 for call in calls
             )
+            async with here.setup.sessions() as db:
+                rates = await confirmation_rates(
+                    db, here.tenant_id, datetime.now(UTC) - timedelta(days=30)
+                )
+                assert rates[here.seller.person_id]["automatic"] == 2
+                assert rates[here.seller.person_id]["rate"] == 100
 
     run(exercise())
 
@@ -193,6 +199,20 @@ def test_late_oem_duration_repairs_same_provider_row(postgres_harness: Any, tmp_
                 )
                 assert response.status_code == 200, response.text
                 refs.append(response.json()["calls"][0]["event_id"])
+                if seconds == 0:
+                    # Simulate an event written by the pre-P0-1 server: no confirmation metadata.
+                    async with here.setup.sessions() as db, db.begin():
+                        original = await db.scalar(
+                            select(LeadEvent).where(LeadEvent.id == UUID(refs[-1]))
+                        )
+                        legacy = {
+                            key: value
+                            for key, value in original.data.items()
+                            if key not in {"confirmation", "raw_type", "log_id", "ring_seconds"}
+                        }
+                        await db.execute(
+                            update(LeadEvent).where(LeadEvent.id == original.id).values(data=legacy)
+                        )
             assert len(set(refs)) == 1
             calls = [
                 event for event in (await here.detail(lead))["events"] if event["kind"] == "call"
@@ -202,8 +222,7 @@ def test_late_oem_duration_repairs_same_provider_row(postgres_harness: Any, tmp_
                 rates = await confirmation_rates(
                     db, here.tenant_id, datetime.now(UTC) - timedelta(days=30)
                 )
-                assert rates[here.seller.person_id]["automatic"] == 1
-                assert rates[here.seller.person_id]["rate"] == 100
+                assert here.seller.person_id not in rates
 
     run(exercise())
 

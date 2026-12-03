@@ -86,13 +86,10 @@ async def evidence_for(
 
 
 async def project_rows(db: AsyncSession, tenant_id: UUID, rows: list[CallRow]) -> list[CallRow]:
-    tracked = [row.event_id for row in rows if row.data.get("confirmation") is not None]
+    tracked = [row.event_id for row in rows]
     markers = await evidence_for(db, tenant_id, tracked)
     return [
-        row._replace(data=overlay(row.data, markers.get(str(row.event_id), ())))
-        if row.event_id in tracked
-        else row
-        for row in rows
+        row._replace(data=overlay(row.data, markers.get(str(row.event_id), ()))) for row in rows
     ]
 
 
