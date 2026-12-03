@@ -1,0 +1,286 @@
+"use client";
+
+import { ListChecks, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { displayName } from "../display-name";
+import { handOverLead } from "../leads/lead-handoff";
+import {
+  readWorkQueue,
+  when,
+  type LeadRow,
+  type WorkQueue as Queue,
+} from "../leads/leads-client";
+import { LeadSignals } from "../leads/lead-signals";
+import { AppCard, AppCardSkeleton, AppLogo } from "../leads/app-card";
+import { notify } from "../notice-center";
+import styles from "./work-queue.module.css";
+
+const TABS = [
+  ["priority", "Priority"],
+  ["fresh", "Uncontacted"],
+  ["due", "Due today"],
+  ["overdue", "Overdue"],
+  ["upcoming", "Upcoming"],
+  ["visits", "Site visits"],
+  ["hot", "Hot"],
+] as const;
+type Tab = (typeof TABS)[number][0];
+const EMPTY: Record<Tab, string> = {
+  priority:
+    "Nothing urgent right now. Calls, follow-ups and visits will line up here.",
+  fresh: "All caught up. No leads waiting for a first call.",
+  due: "No tasks due today.",
+  overdue: "No overdue follow-ups.",
+  upcoming: "No upcoming tasks.",
+  visits: "No site visits today or tomorrow.",
+  hot: "No hot leads yet. Returning buyers waiting for a call appear here.",
+};
+
+function QueueLead({ lead, note }: { lead: LeadRow; note?: string }) {
+  return (
+    <li className={styles.row}>
+      <Link
+        href="/leads"
+        onClick={() => handOverLead(lead.lead_id)}
+        className={styles.main}
+      >
+        <strong>{displayName(lead.name)}</strong>
+        <small>{note ?? lead.source_label}</small>
+        <LeadSignals lead={lead} />
+      </Link>
+      <Link
+        href="/leads"
+        onClick={() => handOverLead(lead.lead_id, true)}
+        className={styles.action}
+        aria-label={`Call ${displayName(lead.name)}`}
+      >
+        Call
+      </Link>
+    </li>
+  );
+}
+
+export function WorkQueue() {
+  const [queue, setQueue] = useState<Queue | null>(null);
+  const tab = useSyncExternalStore(
+    (change) => {
+      window.addEventListener("popstate", change);
+      window.addEventListener("sx:queue-tab", change);
+      return () => {
+        window.removeEventListener("popstate", change);
+        window.removeEventListener("sx:queue-tab", change);
+      };
+    },
+    () => {
+      const value = new URLSearchParams(window.location.search).get("queue");
+      return TABS.find(([key]) => key === value)?.[0] ?? "priority";
+    },
+    () => "priority" as Tab,
+  );
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const sequence = useRef(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    let fetched = 0;
+    const refresh = async () => {
+      const request = ++sequence.current;
+      try {
+        const next = await readWorkQueue(controller.signal);
+        if (
+          controller.signal.aborted ||
+          request !== sequence.current ||
+          !next?.counts
+        )
+          return;
+        setQueue(next);
+        setFailed(false);
+        fetched = Date.now();
+      } catch {
+        if (controller.signal.aborted || request !== sequence.current) return;
+        setFailed(true);
+        notify({
+          id: "work-queue-load",
+          tone: "error",
+          title: "Couldn't refresh your queue",
+          message: "Your leads and tasks are safe. Try refresh again.",
+        });
+      } finally {
+        if (!controller.signal.aborted && request === sequence.current)
+          setBusy(false);
+      }
+    };
+    const focus = () => {
+      if (!document.hidden && Date.now() - fetched > 60_000) void refresh();
+    };
+    const ticker = window.setInterval(() => {
+      if (!document.hidden && Date.now() - fetched > 30_000) void refresh();
+    }, 30_000);
+    window.addEventListener("focus", focus);
+    document.addEventListener("visibilitychange", focus);
+    void refresh();
+    return () => {
+      controller.abort();
+      window.clearInterval(ticker);
+      window.removeEventListener("focus", focus);
+      document.removeEventListener("visibilitychange", focus);
+    };
+  }, [attempt]);
+  const logo = <AppLogo icon={ListChecks} />;
+  const refresh = () => {
+    setBusy(true);
+    setAttempt((n) => n + 1);
+  };
+  if (!queue)
+    return failed ? (
+      <button type="button" onClick={refresh}>
+        Reload work queue
+      </button>
+    ) : (
+      <AppCardSkeleton title="Work queue" logo={logo} lines={4} />
+    );
+  const leads =
+    tab === "fresh"
+      ? queue.fresh
+      : tab === "hot"
+        ? queue.hot
+        : tab === "priority"
+          ? [...queue.fresh, ...queue.stale].slice(0, 10)
+          : [];
+  const tasks =
+    tab === "priority"
+      ? [...queue.overdue, ...queue.due].slice(0, 10)
+      : tab === "due" || tab === "overdue" || tab === "upcoming"
+        ? queue[tab]
+        : [];
+  const visits = tab === "visits" || tab === "priority" ? queue.visits : [];
+  const stale = tab === "fresh" ? queue.stale : [];
+  const empty =
+    !leads.length && !tasks.length && !visits.length && !stale.length;
+  const selected = (next: Tab) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("queue", next);
+    window.history.replaceState(
+      window.history.state,
+      "",
+      url.pathname + url.search + url.hash,
+    );
+    window.dispatchEvent(new Event("sx:queue-tab"));
+  };
+  return (
+    <AppCard
+      title="Work queue"
+      logo={logo}
+      summary="Your calls, follow-ups and visits, ready to work through."
+    >
+      <button
+        type="button"
+        className={styles.refresh}
+        onClick={refresh}
+        disabled={busy}
+      >
+        <RefreshCw size={16} aria-hidden="true" />
+        {busy ? "Refreshing…" : "Refresh"}
+      </button>
+      <div role="tablist" aria-label="Work queue" className={styles.tabs}>
+        {TABS.map(([key, label], index) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            id={`queue-tab-${key}`}
+            aria-selected={key === tab}
+            aria-controls="queue-panel"
+            tabIndex={key === tab ? 0 : -1}
+            onClick={() => selected(key)}
+            onKeyDown={(event) => {
+              const at =
+                event.key === "Home"
+                  ? 0
+                  : event.key === "End"
+                    ? TABS.length - 1
+                    : event.key === "ArrowRight"
+                      ? (index + 1) % TABS.length
+                      : event.key === "ArrowLeft"
+                        ? (index + TABS.length - 1) % TABS.length
+                        : null;
+              if (at === null) return;
+              event.preventDefault();
+              selected(TABS[at][0]);
+              document.getElementById(`queue-tab-${TABS[at][0]}`)?.focus();
+            }}
+          >
+            {label}
+            {key !== "priority" ? ` (${queue.counts[key] ?? 0})` : ""}
+          </button>
+        ))}
+      </div>
+      <div
+        role="tabpanel"
+        id="queue-panel"
+        aria-labelledby={`queue-tab-${tab}`}
+      >
+        {empty ? (
+          <p>
+            {EMPTY[tab]} <Link href="/leads">Open leads</Link>
+          </p>
+        ) : null}
+        <ul className={styles.rows}>
+          {leads.map((lead) => (
+            <QueueLead key={lead.lead_id} lead={lead} />
+          ))}
+          {tasks.map((task) => (
+            <li key={task.task_id} className={styles.row}>
+              <Link
+                href="/leads"
+                onClick={() => task.lead_id && handOverLead(task.lead_id)}
+                className={styles.main}
+              >
+                <strong>{task.title}</strong>
+                <small>
+                  {when(task.starts_at)}
+                  {task.lead_name ? ` · ${displayName(task.lead_name)}` : ""}
+                </small>
+              </Link>
+            </li>
+          ))}
+          {visits.map((visit) => (
+            <QueueLead
+              key={visit.lead.lead_id}
+              lead={visit.lead}
+              note={`${when(visit.starts_at)}${visit.location ? ` · ${visit.location}` : ""}`}
+            />
+          ))}
+        </ul>
+        {stale.length ? (
+          <>
+            <h4>
+              Earlier leads still waiting for a first call ({queue.counts.stale}
+              )
+            </h4>
+            <ul className={styles.rows}>
+              {stale.map((lead) => (
+                <QueueLead
+                  key={lead.lead_id}
+                  lead={lead}
+                  note={`No contact since ${new Date(lead.created_at).toLocaleDateString()}`}
+                />
+              ))}
+            </ul>
+          </>
+        ) : null}
+        {tab !== "priority" &&
+        (queue.counts[tab] ?? 0) >
+          leads.length + tasks.length + visits.length + stale.length ? (
+          <p>
+            Showing the first{" "}
+            {leads.length + tasks.length + visits.length + stale.length} of{" "}
+            {queue.counts[tab]}. Work through these, then refresh for the rest.
+          </p>
+        ) : null}
+      </div>
+    </AppCard>
+  );
+}

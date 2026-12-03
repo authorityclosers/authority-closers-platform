@@ -168,6 +168,7 @@ import {
   isHeld,
   whyWords,
 } from "./outreach";
+import { ReEnquiry } from "./lead-signals";
 import { dueWords, whyLine } from "./desk-view";
 import type { Kind, StageView } from "./journey/journey-client";
 import { stageTone as stageDot } from "./journey/stage-look";
@@ -5997,6 +5998,7 @@ export function LeadSheet({
           />
         ) : detail ? (
           <>
+            <ReEnquiry lead={detail.lead} />
             <LeadCard
               primarySlot={primarySlot}
               hidePrimary={wrapping || typing}

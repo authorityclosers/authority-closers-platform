@@ -143,6 +143,8 @@ def _write(row: LeadDeskSettings, **changes: Any) -> None:
 def first_call_minutes(config: Mapping[str, Any]) -> tuple[int, bool]:
     """The first-call limit in minutes, and whether the first-response alerts already tell
     managers of it (then this alert stays quiet, so nobody hears it twice)."""
+    if (config.get("response_ladder") or {}).get("on") is True:
+        return int(config["response_ladder"]["manager_minutes"]), True
     target = sla.read(config)
     if target.on:
         return target.minutes, target.alert_managers
