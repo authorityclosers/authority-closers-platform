@@ -267,7 +267,8 @@ async def main(engine):
                         await page.get_by_role("heading", name="Hey! Dipak this side.").wait_for()
                         await page.screenshot(path=str(OUT / f"{size[0]}-{theme}-home.png"))
                         small_targets = await page.evaluate("""()=>[...document.querySelectorAll(
-                          '[aria-label="Ask Dipak chat"] button, [aria-label="Ask Dipak chat"] select'
+                          '[aria-label="Ask Dipak chat"] button,'+
+                          '[aria-label="Ask Dipak chat"] select'
                         )].flatMap(e=>{const r=e.getBoundingClientRect();
                           return r.width&&r.height&&(r.width<43.9||r.height<43.9)
                             ?[{label:e.getAttribute('aria-label')||e.textContent,
@@ -302,7 +303,8 @@ async def main(engine):
                         )
                         assert await page.locator('[aria-label="Ask Dipak reply"]').last.evaluate(
                             """e=>[...e.querySelectorAll('button')].every(b=>{
-                              const r=b.getBoundingClientRect();return r.width>=43.9&&r.height>=43.9;
+                              const r=b.getBoundingClientRect();
+                              return r.width>=43.9&&r.height>=43.9;
                             })"""
                         )
                         trigger = page.get_by_role("button", name="History", exact=True)
