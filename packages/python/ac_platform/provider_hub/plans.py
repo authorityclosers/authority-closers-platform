@@ -85,6 +85,7 @@ class Candidate:
     base_url: str
     model: str
     credential_stamp: str
+    credential_source: str = "sealed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,7 +163,7 @@ def _candidate(row: Any, model: str, environment: str, source: Source) -> Candid
         if (
             row.retired_at is not None
             or meta.get("environment") != environment
-            or meta.get("tested") is not True
+            or (meta.get("tested") is not True and meta.get("credential_source") != "server_gemini")
             or not isinstance(meta.get("models"), list)
             or model not in meta["models"]
             or not MODEL.fullmatch(model)
@@ -172,6 +173,21 @@ def _candidate(row: Any, model: str, environment: str, source: Source) -> Candid
         ):
             raise ValueError
         url = base_url(kind, meta["base_url"])
+        credential_source = meta.get("credential_source", "sealed")
+        if credential_source != "sealed":
+            from ac_platform.provider_hub.server_identity import MARKER, SEAL_ID
+            from ac_platform.provider_hub.server_identity import MODEL as SERVER_MODEL
+
+            if (
+                credential_source != "server_gemini"
+                or source.feature != "ask_dipak"
+                or source.operation != "text"
+                or kind != "gemini"
+                or model != SERVER_MODEL
+                or row.sealed != MARKER
+                or row.seal_key_id != SEAL_ID
+            ):
+                raise Failure("route_capability_unavailable")
         if (
             (source.operation == "text" and kind not in TEXT_KINDS)
             or (source.operation == "gemini_native" and kind != "gemini")
@@ -185,6 +201,7 @@ def _candidate(row: Any, model: str, environment: str, source: Source) -> Candid
             url,
             model,
             _digest([row.sealed, row.seal_key_id, meta]),
+            credential_source,
         )
     except Failure:
         raise
@@ -334,24 +351,29 @@ class ExecutionFailure(Failure):
 
 
 def _reflects(answer: Answer, key: str) -> bool:
-    if key in json.dumps(asdict(answer), ensure_ascii=False):
-        return True
-    # Feature JSON and tool arguments may contain a second layer of JSON escapes.
-    # Inspect only bounded provider output, without retaining the decoded content.
-    values = [answer.text]
-    values.extend(
-        tool.get("function", {}).get("arguments")
-        for tool in answer.tools
-        if isinstance(tool, dict) and isinstance(tool.get("function"), dict)
-    )
-    for value in values:
+    # Check decoded strings as well as nested JSON strings. Comparing a raw key
+    # only with json.dumps(...) misses keys containing quotes/backslashes.
+    def contains(value: Any, depth: int = 0) -> bool:
+        if depth > 16:
+            return True  # ambiguous nesting fails closed before anything is forwarded
         if isinstance(value, str):
+            if key in value:
+                return True
             try:
-                if key in json.dumps(json.loads(value), ensure_ascii=False):
-                    return True
+                decoded = json.loads(value)
             except (ValueError, TypeError):
-                pass
-    return False
+                return False
+            return contains(decoded, depth + 1)
+        if isinstance(value, dict):
+            return any(contains(k, depth + 1) or contains(v, depth + 1) for k, v in value.items())
+        if isinstance(value, list):
+            return any(contains(item, depth + 1) for item in value)
+        return False
+
+    try:
+        return contains(asdict(answer))
+    except (RecursionError, TypeError, ValueError):
+        return True
 
 
 def execute(
@@ -364,6 +386,7 @@ def execute(
     open_key: OpenKey,
     adapter: Callable[[Connection], Adapter] = HttpAdapter,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    dispatch: Callable[[Candidate, Request], Answer] | None = None,
 ) -> Receipt:
     """Only after canonical feature reservation, with the exact admitted request.
 
@@ -419,17 +442,24 @@ def execute(
         error_code, retryable = "interrupted", False
         key = ""
         try:
-            try:
-                key = open_key(row, plan.environment)
-                if not key or len(key) > 4096 or any(ord(c) <= 32 for c in key):
-                    raise ValueError
-            except Exception:
-                raise Failure("credential_unavailable") from None
-            answer = adapter(
-                Connection(str(candidate.connection_id), candidate.kind, candidate.base_url, key)
-            ).chat(chosen)
+            if candidate.credential_source == "server_gemini":
+                if dispatch is None:
+                    raise Failure("server_identity_unavailable")
+                answer = dispatch(candidate, chosen)
+            else:
+                try:
+                    key = open_key(row, plan.environment)
+                    if not key or len(key) > 4096 or any(ord(c) <= 32 for c in key):
+                        raise ValueError
+                except Exception:
+                    raise Failure("credential_unavailable") from None
+                answer = adapter(
+                    Connection(
+                        str(candidate.connection_id), candidate.kind, candidate.base_url, key
+                    )
+                ).chat(chosen)
             usage, amount = answer.usage, cost(answer.usage, grant)
-            if _reflects(answer, key):
+            if key and _reflects(answer, key):
                 raise Failure("provider_response_invalid")
             if usage.output_tokens is not None and usage.output_tokens > grant.max_output_tokens:
                 raise Failure("route_output_bound_exceeded")

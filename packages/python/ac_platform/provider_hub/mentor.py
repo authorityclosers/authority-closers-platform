@@ -72,6 +72,14 @@ def probe() -> tuple[Request, Callable[[str], None]]:
     return request_for("How can I practise this lesson?", {"PB03": lesson}), validate
 
 
+def runtime_for(settings: Any) -> features.Runtime:
+    if settings.ask_dipak_gemini_enabled:
+        from ac_platform.provider_hub.server_identity import GeminiRuntime
+
+        return GeminiRuntime(settings)
+    return features.from_settings(settings)
+
+
 def prepare(
     runtime: features.Runtime,
     database: Any,
@@ -88,11 +96,13 @@ def prepare(
     from ac_platform.ai_spend import guard
     from ac_platform.ask_dipak.models import SalesXrayAskDipakLibraryVersion as Version
     from ac_platform.conversation_intelligence.admin_pricing import FX_USD_TO_INR
+    from ac_platform.provider_hub.server_identity import GeminiRuntime
     from ac_platform.provider_hub.storage import ATTEMPTS
 
-    selected = features.latest(database, runtime.tenant, runtime.environment, "ask_dipak")
-    if selected is None or not selected.targets:
-        return None
+    if not isinstance(runtime, GeminiRuntime):
+        selected = features.latest(database, runtime.tenant, runtime.environment, "ask_dipak")
+        if selected is None or not selected.targets:
+            return None
     request = request_for(question, lessons, history=history)
     lock_key = runtime.tenant.int % 2**31
     database.execute(select(func.pg_advisory_xact_lock(725907, lock_key)))
@@ -110,7 +120,11 @@ def prepare(
             additional_inr=hold_inr,
         )
         if refusal is not None:
-            raise Failure("feature_spend_unavailable")
+            raise Failure(
+                "feature_daily_cap"
+                if refusal.code == "ai_spend_feature_cap"
+                else "feature_spend_unavailable"
+            )
         count = db.scalar(
             select(func.count())
             .select_from(ATTEMPTS)
@@ -155,18 +169,20 @@ def reply(
     lessons: dict[str, Any],
     version: str,
     history: list[dict[str, Any]] | None = None,
+    prepared: tuple[tuple[plans.Plan, plans.Authorize], Request] | None = None,
 ) -> dict[str, Any] | None:
-    with runtime.engine.begin() as database:
-        prepared = prepare(
-            runtime,
-            database,
-            tenant=tenant,
-            person=person,
-            question=question,
-            lessons=lessons,
-            version=version,
-            history=history,
-        )
+    if prepared is None:
+        with runtime.engine.begin() as database:
+            prepared = prepare(
+                runtime,
+                database,
+                tenant=tenant,
+                person=person,
+                question=question,
+                lessons=lessons,
+                version=version,
+                history=history,
+            )
     if prepared is None:
         return None
     plan, request = prepared

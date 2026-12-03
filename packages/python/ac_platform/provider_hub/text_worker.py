@@ -55,26 +55,7 @@ class IsolatedText:
                     max_output_bytes=MAX_BYTES,
                 )
             )
-            # The common executor checks credential reflections after decoding,
-            # retaining the real usage/cost in its failure receipt.
-            document = json.loads(output)
-            if "error" in document:
-                code = document["error"]
-                # Only explicit rejected HTTP requests may trigger a fallback.
-                if not isinstance(code, str) or not re.fullmatch(r"[a-z0-9_]{1,64}", code):
-                    raise ValueError
-                raise Failure(code, retryable=code in {"provider_http_429", "provider_http_503"})
-            answer = document["answer"]
-            usage = answer["usage"]
-            if (
-                not isinstance(answer["text"], str)
-                or not isinstance(answer["tools"], list)
-                or answer["finish"] is not None
-                and not isinstance(answer["finish"], str)
-                or any(value is not None and count(value) is None for value in usage.values())
-            ):
-                raise ValueError
-            return Answer(answer["text"], answer["tools"], Usage(**usage), answer["finish"])
+            return decode(output)
         except Failure:
             raise
         except Exception:
@@ -85,6 +66,35 @@ class IsolatedText:
 
     def stream(self, request: Request) -> Iterator[Event]:
         raise Failure("route_operation_unsupported")
+
+
+def decode(output: bytes) -> Answer:
+    """Validate the bounded, credential-free child response frame."""
+    try:
+        # The common executor checks credential reflections after decoding,
+        # retaining the real usage/cost in its failure receipt.
+        document = json.loads(output)
+        if "error" in document:
+            code = document["error"]
+            # Only explicit rejected HTTP requests may trigger a fallback.
+            if not isinstance(code, str) or not re.fullmatch(r"[a-z0-9_]{1,64}", code):
+                raise ValueError
+            raise Failure(code, retryable=code in {"provider_http_429", "provider_http_503"})
+        answer = document["answer"]
+        usage = answer["usage"]
+        if (
+            not isinstance(answer["text"], str)
+            or not isinstance(answer["tools"], list)
+            or answer["finish"] is not None
+            and not isinstance(answer["finish"], str)
+            or any(value is not None and count(value) is None for value in usage.values())
+        ):
+            raise ValueError
+        return Answer(answer["text"], answer["tools"], Usage(**usage), answer["finish"])
+    except Failure:
+        raise
+    except Exception:
+        raise Failure("provider_transport_uncertain") from None
 
 
 def child(payload: bytes) -> bytes:

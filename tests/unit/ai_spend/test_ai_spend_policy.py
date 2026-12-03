@@ -26,6 +26,7 @@ def test_validate_fills_defaults_and_refuses_unknown_or_out_of_range() -> None:
     merged = policy.validate("staging", {"daily_cap_inr": 300, "feature_caps_inr": {"canary": 5}})
     assert merged["daily_cap_inr"] == 300
     assert merged["feature_caps_inr"] == {
+        "ask_dipak": 500,
         "canary": 5,
         "pointer_review": 30,
         "partner_quote_facts": 20,

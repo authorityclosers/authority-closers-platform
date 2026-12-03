@@ -1,5 +1,6 @@
 "use client";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -18,6 +19,7 @@ import { ChatMessage } from "./chat-message";
 import {
   EMPTY_CHAT_STATE,
   chatRequest,
+  ChatRequestError,
   readState,
   saveState,
   speechLanguage,
@@ -28,6 +30,7 @@ import {
   type Suggestion,
   type Language,
 } from "./chat-state";
+import { reconciledState, recoveryCopy } from "./chat-recovery";
 import { COPY } from "./copy";
 import { go } from "./nav";
 import css from "./chat.module.css";
@@ -46,12 +49,15 @@ export function ChatHome({
   const key = storageKey(personId, tenantId);
   const [state, setState] = useState<ChatState>({ ...EMPTY_CHAT_STATE });
   const stateRef = useRef(state);
-  const update = (change: Partial<ChatState>) => {
-    const next = { ...stateRef.current, ...change };
-    stateRef.current = next;
-    saveState(key, next);
-    setState(next);
-  };
+  const update = useCallback(
+    (change: Partial<ChatState>) => {
+      const next = { ...stateRef.current, ...change };
+      stateRef.current = next;
+      saveState(key, next);
+      setState(next);
+    },
+    [key],
+  );
   const [thread, setThread] = useState<Conversation | null>(null);
   const [history, setHistory] = useState<readonly Summary[]>([]);
   const [historyOpen, setHistoryOpen] = useState(showHistory);
@@ -63,6 +69,7 @@ export function ChatHome({
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const alive = useRef(true);
+  const writeController = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [revealing, setRevealing] = useState<string | null>(null);
@@ -74,6 +81,25 @@ export function ChatHome({
   const atBottom = useRef(true);
   const access = useWorkspaceAccess();
   const today = new Date().toISOString().slice(0, 10);
+  const copy = recoveryCopy(
+    state.pending?.language ?? state.language,
+    state.pending?.text,
+  );
+  const accept = useCallback(
+    (body: Conversation) => {
+      update(reconciledState(stateRef.current, body));
+      setThread(body);
+    },
+    [update],
+  );
+  const lost = useCallback(
+    () =>
+      recoveryCopy(
+        stateRef.current.pending?.language ?? stateRef.current.language,
+        stateRef.current.pending?.text,
+      ).lost,
+    [],
+  );
 
   useEffect(() => {
     alive.current = true;
@@ -83,6 +109,8 @@ export function ChatHome({
       if (alive.current) setState(restored);
     });
     const controller = new AbortController();
+    let disposed = false;
+    const timeout = setTimeout(() => controller.abort(), 15_000);
     void Promise.all([
       chatRequest<{ conversations: Summary[] }>("", {
         signal: controller.signal,
@@ -93,16 +121,32 @@ export function ChatHome({
         ? chatRequest<Conversation>(`/${restored.active}`, {
             signal: controller.signal,
           }).then((body) => {
-            if (!controller.signal.aborted) setThread(body);
+            if (!controller.signal.aborted) accept(body);
           })
         : Promise.resolve(),
     ])
       .catch((e) => {
-        if (!controller.signal.aborted)
-          setError(e instanceof Error ? e.message : "Couldn’t load chat.");
+        if (disposed) return;
+        if (
+          e instanceof ChatRequestError &&
+          e.status === 404 &&
+          restored.pending?.accepted
+        ) {
+          update({ active: null, pending: undefined });
+          setThread(null);
+          setError(recoveryCopy(restored.language).deleted);
+        } else
+          setError(
+            restored.pending
+              ? lost()
+              : e instanceof Error
+                ? e.message
+                : "Couldn’t load chat.",
+          );
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoaded(true);
+        clearTimeout(timeout);
+        if (!disposed) setLoaded(true);
       });
     void readGrowth()
       .then((body) => {
@@ -111,9 +155,75 @@ export function ChatHome({
       .catch(() => {});
     return () => {
       alive.current = false;
+      disposed = true;
+      clearTimeout(timeout);
+      controller.abort();
+      writeController.current?.abort();
+      writeController.current = null;
+      sending.current = false;
+    };
+  }, [key, accept, lost, update]);
+
+  // Recovery is GET-only. The server owns the dispatch fence and the 240s fallback.
+  const pendingThread = thread?.pending ? thread.id : null;
+  useEffect(() => {
+    if (!loaded || !pendingThread || error) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    let attempts = 0;
+    let cancelled = false;
+    const poll = async () => {
+      const timeout = setTimeout(() => controller.abort(), 15_000);
+      try {
+        const body = await chatRequest<Conversation>(`/${pendingThread}`, {
+          signal: controller.signal,
+        });
+        if (cancelled) return;
+        if (controller.signal.aborted) {
+          setError(lost());
+          return;
+        }
+        accept(body);
+        if (body.pending) {
+          if (++attempts >= 65) {
+            setError(lost());
+            return;
+          }
+          timer = setTimeout(
+            () => void poll(),
+            Math.min(750 * 2 ** attempts, 5_000),
+          );
+        }
+      } catch (failure) {
+        if (cancelled || !alive.current) return;
+        if (failure instanceof ChatRequestError && failure.status === 404) {
+          update({ active: null, pending: undefined });
+          setThread(null);
+          setError(recoveryCopy(stateRef.current.language).deleted);
+        } else setError(lost());
+      } finally {
+        clearTimeout(timeout);
+      }
+    };
+    timer = setTimeout(() => void poll(), 750);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
       controller.abort();
     };
-  }, [key]);
+  }, [loaded, pendingThread, error, accept, lost, update]);
+
+  useEffect(() => {
+    const offline = () => {
+      if (!stateRef.current.pending && !pendingThread) return;
+      writeController.current?.abort();
+      sending.current = false;
+      setBusy(false);
+      setError(lost());
+    };
+    window.addEventListener("offline", offline);
+    return () => window.removeEventListener("offline", offline);
+  }, [pendingThread, lost]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -198,28 +308,40 @@ export function ChatHome({
     if (sending.current) return;
     setError("");
     setBusy(true);
+    const controller = new AbortController();
+    writeController.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
-      const body = await chatRequest<Conversation>(`/${id}`);
-      if (!alive.current) return;
-      update({ active: id, pending: undefined });
-      setThread(body);
+      const body = await chatRequest<Conversation>(`/${id}`, {
+        signal: controller.signal,
+      });
+      if (!alive.current || controller.signal.aborted) return;
+      accept(body);
       setHistoryOpen(false);
       setRevealing(null);
       atBottom.current = true;
     } catch (e) {
-      if (alive.current) setError((e as Error).message);
+      if (!alive.current) return;
+      if (e instanceof ChatRequestError && e.status === 404) {
+        update({ active: null, pending: undefined });
+        setThread(null);
+        setError(recoveryCopy(stateRef.current.language).deleted);
+      } else setError(lost());
     } finally {
-      if (alive.current) setBusy(false);
+      clearTimeout(timeout);
+      if (writeController.current === controller) {
+        writeController.current = null;
+        if (alive.current) setBusy(false);
+      }
     }
   };
   const send = async (text: string, suggestion?: Suggestion, retry = false) => {
-    if (
-      sending.current ||
-      !loaded ||
-      !text.trim() ||
-      (stateRef.current.pending && !retry)
-    )
+    if (!retry && (stateRef.current.pending || thread?.pending)) return;
+    if (sending.current || !loaded || !text.trim()) return;
+    if (retry && stateRef.current.pending?.accepted) {
+      await resume(stateRef.current.pending.thread);
       return;
+    }
     sending.current = true;
     setBusy(true);
     setError("");
@@ -236,14 +358,18 @@ export function ChatHome({
             ...(suggestion ? { suggestion_id: suggestion.id } : {}),
             language: current.language,
           };
-    update({ pending, introduced: true });
+    update({ pending, active: pending.thread, introduced: true });
     setMore(false);
     atBottom.current = true;
+    const controller = new AbortController();
+    writeController.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 75_000);
     try {
       const body = await chatRequest<Conversation>(
         `/${pending.thread}/messages`,
         {
           method: "POST",
+          signal: controller.signal,
           body: JSON.stringify({
             request_id: pending.id,
             text: pending.text,
@@ -253,25 +379,44 @@ export function ChatHome({
           }),
         },
       );
-      const next = {
-        ...stateRef.current,
-        active: body.id,
-        pending: undefined,
-        draft: stateRef.current.draft === text ? "" : stateRef.current.draft,
-      };
-      saveState(key, next);
-      stateRef.current = next;
-      if (!alive.current) return;
-      setState(next);
+      if (!alive.current || controller.signal.aborted) return;
+      accept(body);
       atBottom.current = true;
-      setThread(body);
-      setRevealing(body.messages.at(-1)?.id ?? null);
-      await refreshHistory();
+      setRevealing(body.pending ? null : (body.messages.at(-1)?.id ?? null));
+      void refreshHistory().catch(() => {});
     } catch (e) {
-      if (alive.current) setError((e as Error).message);
+      if (!alive.current || writeController.current !== controller) return;
+      if (e instanceof ChatRequestError && e.status === 404) {
+        update({ active: null, pending: undefined });
+        setThread(null);
+        setError(recoveryCopy(stateRef.current.language).deleted);
+      } else if (e instanceof ChatRequestError && e.status === 409) {
+        try {
+          const latest = await chatRequest<Conversation>(`/${pending.thread}`, {
+            signal: controller.signal,
+          });
+          if (!alive.current || controller.signal.aborted) return;
+          // This request was rejected, so its draft is still unsent. Follow
+          // another device's accepted turn without adopting it as our retry.
+          if (
+            !latest.messages.some(
+              (message) => message.request_id === pending.id,
+            )
+          )
+            update({ pending: undefined });
+          accept(latest);
+          if (!latest.pending) setError(e.message);
+        } catch {
+          setError(lost());
+        }
+      } else setError(e instanceof ChatRequestError ? e.message : lost());
     } finally {
-      sending.current = false;
-      if (alive.current) setBusy(false);
+      clearTimeout(timeout);
+      if (writeController.current === controller) {
+        writeController.current = null;
+        sending.current = false;
+        if (alive.current) setBusy(false);
+      }
     }
   };
   const newChat = () => {
@@ -306,6 +451,7 @@ export function ChatHome({
       setBusy(false);
     }
   };
+  const waiting = Boolean(state.pending || thread?.pending);
   const messages = thread?.messages ?? [];
   const latest = messages.at(-1);
   return (
@@ -411,7 +557,7 @@ export function ChatHome({
                 <ChatMessage
                   key={message.id}
                   message={message}
-                  active={latest?.id === message.id && !state.pending}
+                  active={latest?.id === message.id && !waiting}
                   reveal={revealing === message.id}
                   busy={busy}
                   onSuggestion={(suggestion) =>
@@ -488,25 +634,30 @@ export function ChatHome({
               </div>
             </div>
           )}
-          {busy && state.pending && (
-            <>
-              <p className={css.user}>{state.pending.text}</p>
-              <p role="status">Finding guidance from Dipak’s material…</p>
-            </>
-          )}
+          {state.pending &&
+            !messages.some(
+              (message) => message.request_id === state.pending!.id,
+            ) && (
+              <p className={css.user} data-chat-user="">
+                {state.pending.text}
+              </p>
+            )}
+          {waiting && !error && <p role="status">{copy.waiting}</p>}
           {!loaded && <p role="status">Opening your conversations…</p>}
           {error && (
             <div className={css.error} role="alert">
               <p>{error}</p>
-              {state.pending ? (
+              {waiting ? (
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() =>
-                    void send(state.pending!.text, undefined, true)
+                    state.pending
+                      ? void send(state.pending.text, undefined, true)
+                      : thread && void resume(thread.id)
                   }
                 >
-                  Retry message
+                  {copy.retry}
                 </button>
               ) : (
                 <button
@@ -533,12 +684,12 @@ export function ChatHome({
               )}
             </div>
           )}
-          {!busy && state.pending && !error && (
+          {!busy && state.pending && !thread?.pending && !error && (
             <button
               type="button"
               onClick={() => void send(state.pending!.text, undefined, true)}
             >
-              Retry unsent message
+              {copy.retry}
             </button>
           )}
         </div>
@@ -567,7 +718,7 @@ export function ChatHome({
             onChange={(draft) => update({ draft })}
             voiceLanguage={speechLanguage(state.language, latest?.language)}
             onSend={(text) => void send(text)}
-            busy={busy || !loaded || Boolean(state.pending)}
+            busy={busy || !loaded || waiting}
           />
         </div>
       </section>

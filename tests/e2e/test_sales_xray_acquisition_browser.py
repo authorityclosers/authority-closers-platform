@@ -90,7 +90,7 @@ async def _pick(page: Any, picker: Any, key: str) -> None:
 
 
 def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletion(
-    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, record_property: Any
 ) -> None:
     evidence = os.environ.get("AC_SALES_XRAY_ACQUISITION_BROWSER_EVIDENCE_DIR")
     node = os.environ.get("AC_SALES_XRAY_TEST_NODE")
@@ -1130,6 +1130,13 @@ def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletio
                         ),
                         encoding="utf-8",
                     )
+                    # Independent mocked-chat context: the acquisition proof above
+                    # still uses zero API interceptions. Retain mobile reconnect
+                    # screenshots within the already-uploaded synthetic-only JUnit.
+                    from tests.e2e.ask_dipak_recovery import prove_chat_recovery
+
+                    recovery = await prove_chat_recovery(browser, ORIGIN)
+                    record_property("ask_dipak_recovery", json.dumps(recovery))
                     await context.close()
                     await browser.close()
 

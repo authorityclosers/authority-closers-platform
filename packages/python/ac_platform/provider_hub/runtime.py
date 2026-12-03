@@ -104,7 +104,9 @@ def saved_key(provider: str, legacy: str) -> str:
                 .order_by(IntegrationSecret.created_at.desc())
             ).all()
         for row in rows:
-            if (row.meta or {}).get("provider") == provider:
+            if (row.meta or {}).get("provider") == provider and (row.meta or {}).get(
+                "credential_source", "sealed"
+            ) == "sealed":
                 return _connection(row, environment).key
         return legacy
     except Failure:

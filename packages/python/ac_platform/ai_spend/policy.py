@@ -62,6 +62,7 @@ BACKGROUND: Final[frozenset[str]] = frozenset(FEATURES) - ANALYSIS
 # The one-pass trial (21 Oct 2026) starts at ₹0 everywhere: raising it is the approval.
 # So do Brain 4.0's shadow reads (21 Oct 2026, brain4_shadow).
 CAPPED_HERE: Final[tuple[str, ...]] = (
+    "ask_dipak",
     "canary",
     "pointer_review",
     "partner_quote_facts",
@@ -73,7 +74,6 @@ CAP_ELSEWHERE: Final[dict[str, str]] = {
     "call_transcription": "/sales-xray/execution",
     "call_facts": "/sales-xray/execution",
     "call_report": "/sales-xray/execution",
-    "ask_dipak": "/sales-xray/providers?tab=routing",
     "call_data_fast": "/sales-xray/call-data",
     "call_data_deep": "/sales-xray/call-data",
     "lead_desk_ai": "/settings",
@@ -101,6 +101,7 @@ _DEFAULTS: Final[dict[str, dict[str, Any]]] = {
         "backfill_daily_cap_inr": 0,
         "skip_sandbox": True,
         "feature_caps_inr": {
+            "ask_dipak": 500,
             "canary": 10,
             "pointer_review": 20,
             "partner_quote_facts": 10,
@@ -115,6 +116,7 @@ _DEFAULTS: Final[dict[str, dict[str, Any]]] = {
         "backfill_daily_cap_inr": 0,
         "skip_sandbox": True,
         "feature_caps_inr": {
+            "ask_dipak": 500,
             "canary": 10,
             "pointer_review": 30,
             "partner_quote_facts": 20,
@@ -129,6 +131,7 @@ _DEFAULTS: Final[dict[str, dict[str, Any]]] = {
         "backfill_daily_cap_inr": 0,
         "skip_sandbox": True,
         "feature_caps_inr": {
+            "ask_dipak": 500,
             "canary": 10,
             "pointer_review": 200,
             "partner_quote_facts": 100,
@@ -190,7 +193,9 @@ def validate(environment: str, config: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(caps, Mapping) or not set(caps) <= set(CAPPED_HERE):
         raise SettingsError("feature_caps_inr")
     for feature, value in caps.items():
-        result["feature_caps_inr"][feature] = _rupees(value, "feature_caps_inr", MAX_DAILY_INR)
+        result["feature_caps_inr"][feature] = _rupees(
+            value, "feature_caps_inr", 500 if feature == "ask_dipak" else MAX_DAILY_INR
+        )
     return result
 
 

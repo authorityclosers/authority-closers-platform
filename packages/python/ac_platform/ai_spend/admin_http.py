@@ -42,6 +42,7 @@ from ac_platform.lead_desk.ai_replies import admin_settings as lead_ai
 PRIVATE = {"Cache-Control": "private, no-store"}
 WINDOWS = (7, 14, 30)
 Target = Literal[
+    "ask_dipak",
     "daily",
     "monthly",
     "backfill",
@@ -81,7 +82,11 @@ def _cap_line(target: str, label: str, spent: Decimal, cap: int, window: str) ->
         "spent_inr": _money(spent),
         "cap_inr": cap,
         "level": policy.alert_level(float(spent), cap),
-        "raise_to_inr": policy.raise_to(cap, monthly=target == "monthly"),
+        "raise_to_inr": (
+            min(500, policy.raise_to(cap))
+            if target == "ask_dipak"
+            else policy.raise_to(cap, monthly=target == "monthly")
+        ),
     }
 
 
@@ -139,9 +144,21 @@ def summary(
             _cap_line(
                 feature,
                 policy.FEATURES[feature],
-                day.by_feature.get(feature, Decimal(0)),
+                (
+                    sum(
+                        (
+                            row.inr
+                            for row in rows
+                            if row.feature == feature
+                            and row.day == now.astimezone(ledger.INDIA).date()
+                        ),
+                        Decimal(0),
+                    )
+                    if feature == "ask_dipak"
+                    else day.by_feature.get(feature, Decimal(0))
+                ),
                 int(config["feature_caps_inr"][feature]),
-                "24h",
+                "IST day" if feature == "ask_dipak" else "24h",
             )
             for feature in policy.CAPPED_HERE
         ),
@@ -384,6 +401,11 @@ def install_ai_spend_admin_http(application: FastAPI, ctx: RouteContext) -> None
         current, _ = await store.read(auth.database, environment)
         now_cap = policy.cap_of(current, command.target)
         cap = command.cap_inr or policy.raise_to(now_cap, monthly=command.target == "monthly")
+        if command.target == "ask_dipak":
+            if command.cap_inr is None:
+                cap = min(500, cap)
+            elif cap > 500:
+                raise HTTPException(422, "Ask Dipak has a ₹500 daily maximum.")
         if cap <= now_cap:
             raise HTTPException(422, "Raise the cap above what it is now.")
         return await save_audited(

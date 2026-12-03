@@ -4,6 +4,7 @@ export type ChatMessage = Readonly<{
   id: string;
   role: "user" | "assistant";
   text: string;
+  request_id?: string;
   language?: Exclude<Language, "auto">;
   source?: "approved" | "diagnosis" | "fallback" | "ai";
   lesson_id?: string;
@@ -20,6 +21,7 @@ export type Conversation = Readonly<{
   created_at: string;
   updated_at: string;
   messages: readonly ChatMessage[];
+  pending?: boolean;
 }>;
 export type Summary = Omit<Conversation, "messages">;
 export type ChatState = {
@@ -35,6 +37,7 @@ export type ChatState = {
     after: string | null;
     suggestion_id?: string;
     language: Language;
+    accepted?: boolean;
   };
 };
 export const EMPTY_CHAT_STATE: ChatState = {
@@ -104,6 +107,15 @@ export function saveState(key: string, state: ChatState) {
     /* In-memory tab switching still works. */
   }
 }
+export class ChatRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 export async function chatRequest<T>(
   path = "",
   init: RequestInit = {},
@@ -124,10 +136,11 @@ export async function chatRequest<T>(
   );
   const data = await response.json().catch(() => null);
   if (!response.ok || !data)
-    throw new Error(
+    throw new ChatRequestError(
       typeof data?.detail === "string"
         ? data.detail
         : "Couldn’t load your chat. Your draft is kept. Try again.",
+      response.status,
     );
   const isList = path === "";
   const valid = isList

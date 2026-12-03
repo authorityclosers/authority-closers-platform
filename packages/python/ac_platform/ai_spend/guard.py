@@ -123,7 +123,12 @@ def check(
         )
     if feature in policy.CAPPED_HERE:
         cap = int(config["feature_caps_inr"][feature])
-        spent = day.by_feature.get(feature, zero)
+        feature_day = (
+            ledger.totals(ledger.read(connection, ledger.window_start(now, 1)))
+            if feature == "ask_dipak"
+            else day
+        )
+        spent = feature_day.by_feature.get(feature, zero)
         if exceeds(spent, cap):
             return Refusal("ai_spend_feature_cap", feature, spent, cap)
     if analysis:
