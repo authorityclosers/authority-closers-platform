@@ -24,9 +24,10 @@ from ac_platform.billing.models import (
     LOT_KINDS,
     BillingAccount,
     BillingLedgerEntry,
+    OrganisationTrialClaim,
 )
 from ac_platform.billing.projection import Lot, LotKind, Projection, Use, project
-from ac_platform.billing.trial import TRIAL_LOT_ID, TrialPolicy
+from ac_platform.billing.trial import ORGANISATION_TRIAL_POLICY, TRIAL_LOT_ID, TrialPolicy
 from ac_platform.conversation_intelligence.acquisition_models import (
     ConversationAcquisitionSettlement,
     ConversationAcquisitionUsage,
@@ -126,7 +127,7 @@ class BillingLedger:
         self.database, self.clock = database, clock
         self.trial_policy = trial_policy or TrialPolicy()
         self.operations_tenant_id = operations_tenant_id
-        # Organisations get no derived trial lot (ADR 0052, C2).
+        # Personal routing only; eligible organisations project their shared trial below.
         self.trial_enabled = trial_enabled
 
     # ---- accounts -------------------------------------------------------
@@ -393,7 +394,7 @@ class BillingLedger:
     async def project_organisation(
         self, *, tenant_id: UUID, now: datetime, mirror: bool = False
     ) -> AccountProjection:
-        """One tenant pool: organisation/member lots and all acquisition uses, no trial.
+        """One tenant pool: organisation/member lots, eligible trial and all uses.
 
         Verify legacy grants for every tenant account, including former members.
         Reads derive missing lots; reservations mirror them under the tenant
@@ -454,7 +455,41 @@ class BillingLedger:
                         for seconds, event, _ in missing
                     )
         uses = await self.organisation_uses(tenant_id=tenant_id)
-        return self._finish(account, lots, uses, None, now)
+        claim = await self.database.scalar(
+            select(OrganisationTrialClaim).where(OrganisationTrialClaim.tenant_id == tenant_id)
+        )
+        trial = (
+            None
+            if claim is None
+            else ORGANISATION_TRIAL_POLICY.lot(first_use_at=_first_use(uses), now=now)
+        )
+        return self._finish(account, lots if trial is None else [trial, *lots], uses, trial, now)
+
+    async def consumed_organisation_trial(self, *, person_id: UUID, now: datetime) -> bool:
+        """Canonical FIFO trial allocation, not membership or paid use.
+
+        Caller holds the same Person lock as reservations. Pending reservations
+        count until a no-work release; paid-only usage never disqualifies someone.
+        Eligibility is evaluated from the current projection in the creation
+        transaction, including settlements and no-work releases visible then.
+        """
+        usage = ConversationAcquisitionUsage
+        rows = await self.database.execute(
+            select(usage.tenant_id, usage.id)
+            .join(OrganisationTrialClaim, OrganisationTrialClaim.tenant_id == usage.tenant_id)
+            .where(usage.person_id == person_id)
+        )
+        owned: dict[UUID, set[str]] = {}
+        for tenant, use_id in rows:
+            owned.setdefault(tenant, set()).add(str(use_id))
+        for tenant, use_ids in owned.items():
+            view = await self.project_organisation(tenant_id=tenant, now=now)
+            if any(
+                item.lot_id == TRIAL_LOT_ID and item.use_id in use_ids and item.seconds > 0
+                for item in view.projection.allocations
+            ):
+                return True
+        return False
 
     async def project_person(
         self, *, tenant_id: UUID, person_id: UUID, now: datetime, mirror: bool = False

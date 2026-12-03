@@ -114,6 +114,13 @@ class ExpiryDue:
 
 
 @dataclass(frozen=True, slots=True)
+class Allocation:
+    use_id: str
+    lot_id: str
+    seconds: int
+
+
+@dataclass(frozen=True, slots=True)
 class Projection:
     """The result for one account at one time. ``positions`` are in first-out order."""
 
@@ -121,6 +128,7 @@ class Projection:
     positions: tuple[LotPosition, ...]
     used_seconds: int
     overdraft: int
+    allocations: tuple[Allocation, ...] = ()
 
     @property
     def balance(self) -> int:
@@ -182,6 +190,7 @@ def project(lots: Iterable[Lot], uses: Iterable[Use], at: datetime) -> Projectio
     allocated = [0] * len(ordered_lots)
     pending = [0] * len(ordered_lots)
     overdraft = 0
+    allocations = []
     for use in ordered_uses:
         remaining = use.seconds
         for index, lot in enumerate(ordered_lots):
@@ -191,6 +200,7 @@ def project(lots: Iterable[Lot], uses: Iterable[Use], at: datetime) -> Projectio
             if free <= 0 or not lot.valid_at(use.at):
                 continue
             taken = min(free, remaining)
+            allocations.append(Allocation(use.use_id, lot.lot_id, taken))
             allocated[index] += taken
             if use.pending:
                 pending[index] += taken
@@ -204,6 +214,7 @@ def project(lots: Iterable[Lot], uses: Iterable[Use], at: datetime) -> Projectio
         ),
         used_seconds=sum(use.seconds for use in ordered_uses),
         overdraft=overdraft,
+        allocations=tuple(allocations),
     )
 
 

@@ -17,6 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import append_audit_event
+from ac_platform.billing.ledger import BillingLedger
+from ac_platform.billing.models import OrganisationTrialClaim
 from ac_platform.identity.models import Person, PersonStatus
 from ac_platform.identity.services import normalize_email
 from ac_platform.kernel.errors import (
@@ -171,7 +173,12 @@ class OrganisationService:
         operator_reference = _required_text(operator_reference, "operator reference", 160)
         if actor_person_id is not None and actor_person_id != owner_person_id:
             raise AuthorizationDenied("A person can create an organisation only for themselves.")
-        owner_person = await self.session.get(Person, owner_person_id)
+        owner_person = await self.session.scalar(
+            select(Person)
+            .where(Person.id == owner_person_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         if actor_person_id is not None and (
             owner_person is None
             or owner_person.status != PersonStatus.ACTIVE.value
@@ -248,6 +255,23 @@ class OrganisationService:
             raise OrganisationCommandConflict(
                 "The create command is already in use; retry with the same request."
             ) from error
+        trial_eligible = False
+        if actor_person_id is not None:
+            prior_trial = await self.session.get(OrganisationTrialClaim, owner_person_id)
+            trial_eligible = prior_trial is None and not await BillingLedger(
+                self.session, trial_enabled=False
+            ).consumed_organisation_trial(person_id=owner_person_id, now=datetime.now(UTC))
+            if trial_eligible:
+                self.session.add(
+                    OrganisationTrialClaim(
+                        creator_person_id=owner_person_id,
+                        tenant_id=tenant_id,
+                        creation_command_id=command_id,
+                        policy="organisation-v1",
+                        created_at=datetime.now(UTC),
+                    )
+                )
+                await self.session.flush()
         await self._audit(
             tenant_id,
             command_id,
@@ -259,6 +283,7 @@ class OrganisationService:
                 "intent": intent,
                 "before": None,
                 "after": {"role": "owner", "status": "active"},
+                "organisation_trial": "organisation-v1" if trial_eligible else None,
             },
             reason,
             actor_person_id=actor_person_id,
