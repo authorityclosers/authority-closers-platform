@@ -351,24 +351,29 @@ class ExecutionFailure(Failure):
 
 
 def _reflects(answer: Answer, key: str) -> bool:
-    if key in json.dumps(asdict(answer), ensure_ascii=False):
-        return True
-    # Feature JSON and tool arguments may contain a second layer of JSON escapes.
-    # Inspect only bounded provider output, without retaining the decoded content.
-    values = [answer.text]
-    values.extend(
-        tool.get("function", {}).get("arguments")
-        for tool in answer.tools
-        if isinstance(tool, dict) and isinstance(tool.get("function"), dict)
-    )
-    for value in values:
+    # Check decoded strings as well as nested JSON strings. Comparing a raw key
+    # only with json.dumps(...) misses keys containing quotes/backslashes.
+    def contains(value: Any, depth: int = 0) -> bool:
+        if depth > 16:
+            return True  # ambiguous nesting fails closed before anything is forwarded
         if isinstance(value, str):
+            if key in value:
+                return True
             try:
-                if key in json.dumps(json.loads(value), ensure_ascii=False):
-                    return True
+                decoded = json.loads(value)
             except (ValueError, TypeError):
-                pass
-    return False
+                return False
+            return contains(decoded, depth + 1)
+        if isinstance(value, dict):
+            return any(contains(k, depth + 1) or contains(v, depth + 1) for k, v in value.items())
+        if isinstance(value, list):
+            return any(contains(item, depth + 1) for item in value)
+        return False
+
+    try:
+        return contains(asdict(answer))
+    except (RecursionError, TypeError, ValueError):
+        return True
 
 
 def execute(

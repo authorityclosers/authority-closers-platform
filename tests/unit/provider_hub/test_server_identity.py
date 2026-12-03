@@ -223,3 +223,48 @@ def test_gemini_source_requests_low_thinking_with_a_bounded_total_output() -> No
             "thinkingConfig": {"thinkingLevel": "low"},
         }
         assert ("streamGenerateContent?alt=sse" in suffix) == streaming
+
+
+def test_real_manifest_hash_is_pinned_without_opening_any_identity_or_database_file(
+    tmp_path: Any,
+    monkeypatch: Any,
+) -> None:
+    from uuid import UUID
+
+    from ac_platform.conversation_intelligence import service_config
+    from tests.unit.conversation_intelligence.test_service_config import manifest, write_config
+
+    value = manifest(tmp_path)
+    value["providers"] = [
+        {
+            "credential_ref": "ref:credential/gemini/v1",
+            "provider_id": "gemini",
+            "executable": "/opt/infisical",
+            "project_ref": "fictional-project",
+            "environment_ref": "test",
+            "secret_path_ref": "/sales-xray-test/gemini",
+            "token_file_ref": "/run/ac-sales-xray/identities/gemini/token",
+        }
+    ]
+    path, sha = write_config(tmp_path, value)
+    instance = source.GeminiRuntime.__new__(source.GeminiRuntime)
+    instance.path, instance.sha256 = path, sha
+    instance.tenant, instance.environment = UUID(value["operations_tenant_id"]), "staging"
+    instance.settings = SimpleNamespace(
+        ask_dipak_gemini_enabled=True,
+        external_side_effects_hold=False,
+        release_id=value["release_id"],
+    )
+    original_open, opened = service_config.os.open, []
+
+    def only_manifest(path_to_open: Any, *args: Any, **kwargs: Any) -> Any:
+        assert str(path_to_open) == str(path), "only nonsecret manifest may be opened"
+        opened.append(str(path_to_open))
+        return original_open(path_to_open, *args, **kwargs)
+
+    monkeypatch.setattr(service_config.os, "open", only_manifest)
+    assert str(instance.launcher().token_file_ref) == value["providers"][0]["token_file_ref"]
+    assert opened == [str(path)]
+    path.write_bytes(path.read_bytes() + b" ")
+    with pytest.raises(Failure, match="server_identity_unavailable"):
+        instance.launcher()

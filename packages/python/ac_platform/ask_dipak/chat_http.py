@@ -55,10 +55,10 @@ def public(row: Conversation, *, messages: bool = True) -> dict[str, Any]:
         "updated_at": row.updated_at.isoformat(),
     }
     if messages:
-        messages = rendered(row.messages)
-        result["pending"] = bool(messages and "_pending" in messages[-1])
+        visible_messages = rendered(row.messages)
+        result["pending"] = bool(visible_messages and "_pending" in visible_messages[-1])
         result["messages"] = [
-            {k: v for k, v in message.items() if k != "_pending"} for message in messages
+            {k: v for k, v in message.items() if k != "_pending"} for message in visible_messages
         ]
     return result
 
@@ -202,7 +202,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             raise HTTPException(409, str(error), headers=PRIVATE) from None
         needs_ai = answer.pop("needs_ai", False)
         ids = answer.pop("retrieved", [])
-        user = {
+        user: dict[str, Any] = {
             "id": str(uuid4()),
             "role": "user",
             "text": command.text,

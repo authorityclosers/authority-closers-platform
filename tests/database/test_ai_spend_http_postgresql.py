@@ -63,6 +63,7 @@ def test_admin_sees_where_ai_money_goes_and_raises_caps_in_one_click(
                 assert view["settings"]["config"]["background_enabled"] is False
                 assert view["days"] == 14
                 assert {line["target"] for line in view["caps"]} == {
+                    "ask_dipak",
                     "daily",
                     "monthly",
                     "backfill",
@@ -72,6 +73,9 @@ def test_admin_sees_where_ai_money_goes_and_raises_caps_in_one_click(
                     "one_pass",
                     "brain4_shadow",
                 }
+                ask = next(line for line in view["caps"] if line["target"] == "ask_dipak")
+                assert ask["cap_inr"] == 500 and ask["window"] == "IST day"
+                assert ask["raise_to_inr"] == 500
                 assert [line["feature"] for line in view["elsewhere"]] == [
                     "call_data_fast",
                     "call_data_deep",
