@@ -27,7 +27,13 @@ import {
 import { CoachMark, PartMark, TopicArt } from "./art";
 import { CharacterLoop } from "./characters";
 import { LessonVideo } from "./lesson-video";
-import { Breadcrumb, ScreenButton, toggle, type Open } from "./bits";
+import {
+  Breadcrumb,
+  saveFailed,
+  ScreenButton,
+  toggle,
+  type Open,
+} from "./bits";
 import styles from "./ask-dipak.module.css";
 import {
   CoachingError,
@@ -250,6 +256,8 @@ function MissionCard({
 }) {
   const [record, setRecord] = useState<Mission | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
   useEffect(() => {
     let live = true;
     readGrowth().then(
@@ -266,20 +274,28 @@ function MissionCard({
     };
   }, [id, committed]);
 
-  const commit = (on: boolean) => {
+  const commit = async (on: boolean) => {
+    if (pending.current) return;
+    pending.current = true;
+    setSaving(true);
     setNote(null);
-    toggle(id, "mission", on);
-    // Committing also makes it one of the three asked about after calls.
-    setActive(id, on).then(
-      (growth) =>
-        setRecord(
-          growth.missions.find((item) => item.question_id === id) ?? null,
-        ),
-      (error: unknown) => {
-        if (on && error instanceof CoachingError && error.status === 409)
-          setNote(COPY.missionFull);
-      },
-    );
+    const retry = () => void commit(on);
+    try {
+      // Focus accepts only an already-saved mission. Await the account's
+      // confirmation, not the optimistic tick, before making it active.
+      if (!(await toggle(id, "mission", on, retry))) return;
+      const growth = await setActive(id, on);
+      setRecord(
+        growth.missions.find((item) => item.question_id === id) ?? null,
+      );
+    } catch (error) {
+      if (on && error instanceof CoachingError && error.status === 409)
+        setNote(COPY.missionFull);
+      else saveFailed(retry);
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
   };
 
   const count = missionCount(mission);
@@ -322,7 +338,8 @@ function MissionCard({
             className={styles.smallBtn}
             aria-pressed
             aria-label={COPY.undoMission}
-            onClick={() => commit(false)}
+            disabled={saving}
+            onClick={() => void commit(false)}
           >
             {COPY.missionOff}
           </button>
@@ -335,7 +352,8 @@ function MissionCard({
             className={`${styles.smallBtn} ${styles.primary} ${styles.commit}`}
             aria-pressed={false}
             aria-label={COPY.markMission}
-            onClick={() => commit(true)}
+            disabled={saving}
+            onClick={() => void commit(true)}
           >
             {COPY.missionCommit}
           </button>

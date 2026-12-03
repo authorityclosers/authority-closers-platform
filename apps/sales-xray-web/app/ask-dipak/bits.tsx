@@ -65,7 +65,7 @@ export function Breadcrumb({
   );
 }
 
-function saveFailed(retry: () => void) {
+export function saveFailed(retry: () => void) {
   notify({
     id: "ask-dipak-save",
     tone: "error",
@@ -75,8 +75,14 @@ function saveFailed(retry: () => void) {
   });
 }
 
-export function toggle(id: string, item: "saved" | "mission", on: boolean) {
-  void setItem(id, item, on).then((done) => {
-    if (!done) saveFailed(() => toggle(id, item, on));
+export function toggle(
+  id: string,
+  item: "saved" | "mission",
+  on: boolean,
+  retry?: () => void,
+): Promise<boolean> {
+  return setItem(id, item, on).then((done) => {
+    if (!done) saveFailed(retry ?? (() => void toggle(id, item, on)));
+    return done;
   });
 }
