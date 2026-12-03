@@ -108,7 +108,9 @@ async def main(engine):
                         # Only the chat/lesson/progress/mission routes reach the
                         # disposable API. Every other app read is fictional or
                         # explicitly refused; no dev/staging account is used.
-                        async def fixture_api(route):
+                        async def fixture_api(
+                            route, _request, *, mission_writes=mission_writes, api_errors=api_errors
+                        ):
                             parsed = urlsplit(route.request.url)
                             path = parsed.path
                             person = str(setup.state.person_id)
