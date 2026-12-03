@@ -198,6 +198,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                         question=f"Reply in {answer['language']}. {command.text}",
                         lessons={code: served.lessons[code] for code in ids},
                         version=served.version,
+                        history=history,
                     )
                 except Failure:
                     result = None

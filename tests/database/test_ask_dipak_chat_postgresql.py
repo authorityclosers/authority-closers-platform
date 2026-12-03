@@ -208,11 +208,54 @@ def test_generated_guidance_uses_existing_hub_and_is_labelled_and_saved(
                 assert calls[0]["tenant"] == setup.state.tenant_id
                 assert calls[0]["person"] == setup.state.person_id
                 assert set(answer["lesson_ids"]) == set(calls[0]["lessons"])
+                assert calls[0]["history"] == []
                 assert (await client.get(f"{BASE}/{thread}")).json() == response.json()
                 assert (
                     await client.post(f"{BASE}/{thread}/messages", json=request, headers=WRITE)
                 ).json() == response.json()
                 assert len(calls) == 1
+                followup = {
+                    "request_id": str(uuid4()),
+                    "text": "And what if he says the same next week?",
+                    "after": answer["id"],
+                }
+                following = await client.post(
+                    f"{BASE}/{thread}/messages", json=followup, headers=WRITE
+                )
+                assert following.status_code == 200
+                assert len(calls) == 2
+                assert calls[1]["history"] == response.json()["messages"]
+                assert calls[1]["history"][0]["text"] == request["text"]
+                assert calls[1]["history"][1]["text"] == answer["text"]
+                assert (
+                    await client.post(f"{BASE}/{thread}/messages", json=followup, headers=WRITE)
+                ).json() == following.json()
+                assert len(calls) == 2, "retry must reuse saved answer, not dispatch again"
+                # Another thread owned by the same seller must start with no memory.
+                fresh = await client.post(f"{BASE}/{uuid4()}/messages", json=request, headers=WRITE)
+                assert fresh.status_code == 200
+                assert len(calls) == 3 and calls[2]["history"] == []
+                # A second person's account cannot send against or read this context.
+                (tmp_path / "stranger").mkdir()
+                stranger = await _setup(postgres_harness, tmp_path / "stranger")
+                install_ask_dipak_chat_http(
+                    stranger.app,
+                    RouteContext(stranger.settings, stranger.require_actor, stranger.sessions),
+                )
+                try:
+                    async with httpx.AsyncClient(
+                        transport=httpx.ASGITransport(app=stranger.app), base_url=ORIGIN
+                    ) as other:
+                        other.cookies.set(stranger.settings.session_cookie_name, stranger.token)
+                        assert (await other.get(f"{BASE}/{thread}")).status_code == 404
+                        assert (
+                            await other.post(
+                                f"{BASE}/{thread}/messages", json=followup, headers=WRITE
+                            )
+                        ).status_code == 404
+                        assert len(calls) == 3, "unauthorized memory must never reach provider"
+                finally:
+                    await stranger.engine.dispose()
         finally:
             await setup.engine.dispose()
 

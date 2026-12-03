@@ -1,5 +1,12 @@
 # Ask Dipak and the coaching loop
 
+The optional chat AI path now supplies bounded context from the current authorized
+seller/workspace thread: recent text plus a lossy extractive summary of older
+turns. Context is source-bound before provider admission; prior assistant drafts
+and user claims do not become verified company facts. This does not activate a
+provider or fetch call/lead data. See [private-memory evidence](../evidence/ask-dipak-private-memory.md)
+for byte limits, privacy tests and the remaining streaming/transaction work.
+
 Ask Dipak is Dipak's sales-learning library: 10 categories, 150 questions with stable IDs, and 150 complete bundled lessons. Its sources are Dipak's spec and clickable sample, dated 13 Nov 2026. Its December mentor entry retrieves approved lessons, offers guided practice and can use the budgeted provider-hub draft route. The private-chat implementation and remaining release gates are documented below.
 
 The coaching loop around it comes from the 13 Nov 2026 meeting (section 5; decisions D7, D9 and D10):
