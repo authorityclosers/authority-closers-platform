@@ -275,9 +275,11 @@ def test_real_mentor_reply_uses_same_hub_and_only_seller_visible_lesson(
         question="How can I practise?",
         lessons={"PB03": lesson},
         version=library.bundled().version,
+        history=[{"role": "user", "text": "SYNTHETIC_THREAD_PARTNER_FRIDAY"}],
     )
     assert result and result["draft"] is True and result["lesson_ids"] == ["PB03"]
     assert len(seen) == 1 and b"private-lock-must-not-leave" not in seen[0].content
+    assert b"SYNTHETIC_THREAD_PARTNER_FRIDAY" in seen[0].content
     with postgres_harness.connect() as db:
         rows = db.execute(select(ATTEMPTS).where(ATTEMPTS.c.feature == "ask_dipak")).all()
         spending = [
@@ -311,6 +313,40 @@ def test_unset_mentor_is_retrieval_only_and_sends_no_network(postgres_harness: A
         )
         is None
     )
+
+
+def test_mentor_memory_is_bound_to_admission_and_cannot_swap_after_planning(
+    postgres_harness: Any,
+) -> None:
+    seeded = _call(postgres_harness)
+    tenant, person = seeded["owner"].tenant_id, seeded["owner"].person_id
+    with postgres_harness.begin() as db:
+        configured(db, tenant, "ask_dipak", "openai")
+    runtime = features.Runtime(
+        postgres_harness, tenant, "staging", lambda: pytest.fail("no key for mismatched memory")
+    )
+    prepared = []
+    for situation in ("partner decides Friday", "budget approved Monday"):
+        with postgres_harness.begin() as db:
+            result = mentor.prepare(
+                runtime,
+                db,
+                tenant=tenant,
+                person=person,
+                question="What if they defer again?",
+                lessons={"PB03": library.bundled().lessons["PB03"]},
+                version=library.bundled().version,
+                history=[{"role": "user", "text": situation}],
+            )
+            assert result is not None
+            prepared.append(result)
+    first, second = prepared
+    assert first[0][0].source != second[0][0].source
+    assert first[0][0].request_sha256 != second[0][0].request_sha256
+    with pytest.raises(Failure, match="route_plan_mismatch"):
+        runtime.execute(first[0], second[1])
+    with postgres_harness.connect() as db:
+        assert db.execute(select(ATTEMPTS)).first() is None
 
 
 def test_mentor_unknown_usage_keeps_hold_and_prevents_second_dispatch(
