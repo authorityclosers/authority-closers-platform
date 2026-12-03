@@ -73,6 +73,8 @@ OPENAI_HOST_IDENTITY_DIRS = {
 OPENAI_IDENTITY_TOKEN_NAME = "token"  # noqa: S105 - basename only
 OPENAI_IDENTITY_TOKEN_MODE = 0o400
 OPENAI_TOKEN_FILE = "/run/ac-sales-xray/identities/openai/token"  # noqa: S105 - path only
+GEMINI_HOST_IDENTITY_DIR = "/etc/authority-closers/secrets/sales-xray/identities/gemini"
+ASK_DIPAK_ENV_KEY = "AC_ASK_DIPAK_GEMINI_ENABLED"
 ENV_KEYS = ABSOLUTE_ENV_KEYS | {
     "AC_XRAY_SERVICE_SHA256",
     "AC_XRAY_APPROVAL_SHA256",
@@ -180,7 +182,7 @@ def _checked_openai_identity_dir(value: object, environment: str) -> PurePosixPa
 
 
 def _validate_openai_identity_metadata(
-    path: Path, *, lstat: Callable[[Path], os.stat_result] | None = None
+    path: Path, *, provider: str = "OpenAI", lstat: Callable[[Path], os.stat_result] | None = None
 ) -> None:
     """Check the dedicated host identity directory without reading its token."""
 
@@ -189,13 +191,13 @@ def _validate_openai_identity_metadata(
         try:
             info = inspect(ancestor)
         except FileNotFoundError as exc:
-            raise _fail("OpenAI identity directory or token is missing") from exc
+            raise _fail(f"{provider} identity directory or token is missing") from exc
         except OSError as exc:
-            raise _fail("OpenAI identity metadata is unavailable") from exc
+            raise _fail(f"{provider} identity metadata is unavailable") from exc
         if stat.S_ISLNK(info.st_mode):
-            raise _fail("OpenAI identity paths must not contain symbolic links")
+            raise _fail(f"{provider} identity paths must not contain symbolic links")
         if not stat.S_ISDIR(info.st_mode):
-            raise _fail("OpenAI identity path ancestor is not a directory")
+            raise _fail(f"{provider} identity path ancestor is not a directory")
         if os.name == "posix":
             _trusted_metadata(info, file=False)
         if ancestor == path and os.name == "posix":
@@ -203,31 +205,31 @@ def _validate_openai_identity_metadata(
             group_traverse = info.st_gid == WORKER_GID and bool(mode & 0o010)
             other_traverse = bool(mode & 0o001)
             if not (group_traverse or other_traverse):
-                raise _fail("OpenAI identity directory is not traversable by the worker")
+                raise _fail(f"{provider} identity directory is not traversable by the worker")
 
     try:
         entries = sorted(entry.name for entry in path.iterdir())
     except OSError as exc:
-        raise _fail("OpenAI identity directory contents are unavailable") from exc
+        raise _fail(f"{provider} identity directory contents are unavailable") from exc
     if entries != [OPENAI_IDENTITY_TOKEN_NAME]:
-        raise _fail("OpenAI identity directory must contain only its token file")
+        raise _fail(f"{provider} identity directory must contain only its token file")
     token_path = path / OPENAI_IDENTITY_TOKEN_NAME
     try:
         token_info = inspect(token_path)
     except OSError as exc:
-        raise _fail("OpenAI identity token metadata is unavailable") from exc
+        raise _fail(f"{provider} identity token metadata is unavailable") from exc
     if (
         stat.S_ISLNK(token_info.st_mode)
         or not stat.S_ISREG(token_info.st_mode)
         or token_info.st_nlink != 1
         or token_info.st_size <= 0
     ):
-        raise _fail("OpenAI identity token must be a nonempty regular file")
+        raise _fail(f"{provider} identity token must be a nonempty regular file")
     if os.name == "posix" and (
         token_info.st_uid != WORKER_UID
         or stat.S_IMODE(token_info.st_mode) != OPENAI_IDENTITY_TOKEN_MODE
     ):
-        raise _fail("OpenAI identity token ownership or mode is invalid")
+        raise _fail(f"{provider} identity token ownership or mode is invalid")
 
 
 def _validate_challenge_secret_reference(value: object) -> None:
@@ -433,6 +435,41 @@ def _checked_uuid(value: object, field: str) -> str:
     return value
 
 
+def _validate_ask_dipak_launcher(service: dict[str, Any], env: dict[str, str]) -> None:
+    if env.get(ASK_DIPAK_ENV_KEY, "false") != "true":
+        return
+    providers = service.get("providers")
+    selected = (
+        [
+            item
+            for item in providers
+            if isinstance(item, dict) and item.get("provider_id") == "gemini"
+        ]
+        if isinstance(providers, list)
+        else []
+    )
+    if (
+        service.get("bootstrap_only") is not False
+        or len(selected) != 1
+        or set(selected[0])
+        != {
+            "credential_ref",
+            "provider_id",
+            "executable",
+            "project_ref",
+            "environment_ref",
+            "secret_path_ref",
+            "token_file_ref",
+        }
+        or any(not isinstance(value, str) or not value for value in selected[0].values())
+        or selected[0].get("executable") != "/opt/infisical"
+        or selected[0].get("token_file_ref") != "/run/ac-sales-xray/identities/gemini/token"
+        or env.get("AC_XRAY_GEMINI_IDENTITY_DIR") != GEMINI_HOST_IDENTITY_DIR
+        or env.get("AC_XRAY_INFISICAL_BINARY") != "/usr/local/bin/infisical"
+    ):
+        raise _fail("Ask Dipak requires the existing native Gemini launcher and exact leaf mounts")
+
+
 def _parse_env(raw: bytes, environment: str) -> dict[str, str]:
     try:
         text = raw.decode("utf-8")
@@ -449,16 +486,17 @@ def _parse_env(raw: bytes, environment: str) -> dict[str, str]:
         if "=" not in line:
             raise _fail("compose environment must use assignment lines")
         key, value = line.split("=", 1)
-        if ENV_KEY.fullmatch(key) is None or key not in ENV_KEYS | OPTIONAL_IDENTITY_ENV_KEYS:
+        if ENV_KEY.fullmatch(key) is None or key not in ENV_KEYS | OPTIONAL_IDENTITY_ENV_KEYS | {
+            ASK_DIPAK_ENV_KEY
+        }:
             raise _fail("compose environment contains an unapproved key")
         if key in result or not value or ENV_VALUE.fullmatch(value) is None:
             raise _fail("compose environment contains a duplicate or unsafe value")
         result[key] = value
-    if frozenset(result) not in {
-        frozenset(ENV_KEYS),
-        frozenset(ENV_KEYS | OPTIONAL_IDENTITY_ENV_KEYS),
-    }:
+    if not result.keys() >= ENV_KEYS:
         raise _fail("compose environment is incomplete")
+    if result.get(ASK_DIPAK_ENV_KEY, "false") not in {"true", "false"}:
+        raise _fail("Ask Dipak enabled must be the literal true or false")
     for key in ABSOLUTE_ENV_KEYS | OPTIONAL_IDENTITY_ENV_KEYS:
         if key not in result:
             continue
@@ -525,7 +563,7 @@ def _load_activation(
     release_id: str,
     environment: str,
     managed_operations_tenant: str,
-) -> tuple[Path, Path, Path]:
+) -> tuple[Path, Path, Path, dict[str, str]]:
     expected_keys = {
         "schema_version",
         "environment",
@@ -663,7 +701,8 @@ def _load_activation(
     ):
         raise _fail("approval control tenant differs from service operations tenant")
     _validate_service_mode(service, env, approval)
-    return overlay, env_path, service_path
+    _validate_ask_dipak_launcher(service, env)
+    return overlay, env_path, service_path, env
 
 
 def compose_inputs(
@@ -672,7 +711,7 @@ def compose_inputs(
     operations_tenant_id: str | None = None,
     *,
     repair_worker_metadata: bool = False,
-) -> tuple[Path, Path, str] | None:
+) -> tuple[Path, Path, str] | tuple[Path, Path, str, Path] | None:
     capability, release_id = _load_capability(release, environment)
     if capability is None:
         return None
@@ -696,20 +735,28 @@ def compose_inputs(
     if _sha256(activation_raw) != expected_sha:
         raise _fail("activation descriptor digest differs from the release policy")
     descriptor = _json_file(activation_path, MAX_ACTIVATION_BYTES, trusted=True)
-    overlay, env_path, service_path = _load_activation(
+    overlay, env_path, service_path, env = _load_activation(
         descriptor,
         release,
         release_id,
         environment,
         managed_operations_tenant,
     )
+    ask_overlay = None
+    if env.get(ASK_DIPAK_ENV_KEY, "false") == "true":
+        ask_overlay = release / "compose.ask-dipak-gemini.yaml"
+        if not ask_overlay.is_file() or ask_overlay.is_symlink():
+            raise _fail("Ask Dipak source-owned compose overlay is unavailable")
+        if os.name == "posix":
+            _validate_openai_identity_metadata(Path(GEMINI_HOST_IDENTITY_DIR), provider="Gemini")
     if repair_worker_metadata:
         _repair_approval_metadata(
             _checked_absolute(descriptor["approval_file"], "approval_file"),
             descriptor["approval_sha256"],
         )
         _repair_worker_service_metadata(service_path)
-    return overlay, env_path, descriptor["compose_profile"]
+    inputs = (overlay, env_path, descriptor["compose_profile"])
+    return (*inputs, ask_overlay) if ask_overlay is not None else inputs
 
 
 def main(argv: list[str] | None = None) -> int:

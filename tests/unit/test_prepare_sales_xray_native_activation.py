@@ -808,3 +808,87 @@ def test_the_engines_host_python_takes_the_checked_approval(tmp_path: Path) -> N
         "0" * 64,
     )
     assert wrong.returncode == 2 and "does not match these bytes" in wrong.stderr
+
+
+@pytest.mark.parametrize("choice", ["true", "false", None])
+def test_ask_dipak_prepare_carries_or_overrides_bound_choice_without_touching_source(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, choice: str | None
+) -> None:
+    source, _ = _write_source_activation(tmp_path)
+    descriptor = json.loads(source.read_bytes())
+    env_path = Path(descriptor["compose_env_file"])
+    service_path = Path(descriptor["service_config_file"])
+    service = json.loads(service_path.read_bytes())
+    service["providers"].append(
+        {
+            "provider_id": "gemini",
+            "credential_ref": "ref:gemini",
+            "executable": "/opt/infisical",
+            "project_ref": "fictional-project",
+            "environment_ref": "staging",
+            "secret_path_ref": "/fictional/gemini",
+            "token_file_ref": "/run/ac-sales-xray/identities/gemini/token",
+        }
+    )
+    service_raw = _MODULE._json_bytes(service)
+    service_path.write_bytes(service_raw)
+    env = dict(line.split("=", 1) for line in env_path.read_text().splitlines())
+    env.update(
+        {
+            "AC_ASK_DIPAK_GEMINI_ENABLED": "true",
+            "AC_XRAY_GEMINI_IDENTITY_DIR": _MODULE.GEMINI_HOST_IDENTITY_DIR,
+            "AC_XRAY_INFISICAL_BINARY": "/usr/local/bin/infisical",
+            "AC_XRAY_SERVICE_SHA256": hashlib.sha256(service_raw).hexdigest(),
+        }
+    )
+    env_raw = _MODULE._env_bytes(env)
+    env_path.write_bytes(env_raw)
+    descriptor.update(
+        {
+            "compose_env_sha256": hashlib.sha256(env_raw).hexdigest(),
+            "service_config_sha256": env["AC_XRAY_SERVICE_SHA256"],
+        }
+    )
+    source.write_bytes(_MODULE._json_bytes(descriptor))
+    before = {path: path.read_bytes() for path in (source, env_path, service_path)}
+    target = "2" * 40
+    _patch_target_native(monkeypatch, target)
+    result = _MODULE.prepare(
+        source_activation=source,
+        target_release_id=target,
+        native_artifact_manifest=tmp_path / "native.json",
+        native_artifact_sha256="a" * 64,
+        output_dir=tmp_path / "prepared",
+        ask_dipak_gemini_enabled=choice,
+    )
+    next_descriptor = json.loads(Path(result["activation"]).read_bytes())
+    next_env_raw = Path(result["compose_env"]).read_bytes()
+    next_env = _MODULE._parse_env(next_env_raw, "staging")
+    expected = choice or "true"
+    assert result["ask_dipak_gemini_enabled"] == next_env["AC_ASK_DIPAK_GEMINI_ENABLED"] == expected
+    assert next_descriptor["compose_env_sha256"] == hashlib.sha256(next_env_raw).hexdigest()
+    assert (
+        next_env["AC_XRAY_SERVICE_SHA256"]
+        == hashlib.sha256(Path(result["service"]).read_bytes()).hexdigest()
+    )
+    assert json.loads(Path(result["service"]).read_bytes())["providers"] == service["providers"]
+    assert result["provider_calls"] == 0
+    assert all(path.read_bytes() == raw for path, raw in before.items())
+
+
+def test_ask_dipak_prepare_rejects_enable_without_existing_gemini_launcher(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    source, before = _write_source_activation(tmp_path)
+    _patch_target_native(monkeypatch, "2" * 40)
+    with pytest.raises(_MODULE.PrepareError, match="existing native Gemini launcher"):
+        _MODULE.prepare(
+            source_activation=source,
+            target_release_id="2" * 40,
+            native_artifact_manifest=tmp_path / "native.json",
+            native_artifact_sha256="a" * 64,
+            output_dir=tmp_path / "prepared",
+            ask_dipak_gemini_enabled="true",
+        )
+    assert not (tmp_path / "prepared").exists()
+    assert all(Path(path).read_bytes() == raw for path, raw in before.items())
