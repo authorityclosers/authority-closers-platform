@@ -467,17 +467,19 @@ export function ChatHome({
                     "mr",
                   ],
                   ["Follow-up", "Reply nahi aa raha, ab kya karun?", "hi-Latn"],
-                ].map(([label, text, lang]) => (
-                  <button
-                    key={label}
-                    type="button"
-                    disabled={busy || !loaded}
-                    onClick={() => void send(text)}
-                  >
-                    <strong>{label}</strong>
-                    <span lang={lang}>{text}</span>
-                  </button>
-                ))}
+                ]
+                  .slice(0, report ? 2 : 3)
+                  .map(([label, text, lang]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      disabled={busy || !loaded}
+                      onClick={() => void send(text)}
+                    >
+                      <strong>{label}</strong>
+                      <span lang={lang}>{text}</span>
+                    </button>
+                  ))}
                 {report && (
                   <a href={`/analysis/calls/${encodeURIComponent(report)}`}>
                     What should I improve from my last call?

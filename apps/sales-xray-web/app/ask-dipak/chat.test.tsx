@@ -11,7 +11,15 @@ import {
   type Conversation,
 } from "./chat-state";
 
-vi.mock("../workspace-access", () => ({ useWorkspaceAccess: () => null }));
+const { accessMock, callsMock } = vi.hoisted(() => ({
+  accessMock: vi.fn(),
+  callsMock: vi.fn(),
+}));
+vi.mock("../workspace-access", () => ({ useWorkspaceAccess: accessMock }));
+vi.mock("../calls-cache", () => ({
+  identityOf: () => ({}),
+  readCallsList: callsMock,
+}));
 vi.mock("../notice-center", () => ({ notify: vi.fn() }));
 vi.mock("./coaching-client", () => ({
   readGrowth: async () => ({ active: ["PB03"] }),
@@ -50,6 +58,8 @@ const json = (body: unknown) =>
     headers: { "content-type": "application/json" },
   });
 beforeEach(() => {
+  accessMock.mockReturnValue(null);
+  callsMock.mockResolvedValue({ submissions: [] });
   sessionStorage.clear();
   localStorage.clear();
   threads = new Map();
@@ -313,3 +323,29 @@ it("retains the translation label and exact stored better-thinking wording", asy
   expect(writeText).toHaveBeenCalledWith(message.text);
   expect(host.querySelector('[aria-label="Copied reply"]')).not.toBeNull();
 });
+
+it.each([false, true])(
+  "keeps three starters when an accessible report exists: %s",
+  async (report) => {
+    accessMock.mockReturnValue({ status: "ready", context: {} });
+    callsMock.mockResolvedValue({
+      submissions: [
+        { id: "unprocessed-call", hasReport: false },
+        ...(report ? [{ id: "accessible-report", hasReport: true }] : []),
+      ],
+    });
+    await act(async () =>
+      root.render(
+        <ChatHome personId={`starter-report-${report}`} tenantId="workspace" />,
+      ),
+    );
+    const starters = host.querySelector('[aria-label="Start a conversation"]')!;
+    expect(starters.querySelectorAll("button, a")).toHaveLength(3);
+    expect(starters.textContent).toContain("Price objection");
+    expect(starters.textContent).toContain("First call");
+    expect(starters.querySelector("a")?.getAttribute("href") ?? null).toBe(
+      report ? "/analysis/calls/accessible-report" : null,
+    );
+    expect(starters.textContent?.includes("Follow-up")).toBe(!report);
+  },
+);
