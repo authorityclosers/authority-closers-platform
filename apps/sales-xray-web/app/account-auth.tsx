@@ -1088,7 +1088,7 @@ export function AccountAuth({
       "Sign in with your existing Authority Closers account."
     ) : (
       // Owner, 25 Nov 2026: "fifteen days or three hours, no card, whichever ends".
-      `New here? The same steps create your account. Start free: ${TRIAL_TERMS}. No card needed.`
+      `New here? The same steps create your account. Start free: ${TRIAL_TERMS}, whichever ends first. No card needed.`
     );
   return (
     <section

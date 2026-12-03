@@ -29,9 +29,8 @@ const TITLES: Record<PolicySlug, string> = {
 const UPDATED: Record<PolicySlug, [string, string]> = {
   pricing: ["2026-10-03", "3 October 2026"],
   terms: ["2026-10-03", "3 October 2026"],
-  // A new version (owner, 28 Oct 2026): Microsoft Clarity, in usage analytics notice v3.
-  // Before it (27 Oct 2026): what a connected AI assistant can read.
-  privacy: ["2026-10-28", "28 October 2026"],
+  // Android call-data access, including background work-call logging.
+  privacy: ["2026-12-03", "3 December 2026"],
   refunds: ["2026-10-16", "16 October 2026"],
   delivery: ["2026-10-03", "3 October 2026"],
   contact: ["2026-10-16", "16 October 2026"],
@@ -265,6 +264,15 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
         "Razorpay processes payment credentials entered in its hosted checkout. Sales X-Ray receives payment status and transaction references, not complete card credentials.",
         "If a business connects its WhatsApp number, Facebook Page or Instagram account to Sales X-Ray: the messages people send that business there, and the business's replies.",
         "How you use the app and how fast it responds: screens, taps, response times, errors, page speed, the app version and the type of device and network, and masked replays and heatmaps of how pages are used. See Usage analytics, below.",
+      ],
+    },
+    {
+      title: "Android app: calls and recordings",
+      paragraphs: [
+        "With your permission, the Android app reads your phone's call log (phone number, time, duration and call type, such as incoming, outgoing or missed), phone state (whether a call is ringing, connected or ended), and recordings saved by your phone's dialer. It uses these to match calls and recordings to your leads and show their call history. Reading the call log does not record call audio.",
+        "Work-call logging is optional and requires a signed-in organisation workspace. After you enable it and grant permission, it can check call history in the background, including when the app is closed. Only calls matching that workspace's leads are uploaded; other calls are not uploaded.",
+        "The app reads saved recordings through audio permission or a recording folder you choose. A lead-call recording is uploaded for analysis only after you accept its processing terms, or enable automatic upload for that folder after accepting the automatic-upload terms. The accepted terms identify the analysis providers, purpose and retention. Audio and transcripts are shared with the analysis providers described below; call metadata is stored in your workspace to provide the service.",
+        "You can turn work-call logging and automatic upload off in the app, stop sharing a recording folder, or revoke permissions in Android Settings. This stops future access or upload for that feature; it does not delete data already uploaded. For deletion of uploaded calls, recordings or your account, see /data-deletion. Recordings saved by your dialer remain on your phone unless you delete them there.",
       ],
     },
     {
