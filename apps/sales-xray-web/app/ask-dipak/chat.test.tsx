@@ -240,3 +240,76 @@ it("preserves draft and permits retry on an offline write", async () => {
   );
   expect(button("Retry message")).toBeDefined();
 });
+
+it("opens the route-fallback history as a modal and filters without changing the draft", async () => {
+  await act(async () =>
+    root.render(
+      <ChatHome personId="history-fallback-test" tenantId="workspace" />,
+    ),
+  );
+  await type("Private buyer question");
+  await click("Send");
+  await type("Keep this draft");
+  await act(async () =>
+    root.render(
+      <ChatHome
+        personId="history-fallback-test"
+        tenantId="workspace"
+        showHistory
+      />,
+    ),
+  );
+  const dialog = host.querySelector("dialog")!;
+  expect(dialog.open).toBe(true);
+  expect(dialog.getAttribute("aria-label")).toBe("Conversation history");
+  const search = dialog.querySelector<HTMLInputElement>(
+    'input[type="search"]',
+  )!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(search, "no match");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(dialog.textContent).toContain("No matching conversations.");
+  expect(posts).toHaveLength(1);
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>('[aria-label="Close history"]')!
+      .click(),
+  );
+  expect(dialog.open).toBe(false);
+  expect(host.querySelector("textarea")!.value).toBe("Keep this draft");
+});
+
+it("retains the translation label and exact stored better-thinking wording", async () => {
+  const message: Message = {
+    ...firstReply,
+    text: "Ask what the buyer compares.\n\nBetter thinking: Compare equal value before price.",
+  };
+  await act(async () =>
+    root.render(
+      <ChatMessage
+        message={message}
+        active
+        reveal={false}
+        busy={false}
+        onSuggestion={() => {}}
+        onOther={() => {}}
+      />,
+    ),
+  );
+  expect(host.querySelector("blockquote")?.textContent).toBe(
+    "Better thinkingCompare equal value before price.",
+  );
+  expect(host.textContent).toContain("Ask what the buyer compares.");
+  expect(host.textContent).toContain("Translated · not reviewed by Dipak");
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="Copy reply"]')!.click(),
+  );
+  expect(writeText).toHaveBeenCalledWith(message.text);
+  expect(host.querySelector('[aria-label="Copied reply"]')).not.toBeNull();
+});

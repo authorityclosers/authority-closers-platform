@@ -292,7 +292,7 @@ describe("Homepage", () => {
   it("keeps the greeting short: Dipak's intro lines fold until asked for (owner, 16 Nov 2026)", async () => {
     await show();
     const toggle = host.querySelector<HTMLButtonElement>(
-      "button[aria-expanded]",
+      "button[aria-expanded][aria-controls]",
     );
     const more = host.querySelector(
       `[id="${toggle?.getAttribute("aria-controls")}"]`,

@@ -28,7 +28,7 @@ PROOF_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 WORKSPACE = {"tenant_id": TENANT, "name": "Fictional workspace"}
 
 
-async def main(output: Path) -> None:
+async def main(output: Path, voice: bool = False) -> None:
     receipts = []
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(headless=True)
@@ -46,6 +46,12 @@ async def main(output: Path) -> None:
                     await context.add_init_script(
                         f"localStorage.setItem('sales-xray:theme','{theme}');"
                     )
+                    if voice:
+                        # Contract/geometry fixture only: no claim about device recognition.
+                        await context.add_init_script("""window.SpeechRecognition=class {
+                          start(){window.__chatSpeech=this;}
+                          abort(){} stop(){this.onend?.();}
+                        };""")
                     writes = []
 
                     async def fixture(route, writes=writes):
@@ -199,6 +205,46 @@ async def main(output: Path) -> None:
                         await field.focus()
                         short = await settled()
                         await page.screenshot(path=str(output / f"{name}-short.png"))
+                    voice_states = []
+                    if voice:
+                        for choice, expected in [
+                            ("en", "en-IN"),
+                            ("hi", "hi-IN"),
+                            ("mr", "mr-IN"),
+                            ("hinglish", "hi-IN"),
+                        ]:
+                            await page.locator("#chat-language").select_option(choice)
+                            await page.get_by_role(
+                                "button", name="Speak question", exact=True
+                            ).click()
+                            assert await page.evaluate("window.__chatSpeech.lang") == expected
+                            await expect(
+                                page.get_by_role("button", name="Stop microphone", exact=True)
+                            ).to_be_visible()
+                            listening = await settled()
+                            await page.screenshot(path=str(output / f"{name}-mic-{choice}.png"))
+                            await page.get_by_role("button", name="Cancel", exact=True).click()
+                            await expect(field).to_have_value("Keep my editable fictional draft")
+                            await page.get_by_role(
+                                "button", name="Speak question", exact=True
+                            ).click()
+                            await page.evaluate("""()=>{const s=window.__chatSpeech;
+                              s.onresult({results:[[{transcript:'fictional reviewed words'}]]});
+                              s.onend();}""")
+                            await expect(field).to_have_value(
+                                "Keep my editable fictional draft fictional reviewed words"
+                            )
+                            assert not writes, "recognition_must_never_auto_send"
+                            await field.fill("Keep my editable fictional draft")
+                            voice_states.append(
+                                {
+                                    "language": choice,
+                                    "recognition_language": expected,
+                                    "listening_geometry": listening,
+                                    "cancel_restores_draft": True,
+                                    "editable_without_sending": True,
+                                }
+                            )
                     # Grow the actual composer without changing the viewport: its
                     # ResizeObserver must move the notice, including on desktop.
                     await field.evaluate("e=>{e.style.minHeight='88px';}")
@@ -221,6 +267,7 @@ async def main(output: Path) -> None:
                             "draft_preserved": True,
                             "explicit_dismissal": True,
                             "no_writes": True,
+                            "voice_contract_fixture": voice_states,
                         }
                     )
                     await context.close()
@@ -245,7 +292,13 @@ async def main(output: Path) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
-    output = parser.parse_args().output
+    parser.add_argument(
+        "--voice",
+        action="store_true",
+        help="Exercise browser speech contract with an explicit fictional recognizer",
+    )
+    args = parser.parse_args()
+    output = args.output
     output.mkdir(parents=True, exist_ok=True)
     (output / "acceptance.json").unlink(missing_ok=True)
-    asyncio.run(main(output))
+    asyncio.run(main(output, args.voice))

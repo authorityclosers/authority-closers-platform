@@ -12,6 +12,9 @@
  */
 :root {
   /* ---------- Colour ---------- */
+  /* H1v2 chat: a quiet canvas and neutral user turns, in both themes. */
+  --sx-chat-canvas: var(--lx-surface);
+  --sx-chat-user: var(--lx-sunken);
   --sx-paper: var(--lx-paper);
   --sx-surface: var(--lx-surface);
   --sx-sunken: var(--lx-sunken);
