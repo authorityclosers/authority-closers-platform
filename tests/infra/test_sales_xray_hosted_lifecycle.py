@@ -1354,6 +1354,8 @@ def _ask_dipak_fixture(
     token = paths["gemini"] / "token"
     token.write_bytes(b"fictional-identity-never-read")
     if os.name == "posix":
+        os.chown(paths["gemini"], 10001, 10001)
+        paths["gemini"].chmod(0o700)
         os.chown(token, 10001, 10001)
         token.chmod(0o400)
     monkeypatch.setattr(_VALIDATOR, "GEMINI_HOST_IDENTITY_DIR", str(paths["gemini"]))
@@ -1438,6 +1440,10 @@ def test_ask_dipak_selects_exact_target_overlay_without_reading_identity(
         "symlink",
         "token_mode",
         "sibling",
+        "leaf_owner",
+        "leaf_group",
+        "leaf_mode",
+        "leaf_symlink",
     ],
 )
 def test_ask_dipak_rejects_unbound_launcher_or_leaf_metadata(
@@ -1478,6 +1484,16 @@ def test_ask_dipak_rejects_unbound_launcher_or_leaf_metadata(
         (paths["gemini"] / "token").chmod(0o444)
     if fault == "sibling":
         (paths["gemini"] / "another-identity").touch()
+    if fault == "leaf_owner":
+        os.chown(paths["gemini"], 10002, 10001)
+    if fault == "leaf_group":
+        os.chown(paths["gemini"], 10001, 10002)
+    if fault == "leaf_mode":
+        paths["gemini"].chmod(0o750)
+    if fault == "leaf_symlink":
+        moved = paths["gemini"].with_name("real-gemini")
+        paths["gemini"].rename(moved)
+        paths["gemini"].symlink_to(moved, target_is_directory=True)
     with pytest.raises(_VALIDATOR.ActivationError):
         _VALIDATOR.compose_inputs(release, "staging", OPERATIONS_TENANT)
 

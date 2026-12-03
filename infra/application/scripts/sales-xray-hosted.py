@@ -182,7 +182,11 @@ def _checked_openai_identity_dir(value: object, environment: str) -> PurePosixPa
 
 
 def _validate_openai_identity_metadata(
-    path: Path, *, provider: str = "OpenAI", lstat: Callable[[Path], os.stat_result] | None = None
+    path: Path,
+    *,
+    provider: str = "OpenAI",
+    worker_owned_leaf: bool = False,
+    lstat: Callable[[Path], os.stat_result] | None = None,
 ) -> None:
     """Check the dedicated host identity directory without reading its token."""
 
@@ -198,13 +202,21 @@ def _validate_openai_identity_metadata(
             raise _fail(f"{provider} identity paths must not contain symbolic links")
         if not stat.S_ISDIR(info.st_mode):
             raise _fail(f"{provider} identity path ancestor is not a directory")
+        owned_leaf = worker_owned_leaf and ancestor == path and info.st_uid == WORKER_UID
         if os.name == "posix":
-            _trusted_metadata(info, file=False)
+            if owned_leaf:
+                if stat.S_IMODE(info.st_mode) != 0o700 or info.st_gid != WORKER_GID:
+                    raise _fail(
+                        f"{provider} worker-owned identity leaf must use UID/GID10001 mode0700"
+                    )
+            else:
+                _trusted_metadata(info, file=False)
         if ancestor == path and os.name == "posix":
             mode = stat.S_IMODE(info.st_mode)
+            owner_traverse = owned_leaf and bool(mode & 0o100)
             group_traverse = info.st_gid == WORKER_GID and bool(mode & 0o010)
             other_traverse = bool(mode & 0o001)
-            if not (group_traverse or other_traverse):
+            if not (owner_traverse or group_traverse or other_traverse):
                 raise _fail(f"{provider} identity directory is not traversable by the worker")
 
     try:
@@ -748,7 +760,9 @@ def compose_inputs(
         if not ask_overlay.is_file() or ask_overlay.is_symlink():
             raise _fail("Ask Dipak source-owned compose overlay is unavailable")
         if os.name == "posix":
-            _validate_openai_identity_metadata(Path(GEMINI_HOST_IDENTITY_DIR), provider="Gemini")
+            _validate_openai_identity_metadata(
+                Path(GEMINI_HOST_IDENTITY_DIR), provider="Gemini", worker_owned_leaf=True
+            )
     if repair_worker_metadata:
         _repair_approval_metadata(
             _checked_absolute(descriptor["approval_file"], "approval_file"),

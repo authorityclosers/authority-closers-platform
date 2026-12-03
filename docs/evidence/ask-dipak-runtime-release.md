@@ -17,7 +17,10 @@ with host-path creation disabled. No DB file or other identity is mounted.
 Admission requires a non-bootstrap service with exactly one native Gemini
 launcher, the fixed container token/executable paths and the existing exact host
 leaf/executable. It checks identity path metadata, a token-only directory and
-UID10001/0400 singly-linked token without opening its contents. The API runtime
+UID10001/0400 singly-linked token without opening its contents. Root-owned
+parents remain required. The existing Gemini leaf itself may be owned by
+UID/GID10001 with exact mode0700, as provisioned for the isolated runtime;
+other ownership, groups or modes are refused. The API runtime
 already rechecks the manifest and launches the bounded sterile child; only that
 child reads the identity and receives the provider key. The ₹500 IST cap, ledger,
 80% audit-only notice and stored fallback remain the merged source's rules.
@@ -30,7 +33,11 @@ extra mounts. Existing hosted/OpenAI overlays and worker identities are unchange
 
 ## Ordered operator procedure after review/merge
 
-1. For the exact new main SHA, prepare a root-owned, mode0444 nonsecret request at
+1. Update the release controller through `infra/release/install-release-engine.sh`
+   from the reviewed clean merged source; verify its installed code hash. Preserve
+   pause flags, timer/failure posture and the quiet notifier
+   (`AC_TRAIN_NOTIFY_BIN=/usr/bin/true`) so no competing ship or notice starts.
+   For the exact new main SHA, prepare a root-owned, mode0444 nonsecret request at
    `/srv/authority-closers/application/operator-inputs/staging/ask-dipak-gemini.json`:
 
    ```json
