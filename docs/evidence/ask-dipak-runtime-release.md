@@ -27,6 +27,9 @@ child reads the identity and receives the provider key. The ₹500 IST cap, ledg
 
 The installer accepts the optional fourth validator output (an additional source
 owned overlay), preserving the previous three-line contract for old/off targets.
+The archive verifier requires the new overlay. The development approval tool
+re-pins only the changed offline prepare helper’s exact digest; its tamper
+refusal stays in force and no development reseal is run.
 All three ambient Ask Dipak variables are removed before Compose. A rollback
 re-resolves the target's own descriptor; a target without the switch gets no
 extra mounts. Existing hosted/OpenAI overlays and worker identities are unchanged.
