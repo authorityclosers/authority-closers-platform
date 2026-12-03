@@ -121,7 +121,7 @@ it("names Google (Gemini) for AI-drafted replies, and what is never sent", () =>
   );
   // Dated 28 Oct 2026: a new version naming Microsoft Clarity (usage analytics notice v3).
   // Before it, 27 Oct 2026: what a connected AI assistant can read (the owner approved it).
-  expect(markup).toContain('dateTime="2026-10-28"');
+  expect(markup).toContain('dateTime="2026-12-03"');
 });
 
 it("names Microsoft Clarity: masked replays and heatmaps, only while usage analytics is on", () => {

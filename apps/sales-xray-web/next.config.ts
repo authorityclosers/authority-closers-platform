@@ -138,6 +138,15 @@ const config: NextConfig = {
             { type: "query" as const, key: "sx-review-local" },
           ];
           return [
+            // Next preserves incoming query parameters, including attribution.
+            ...["signup", "register", "start", "trial", "join"].map(
+              (entry) => ({
+                source: `/${entry}`,
+                destination: "/login?intent=signup",
+                permanent: true,
+              }),
+            ),
+            { source: "/download", destination: "/apps", permanent: true },
             {
               source: "/calls",
               destination: "/analysis/calls",
