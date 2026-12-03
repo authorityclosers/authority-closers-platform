@@ -6,6 +6,7 @@ import {
   createOrganisation,
   OrgApiError,
 } from "../organisation/organisation-api";
+import { TRIAL_TERMS } from "../billing/trial-copy";
 import { Button, Dialog, Field } from "../ui/kit";
 
 /**
@@ -86,7 +87,7 @@ export function CreateOrganisationDialog({
         <Field
           label="Organisation name"
           error={error || undefined}
-          hint="You’ll be its owner. It starts with no seats or analysis minutes of its own."
+          hint={`You’ll be its owner. Your first eligible organisation gets ${TRIAL_TERMS}, whichever ends first, shared by its members. No card needed. One organisation trial per verified creator; prior organisation trial use counts. Existing seat rules apply.`}
         >
           <input
             value={name}

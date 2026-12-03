@@ -129,3 +129,30 @@ earlier AUT-560 brief. The plans catalogue ADR 0046 (AUT-418) is separate.
 
 Revisit before auto top-up, seat changes, plan upgrades, a second currency, a
 provider beyond Cashfree, or any change to what may create paid seconds.
+
+## Amendment — 3 December 2026: self-created organisation trial (issue #691)
+
+Owner decision “Yes, same trial” supersedes the original exclusion of organisations
+from the derived trial. A verified self-serve creator's first eligible organisation
+gets one shared 10,800-second pool, ending 15 days from its first reservation, whichever
+ends first. Personal trials and grandfathered windows retain their existing policy.
+No seats are granted or new seat limits introduced; membership keeps existing rules.
+
+`organisation_trial_claims` records immutable creator/tenant/creation-command/policy
+provenance, never capacity. The canonical Person lock serialises creation with the
+identity's reservations and competing creates. One canonical creator can claim once;
+replays, transfers, deletion and joining do not reset eligibility. Prior trial use
+in another organisation also disqualifies creation, including invited members,
+according to the existing FIFO projection's allocation trace (pending reservations
+count until released; paid-only use and joining without use do not count). Eligibility
+is evaluated in the creation transaction. A Personal-only trial never disqualifies it.
+
+The existing organisation projection derives the trial and consumes all members'
+uses, including former members. Its fixed 15-day cohort works for every reader even
+when Personal retains an older policy. No trial ledger grant is written. Existing
+organisations have no claim and receive no retroactive trial. Operator-created
+organisations remain unchanged. The creation audit records eligibility beside the
+existing intent; all three backup/restore contracts include the new table. Runtime ORM
+UPDATE/DELETE (including bulk DML) are refused, following the established append-only
+model pattern within the unchanged schema gate. References restrict hard deletion, and downgrade is refused
+once claims exist: recover forward without discarding abuse history.

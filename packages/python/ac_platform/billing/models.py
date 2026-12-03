@@ -20,9 +20,10 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     Uuid,
+    event,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, ORMExecuteState, Session, mapped_column
 
 from ac_platform.db.base import Base
 
@@ -60,6 +61,48 @@ class BillingAccount(Base):
     person_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("persons.id"))
     kind: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class OrganisationTrialClaim(Base):
+    """Immutable eligibility provenance, never a stored capacity grant.
+
+    Retained with the canonical person and tenant through deletion/transfer.
+    Existing organisations have no claim; joining never creates one.
+    """
+
+    __tablename__ = "organisation_trial_claims"
+    __table_args__ = (
+        UniqueConstraint("tenant_id"),
+        UniqueConstraint("creation_command_id"),
+        CheckConstraint("policy = 'organisation-v1'", name="policy_supported"),
+    )
+    creator_person_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("persons.id", ondelete="RESTRICT"), primary_key=True
+    )
+    tenant_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("tenants.id", ondelete="RESTRICT"))
+    creation_command_id: Mapped[UUID] = mapped_column(Uuid)
+    policy: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class OrganisationTrialHistoryError(RuntimeError):
+    """Eligibility is permanent; never reset a creator's trial history."""
+
+
+@event.listens_for(OrganisationTrialClaim, "before_update")
+@event.listens_for(OrganisationTrialClaim, "before_delete")
+def _refuse_trial_claim_change(_mapper: object, _connection: object, _target: object) -> None:
+    raise OrganisationTrialHistoryError("Organisation trial eligibility is immutable.")
+
+
+@event.listens_for(Session, "do_orm_execute")
+def _refuse_bulk_trial_claim_change(state: ORMExecuteState) -> None:
+    # Mapper events do not see bulk DML. Block that runtime path as well.
+    # Schema migrations/backups use Core connections and remain governed separately.
+    if (state.is_update or state.is_delete) and getattr(
+        getattr(state.statement, "table", None), "name", None
+    ) == OrganisationTrialClaim.__tablename__:
+        raise OrganisationTrialHistoryError("Organisation trial eligibility is immutable.")
 
 
 class BillingLedgerEntry(Base):
@@ -117,4 +160,6 @@ __all__ = [
     "LOT_KINDS",
     "BillingAccount",
     "BillingLedgerEntry",
+    "OrganisationTrialClaim",
+    "OrganisationTrialHistoryError",
 ]

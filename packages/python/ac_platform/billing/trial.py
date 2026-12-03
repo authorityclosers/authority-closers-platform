@@ -65,7 +65,7 @@ def _month_end(start: datetime) -> datetime:
 
 
 def trial_enabled_for_tenant(tenant_id: UUID | None, public_learner_tenant_id: UUID | None) -> bool:
-    """Only the public learner tenant receives a derived trial (ADR 0052)."""
+    """Whether this tenant uses Personal routing; org trials use a shared pool."""
     return tenant_id is not None and tenant_id == public_learner_tenant_id
 
 
@@ -150,7 +150,12 @@ class TrialPolicy:
         return self._days_of(self._window_start(lot.valid_from))
 
 
+# Fixed cohort for new self-created organisations (owner, 3 Dec 2026).
+ORGANISATION_TRIAL_POLICY = TrialPolicy("v2", fifteen_days_from=datetime(1970, 1, 1, tzinfo=UTC))
+
+
 __all__ = [
+    "ORGANISATION_TRIAL_POLICY",
     "EARLIER_TRIAL_DAYS",
     "MONTH_TRIAL_DAYS",
     "TRIAL_DAYS",

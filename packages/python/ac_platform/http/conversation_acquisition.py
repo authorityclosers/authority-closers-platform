@@ -301,11 +301,7 @@ def install_acquisition_http(
             actor = auth.resolved.actor
             app = service(auth.database, await workspace(auth.database, actor))
             allowance = await result(app.allowance(actor=actor, shared_identity_locks=True))
-            trial_lot = (
-                await result(app.trial_lot(actor=actor, shared_identity_locks=True))
-                if app.trial_enabled
-                else None
-            )
+            trial_lot = await result(app.trial_lot(actor=actor, shared_identity_locks=True))
             current = await current_personal_plan(
                 auth.database, tenant_id=app.tenant_id, person_id=actor.person_id, now=app.clock()
             )
@@ -321,7 +317,7 @@ def install_acquisition_http(
                 if trial_lot.expires_at is None
                 else trial_lot.expires_at.isoformat(),
             }
-            if current is None and app.trial_enabled and trial_lot is not None
+            if current is None and trial_lot is not None
             else None
         )
         return {
@@ -336,7 +332,7 @@ def install_acquisition_http(
                     if trial_days == 30
                     else f"{trial_days} days free",
                 }
-                if app.trial_enabled
+                if app.trial_enabled or trial_lot is not None
                 else {"key": "none", "name": "No plan"}
             ),
             "allowance": allowance,

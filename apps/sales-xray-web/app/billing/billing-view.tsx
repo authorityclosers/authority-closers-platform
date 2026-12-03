@@ -225,8 +225,8 @@ export function BillingView({
               ) : status === "ready" ? (
                 <p className={styles.lead}>
                   {purchasesAllowed
-                    ? "You're on the free trial. Choose a plan when you're ready."
-                    : "You're on the free trial."}
+                    ? "No analysis plan yet. Choose a plan when you're ready."
+                    : "No analysis plan yet."}
                 </p>
               ) : null}
 

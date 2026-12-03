@@ -25,7 +25,7 @@ from sqlalchemy.orm import SessionTransactionOrigin
 
 from ac_platform.billing.ledger import AccountProjection, BillingLedger
 from ac_platform.billing.projection import Lot
-from ac_platform.billing.trial import TRIAL_LOT_ID, TrialPolicy
+from ac_platform.billing.trial import ORGANISATION_TRIAL_POLICY, TRIAL_LOT_ID, TrialPolicy
 from ac_platform.conversation_intelligence.acquisition_models import (
     ConversationAcquisitionSettlement,
     ConversationAcquisitionUsage,
@@ -133,7 +133,9 @@ class AcquisitionSessions:
         self.database, self.tenant_id = database, tenant_id
         self.policy_revision, self.lifetime, self.clock = policy_revision, lifetime, clock
         self.tester_policy, self.operations_tenant_id = tester_policy, operations_tenant_id
-        self.trial_policy = trial_policy or TrialPolicy()
+        self.trial_policy = (
+            (trial_policy or TrialPolicy()) if trial_enabled else ORGANISATION_TRIAL_POLICY
+        )
         # Personal keeps its trial; organisations draw only on the tenant pool.
         self.trial_enabled = trial_enabled
         self.ledger = BillingLedger(
@@ -322,8 +324,7 @@ class AcquisitionSessions:
     async def trial_lot(
         self, *, actor: ActorContext, shared_identity_locks: bool = False
     ) -> Lot | None:
-        """The person's derived trial lot: its size and, under trial v2, its end
-        (None in an organisation, which has no trial)."""
+        """The Personal or eligible shared organisation trial's size and end."""
 
         now = await self._admit()
         owner = await self._owner(None, actor, now, shared_identity_locks=shared_identity_locks)

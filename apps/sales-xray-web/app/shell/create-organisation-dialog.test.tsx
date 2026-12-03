@@ -78,6 +78,11 @@ it("creates once per name, keeps the same key on a retry, and says why it failed
     "Create an organisation",
   );
 
+  expect(host.textContent).toContain("15 days or 3 hours of call analysis");
+  expect(host.textContent).toContain("shared by its members");
+  expect(host.textContent).toContain("No card needed");
+  expect(host.textContent).not.toContain("no seats or analysis minutes");
+
   await type(" B ");
   await submit();
   expect(host.textContent).toContain("Use 2 to 80 characters.");

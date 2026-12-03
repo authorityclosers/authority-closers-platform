@@ -126,11 +126,12 @@ it("says when the free month has ended", async () => {
   }
 });
 
-it("tells a trial buyer where they stand", async () => {
+it("does not promise a trial without eligible trial data", async () => {
   await act(async () =>
     root.render(<BillingView status="ready" documents={[]} />),
   );
-  expect(host.textContent).toContain("You're on the free trial.");
+  expect(host.textContent).toContain("No analysis plan yet.");
+  expect(host.textContent).not.toContain("You're on the free trial.");
   expect(host.textContent).not.toContain("Full refund within 7 days");
   expect(host.textContent).toContain(
     "No invoices or receipts yet. Each payment adds one here.",
