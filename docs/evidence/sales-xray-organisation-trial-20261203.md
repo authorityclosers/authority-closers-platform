@@ -47,3 +47,9 @@ expanded recovery suite found a downgrade error-message mismatch with its establ
 contract; the candidate message was corrected without changing recovery behavior or
 test expectations. Focused web 16 tests, TypeScript, source mypy, Ruff, focused
 ESLint/Prettier, released-migration history and diff checks passed. No gate changed.
+
+Initial full CI correctly rejected the strict model-registry inventory because it
+did not list organisation_trial_claims. Added exactly that migrated table to the
+expected set; equality remains strict. Local model-registry, claim history and
+backup-parity retest: 19 passed. The original failed CI receipt is retained; no
+assertion, workflow, gate or unrelated baseline was weakened.
