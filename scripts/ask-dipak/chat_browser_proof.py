@@ -90,15 +90,47 @@ async def main(engine):
                             f"localStorage.setItem('sales-xray:theme','{theme}');"
                         )
 
+                        # Every viewport/theme must start with an unticked mission,
+                        # so prior journeys cannot mask first-time activation races.
+                        api_headers = {
+                            "origin": UI,
+                            "cookie": setup.settings.session_cookie_name + "=" + setup.token,
+                        }
+                        reset = await context.request.put(
+                            "http://127.0.0.1:3187/v1/sales-xray/ask-dipak/progress/PB03",
+                            headers=api_headers,
+                            data={"item": "mission", "on": False},
+                        )
+                        assert reset.status == 200
+                        mission_writes = []
+                        api_errors = []
+
                         # Only the chat/lesson/progress/mission routes reach the
                         # disposable API. Every other app read is fictional or
                         # explicitly refused; no dev/staging account is used.
-                        async def fixture_api(route):
+                        async def fixture_api(
+                            route, _request, *, mission_writes=mission_writes, api_errors=api_errors
+                        ):
                             parsed = urlsplit(route.request.url)
                             path = parsed.path
                             person = str(setup.state.person_id)
                             tenant = str(setup.state.tenant_id)
                             if path.startswith("/v1/sales-xray/ask-dipak/"):
+                                is_mission_write = route.request.method == "PUT" and path in {
+                                    "/v1/sales-xray/ask-dipak/progress/PB03",
+                                    "/v1/sales-xray/ask-dipak/focus/PB03",
+                                }
+                                body = route.request.post_data_json if is_mission_write else None
+                                tracked = is_mission_write and (
+                                    "/focus/" in path or body.get("item") == "mission"
+                                )
+                                if tracked:
+                                    mission_writes.append(
+                                        {"event": "request", "path": path, **body}
+                                    )
+                                    if body.get("item") == "mission":
+                                        # A slow save deterministically exposes an early focus call.
+                                        await asyncio.sleep(0.35)
                                 response = await route.fetch(
                                     url="http://127.0.0.1:3187"
                                     + path
@@ -111,6 +143,16 @@ async def main(engine):
                                         + setup.token,
                                     },
                                 )
+                                if response.status >= 400:
+                                    api_errors.append({"path": path, "status": response.status})
+                                if tracked:
+                                    mission_writes.append(
+                                        {
+                                            "event": "response",
+                                            "path": path,
+                                            "status": response.status,
+                                        }
+                                    )
                                 await route.fulfill(response=response)
                                 return
                             workspace = {"tenant_id": tenant, "name": "Fictional workspace"}
@@ -347,8 +389,45 @@ async def main(engine):
                         # The desktop rail repeats the mission control; use the
                         # lesson's own mission section for the same action.
                         commit = page.locator('[data-part="mission"] button[aria-pressed="false"]')
-                        if await commit.count():
-                            await commit.click()
+                        await expect(commit).to_be_enabled()
+                        await commit.click()
+                        undo = page.locator('[data-part="mission"] button[aria-pressed="true"]')
+                        await expect(undo).to_be_disabled()
+                        await expect(undo).to_be_enabled()
+                        first_growth = await context.request.get(
+                            "http://127.0.0.1:3187/v1/sales-xray/ask-dipak/growth",
+                            headers=api_headers,
+                        )
+                        assert first_growth.status == 200
+                        assert "PB03" in (await first_growth.json())["active"]
+                        # Undo also waits for its save; re-commit proves the control
+                        # is usable again, without a Missions-screen workaround.
+                        await undo.click()
+                        await expect(commit).to_be_disabled()
+                        await expect(commit).to_be_enabled()
+                        undone = await context.request.get(
+                            "http://127.0.0.1:3187/v1/sales-xray/ask-dipak/growth",
+                            headers=api_headers,
+                        )
+                        assert undone.status == 200
+                        assert "PB03" not in (await undone.json())["active"]
+                        await commit.click()
+                        await expect(undo).to_be_enabled()
+                        expected_writes = []
+                        for on in (True, False, True):
+                            for endpoint, body in (
+                                ("progress", {"item": "mission", "on": on}),
+                                ("focus", {"active": on}),
+                            ):
+                                path = f"/v1/sales-xray/ask-dipak/{endpoint}/PB03"
+                                expected_writes.extend(
+                                    [
+                                        {"event": "request", "path": path, **body},
+                                        {"event": "response", "path": path, "status": 200},
+                                    ]
+                                )
+                        assert mission_writes == expected_writes, mission_writes
+                        assert not api_errors, api_errors
                         await expect(
                             page.locator('[data-part="mission"] [data-mission-state]')
                         ).to_have_attribute("data-mission-state", "on")
@@ -373,8 +452,7 @@ async def main(engine):
                         mission = page.locator('[data-mission="PB03"]')
                         await mission.wait_for()
                         activate = mission.get_by_role("button", name="Make active", exact=True)
-                        if await activate.count():
-                            await activate.click()
+                        await expect(activate).to_have_count(0)
                         await expect(
                             mission.get_by_role("button", name="Drop", exact=True)
                         ).to_be_visible()
@@ -392,6 +470,12 @@ async def main(engine):
                                 "full_lesson_and_back": True,
                                 "missions_and_back": True,
                                 "canonical_bookmark_and_mission": True,
+                                "first_time_mission_active_from_lesson": True,
+                                "delayed_save_ms": 350,
+                                "undo_and_recommit": True,
+                                "missions_make_active_workaround": False,
+                                "mission_write_order": mission_writes,
+                                "api_errors": api_errors,
                             }
                         )
                         await page.emulate_media(reduced_motion="reduce")
