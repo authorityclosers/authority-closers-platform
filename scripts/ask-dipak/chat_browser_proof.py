@@ -282,8 +282,9 @@ async def main(engine):
                         await page.screenshot(
                             path=str(OUT / f"{size[0]}-{theme}-h1v2-3-streaming.png")
                         )
-                        if await full.count():
-                            await full.click()
+                        # The screenshot consumes part of the natural reveal interval.
+                        # Observe completion here; all 24 journeys below click Show full
+                        # immediately, without a screenshot racing the transient control.
                         await (
                             page.locator('[aria-label="Ask Dipak reply"]')
                             .last.locator('[aria-label="Optional next questions"]')
