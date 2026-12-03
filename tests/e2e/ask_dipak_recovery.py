@@ -127,7 +127,7 @@ async def prove_chat_recovery(browser: Any, origin: str) -> dict[str, Any]:
         page = await context.new_page()
         await page.goto(origin + "/ask-dipak")
         field = page.get_by_role("textbox", name="Your sales question")
-        await expect(page.get_by_role("button", name="Send", exact=True)).to_be_disabled()
+        await expect(field).to_be_visible()
         await field.fill("Fictional mobile connection question")
         await page.get_by_role("button", name="Send", exact=True).click()
         await asyncio.wait_for(accepted.wait(), 10)

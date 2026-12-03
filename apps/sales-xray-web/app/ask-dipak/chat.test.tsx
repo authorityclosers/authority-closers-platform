@@ -548,6 +548,7 @@ function pendingServer() {
   const commands: { request_id: string }[] = [];
   let reads = 0;
   let finished = false;
+  let storedFallback = false;
   let deleted = false;
   vi.stubGlobal(
     "fetch",
@@ -588,7 +589,16 @@ function pendingServer() {
           ? {
               ...body!,
               pending: false,
-              messages: [...body!.messages, firstReply],
+              messages: [
+                ...body!.messages,
+                storedFallback
+                  ? {
+                      ...firstReply,
+                      source: "fallback",
+                      text: "Dipak’s stored recovery lesson",
+                    }
+                  : firstReply,
+              ],
             }
           : body!,
       );
@@ -599,7 +609,8 @@ function pendingServer() {
     get reads() {
       return reads;
     },
-    finish: () => {
+    finish: (stored = false) => {
+      storedFallback = stored;
       finished = true;
     },
     delete: () => {
@@ -660,11 +671,11 @@ it("polls interrupted work through the server's 240s stored fallback without ano
     await vi.advanceTimersByTimeAsync(239_000);
   });
   expect(readState(storageKey("chat-test", "workspace")).pending).toBeDefined();
-  server.finish(); // The HTTP fallback contract is independently covered with real server time below.
+  server.finish(true); // The HTTP lease/fallback is independently covered with real server time.
   await act(async () => {
     await vi.advanceTimersByTimeAsync(5_000);
   });
-  expect(host.textContent).toContain(firstReply.text);
+  expect(host.textContent).toContain("Dipak’s stored recovery lesson");
   expect(
     readState(storageKey("chat-test", "workspace")).pending,
   ).toBeUndefined();
