@@ -35,8 +35,8 @@
   align-items: center;
   justify-content: space-between;
   flex-shrink: 0;
-  height: 56px;
-  padding: 0 6px;
+  height: calc(56px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 6px 0;
 }
 .identity {
   display: flex;
@@ -558,7 +558,7 @@
     font-size: var(--sx-text-xl);
   }
   .header {
-    height: 48px;
+    height: calc(48px + env(safe-area-inset-top, 0px));
   }
 }
 @media (prefers-reduced-motion: reduce) {

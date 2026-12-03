@@ -274,6 +274,67 @@ async def main(engine):
                             ?[{label:e.getAttribute('aria-label')||e.textContent,
                                width:r.width,height:r.height}]:[];})""")
                         assert not small_targets, small_targets
+                        if size[0] < 500:
+                            # The page uses viewport-fit=cover. The chat replaces the
+                            # shell bar, so retain its real env() top safe area.
+                            cdp = await context.new_cdp_session(page)
+                            await cdp.send(
+                                "Emulation.setSafeAreaInsetsOverride",
+                                {
+                                    "insets": {
+                                        "top": 47,
+                                        "topMax": 47,
+                                        "bottom": 0,
+                                        "left": 0,
+                                        "right": 0,
+                                    },
+                                },
+                            )
+                            await page.wait_for_function("""()=>getComputedStyle(
+                              document.querySelector('[aria-label="Ask Dipak chat"] header')
+                            ).paddingTop==='47px'""")
+                            for action in ["History", "New chat"]:
+                                bounds = await page.get_by_role(
+                                    "button", name=action, exact=True
+                                ).bounding_box()
+                                assert bounds and bounds["y"] >= 47, bounds
+                            await page.screenshot(
+                                path=str(OUT / f"{size[0]}-{theme}-safe-area-47.png")
+                            )
+                            await page.set_viewport_size({"width": size[0], "height": 420})
+                            await page.wait_for_function("""()=>{
+                              const bar=document.querySelector('[data-compact]')
+                                .getBoundingClientRect();
+                              const nav=document.querySelector(
+                                'nav[aria-label="Mobile Sales Xray navigation"]'
+                              ).getBoundingClientRect();
+                              return bar.bottom<=nav.top&&bar.bottom<=innerHeight;
+                            }""")
+                            for action in ["History", "New chat"]:
+                                bounds = await page.get_by_role(
+                                    "button", name=action, exact=True
+                                ).bounding_box()
+                                assert bounds and bounds["y"] >= 47, bounds
+                            await page.screenshot(
+                                path=str(OUT / f"{size[0]}-{theme}-safe-area-47-short.png")
+                            )
+                            await page.set_viewport_size({"width": size[0], "height": size[1]})
+                            await cdp.send(
+                                "Emulation.setSafeAreaInsetsOverride",
+                                {
+                                    "insets": {
+                                        "top": 0,
+                                        "topMax": 0,
+                                        "bottom": 0,
+                                        "left": 0,
+                                        "right": 0,
+                                    },
+                                },
+                            )
+                            await page.wait_for_function("""()=>getComputedStyle(
+                              document.querySelector('[aria-label="Ask Dipak chat"] header')
+                            ).paddingTop==='0px'""")
+                            await cdp.detach()
                         # Picked H1v2 states use real stored guidance, not concept copy.
                         await page.get_by_role("textbox", name="Your sales question").fill(
                             "ग्राहक कह रहा है कीमत ज़्यादा है"
@@ -332,6 +393,7 @@ async def main(engine):
                                 "viewport": size,
                                 "theme": theme,
                                 "five_states": True,
+                                "top_safe_area_47px": size[0] < 500,
                                 "guidance": "real API, competitor branch PB03",
                                 "modal_focus_and_escape": True,
                                 "direct_history_route": True,
