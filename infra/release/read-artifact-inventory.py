@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -42,6 +43,8 @@ class InventorySnapshot:
         # so an in-flight upload cannot be mistaken for an older artifact.
         self.started_at = (started_at or datetime.now(UTC)).replace(microsecond=0)
         self.expected_count: int | None = None
+        self.sweep: dict[int, tuple[int, str, str]] = {}
+        self.reported_counts: list[int] = []
         self.known: dict[int, dict[str, Any]] = {}
         self.recent: dict[int, dict[str, Any]] = {}
 
@@ -82,7 +85,7 @@ def validate_inventory(
         raise ValueError("missing inventory pages")
     artifacts: dict[int, dict[str, Any]] = {}
     older: dict[int, dict[str, Any]] = {}
-    maximum_count = 0
+    reported_counts = []
     for index, page in enumerate(pages):
         if (
             not isinstance(page, dict)
@@ -91,12 +94,14 @@ def validate_inventory(
             or not isinstance(page.get("artifacts"), list)
         ):
             raise ValueError("invalid page schema")
-        expected_size = min(PAGE_SIZE, max(0, page["total_count"] - index * PAGE_SIZE))
-        if len(page["artifacts"]) != expected_size:
+        # gh --paginate follows Link headers through the terminal page. Counts
+        # can include invisible rows, so they are diagnostics, not page lengths.
+        length = len(page["artifacts"])
+        if length > PAGE_SIZE or (index < len(pages) - 1 and length != PAGE_SIZE):
             raise ValueError("incomplete inventory page")
-        if not expected_size and (index or len(pages) != 1):
+        if not length and (index or len(pages) != 1):
             raise ValueError("unexpected empty inventory page")
-        maximum_count = max(maximum_count, page["total_count"])
+        reported_counts.append(page["total_count"])
         recent: set[int] = set()
         for artifact in page["artifacts"]:
             if (
@@ -122,6 +127,8 @@ def validate_inventory(
                 )
             ):
                 raise SnapshotChanged("artifact identity or size changed during inventory")
+            if identity in artifacts:
+                raise ValueError("incomplete inventory: duplicate artifact id")
             artifacts[identity] = (
                 previous
                 if previous and previous["size_in_bytes"] > artifact["size_in_bytes"]
@@ -133,28 +140,29 @@ def validate_inventory(
             else:
                 recent.add(identity)
                 snapshot.recent[identity] = artifacts[identity]
-        if index == 0:
-            # GitHub lists newest artifacts first. If the boundary is hidden
-            # behind a whole page of concurrent uploads, do not guess its count.
-            if len(recent) == PAGE_SIZE and page["total_count"] > PAGE_SIZE:
-                raise ValueError("inventory snapshot boundary is not visible")
-            snapshot.expected_count = page["total_count"] - len(recent)
-    # Pagination can skip a still-live row when an earlier row expires. Retry
-    # that sweep with a fresh count. Known identities may disappear only with
-    # expiry evidence; the new sweep must independently cover its reported count.
+        # GitHub lists newest artifacts first. Keep the existing refusal when
+        # a whole page of uploads hides the fixed snapshot boundary.
+        if index == 0 and len(recent) == PAGE_SIZE and page["total_count"] > PAGE_SIZE:
+            raise ValueError("inventory snapshot boundary is not visible")
+    # Pagination can skip a still-live row when an earlier row expires. Known
+    # identities may disappear only with explicit expiry evidence. Two matching
+    # sweeps below must independently establish the replacement enumeration.
     missing = snapshot.known.keys() - older.keys()
     expired_missing = {
         identity for identity in missing if expiry_can_remove(snapshot.known[identity], now)
     }
     if missing != expired_missing:
         raise ValueError("incomplete inventory")
-    if len(older) != snapshot.expected_count:
-        raise ValueError("incomplete inventory: older artifact count changed during inventory")
-    # Older completeness alone cannot bound unseen uploads at the front of
-    # already-read pages. Require this sweep to account for every reported row;
-    # otherwise restart at page one, preserving all previously observed bounds.
-    if len(artifacts) != maximum_count:
-        raise ValueError("incomplete inventory: unobserved artifacts")
+    # Record this sweep separately from conservative byte bounds retained from
+    # earlier reads. In particular, an in-flight upload may shrink or vanish;
+    # neither can manufacture agreement between two different API enumerations.
+    snapshot.expected_count = len(older)
+    snapshot.sweep = {
+        artifact["id"]: (artifact["size_in_bytes"], artifact["name"], artifact["created_at"])
+        for page in pages
+        for artifact in page["artifacts"]
+    }
+    snapshot.reported_counts = reported_counts
     # Charge the largest recent size across attempts, including recent IDs
     # missing from a later sweep. Repeated IDs are charged only once.
     return list((snapshot.recent | artifacts).values()), len(pages)
@@ -179,9 +187,10 @@ def read_inventory(
         f"/repos/{repository}/actions/artifacts?per_page={PAGE_SIZE}",
     ]
     snapshot = InventorySnapshot()
+    previous_sweep: dict[int, tuple[int, str, str]] | None = None
     for attempt in range(1, ATTEMPTS + 1):
-        # Expiry may shrink the repository between attempts. Rebase the count
-        # and boundary, retaining known identities and conservative byte bounds.
+        # Each bounded read is a full sweep. Refresh the boundary while retaining
+        # known identities and conservative byte bounds across all five reads.
         snapshot.started_at = datetime.now(UTC).replace(microsecond=0)
         prefix = f"Artifact inventory operation={operation} attempt={attempt}/{ATTEMPTS}"
         try:
@@ -197,9 +206,24 @@ def read_inventory(
                     raise ValueError(f"gh exit={result.returncode}")
                 raw = result.stdout
             artifacts, pages = validate_inventory(raw, snapshot=snapshot)
+            counts = sorted(set(snapshot.reported_counts))
+            gaps = [count - len(snapshot.sweep) for count in counts]
+            receipt = f"reported_total_count={counts} observed={len(snapshot.sweep)} gap={gaps}"
+            if any(gaps):
+                print(f"{prefix} warning: {receipt}", file=sys.stderr)
+            if previous_sweep is None:
+                previous_sweep = snapshot.sweep
+                print(f"{prefix} awaiting confirmation pages={pages} {receipt}", file=sys.stderr)
+                continue
+            if previous_sweep != snapshot.sweep:
+                raise ValueError("inconsistent consecutive inventory sweeps")
+            digest = hashlib.sha256(
+                json.dumps(sorted(snapshot.sweep.items()), separators=(",", ":")).encode()
+            ).hexdigest()
             print(
                 f"{prefix} complete pages={pages} artifacts={len(artifacts)} "
-                f"bytes={sum(a['size_in_bytes'] for a in artifacts)}",
+                f"bytes={sum(a['size_in_bytes'] for a in artifacts)} "
+                f"stable_sweeps=2 sha256={digest} {receipt}",
                 file=sys.stderr,
             )
             return artifacts
@@ -211,6 +235,8 @@ def read_inventory(
             reason = "invalid response encoding"
         except ValueError as error:
             reason = str(error)
+        # A transport/schema failure or a differing pair breaks consecutiveness.
+        previous_sweep = None
         print(f"{prefix} rejected: {reason}; discarded attempt", file=sys.stderr)
         if attempt < ATTEMPTS:
             # Spread retries over a few minutes so an expiry burst can finish.

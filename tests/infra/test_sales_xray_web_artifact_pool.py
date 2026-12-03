@@ -338,7 +338,7 @@ def test_concurrent_unseen_uploads_cannot_pass_admission_ceiling(harness: _Harne
     result = harness.run(ADMIT)
     assert result.returncode != 0
     assert "attempt=1/5 rejected" in result.stderr
-    assert "attempt=2/5 complete pages=3 artifacts=203 bytes=2005000000" in result.stderr
+    assert "attempt=3/5 complete pages=3 artifacts=203 bytes=2005000000" in result.stderr
     assert "2405000000 bytes; refusing upload above 2000000000" in result.stderr
     assert "projected repository pool is 1405000000" not in result.stdout
     assert harness.state()["artifacts"] == artifacts
@@ -360,8 +360,8 @@ def test_known_expiry_recovers_the_workflow_inventory(harness: _Harness, step: s
     harness.set_state(live, list_results=[{"stdout": json.dumps(shifted)}])
     result = harness.run(step)
     assert result.returncode == 0, result.stderr
-    assert "attempt=1/5 rejected: incomplete inventory" in result.stderr
-    assert "attempt=2/5 complete pages=2 artifacts=200 bytes=1000000000" in result.stderr
+    assert "attempt=2/5 rejected: inconsistent consecutive inventory sweeps" in result.stderr
+    assert "attempt=4/5 complete pages=2 artifacts=200 bytes=1000000000" in result.stderr
     assert harness.state()["artifacts"] == live
     assert not any("DELETE" in call for call in harness.state()["calls"])
     if step == ADMIT:
@@ -372,7 +372,8 @@ def test_known_expiry_recovers_the_workflow_inventory(harness: _Harness, step: s
 
 @pytest.mark.parametrize("step", [ADMIT, RECLAIM])
 @pytest.mark.parametrize(
-    "defect", ["gh_partial", "empty", "truncated", "missing_page", "schema", "identity", "size"]
+    "defect",
+    ["gh_partial", "empty", "truncated", "short_middle_page", "schema", "identity", "size"],
 )
 def test_incomplete_inventory_fails_closed_after_bounded_retries(
     harness: _Harness, step: str, defect: str
@@ -384,8 +385,15 @@ def test_incomplete_inventory_fails_closed_after_bounded_retries(
         response = {"stdout": ""}
     elif defect == "truncated":
         response = {"stdout": json.dumps(_pages(artifacts))[:-3]}
-    elif defect == "missing_page":
-        response = {"stdout": json.dumps([{"total_count": 101, "artifacts": artifacts}])}
+    elif defect == "short_middle_page":
+        response = {
+            "stdout": json.dumps(
+                [
+                    {"total_count": 101, "artifacts": artifacts},
+                    {"total_count": 101, "artifacts": []},
+                ]
+            )
+        }
     elif defect == "schema":
         response = {"stdout": json.dumps([{"total_count": 0, "artifacts": None}])}
     else:
@@ -421,7 +429,7 @@ def test_transient_inventory_failures_discard_partial_attempts(
     )
     result = harness.run(step)
     assert result.returncode == 0, result.stderr
-    assert "attempt=3/5 complete" in result.stderr
+    assert "attempt=4/5 complete" in result.stderr
     assert harness.state()["artifacts"] == artifacts
     assert not any("DELETE" in call for call in harness.state()["calls"])
     if step == RECLAIM:
@@ -437,7 +445,7 @@ def test_failed_final_inventory_never_asserts_success(harness: _Harness) -> None
     ]
     harness.set_state(
         artifacts,
-        list_results=[{"stdout": json.dumps(_pages(artifacts))}] + [{"stdout": "[]"}] * 5,
+        list_results=[{"stdout": json.dumps(_pages(artifacts))}] * 2 + [{"stdout": "[]"}] * 5,
     )
     result = harness.run(RECLAIM)
     assert result.returncode != 0
@@ -478,7 +486,6 @@ def test_reader_rejects_invalid_artifact_schema(field: str, value: object) -> No
         '[{"total_count": true, "artifacts": []}]',
         '[{"total_count": 0, "total_count": 0, "artifacts": []}]',
         '[{"total_count": 0, "artifacts": []}, {"total_count": 0, "artifacts": []}]',
-        '[{"total_count": 1, "artifacts": []}]',
     ],
 )
 def test_reader_rejects_invalid_or_incomplete_pages(raw: str) -> None:
@@ -486,16 +493,14 @@ def test_reader_rejects_invalid_or_incomplete_pages(raw: str) -> None:
         INVENTORY["validate_inventory"](raw)
 
 
-def test_reader_rejects_missing_duplicate_and_changing_pages() -> None:
+def test_reader_rejects_short_middle_and_duplicate_pages() -> None:
     artifacts = [_artifact(i, f"retained-{i}", 1) for i in range(1, 102)]
     pages = _pages(artifacts)
-    with pytest.raises(ValueError, match="incomplete inventory"):
-        INVENTORY["validate_inventory"](json.dumps(pages[:1]))
-    pages[1]["total_count"] = 102
-    with pytest.raises(ValueError, match="incomplete inventory"):
+    pages[0]["artifacts"].pop()
+    with pytest.raises(ValueError, match="incomplete inventory page"):
         INVENTORY["validate_inventory"](json.dumps(pages))
     pages = _pages([*artifacts[:100], artifacts[0]])
-    with pytest.raises(ValueError, match="incomplete inventory"):
+    with pytest.raises(ValueError, match="duplicate artifact id"):
         INVENTORY["validate_inventory"](json.dumps(pages))
 
 
@@ -526,3 +531,40 @@ def test_reader_timeout_is_bounded_and_discards_partial_output(
     assert captured.out == ""
     assert "attempt=5/5 rejected: timeout=120s" in captured.err
     assert "partial-private-response" not in captured.err
+
+
+@pytest.mark.parametrize("retained,allowed", [(1_500_000_000, True), (1_600_000_001, False)])
+def test_stable_count_gap_preserves_real_workflow_pool_ceiling(harness, retained, allowed) -> None:
+    artifacts = [_artifact(1, "retained-evidence", retained)]
+    pages = _pages(artifacts)
+    pages[0]["total_count"] = 5
+    harness.set_state(artifacts, list_results=[{"stdout": json.dumps(pages)}] * 2)
+    result = harness.run(ADMIT)
+    assert (result.returncode == 0) is allowed, result.stderr
+    assert "stable_sweeps=2" in result.stderr
+    assert "warning: reported_total_count=[5] observed=1 gap=[4]" in result.stderr
+    assert harness.state()["artifacts"] == artifacts
+    assert not any("DELETE" in call for call in harness.state()["calls"])
+    if allowed:
+        assert "projected repository pool is 1900000000" in result.stdout
+    else:
+        assert "2000000001 bytes; refusing upload above 2000000000" in result.stderr
+        assert "projected repository pool is" not in result.stdout
+
+
+def test_inconsistent_inventory_never_admits_or_deletes(harness) -> None:
+    first = [_artifact(1, "retained-evidence", 100)]
+    second = [*first, {**_artifact(2, "inflight", 50), "created_at": "2099-01-01T00:00:00Z"}]
+    harness.set_state(
+        first,
+        list_results=[
+            {"stdout": json.dumps(_pages(items))} for items in (first, second, first, second, first)
+        ],
+    )
+    result = harness.run(ADMIT)
+    assert result.returncode != 0
+    assert "inconsistent consecutive inventory sweeps" in result.stderr
+    assert "attempt=5/5" in result.stderr
+    assert "operation=admission could not be proven" in result.stderr
+    assert "projected repository pool is" not in result.stdout
+    assert not any("DELETE" in call for call in harness.state()["calls"])
