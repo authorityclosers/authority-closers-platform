@@ -57,6 +57,7 @@ import { OldCallsCard } from "../calls/old-calls/old-calls-card";
 import { callsFilter, PhoneCalls } from "../calls/phone-calls";
 import { CALLS_PAGE_NAME } from "../calls-page-name";
 import { RecordingLine } from "../capture-setup/recording-check";
+import { RecordingHealthCard } from "../capture-guard/recording-health-card";
 import { useDisplayDates } from "../display-clock";
 import type { DisplayDates } from "../display-dates";
 import { notify } from "../notice-center";
@@ -400,6 +401,7 @@ function LibraryBody({
     <div className={styles.page} ref={top} data-reports-v4="" data-tab={tab}>
       {/* The bar names the page; this is its heading for screen readers. */}
       <h1 className={styles.srOnly}>{CALLS_PAGE_NAME}</h1>
+      <RecordingHealthCard />
       <RecordingLine />
       <CallsHero
         load={load}
@@ -1107,6 +1109,7 @@ function YourCalls({
         <ChevronLeft size={20} aria-hidden="true" />
         Back to Calls
       </Link>
+      <RecordingHealthCard />
       <RecordingLine />
       <SectionBoundary name="Your calls" resetKey={identity}>
         <PhoneCalls key={identity} filter={filter} query={query} />
