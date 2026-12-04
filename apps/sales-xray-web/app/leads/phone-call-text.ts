@@ -46,7 +46,7 @@ export function phoneCallText(
       };
     default:
       return {
-        title: `${who} called · ${talk || "not connected"}`,
+        title: `${who} called · ${talk || (event.connected === true || event.outcome === "connected" ? "Connected" : "Not connected")}`,
         detail:
           event.ring_seconds != null
             ? `Rang about ${event.ring_seconds}s`

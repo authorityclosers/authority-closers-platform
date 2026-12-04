@@ -751,3 +751,16 @@ it("lets a check's action go under its words rather than squeeze them", () => {
   expect(css).toMatch(/\n\.check \{[^}]*flex-wrap: wrap;/);
   expect(css).toMatch(/\n\.check > span:first-child \{\s*flex: 1 1 10rem;/);
 });
+
+it("does not wait for a recording after measured zero-talk evidence says not connected", async () => {
+  await render(
+    <AutoCaptureState
+      eventId="fictional-zero-talk"
+      connected={false}
+      confirmation="call_log"
+    />,
+  );
+  expect(host.innerHTML).toBe("");
+  expect(autoCaptureStates).not.toHaveBeenCalled();
+  expect(readCaptureGuard).not.toHaveBeenCalled();
+});

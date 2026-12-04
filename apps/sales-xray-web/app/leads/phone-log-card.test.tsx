@@ -302,7 +302,7 @@ describe("a phone-logged call in the lead's History", () => {
       ),
     ).toEqual({ title: "Asha called · 3:12", detail: "From the phone dialer" });
     expect(phoneCallText(event({ direction: "outgoing" }), "Asha").title).toBe(
-      "Asha called · not connected",
+      "Asha called · Not connected",
     );
     expect(
       phoneCallText(
@@ -317,5 +317,19 @@ describe("a phone-logged call in the lead's History", () => {
     expect(phoneCallText(event({ direction: "rejected" }), "Asha").title).toBe(
       "Asha cut their call",
     );
+  });
+  it("keeps an explicit manual connected result without inventing talk seconds", () => {
+    expect(
+      phoneCallText(
+        event({
+          direction: "outgoing",
+          connected: true,
+          outcome: "connected",
+          confirmation: "manual",
+          duration_seconds: null,
+        }),
+        "Asha",
+      ).title,
+    ).toBe("Asha called · Connected");
   });
 });
