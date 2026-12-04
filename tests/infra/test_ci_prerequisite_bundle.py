@@ -682,6 +682,61 @@ def test_storage_admission_declines_without_acquisition_or_upload(monkeypatch, c
         assert calls == []
 
 
+@pytest.mark.parametrize("old_copies", [1, 2])
+def test_identity_transition_admits_new_publication(monkeypatch, old_copies):
+    monkeypatch.setenv("PREREQ_PUBLICATION_OWNER", bundle.PUBLICATION_OWNER)
+    # Real retained bundle sizes, including the reviewed bootstrap pending expiry.
+    artifacts = [
+        publication_artifact(artifact_id=i, key="f" * 64, size=452105378) for i in range(old_copies)
+    ]
+    monkeypatch.setattr(
+        bundle, "github", lambda _: {"total_count": len(artifacts), "artifacts": artifacts}
+    )
+    admitted = bundle.admit_publication(KEY, REPO)
+    assert admitted["retained_identity_publications"] == 0
+    assert admitted["retained_bundle_bytes"] == old_copies * 452105378
+    assert admitted["reserved_upload_bytes"] == 512 * 1024 * 1024
+    assert admitted["bundle_byte_ceiling"] == 1536 * 1024 * 1024
+
+
+def test_identity_transition_refuses_third_concurrent_duplicate(monkeypatch):
+    monkeypatch.setenv("PREREQ_PUBLICATION_OWNER", bundle.PUBLICATION_OWNER)
+    artifacts = [
+        publication_artifact(artifact_id=33, key="f" * 64, size=452105378),
+        publication_artifact(artifact_id=34, size=452102261),
+    ]
+    monkeypatch.setattr(
+        bundle, "github", lambda _: {"total_count": len(artifacts), "artifacts": artifacts}
+    )
+    with pytest.raises(bundle.PublicationDeclined, match="duplicate publication declined"):
+        bundle.admit_publication(KEY, REPO)
+
+
+def test_identity_transition_retained_bundles_still_hit_storage_ceiling(monkeypatch):
+    monkeypatch.setenv("PREREQ_PUBLICATION_OWNER", bundle.PUBLICATION_OWNER)
+    artifacts = [
+        publication_artifact(artifact_id=i, key="f" * 64, size=452105378) for i in range(3)
+    ]
+    monkeypatch.setattr(bundle, "github", lambda _: {"total_count": 3, "artifacts": artifacts})
+    with pytest.raises(bundle.PublicationDeclined, match="storage admission declined"):
+        bundle.admit_publication(KEY, REPO)
+
+
+def test_identity_transition_still_refuses_total_four_gib_ceiling(monkeypatch):
+    monkeypatch.setenv("PREREQ_PUBLICATION_OWNER", bundle.PUBLICATION_OWNER)
+    old = publication_artifact(key="f" * 64, size=452105378)
+    diagnostics = {
+        **publication_artifact(artifact_id=35),
+        "name": "release-evidence",
+        "size_in_bytes": 4096 * 1024 * 1024 - 512 * 1024 * 1024 - old["size_in_bytes"] + 1,
+    }
+    monkeypatch.setattr(
+        bundle, "github", lambda _: {"total_count": 2, "artifacts": [old, diagnostics]}
+    )
+    with pytest.raises(bundle.PublicationDeclined, match="storage admission declined"):
+        bundle.admit_publication(KEY, REPO)
+
+
 def test_inventory_is_complete_before_admission_and_rechecked_before_upload(tmp_path, monkeypatch):
     monkeypatch.setenv("PREREQ_PUBLICATION_OWNER", bundle.PUBLICATION_OWNER)
     calls = []

@@ -40,7 +40,9 @@ MAX_ARCHIVE_BYTES = 1024 * 1024 * 1024
 # accepted). The total ceiling only guards against runaway growth; the bundle ceiling below stops
 # duplicate bundles. Reserve a full upload before acquisition.
 MAX_PUBLICATION_BYTES = 512 * 1024 * 1024
-MAX_RETAINED_BUNDLE_BYTES = 1024 * 1024 * 1024
+# One old-identity bundle + one new-identity bundle + the upload reserve must fit
+# during an identity transition.
+MAX_RETAINED_BUNDLE_BYTES = 1536 * 1024 * 1024
 MAX_RETAINED_ARTIFACT_BYTES = 4096 * 1024 * 1024
 MAX_IDENTITY_PUBLICATIONS = 2  # bootstrap plus one baseline/age recovery
 BOOTSTRAP_FILE = Path(__file__).with_name("ci-prerequisite-bootstrap.json")
