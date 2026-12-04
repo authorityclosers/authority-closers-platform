@@ -3126,7 +3126,11 @@ class LeadDesk:
             simulated=data.get("simulated") if isinstance(data.get("simulated"), bool) else None,
             estimated=True if event.kind == "call" and data.get("estimated") is True else None,
             recording=True if recording is not None or data.get("recording") is True else None,
-            duration_seconds=(call_seconds(call) or None)
+            duration_seconds=(
+                call_seconds(call)
+                if call.get("confirmation") == "call_log"
+                else call_seconds(call) or None
+            )
             if call is not None
             else int(data["duration_seconds"])
             if isinstance(data.get("duration_seconds"), (int, float))
