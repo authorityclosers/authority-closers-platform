@@ -61,6 +61,8 @@ export type NativeCall = {
   connected: boolean | null;
   result: NativeCallResult;
   recording: NativeRecording | null;
+  /** A native match refusal, including multiple compatible files. */
+  recordingSkipped?: string;
   /** False while the phone may still be writing the recording. */
   final: boolean;
 };
@@ -305,6 +307,9 @@ export function parseCall(raw: unknown): NativeCall | null {
     connected: typeof value.connected === "boolean" ? value.connected : null,
     result,
     recording: parseRecording(value.recording),
+    ...(text(value.recordingSkipped)
+      ? { recordingSkipped: text(value.recordingSkipped) }
+      : {}),
     final: value.final === true,
   };
 }
@@ -407,9 +412,11 @@ export function openDialer(): void {
 }
 
 let callAccount: string | null = null;
+let callAccountGeneration = 0;
 
 /** The shell supplies the authenticated workspace/person; no credential is kept. */
 export function setCallAccount(account: string | null): void {
+  if (callAccount !== account) callAccountGeneration++;
   callAccount = account;
 }
 
@@ -1339,6 +1346,9 @@ export type AutoCaptureItem = {
   due?: number;
   uploadedAt?: number;
   matched?: "name" | "call_log";
+  /** Native P0-3 queue metadata. Absent on older app builds. */
+  recordingMs?: number;
+  canCancel?: boolean;
 };
 /** Retry on one held call (the upload-status screen); null when the app can't (older builds). */
 export async function autoCaptureRetryOne(
@@ -1351,6 +1361,66 @@ export async function autoCaptureRetryOne(
     return null;
   }
 }
+/**
+ * After-call controls read local metadata only, even offline. Do not reuse the
+ * network-backed/coalesced status read across an account change. Older apps
+ * return null; they keep their existing notification Undo.
+ */
+export async function afterCallCaptureStates(
+  identity: string,
+): Promise<AutoCaptureItem[] | null> {
+  if (!inPhoneApp() || callAccount !== identity) return null;
+  const generation = callAccountGeneration;
+  try {
+    const raw = await ask<{ items?: unknown }>(
+      "autoCaptureLocalStates",
+      { identity },
+      5_000,
+    );
+    if (generation !== callAccountGeneration || !Array.isArray(raw?.items))
+      return null;
+    return raw.items.flatMap((item): AutoCaptureItem[] => {
+      if (!item || typeof item !== "object") return [];
+      const row = item as Record<string, unknown>;
+      if (!text(row.id) || !text(row.leadId) || !text(row.state) || count(row.stamp) <= 0)
+        return [];
+      return [{
+        id: text(row.id),
+        eventId: text(row.eventId),
+        leadId: text(row.leadId),
+        state: text(row.state),
+        stamp: count(row.stamp),
+        seconds: count(row.seconds),
+        recordingMs: Math.max(0, count(row.recordingMs)),
+        canCancel: row.state === "waiting" && row.canCancel === true,
+      }];
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** True is the phone's durable acknowledgement; false means it cannot stop this job. */
+export async function autoCaptureDecline(
+  id: string,
+  identity: string,
+): Promise<boolean | null> {
+  if (!inPhoneApp() || !id || callAccount !== identity) return null;
+  const generation = callAccountGeneration;
+  try {
+    const raw = await ask<{ declined?: unknown }>(
+      "autoCaptureDecline",
+      { id, identity },
+      5_000,
+    );
+    return generation === callAccountGeneration && typeof raw?.declined === "boolean"
+      ? raw.declined
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 let captureStatesRead: Promise<AutoCaptureItem[]> | null = null;
 export async function autoCaptureStates(): Promise<AutoCaptureItem[]> {
   if (!inPhoneApp()) return [];

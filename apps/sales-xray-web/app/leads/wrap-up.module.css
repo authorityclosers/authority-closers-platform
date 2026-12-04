@@ -850,3 +850,31 @@
     padding: 0 24px;
   }
 }
+
+/* The local recording choice stays visible through both outcome steps. */
+.recordingControl {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 12px;
+  background: var(--sx-surface);
+  overflow-wrap: anywhere;
+}
+.recordingControl p { margin: 0; font-weight: 600; }
+.recordingControl small { color: var(--sx-muted); }
+.recordingControl button {
+  min-height: 48px;
+  justify-self: start;
+  padding: 10px 16px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 10px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.recordingControl button:focus-visible { outline: 2px solid var(--sx-ink); outline-offset: 3px; }
+.recordingControl button:disabled { opacity: .6; cursor: wait; }
