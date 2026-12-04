@@ -2751,10 +2751,18 @@ class TouchAttachment(Model):
     sha256: str | None = Field(default=None, max_length=64)
 
 
+class TouchCallEvidence(Model):
+    outcome: Literal["connected", "not_connected", "unknown"]
+    confirmation: str | None = None
+    duration_seconds: int | None = None
+    ring_seconds: int | None = None
+
+
 class TouchView(Model):
     """One outbound touch, for the timeline line and the touch sheet."""
 
     touch_id: UUID
+    call: TouchCallEvidence | None = Field(default=None, exclude_if=lambda value: value is None)
     lead_id: UUID
     # The lead's display name, for lists of many leads' touches ("By message"); None for a
     # lead in the Bin.

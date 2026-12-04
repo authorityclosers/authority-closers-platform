@@ -298,3 +298,25 @@ it("moves the chip with the counter's last part", async () => {
   );
   expect(chip.parentElement?.className).toMatch(/partLast/);
 });
+
+it("shows measured call outcome and ring time instead of delivery Sent", async () => {
+  await act(async () =>
+    root.render(
+      <TouchLine
+        touch={touch({
+          channel: "call",
+          summary: null,
+          call: {
+            outcome: "not_connected",
+            confirmation: "call_log",
+            duration_seconds: 0,
+            ring_seconds: 39,
+          },
+        })}
+      />,
+    ),
+  );
+  expect(host.textContent).toContain("Not connected");
+  expect(host.textContent).toContain("Rang about 39s");
+  expect(host.textContent).not.toContain("Sent");
+});

@@ -2886,18 +2886,11 @@ class LeadDesk:
             for event in events
             if event.kind == "edited" and isinstance(event.data.get(transitions.UNDONE_RESULT), str)
         )
-        from .call_evidence import EVIDENCE, MANUAL, evidence_for, overlay
+        from .call_evidence import EVIDENCE, MANUAL, project_events
 
-        evidence = await evidence_for(
-            self.db,
-            self.tenant_id,
-            [event.id for event in events if event.kind == "call"],
-        )
+        projected = await project_events(self.db, self.tenant_id, events)
         tracked_data = {
-            event.id: overlay(event.data, evidence.get(str(event.id), ()))
-            for event in events
-            if event.kind == "call"
-            and (event.data.get("confirmation") or str(event.id) in evidence)
+            event_id: data for event_id, data in projected.items() if data.get("confirmation")
         }
         return LeadDetail(
             lead=row.model_copy(
@@ -3140,7 +3133,11 @@ class LeadDesk:
             else None,
             shelf=text("shelf") if event.kind == "edited" else None,
             simulated=data.get("simulated") if isinstance(data.get("simulated"), bool) else None,
-            estimated=True if event.kind == "call" and data.get("estimated") is True else None,
+            estimated=True
+            if event.kind == "call"
+            and data.get("estimated") is True
+            and (call or {}).get("confirmation") != "call_log"
+            else None,
             recording=True if recording is not None or data.get("recording") is True else None,
             duration_seconds=(
                 call_seconds(call)
@@ -3180,7 +3177,11 @@ class LeadDesk:
             event_id=event.id if event.kind == "call" else None,
             can_hide=phone_call and event.actor_person_id == self.viewer.person_id,
             private=str(event.id) in hidden,
-            direction=data["direction"] if data.get("direction") in PHONE_DIRECTIONS else None,
+            direction=data["direction"]
+            if data.get("direction") in PHONE_DIRECTIONS
+            else "outgoing"
+            if event.kind == "call" and call is not None and call.get("confirmation")
+            else None,
             action=text("action") if moved or meeting else None,
             from_label=text("from_label") if moved else None,
             move_source=text("source") if moved else None,
@@ -6404,6 +6405,11 @@ class LeadDesk:
                     data.get("via") == "phone" or data.get("recording") or data.get("simulated")
                 ):
                     in_app.setdefault(lead_id, []).append((at, event_id, data))
+        resolved_dials = set(
+            await self._call_timings(
+                [event_id for rows in in_app.values() for _, event_id, _ in rows]
+            )
+        )
         # The same call already logged from another of my phones (a reinstall or a second
         # device sends the same history under a new device id) or from another row of this
         # one: same lead, same start second, direction and length. It is one call, never two
@@ -6466,35 +6472,30 @@ class LeadDesk:
             # The app's own dial, as the phone says (3 Nov 2026): its row times the first
             # untimed dial made since the call began, however late the seller came back
             # to the app to log it; it is never a call of its own.
-            if call.in_app:
-                dial = next(
-                    (
-                        event_id
-                        for at, event_id, _ in sorted(
-                            in_app.get(lead.id, ()), key=lambda found: found[0]
-                        )
-                        if at >= start - IN_APP_BEFORE and event_id not in claimed
-                    ),
-                    None,
-                )
-                if dial is None:
-                    skipped += 1
-                else:
-                    claimed.add(dial)
-                    already += 1
-                    timing.append((key, call, lead, dial))
-                    timed_logs.append(call.log_id)
-                continue
-            end = start + timedelta(seconds=call.duration_seconds)
-            if call.direction == "outgoing" and any(
-                start - IN_APP_BEFORE <= at <= end + IN_APP_AFTER
-                for at, _, _ in in_app.get(lead.id, ())
-            ):
+            candidates = [
+                (at, event_id, data)
+                for at, event_id, data in in_app.get(lead.id, ())
+                if abs(dial_start(at, data) - start) <= DIAL_MATCH
+            ]
+            eligible = [
+                (at, event_id, data)
+                for at, event_id, data in candidates
+                if str(event_id) not in resolved_dials and event_id not in claimed
+            ]
+            if call.direction == "outgoing" and len(eligible) == 1:
+                dial = eligible[0][1]
+                claimed.add(dial)
                 already += 1
-                dial = dial_for(start, in_app.get(lead.id, ()))
-                if dial is not None:
-                    timing.append((key, call, lead, dial))
+                timing.append((key, call, lead, dial))
+                timed_logs.append(call.log_id)
                 continue
+            if call.direction == "outgoing" and len(eligible) > 1:
+                skipped += 1  # Ambiguous: keep it pending rather than swallow or guess.
+                continue
+            if call.in_app and not candidates:
+                skipped += 1  # An old app's browser dial has not arrived yet; keep its retry.
+                continue
+            # Every nearby dial was already bound: this is a separate phone call.
             talked = call.duration_seconds > 0 and call.direction in {"outgoing", "incoming"}
             twin = _same_call(
                 lead.id,
@@ -6560,7 +6561,8 @@ class LeadDesk:
                     {
                         "changed": ["call_timing"],
                         TIMED_CALL: str(dial),
-                        "duration_seconds": call.duration_seconds,
+                        call_evidence.EVIDENCE: str(dial),
+                        **call_evidence.values(call),
                         "device_id": str(command.device_id),
                     },
                     actor=self.viewer.person_id,

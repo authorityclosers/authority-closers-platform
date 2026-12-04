@@ -1607,11 +1607,13 @@ export function purgeLeads(leadIds: string[], command = commandId()) {
   );
 }
 
-export function readLead(leadId: string, signal?: AbortSignal) {
+export function readLead(leadId: string, signal?: AbortSignal, fresh = false) {
   const path = leadPath(leadId);
+  if (fresh) ahead.delete(path);
   // Read ahead: taken as it lands (or read now, if that read failed).
   return (
-    takeAhead<LeadDetail>(path, signal) ?? request<LeadDetail>(path, { signal })
+    (!fresh ? takeAhead<LeadDetail>(path, signal) : null) ??
+    request<LeadDetail>(path, { signal })
   );
 }
 
@@ -1856,6 +1858,12 @@ export type OutreachGuard = {
 
 /** One message, call, file or quote we sent a lead (a history line's `touch`). */
 export type TouchView = {
+  call?: {
+    outcome: "connected" | "not_connected" | "unknown";
+    confirmation?: string | null;
+    duration_seconds?: number | null;
+    ring_seconds?: number | null;
+  } | null;
   touch_id: string;
   lead_id?: string;
   channel: OutreachChannel;

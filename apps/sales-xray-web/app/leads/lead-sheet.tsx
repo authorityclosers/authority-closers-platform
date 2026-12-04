@@ -10,6 +10,7 @@ import { LeadPackFields } from "../industry/pack-fields";
  */
 
 import { appOrigin } from "../app-origin";
+import { usePhoneEvidenceRefresh } from "./use-phone-evidence-refresh";
 import { AutoCaptureState } from "./auto-capture-state";
 import {
   ChevronDown,
@@ -2478,7 +2479,7 @@ export function eventText(event: LeadEvent): {
             ? "From the phone dialler · recorded"
             : "From the phone dialler",
         };
-      if (event.via === "phone") {
+      if (event.via === "phone" || event.confirmation) {
         // Its recording joined this call (owner, 22 Oct 2026): one row, with the Report link.
         const text = phoneCallText(event, who);
         return event.recording
@@ -3040,7 +3041,11 @@ export function History({
                     <TouchLine touch={event.touch} actor={event.actor_name} />
                   ) : null}
                   {event.kind === "call" ? (
-                    <AutoCaptureState eventId={event.event_id} />
+                    <AutoCaptureState
+                      eventId={event.event_id}
+                      connected={event.connected}
+                      confirmation={event.confirmation}
+                    />
                   ) : null}
                   {onChanged ? (
                     <PrivacyButton event={event} onChanged={onChanged} />
@@ -5859,6 +5864,20 @@ export function LeadSheet({
       });
     return () => controller.abort();
   }, [leadId, attempt]);
+
+  usePhoneEvidenceRefresh(leadId, (signal) => {
+    if (!leadId) return;
+    void readLead(leadId, signal, true).then(
+      (next) => {
+        if (signal.aborted) return;
+        setLoaded(next);
+        setFailed(null);
+        onChanged();
+        // The current answer form keeps its key and unsaved text while evidence arrives.
+      },
+      () => undefined,
+    );
+  });
 
   const update = (next: LeadDetail) => {
     setLoaded(next);
