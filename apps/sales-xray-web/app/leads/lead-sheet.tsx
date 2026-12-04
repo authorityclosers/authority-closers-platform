@@ -6094,6 +6094,7 @@ export function LeadSheet({
       {wrapping && detail ? (
         <WrapUpFrame
           name={detail.lead.name}
+          call={after?.heard ?? null}
           line={
             after?.heard?.connected === true
               ? `Talked ${talkTime(after.heard.durationSeconds ?? 0)} · just now`

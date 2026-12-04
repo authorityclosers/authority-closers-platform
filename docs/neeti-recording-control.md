@@ -10,15 +10,11 @@ Ambiguous files require an explicit manual attachment after the outcome is saved
 
 Web responses are discarded after an account change, including switching away and back before a reply. Component state resets for each session/call; stale read/decline results cannot confirm another call's cancellation. Failed refreshes retain a known local control. Browsers show no native controls. Older apps that do not implement the local method get an unavailable message and retain the native notification Undo.
 
-## Integration ownership hold
+## Integration
 
-At branch creation, open platform PR #706 owns `app/leads/lead-sheet.tsx`. This draft does not touch that file. The one-line call prop binding is prepared outside the repo at `/home/acdev/workers/NEETI-ANDROID/P0-3-lead-sheet-integration.patch`:
+The lead sheet passes `after?.heard` into `WrapUpFrame.call`, so both app-pinned calls and fresh phone call-history events show the card while their outcome is answered. Manual/browser wrap-ups have no native call to control. A focused integration test mounts the real lead sheet, receives the native call, finds the duration and decline control inside its wrap-up dialog, and verifies decline adds no server request.
 
-```tsx
-<WrapUpFrame name={detail.lead.name} call={after?.heard ?? null} ...>
-```
-
-Apply it only after #706 releases the file, rerun focused/type checks, then push on this same sx-report branch. Until then the new recording card is component-tested but not reachable in the live lead sheet; this draft is not ready for driver merge or phone acceptance. No second sx-report PR is allowed.
+PR #706 originally owned lead-sheet.tsx. Its merge at main 8ed7e14b released the file; this branch integrated that main and then applied the call binding. The external one-line patch remains historical evidence and must not be reapplied. No other open PR owns the integrated paths.
 
 ## Validation
 

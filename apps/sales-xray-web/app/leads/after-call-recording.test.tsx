@@ -5,6 +5,7 @@ import type { AutoCaptureItem, NativeCall } from "./native-phone";
 
 const phone = vi.hoisted(() => ({
   inApp: true,
+  listeners: new Set<(call: NativeCall) => void>(),
   account: { tenantId: "tenant", personId: "person", sessionId: "session" },
   read: vi.fn<() => Promise<AutoCaptureItem[] | null>>(),
   decline: vi.fn<() => Promise<boolean | null>>(),
@@ -15,11 +16,18 @@ vi.mock("./native-phone", async (load) => ({
   inPhoneApp: () => phone.inApp,
   afterCallCaptureStates: phone.read,
   autoCaptureDecline: phone.decline,
+  readLastCall: async () => null,
+  onPhoneCall: (listener: (call: NativeCall) => void) => {
+    phone.listeners.add(listener);
+    return () => phone.listeners.delete(listener);
+  },
 }));
 
 import { AfterCallRecording, recordingForCall } from "./after-call-recording";
 import { reportRows, WrapUpFrame } from "./wrap-up";
 import { trackFor } from "./auto-capture-state";
+import { LeadSheet } from "./lead-sheet";
+import type { LeadDetail } from "./leads-client";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root;
@@ -40,6 +48,7 @@ async function show(value = call) {
 beforeEach(() => {
   vi.useFakeTimers();
   phone.inApp = true;
+  phone.listeners.clear();
   phone.account = { tenantId: "tenant", personId: "person", sessionId: "session" };
   phone.read.mockReset().mockResolvedValue([{ ...job }]);
   phone.decline.mockReset().mockResolvedValue(true);
@@ -52,6 +61,7 @@ afterEach(async () => {
   host.remove();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("the after-call recording choice", () => {
@@ -162,6 +172,34 @@ describe("the after-call recording choice", () => {
     await show({ ...call, identity: "other:person" });
     expect(host.textContent).toBe("");
     expect(phone.read).not.toHaveBeenCalled();
+  });
+  it("wires the native call into the real lead sheet and declines without a server write", async () => {
+    Element.prototype.scrollIntoView = () => undefined;
+    const detail = {
+      lead: { lead_id: call.leadId, revision: 1, name: "Ravi Kulkarni", company: null,
+        city: null, language: null, interest: null, phone_last4: "0000", stage: "new",
+        stage_label: "New", source: "manual", source_label: "Added by hand",
+        owner_person_id: null, owner_name: null, why: "", why_kind: "open", next_action_at: null,
+        created_at: "2026-12-04T00:00:00Z", attempts: 1, calls: 1, last_result: null,
+        last_result_label: null, test_data: true },
+      phone: null, email: null, owner_reason: null, next_action_note: null, fields: [],
+      source_fields: [], events: [], can_edit: true, can_assign: false, reps: [], call_mode: "phone",
+    } as LeadDetail;
+    const request = vi.fn(async (url: string) => url.includes(`/leads/${call.leadId}`)
+      ? Response.json(detail) : Response.json({ detail: "Not Found" }, { status: 404 }));
+    vi.stubGlobal("fetch", request);
+    await act(async () => root.render(<LeadSheet leadId={call.leadId} me={null}
+      onClose={() => undefined} onChanged={() => undefined} />));
+    await act(async () => phone.listeners.forEach((listener) => listener(call)));
+    for (let i = 0; i < 10; i++) await act(async () => { await Promise.resolve(); });
+    const dialog = document.querySelector('[aria-label="After the call with Ravi Kulkarni"]');
+    expect(dialog?.textContent).toContain("Recording found · 1m 12s");
+    expect(dialog?.contains(button()!)).toBe(true);
+    const requestsBeforeDecline = request.mock.calls.length;
+    await act(async () => button()!.click());
+    expect(dialog?.textContent).toContain("This recording won't be uploaded.");
+    expect(phone.decline).toHaveBeenCalledExactlyOnceWith("job-1", "tenant:person");
+    expect(request.mock.calls.length).toBe(requestsBeforeDecline);
   });
   it("renders inside the wrap-up frame across outcome steps, and omits controls once saved", async () => {
     await act(async () => root.render(<WrapUpFrame name="Ravi" call={call}><p>Step one</p></WrapUpFrame>));
