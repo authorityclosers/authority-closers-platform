@@ -91,10 +91,10 @@ def prepare(rows: list[dict[str, str]]) -> dict[str, Any]:
             raise ValueError("Unmapped CRM status")
         stage = STAGES[row["status_raw"]]
         system = row["source_system"]
-        if system not in {"neeti_crm_export", "meta_form_sheet"}:
+        if system not in {"ea_crm_export", "meta_form_sheet"}:
             raise ValueError("Unmapped source system")
-        label = "Neeti CRM" if system == "neeti_crm_export" else "Meta form"
-        record = {**row, "Owner in Neeti": row["owner"], "Source system": label}
+        label = "EA CRM" if system == "ea_crm_export" else "Meta form"
+        record = {**row, "Owner in EA CRM": row["owner"], "Source system": label}
         history.append(
             {
                 "id": row["lead_id"],
