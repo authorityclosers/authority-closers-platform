@@ -1,6 +1,6 @@
 # Lead email — issue #718
 
-Owner brief: NEETI-EXTRA, 4 December 2026; parity F-246..F-252. This slice adds
+Owner brief: SX-PARITY-EXTRA, 4 December 2026; parity F-246..F-252. This slice adds
 email settings, a lead composer/history panel, versioned templates, frozen bulk
 audiences and an opt-in welcome rule. After PR #714 merged at 004930bc, the new panel mounts after the existing
 lead task controls in `lead-sheet.tsx`. Its call brief → Log a call order stays intact.
