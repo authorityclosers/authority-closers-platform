@@ -462,6 +462,10 @@ def test_http_settings_idempotency_csrf_lead_isolation_and_template_versions(
                 assert stale.status_code == 409
                 versions = await client.get(f"{BASE}/templates?template_id={template_id}")
                 assert {v["version"] for v in versions.json()} == {1, 2}
+                started = await client.post(BASE + "/oauth/microsoft/start", headers=WRITE)
+                assert started.status_code == 200, started.text
+                redirect = parse_qs(urlsplit(started.json()["url"]).query)["redirect_uri"][0]
+                assert redirect == ORIGIN + BASE + "/oauth/microsoft/callback"
                 monkeypatch.delenv("AC_EMAIL_MICROSOFT_CLIENT_SECRET")
                 unavailable = await client.post(BASE + "/oauth/microsoft/start", headers=WRITE)
                 assert unavailable.status_code == 409 and "being set up" in unavailable.text
