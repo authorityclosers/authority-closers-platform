@@ -63,6 +63,11 @@ every request that is not a GET is refused in the browser, except the QA account
 workspace choice. Read `state/status.json` for the latest run; `state/RED.md` exists while the same failure has shown
 twice in a row.
 
+The production host defaults to `app.salesxray.in`. `SX_HOST` explicitly overrides it; an empty value uses the
+production default. After a domain cutover, the operator must install the monitor from the reviewed checkout:
+changing the repository does not update `/home/acdev/qa-monitor`. Keep any working systemd host override until the
+installed copy has the canonical default and a scheduled run is green.
+
 ## Phone smoke
 
 ```sh
