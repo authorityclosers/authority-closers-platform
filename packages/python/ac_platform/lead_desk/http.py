@@ -40,6 +40,7 @@ from ac_platform.lead_desk import (
     due_soon,
     duplicate_queue,
     finder,
+    leave,
     load,
     merging,
     notify_prefs,
@@ -1537,6 +1538,26 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         no_query(request)
         async with desk_for(request, response) as lead_desk:
             return await lead_desk.me()
+
+    @router.get("/availability", response_model=leave.AvailabilityList)
+    async def availability(request: Request, response: Response) -> leave.AvailabilityList:
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return await leave.read(lead_desk)
+
+    @router.get("/availability/me", response_model=leave.AvailabilityView)
+    async def my_availability(request: Request, response: Response) -> leave.AvailabilityView:
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return (await leave.read(lead_desk, lead_desk.viewer.person_id)).people[0]
+
+    @router.put("/availability/{person_id}", response_model=leave.AvailabilityView)
+    async def set_availability(
+        person_id: UUID, command: leave.AvailabilityCommand, request: Request, response: Response
+    ) -> leave.AvailabilityView:
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return await leave.save(lead_desk, person_id, command)
 
     @router.put("/me/taking", response_model=Me, response_model_by_alias=True)
     async def set_taking(command: TakingLeads, request: Request, response: Response) -> Me:

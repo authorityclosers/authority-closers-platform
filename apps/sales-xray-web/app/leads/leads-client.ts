@@ -297,6 +297,7 @@ export type LeadDetail = {
     name: string;
     open_leads: number;
     available: boolean;
+    on_leave?: boolean;
     /** Their photo, once the server sends it; else their character (#33). */
     photo_url?: string | null;
   }[];
@@ -360,6 +361,9 @@ export type RepView = {
   role: string;
   revision: number;
   available: boolean;
+  /** The saved switch, independent of effective availability during leave. */
+  taking_leads?: boolean | null;
+  on_leave?: boolean;
   /** The seller's open-lead limit; null: no limit. */
   max_open: number | null;
   /** The organisation's default applies (the seller has no rules of their own yet). */

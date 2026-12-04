@@ -134,7 +134,7 @@ export function ReassignSheet({
                     <small>
                       {has
                         ? "Has this lead now"
-                        : `${rep.open_leads} open lead${rep.open_leads === 1 ? "" : "s"}${rep.available ? "" : " · away now"}`}
+                        : `${rep.open_leads} open lead${rep.open_leads === 1 ? "" : "s"}${rep.on_leave ? " · On leave" : rep.available ? "" : " · away now"}`}
                     </small>
                   </span>
                   {has ? (

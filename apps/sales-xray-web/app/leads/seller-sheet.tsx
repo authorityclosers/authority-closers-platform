@@ -399,7 +399,9 @@ export function SellerSheet({
   const own = rep && callAi ? levelFor(callAi, rep.person_id) : null;
   const startLevel: CallAiLevel | "" = own?.own ? own.level : "";
   const [aiLevel, setAiLevel] = useState<CallAiLevel | "">(startLevel);
-  const [available, setAvailable] = useState(rep?.available ?? true);
+  const [available, setAvailable] = useState(
+    rep?.taking_leads ?? rep?.available ?? true,
+  );
   const [cap, setCap] = useState<LimitDraft>(() =>
     limitDraft(rep ? rep.max_open : undefined),
   );
@@ -568,9 +570,11 @@ export function SellerSheet({
             <SwitchRow
               label="Takes new leads"
               hint={
-                available
-                  ? `On: new leads can go to ${name} now`
-                  : `Off: no new leads go to ${name}`
+                rep?.on_leave
+                  ? `On leave: new leads skip ${name}. This preference applies after leave.`
+                  : available
+                    ? `On: new leads can go to ${name} now`
+                    : `Off: no new leads go to ${name}`
               }
               checked={available}
               onChange={setAvailable}

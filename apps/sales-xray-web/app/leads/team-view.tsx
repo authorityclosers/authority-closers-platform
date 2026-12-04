@@ -536,7 +536,9 @@ export function TeamView({
                     </span>
                   </th>
                   <td>
-                    {rep.available ? (
+                    {rep.on_leave ? (
+                      <Badge>On leave</Badge>
+                    ) : rep.available ? (
                       <Badge tone="good">Yes</Badge>
                     ) : (
                       <Badge>Away</Badge>
@@ -593,7 +595,9 @@ export function TeamView({
                   <Avatar name={rep.name} size={24} />
                   {rep.name}
                 </Link>
-                {rep.available ? (
+                {rep.on_leave ? (
+                  <Badge>On leave</Badge>
+                ) : rep.available ? (
                   <Badge tone="good">Takes leads</Badge>
                 ) : (
                   <Badge>Away</Badge>

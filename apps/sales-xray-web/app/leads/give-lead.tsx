@@ -175,7 +175,7 @@ export function GiveLeadSheet({
               />
             }
             title={displayName(rep.name)}
-            note={`${rep.open_leads} open lead${rep.open_leads === 1 ? "" : "s"}${rep.available ? "" : " · away now"}`}
+            note={`${rep.open_leads} open lead${rep.open_leads === 1 ? "" : "s"}${rep.on_leave ? " · On leave" : rep.available ? "" : " · away now"}`}
             end={<Mark on={to === rep.person_id} />}
             chevron={false}
             disabled={busy}

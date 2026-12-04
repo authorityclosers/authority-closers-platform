@@ -321,7 +321,9 @@ export function SellerSections({
                     (level && !canManage) ? (
                       <div className={`${family.chips} ${styles.leadChips}`}>
                         {rep && !rep.available ? (
-                          <span className={family.chip}>Not taking leads</span>
+                          <span className={family.chip}>
+                            {rep.on_leave ? "On leave" : "Not taking leads"}
+                          </span>
                         ) : null}
                         {rep && overBy(rep) > 0 ? (
                           <span
@@ -658,7 +660,7 @@ function RulesCard({
   rep: RepView;
   onTeam: (team: Team) => void;
 }) {
-  const [available, setAvailable] = useState(rep.available);
+  const [available, setAvailable] = useState(rep.taking_leads ?? rep.available);
   const [cap, setCap] = useState(() => limitDraft(rep.max_open));
   const [languages, setLanguages] = useState(rep.languages.join(", "));
   const [areas, setAreas] = useState(rep.areas.join(", "));

@@ -34,6 +34,43 @@ from sqlalchemy.sql.elements import conv
 from ac_platform.db.base import Base
 
 
+class LeadAvailability(Base):
+    """Append-only availability decisions; the highest revision is current."""
+
+    __tablename__ = "lead_desk_availability"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "person_id"],
+            ["memberships.tenant_id", "memberships.person_id"],
+            name="fk_lead_availability_member",
+        ),
+        ForeignKeyConstraint(
+            ["actor_person_id"],
+            ["persons.id"],
+            name="fk_lead_availability_actor",
+        ),
+        UniqueConstraint("tenant_id", "command_id", name="uq_lead_availability_command"),
+        CheckConstraint("revision >= 1", name="lead_availability_revision"),
+        CheckConstraint(
+            "(status = 'available' AND starts_on IS NULL AND ends_on IS NULL AND reason IS NULL) "
+            "OR (status = 'on_leave' AND starts_on IS NOT NULL "
+            "AND (ends_on IS NULL OR ends_on >= starts_on))",
+            name="lead_availability_dates",
+        ),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    person_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    command_id: Mapped[UUID] = mapped_column(Uuid)
+    status: Mapped[str] = mapped_column(String(16))
+    starts_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    ends_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    actor_person_id: Mapped[UUID] = mapped_column(Uuid)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Lead(Base):
     __tablename__ = "lead_desk_leads"
     __table_args__ = (

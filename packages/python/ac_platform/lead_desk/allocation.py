@@ -40,6 +40,7 @@ class RepState:
     areas: tuple[str, ...] = ()
     interests: tuple[str, ...] = ()
     last_assigned_at: datetime | None = None
+    on_leave: bool = False
 
 
 @dataclass(frozen=True, slots=True)

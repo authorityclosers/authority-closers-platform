@@ -320,7 +320,7 @@ function ShareRow({
       <span className={styles.name}>
         <strong>{part.name}</strong>
         {person && !person.available ? (
-          <small>Not taking leads now</small>
+          <small>{person.on_leave ? "On leave" : "Not taking leads now"}</small>
         ) : null}
       </span>
       <label className={styles.percent}>
