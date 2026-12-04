@@ -306,14 +306,39 @@ def find_bootstrap(key: str, repository: str, now: datetime) -> dict | None:
     return None
 
 
-def validate_artifact(artifact: dict, ref: dict) -> None:
+def validate_artifact(artifact: dict, ref: dict, *, same_run_pr: bool = False) -> None:
+    expected_head = ref["source_sha"]
+    diagnostic = ""
+    if (
+        same_run_pr
+        and os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
+        and os.environ.get("GITHUB_RUN_ID") == str(ref["run_id"])
+    ):
+        # A PR bundle is built from GITHUB_SHA (the checked-out merge), while
+        # GitHub records the PR branch head on its artifact. Bind both, only in
+        # the consumer for this exact run; discovery/bootstrap remain strict.
+        def safe_sha(value: object) -> str:
+            return value if isinstance(value, str) and COMMIT.fullmatch(value) else "<invalid>"
+
+        merge_sha = os.environ.get("GITHUB_SHA")
+        diagnostic = (
+            f" (merge_sha={safe_sha(merge_sha)}, "
+            f"artifact_head_sha={safe_sha(artifact.get('workflow_run', {}).get('head_sha'))})"
+        )
+        try:
+            event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+            expected_head = event["pull_request"]["head"]["sha"]
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise IntegrityError("cannot verify same-run PR producer" + diagnostic) from error
+        if not COMMIT.fullmatch(str(expected_head)) or ref["source_sha"] != merge_sha:
+            raise IntegrityError("same-run PR source does not match checkout/event" + diagnostic)
     if (
         artifact.get("id") != ref["artifact_id"]
         or artifact.get("workflow_run", {}).get("id") != ref["run_id"]
-        or artifact.get("workflow_run", {}).get("head_sha") != ref["source_sha"]
+        or artifact.get("workflow_run", {}).get("head_sha") != expected_head
         or normalized_digest(artifact.get("digest", "")) != ref["digest"]
     ):
-        raise IntegrityError("GitHub artifact does not match the pinned producer")
+        raise IntegrityError("GitHub artifact does not match the pinned producer" + diagnostic)
 
 
 def admit_publication(key: str, repository: str, recovery: dict | None = None) -> dict:
@@ -451,7 +476,7 @@ def download(ref: dict, key: str, directory: Path) -> tuple[Path, dict]:
     repository = os.environ["GITHUB_REPOSITORY"]
     validate_reference(ref, key, repository)
     artifact = github(f"repos/{repository}/actions/artifacts/{ref['artifact_id']}")
-    validate_artifact(artifact, ref)
+    validate_artifact(artifact, ref, same_run_pr=True)
     if artifact.get("expired"):
         raise PublisherUnavailable("pinned prerequisite artifact expired")
     directory.mkdir(parents=True, exist_ok=False)

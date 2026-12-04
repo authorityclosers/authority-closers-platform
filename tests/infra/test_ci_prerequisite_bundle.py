@@ -506,6 +506,105 @@ def publication_artifact(*, artifact_id=34, key=KEY, age=1, expires=24, size=452
     }
 
 
+@pytest.mark.parametrize(
+    "case",
+    [
+        "same-run",
+        "wrong-head",
+        "wrong-merge",
+        "different-run",
+        "push-consumer",
+        "missing-run",
+        "missing-event",
+        "missing-payload",
+        "invalid-payload",
+        "missing-head",
+        "invalid-head",
+        "wrong-artifact-run",
+        "wrong-artifact-id",
+        "wrong-digest",
+        "wrong-identity",
+        "wrong-repository",
+        "expired",
+    ],
+)
+def test_pull_request_bundle_handoff_is_bound_to_same_run_and_both_shas(
+    tmp_path, monkeypatch, case
+):
+    path, ref, manifest = fixture_archive(tmp_path)
+    head_sha = "e" * 40  # PR branch head differs from the checked-out merge SHA.
+    event_path = tmp_path / "event.json"
+    event_path.write_text(json.dumps({"pull_request": {"head": {"sha": head_sha}}}))
+    for name, value in {
+        "GITHUB_REPOSITORY": REPO,
+        "GITHUB_RUN_ID": "12",
+        "GITHUB_EVENT_NAME": "pull_request",
+        "GITHUB_SHA": SHA,
+        "GITHUB_EVENT_PATH": str(event_path),
+    }.items():
+        monkeypatch.setenv(name, value)
+    artifact = publication_artifact()
+    artifact["digest"] = "sha256:" + ref["digest"]
+    artifact["workflow_run"]["head_sha"] = head_sha
+    if case == "wrong-head":
+        artifact["workflow_run"]["head_sha"] = "f" * 40
+    elif case == "wrong-merge":
+        monkeypatch.setenv("GITHUB_SHA", "f" * 40)
+    elif case == "different-run":
+        monkeypatch.setenv("GITHUB_RUN_ID", "99")
+    elif case == "push-consumer":
+        monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
+    elif case in ("missing-run", "missing-event"):
+        monkeypatch.delenv("GITHUB_RUN_ID" if case == "missing-run" else "GITHUB_EVENT_NAME")
+    elif case == "missing-payload":
+        monkeypatch.delenv("GITHUB_EVENT_PATH")
+    elif case == "invalid-payload":
+        event_path.write_text("invalid JSON")
+    elif case == "missing-head":
+        event_path.write_text('{"pull_request": {"head": {}}}')
+    elif case == "invalid-head":
+        event_path.write_text('{"pull_request": {"head": {"sha": "invalid"}}}')
+    elif case == "wrong-artifact-run":
+        artifact["workflow_run"]["id"] = 99
+    elif case == "wrong-artifact-id":
+        artifact["id"] = 99
+    elif case == "wrong-digest":
+        artifact["digest"] = "f" * 64
+    elif case == "wrong-identity":
+        ref["identity"] = "f" * 64
+    elif case == "wrong-repository":
+        ref["repository"] = "foreign/project"
+    elif case == "expired":
+        artifact["expired"] = True
+
+    calls = []
+
+    def github(endpoint, *, output=None):
+        calls.append(endpoint)
+        if output is not None:
+            shutil.copyfile(path, output)
+            return None
+        return artifact
+
+    monkeypatch.setattr(bundle, "github", github)
+    monkeypatch.setattr(bundle, "baseline", lambda: HOST)
+    if case == "same-run":
+        target, actual = bundle.download(ref, KEY, tmp_path / "download")
+        assert actual == manifest
+        assert actual["producer"]["source_sha"] == SHA
+        assert (target / "debs/fictional_1_all.deb").is_file()
+        # The same environment never relaxes discovery or bootstrap validation.
+        with pytest.raises(bundle.IntegrityError, match="pinned producer"):
+            bundle.validate_artifact(artifact, ref)
+    else:
+        with pytest.raises((bundle.IntegrityError, bundle.PublisherUnavailable)) as error:
+            bundle.download(ref, KEY, tmp_path / "download")
+        assert not any(endpoint.endswith("/zip") for endpoint in calls)
+        if case == "wrong-head":
+            assert f"merge_sha={SHA}" in str(error.value)
+            assert f"artifact_head_sha={'f' * 40}" in str(error.value)
+
+
 def pinned_bootstrap(tmp_path, monkeypatch):
     pin = {
         "identity": KEY,
