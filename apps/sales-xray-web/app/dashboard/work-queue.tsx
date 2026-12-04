@@ -63,7 +63,7 @@ function QueueLead({ lead, note }: { lead: LeadRow; note?: string }) {
 
 export function WorkQueue() {
   const [queue, setQueue] = useState<Queue | null>(null);
-  const tab = useSyncExternalStore(
+  const requestedTab = useSyncExternalStore(
     (change) => {
       window.addEventListener("popstate", change);
       window.addEventListener("sx:queue-tab", change);
@@ -141,6 +141,15 @@ export function WorkQueue() {
     ) : (
       <AppCardSkeleton title="Work queue" logo={logo} lines={4} />
     );
+  const tabs = TABS.filter(
+    ([key]) =>
+      (key !== "visits" && key !== "hot") || (queue.counts[key] ?? 0) > 0,
+  );
+  // A saved URL or a refresh can empty a previously selected optional tab.
+  // Keep one visible tab selected and its panel labelled by a real button.
+  const tab = tabs.some(([key]) => key === requestedTab)
+    ? requestedTab
+    : "priority";
   const leads =
     tab === "fresh"
       ? queue.fresh
@@ -185,7 +194,7 @@ export function WorkQueue() {
         {busy ? "Refreshing…" : "Refresh"}
       </button>
       <div role="tablist" aria-label="Work queue" className={styles.tabs}>
-        {TABS.map(([key, label], index) => (
+        {tabs.map(([key, label], index) => (
           <button
             key={key}
             type="button"
@@ -200,16 +209,16 @@ export function WorkQueue() {
                 event.key === "Home"
                   ? 0
                   : event.key === "End"
-                    ? TABS.length - 1
+                    ? tabs.length - 1
                     : event.key === "ArrowRight"
-                      ? (index + 1) % TABS.length
+                      ? (index + 1) % tabs.length
                       : event.key === "ArrowLeft"
-                        ? (index + TABS.length - 1) % TABS.length
+                        ? (index + tabs.length - 1) % tabs.length
                         : null;
               if (at === null) return;
               event.preventDefault();
-              selected(TABS[at][0]);
-              document.getElementById(`queue-tab-${TABS[at][0]}`)?.focus();
+              selected(tabs[at][0]);
+              document.getElementById(`queue-tab-${tabs[at][0]}`)?.focus();
             }}
           >
             {label}

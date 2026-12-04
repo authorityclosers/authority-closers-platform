@@ -1,0 +1,115 @@
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, expect, it, vi } from "vitest";
+import {
+  CaptureCoveragePanel,
+  CaptureCoverageView,
+  type CaptureCoverage,
+} from "./capture-coverage";
+import { WorkspaceAccessContext } from "../workspace-access";
+import { COVERAGE_COPY } from "./capture-coverage-copy";
+
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+const value: CaptureCoverage = {
+  periods: [
+    { days: 7, answered: 4, found: 0, rate: 0 },
+    { days: 30, answered: 0, found: 0, rate: null },
+    { days: 90, answered: 4, found: 2, rate: 50 },
+  ],
+  notes: { unmatched_calls: 2, dials_without_outcome: 3, no_sync_24h: true },
+  truncated: true,
+};
+let root: Root | undefined;
+let host: HTMLDivElement;
+async function render(view: React.ReactNode) {
+  if (!root) {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+  }
+  await act(async () => root!.render(view));
+}
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = undefined;
+  host?.remove();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+it.each([
+  [
+    "en",
+    "Recording found · 7 days 0% (0 of 4)",
+    "Recording found · 90 days 50% (2 of 4)",
+  ],
+  [
+    "hi",
+    "रिकॉर्डिंग मिली · 7 दिन 0% (4 में से 0)",
+    "रिकॉर्डिंग मिली · 90 दिन 50% (4 में से 2)",
+  ],
+  [
+    "mr",
+    "रेकॉर्डिंग मिळाली · 7 दिवस 0% (4 पैकी 0)",
+    "रेकॉर्डिंग मिळाली · 90 दिवस 50% (4 पैकी 2)",
+  ],
+] as const)(
+  "keeps compact %s periods, no-call distinction and quality caveats",
+  async (language, first, last) => {
+    await render(
+      <CaptureCoverageView value={value} language={language} compact />,
+    );
+    const rows = [...host.querySelectorAll("li")].map((li) => li.textContent);
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toBe(first);
+    expect(rows[2]).toBe(last);
+    expect(rows[1]).toContain(COVERAGE_COPY[language].noCalls);
+    expect(rows[1]).not.toContain("0%");
+    for (const line of [
+      "quality",
+      "unconfirmed",
+      "noOutcome",
+      "includes",
+      "noSync",
+      "truncated",
+    ] as const)
+      expect(host.textContent).toContain(COVERAGE_COPY[language][line]);
+    expect(host.querySelector("[lang]")?.getAttribute("lang")).toBe(language);
+  },
+);
+it("uses browser language and updates on languagechange without another data read", async () => {
+  let locale = "hi-IN";
+  vi.spyOn(navigator, "language", "get").mockImplementation(() => locale);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async () => Response.json(value)),
+  );
+  await render(
+    <WorkspaceAccessContext.Provider
+      value={{
+        status: "ready",
+        authenticated: true,
+        context: {
+          personId: "fictional-member",
+          tenantId: "fictional-workspace",
+          sessionId: "fictional-session",
+        },
+        retry: () => {},
+      }}
+    >
+      <CaptureCoveragePanel />
+    </WorkspaceAccessContext.Provider>,
+  );
+  expect(host.querySelector("h2")?.textContent).toBe(COVERAGE_COPY.hi.title);
+  for (const [next, title] of [
+    ["mr-IN", COVERAGE_COPY.mr.title],
+    ["en-IN", COVERAGE_COPY.en.title],
+    ["fr-FR", COVERAGE_COPY.en.title],
+  ]) {
+    locale = next;
+    await act(async () => window.dispatchEvent(new Event("languagechange")));
+    expect(host.querySelector("h2")?.textContent).toBe(title);
+  }
+  expect(fetch).toHaveBeenCalledOnce();
+});

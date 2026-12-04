@@ -197,3 +197,22 @@
   font-size: var(--sx-text-sm);
   line-height: var(--sx-leading-20);
 }
+
+/* Coverage stays a small note after the existing Growth sections. Each period
+   has its own row; long translated words wrap inside the existing card. */
+.coverage {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+.coveragePeriods {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}

@@ -504,8 +504,6 @@ export function SalesHome({
       {/* The month's revenue against its target, above both modes
           (capture-setup session, 31 Oct 2026). */}
       <RevenueBar scope={shown === "team" ? "team" : "mine"} />
-      {shown === "mine" ? <WorkQueue /> : null}
-
       <div
         key={shown}
         className={styles.mode}
@@ -523,6 +521,7 @@ export function SalesHome({
           <SellerHome state={desk} onDrawn={onDrawn} />
         )}
       </div>
+      {shown === "mine" ? <WorkQueue /> : null}
     </div>
   );
 }

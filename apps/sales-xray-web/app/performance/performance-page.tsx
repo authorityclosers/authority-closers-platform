@@ -82,11 +82,11 @@ export function PerformanceRoute({
         <PageHeader title={title} titleInBar />
       </div>
       {section ? <h2 className={styles.section}>{section}</h2> : null}
-      <CaptureCoveragePanel />
       <PerformanceView
         key={`${access.context?.personId}:${access.context?.tenantId}`}
         visual={visual}
       />
+      <CaptureCoveragePanel />
     </AcquisitionShell>
   );
 }
