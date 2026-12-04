@@ -1465,3 +1465,98 @@ export function findOldRecordings(args: {
 }): Promise<unknown> {
   return ask("findOldRecordings", args, 120_000);
 }
+
+export const CAPTURE_HEALTH_STATES = [
+  "ready",
+  "needs_folder",
+  "not_recording",
+  "switch_dialer",
+  "third_party_dialer",
+  "google_share",
+  "no_recorder",
+  "permission_lost",
+  "off",
+] as const;
+export type RecordingHealthState = (typeof CAPTURE_HEALTH_STATES)[number];
+export type RecordingHealth = {
+  state: RecordingHealthState;
+  cause: string;
+  title: string;
+  body: string;
+  fix:
+    | "folder"
+    | "appSettings"
+    | "recorder"
+    | "dialer"
+    | "share"
+    | "uploads"
+    | "setup"
+    | "manual";
+  consecutiveMisses: number;
+  lastFoundAt: number | null;
+  checkedAt: number;
+};
+export function parseRecordingHealth(raw: unknown): RecordingHealth | null {
+  if (!raw || typeof raw !== "object") return null;
+  const value = raw as Record<string, unknown>;
+  if (
+    value.available !== true ||
+    !CAPTURE_HEALTH_STATES.includes(value.state as RecordingHealthState) ||
+    ![
+      "folder",
+      "appSettings",
+      "recorder",
+      "dialer",
+      "share",
+      "uploads",
+      "setup",
+      "manual",
+    ].includes(String(value.fix)) ||
+    typeof value.checkedAt !== "number" ||
+    !Number.isFinite(value.checkedAt) ||
+    !Number.isInteger(value.consecutiveMisses) ||
+    Number(value.consecutiveMisses) < 0 ||
+    Number(value.consecutiveMisses) > 300 ||
+    !["cause", "title", "body"].every((key) => typeof value[key] === "string")
+  )
+    return null;
+  return {
+    state: value.state as RecordingHealthState,
+    cause: text(value.cause),
+    title: text(value.title),
+    body: text(value.body),
+    fix: value.fix as RecordingHealth["fix"],
+    consecutiveMisses: Number(value.consecutiveMisses),
+    checkedAt: value.checkedAt,
+    lastFoundAt:
+      typeof value.lastFoundAt === "number" &&
+      Number.isFinite(value.lastFoundAt)
+        ? value.lastFoundAt
+        : null,
+  };
+}
+/** Every response is guarded against account switches, including a switch away and back. */
+export async function recordingHealth(
+  identity: string,
+  method:
+    | "captureHealth"
+    | "captureHealthBind"
+    | "captureHealthFix"
+    | "captureHealthNoRecorder" = "captureHealth",
+  noRecorder?: boolean,
+): Promise<RecordingHealth | null> {
+  if (!inPhoneApp() || callAccount !== identity) return null;
+  const generation = callAccountGeneration;
+  try {
+    const raw = await ask(
+      method,
+      { identity, ...(noRecorder === undefined ? {} : { noRecorder }) },
+      method === "captureHealthBind" ? 30_000 : 5_000,
+    );
+    return generation === callAccountGeneration
+      ? parseRecordingHealth(raw)
+      : null;
+  } catch {
+    return null;
+  }
+}

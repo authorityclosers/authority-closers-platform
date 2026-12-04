@@ -216,6 +216,7 @@ def test_a_seller_agrees_finishes_on_a_phone_and_team_sees_it(
                     "recording",
                     "devices",
                     "call_confirmation",
+                    "capture_coverage",  # P0-4 adds discovery coverage independently of uploads.
                 }
                 assert rows[str(seller.person_id)]["call_confirmation"] is None
                 # No lead calls today: nothing without a recording, each or in all.

@@ -5984,6 +5984,8 @@ class LeadDesk:
 
         No direction is inferred from audio. Replays return the same call event.
         """
+        from ac_platform.call_ai.capture_health import recording_found
+
         _, config = await self.settings()
         phone = normalise_phone(
             command.number, default_country=str(config.get("default_country") or "91")
@@ -6026,6 +6028,7 @@ class LeadDesk:
                 or seen.actor_person_id != self.viewer.person_id
             ):
                 raise DeskError(409, "This recording belongs to another call.")
+            await recording_found(self, seen.id, lead.id)
             return PhoneLogged(
                 log_id=str(command.command_id),
                 lead_id=lead.id,
@@ -6081,6 +6084,7 @@ class LeadDesk:
                 at=start,
             )
             await self.db.flush()
+        await recording_found(self, event.id, lead.id)
         return PhoneLogged(
             log_id=str(command.command_id),
             lead_id=lead.id,
