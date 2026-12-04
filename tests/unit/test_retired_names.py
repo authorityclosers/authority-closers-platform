@@ -20,7 +20,7 @@ def _tracked() -> list[str]:
     git = shutil.which("git")
     if git:
         try:
-            out = subprocess.run(
+            out = subprocess.run(  # noqa: S603 - fixed git command on this checkout
                 [git, "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True
             ).stdout.decode()
             files = [p for p in out.split("\0") if p]
