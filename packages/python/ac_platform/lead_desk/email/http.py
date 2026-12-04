@@ -75,11 +75,18 @@ def template_view(row: EmailTemplate) -> dict[str, Any]:
 def install(application: FastAPI, ctx: RouteContext) -> None:
     router = APIRouter(prefix="/v1/lead-desk/email", tags=["lead-email"])
     read_actor = getattr(ctx.require_actor, "read_only", ctx.require_actor)
-    origin = str(ctx.settings.sales_xray_app_url or "").rstrip("/")
 
     def host(request: Request) -> None:
         if not ctx.settings.is_sales_xray_host(request.url.hostname):
             raise HTTPException(404, "Email isn't available here.", headers=PRIVATE)
+
+    def request_origin(request: Request) -> str:
+        host(request)
+        # Return to the same approved host family as the host-only session cookie.
+        origin = ctx.settings.sales_xray_origin_for(request.url.hostname)
+        if not origin:
+            raise providers.ProviderError("unavailable")
+        return origin.rstrip("/")
 
     @asynccontextmanager
     async def desk_for(
@@ -180,7 +187,7 @@ def install(application: FastAPI, ctx: RouteContext) -> None:
             cfg = providers.app(provider)
             if cfg is None:
                 raise providers.ProviderError("unavailable")
-            return {"url": await service.start_connect(desk, cfg, origin)}
+            return {"url": await service.start_connect(desk, cfg, request_origin(request))}
 
     @router.get("/oauth/{provider}/callback")
     async def callback(
@@ -191,6 +198,7 @@ def install(application: FastAPI, ctx: RouteContext) -> None:
         code: str | None = Query(default=None, max_length=16_384),
         error: str | None = Query(default=None, max_length=200),
     ) -> RedirectResponse:
+        origin = request_origin(request)
         cfg = providers.app(provider)
         if cfg is None:
             raise HTTPException(409, "Email is being set up.", headers=PRIVATE)
