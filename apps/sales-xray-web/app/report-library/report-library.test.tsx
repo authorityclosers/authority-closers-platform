@@ -18,6 +18,7 @@ const router = vi.hoisted(() => ({
 const api = vi.hoisted(() => ({ acquisition: vi.fn() }));
 const access = vi.hoisted(() => ({ kind: "organisation" as string }));
 const handOff = vi.hoisted(() => ({ files: [] as File[] }));
+const phone = vi.hoisted(() => ({ native: false, health: vi.fn() }));
 
 vi.mock("next/link", () => ({
   default: ({
@@ -59,6 +60,12 @@ vi.mock("../workspace-access", () => ({
 }));
 vi.mock("../capture-setup/recording-check", () => ({
   RecordingLine: () => null,
+}));
+vi.mock("../leads/native-phone", async (original) => ({
+  ...(await original<typeof import("../leads/native-phone")>()),
+  inPhoneApp: () => phone.native,
+  recordingHealth: phone.health,
+  onPhoneSignal: () => () => {},
 }));
 vi.mock("../calls/phone-calls", () => ({
   callsFilter: (params: URLSearchParams) =>
@@ -203,6 +210,18 @@ beforeEach(() => {
   forgetReports();
   access.kind = "organisation";
   handOff.files = [];
+  phone.native = false;
+  phone.health.mockReset();
+  phone.health.mockResolvedValue({
+    state: "permission_lost",
+    cause: "folder_access_lost",
+    title: "Folder access lost",
+    body: "Choose the folder again.",
+    fix: "folder",
+    consecutiveMisses: 3,
+    lastFoundAt: null,
+    checkedAt: 1234,
+  });
   for (const spy of Object.values(router)) spy.mockReset();
   api.acquisition.mockReset();
   api.acquisition.mockImplementation(
@@ -244,6 +263,36 @@ async function open(address = "/analysis/calls") {
   await act(async () => root.render(<ReportLibrary />));
   await flush();
 }
+
+it.each([
+  "/analysis/calls",
+  "/analysis/calls?view=calls",
+  "/analysis/calls?day=2026-11-13",
+])(
+  "shows the phone's recording status in the active Calls view %s",
+  async (address) => {
+    phone.native = true;
+    await open(address);
+    expect(
+      host.querySelector('[data-state="permission_lost"]')?.textContent,
+    ).toContain("Folder access lost");
+    expect(host.textContent).toContain("3 consecutive calls");
+    expect(host.textContent).toContain("Choose folder");
+    expect(phone.health).toHaveBeenCalledExactlyOnceWith(
+      "00000000-0000-4000-8000-0000000000a3:00000000-0000-4000-8000-0000000000a1",
+    );
+  },
+);
+
+it.each(["/analysis/calls", "/analysis/calls?view=calls"])(
+  "keeps phone-only recording status out of the web Calls view %s",
+  async (address) => {
+    await open(address);
+    expect(host.querySelector('[data-state="permission_lost"]')).toBeNull();
+    expect(host.textContent).not.toContain("This phone has no recorder");
+    expect(phone.health).not.toHaveBeenCalled();
+  },
+);
 
 const $ = <T extends Element = HTMLElement>(selector: string) =>
   host.querySelector<T>(selector);
