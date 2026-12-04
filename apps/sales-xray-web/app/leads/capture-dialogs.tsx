@@ -42,6 +42,21 @@ import {
 } from "./leads-client";
 import styles from "./leads.module.css";
 
+// Match the API's phone validation copy; unknown server messages stay intact.
+const PHONE_ERROR = {
+  en: "Enter a phone number with 10 digits, or with its country code.",
+  hi: "10 अंकों का फ़ोन नंबर डालें, या देश के कोड के साथ नंबर डालें।",
+  mr: "10 अंकी फोन नंबर टाका, किंवा देशाच्या कोडसह नंबर टाका.",
+};
+
+function phoneErrorWords(message = PHONE_ERROR.en) {
+  if (message !== PHONE_ERROR.en) return message;
+  const language = document.documentElement.lang.toLowerCase().split("-")[0];
+  return language === "hi" || language === "mr"
+    ? PHONE_ERROR[language]
+    : PHONE_ERROR.en;
+}
+
 export type AddWay = "type" | "contacts" | "file" | "sources";
 
 function WayButton({
@@ -201,6 +216,14 @@ export function AddLeadDialog({
   const [paste, setPaste] = useState("");
   const [pasteNote, setPasteNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [phoneError, setPhoneError] = useState<{
+    phone: string;
+    message: string;
+  } | null>(null);
+  const shownPhoneError =
+    phoneError?.phone === form.phone ? phoneError.message : null;
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const phoneErrorId = useId();
   const [saving, setSaving] = useState(false);
   const command = useRef(commandId());
   const nameRef = useRef<HTMLInputElement>(null);
@@ -268,6 +291,7 @@ export function AddLeadDialog({
   const set =
     (key: keyof typeof EMPTY) => (event: { target: { value: string } }) => {
       setDiscarding(false);
+      if (key === "phone") setPhoneError(null);
       setForm((current) => ({ ...current, [key]: event.target.value }));
     };
 
@@ -278,6 +302,7 @@ export function AddLeadDialog({
       setPasteNote("No name, phone or email found in that text.");
       return;
     }
+    setPhoneError(null);
     setForm((current) => ({
       ...current,
       name: found.name ?? current.name,
@@ -294,6 +319,7 @@ export function AddLeadDialog({
     pickContacts()
       .then(([person]) => {
         if (!person) return;
+        setPhoneError(null);
         setForm((current) => ({
           ...current,
           name: person.name || current.name,
@@ -305,13 +331,23 @@ export function AddLeadDialog({
   };
 
   const save = async () => {
+    if (saving) return;
     if (!form.name.trim() && !form.phone.trim()) {
       setError("Add a name or a phone number.");
       flow.blocked("form");
       return;
     }
-    setSaving(true);
     setError(null);
+    setPhoneError(null);
+    // The API accepts international numbers too (8–15 digits). Only reject
+    // obviously short entries here; the server remains authoritative.
+    if (form.phone.trim() && digits < 8) {
+      setPhoneError({ phone: form.phone, message: phoneErrorWords() });
+      phoneRef.current?.focus();
+      flow.blocked("form");
+      return;
+    }
+    setSaving(true);
     try {
       const lead: NewLead = {
         ...form,
@@ -335,9 +371,24 @@ export function AddLeadDialog({
         });
       onAdded(detail.lead.lead_id);
     } catch (reason) {
-      setError(
-        reason instanceof LeadsError ? reason.message : "Not added. Try again.",
-      );
+      if (
+        reason instanceof LeadsError &&
+        reason.status === 422 &&
+        /phone number/i.test(reason.message)
+      ) {
+        setPhoneError({
+          phone: form.phone,
+          message: phoneErrorWords(reason.message),
+        });
+        if (phoneRef.current?.value === form.phone) phoneRef.current.focus();
+        flow.blocked("form");
+      } else {
+        setError(
+          reason instanceof LeadsError
+            ? reason.message
+            : "Not added. Try again.",
+        );
+      }
     } finally {
       setSaving(false);
     }
@@ -400,6 +451,11 @@ export function AddLeadDialog({
           </Field>
           <Field
             label="Phone"
+            error={
+              shownPhoneError ? (
+                <span id={phoneErrorId}>{shownPhoneError}</span>
+              ) : undefined
+            }
             hint={
               existing ? (
                 <span className={styles.matchNote} role="status">
@@ -433,6 +489,9 @@ export function AddLeadDialog({
             }
           >
             <input
+              ref={phoneRef}
+              aria-invalid={shownPhoneError ? true : undefined}
+              aria-describedby={shownPhoneError ? phoneErrorId : undefined}
               value={form.phone}
               maxLength={40}
               type="tel"

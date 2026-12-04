@@ -1,6 +1,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const addLead = vi.fn();
 const matchLead = vi.fn();
@@ -20,6 +20,7 @@ vi.mock("../notice-center", async (load) => ({
 
 import { resetBackCloseForTests } from "../ui/back-close";
 import { AddLeadDialog } from "./capture-dialogs";
+import { LeadsError } from "./leads-client";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -60,6 +61,14 @@ function type(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+beforeEach(() => {
+  // Keep telemetry and pipeline reads local; individual tests supply their API responses.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({})),
+  );
+});
+
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
@@ -67,6 +76,8 @@ afterEach(async () => {
   addLead.mockReset();
   matchLead.mockReset();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  document.documentElement.lang = "en";
 });
 
 const press = (dialog: HTMLElement, text: string) =>
@@ -209,4 +220,177 @@ it("says a number was already a lead, and opens that lead", async () => {
   expect(notices.shown.at(-1)?.title).toBe(
     "Already a lead: Asha Fictional · Call back",
   );
+});
+
+const submitLead = (dialog: HTMLElement) =>
+  act(async () => {
+    dialog
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+
+it.each([
+  ["en", "Enter a phone number with 10 digits, or with its country code."],
+  ["hi-IN", "10 अंकों का फ़ोन नंबर डालें, या देश के कोड के साथ नंबर डालें।"],
+  ["mr-IN", "10 अंकी फोन नंबर टाका, किंवा देशाच्या कोडसह नंबर टाका."],
+])(
+  "shows a short phone inline in %s, keeps the draft and lets it be corrected",
+  async (language, message) => {
+    document.documentElement.lang = language;
+    const { dialog, onAdded } = await mount();
+    const [name, phone] = Array.from(dialog.querySelectorAll("input"));
+    await act(async () => {
+      type(name, "Fictional Buyer");
+      type(phone, "199");
+    });
+    await submitLead(dialog);
+    expect(addLead).not.toHaveBeenCalled();
+    expect(onAdded).not.toHaveBeenCalled();
+    expect(name.value).toBe("Fictional Buyer");
+    expect(phone.value).toBe("199");
+    expect(phone.getAttribute("aria-invalid")).toBe("true");
+    const error = document.getElementById(
+      phone.getAttribute("aria-describedby")!,
+    );
+    expect(error?.textContent).toBe(message);
+    expect(error?.closest("label")?.querySelector("input")).toBe(phone);
+    expect(error?.closest('[role="alert"]')).not.toBeNull();
+    expect(document.activeElement).toBe(phone);
+    await act(async () => type(phone, "+91 98765 43210"));
+    expect(phone.hasAttribute("aria-invalid")).toBe(false);
+    expect(dialog.querySelector('[role="alert"]')).toBeNull();
+    addLead.mockResolvedValue({ lead: { lead_id: "corrected" } });
+    await submitLead(dialog);
+    expect(addLead).toHaveBeenCalledTimes(1);
+    expect(onAdded).toHaveBeenCalledWith("corrected");
+  },
+);
+
+it.each(["", "98765 43210", "+65 6123 4567", "0044 20 7946 0958"])(
+  "still submits a name-only lead or a valid phone %s",
+  async (number) => {
+    addLead.mockResolvedValue({ lead: { lead_id: "valid" } });
+    const { dialog, onAdded } = await mount();
+    const [name, phone] = Array.from(dialog.querySelectorAll("input"));
+    await act(async () => {
+      type(name, "Fictional Buyer");
+      type(phone, number);
+    });
+    await submitLead(dialog);
+    expect(addLead).toHaveBeenCalledTimes(1);
+    expect(onAdded).toHaveBeenCalledWith("valid");
+    expect(dialog.querySelector('[role="alert"]')).toBeNull();
+  },
+);
+
+it.each(["en", "hi", "mr"])(
+  "shows an actual HTTP 422 phone response by the field in %s and allows retry",
+  async (language) => {
+    document.documentElement.lang = language;
+    const client =
+      await vi.importActual<typeof import("./leads-client")>("./leads-client");
+    addLead.mockImplementation(client.addLead);
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            detail:
+              "Enter a phone number with 10 digits, or with its country code.",
+          },
+          { status: 422 },
+        ),
+      )
+      .mockResolvedValueOnce(Response.json({ lead: { lead_id: "after-422" } }));
+    vi.stubGlobal("fetch", fetcher);
+    const { dialog, onAdded } = await mount();
+    const [name, phone] = Array.from(dialog.querySelectorAll("input"));
+    await act(async () => {
+      type(name, "Fictional Buyer");
+      type(phone, "0000000000");
+    });
+    await submitLead(dialog);
+    expect(fetcher.mock.calls[0][0]).toBe("/v1/lead-desk/leads");
+    expect(onAdded).not.toHaveBeenCalled();
+    expect(
+      dialog
+        .querySelector('[role="alert"]')
+        ?.closest("label")
+        ?.querySelector("input"),
+    ).toBe(phone);
+    expect(phone.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(phone);
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(
+      language === "hi"
+        ? "10 अंकों का फ़ोन नंबर डालें, या देश के कोड के साथ नंबर डालें।"
+        : language === "mr"
+          ? "10 अंकी फोन नंबर टाका, किंवा देशाच्या कोडसह नंबर टाका."
+          : "Enter a phone number with 10 digits, or with its country code.",
+    );
+    await act(async () => type(phone, "98765 43210"));
+    await submitLead(dialog);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(onAdded).toHaveBeenCalledWith("after-422");
+  },
+);
+
+it("keeps a new phone-specific server message intact", async () => {
+  const message = "This phone number is not supported. Check the country code.";
+  addLead.mockRejectedValue(new LeadsError(message, 422));
+  const { dialog } = await mount();
+  await act(async () =>
+    type(dialog.querySelectorAll("input")[1], "+99912345678"),
+  );
+  await submitLead(dialog);
+  expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(message);
+  expect(dialog.querySelector('[aria-invalid="true"]')).toBe(
+    dialog.querySelectorAll("input")[1],
+  );
+});
+
+it("keeps unrelated server refusals as form errors", async () => {
+  addLead.mockRejectedValue(
+    new LeadsError("Choose a pipeline you can use.", 422),
+  );
+  const { dialog } = await mount();
+  await act(async () =>
+    type(dialog.querySelectorAll("input")[0], "Fictional Buyer"),
+  );
+  await submitLead(dialog);
+  expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(
+    "Choose a pipeline you can use.",
+  );
+  expect(dialog.querySelector('[role="alert"]')?.closest("label")).toBeNull();
+  expect(dialog.querySelector('[aria-invalid="true"]')).toBeNull();
+});
+
+it("does not attach a late phone refusal to an edited phone", async () => {
+  let refuse!: (reason: unknown) => void;
+  addLead.mockImplementation(
+    () =>
+      new Promise((_, reject) => {
+        refuse = reject;
+      }),
+  );
+  const { dialog } = await mount();
+  const [name, phone] = Array.from(dialog.querySelectorAll("input"));
+  await act(async () => {
+    type(name, "Fictional Buyer");
+    type(phone, "0000000000");
+  });
+  await submitLead(dialog);
+  await act(async () => {
+    type(phone, "98765 43210");
+    name.focus();
+    refuse(
+      new LeadsError(
+        "Enter a phone number with 10 digits, or with its country code.",
+        422,
+      ),
+    );
+  });
+  expect(phone.value).toBe("98765 43210");
+  expect(phone.hasAttribute("aria-invalid")).toBe(false);
+  expect(dialog.querySelector('[role="alert"]')).toBeNull();
+  expect(document.activeElement).toBe(name);
 });
