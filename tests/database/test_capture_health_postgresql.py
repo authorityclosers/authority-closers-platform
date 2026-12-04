@@ -316,3 +316,120 @@ def test_quality_notes_unknown_outcomes_and_sync_are_separate_from_health(
             ] is False
 
     run(exercise())
+
+
+def test_recording_call_marks_new_reuse_and_replay_before_upload(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    import asyncio
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            install(here)
+            lead = UUID(await here.add("Alex Example", "+12025550123"))
+            now = datetime.now(UTC)
+            reused = uuid4()
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead).where(Lead.id == lead).values(created_at=now - timedelta(hours=1))
+                )
+                db.add(
+                    LeadEvent(
+                        id=reused,
+                        tenant_id=here.tenant_id,
+                        lead_id=lead,
+                        kind="call",
+                        actor_person_id=here.seller.person_id,
+                        command_id=uuid4(),
+                        data={
+                            "via": "phone",
+                            "direction": "incoming",
+                            "connected": True,
+                            "duration_seconds": 45,
+                        },
+                        created_at=now - timedelta(minutes=5),
+                    )
+                )
+            header = WRITE | {
+                "X-Auto-Capture-Identity": f"{here.tenant_id}:{here.seller.person_id}"
+            }
+            command = {
+                "command_id": str(uuid4()),
+                "number": "+12025550123",
+                "started_at": (now - timedelta(minutes=10)).isoformat(),
+                "duration_seconds": 30,
+            }
+            for body in (
+                command,
+                command
+                | {
+                    "command_id": str(uuid4()),
+                    "started_at": (now - timedelta(minutes=5)).isoformat(),
+                    "duration_seconds": 45,
+                },
+            ):
+                results = await asyncio.gather(
+                    *(
+                        here.client.post("/v1/lead-desk/recording-call", json=body, headers=header)
+                        for _ in range(2)
+                    )
+                )
+                assert all(r.status_code == 200 for r in results), [r.text for r in results]
+                assert results[0].json()["event_id"] == results[1].json()["event_id"]
+            response = await here.client.get(PATH + "/coverage")
+            assert response.json()["periods"][0] == {
+                "days": 7,
+                "answered": 2,
+                "found": 2,
+                "rate": 100.0,
+            }
+            async with here.setup.sessions() as db:
+                observations = (
+                    await db.scalars(
+                        select(LeadEvent).where(
+                            LeadEvent.tenant_id == here.tenant_id,
+                            LeadEvent.data[capture_health.FOUND].as_string().is_not(None),
+                        )
+                    )
+                ).all()
+                assert len(observations) == 2
+                assert str(reused) in {o.data[capture_health.FOUND] for o in observations}
+                assert all(set(o.data) == {capture_health.FOUND} for o in observations)
+                assert not (
+                    await db.scalars(
+                        select(LeadEvent).where(
+                            LeadEvent.tenant_id == here.tenant_id,
+                            LeadEvent.data["recording"].as_boolean().is_(True),
+                        )
+                    )
+                ).all()
+            hidden = await here.client.post(
+                f"/v1/lead-desk/calls/{reused}/private",
+                json={"command_id": str(uuid4()), "private": True},
+                headers=WRITE,
+            )
+            assert hidden.status_code == 200, hidden.text
+            private = await here.client.post(
+                "/v1/lead-desk/recording-call",
+                json=command
+                | {
+                    "command_id": str(uuid4()),
+                    "started_at": (now - timedelta(minutes=5)).isoformat(),
+                },
+                headers=header,
+            )
+            assert private.status_code == 409
+            denied = await here.client.post(
+                "/v1/lead-desk/recording-call",
+                json=command | {"number": "+12025550124"},
+                headers=header,
+            )
+            assert denied.status_code == 409
+            assert (await here.client.get(PATH + "/coverage")).json()["periods"][0] == {
+                "days": 7,
+                "answered": 1,
+                "found": 1,
+                "rate": 100.0,
+            }
+
+    run(exercise())
