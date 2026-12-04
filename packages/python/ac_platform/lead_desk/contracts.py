@@ -695,6 +695,7 @@ class RepOption(Model):
     name: str
     open_leads: int
     available: bool
+    on_leave: bool = False
     # Their photo; None means their character, picked from person_id.
     photo_url: str | None = None
 
@@ -1307,6 +1308,9 @@ class RepView(Model):
     role: str
     revision: int
     available: bool
+    # Preserve the saved switch while dated leave makes effective availability false.
+    taking_leads: bool | None = None
+    on_leave: bool = False
     # The seller's open-lead limit, or None for no limit; default_cap: it is the
     # organisation's default (the seller has no rules of their own yet). over_capacity: open
     # leads beyond the limit, which manual assigns and imports may make (owner, 25 Oct 2026).

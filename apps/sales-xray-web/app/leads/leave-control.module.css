@@ -1,0 +1,47 @@
+.control,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.control {
+  margin-top: 8px;
+}
+.control a {
+  color: var(--sx-accent);
+  font-size: var(--sx-text-sm);
+}
+.status {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+}
+.status[data-state="on_leave"] {
+  color: var(--sx-bad);
+}
+.status[data-state="scheduled"] {
+  color: var(--sx-warn);
+}
+.status::before {
+  content: "●";
+  margin-right: 6px;
+}
+.form {
+  display: grid;
+  gap: 18px;
+}
+.form p {
+  margin: 0;
+  line-height: var(--sx-leading-24);
+}
+.form input {
+  min-width: 0;
+  width: 100%;
+}
+.error {
+  color: var(--sx-bad);
+}
+.actions {
+  justify-content: flex-end;
+}

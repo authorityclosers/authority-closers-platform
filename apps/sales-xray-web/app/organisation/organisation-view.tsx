@@ -1,5 +1,12 @@
 "use client";
 
+import { LeaveControl } from "../leads/leave-control";
+import {
+  readAvailability,
+  readMyAvailability,
+  type Availability,
+} from "../leads/leave-client";
+
 import { CALLS_PAGE_NAME } from "../calls-page-name";
 import {
   AudioLines,
@@ -1685,6 +1692,37 @@ function MembersPanel({
       )
     : rows;
   const [rolesOpen, setRolesOpen] = useState(false);
+  const [availability, setAvailability] = useState<Map<string, Availability>>(
+    new Map(),
+  );
+  const [leaveFailed, setLeaveFailed] = useState(false);
+  const [leaveVersion, setLeaveVersion] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = () => {
+      const request = seesTeam
+        ? readAvailability(controller.signal).then((value) => value.people)
+        : readMyAvailability(controller.signal).then((value) => [value]);
+      void request
+        .then((people) => {
+          if (!controller.signal.aborted) {
+            setAvailability(
+              new Map(people.map((value) => [value.person_id, value])),
+            );
+            setLeaveFailed(false);
+          }
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setLeaveFailed(true);
+        });
+    };
+    load();
+    const timer = window.setInterval(load, 60000);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [seesTeam, leaveVersion]);
   // Who isn't taking leads today (the lead desk's own switch), for managers.
   const [reps, setReps] = useState<Map<string, RepView> | null>(null);
   useEffect(() => {
@@ -2014,7 +2052,7 @@ function MembersPanel({
                   id={member.personId ?? member.inviteId}
                   photo={member.personId ? photos[member.personId] : null}
                 />
-                <span role="cell" className={family.rowText}>
+                <div role="cell" className={family.rowText}>
                   <span className={styles.memberName}>
                     <Link
                       href={personHref(member.personId ?? member.inviteId)}
@@ -2045,7 +2083,21 @@ function MembersPanel({
                           .filter(Boolean)
                           .join(" · ")}
                   </small>
-                </span>
+                  {member.personId && availability.has(member.personId) ? (
+                    <LeaveControl
+                      value={availability.get(member.personId)!}
+                      self={isYou}
+                      canEdit={canManage}
+                      showLeads={seesTeam}
+                      onChanged={(value) => {
+                        setAvailability((previous) =>
+                          new Map(previous).set(value.person_id, value),
+                        );
+                        setLeaveVersion((count) => count + 1);
+                      }}
+                    />
+                  ) : null}
+                </div>
                 <span className={family.rowEnd}>
                   <span
                     role="cell"
@@ -2142,6 +2194,18 @@ function MembersPanel({
           round): each person's page says it too. */}
       {awayNames.length && list === "people" ? (
         <p className={family.note}>Not taking leads: {awayNames.join(", ")}</p>
+      ) : null}
+      {leaveFailed ? (
+        <p role="status" className={family.note}>
+          Availability could not be loaded.{" "}
+          <button
+            type="button"
+            className={family.link}
+            onClick={() => setLeaveVersion((value) => value + 1)}
+          >
+            Try again
+          </button>
+        </p>
       ) : null}
       <button
         type="button"

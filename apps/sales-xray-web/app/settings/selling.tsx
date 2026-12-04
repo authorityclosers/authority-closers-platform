@@ -31,6 +31,7 @@ import { readMe, type Desk } from "../leads/leads-client";
 import { inPhoneApp } from "../leads/native-phone";
 import { PhoneLogCard } from "../leads/phone-log-card";
 import { TakingSwitch } from "../leads/taking-switch";
+import { MyLeave } from "../leads/leave-control";
 import { Panel, Skeleton } from "../ui/kit";
 import { DidntLoad } from "../ui/didnt-load";
 import { useWorkspaceAccess } from "../workspace-access";
@@ -157,6 +158,9 @@ export function SellingSettings() {
 
   return (
     <div className={styles.stack}>
+      {me.status === "ready" ? (
+        <MyLeave onChanged={() => setVersion((value) => value + 1)} />
+      ) : null}
       <Panel title="New leads">
         {me.status === "loading" ? (
           <Skeleton height={56} />

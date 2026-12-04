@@ -54,6 +54,7 @@ class Seller:
     open_leads: int
     # None: no limit.
     max_open: int | None
+    available: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,7 +102,7 @@ def distribute(
 
     def room(person: UUID) -> bool:
         cap = by_id[person].max_open
-        return cap is None or holds[person] < cap
+        return by_id[person].available and (cap is None or holds[person] < cap)
 
     def pick(pool: Sequence[UUID]) -> UUID | None:
         open_pool = [person for person in pool if person in by_id and room(person)]
@@ -136,7 +137,12 @@ def distribute(
         if chosen is None:
             if lead.owner in holds:
                 holds[lead.owner] += 1
-            left["everyone_at_cap"] += 1
+            reason = (
+                "everyone_away"
+                if not any(by_id[person].available for person in pool if person in by_id)
+                else "everyone_at_cap"
+            )
+            left[reason] += 1
             continue
         given[chosen] += 1
         holds[chosen] += 1

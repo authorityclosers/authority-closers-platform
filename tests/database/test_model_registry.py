@@ -165,6 +165,7 @@ def test_g1_model_registry_contains_every_migrated_table() -> None:
         "lead_desk_leads",
         "lead_desk_events",
         "lead_desk_reps",
+        "lead_desk_availability",
         "lead_desk_sources",
         "lead_desk_settings",
         "lead_desk_devices",

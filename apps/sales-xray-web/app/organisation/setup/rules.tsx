@@ -374,7 +374,12 @@ function SellerRules({
                     <PersonDisplayName name={rep.name} />
                   </span>
                   <span className={family.rowSub}>
-                    {rep.available ? "Taking leads" : "Not taking leads"} ·{" "}
+                    {rep.on_leave
+                      ? "On leave"
+                      : rep.available
+                        ? "Taking leads"
+                        : "Not taking leads"}{" "}
+                    ·{" "}
                     {rep.max_open == null
                       ? "No cap"
                       : `${rep.max_open} open-lead cap`}
