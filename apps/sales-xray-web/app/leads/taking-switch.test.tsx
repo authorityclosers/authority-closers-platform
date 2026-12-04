@@ -12,10 +12,43 @@ let root: Root;
 let host: HTMLDivElement;
 
 beforeEach(() => {
+  document.documentElement.lang = "en";
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
 });
+
+it.each([
+  ["en", "On leave: new leads go to teammates until you return."],
+  ["hi", "छुट्टी पर हैं: आपके लौटने तक नए लीड साथियों को मिलेंगे।"],
+  ["mr", "रजेवर आहात: तुम्ही परत येईपर्यंत नवीन लीड सहकाऱ्यांकडे जातील."],
+])(
+  "shows current leave in %s without changing Taking or offering a work-hours override",
+  async (lang, text) => {
+    document.documentElement.lang = lang;
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () =>
+      root.render(
+        <TakingSwitch
+          initial
+          place="row"
+          onLeave
+          pausedUntil="2026-12-05T03:30:00Z"
+        />,
+      ),
+    );
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    expect(host.textContent).toContain(text);
+    expect(host.textContent).not.toContain("You're receiving new leads");
+    expect(host.textContent).not.toContain("Hand out leads after hours");
+    expect(fetchMock).not.toHaveBeenCalled();
+    await act(async () => root.render(<TakingSwitch initial place="row" />));
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    expect(host.textContent).toContain("Paused for work hours");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  },
+);
 
 afterEach(async () => {
   await act(async () => root.unmount());

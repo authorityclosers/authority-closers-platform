@@ -32,6 +32,7 @@ import { inPhoneApp } from "../leads/native-phone";
 import { PhoneLogCard } from "../leads/phone-log-card";
 import { TakingSwitch } from "../leads/taking-switch";
 import { MyLeave } from "../leads/leave-control";
+import type { Availability } from "../leads/leave-client";
 import { Panel, Skeleton } from "../ui/kit";
 import { DidntLoad } from "../ui/didnt-load";
 import { useWorkspaceAccess } from "../workspace-access";
@@ -91,6 +92,7 @@ export function SellingSettings() {
   const [me, setMe] = useState<Read<Desk["me"]>>({ status: "loading" });
   const [ai, setAi] = useState<Read<CallAiSettings>>({ status: "loading" });
   const [version, setVersion] = useState(0);
+  const [availability, setAvailability] = useState<Availability | null>(null);
   const access = useWorkspaceAccess();
   // undefined while this workspace itself is unknown (not read yet, or its
   // read failed too, as a 502 takes both down).
@@ -159,7 +161,10 @@ export function SellingSettings() {
   return (
     <div className={styles.stack}>
       {me.status === "ready" ? (
-        <MyLeave onChanged={() => setVersion((value) => value + 1)} />
+        <MyLeave
+          onAvailability={setAvailability}
+          onChanged={() => setVersion((value) => value + 1)}
+        />
       ) : null}
       <Panel title="New leads">
         {me.status === "loading" ? (
@@ -170,6 +175,7 @@ export function SellingSettings() {
             initial={me.value.taking_leads !== false}
             place="row"
             pausedUntil={me.value.paused_until ?? null}
+            onLeave={availability?.state === "on_leave"}
             onChanged={() => setVersion((value) => value + 1)}
           />
         )}

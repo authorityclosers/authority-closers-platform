@@ -43,10 +43,43 @@ const ANSWERS: Record<string, unknown> = {
 
 function install() {
   if (typeof window === "undefined") return true;
+  const onLeave =
+    new URLSearchParams(window.location.search).get("leave") === "on";
+  let availability = {
+    person_id: SELLER,
+    name: "Fictional seller",
+    revision: 1,
+    status: onLeave ? "on_leave" : "available",
+    state: onLeave ? "on_leave" : "available",
+    starts_on: onLeave ? "2026-12-04" : null,
+    ends_on: null,
+    reason: null,
+    assigned_leads: 0,
+    today: "2026-12-04",
+  };
   const real = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const url = String(input instanceof Request ? input.url : input);
     const path = url.replace(/^https?:\/\/[^/]+/, "").split("?")[0];
+    if (
+      path === `/v1/lead-desk/availability/${SELLER}` &&
+      init?.method === "PUT"
+    ) {
+      availability = {
+        ...availability,
+        revision: availability.revision + 1,
+        status: "available",
+        state: "available",
+      };
+    }
+    if (
+      path === "/v1/lead-desk/availability/me" ||
+      path === `/v1/lead-desk/availability/${SELLER}`
+    )
+      return new Response(JSON.stringify(availability), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
     if (path in ANSWERS)
       return new Response(JSON.stringify(ANSWERS[path]), {
         status: 200,

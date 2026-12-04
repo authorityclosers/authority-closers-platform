@@ -15,7 +15,7 @@
  */
 
 import { UserRoundCheck, UserRoundX } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { StateSwitch, type SwitchHold } from "../ui/state-switch";
 import styles from "./taking-switch.module.css";
@@ -27,12 +27,44 @@ import {
   type Team,
 } from "./leads-client";
 
+const LEAVE_WORDS = {
+  en: {
+    title: "On leave: new leads go to teammates until you return.",
+    reason:
+      "Your saved Taking new leads setting applies again when you return. Your open leads stay with you.",
+    chip: "On leave",
+  },
+  hi: {
+    title: "छुट्टी पर हैं: आपके लौटने तक नए लीड साथियों को मिलेंगे।",
+    reason:
+      "वापस आने पर नए लीड लेने की आपकी सहेजी हुई सेटिंग फिर लागू होगी। आपके मौजूदा लीड आपके पास रहेंगे।",
+    chip: "छुट्टी पर",
+  },
+  mr: {
+    title: "रजेवर आहात: तुम्ही परत येईपर्यंत नवीन लीड सहकाऱ्यांकडे जातील.",
+    reason:
+      "परत आल्यावर नवीन लीड घेण्याची तुमची जतन केलेली सेटिंग पुन्हा लागू होईल. तुमचे सध्याचे लीड तुमच्याकडेच राहतील.",
+    chip: "रजेवर",
+  },
+};
+const language = () =>
+  document.documentElement.lang.toLowerCase().split("-")[0];
+const watchLanguage = (changed: () => void) => {
+  const observer = new MutationObserver(changed);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["lang"],
+  });
+  return () => observer.disconnect();
+};
+
 export function TakingSwitch({
   initial,
   place,
   onChanged,
   pausedUntil = null,
   words = "short",
+  onLeave = false,
 }: {
   initial: boolean;
   place: "header" | "row" | "chip";
@@ -42,7 +74,11 @@ export function TakingSwitch({
   /** "full": the chip names the switch and its state at every width
    *  ("Taking new leads · On"), as on Home (phone personas, 1 Nov 2026). */
   words?: "short" | "full";
+  /** Effective current leave, independent of the saved Taking preference. */
+  onLeave?: boolean;
 }) {
+  const lang = useSyncExternalStore(watchLanguage, language, () => "en");
+  const leaveWords = LEAVE_WORDS[lang === "hi" || lang === "mr" ? lang : "en"];
   const [on, setOn] = useState(initial);
   const [saved, setSaved] = useState(0);
   const [until, setUntil] = useState(pausedUntil);
@@ -50,13 +86,13 @@ export function TakingSwitch({
   // pause; a seller's read is refused and the row says who sets them.
   const [team, setTeam] = useState<Team | null>(null);
   useEffect(() => {
-    if (!until) return;
+    if (!until || onLeave) return;
     const controller = new AbortController();
     readTeam(controller.signal)
       .then(setTeam)
       .catch(() => setTeam(null));
     return () => controller.abort();
-  }, [until]);
+  }, [until, onLeave]);
 
   const change = async (next: boolean) => {
     setOn(next);
@@ -74,7 +110,7 @@ export function TakingSwitch({
   };
 
   const hours = team?.settings.work_hours ?? null;
-  const hold: SwitchHold | null = until
+  const workHoursHold: SwitchHold | null = until
     ? {
         title: "Paused for work hours",
         reason: `Outside work hours${
@@ -113,6 +149,8 @@ export function TakingSwitch({
       }
     : null;
 
+  const hold = onLeave ? leaveWords : workHoursHold;
+
   const control = (
     <StateSwitch
       key={place === "chip" ? saved : "row"}
@@ -120,7 +158,11 @@ export function TakingSwitch({
       label="Taking new leads"
       meaning="While this is on, the lead rules can give you new leads. Your open leads stay with you either way."
       onText="You're receiving new leads"
-      offText="Paused: new leads go to others. Your open leads stay with you."
+      offText={
+        onLeave
+          ? leaveWords.title
+          : "Paused: new leads go to others. Your open leads stay with you."
+      }
       chipOn={words === "full" ? "Taking new leads · On" : "Taking leads"}
       chipOff={words === "full" ? "Taking new leads · Off" : "Not taking leads"}
       on={on}
