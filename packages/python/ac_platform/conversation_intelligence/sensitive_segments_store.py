@@ -143,6 +143,19 @@ async def effective_marks(
     return tuple(_effective(row) for row in rows)
 
 
+def effective_segment_ids(
+    connection: Any, *, recording_id: UUID, transcript_revision: str
+) -> frozenset[str]:
+    """Synchronous worker counterpart, with identical shared-revision/release rules."""
+    statement = _effective_statement(
+        or_(
+            ConversationSensitiveSegmentMark.recording_id == recording_id,
+            ConversationSensitiveSegmentMark.transcript_revision == transcript_revision,
+        )
+    ).with_only_columns(ConversationSensitiveSegmentMark.segment_id)
+    return frozenset(connection.scalars(statement))
+
+
 async def _c2_segment_texts(
     database: AsyncSession, recording_id: UUID, *, tenant_id: UUID | None = None
 ) -> dict[str, dict[str, str]]:

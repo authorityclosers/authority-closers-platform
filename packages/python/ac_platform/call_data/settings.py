@@ -98,17 +98,25 @@ class SettingsError(ValueError):
 
 def validate(config: object) -> dict[str, Any]:
     """A complete, checked settings document (missing pipelines take the defaults)."""
-    from ac_platform.call_data import streaming
+    from ac_platform.call_data import packs, streaming
 
-    if not isinstance(config, dict) or not set(config) <= {*PIPELINES, "streaming"}:
+    if not isinstance(config, dict) or not set(config) <= {
+        *PIPELINES,
+        "streaming",
+        packs.CONFIG_KEY,
+    }:
         raise SettingsError("settings_shape")
     result = copy.deepcopy(DEFAULTS)
     try:
         result["streaming"] = streaming.validate(config.get("streaming"))
     except streaming.StreamingError as error:
         raise SettingsError(error.code) from None
+    try:
+        result[packs.CONFIG_KEY] = packs.validate_config(config.get(packs.CONFIG_KEY))
+    except ValueError as error:
+        raise SettingsError(str(error)) from None
     for pipeline, values in config.items():
-        if pipeline == "streaming":
+        if pipeline in {"streaming", packs.CONFIG_KEY}:
             continue
         if not isinstance(values, dict) or not set(values) <= set(DEFAULTS[pipeline]):
             raise SettingsError("settings_shape")

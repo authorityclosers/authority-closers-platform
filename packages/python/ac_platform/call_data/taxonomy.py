@@ -126,6 +126,7 @@ class ObjectType:
     enum_values: tuple[str, ...] = ()
     ai_read: bool = False  # an AI judgement, always labelled as the AI's read
     measured: bool = False  # computed on the server from the call, never from a model
+    review_only: bool = False  # uses a separate reviewed profile command, never generic fills
 
     def __post_init__(self) -> None:
         if self.category not in CATEGORIES or self.kind not in VALUE_KINDS:

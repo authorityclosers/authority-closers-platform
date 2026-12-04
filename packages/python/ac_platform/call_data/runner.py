@@ -178,7 +178,7 @@ def process_call(
     hub: Any = None,
 ) -> dict[str, Any]:
     """Admit, extract, validate and save one call. Returns a content-free log line."""
-    from ac_platform.call_data import engine, extraction, policy, taxonomy
+    from ac_platform.call_data import engine, extraction, packs, policy
     from ac_platform.call_data.provider import ProviderFailure
     from ac_platform.call_data.settings import cost_inr
 
@@ -241,9 +241,11 @@ def process_call(
                 )
             line["skipped"] = reason
             return line
-        system, user = extraction.build_prompt(
-            segments, types=taxonomy.FAST_TYPES, call_date=call.call_date()
-        )
+        live_settings, _ = engine.read_settings(connection)
+        selected = packs.select(live_settings, call.tenant_id, call.lead_id)
+        types = selected.extraction_types("fast")
+        provenance = selected.provenance("fast")
+        system, user = extraction.build_prompt(segments, types=types, call_date=call.call_date())
         digest = _prompt_sha256(model, system, user)
         line["segments"] = len(segments)
         if not apply:
@@ -264,7 +266,7 @@ def process_call(
                         model,
                         [{"role": "user", "content": user}],
                         system=system,
-                        schema=extraction.response_schema(taxonomy.FAST_TYPES),
+                        schema=extraction.response_schema(types),
                         max_tokens=12000,
                         temperature=0.1,
                     ),
@@ -288,6 +290,8 @@ def process_call(
             reserved_cost=routed.hold if routed is not None else None,
             trigger=trigger,
             prompt_sha256=digest,
+            taxonomy_version=selected.version,
+            counts={"registry": provenance},
             created_by=created_by,
             now=now,
         )
@@ -304,18 +308,24 @@ def process_call(
                 model=model,
                 system=system,
                 user=user,
-                schema=extraction.response_schema(taxonomy.FAST_TYPES),
+                schema=extraction.response_schema(types),
             )
         )
         usage = answer.usage
-        drafts, dropped = extraction.validate_response(
-            answer.value, segments, types=taxonomy.FAST_TYPES, withheld=call.withheld
+        drafts, dropped = selected.validate_response(
+            answer.value, segments, pipeline="fast", withheld=call.withheld
         )
         roles = extraction.parse_roles(answer.value, segments)
         with sessions() as session, session.begin():
             connection = session.connection()
             now = datetime.now(UTC)
             refusal = engine.admission_refusal(connection, call, now)
+            if not refusal and engine.withheld_segments(connection, call) != call.withheld:
+                refusal = "sensitive_evidence_changed"
+            if not refusal and selected.buyer:
+                current_settings, _ = engine.read_settings(connection)
+                if packs.select(current_settings, call.tenant_id, call.lead_id) != selected:
+                    refusal = "pack_selection_changed"
             if refusal:
                 outcome, reason = "skipped", f"refused_{refusal}"
             else:
@@ -326,6 +336,7 @@ def process_call(
                 )
                 plans = policy.plan(
                     drafts,
+                    types=selected.types,
                     lead=lead.columns if lead else None,
                     auto_filled=lead.auto_filled if lead else {},
                     rejected=lead.rejected if lead else frozenset(),
@@ -347,7 +358,13 @@ def process_call(
                         model, usage.get("promptTokenCount"), usage.get("candidatesTokenCount")
                     ),
                     duration_ms=round((time.monotonic() - clock) * 1000),
-                    counts={"roles": roles, "dropped": dropped, "facts": len(drafts)},
+                    counts={
+                        "roles": roles,
+                        "dropped": dropped,
+                        "facts": len(drafts),
+                        "registry": provenance,
+                    },
+                    taxonomy_version=selected.version,
                     created_by=created_by,
                     now=now,
                 )
@@ -360,6 +377,7 @@ def process_call(
                     lead=lead,
                     pipeline="fast",
                     pipeline_version=engine.FAST_VERSION,
+                    types=selected.types,
                     now=now,
                 )
                 outcome, reason = "succeeded", None
@@ -389,7 +407,8 @@ def process_call(
                         (usage or {}).get("candidatesTokenCount"),
                     ),
                     duration_ms=round((time.monotonic() - clock) * 1000),
-                    counts=None,
+                    counts={"registry": provenance},
+                    taxonomy_version=selected.version,
                     created_by=created_by,
                     now=datetime.now(UTC),
                 )

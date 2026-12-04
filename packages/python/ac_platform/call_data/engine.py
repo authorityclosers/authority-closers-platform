@@ -10,6 +10,7 @@ Nothing here logs or returns transcript text, quotes or lead values.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -19,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import insert, select, text, update
 
-from ac_platform.call_data import taxonomy
+from ac_platform.call_data import packs, taxonomy
 from ac_platform.call_data.extraction import Draft, Segment, segments_from_transcript
 from ac_platform.call_data.models import (
     CallDataRun,
@@ -86,7 +87,7 @@ def read_settings(connection: Any) -> tuple[dict[str, Any], int | None]:
     except ValueError:
         # A row from a newer release this code cannot read: fail safe, pipelines off.
         safe = validate({})
-        for pipeline in safe:
+        for pipeline in ("fast", "deep"):
             safe[pipeline]["enabled"] = False
         return safe, int(row.revision)
 
@@ -94,7 +95,17 @@ def read_settings(connection: Any) -> tuple[dict[str, Any], int | None]:
 def save_settings(
     connection: Any, config: dict[str, Any], *, person_id: UUID | None, now: datetime
 ) -> int:
-    checked = validate(config)
+    if packs.CONFIG_KEY in config:
+        # A pack-only change must not reset a model, cap or off switch to defaults.
+        # Legacy documents keep their existing replacement semantics.
+        before, _ = read_settings(connection)
+        merged = {**before, **config}
+        for pipeline in ("fast", "deep"):
+            if isinstance(config.get(pipeline), dict):
+                merged[pipeline] = {**before[pipeline], **config[pipeline]}
+        checked = validate(merged)
+    else:
+        checked = validate(config)
     current = connection.scalar(
         select(CallDataSettings.revision)
         .order_by(CallDataSettings.revision.desc())
@@ -354,6 +365,7 @@ def settings_history(connection: Any, limit: int = 10) -> list[dict[str, Any]]:
                 "at": row.created_at.isoformat(),
                 "fast": dict(config.get("fast") or {}),
                 "deep": dict(config.get("deep") or {}),
+                "buyer_requirements": dict(config.get("buyer_requirements") or {"tenant_ids": []}),
             }
         )
     return history
@@ -369,18 +381,7 @@ def load(connection: Any, call: Call) -> Call:
         {"id": call.checkpoint_id},
     )
     call.segments = segments_from_transcript(payload if isinstance(payload, dict) else {})
-    marks = connection.execute(
-        text(
-            """
-            SELECT DISTINCT ON (segment_id) segment_id, action
-            FROM conversation_sensitive_segment_marks
-            WHERE recording_id = :recording AND transcript_revision = :revision
-            ORDER BY segment_id, created_at DESC
-            """
-        ),
-        {"recording": call.recording_id, "revision": call.transcript_revision},
-    ).mappings()
-    call.withheld = frozenset(str(r["segment_id"]) for r in marks if r["action"] == "mark")
+    call.withheld = withheld_segments(connection, call)
     owner = connection.execute(
         text(
             """
@@ -401,6 +402,14 @@ def load(connection: Any, call: Call) -> Call:
         call.lead_id = lead_for_call(connection, call.tenant_id, call.submission_id)
         call.started_at = call_started_at(connection, call.tenant_id, call.submission_id)
     return call
+
+
+def withheld_segments(connection: Any, call: Call) -> frozenset[str]:
+    from ac_platform.conversation_intelligence.sensitive_segments_store import effective_segment_ids
+
+    return effective_segment_ids(
+        connection, recording_id=call.recording_id, transcript_revision=call.transcript_revision
+    )
 
 
 @dataclass(slots=True)
@@ -546,6 +555,8 @@ def start_run(
     version: str = FAST_VERSION,
     provider: str = "gemini",
     reserved_cost: Decimal | None = None,
+    taxonomy_version: str = taxonomy.TAXONOMY_VERSION,
+    counts: dict[str, Any] | None = None,
 ) -> UUID:
     run_id = uuid4()
     connection.execute(
@@ -557,7 +568,8 @@ def start_run(
             person_id=call.person_id,
             pipeline=pipeline,
             pipeline_version=version,
-            taxonomy_version=taxonomy.TAXONOMY_VERSION,
+            taxonomy_version=taxonomy_version,
+            counts=counts,
             state="running",
             trigger=trigger,
             transcript_revision=call.transcript_revision,
@@ -591,6 +603,7 @@ def finish_run(
     now: datetime,
     version: str = FAST_VERSION,
     provider: str = "gemini",
+    taxonomy_version: str = taxonomy.TAXONOMY_VERSION,
 ) -> UUID:
     run_id = uuid4()
     usage = usage or {}
@@ -603,7 +616,7 @@ def finish_run(
             person_id=call.person_id,
             pipeline=pipeline,
             pipeline_version=version,
-            taxonomy_version=taxonomy.TAXONOMY_VERSION,
+            taxonomy_version=taxonomy_version,
             state=state,
             reason_code=reason,
             trigger=trigger,
@@ -813,8 +826,10 @@ def current_objects(connection: Any, recording_id: UUID) -> list[Any]:
     return [row for row in rows if row.id not in successors]
 
 
-def _identity(type_key: str, display: str | None) -> tuple[str, str]:
-    kind_type = taxonomy.get(type_key)
+def _identity(
+    type_key: str, display: str | None, types: Mapping[str, taxonomy.ObjectType]
+) -> tuple[str, str]:
+    kind_type = types.get(type_key)
     return (type_key, "" if kind_type is None or not kind_type.many else _norm(display))
 
 
@@ -829,14 +844,16 @@ def save_objects(
     pipeline: str,
     pipeline_version: str,
     now: datetime,
+    types: Mapping[str, taxonomy.ObjectType] = taxonomy.TYPES,
 ) -> dict[str, int]:
     """Insert objects and decisions, write auto-fills to the lead; counts only."""
     previous = {
-        _identity(row.type_key, row.display): row.id
+        _identity(row.type_key, row.display, types): row.id
         for row in current_objects(connection, call.recording_id)
     }
     counts = {"objects": 0, "auto_filled": 0, "asked": 0, "lead_written": 0}
     for draft, plan in zip(drafts, plans, strict=True):
+        kind_type = types[draft.type_key]
         object_id = uuid4()
         connection.execute(
             insert(CallObject).values(
@@ -849,7 +866,7 @@ def save_objects(
                 run_id=run_id,
                 type_key=draft.type_key,
                 category=draft.category,
-                taxonomy_version=taxonomy.TAXONOMY_VERSION,
+                taxonomy_version=packs.object_version(draft.type_key),
                 value=draft.value,
                 display=draft.display,
                 evidence=draft.evidence,
@@ -860,12 +877,12 @@ def save_objects(
                 pipeline_version=pipeline_version,
                 transcript_revision=call.transcript_revision,
                 retracted=False,
-                supersedes_id=previous.pop(_identity(draft.type_key, draft.display), None),
+                supersedes_id=previous.pop(_identity(draft.type_key, draft.display, types), None),
                 created_at=now,
             )
         )
         counts["objects"] += 1
-        if plan.action == "keep":
+        if kind_type.review_only or plan.action == "keep":
             continue
         written = False
         if plan.action == "auto_fill" and plan.lead_field and lead is not None and plan.lead_value:

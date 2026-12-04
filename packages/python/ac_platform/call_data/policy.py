@@ -29,10 +29,12 @@ def _same(a: str | None, b: str | None) -> bool:
     return " ".join((a or "").casefold().split()) == " ".join((b or "").casefold().split())
 
 
-def auto_fill_allowed(draft: Draft) -> bool:
-    kind_type = taxonomy.TYPES[draft.type_key]
+def auto_fill_allowed(
+    draft: Draft, *, types: Mapping[str, taxonomy.ObjectType] = taxonomy.TYPES
+) -> bool:
+    kind_type = types[draft.type_key]
     rule = kind_type.auto_fill
-    if rule is None or draft.basis != "observed" or not draft.evidence:
+    if kind_type.review_only or rule is None or draft.basis != "observed" or not draft.evidence:
         return False
     if draft.confidence < rule.min_confidence:
         return False
@@ -50,6 +52,7 @@ def plan(
     lead: Mapping[str, str | None] | None,
     auto_filled: Mapping[str, str],
     rejected: frozenset[tuple[str, str]] = frozenset(),
+    types: Mapping[str, taxonomy.ObjectType] = taxonomy.TYPES,
 ) -> list[Plan]:
     """One plan per draft.
 
@@ -62,7 +65,10 @@ def plan(
     plans: list[Plan] = []
     used_fields: set[str] = set()
     for index, draft in enumerate(drafts):
-        kind_type = taxonomy.TYPES[draft.type_key]
+        kind_type = types[draft.type_key]
+        if kind_type.review_only:
+            plans.append(Plan(index, "keep"))
+            continue
         if (draft.type_key, " ".join(draft.display.casefold().split())) in rejected:
             plans.append(Plan(index, "keep"))
             continue
@@ -74,27 +80,29 @@ def plan(
             if current and _same(current, value):
                 plans.append(Plan(index, "keep"))
             elif not current or (column in auto_filled and _same(current, auto_filled[column])):
-                if auto_fill_allowed(draft):
+                if auto_fill_allowed(draft, types=types):
                     plans.append(Plan(index, "auto_fill", lead_field=column, lead_value=value))
                 else:
                     plans.append(Plan(index, "ask", "fill", column, value))
             else:
                 plans.append(Plan(index, "ask", "replace", column, value))
             continue
-        if auto_fill_allowed(draft):
+        if auto_fill_allowed(draft, types=types):
             plans.append(Plan(index, "auto_fill"))
         elif kind_type.ask and not kind_type.ai_read:
             plans.append(Plan(index, "ask", "confirm"))
         else:
             plans.append(Plan(index, "keep"))
-    return _cap_questions(plans, drafts)
+    return _cap_questions(plans, drafts, types)
 
 
-def _cap_questions(plans: list[Plan], drafts: Sequence[Draft]) -> list[Plan]:
+def _cap_questions(
+    plans: list[Plan], drafts: Sequence[Draft], types: Mapping[str, taxonomy.ObjectType]
+) -> list[Plan]:
     asks = sorted(
         (p for p in plans if p.action == "ask"),
         key=lambda p: (
-            taxonomy.TYPES[drafts[p.index].type_key].priority,
+            types[drafts[p.index].type_key].priority,
             -drafts[p.index].confidence,
         ),
     )

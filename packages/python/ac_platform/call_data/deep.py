@@ -23,7 +23,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import insert, select
 
-from ac_platform.call_data import engine, policy, taxonomy
+from ac_platform.call_data import engine, packs, policy, taxonomy
 from ac_platform.call_data.extraction import Draft
 from ac_platform.call_data.models import CallObject, CallObjectDecision
 from ac_platform.call_data.values import similar
@@ -34,10 +34,14 @@ PERSON = ("accepted", "edited", "rejected")
 
 
 def identity(
-    type_key: str, display: str | None, evidence: Sequence[Mapping[str, Any]]
+    type_key: str,
+    display: str | None,
+    evidence: Sequence[Mapping[str, Any]],
+    *,
+    types: Mapping[str, taxonomy.ObjectType] = taxonomy.TYPES,
 ) -> tuple[str, str]:
     """What makes two objects 'the same thing' across runs."""
-    kind_type = taxonomy.get(type_key)
+    kind_type = types.get(type_key)
     if kind_type is not None and kind_type.kind == "segment":
         return (type_key, str(evidence[0].get("segment_id")) if evidence else "")
     if kind_type is None or not kind_type.many:
@@ -73,13 +77,14 @@ def _held(
     current: Sequence[Current],
     by_identity: Mapping[tuple[str, str], Current],
     matched: set[UUID],
+    types: Mapping[str, taxonomy.ObjectType],
 ) -> Current | None:
     """The current object this draft is about: same identity, or for "many" types the
     same type with near-same wording (two reads rarely word an item alike)."""
-    exact = by_identity.get(identity(draft.type_key, draft.display, draft.evidence))
+    exact = by_identity.get(identity(draft.type_key, draft.display, draft.evidence, types=types))
     if exact is not None and exact.id not in matched:
         return exact
-    kind_type = taxonomy.get(draft.type_key)
+    kind_type = types.get(draft.type_key)
     if kind_type is None or not kind_type.many or kind_type.kind == "segment":
         return None
     return next(
@@ -101,14 +106,15 @@ def plan_merge(
     lead: Mapping[str, str | None] | None,
     auto_filled: Mapping[str, str],
     rejected: frozenset[tuple[str, str]],
+    types: Mapping[str, taxonomy.ObjectType] = taxonomy.TYPES,
 ) -> Merge:
-    by_identity = {identity(c.type_key, c.display, c.evidence): c for c in current}
+    by_identity = {identity(c.type_key, c.display, c.evidence, types=types): c for c in current}
     kept: list[Draft] = []
     links: list[UUID | None] = []
     person_kept = 0
     matched: set[UUID] = set()
     for draft in drafts:
-        held = _held(draft, current, by_identity, matched)
+        held = _held(draft, current, by_identity, matched, types)
         if held is not None:
             matched.add(held.id)
         if held is not None and held.decision in PERSON:
@@ -116,7 +122,7 @@ def plan_merge(
             continue
         kept.append(draft)
         links.append(held.id if held is not None else None)
-    plans = policy.plan(kept, lead=lead, auto_filled=auto_filled, rejected=rejected)
+    plans = policy.plan(kept, lead=lead, auto_filled=auto_filled, rejected=rejected, types=types)
     retract = [
         c
         for c in current
@@ -124,7 +130,7 @@ def plan_merge(
         and c.decision not in PERSON
         and c.basis != "person"
         and c.confidence < RETRACT_BELOW
-        and (kind := taxonomy.get(c.type_key)) is not None
+        and (kind := types.get(c.type_key)) is not None
         and not kind.measured
         and kind.kind != "segment"
     ]
@@ -172,6 +178,7 @@ def save(
     *,
     lead: engine.LeadState | None,
     now: datetime,
+    types: Mapping[str, taxonomy.ObjectType] = taxonomy.TYPES,
 ) -> dict[str, int]:
     counts = {
         "objects": 0,
@@ -183,6 +190,7 @@ def save(
         "lead_written": 0,
     }
     for draft, link, plan in zip(merge.drafts, merge.supersedes, merge.plans, strict=True):
+        kind_type = types[draft.type_key]
         object_id = uuid4()
         connection.execute(
             insert(CallObject).values(
@@ -195,7 +203,7 @@ def save(
                 run_id=run_id,
                 type_key=draft.type_key,
                 category=draft.category,
-                taxonomy_version=taxonomy.TAXONOMY_VERSION,
+                taxonomy_version=packs.object_version(draft.type_key),
                 value=draft.value,
                 display=draft.display,
                 evidence=draft.evidence,
@@ -212,7 +220,7 @@ def save(
         )
         counts["objects"] += 1
         counts["superseded"] += int(link is not None)
-        if plan.action == "keep":
+        if kind_type.review_only or plan.action == "keep":
             continue
         written = False
         if plan.action == "auto_fill" and plan.lead_field and lead is not None and plan.lead_value:
@@ -245,7 +253,7 @@ def save(
         counts["auto_filled" if plan.action == "auto_fill" else "asked"] += 1
         counts["lead_written"] += int(written)
     for old in merge.retract:
-        kind_type = taxonomy.TYPES[old.type_key]
+        kind_type = types[old.type_key]
         connection.execute(
             insert(CallObject).values(
                 id=uuid4(),
@@ -257,7 +265,7 @@ def save(
                 run_id=run_id,
                 type_key=old.type_key,
                 category=kind_type.category,
-                taxonomy_version=taxonomy.TAXONOMY_VERSION,
+                taxonomy_version=packs.object_version(old.type_key),
                 value=old.value,
                 display=old.display,
                 evidence=old.evidence,

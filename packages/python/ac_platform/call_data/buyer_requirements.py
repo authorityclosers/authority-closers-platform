@@ -1,4 +1,4 @@
-"""Opt-in real-estate call requirements for P1-1, awaiting runtime integration.
+"""Opt-in real-estate call requirements for P1-1.
 
 This pack is deliberately absent from the default fast/deep type lists. A caller
 must explicitly select it. No provider is called here, no fact is auto-applied,
@@ -31,6 +31,7 @@ BUYER_TYPES = (
         41,
         "The buyer's requested configuration: 1, 2, 3, 4+ BHK, plot/land or penthouse/villa. "
         "Only their preference, never a property offered by the seller.",
+        review_only=True,
     ),
     ObjectType(
         "pack.real_estate.budget",
@@ -41,6 +42,7 @@ BUYER_TYPES = (
         42,
         "The buyer's stated purchase budget or range, with lakh/crore units as said. "
         "Never a seller's quote, EMI, loan amount, income or an inferred affordable price.",
+        review_only=True,
     ),
     ObjectType(
         "pack.real_estate.timeline",
@@ -58,6 +60,7 @@ BUYER_TYPES = (
             "60_90_days",
             "more_than_90_days",
         ),
+        review_only=True,
     ),
     ObjectType(
         "pack.real_estate.finance",
@@ -69,6 +72,7 @@ BUYER_TYPES = (
         "What the buyer explicitly says about finance: a pre-approved loan, self-funding "
         "or needing a home loan. A question about loans does not establish approval.",
         enum_values=("pre_approved_loan", "self_funded", "loan_required"),
+        review_only=True,
     ),
     ObjectType(
         "pack.real_estate.persona",
@@ -79,6 +83,7 @@ BUYER_TYPES = (
         45,
         "Whether the buyer explicitly describes themselves as an end user or investor.",
         enum_values=("end_user", "investor"),
+        review_only=True,
     ),
     ObjectType(
         "pack.real_estate.purpose",
@@ -90,6 +95,7 @@ BUYER_TYPES = (
         "The buyer's stated purpose: living there, capital appreciation or rental income. "
         "Do not guess from their occupation or the property price.",
         enum_values=("self_use", "investment", "rental_income"),
+        review_only=True,
     ),
     ObjectType(
         "pack.real_estate.location",
@@ -99,6 +105,7 @@ BUYER_TYPES = (
         False,
         47,
         "The area or city where the buyer wants a property, not where they live or work.",
+        review_only=True,
     ),
 )
 _FIELDS = dict(

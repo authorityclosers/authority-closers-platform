@@ -62,6 +62,7 @@ export type CallDataSettings = {
     fast: PipelineConfig;
     deep: PipelineConfig;
     streaming: StreamingConfig;
+    buyerRequirements?: { tenant_ids: string[] };
   };
   streaming: {
     providers: StreamingProvider[];
@@ -143,6 +144,11 @@ export function normalizeCallData(raw: unknown): CallDataSettings {
     config: {
       fast: pipeline(config.fast),
       deep: pipeline(config.deep),
+      buyerRequirements: {
+        tenant_ids: read
+          .array(read.object(config.buyer_requirements).tenant_ids)
+          .filter((value): value is string => typeof value === "string"),
+      },
       streaming: {
         provider: read.string(live.provider, "off"),
         model: read.string(live.model, "saaras:v3-realtime"),
@@ -212,5 +218,6 @@ export function toApi(
     fast: one(config.fast),
     deep: one(config.deep),
     streaming: config.streaming,
+    buyer_requirements: config.buyerRequirements ?? { tenant_ids: [] },
   };
 }

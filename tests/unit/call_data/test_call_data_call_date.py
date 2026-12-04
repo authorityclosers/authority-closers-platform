@@ -61,6 +61,9 @@ class FakeConnection:
             first=lambda: SimpleNamespace(submission_id=SUBMISSION, person_id=uuid4()),
         )
 
+    def scalars(self, statement: Any) -> list[str]:
+        return []  # no effective sensitive marks in this call-date fixture
+
 
 def test_a_late_upload_is_dated_by_the_call_not_the_upload() -> None:
     late = _call(started_at=FRIDAY_CALL)

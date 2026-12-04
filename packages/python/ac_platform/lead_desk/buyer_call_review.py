@@ -56,7 +56,7 @@ def _admitted(db: Session, call: Call, now: datetime) -> bool:
 
 
 async def _requirements(desk: LeadDesk, lead_id: UUID) -> tuple[tuple[Requirement, ...], bool]:
-    # Only lead-scoped, saved pack objects. Default fast/deep extraction stays unchanged.
+    # Only lead-scoped, saved pack objects; extraction requires a separate tenant opt-in.
     objects = list(
         await desk.db.scalars(
             select(CallObject)
@@ -122,6 +122,7 @@ async def _requirements(desk: LeadDesk, lead_id: UUID) -> tuple[tuple[Requiremen
         payload = checkpoint.payload
         if (
             obj.id in successors
+            or obj.taxonomy_version != PACK_VERSION
             or not isinstance(payload, dict)
             or not obj.transcript_revision
             or payload.get("revision") != obj.transcript_revision

@@ -10,6 +10,7 @@ Settings are append-only revisions; provider keys stay in Infisical.
 
 from __future__ import annotations
 
+import copy
 from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -53,12 +54,15 @@ class RaiseCommand(BaseModel):
 
 def _caps(config: dict[str, Any]) -> dict[str, Any]:
     return {
-        pipeline: {
-            "enabled": config[pipeline]["enabled"],
-            "model": config[pipeline]["model"],
-            "daily_cap_inr": config[pipeline]["daily_cap_inr"],
-        }
-        for pipeline in PIPELINES
+        "buyer_requirements": dict(config.get("buyer_requirements") or {"tenant_ids": []}),
+        **{
+            pipeline: {
+                "enabled": config[pipeline]["enabled"],
+                "model": config[pipeline]["model"],
+                "daily_cap_inr": config[pipeline]["daily_cap_inr"],
+            }
+            for pipeline in PIPELINES
+        },
     }
 
 
@@ -284,8 +288,7 @@ def install_call_data_admin_http(application: FastAPI, ctx: RouteContext) -> Non
         current, _ = await auth.database.run_sync(
             lambda session: engine.read_settings(session.connection())
         )
-        config = {pipeline: dict(current[pipeline]) for pipeline in PIPELINES}
-        config["streaming"] = dict(current["streaming"])
+        config = copy.deepcopy(current)
         config[command.pipeline]["daily_cap_inr"] = command.daily_cap_inr
         return await save_audited(
             auth, actor, command.expected_revision, config, action="call_data.cap_raised"

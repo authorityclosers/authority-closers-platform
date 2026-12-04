@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from ac_platform.call_data import audio, classifier, deep, engine, extraction, taxonomy
+from ac_platform.call_data import audio, classifier, deep, engine, extraction, packs, taxonomy
 from ac_platform.call_data.provider import ProviderFailure
 from ac_platform.call_data.settings import cost_inr
 from ac_platform.call_data.values import CallValueError, display, validate_value
@@ -126,9 +126,11 @@ def process_deep_call(
                 )
             line["skipped"] = reason
             return line
-        system, user = extraction.build_prompt(
-            segments, types=taxonomy.DEEP_EXTRACT_TYPES, call_date=call.call_date()
-        )
+        live_settings, _ = engine.read_settings(connection)
+        selected = packs.select(live_settings, call.tenant_id, call.lead_id)
+        types = selected.extraction_types("deep")
+        provenance = selected.provenance("deep")
+        system, user = extraction.build_prompt(segments, types=types, call_date=call.call_date())
         line["segments"] = len(segments)
         if not apply:
             line["dry_run"] = True
@@ -145,6 +147,8 @@ def process_deep_call(
             model=model,
             trigger=trigger,
             prompt_sha256=_digest(model, system, user),
+            taxonomy_version=selected.version,
+            counts={"registry": provenance},
             created_by=created_by,
             now=now,
             version=deep.DEEP_VERSION,
@@ -164,11 +168,11 @@ def process_deep_call(
             model=model,
             system=system,
             user=user,
-            schema=extraction.response_schema(taxonomy.DEEP_EXTRACT_TYPES),
+            schema=extraction.response_schema(types),
         )
         spend(answer)
-        facts, dropped = extraction.validate_response(
-            answer.value, segments, types=taxonomy.DEEP_EXTRACT_TYPES, withheld=call.withheld
+        facts, dropped = selected.validate_response(
+            answer.value, segments, pipeline="deep", withheld=call.withheld
         )
         roles = extraction.parse_roles(answer.value, segments)
         labels = []
@@ -193,6 +197,12 @@ def process_deep_call(
             connection = session.connection()
             now = datetime.now(UTC)
             refusal = engine.admission_refusal(connection, call, now)
+            if not refusal and engine.withheld_segments(connection, call) != call.withheld:
+                refusal = "sensitive_evidence_changed"
+            if not refusal and selected.buyer:
+                current_settings, _ = engine.read_settings(connection)
+                if packs.select(current_settings, call.tenant_id, call.lead_id) != selected:
+                    refusal = "pack_selection_changed"
             if refusal:
                 outcome, why = "skipped", f"refused_{refusal}"
             else:
@@ -204,6 +214,7 @@ def process_deep_call(
                 merge = deep.plan_merge(
                     [*facts, *labels, *voice],
                     deep.load_current(connection, call.recording_id),
+                    types=selected.types,
                     lead=lead.columns if lead else None,
                     auto_filled=lead.auto_filled if lead else {},
                     rejected=lead.rejected if lead else frozenset(),
@@ -223,17 +234,21 @@ def process_deep_call(
                     ),
                     duration_ms=round((time.monotonic() - clock) * 1000),
                     counts={
+                        "registry": provenance,
                         "roles": roles,
                         "dropped": dropped,
                         "facts": len(facts),
                         "segments_labelled": len(labels),
                         "audio": "frames" if frames is not None else "timings",
                     },
+                    taxonomy_version=selected.version,
                     created_by=created_by,
                     now=now,
                     version=deep.DEEP_VERSION,
                 )
-                counts = deep.save(connection, call, finished, merge, lead=lead, now=now)
+                counts = deep.save(
+                    connection, call, finished, merge, lead=lead, now=now, types=selected.types
+                )
                 outcome, why = "succeeded", None
     except ProviderFailure as failure:
         outcome, why = "failed", failure.outcome
@@ -257,7 +272,8 @@ def process_deep_call(
                         model, usage["promptTokenCount"], usage["candidatesTokenCount"]
                     ),
                     duration_ms=round((time.monotonic() - clock) * 1000),
-                    counts=None,
+                    counts={"registry": provenance},
+                    taxonomy_version=selected.version,
                     created_by=created_by,
                     now=datetime.now(UTC),
                     version=deep.DEEP_VERSION,
