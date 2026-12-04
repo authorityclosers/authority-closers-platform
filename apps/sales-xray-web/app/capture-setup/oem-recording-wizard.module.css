@@ -34,3 +34,18 @@
 .metadata {
   overflow-wrap: anywhere;
 }
+
+.steps button {
+  min-height: 44px;
+  padding: 0.5rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.wizard > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}

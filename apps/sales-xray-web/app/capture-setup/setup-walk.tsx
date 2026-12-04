@@ -350,9 +350,19 @@ export function SetupWalk(props: SetupWalkProps) {
     const almost = putOff || asks.some((step) => stillOpen(step));
     const words = almost
       ? ALMOST_SET
-      : props.noCalls
-        ? { ...ALL_SET, line: "Sales X-Ray is ready on this phone." }
-        : ALL_SET;
+      : status.captureHealth?.state === "no_recorder"
+        ? {
+            ...ALL_SET,
+            line: "Recording reminders are off for this Phone app. You can attach recordings manually.",
+          }
+        : props.noCalls
+          ? { ...ALL_SET, line: "Sales X-Ray is ready on this phone." }
+          : status.verification?.passed === true
+            ? ALL_SET
+            : {
+                ...ALMOST_SET,
+                line: "Phone permissions are saved. Verify a recorded lead call in Phone setup before recording is called ready.",
+              };
     return (
       <WalkFrame
         titleId={titleId}

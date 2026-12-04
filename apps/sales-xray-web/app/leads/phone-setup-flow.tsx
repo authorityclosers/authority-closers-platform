@@ -480,7 +480,8 @@ export function PhoneSetupFlow({
         close();
       }}
     >
-      {step === "recordings" || step === "recorder" ? (
+      {(step === "recordings" && !allFiles(plan.status)) ||
+      step === "recorder" ? (
         <OemRecordingWizard
           titleId="sx-setup-title"
           status={plan.status}

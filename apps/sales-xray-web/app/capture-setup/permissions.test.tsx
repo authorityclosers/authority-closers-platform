@@ -502,7 +502,8 @@ describe("PermissionsGate", () => {
     await act(async () => tap("Continue").click());
     await settle();
     expect(sent.map((message) => message.method)).toContain("requestContacts");
-    expect(heading()).toBe("You're ready");
+    expect(heading()).toBe("Almost ready");
+    expect(host.textContent).toContain("Verify a recorded lead call");
     await act(async () => tap("Go to Home").click());
     await settle();
     expect(host.querySelector("dialog")).toBeNull();

@@ -180,4 +180,37 @@ describe("SetupWalk", () => {
     expect(value.onEnd).toHaveBeenCalledTimes(1);
     expect(window.localStorage.getItem(WALK_STEP_KEY)).toBeNull();
   });
+  it("does not promise automatic recording without explicit native proof", async () => {
+    await show(props(new Set(), { start: "all_set", steps: ["all_set"] }));
+    expect(heading()).toBe("Almost ready");
+    expect(host.textContent).toContain("Verify a recorded lead call");
+    expect(host.textContent).not.toContain(
+      "Your next sales call will be checked automatically",
+    );
+  });
+  it("ends no-recorder setup with manual attach wording", async () => {
+    await show(
+      props(new Set(), {
+        start: "all_set",
+        steps: ["all_set"],
+        status: {
+          ...STATUS,
+          captureHealth: {
+            state: "no_recorder",
+            cause: "no_recorder",
+            title: "No recorder",
+            body: "Manual attach",
+            fix: "manual",
+            checkedAt: 1000,
+            lastFoundAt: null,
+            consecutiveMisses: 0,
+          },
+        },
+      }),
+    );
+    expect(host.textContent).toContain("You can attach recordings manually");
+    expect(host.textContent).not.toContain(
+      "Your next sales call will be checked automatically",
+    );
+  });
 });
