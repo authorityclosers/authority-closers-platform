@@ -1287,6 +1287,9 @@ class LeadDesk:
         full = bool((await self.settings())[1].get("show_full_phones"))
         kinds = await self._next_task_kinds(leads)
         chips = await lead_tags.chips(self, (lead.id for lead in leads))
+        from ac_platform.lead_desk.response_ladder import signals
+
+        summaries = await signals(self, leads)
         return tuple(
             self._row(
                 lead,
@@ -1295,6 +1298,11 @@ class LeadDesk:
                 full_phone=full,
                 task_kind=kinds.get(lead.id),
                 tags=chips.get(lead.id, ()),
+            ).model_copy(
+                update={
+                    **summaries[lead.id].model_dump(exclude={"sla"}),
+                    "sla": summaries[lead.id].sla,
+                }
             )
             for lead in leads
         )
@@ -2815,7 +2823,6 @@ class LeadDesk:
         )
         # Each message, email and call line's outreach touch (v1.95, outreach.py).
         touches = await outreach.lines(self, events)
-        day_end = self._day_start() + timedelta(days=1)
         hidden = await self._private_calls(lead_id=lead.id)
         never = await self._private_calls(lead_id=lead.id, not_placed=True)
         # Changes an AI app made and someone undid (docs/product/ai-writes.md).
@@ -2862,8 +2869,7 @@ class LeadDesk:
             )
             if value
         )
-        chips = await lead_tags.chips(self, [lead.id])
-        row = self._row(lead, names, day_end, tags=chips.get(lead.id, ()))
+        row = (await self._rows([lead]))[0]
         # After-call answers their seller undid: marked, so they count nowhere (ph2-37).
         answers_undone = frozenset(
             str(event.data[transitions.UNDONE_RESULT])
@@ -7941,6 +7947,8 @@ class LeadDesk:
         tally = self.reassign_tally = reassign_guard.Tally()
         _, config = await self.settings()
         hours = work_hours.parse(config)
+        if (config.get("response_ladder") or {}).get("on") is True:
+            return 0
         if not config["auto_reassign"] or work_hours.paused(hours, self.now):
             return 0
         since = reassign_guard.enabled_at(config)

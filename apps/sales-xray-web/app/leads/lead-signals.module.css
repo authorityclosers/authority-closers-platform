@@ -1,0 +1,29 @@
+.signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  font: var(--sx-text-caption);
+  color: var(--sx-muted);
+}
+.signals > span {
+  border-radius: 8px;
+  background: var(--sx-sunken);
+  padding: 2px 6px;
+  overflow-wrap: anywhere;
+}
+.signals > [data-late] {
+  color: var(--sx-bad);
+}
+.repeat {
+  border: 1px solid var(--sx-line);
+  border-radius: 12px;
+  padding: 12px;
+  color: var(--sx-ink);
+  background: var(--sx-sunken);
+}
+.repeat p {
+  margin: 4px 0 0;
+  color: var(--sx-muted);
+  overflow-wrap: anywhere;
+}

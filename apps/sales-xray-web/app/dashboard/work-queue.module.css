@@ -1,0 +1,58 @@
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tabs button,
+.refresh,
+.action {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--sx-line);
+  border-radius: 12px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.tabs button[aria-selected="true"] {
+  background: var(--sx-sunken);
+  font-weight: 700;
+  box-shadow: inset 0 -2px var(--sx-ink);
+}
+.refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: end;
+}
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--sx-line);
+}
+.main {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  color: var(--sx-ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.main small {
+  color: var(--sx-muted);
+}
+.action {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}

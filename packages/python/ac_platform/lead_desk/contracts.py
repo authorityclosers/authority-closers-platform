@@ -132,6 +132,15 @@ class TagChip(Model):
     colour: TagColour
 
 
+class SlaSignal(Model):
+    started_at: datetime
+    elapsed_minutes: float
+    target_minutes: int
+    paused: bool
+    computed_at: datetime
+    refresh_at: datetime | None = None
+
+
 class LeadRow(Model):
     lead_id: UUID
     revision: int
@@ -164,6 +173,12 @@ class LeadRow(Model):
     # it was updated"): the last change to the lead and when its owner was given it.
     updated_at: datetime | None = None
     assigned_at: datetime | None = None
+    connected_calls: int = 0
+    buyer_intent_score: int | None = None
+    re_enquiry_count: int = 0
+    latest_source: str | None = None
+    last_enquiry_at: datetime | None = None
+    sla: SlaSignal | None = None
     attempts: int
     calls: int
     last_result: str | None
@@ -883,7 +898,7 @@ class StageChoice(Model):
 
 TaskKind = Literal["call_back", "whatsapp", "email", "send_file", "meeting", "other"]
 # "assistant": sent from ChatGPT, Claude, an API key or the CLI (docs/product/ai-writes.md).
-TaskSource = Literal["seller", "after_call", "note", "message", "commitment", "assistant"]
+TaskSource = Literal["seller", "after_call", "note", "message", "commitment", "assistant", "rule"]
 # How long a change an AI app made can be undone (owner order, 25 Oct 2026).
 APP_CHANGE_UNDO_DAYS = 7
 TaskSnoozeChoice = Literal["15m", "1h", "evening", "tomorrow", "week"]

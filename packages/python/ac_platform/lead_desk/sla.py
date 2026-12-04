@@ -149,9 +149,12 @@ async def find_breaches(db: AsyncSession, *, now: datetime) -> list[Breached]:
     for row in (await db.scalars(select(LeadDeskSettings))).all():
         config = row.config or {}
         settings = read(config)
-        if not settings.on:
+        if not settings.on or (config.get("response_ladder") or {}).get("on") is True:
             continue
         out.extend(await _tenant_breaches(db, row.tenant_id, settings, config, now=now))
+    from ac_platform.lead_desk.response_ladder import sweep
+
+    out.extend(await sweep(db, now=now))
     return out
 
 

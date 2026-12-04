@@ -25,6 +25,15 @@ export type WhyKind =
   | "closed"
   | "waiting";
 
+export type SlaSignal = {
+  started_at: string;
+  elapsed_minutes: number;
+  target_minutes: number;
+  paused: boolean;
+  computed_at: string;
+  refresh_at?: string | null;
+};
+
 export type LeadRow = {
   lead_id: string;
   revision: number;
@@ -55,6 +64,12 @@ export type LeadRow = {
    *  Timeline, owner, 16 Nov 2026). */
   updated_at?: string | null;
   assigned_at?: string | null;
+  re_enquiry_count?: number;
+  latest_source?: string | null;
+  last_enquiry_at?: string | null;
+  connected_calls?: number;
+  buyer_intent_score?: number | null;
+  sla?: SlaSignal | null;
   attempts: number;
   calls: number;
   last_result: string | null;
@@ -2828,3 +2843,39 @@ export function splitList(text: string): string[] {
     })
     .slice(0, 40);
 }
+
+export type ResponseLadder = {
+  on: boolean;
+  working_hours_only: boolean;
+  agent_minutes: number;
+  manager_minutes: number;
+  final_minutes: number;
+  mode: "notify_only" | "routing_rules" | "pool";
+  agents: string[];
+  strategy: "fewest_open" | "turns";
+};
+export type ResponseLadderView = {
+  settings: ResponseLadder;
+  agents: { person_id: string; name: string; role: string }[];
+};
+export const readResponseLadder = (signal?: AbortSignal) =>
+  request<ResponseLadderView>("/response-ladder", { signal });
+export const saveResponseLadder = (settings: ResponseLadder) =>
+  request<ResponseLadderView>("/response-ladder", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
+  });
+export type WorkQueue = {
+  fresh: LeadRow[];
+  stale: LeadRow[];
+  hot: LeadRow[];
+  due: TaskView[];
+  overdue: TaskView[];
+  upcoming: TaskView[];
+  visits: { lead: LeadRow; starts_at: string; location: string | null }[];
+  counts: Record<string, number>;
+  generated_at: string;
+};
+export const readWorkQueue = (signal?: AbortSignal) =>
+  request<WorkQueue>("/work-queue", { signal });
