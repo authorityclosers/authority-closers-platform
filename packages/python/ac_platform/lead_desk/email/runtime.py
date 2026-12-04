@@ -65,7 +65,7 @@ def attach(app: FastAPI, ctx: RouteContext) -> None:
                                         < datetime.now(UTC) - timedelta(minutes=1),
                                     ),
                                 )
-                                .order_by(EmailMailbox.sync_at.asc().nullsfirst(), EmailMailbox.id)
+                                .order_by(EmailMailbox.updated_at, EmailMailbox.id)
                                 .limit(5)
                             )
                         )

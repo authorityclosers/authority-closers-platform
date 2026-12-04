@@ -30,6 +30,7 @@ from ac_platform.lead_desk.email.models import (
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.models import Lead, LeadEvent
 from ac_platform.lead_desk.store import SELLER_ROLES, LeadDesk
+from ac_platform.lead_desk.vocabulary import STAGE_LABELS
 from ac_platform.tenancy.models import Membership
 
 
@@ -283,7 +284,7 @@ def values(lead: Lead) -> dict[str, str]:
         "email": lead.email or "",
         "phone": lead.phone or "",
         "source": lead.source_label or lead.source,
-        "status": lead.stage,
+        "status": STAGE_LABELS.get(lead.stage, lead.stage),
         "campaign": str((lead.payload or {}).get("campaign_name", "")),
         "project": str((lead.payload or {}).get("project", "")),
         "createdAt": lead.created_at.date().isoformat(),

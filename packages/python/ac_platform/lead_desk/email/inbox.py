@@ -97,7 +97,7 @@ async def page(
     next_cursor = None
     if google:
         query: dict[str, str] = {
-            "maxResults": "50",
+            "maxResults": "10",
             "q": f"in:inbox after:{int(since.timestamp())} before:{int(until.timestamp()) + 1}",
         }
         if cursor:
@@ -111,7 +111,7 @@ async def page(
             expected_status=200,
         )
         entries = result.get("messages", [])
-        if not isinstance(entries, list) or len(entries) > 50:
+        if not isinstance(entries, list) or len(entries) > 10:
             raise providers.ProviderError("invalid_response")
         for entry in entries:
             sid = entry.get("id") if isinstance(entry, dict) else None
@@ -212,6 +212,9 @@ async def sync_one(
         cfg = providers.app(cast(providers.Provider, mb.provider))
         if cfg is None:
             return 0
+        mb.updated_at = (
+            now  # Attempt time rotates failed accounts without claiming a successful sync.
+        )
         adapter = providers.Mailbox(cfg, client)
         try:
             token = await runner.access(desk, mb, adapter)
