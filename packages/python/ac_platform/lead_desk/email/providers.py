@@ -421,7 +421,13 @@ async def send_bulk(
         raise ProviderError("unavailable") from None
     if (
         parsed.scheme != "https"
-        or parsed.hostname not in {"app.salesxray.in", "salesxray-staging.authorityclosers.com"}
+        or parsed.hostname
+        not in {
+            "app.salesxray.in",
+            "salesxray.authorityclosers.com",
+            "app-staging.salesxray.in",
+            "salesxray-staging.authorityclosers.com",
+        }
         or port not in {None, 443}
         or parsed.username
         or parsed.password

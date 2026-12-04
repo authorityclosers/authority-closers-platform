@@ -350,10 +350,21 @@ def test_bulk_config_never_reuses_transactional_from_identity() -> None:
     assert bulk_app({**env, "AC_EMAIL_BULK_FROM": "sales@updates.authorityclosers.com"}) is None
 
 
-async def test_resend_sends_one_recipient_with_scoped_idempotency_and_one_click_opt_out() -> None:
+@pytest.mark.parametrize(
+    "host",
+    [
+        "app.salesxray.in",
+        "salesxray.authorityclosers.com",
+        "app-staging.salesxray.in",
+        "salesxray-staging.authorityclosers.com",
+    ],
+)
+async def test_resend_sends_one_recipient_with_scoped_idempotency_and_one_click_opt_out(
+    host: str,
+) -> None:
     email, tenant = _mail("sales@mail.salesxray.in"), uuid4()
     token = "a" * 43
-    url = "https://app.salesxray.in/v1/lead-desk/email/unsubscribe/" + token
+    url = "https://" + host + "/v1/lead-desk/email/unsubscribe/" + token
 
     def endpoint(request: httpx.Request) -> httpx.Response:
         assert str(request.url) == "https://api.resend.com/emails"
