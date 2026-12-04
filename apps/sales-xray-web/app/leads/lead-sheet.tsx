@@ -100,6 +100,7 @@ import {
   LeadsError,
   localInputValue,
   logPhoneCall,
+  confirmPhoneCall,
   movePipeline,
   setCallPrivacy,
   minutesLabel,
@@ -1334,6 +1335,20 @@ export function CallOutcome({
     let current: LeadDetail | null = null;
     try {
       current = await beforeSave();
+      const unconfirmed = current.events.find(
+        (event) =>
+          event.kind === "call" &&
+          event.confirmation === "not_confirmed" &&
+          event.event_id &&
+          (!heard?.appCallId || event.app_call_id === heard.appCallId),
+      );
+      if (unconfirmed?.event_id) {
+        current = await confirmPhoneCall(
+          current.lead.lead_id,
+          unconfirmed.event_id,
+          talk === "talked",
+        );
+      }
       const saved = await dispose(current.lead, {
         connected: talk === "talked",
         reason: talk === "missed" ? (reason ?? undefined) : undefined,
@@ -2172,9 +2187,15 @@ const FRESH_CALL_MS = 30 * 60 * 1000;
 /** Whether this call ended lately and nobody has been asked about it on this phone. */
 export function askAboutCall(
   // ("Pick" here is the follow-up time picker's type.)
-  call: { leadId: string; startedMs: number; endedMs: number | null },
+  call: {
+    leadId: string;
+    startedMs: number;
+    endedMs: number | null;
+    appCallId?: string;
+  },
   now: number = Date.now(),
 ): boolean {
+  if (call.appCallId) return !!call.endedMs;
   if (!call.endedMs || now - call.endedMs > FRESH_CALL_MS) return false;
   const key = `${call.leadId}:${call.startedMs}`;
   try {
@@ -2292,6 +2313,8 @@ const HEARD_MISSED: Partial<Record<NativeCall["result"], string>> = {
 };
 
 function heardLine(call: NativeCall): string {
+  if (call.confirmation === "not_confirmed")
+    return "Not confirmed. Your phone did not say whether the call was answered. Pick what happened below.";
   if (call.connected === true)
     return `Your phone says you talked for ${talkTime(call.durationSeconds ?? 0)}.`;
   if (call.connected === false)
@@ -5845,11 +5868,15 @@ export function LeadSheet({
       if (logged.current !== key) {
         logged.current = key;
         setBackFrom(call.leadId);
-        logPhoneCall(call.leadId, call.durationSeconds ?? 0)
+        logPhoneCall(
+          call.leadId,
+          call.durationSeconds ?? 0,
+          call.appCallId,
+          call.appCallId ? call.startedMs : undefined,
+        )
           .then(update)
           .catch(() => undefined);
       }
-      if (call.final) void forgetCall(call.leadId);
     },
     // Its question, open on the lead (C2).
     () => {
@@ -5882,6 +5909,7 @@ export function LeadSheet({
             }
       }
       onSaved={(next) => {
+        if (asked) void forgetCall(asked.leadId, asked.appCallId);
         if (leadId) answeredCallFor(holdAccount, leadId);
         setBackFrom(null);
         setLogging(null);
@@ -6310,14 +6338,18 @@ export function CallingLoop({
     if (logged.current !== key) {
       logged.current = key;
       setBackFrom(call.leadId);
-      logPhoneCall(call.leadId, call.durationSeconds ?? 0)
+      logPhoneCall(
+        call.leadId,
+        call.durationSeconds ?? 0,
+        call.appCallId,
+        call.appCallId ? call.startedMs : undefined,
+      )
         .then((next) => {
           setDetail(next);
           onChanged();
         })
         .catch(() => undefined);
     }
-    if (call.final) void forgetCall(call.leadId);
   });
   const phoneCall = heard && heard.leadId === current ? heard : null;
   // A phone call with a recording: Save leads to the recording step first.
@@ -6402,6 +6434,8 @@ export function CallingLoop({
                 ) : null
               }
               onSaved={(saved) => {
+                if (phoneCall)
+                  void forgetCall(phoneCall.leadId, phoneCall.appCallId);
                 setBackFrom(null);
                 setDone((value) => value + 1);
                 onChanged();

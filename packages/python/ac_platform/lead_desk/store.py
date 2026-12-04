@@ -623,6 +623,8 @@ def outcome_known(data: Mapping[str, Any]) -> bool:
     call log matched it, its recording came in or its seller answered that they didn't
     talk. "We talked" alone leaves it unknown until the phone times it (3 Nov 2026). An
     unknown outcome is neither connected nor not connected."""
+    if data.get("confirmation") == "not_confirmed":
+        return False
     if not is_dial(data):
         return True
     return (
@@ -1670,6 +1672,9 @@ class LeadDesk:
             for event_id, actor, lead_id, at, data, pipeline in found
             if str(event_id) not in hidden
         ]
+        from .call_evidence import project_rows
+
+        rows = await project_rows(self.db, self.tenant_id, rows)
         recorded: set[str] = set()
         timed = await self._call_timings(
             [row.event_id for row in rows if is_dial(row.data)], recorded=recorded
@@ -2865,6 +2870,19 @@ class LeadDesk:
             for event in events
             if event.kind == "edited" and isinstance(event.data.get(transitions.UNDONE_RESULT), str)
         )
+        from .call_evidence import EVIDENCE, MANUAL, evidence_for, overlay
+
+        evidence = await evidence_for(
+            self.db,
+            self.tenant_id,
+            [event.id for event in events if event.kind == "call"],
+        )
+        tracked_data = {
+            event.id: overlay(event.data, evidence.get(str(event.id), ()))
+            for event in events
+            if event.kind == "call"
+            and (event.data.get("confirmation") or str(event.id) in evidence)
+        }
         return LeadDetail(
             lead=row.model_copy(
                 update={
@@ -2890,9 +2908,13 @@ class LeadDesk:
                     photos=photos,
                     answers_undone=answers_undone,
                     touch=touches.get(event.id),
+                    counted=tracked_data.get(event.id),
                 )
                 for event in events
-                if not (event.kind == "edited" and event.data.get(PRIVATE_CALL))
+                if not (
+                    event.kind == "edited" and (event.data.get(EVIDENCE) or event.data.get(MANUAL))
+                )
+                and not (event.kind == "edited" and event.data.get(PRIVATE_CALL))
                 and not (event.kind == "edited" and event.data.get(TIMED_CALL))
                 and not (event.kind == "edited" and UNDO_OF in event.data)
                 and not (event.kind == "note" and str(event.id) in undone)
@@ -3087,8 +3109,8 @@ class LeadDesk:
             # the phone's log, a recording), as Home counts it; otherwise what was saved.
             connected=True
             if event.kind == "call" and call_answered(call if call is not None else data)
-            else data.get("connected")
-            if isinstance(data.get("connected"), bool)
+            else (call if call is not None else data).get("connected")
+            if isinstance((call if call is not None else data).get("connected"), bool)
             else None,
             note=data.get("remark") or data.get("note") or None,
             next_action_at=datetime.fromisoformat(follow) if isinstance(follow, str) else None,
@@ -3104,7 +3126,11 @@ class LeadDesk:
             simulated=data.get("simulated") if isinstance(data.get("simulated"), bool) else None,
             estimated=True if event.kind == "call" and data.get("estimated") is True else None,
             recording=True if recording is not None or data.get("recording") is True else None,
-            duration_seconds=(call_seconds(call) or None)
+            duration_seconds=(
+                call_seconds(call)
+                if call.get("confirmation") == "call_log"
+                else call_seconds(call) or None
+            )
             if call is not None
             else int(data["duration_seconds"])
             if isinstance(data.get("duration_seconds"), (int, float))
@@ -3117,6 +3143,10 @@ class LeadDesk:
             if outcome_known(call)
             else "unknown",
             seconds_from=seconds_from(call) if call is not None else None,
+            app_call_id=self._uuid(data.get("app_call_id")),
+            confirmation=(call or data).get("confirmation"),
+            ring_seconds=(call or data).get("ring_seconds"),
+            raw_type=(call or data).get("raw_type"),
             channel=CHANNEL_LABELS.get(data["channel"])
             if isinstance(data.get("channel"), str)
             else None,
@@ -5830,11 +5860,14 @@ class LeadDesk:
         duration_seconds: int | None,
         sample: str | None = None,
         away: bool = False,
+        tracked_started_at: datetime | None = None,
     ) -> LeadDetail:
+        lead = await self._lead(lead_id, lock=True)
         seen = await self._command_seen(command_id)
         if seen is not None:
+            if seen.lead_id != lead.id or seen.actor_person_id != self.viewer.person_id:
+                raise DeskError(409, "That call id belongs to another call.")
             return await self.detail(seen.lead_id)
-        lead = await self._lead(lead_id, lock=True)
         if not (self.viewer.can_manage or lead.owner_person_id == self.viewer.person_id):
             raise DeskError(403, "Only the lead's owner or a manager can call this lead.")
         lead.calls += 1
@@ -5854,10 +5887,22 @@ class LeadDesk:
                 "duration_seconds": duration_seconds,
                 "sample": sample,
                 # A Call-button dial's seconds are time away from the app, never talk time.
-                **({"estimated": True} if away else {}),
+                **({"estimated": True} if away and tracked_started_at is None else {}),
+                **(
+                    {
+                        "via": "phone",
+                        "direction": "outgoing",
+                        "confirmation": "not_confirmed",
+                        "app_call_id": str(command_id),
+                        "duration_seconds": 0,
+                    }
+                    if tracked_started_at is not None
+                    else {}
+                ),
             },
             actor=self.viewer.person_id,
             command_id=command_id,
+            at=min(tracked_started_at, self.now) if tracked_started_at else None,
         )
         # The call is a touch too (v1.95): shown on the counter, not limited by default.
         await outreach.mirror(
@@ -6069,6 +6114,40 @@ class LeadDesk:
         with a lead counts at any hour (owner via the Mac orchestrator, 25 Nov 2026, SX-AUTOUPLOAD:
         "Calls to/from a LEAD upload at ANY hour"); only lead numbers ever reach here.
         """
+        from . import call_evidence
+
+        tracked = [call for call in command.calls if call.app_call_id is not None]
+        if tracked:
+            tracked_refs: list[tuple[PhoneLogged, bool]] = []
+            accepted: list[str] = []
+            accepted_pins: list[UUID] = []
+            refused = 0
+            # A stale/reassigned lead stays pending on the device, while other calls
+            # in the batch continue. Lock ordering also avoids crossed-batch deadlocks.
+            for call in sorted(tracked, key=lambda item: str(item.lead_id)):
+                try:
+                    tracked_refs.append(await call_evidence.ingest(self, command.device_id, call))
+                    accepted.append(call.log_id)
+                    if call.app_call_id is not None:
+                        accepted_pins.append(call.app_call_id)
+                except DeskError as error:
+                    if error.status not in {403, 404, 409}:
+                        raise
+                    refused += 1
+            legacy = command.model_copy(
+                update={"calls": tuple(call for call in command.calls if call.app_call_id is None)}
+            )
+            rest = await self.log_phone_calls(legacy)
+            return rest.model_copy(
+                update={
+                    "logged": rest.logged + sum(created for _, created in tracked_refs),
+                    "already": rest.already + sum(not created for _, created in tracked_refs),
+                    "calls": rest.calls + tuple(ref for ref, _ in tracked_refs),
+                    "timed": rest.timed + tuple(accepted),
+                    "tracked_ids": rest.tracked_ids + tuple(accepted_pins),
+                    "skipped": rest.skipped + refused,
+                }
+            )
         _, config = await self.settings()
         country = str(config.get("default_country") or "91")
         oldest = self.now - timedelta(days=PHONE_LOG_MAX_DAYS)
@@ -6110,12 +6189,20 @@ class LeadDesk:
                 timed_logs.append(wanted[key][0].log_id)
             # Sent again (after a dropped answer): the phone still learns which call it is.
             if isinstance(data, dict) and data.get("via") == "phone":
+                # OEMs may first publish a zero-length row, then fill its talk duration.
+                # Replayed provider ids enrich that same call without rewriting it.
+                seen_lead = await self._lead(lead_id, lock=True)
+                reading = call_evidence.values(wanted[key][0])
+                if any(data.get(name) != value for name, value in reading.items()):
+                    await call_evidence.append_evidence(
+                        self, seen_lead, event_id, command.device_id, reading
+                    )
                 refs.append(
                     PhoneLogged(
                         log_id=wanted[key][0].log_id,
                         lead_id=lead_id,
                         event_id=event_id,
-                        connected=data.get("connected") is True,
+                        connected=reading["connected"] is True,
                     )
                 )
         already += len(seen)
@@ -6280,6 +6367,7 @@ class LeadDesk:
                     "direction": call.direction,
                     "duration_seconds": call.duration_seconds,
                     "connected": talked,
+                    **call_evidence.values(call),
                     "device_id": str(command.device_id),
                 },
                 actor=self.viewer.person_id,
@@ -7269,7 +7357,13 @@ class LeadDesk:
                 if kind == "call" and isinstance(data, dict) and is_dial(data)
             ]
         )
+        from .call_evidence import evidence_for, overlay
+
+        markers = await evidence_for(
+            self.db, self.tenant_id, [row[0] for row in rows if row[2] == "call"]
+        )
         for event_id, actor, kind, data, at in rows:
+            data = overlay(data, markers.get(str(event_id), ())) if isinstance(data, dict) else data
             if not isinstance(data, dict) or str(event_id) in hidden:
                 continue
             cell = tally.setdefault(actor, {}).setdefault(at.astimezone(IST).date(), dict(empty))

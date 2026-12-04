@@ -24,6 +24,7 @@ const KEEP_ANSWERED = 30;
 export const PENDING_ANSWER_EVENT = "sx:after-call-pending";
 
 export type PendingAnswer = {
+  appCallId?: string;
   leadId: string;
   startedMs: number;
 };
@@ -96,9 +97,13 @@ export function rememberCallToAnswer(
 ): boolean {
   if (!account || !call.leadId || !call.endedMs || call.connected === false)
     return false;
-  if (now - call.endedMs > FRESH_MS) return false;
+  if (!call.appCallId && now - call.endedMs > FRESH_MS) return false;
   const store = read(account);
-  const next = { leadId: call.leadId, startedMs: call.startedMs };
+  const next = {
+    leadId: call.leadId,
+    startedMs: call.startedMs,
+    ...(call.appCallId ? { appCallId: call.appCallId } : {}),
+  };
   if (store.answered.includes(stamp(next))) return false;
   if (
     store.pending?.leadId === next.leadId &&
@@ -117,7 +122,9 @@ export function callToAnswer(
   if (!account) return null;
   const { pending } = read(account);
   if (!pending) return null;
-  return now - pending.startedMs > FRESH_MS ? null : pending;
+  return !pending.appCallId && now - pending.startedMs > FRESH_MS
+    ? null
+    : pending;
 }
 
 /** The lead's answer is saved: nothing holds the seller for it any more. */

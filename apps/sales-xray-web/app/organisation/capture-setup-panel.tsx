@@ -385,6 +385,13 @@ export function CaptureSetupPanel() {
               {named(captureLine(row))}
             </small>
           ) : null}
+          {row.call_confirmation ? (
+            <small className={family.rowSub} data-wrap="">
+              Call status check · {row.call_confirmation.rate ?? 0}% confirmed
+              by phone · last 30 days
+              {` · ${row.call_confirmation.manual} picked manually · ${row.call_confirmation.not_confirmed} not confirmed`}
+            </small>
+          ) : null}
           {lines.map((line, at) => {
             const parts = recordingParts(line.recording, now);
             if (!line.recording || !parts) return null;

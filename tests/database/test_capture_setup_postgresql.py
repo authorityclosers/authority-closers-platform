@@ -215,7 +215,9 @@ def test_a_seller_agrees_finishes_on_a_phone_and_team_sees_it(
                     "call_log_off",
                     "recording",
                     "devices",
+                    "call_confirmation",
                 }
+                assert rows[str(seller.person_id)]["call_confirmation"] is None
                 # No lead calls today: nothing without a recording, each or in all.
                 assert team.json()["missing_today"] == 0
                 assert rows[str(seller.person_id)]["missing_today"] == 0

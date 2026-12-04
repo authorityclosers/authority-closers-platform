@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { NativeCall } from "./native-phone";
 
 import {
   drainPhoneTelemetry,
@@ -8,6 +9,8 @@ import {
   parseCall,
   phoneStatus,
   readLastCall,
+  readPendingCalls,
+  setCallAccount,
   readPhoneRecording,
   signInOnPhone,
   startPhoneCall,
@@ -55,6 +58,7 @@ function fakePhone(
 }
 
 afterEach(() => {
+  setCallAccount(null);
   vi.unstubAllGlobals();
 });
 
@@ -293,4 +297,31 @@ describe("the phone app's own telemetry (app 1.0.26+)", () => {
     expect(await drainPhoneTelemetry()).toEqual([]);
     await expect(tellPhoneTelemetry(true)).resolves.toBeUndefined();
   });
+});
+
+it("passes the authenticated call scope and ignores a different account's native replay", async () => {
+  const scope = "tenant:person";
+  const record = {
+    leadId: "lead-1",
+    number: "+919876543210",
+    startedMs: 1000,
+    endedMs: 2000,
+    appCallId: "pin",
+    identity: scope,
+    confirmation: "not_confirmed",
+  };
+  const { phone, sent } = fakePhone(() => [
+    record,
+    { ...record, identity: "other:person" },
+  ]);
+  setCallAccount(scope);
+  const received: NativeCall[] = [];
+  const stop = onPhoneCall((call) => received.push(call));
+  expect(await readPendingCalls(scope)).toHaveLength(1);
+  expect(sent[0].args).toEqual({ identity: scope });
+  phone.emit({ event: "call", call: { ...record, identity: "other:person" } });
+  expect(received).toHaveLength(0);
+  phone.emit({ event: "call", call: record });
+  expect(received).toHaveLength(1);
+  stop();
 });

@@ -19,10 +19,13 @@ const phone = vi.hoisted(() => ({
   listeners: [] as ((call: NativeCall) => void)[],
   handed: [] as string[],
   last: null as NativeCall | null,
+  pending: [] as NativeCall[],
 }));
 
 vi.mock("../leads/native-phone", () => ({
   inPhoneApp: () => phone.inApp,
+  setCallAccount: vi.fn(),
+  readPendingCalls: async () => phone.pending,
   onPhoneCall: (listener: (call: NativeCall) => void) => {
     phone.listeners.push(listener);
     return () => {
@@ -69,6 +72,7 @@ beforeEach(() => {
   phone.listeners = [];
   phone.handed = [];
   phone.last = null;
+  phone.pending = [];
   opened.length = 0;
   localStorage.clear();
   window.history.replaceState(null, "", "/home");
@@ -171,4 +175,26 @@ it("lets the seller go when the called lead was given to someone else (Wise Life
   });
   act(() => vi.advanceTimersByTime(6_000));
   expect(opened).toEqual(["/leads?lead=lead-4"]);
+});
+
+it("replays several durable native calls in order, even after a day offline", async () => {
+  const first = {
+    ...ended("lead-1", null),
+    appCallId: "pin-1",
+    identity: ACCOUNT,
+    startedMs: Date.now() - 2 * 86400000,
+    endedMs: Date.now() - 86400000,
+  };
+  const second = {
+    ...ended("lead-2", true),
+    appCallId: "pin-2",
+    identity: ACCOUNT,
+  };
+  phone.pending = [first, second];
+  await act(async () =>
+    root.render(<AfterCallGuard openLead={(href) => opened.push(href)} />),
+  );
+  expect(phone.handed).toContain("lead-1");
+  await act(async () => answeredCallFor(ACCOUNT, "lead-1"));
+  expect(phone.handed).toContain("lead-2");
 });

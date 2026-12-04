@@ -634,6 +634,10 @@ class LeadEventView(Model):
     # or recording (the phone's recording of it).
     outcome: str | None = None
     seconds_from: str | None = None
+    app_call_id: UUID | None = None
+    confirmation: str | None = None
+    ring_seconds: int | None = None
+    raw_type: int | None = None
     # A stage move (Lead OS): from where, how (move, close, reopen, reclassify), who or
     # what made it (seller, ai_suggestion, rule, import, merge, capture), and the Lost or
     # Junk reason. A call that moved the lead carries these too.
@@ -2321,6 +2325,7 @@ class PhoneCall(Command):
 
     command_id: UUID
     duration_seconds: int | None = Field(default=None, ge=0, le=7200)
+    tracked_started_at: AwareDatetime | None = None
 
 
 class RecordingCommand(Command):
@@ -2433,6 +2438,8 @@ class PhoneLogResult(Model):
     # The app's own dials' rows that timed a dial (sent again, they are known): the phone
     # stops sending them.
     timed: tuple[str, ...] = ()
+    # Exact native pin receipts; provider row ids may be reused after phone restore.
+    tracked_ids: tuple[UUID, ...] = ()
 
 
 class DeviceView(Model):
@@ -2451,6 +2458,18 @@ class PhoneLogCall(Command):
     # The phone placed it from a lead in the app (3 Nov 2026): it times that Call-button
     # dial with the phone's own seconds, never a call of its own.
     in_app: bool = False
+    # Stable native pin, committed before the dialer opens. Its UUID is also the
+    # browser's call command id, so either arrival order creates exactly one call.
+    app_call_id: UUID | None = None
+    lead_id: UUID | None = None
+    confirmation: Literal["call_log", "not_confirmed"] = "call_log"
+    ring_seconds: int | None = Field(default=None, ge=0, le=14400)
+    raw_type: int | None = Field(default=None, ge=0, le=2147483647)
+
+
+class CallConfirmation(Command):
+    command_id: UUID
+    connected: bool
 
 
 class RecordingCall(Command):

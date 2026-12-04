@@ -70,6 +70,7 @@ from ac_platform.lead_desk.contracts import (
     BulkJobs,
     BulkLeads,
     BulkUndone,
+    CallConfirmation,
     CallOutcomes,
     CallOutcomesResult,
     CallPrivacy,
@@ -1314,6 +1315,7 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                 simulated=False,
                 duration_seconds=command.duration_seconds,
                 away=True,
+                tracked_started_at=command.tracked_started_at,
             )
 
     @router.post("/recording-call", response_model=PhoneLogged, response_model_by_alias=True)
@@ -1341,7 +1343,30 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         """Work calls the phone app found in the phone's call history (UX study item 5)."""
         no_query(request)
         async with desk_for(request, response, write=True) as lead_desk:
+            identity = request.headers.getlist("x-auto-capture-identity")
+            expected = f"{lead_desk.viewer.tenant_id}:{lead_desk.viewer.person_id}"
+            if identity and identity != [expected]:
+                raise DeskError(409, "The workspace changed. Open it again.")
             return await lead_desk.log_phone_calls(command)
+
+    @router.post(
+        "/leads/{lead_id}/calls/{event_id}/confirmation",
+        response_model=LeadDetail,
+        response_model_by_alias=True,
+    )
+    async def confirm_phone_call(
+        lead_id: UUID,
+        event_id: UUID,
+        command: CallConfirmation,
+        request: Request,
+        response: Response,
+    ) -> LeadDetail:
+        from .call_evidence import confirm
+
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            await confirm(lead_desk, lead_id, event_id, command)
+            return await lead_desk.detail(lead_id)
 
     @router.post("/call-outcomes", response_model=CallOutcomesResult, response_model_by_alias=True)
     async def call_outcomes(
