@@ -18,7 +18,7 @@ from pydantic import Field, model_validator
 from sqlalchemy import exists, or_, select
 
 from ac_platform.audit.service import AuditRepository
-from ac_platform.lead_desk import allocation, hours
+from ac_platform.lead_desk import allocation, hours, leave
 from ac_platform.lead_desk.contracts import AlertText, Command, Model, TaskCommand
 from ac_platform.lead_desk.contracts import SlaSignal as Signal
 from ac_platform.lead_desk.errors import DeskError
@@ -355,6 +355,7 @@ async def sweep(db: AsyncSession, *, now: datetime) -> list[Any]:
             ),
             now=now,
         )
+        absent = await leave.away(db, row.tenant_id, now)
         leads = (
             await db.scalars(
                 select(Lead)
@@ -426,7 +427,7 @@ async def sweep(db: AsyncSession, *, now: datetime) -> list[Any]:
                     command_id=command,
                 )
                 await db.flush()
-                if step == 1:
+                if step == 1 and owner not in absent:
                     await TaskBook(desk).create(
                         lead.id,
                         TaskCommand(
@@ -456,7 +457,7 @@ async def sweep(db: AsyncSession, *, now: datetime) -> list[Any]:
                         for p in (
                             managers if step == 2 else [owner, *managers] if step == 3 else [owner]
                         )
-                        if p is not None
+                        if p is not None and p not in absent
                     )
                 )
                 title = (

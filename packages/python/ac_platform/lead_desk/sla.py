@@ -34,6 +34,7 @@ from ac_platform.conversation_intelligence.synthetic_import_models import (
     ConversationSandboxOrganisation,
 )
 from ac_platform.lead_desk import hours as work_hours
+from ac_platform.lead_desk import leave
 from ac_platform.lead_desk.history import worked
 from ac_platform.lead_desk.models import (
     Lead,
@@ -287,12 +288,15 @@ async def _tenant_breaches(
                 )
             ).all()
         )
+    absent = await leave.away(db, tenant_id, now)
     out: list[Breached] = []
     for clock in waiting[:BATCH]:
         lead = leads.get(clock.lead_id)
         if lead is None:
             continue
-        people = list(dict.fromkeys([p for p in [lead.owner_person_id, *managers] if p]))
+        people = list(
+            dict.fromkeys(p for p in [lead.owner_person_id, *managers] if p and p not in absent)
+        )
         inserted = await db.execute(
             insert(LeadSlaBreach)
             .values(
