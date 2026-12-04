@@ -74,6 +74,7 @@ export function flowSteps(
   // A private dialler's recordings step is said once, then left out; a picked
   // folder needs no recordings step (Redmi QA on production, 14 Nov 2026).
   if (
+    status.captureHealth?.state !== "no_recorder" &&
     !done(status, "recordings") &&
     !folderChosen(status) &&
     !(privateDialler(status) && privateDiallerSeen())
@@ -87,8 +88,13 @@ export function flowSteps(
   const dialerOff =
     status.recorder?.kind === "folder" && status.recorder.recording !== "on";
   if (
-    (recorder?.available && !recorder.enabled) ||
-    (!recorder?.available && dialerOff && !done(status, "recorder"))
+    (status.captureHealth?.state !== "no_recorder" &&
+      recorder?.available &&
+      !recorder.enabled) ||
+    (status.captureHealth?.state !== "no_recorder" &&
+      !recorder?.available &&
+      dialerOff &&
+      !done(status, "recorder"))
   )
     steps.push("recorder");
   return steps;

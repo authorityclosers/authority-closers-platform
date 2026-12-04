@@ -12,7 +12,7 @@ vi.mock("../leads/native-phone", async (original) => ({
 
 import { REPORT_PROBLEM_EVENT } from "../bug-report/open";
 import { SELECT_WORKSPACE_EVENT } from "../call-ownership";
-import { openDialer } from "../leads/native-phone";
+import { setCallAccount } from "../leads/native-phone";
 import { resetBackCloseForTests } from "../ui/back-close";
 import { WorkspaceAccessContext } from "../workspace-access";
 import type { CaptureSetup } from "./capture-setup-client";
@@ -29,6 +29,22 @@ import { CAPTURE_SETUP_ATTRIBUTE } from "./capture-setup-rules";
 
 const SHA = "b".repeat(64);
 const DEVICE = "install-fictional-1";
+const VERIFIED = {
+  available: true,
+  passed: true,
+  state: "verified",
+  requestedAt: 1000,
+  provedAt: 2000,
+  callSeconds: 10,
+  recordingsFound: 1,
+};
+const WAITING = {
+  ...VERIFIED,
+  passed: false,
+  state: "waiting",
+  provedAt: null,
+  callSeconds: null,
+};
 const WORDS =
   "When I record a sales call with Sales X-Ray in Fictional Homes, the customer knows the call is recorded.";
 
@@ -57,35 +73,56 @@ function fakePhone(overrides: Record<string, unknown> = {}) {
     postMessage: (data: string) => {
       const message = JSON.parse(data) as Sent & { id: string };
       sent.push({ method: message.method, args: message.args });
-      const result =
-        message.method === "autoCaptureStatus"
-          ? { supported: true, on: true, wifiOnly: false }
-          : {
-              checks: {
-                calls: true,
-                notifications: true,
-                recordings: true,
-                recorder: true,
-                battery: true,
-                autostart: true,
-              },
-              family: "xiaomi",
-              model: "Redmi 13",
-              autostartNeeded: true,
-              version: "1.0.50",
-              device: DEVICE,
-              folderPickSupported: true,
-              folderPicked: true,
-              recorderProfile: {
+      const result = message.method.startsWith("setupTest")
+        ? overrides.verification === undefined
+          ? VERIFIED
+          : overrides.verification
+        : message.method.startsWith("captureHealth")
+          ? {
+              available: true,
+              state: "ready",
+              cause: "none",
+              title: "Waiting",
+              body: "Waiting",
+              fix: "setup",
+              checkedAt: 1000,
+              consecutiveMisses: 0,
+            }
+          : message.method === "recorderStatus"
+            ? (overrides.recorderProfile ?? {
                 kind: "folder",
-                maker: "xiaomi",
                 dialerLabel: "Phone",
                 recording: "on",
                 folders: [],
-                newestMs: Date.now() - 4 * 60_000,
-              },
-              ...overrides,
-            };
+              })
+            : message.method === "autoCaptureStatus"
+              ? { supported: true, on: true, wifiOnly: false }
+              : {
+                  checks: {
+                    calls: true,
+                    notifications: true,
+                    recordings: true,
+                    recorder: true,
+                    battery: true,
+                    autostart: true,
+                  },
+                  family: "xiaomi",
+                  model: "Redmi 13",
+                  autostartNeeded: true,
+                  version: "1.0.50",
+                  device: DEVICE,
+                  folderPickSupported: true,
+                  folderPicked: true,
+                  recorderProfile: {
+                    kind: "folder",
+                    maker: "xiaomi",
+                    dialerLabel: "Phone",
+                    recording: "on",
+                    folders: [],
+                    newestMs: Date.now() - 4 * 60_000,
+                  },
+                  ...overrides,
+                };
       queueMicrotask(() =>
         listeners.forEach((listener) =>
           listener({
@@ -195,6 +232,7 @@ const posts = (calls: Call[], part: string) =>
   calls.filter((call) => call.method !== "GET" && call.url.includes(part));
 
 beforeEach(() => {
+  setCallAccount("t:p");
   window.localStorage.clear();
   host = document.createElement("div");
   document.body.append(host);
@@ -208,6 +246,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  setCallAccount(null);
   vi.useRealTimers();
   await act(async () => root.unmount());
   host.remove();
@@ -230,16 +269,25 @@ async function flow(
   const declined = vi.fn();
   await act(async () =>
     root.render(
-      <CaptureSetupFlow
-        setup={view}
-        phone={inApp ? { status: null } : null}
-        inApp={inApp}
-        required={required}
-        organisation="Fictional Homes"
-        onFinish={finished}
-        onDeclined={declined}
-        onClose={() => undefined}
-      />,
+      <WorkspaceAccessContext.Provider
+        value={{
+          status: "ready",
+          authenticated: true,
+          context: { personId: "p", sessionId: "s", tenantId: "t" },
+          retry: () => {},
+        }}
+      >
+        <CaptureSetupFlow
+          setup={view}
+          phone={inApp ? { status: null } : null}
+          inApp={inApp}
+          required={required}
+          organisation="Fictional Homes"
+          onFinish={finished}
+          onDeclined={declined}
+          onClose={() => undefined}
+        />
+      </WorkspaceAccessContext.Provider>,
     ),
   );
   await settle();
@@ -358,63 +406,46 @@ describe("CaptureSetupFlow", () => {
     await act(async () => button("Continue").click());
     await settle();
     // One checked list: only the folder is left (competitor teardown #6).
-    expect(title()).toBe("Your Redmi can record · 1 step");
-    expect(host.textContent).toContain("Recordings folder chosen not done");
-    await act(async () => button("Choose the folder").click());
+    expect(title()).toBe("Set up call recording");
+    await act(async () => button("2. Folder").click());
+    expect(host.textContent).toContain("No recordings folder chosen yet");
+    await act(async () => button("Choose recordings folder").click());
     await settle();
     expect(sent.map((message) => message.method)).toContain(
       "pickRecordingsFolder",
     );
   });
 
-  it("lists recording as checked steps and finishes with a 10-second test call", async () => {
-    // Competitor teardown #6, 1 Nov 2026: each step checks itself, and a test
-    // call the seller places proves recording works before "You're set".
-    const phone: Record<string, unknown> = {
-      recorderProfile: {
-        kind: "folder",
-        maker: "xiaomi",
-        dialerLabel: "Phone",
-        recording: "on",
-        folders: [],
-      },
-    };
-    fakePhone(phone);
-    fakeServer(setup({ consent: "on" }), "on");
+  it("lists recording as checked steps and finishes only with native real-call proof", async () => {
+    const phone: Record<string, unknown> = { verification: WAITING };
+    const sent = fakePhone(phone);
+    const calls = fakeServer(setup({ consent: "on" }), "on");
     await flow(setup({ consent: "on" }));
     await act(async () => button("Continue").click());
     await settle();
-    expect(title()).toBe("Your Redmi can record · 1 step");
-    expect(host.textContent).toContain("Call recording on in Phone done");
-    expect(host.textContent).toContain("Recordings folder chosen done");
-    expect(host.textContent).toContain("10-second test call not done");
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    await act(async () => button("Open the dialer").click());
-    expect(openDialer).toHaveBeenCalledOnce();
-    expect(host.textContent).toContain("Looking for the test recording");
-    // The call ends; the Phone app saves a 10-second recording in the folder.
-    phone.recorderProfile = {
-      ...(phone.recorderProfile as Record<string, unknown>),
-      newestMs: Date.now() + 1_000,
-      newestDurationMs: 10_000,
-    };
-    await act(async () => {
-      window.dispatchEvent(
-        new CustomEvent("sx-phone", { detail: { event: "resume" } }),
-      );
-    });
+    expect(title()).toBe("Set up call recording");
+    await act(async () => button("3. Verify").click());
+    expect(host.textContent).toContain("Waiting for your first recorded call");
+    expect(posts(calls, "/capture-setup")).toEqual([]);
+    await act(async () => button("Start a new test").click());
+    expect(sent.map((item) => item.method)).toContain("setupTestBegin");
+    phone.verification = VERIFIED;
+    await act(async () => button("Test detection").click());
     await settle();
-    expect(host.textContent).toContain("Test recording found ✓ 0:10");
-    expect(title()).toBe("Recording works");
-    await act(async () => button("Continue").click());
+    expect(host.textContent).toContain("Recording verified · 10 seconds");
+    await act(async () => button("Finish recording setup").click());
     await settle();
     expect(title()).toBe("You're set");
+    expect(posts(calls, "/capture-setup")[0].body).toMatchObject({
+      phone: { recordings: true },
+    });
   });
 
   it("goes straight on after Skip the test call, with no screen saying recording isn't working", async () => {
     // Owner's S2 (10 Nov 2026): fewer screens before Home; Redmi QA saw
     // "Recording isn't working yet" right after skipping the test call.
     fakePhone({
+      verification: WAITING,
       recorderProfile: {
         kind: "folder",
         maker: "xiaomi",
@@ -427,7 +458,7 @@ describe("CaptureSetupFlow", () => {
     const { finished } = await flow(setup({ consent: "on" }));
     await act(async () => button("Continue").click());
     await settle();
-    await act(async () => button("Skip").click());
+    await act(async () => button("Set up later").click());
     await settle();
     expect(title()).not.toBe("Recording isn't working yet");
     expect(finished).toHaveBeenCalledOnce();
@@ -436,43 +467,21 @@ describe("CaptureSetupFlow", () => {
     ).not.toBeNull();
   });
 
-  it("says the exact fix when the test recording doesn't arrive", async () => {
-    fakePhone({
-      recorderProfile: {
-        kind: "folder",
-        maker: "xiaomi",
-        dialerLabel: "Phone",
-        recording: "on",
-        folders: [],
-      },
-    });
-    fakeServer(setup({ consent: "on" }), "on");
+  it("keeps a missing test recording unverified and offers retry, folder and manual paths", async () => {
+    fakePhone({ verification: WAITING });
+    const calls = fakeServer(setup({ consent: "on" }), "on");
     await flow(setup({ consent: "on" }));
     await act(async () => button("Continue").click());
     await settle();
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    await act(async () => button("Open the dialer").click());
-    await act(async () => {
-      window.dispatchEvent(
-        new CustomEvent("sx-phone", { detail: { event: "resume" } }),
-      );
-    });
-    await act(async () => {
-      vi.advanceTimersByTime(46_000);
-    });
+    await act(async () => button("3. Verify").click());
+    await act(async () => button("Test detection").click());
     await settle();
-    expect(host.textContent).toContain(
-      "No recording arrived in the folder you chose. Check Phone records all calls, or choose the folder again, then test again.",
-    );
-    expect(button("Test again")).toBeTruthy();
-    expect(button("Choose the folder again")).toBeTruthy();
-    // Skip sits beside the dialer, on the same row (Redmi QA, 10 Nov 2026).
-    expect(button("Skip").getAttribute("aria-label")).toBe(
-      "Skip the test call",
-    );
-    expect(button("Skip").parentElement).toBe(
-      button("Test again").parentElement,
-    );
+    expect(host.textContent).toContain("Waiting for your first recorded call");
+    expect(button("Finish recording setup").disabled).toBe(true);
+    expect(button("Start a new test")).toBeTruthy();
+    expect(button("2. Folder")).toBeTruthy();
+    expect(host.textContent).toContain("Attach a recording manually");
+    expect(posts(calls, "/capture-setup")).toEqual([]);
   });
 
   it("tells a Xiaomi phone to choose No restrictions on the battery step", async () => {
@@ -593,28 +602,14 @@ describe("CaptureSetupFlow", () => {
     const { finished } = await flow(setup({ consent: "on" }));
     await act(async () => button("Continue").click());
     await settle();
-    await act(async () => button("Continue without recordings").click());
-    await settle();
-    expect(title()).toBe("Recording isn't working yet");
-    expect(host.textContent).toContain(
-      "Your Phone app keeps call recordings to itself, so none reach Sales X-Ray yet.",
-    );
-    // The folder chosen is ticked; the private Phone app is its own line (v1.21).
-    expect(host.textContent).toContain("Recordings folder chosen done");
-    expect(host.textContent).toContain(
-      "Phone app shares its recordings not done",
-    );
-    expect(host.textContent).not.toContain("Last call recording found");
-    // Never recorded as finished: the gate asks again.
+    expect(title()).toBe("Set up call recording");
+    expect(host.textContent).toContain("Google Phone keeps recordings inside");
+    expect(button("Continue to Folder").disabled).toBe(true);
+    expect(host.textContent).toContain("Attach a recording manually");
+    expect(host.textContent).not.toContain("Recording verified");
     expect(posts(calls, "/capture-setup")).toEqual([]);
-    // Set up recording goes back to the recording check.
-    await act(async () => button("Set up recording").click());
+    await act(async () => button("Set up later").click());
     await settle();
-    expect(title()).toBe("Phone by Google keeps recordings private here");
-    await act(async () => button("Continue without recordings").click());
-    await settle();
-    // Not now lets the seller in, and asks again tomorrow.
-    await act(async () => button("Not now").click());
     expect(finished).toHaveBeenCalledOnce();
     expect(
       window.localStorage.getItem(`sx-recordings-later:${DEVICE}`),
@@ -807,7 +802,7 @@ describe("CaptureSetupGate", () => {
     expect(host.querySelector("dialog")).toBeNull();
     await act(async () => openCaptureSetup("recordings"));
     await settle();
-    expect(title()).toBe("Recording works");
+    expect(title()).toBe("Set up call recording");
   });
 
   it("always offers to switch back to the workspace the seller came from", async () => {

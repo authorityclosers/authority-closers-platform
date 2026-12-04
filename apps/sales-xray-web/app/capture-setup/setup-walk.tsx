@@ -17,6 +17,7 @@
  * in full, with equal Turn on and Not now and nothing pre-ticked.
  */
 
+import { OemRecordingWizard } from "./oem-recording-wizard";
 import {
   BarChart3,
   BatteryCharging,
@@ -30,7 +31,8 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-import type { SetupStatus } from "../leads/native-phone";
+import { setupOpen, type SetupStatus } from "../leads/native-phone";
+import { oemGuide } from "./oem-recording-guide";
 import { Button } from "../ui/kit";
 import walk from "./setup-walk.module.css";
 import {
@@ -200,6 +202,7 @@ export function artFor(
 }
 
 export type SetupWalkProps = Readonly<{
+  onRecordingRefresh?: () => Promise<unknown>;
   /** Start here instead of where the walk left off (the review fixture). */
   start?: WalkStep;
   /** The screens of this walk (walkSteps), fixed while it runs. */
@@ -247,7 +250,7 @@ export function SetupWalk(props: SetupWalkProps) {
   // Something was put off on the way: the end says so.
   const [putOff, setPutOff] = useState(false);
   const later = (step: AskStep) => {
-    if (step !== "test_call") setPutOff(true);
+    setPutOff(true);
     props.onLater(step);
   };
   const onEnd = useRef(props.onEnd);
@@ -344,8 +347,7 @@ export function SetupWalk(props: SetupWalkProps) {
   }
 
   if (current === "all_set") {
-    const almost =
-      putOff || asks.some((step) => step !== "test_call" && stillOpen(step));
+    const almost = putOff || asks.some((step) => stillOpen(step));
     const words = almost
       ? ALMOST_SET
       : props.noCalls
@@ -370,6 +372,22 @@ export function SetupWalk(props: SetupWalkProps) {
       </WalkFrame>
     );
   }
+
+  if (current === "recordings" || current === "test_call")
+    return (
+      <OemRecordingWizard
+        titleId={titleId}
+        status={status}
+        onRefresh={props.onRecordingRefresh}
+        onDone={() => {
+          setCurrent(nextStep(steps, current, stillOpen));
+        }}
+        onLater={() => {
+          later(current);
+          setCurrent(nextStep(steps, current, stillOpen));
+        }}
+      />
+    );
 
   const step = current;
   const settings = props.settingsFor(step);
@@ -464,20 +482,29 @@ export function SetupWalk(props: SetupWalkProps) {
     >
       {words.line ? <p className={walk.line}>{words.line}</p> : null}
       {step === "battery" ? (
-        <ol className={walk.numbered}>
-          {batteryLines(status).map((line, at) => (
-            <li
-              key={line.page}
-              data-on={
-                (props.batteryPhase === "autostart" ? 1 : 0) === at
-                  ? ""
-                  : undefined
-              }
-            >
-              {line.page} → {line.choose}
-            </li>
-          ))}
-        </ol>
+        <>
+          <p>{oemGuide(status.family).battery}</p>
+          <p>{oemGuide(status.family).autostart}</p>
+          {status.family === "xiaomi" ? (
+            <Button variant="ghost" onClick={() => void setupOpen("autostart")}>
+              Allow auto-start
+            </Button>
+          ) : null}
+          <ol className={walk.numbered}>
+            {batteryLines(status).map((line, at) => (
+              <li
+                key={line.page}
+                data-on={
+                  (props.batteryPhase === "autostart" ? 1 : 0) === at
+                    ? ""
+                    : undefined
+                }
+              >
+                {line.page} → {line.choose}
+              </li>
+            ))}
+          </ol>
+        </>
       ) : null}
       {words.note ? <p className={walk.note}>{words.note}</p> : null}
       {props.note ? (

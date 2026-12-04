@@ -8,6 +8,7 @@ vi.mock("../notice-center", async (importOriginal) => ({
   notify,
 }));
 
+import { WorkspaceAccessContext } from "../workspace-access";
 import { resetBackCloseForTests } from "../ui/back-close";
 import { parseSetup } from "./native-phone";
 import { flowScreen, flowSteps, PhoneSetupFlow } from "./phone-setup-flow";
@@ -222,7 +223,20 @@ describe("PhoneSetupFlow", () => {
       return setup(checks);
     });
     const closed = vi.fn();
-    await act(async () => root.render(<PhoneSetupFlow onClose={closed} />));
+    await act(async () =>
+      root.render(
+        <WorkspaceAccessContext.Provider
+          value={{
+            status: "ready",
+            authenticated: true,
+            context: { personId: "p", tenantId: "t", sessionId: "s" },
+            retry: () => {},
+          }}
+        >
+          <PhoneSetupFlow onClose={closed} />
+        </WorkspaceAccessContext.Provider>,
+      ),
+    );
     await settle();
     expect(dots()).toBe("Step 1 of 6");
     expect(title()).toBe("Calls and call history");
@@ -238,8 +252,8 @@ describe("PhoneSetupFlow", () => {
 
     await act(async () => button("Not now").click());
     await settle();
-    expect(title()).toBe("Call recordings");
-    await act(async () => button("Not now").click());
+    expect(title()).toBe("Set up call recording");
+    await act(async () => button("Set up later").click());
     await settle();
 
     // Android's battery screen: the flow waits for the way back.

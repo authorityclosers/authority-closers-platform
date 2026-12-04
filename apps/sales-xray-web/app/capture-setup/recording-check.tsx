@@ -204,6 +204,13 @@ export function RecordingLine() {
     access.status === "ready" &&
     access.context !== null;
   const [day] = useState(askedDay);
+  const scope = ready
+    ? `${access.context!.tenantId}:${access.context!.personId}:${access.context!.sessionId}`
+    : "";
+  const [manualState, setManualState] = useState({
+    scope: "",
+    noRecorder: false,
+  });
   const [missing, setMissing] = useState<MissingRecordings | null>(null);
   // Read only once the line has calls to name; the ask is decided once a visit.
   const [consent, setConsent] = useState<AutoAnalysis | null>(null);
@@ -217,6 +224,14 @@ export function RecordingLine() {
     const read = async () => {
       if (document.visibilityState === "hidden") return;
       try {
+        if (inPhoneApp()) {
+          const local = await setupStatus();
+          if (!controller.signal.aborted)
+            setManualState({
+              scope,
+              noRecorder: local?.captureHealth?.state === "no_recorder",
+            });
+        }
         setMissing(
           await readMissingRecordings(controller.signal, day ?? undefined),
         );
@@ -234,7 +249,7 @@ export function RecordingLine() {
       window.clearInterval(timer);
       stop();
     };
-  }, [ready, day]);
+  }, [ready, scope, day]);
 
   useEffect(() => {
     if (!counted || consent) return;
@@ -252,6 +267,7 @@ export function RecordingLine() {
     return () => controller.abort();
   }, [counted, consent]);
 
+  if (manualState.scope === scope && manualState.noRecorder) return null;
   if (missing && counted && nudge)
     return (
       <ConsentNudge

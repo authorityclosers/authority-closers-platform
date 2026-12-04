@@ -12,6 +12,7 @@ vi.mock("./capture-setup-gate", () => ({
 }));
 
 import { WorkspaceAccessContext } from "../workspace-access";
+import { setCallAccount } from "../leads/native-phone";
 import { NOT_NOW_KEY } from "../leads/auto-start";
 import { missingWords, nudgeWords, RecordingLine } from "./recording-check";
 
@@ -55,6 +56,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  setCallAccount(null);
   localStorage.clear();
   await act(async () => root.unmount());
   host.remove();
@@ -233,4 +235,42 @@ it("keeps away a week after Not now, and never asks someone who turned it off", 
   expect(host.querySelector("section")?.textContent).toBe(
     "2 calls today have no recording·Fix",
   );
+});
+
+it("silences recording and consent nudges for a confirmed no-recorder phone", async () => {
+  const listeners: ((event: { data: string }) => void)[] = [];
+  setCallAccount("t:p");
+  vi.stubGlobal("SXPhone", {
+    addEventListener: (
+      _: string,
+      callback: (event: { data: string }) => void,
+    ) => listeners.push(callback),
+    postMessage: (raw: string) => {
+      const message = JSON.parse(raw);
+      const result =
+        message.method === "captureHealth"
+          ? {
+              available: true,
+              state: "no_recorder",
+              cause: "no_recorder",
+              title: "No recorder",
+              body: "Manual attach",
+              fix: "manual",
+              consecutiveMisses: 0,
+              checkedAt: 1000,
+            }
+          : { checks: {} };
+      queueMicrotask(() =>
+        listeners.forEach((callback) =>
+          callback({
+            data: JSON.stringify({ id: message.id, ok: true, result }),
+          }),
+        ),
+      );
+    },
+  });
+  await mount(3, 9, ITEMS, "ask");
+  expect(host.innerHTML).toBe("");
+  expect(button("Fix")).toBeUndefined();
+  expect(button("Turn on")).toBeUndefined();
 });

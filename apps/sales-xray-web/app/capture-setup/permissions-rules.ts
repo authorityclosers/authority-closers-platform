@@ -191,11 +191,14 @@ export function permissionItems(
       key: "recordings",
       label: "Recordings folder",
       why: "Finds each call's recording in your Phone app's folder.",
-      state: status.folderPickSupported
-        ? status.folderPicked
-          ? "granted"
-          : "needed"
-        : "update",
+      state:
+        status.captureHealth?.state === "no_recorder"
+          ? "elsewhere"
+          : status.folderPickSupported
+            ? status.folderPicked
+              ? "granted"
+              : "needed"
+            : "update",
     }),
   ].filter((row) => row.key !== "contacts" || has(status, "contacts"));
   if (!organisation) return items;

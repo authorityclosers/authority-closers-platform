@@ -528,10 +528,8 @@ describe("PermissionsGate", () => {
     fakePhone(() => ALL, "xiaomi", false);
     await mount("personal");
     expect(host.querySelector("dialog")).not.toBeNull();
-    expect(host.textContent).toContain(
-      "On your Xiaomi, choose: MIUI › sound_recorder › call_rec, then tap Use this folder.",
-    );
-    await act(async () => button("Not now: Recordings folder").click());
+    expect(host.textContent).toContain("Set up call recording");
+    await act(async () => tap("Set up later").click());
     await settle();
     expect(host.querySelector("dialog")).toBeNull();
 
@@ -836,16 +834,14 @@ describe("PermissionsGate", () => {
     notifications = true;
     await act(async () => tap("Allow alerts").click());
     await settle();
-    expect(heading()).toBe("Try a 20-second test call");
-    expect(host.textContent).toContain("Call anyone for 20 seconds");
-    await act(async () => tap("Make a test call").click());
-    await settle();
-    expect(host.textContent).toContain(
-      "Looking for your test call's recording",
-    );
+    expect(heading()).toBe("Set up call recording");
+    expect(host.textContent).toContain("Verify");
+    await act(async () => tap("3. Verify").click());
+    expect(host.textContent).toContain("at least 10 seconds");
+    expect(host.textContent).toContain("Waiting for your first recorded call");
     expect(sent.map((message) => message.method)).not.toContain("call");
-    await act(async () => button("Skip the test call").click());
+    await act(async () => tap("Set up later").click());
     await settle();
-    expect(heading()).toBe("You're ready");
+    expect(heading()).toBe("Almost ready");
   });
 });

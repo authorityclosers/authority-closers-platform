@@ -774,6 +774,8 @@ export async function callLogSyncNow(
 /** The phone setup checklist as the phone sees it (UX study item 7). */
 export type SetupStatus = {
   checks: Record<string, boolean>;
+  verification?: RecordingVerification | null;
+  captureHealth?: RecordingHealth | null;
   /** xiaomi, samsung, vivo, oppo, realme, oneplus, huawei or other. */
   family: string;
   model: string;
@@ -820,7 +822,15 @@ export type SetupStatus = {
 /** This phone's call recorder as the app sees it (owner, 19 Oct: check, don't ask). */
 export type RecorderProfile = {
   /** "folder": the maker's dialer saves files Sales Xray reads; "private": Google's Phone app; "unknown". */
-  kind: "folder" | "private" | "unknown";
+  kind: "folder" | "private" | "unsupported" | "unknown";
+  classification?:
+    | "system"
+    | "google"
+    | "odialer"
+    | "non_recording"
+    | "unknown";
+  guide?: string;
+  recheckSupported?: boolean;
   maker: string;
   dialerLabel: string;
   /** "on", "off", "unknown", or "private" (Google's Phone app). */
@@ -840,7 +850,7 @@ export function parseRecorder(raw: unknown): RecorderProfile | null {
   if (!raw || typeof raw !== "object") return null;
   const value = raw as Record<string, unknown>;
   const kind = value.kind;
-  if (kind !== "folder" && kind !== "private" && kind !== "unknown")
+  if (!["folder", "private", "unsupported", "unknown"].includes(String(kind)))
     return null;
   const folders = Array.isArray(value.folders)
     ? value.folders
@@ -863,7 +873,18 @@ export function parseRecorder(raw: unknown): RecorderProfile | null {
       (row as Record<string, unknown>).savesToFolder === true,
   );
   return {
-    kind,
+    kind: kind as RecorderProfile["kind"],
+    ...(typeof value.classification === "string" &&
+    ["system", "google", "odialer", "non_recording", "unknown"].includes(
+      value.classification,
+    )
+      ? {
+          classification:
+            value.classification as RecorderProfile["classification"],
+        }
+      : {}),
+    ...(typeof value.guide === "string" ? { guide: value.guide } : {}),
+    ...(value.recheckSupported === true ? { recheckSupported: true } : {}),
     maker: text(value.maker) || "other",
     dialerLabel: text(value.dialerLabel) || "your Phone app",
     recording: text(value.recording) || "unknown",
@@ -904,6 +925,8 @@ export function parseSetup(raw: unknown): SetupStatus | null {
     if (typeof on === "boolean") checks[key] = on;
   return {
     checks,
+    verification: parseRecordingVerification(value.verification),
+    captureHealth: parseRecordingHealth(value.captureHealth),
     family: text(value.family) || "other",
     model: text(value.model),
     autostartNeeded: value.autostartNeeded === true,
@@ -926,7 +949,20 @@ export function parseSetup(raw: unknown): SetupStatus | null {
 export async function setupStatus(): Promise<SetupStatus | null> {
   if (!inPhoneApp()) return null;
   try {
-    return parseSetup(await ask("setupStatus", {}, 10_000));
+    const identity = callAccount;
+    const generation = callAccountGeneration;
+    const status = parseSetup(await ask("setupStatus", {}, 10_000));
+    if (!status || generation !== callAccountGeneration) return null;
+    // setupStatus includes the last native binding; never trust it for another account.
+    const [verification, captureHealth] = identity
+      ? await Promise.all([
+          setupTest(identity, "setupTestStatus"),
+          recordingHealth(identity),
+        ])
+      : [null, null];
+    return generation === callAccountGeneration
+      ? { ...status, verification, captureHealth }
+      : null;
   } catch {
     return null;
   }
@@ -961,7 +997,7 @@ export async function setupOpen(what: string): Promise<boolean> {
 
 /** Opens a recorder screen: "settings" (call recording) or "defaultDialer" (choose the Phone app). */
 export async function recorderOpen(
-  what: "settings" | "defaultDialer",
+  what: "settings" | "defaultDialer" | "odialer",
 ): Promise<boolean> {
   try {
     const raw = await ask<{ opened?: boolean }>(
@@ -1556,6 +1592,100 @@ export async function recordingHealth(
     return generation === callAccountGeneration
       ? parseRecordingHealth(raw)
       : null;
+  } catch {
+    return null;
+  }
+}
+
+/** File names and count/age are display-only local metadata. Never report them. */
+export type RecordingVerification = {
+  available: true;
+  passed: boolean;
+  state: "not_started" | "waiting" | "expired" | "setup_changed" | "verified";
+  requestedAt: number | null;
+  provedAt: number | null;
+  callSeconds: number | null;
+  recordingsFound: number;
+  countLimited: boolean;
+  latestFile: string | null;
+  latestAt: number | null;
+  hoursSinceLatest: number | null;
+};
+export function parseRecordingVerification(
+  raw: unknown,
+): RecordingVerification | null {
+  if (!raw || typeof raw !== "object") return null;
+  const v = raw as Record<string, unknown>;
+  const positive = (n: unknown): n is number =>
+    typeof n === "number" && Number.isFinite(n) && n > 0;
+  if (
+    v.available !== true ||
+    typeof v.passed !== "boolean" ||
+    ![
+      "not_started",
+      "waiting",
+      "expired",
+      "setup_changed",
+      "verified",
+    ].includes(String(v.state)) ||
+    !Number.isInteger(v.recordingsFound) ||
+    Number(v.recordingsFound) < 0 ||
+    Number(v.recordingsFound) > 500 ||
+    v.passed !== (v.state === "verified") ||
+    (v.passed &&
+      (!positive(v.requestedAt) ||
+        !positive(v.provedAt) ||
+        v.provedAt < v.requestedAt ||
+        !positive(v.callSeconds) ||
+        v.callSeconds < 10))
+  )
+    return null;
+  return {
+    available: true,
+    passed: v.passed,
+    state: v.state as RecordingVerification["state"],
+    requestedAt: positive(v.requestedAt) ? v.requestedAt : null,
+    provedAt: v.passed && positive(v.provedAt) ? v.provedAt : null,
+    callSeconds: v.passed && positive(v.callSeconds) ? v.callSeconds : null,
+    recordingsFound: Number(v.recordingsFound),
+    countLimited: v.countLimited === true,
+    latestFile: typeof v.latestFile === "string" ? v.latestFile : null,
+    latestAt: positive(v.latestAt) ? v.latestAt : null,
+    hoursSinceLatest:
+      typeof v.hoursSinceLatest === "number" &&
+      Number.isFinite(v.hoursSinceLatest) &&
+      v.hoursSinceLatest >= 0
+        ? v.hoursSinceLatest
+        : null,
+  };
+}
+
+/** No permission, old app, timeout or account change can prove a test. */
+export async function setupTest(
+  identity: string,
+  method: "setupTestBegin" | "setupTestStatus" | "setupTestDetection",
+): Promise<RecordingVerification | null> {
+  if (!inPhoneApp() || callAccount !== identity) return null;
+  const generation = callAccountGeneration;
+  try {
+    const raw = await ask(
+      method,
+      { identity },
+      method === "setupTestDetection" ? 60_000 : 15_000,
+    );
+    return generation === callAccountGeneration
+      ? parseRecordingVerification(raw)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Read TelecomManager again; a settings tap is never a successful switch. */
+export async function recorderStatus(): Promise<RecorderProfile | null> {
+  if (!inPhoneApp()) return null;
+  try {
+    return parseRecorder(await ask("recorderStatus", {}, 10_000));
   } catch {
     return null;
   }

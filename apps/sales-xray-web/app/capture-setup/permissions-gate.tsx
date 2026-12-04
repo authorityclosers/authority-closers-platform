@@ -87,7 +87,6 @@ import { recordCaptureSetup } from "./capture-setup-client";
 import {
   CAPTURE_SETUP_ATTRIBUTE,
   PHONE_SETUP_PANEL_ATTRIBUTE,
-  markTestCall,
   phoneFacts,
   recordingProven,
 } from "./capture-setup-rules";
@@ -534,7 +533,6 @@ export function PermissionsGate() {
   );
   const tested =
     testSkipped ||
-    test?.found === true ||
     (status ? recordingProven(phoneFacts(status, null)!) : false);
   const facts = useMemo(
     () =>
@@ -657,9 +655,7 @@ export function PermissionsGate() {
     let giveUp: number | undefined;
     const check = async () => {
       const next = await setupStatus();
-      const newest = next?.recorder?.newestMs ?? null;
-      if (stopped || !next || newest === null || newest < waitingFrom) return;
-      markTestCall(next.device);
+      if (stopped || !next || next.verification?.passed !== true) return;
       setStatus(next);
       setTest((value) => (value ? { ...value, found: true } : value));
     };
@@ -968,6 +964,7 @@ export function PermissionsGate() {
       onCancel={(event) => event.preventDefault()}
     >
       <SetupWalk
+        onRecordingRefresh={read}
         steps={showing.steps}
         stillOpen={stillOpen}
         status={status}

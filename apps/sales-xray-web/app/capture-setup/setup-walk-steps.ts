@@ -165,6 +165,7 @@ export function stepOpen(step: AskStep, facts: WalkFacts): boolean {
       return has("autoAnalysis");
     case "test_call":
       return (
+        facts.status.captureHealth?.state !== "no_recorder" &&
         facts.makesCalls &&
         !facts.tested &&
         facts.status.recorder?.kind === "folder"

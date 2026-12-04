@@ -486,3 +486,121 @@ describe("identity-bound recording health", () => {
       expect(parseRecordingHealth(raw)).toBeNull();
   });
 });
+
+describe("explicit recording verification", () => {
+  const attempt = {
+    available: true,
+    passed: false,
+    state: "waiting",
+    requestedAt: 1000,
+    provedAt: null,
+    callSeconds: null,
+    recordingsFound: 3,
+    countLimited: false,
+    latestFile: "phone-only.m4a",
+    latestAt: 900,
+    hoursSinceLatest: 2,
+  };
+  it("accepts the unsupported dialer and current classification without pretending it records", async () => {
+    const { parseRecorder, recorderStatus } = await import("./native-phone");
+    const raw = {
+      kind: "unsupported",
+      maker: "vivo",
+      dialerLabel: "Truecaller",
+      classification: "non_recording",
+      guide: "vivo",
+      recheckSupported: true,
+    };
+    expect(parseRecorder(raw)).toMatchObject(raw);
+    fakePhone(() => raw);
+    expect(await recorderStatus()).toMatchObject(raw);
+  });
+  it("never turns old setup ticks, file ages or malformed proof into verification", async () => {
+    const { parseSetup, parseRecordingVerification } = await import(
+      "./native-phone"
+    );
+    expect(
+      parseSetup({
+        checks: { testCall: true },
+        recorderProfile: { kind: "folder", newestMs: Date.now() },
+      })?.verification,
+    ).toBeNull();
+    for (const raw of [
+      { passed: true },
+      { ...attempt, passed: true },
+      { ...attempt, recordingsFound: 501 },
+      {
+        ...attempt,
+        passed: true,
+        state: "verified",
+        provedAt: 2000,
+        callSeconds: 9,
+      },
+      {
+        ...attempt,
+        passed: true,
+        state: "verified",
+        provedAt: 500,
+        callSeconds: 12,
+      },
+    ])
+      expect(parseRecordingVerification(raw)).toBeNull();
+    expect(
+      parseRecordingVerification({
+        ...attempt,
+        state: "verified",
+        passed: true,
+        provedAt: 2000,
+        callSeconds: 10,
+      })?.passed,
+    ).toBe(true);
+  });
+  it("uses only the bound account for begin/status/detection; metadata is never sent", async () => {
+    const { setupTest } = await import("./native-phone");
+    const { sent } = fakePhone(() => attempt);
+    setCallAccount("tenant:person");
+    for (const method of [
+      "setupTestBegin",
+      "setupTestStatus",
+      "setupTestDetection",
+    ] as const)
+      expect(await setupTest("tenant:person", method)).toMatchObject(attempt);
+    expect(sent).toEqual(
+      ["setupTestBegin", "setupTestStatus", "setupTestDetection"].map(
+        (method) => ({ method, args: { identity: "tenant:person" } }),
+      ),
+    );
+    expect(await setupTest("tenant:other", "setupTestBegin")).toBeNull();
+    expect(sent).toHaveLength(3);
+  });
+  it("drops verification returned after switching away and back", async () => {
+    const { setupTest } = await import("./native-phone");
+    fakePhone(() => attempt);
+    setCallAccount("tenant:person");
+    const pending = setupTest("tenant:person", "setupTestDetection");
+    setCallAccount("tenant:other");
+    setCallAccount("tenant:person");
+    expect(await pending).toBeNull();
+  });
+  it("does not use an unscoped setupStatus proof from a previously bound native account", async () => {
+    const { setupStatus } = await import("./native-phone");
+    fakePhone(({ method }) =>
+      method === "setupStatus"
+        ? {
+            checks: { testCall: true },
+            verification: {
+              ...attempt,
+              state: "verified",
+              passed: true,
+              provedAt: 2000,
+              callSeconds: 12,
+            },
+          }
+        : { available: false },
+    );
+    setCallAccount("tenant:other");
+    const status = await setupStatus();
+    expect(status?.verification).toBeNull();
+    expect(status?.captureHealth).toBeNull();
+  });
+});

@@ -45,6 +45,15 @@ const status = (checks: Record<string, boolean>, extra = {}) =>
       autostart: true,
       ...checks,
     },
+    verification: {
+      available: true,
+      passed: true,
+      state: "verified",
+      requestedAt: NOW - 20000,
+      provedAt: NOW,
+      callSeconds: 10,
+      recordingsFound: 1,
+    },
     family: "xiaomi",
     model: "Redmi 13",
     autostartNeeded: true,
@@ -192,7 +201,7 @@ describe("a phone finished without recordings (orchestrator, 1 Nov 2026)", () =>
       ],
     });
   const noFolder = { ...ready, folderPicked: false };
-  const untested = { ...ready, newestMs: null };
+  const untested = { ...ready, newestMs: null, testCall: false };
 
   it("is never done: the recording check opens again at the next open", () => {
     expect(setupRequired(finish(false), noFolder, NOW)).toBe(true);
@@ -279,6 +288,7 @@ describe("stepsFor", () => {
       status(
         { recorder: false },
         {
+          verification: null,
           recorderProfile: {
             kind: "folder",
             maker: "xiaomi",
@@ -351,6 +361,7 @@ describe("stepsFor", () => {
       status(
         {},
         {
+          verification: null,
           recorderProfile: {
             kind: "folder",
             maker: "xiaomi",
@@ -453,4 +464,22 @@ it("counts the checklist's battery Done as the phone's battery", () => {
   const unseen = status({ battery: false });
   expect(phoneFacts(unseen, on)?.battery).toBe(false);
   expect(phoneFacts(unseen, on, { battery: true })?.battery).toBe(true);
+});
+
+it("never treats an old file, old tick or local-storage tick as explicit proof", () => {
+  const legacy = phoneFacts(
+    status({ testCall: true }, { verification: null }),
+    on,
+  )!;
+  window.localStorage.setItem(`sx-test-call:${DEVICE}`, "old-local-tick");
+  expect(recordingsReady(legacy)).toBe(false);
+  expect(finishedPhone(legacy, true).recordings).toBe(false);
+  window.localStorage.clear();
+});
+it("does not ask no-recorder phones to set up again, but never marks recording working", () => {
+  const manual = { ...ready, noRecorder: true };
+  expect(setupRequired(setup(), manual, NOW)).toBe(false);
+  expect(recordingsReady(manual)).toBe(false);
+  expect(finishedPhone(manual).recordings).toBe(false);
+  expect(stepsFor(setup(), manual)).toEqual(["consent", "done"]);
 });

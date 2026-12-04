@@ -51,7 +51,7 @@ import {
   phoneFacts,
   phoneReady,
   phoneTried,
-  recordingsLive,
+  recordingsReady,
   setupRequired,
   type CaptureStep,
 } from "./capture-setup-rules";
@@ -214,7 +214,7 @@ export function CaptureSetupGate() {
             : null;
         const finished = !quiet
           ? null
-          : phoneDoneElsewhere(setup, quiet) && recordingsLive(quiet)
+          : phoneDoneElsewhere(setup, quiet) && recordingsReady(quiet)
             ? finishedPhone(quiet, true)
             : !phoneDone(setup, quiet) &&
                 phoneTried(setup, quiet) &&
