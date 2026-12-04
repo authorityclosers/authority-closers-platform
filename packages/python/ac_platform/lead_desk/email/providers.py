@@ -446,6 +446,10 @@ async def send_bulk(
         },
         json={
             "from": cfg.sender,
+            "tags": [
+                {"name": "sx_email_id", "value": str(email.id)},
+                {"name": "sx_tenant_id", "value": str(tenant_id)},
+            ],
             "to": [address(email.to)],
             "reply_to": address(reply_to),
             "subject": safe.subject,

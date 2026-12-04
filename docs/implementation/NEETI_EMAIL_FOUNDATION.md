@@ -1,74 +1,130 @@
-# Lead email foundation — issue #718
+# Lead email — issue #718
 
-Source: NEETI-EXTRA owner brief, 4 December 2026; parity F-246..F-252.
-This is an **inactive implementation checkpoint**, not a completed email feature
-or a release candidate. No route, worker or UI imports/registers the new package.
+Owner brief: NEETI-EXTRA, 4 December 2026; parity F-246..F-252. This slice adds
+email settings, a lead composer/history panel, versioned templates, frozen bulk
+audiences and an opt-in welcome rule. After PR #714 merged at 004930bc, the new panel mounts after the existing
+lead task controls in `lead-sheet.tsx`. Its call brief → Log a call order stays intact.
+Outreach/store/contracts paths remain untouched.
+The existing mail-app action remains available. Email in Sales X-Ray has its own
+explicit entry point and never mistakes opening another app for provider delivery.
 
-`lead_desk/email/content.py` bounds subjects, recipients, attachments and variable
-expansion, sanitizes rich text, removes remote images/styles/active content, and
-produces stable MIME bytes and message identity for a frozen sending time.
-Lead variables are text, never HTML or URLs. The supported attachment extensions
-must agree with the declared allowed MIME type. This is not malware scanning;
-the existing upload scanner must still approve attachments before dispatch.
+## Authorization and persistence
 
-`providers.py` implements Outlook/Graph first and Gmail second, with PKCE URL
-construction, token exchange/refresh, granted-scope validation, provider-derived
-mailbox identity and MIME send. Credentials use the existing
-`AC_LEAD_DESK_TOKEN_KEY` and AES-GCM bound to tenant, connecting person, provider
-and token purpose. Credentials and message content are excluded from relevant
-DTO representations. Provider errors never include response text or credentials.
+Eight additive tables (migration 0172) hold mailbox credentials, OAuth challenges,
+messages, append-only status transitions, template versions, campaigns, unsubscribe
+state and webhook dedupe receipts. Mutable message bodies are erasable domain data,
+never immutable audit payloads. Lead deletion cascades to email bodies/history;
+mailbox credentials remain separately scoped to the connecting workspace/person.
 
-Sending has no automatic retries. A lost response, unexpected success response,
-HTTP 408 or server failure is unconfirmed delivery and must be reconciled before
-another send. Graph's 202 means acceptance for processing, not delivery. Gmail's
-actual response supplies its message/thread identifiers. Resend uses an immutable
-tenant/send idempotency key, a separate `mail.salesxray.in` identity and one
-recipient per send, with one-click unsubscribe headers and a visible footer. The
-existing approved-template-only transactional adapter is unchanged.
+Mailbox OAuth is Outlook first, Gmail second. State is random, hashed, bound to
+workspace/person/sign-in session/provider, expires in ten minutes and is consumed
+in a committed transaction before exchange. PKCE verifiers and provider tokens
+use the existing credential key with AES-GCM purpose/workspace/person binding.
+A connection generation fences stale callbacks and pending messages after
+reconnect/disconnect. Refresh rotation preserves the old refresh token when a
+provider omits a replacement. Disconnect immediately erases local tokens; the
+settings UI explains revoking app consent in the provider's account permissions.
+Gmail stays in setup state until its restricted-scope review flag is provisioned.
 
-`threading.py` matches provider-authenticated replies only through known sent
-message references, original recipient and the exact tenant/mailbox. Subject or
-conversation similarity cannot attach a reply to a lead. Ambiguity refuses a
-match. This does not authenticate a public webhook or persist deduplication.
+Sales team authorization uses the existing role definitions and current active
+membership. Every send resolves its recipient from the permitted lead. The sender
+must be the requesting person's connected mailbox. Server code rechecks active
+membership, lead visibility, live/suppression state, mailbox generation, recipient
+and the existing outreach guard at execution. Campaigns/templates require a
+manager who can sell. Authenticated email replies feed the same outreach guard
+through a new module, preserving the file boundary with PR #714.
 
-Before exposing any entry point, finish all of the following in the same slice:
+## Durable delivery and recovery
 
-- Transactional, expiring, single-use OAuth state bound to the active user,
-  tenant, sign-in session and provider; persist the verifier encrypted. A signed
-  or random state string alone does not provide replay prevention.
-- Authorized callback, token rotation and disconnect/revocation flow; no secret
-  may appear in the browser, audit payload or error. The planned callback URLs
-  are not registered API routes in this checkpoint.
-- Durable outbox state committed before external effects, quota/reservation and
-  concurrency fencing, recovered/ambiguous-delivery handling, safe retries, and
-  active membership/lead ownership/consent/suppression rechecks at execution.
-  Reuse Lead Desk outreach guard/touch history, bulk jobs and the existing worker.
-- Provider reply synchronization, verified callbacks, tenant/message dedupe,
-  original-message lineage, append-only status history, and permitted inbox/
-  lead history views. A send receipt alone is not proof of delivery or reply.
-- Append-only template versions, previews and safe restoration; welcome and
-  bulk automation with frozen audiences, cancellation and per-recipient logs.
-- Authenticated settings, honest “being set up” state, lead composer/history,
-  templates and campaign UI on desktop/phone, with accessible error/recovery
-  states. Staging must restrict every outbound recipient to fictional test data.
-- DB/HTTP/worker negative/concurrency tests, unchanged CI and screenshot gate,
-  staging test video and real-phone proof. Do not create PR-READY from unit mocks.
+The queue transaction commits before external effects. An execution transaction
+holds the tenant, membership, lead, mailbox and campaign fences through the bounded
+provider request; a separate immutable lease identifies each attempt. An expired
+or interrupted attempt becomes **uncertain**, remains counted toward outreach
+limits, and is never automatically resent. A stale worker cannot acknowledge a
+recovered attempt. Known provider rejections become failed; ambiguous network,
+408/5xx or malformed-success responses become uncertain. A bounded per-workspace
+safety ceiling holds after 1,000 accepted/in-progress/uncertain sends per UTC day;
+it does not claim a purchased provider quota. Outreach holds are revisited without
+another send attempt. Paused campaigns do not starve other queue entries.
 
-Configuration read by these foundation adapters:
+Graph 202 and a Gmail/Resend send receipt mean acceptance, not recipient delivery.
+The UI says so explicitly. An uncertain mailbox send can be reconciled by an
+explicit read of the exact Message-ID, sender and recipient in the authenticated
+Sent folder. No match leaves it uncertain; this operation never sends mail.
+Resend events use signed immutable send/workspace tags and exact sender/recipient
+matching to reconcile a provider effect even after its local acknowledgement was
+lost. Only a verified delivered event marks bulk mail delivered. Bounces and
+complaints suppress the address and cannot be reversed by a late delivery event.
 
-| Purpose | Names |
+Inbox reads use fixed provider endpoints, bounded pages, validated cursors and
+transactional progress/deduplication. Only replies referencing a known sent
+Message-ID, from its recipient, in that exact workspace/mailbox, attach to a lead.
+Subjects alone never match. Only headers and a bounded safe text preview are
+retained. Inbox content is rendered as text in the UI; outgoing HTML is sanitized,
+variables are escaped and remote assets/active content are removed.
+
+## Templates and automation
+
+Each template edit/archive/restore inserts a version. Messages render and freeze
+that version and the lead variables when queued. Bulk selection is explicit and
+frozen (up to 2,000 leads), with duplicates by recipient rejected. Each recipient
+needs an active email opt-in plus a retained actor/evidence consent event; its ID
+is snapshotted on the message and consent is checked again at execution. Changing
+a payload boolean alone is insufficient. A seller can record consent or a stop
+on the lead. Address-wide unsubscribe also applies to future duplicate leads.
+
+The welcome rule uses the same guard, consent reference and outbox. It enrolls
+future opted-in leads once, excluding CSV/sheet imports, prior leads and test
+records. At most one active/paused welcome rule exists per workspace. Pause,
+resume, end, per-status totals and recipient logs are available in Email settings.
+GET unsubscribe is informational; POST is the opaque one-click capability, so
+link scanners do not unsubscribe people merely by opening a link. Signed Resend
+webhooks verify the exact raw body, event ID and timestamp (five-minute tolerance)
+and retain only a dedupe receipt, never the provider payload or signature.
+
+The separate Resend marketing transport sends one recipient at a time from
+`mail.salesxray.in`, with a visible unsubscribe footer and one-click headers. It
+does not change the existing approved-template-only transactional adapter. No
+attachment upload UI is exposed: attachments cannot bypass the existing scanner.
+
+## Configuration and operational boundary
+
+| Purpose | Runtime configuration |
 |---|---|
-| Outlook app | `AC_EMAIL_MICROSOFT_CLIENT_ID`, `AC_EMAIL_MICROSOFT_CLIENT_SECRET` |
-| Gmail app | `AC_EMAIL_GOOGLE_CLIENT_ID`, `AC_EMAIL_GOOGLE_CLIENT_SECRET`, `AC_EMAIL_GOOGLE_REVIEWED=1` after restricted-scope review |
-| Existing encryption key | `AC_LEAD_DESK_TOKEN_KEY` (do not rotate an existing key for this feature) |
-| Existing Resend account | `AC_RESEND_API_KEY` |
-| Separate marketing identity | `AC_EMAIL_BULK_FROM`, `AC_EMAIL_BULK_DOMAIN_VERIFIED=1` only after verification |
+| Outlook | `AC_EMAIL_MICROSOFT_CLIENT_ID`, `AC_EMAIL_MICROSOFT_CLIENT_SECRET` |
+| Gmail | `AC_EMAIL_GOOGLE_CLIENT_ID`, `AC_EMAIL_GOOGLE_CLIENT_SECRET`, `AC_EMAIL_GOOGLE_REVIEWED=1` after review |
+| Existing encryption | `AC_LEAD_DESK_TOKEN_KEY` (do not rotate for this feature) |
+| Existing bulk transport | `AC_RESEND_API_KEY` |
+| Verified marketing identity | `AC_EMAIL_BULK_FROM`, `AC_EMAIL_BULK_DOMAIN_VERIFIED=1` after verification |
+| Signed bulk events | `AC_EMAIL_RESEND_WEBHOOK_SECRET` |
+| Additional exact staging QA recipients | `AC_EMAIL_TEST_RECIPIENTS` (comma-separated exact addresses; no wildcard domains) |
 
-Primary API constraints were checked against the
-[Graph send contract](https://learn.microsoft.com/en-us/graph/api/user-sendmail?view=graph-rest-1.0),
-[Gmail send API](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send),
+Missing account configuration returns a clear setup state. Non-production dispatch
+accepts only reserved example domains or exact configured test identities; it
+refuses arbitrary customer addresses. Local/test environments do not start the
+background loop. The API's existing lifespan runs bounded email passes in other
+environments; credentials and content never enter runtime log messages.
+
+The worker did not create apps/accounts/numbers/DNS, enter keys, send real email,
+merge, deploy or claim staging/provider/phone proof. The required release
+screenshot gate and real-account tests remain the driver's handoff. Billing and
+voice are separate subsequent slices; this PR changes neither.
+
+## Evidence and primary contracts
+
+Focused database/HTTP/worker tests exercise replay, concurrency, durable attempts,
+execution changes, ambiguous recovery, consent, templates, authenticated reply
+lineage, Resend delivery events and welcome dedupe with fictional data and mocked
+HTTP. UI tests verify setup truthfulness, error handling and accurate delivery
+labels. Local screenshot fixtures are supplemental; they do not replace the
+unchanged staging/production screenshot gate.
+
+Primary contracts checked 4 December 2026:
+[Graph sending](https://learn.microsoft.com/en-us/graph/api/user-sendmail?view=graph-rest-1.0),
+[Gmail sending](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send),
 [Gmail scopes](https://developers.google.com/workspace/gmail/api/auth/scopes),
-[Resend send API](https://resend.com/docs/api-reference/emails/send-email) and
-[Resend idempotency window](https://resend.com/docs/dashboard/emails/idempotency-keys)
-on 4 December 2026. Resend's 24-hour provider window must not become an unbounded
-retry guarantee in the eventual durable dispatcher.
+[Resend sending](https://resend.com/docs/api-reference/emails/send-email),
+[Resend idempotency window](https://resend.com/docs/dashboard/emails/idempotency-keys),
+[Resend signature verification](https://resend.com/docs/webhooks/verify-webhooks-requests),
+[delivery payload](https://resend.com/docs/webhooks/emails/delivered) and
+[Svix signed-content protocol](https://www.svix.com/guides/receiving/receive-webhooks-with-javascript-express/).

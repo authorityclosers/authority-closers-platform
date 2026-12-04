@@ -43,6 +43,7 @@ export type SettingsSectionId =
   | "profile"
   | "selling"
   | "security"
+  | "email"
   | "ai-apps"
   | "plan"
   | "analysis-time"
@@ -159,6 +160,16 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     needs: "leads.manage",
     org: true,
   },
+  {
+    id: "email",
+    label: "Email",
+    hint: "Your mailbox, templates and campaigns",
+    icon: Link2,
+    group: "Connections",
+    needs: "leads.work",
+    org: true,
+  },
+
   {
     id: "apps",
     label: "Connected apps",
