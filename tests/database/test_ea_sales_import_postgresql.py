@@ -34,7 +34,7 @@ def row(**extra: str) -> dict[str, str]:
         "phone_e164": "+919876073001",
         "email": "fictional@example.com",
         "owner": "Fictional Seller",
-        "source_system": "neeti_crm_export",
+        "source_system": "ea_crm_export",
         "status_raw": "Low Budget",
         "campaign": "Demo",
         "created_at": "2026-06-25T12:00:00+05:30",

@@ -1,4 +1,4 @@
-"""Opt-in three-step response ladder (Neeti parity P0-6).
+"""Opt-in three-step response ladder (Sales X-Ray parity P0-6).
 
 Settings are organisation data. Existing contact-based SLA stays unchanged for
 workspaces that have not enabled this answered-call ladder. Each cycle/step has a
