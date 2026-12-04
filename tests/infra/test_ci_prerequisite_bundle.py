@@ -14,6 +14,7 @@ import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import yaml
@@ -141,44 +142,171 @@ def test_identity_binds_all_locked_inputs_and_producer_code(tmp_path):
     assert bundle.identity(tmp_path) != key
 
 
-@pytest.mark.parametrize(
-    "case", ["fresh", "expired", "near-expiry", "old", "pull-request", "sibling"]
-)
-def test_only_available_fresh_trusted_main_producer_can_be_reused(monkeypatch, case):
-    now = datetime(2026, 10, 22, tzinfo=UTC)
-    run = {
+def trusted_main_run(**changes):
+    return {
         "id": 12,
         "head_sha": SHA,
         "event": "push",
         "head_branch": "main",
+        "status": "completed",
         "conclusion": "success",
         "path": ".github/workflows/application.yml",
+        "repository": {"full_name": REPO},
+        "head_repository": {"full_name": REPO},
+        **changes,
     }
-    artifact = {
-        "id": 34,
-        "digest": "sha256:" + "d" * 64,
-        "name": f"ci-prerequisites-v2-{KEY}-1",
-        "expired": False,
-        "created_at": (now - timedelta(hours=1)).isoformat(),
-        "expires_at": (now + timedelta(days=3)).isoformat(),
-    }
+
+
+def mock_publications(monkeypatch, artifacts, runs):
+    calls = []
+
+    def github(path):
+        calls.append(path)
+        if "/actions/artifacts?" in path:
+            query = parse_qs(urlsplit(path).query)
+            matching = [a for a in artifacts if a["name"] == query["name"][0]]
+            start = (int(query["page"][0]) - 1) * 100
+            return {"total_count": len(matching), "artifacts": matching[start : start + 100]}
+        if "/workflows/application.yml/runs?" in path:
+            # Exactly five newer successful main runs reused the producer's bundle.
+            return {"workflow_runs": [trusted_main_run(id=i) for i in range(17, 12, -1)]}
+        if "/artifacts?" in path:
+            return {"total_count": 0, "artifacts": []}  # newer runs published nothing
+        return runs[int(path.rsplit("/", 1)[1])]
+
+    monkeypatch.setattr(bundle, "github", github)
+    monkeypatch.setattr(bundle, "find_bootstrap", lambda *args: None)
+    return calls
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "fresh",
+        "expired",
+        "near-expiry",
+        "old",
+        "future",
+        "pull-request",
+        "sibling",
+        "non-main",
+        "failed",
+        "incomplete",
+        "workflow",
+        "foreign-repository",
+        "foreign-head",
+        "wrong-run",
+        "missing-producer",
+        "wrong-name",
+        "unsupported-publication",
+    ],
+)
+def test_only_available_fresh_trusted_main_producer_can_be_reused(monkeypatch, case):
+    now = datetime.now(UTC)
+    run = trusted_main_run()
+    artifact = publication_artifact()
     if case == "expired":
         artifact["expired"] = True
-    if case == "near-expiry":
+    elif case == "near-expiry":
         artifact["expires_at"] = (now + timedelta(hours=1)).isoformat()
-    if case == "old":
-        artifact["created_at"] = (now - timedelta(days=2)).isoformat()
-    if case == "pull-request":
+    elif case in ("old", "future"):
+        artifact["created_at"] = (now + timedelta(hours=1 if case == "future" else -37)).isoformat()
+    elif case == "pull-request":
         run["event"] = "pull_request"
-    if case == "sibling":
-        run["head_branch"] = "wb-ci/sibling"
-    monkeypatch.setattr(
-        bundle,
-        "github",
-        lambda path: {"workflow_runs": [run]} if "/runs?" in path else {"artifacts": [artifact]},
-    )
+    elif case in ("sibling", "non-main"):
+        run["head_branch"] = "wb-ci/sibling" if case == "sibling" else "feature"
+    elif case == "failed":
+        run["conclusion"] = "failure"
+    elif case == "incomplete":
+        run["status"] = "in_progress"
+    elif case == "workflow":
+        run["path"] = ".github/workflows/workbench-checks.yml"
+    elif case == "foreign-repository":
+        run["repository"] = {"full_name": "foreign/project"}
+    elif case == "foreign-head":
+        run["head_repository"] = {"full_name": "foreign/project"}
+    elif case == "wrong-run":
+        run["id"] = 99
+    elif case == "missing-producer":
+        artifact.pop("workflow_run")
+    elif case == "wrong-name":
+        artifact["name"] += "-unexpected"
+    elif case == "unsupported-publication":
+        artifact["name"] = f"ci-prerequisites-v2-{KEY}-{bundle.MAX_IDENTITY_PUBLICATIONS + 1}"
+    mock_publications(monkeypatch, [artifact], {12: run})
     ref = bundle.find_published(KEY, REPO, now)
     assert (ref is not None) == (case == "fresh")
+    if ref:
+        assert ref == {
+            "artifact_id": 34,
+            "digest": "d" * 64,
+            "identity": KEY,
+            "repository": REPO,
+            "run_id": 12,
+            "source_sha": SHA,
+        }
+
+
+def test_fresh_producer_behind_five_newer_reuse_only_main_runs_is_found(monkeypatch):
+    artifact = publication_artifact(age=8)
+    artifact["name"] = f"ci-prerequisites-v2-{KEY}-2"
+    calls = mock_publications(monkeypatch, [artifact], {12: trusted_main_run()})
+    ref = bundle.find_published(KEY, REPO)
+    assert ref["artifact_id"] == 34
+    assert ref["run_id"] == 12
+    assert calls == [
+        f"repos/{REPO}/actions/artifacts?name=ci-prerequisites-v2-{KEY}-1&per_page=100&page=1",
+        f"repos/{REPO}/actions/artifacts?name=ci-prerequisites-v2-{KEY}-2&per_page=100&page=1",
+        f"repos/{REPO}/actions/runs/12",
+    ]
+
+
+def test_discovery_paginates_past_untrusted_same_name_artifacts(monkeypatch):
+    artifacts = [publication_artifact(artifact_id=i, age=1) for i in range(100, 200)]
+    for artifact in artifacts:
+        artifact["workflow_run"] = {"id": 13, "head_sha": SHA}
+    artifacts.append(publication_artifact(age=8))
+    calls = mock_publications(
+        monkeypatch,
+        artifacts,
+        {12: trusted_main_run(), 13: trusted_main_run(id=13, event="pull_request")},
+    )
+    assert bundle.find_published(KEY, REPO)["artifact_id"] == 34
+    assert any("page=2" in path for path in calls)
+
+
+@pytest.mark.parametrize("newest_publication", [1, 2])
+def test_discovery_selects_newest_trusted_bundle_across_names(monkeypatch, newest_publication):
+    artifacts = []
+    for publication in (1, 2):
+        artifact = publication_artifact(
+            artifact_id=publication, age=1 if publication == newest_publication else 8
+        )
+        artifact["name"] = f"ci-prerequisites-v2-{KEY}-{publication}"
+        artifacts.append(artifact)
+    mock_publications(monkeypatch, artifacts, {12: trusted_main_run()})
+    assert bundle.find_published(KEY, REPO)["artifact_id"] == newest_publication
+
+
+@pytest.mark.parametrize("damage", ["digest", "source"])
+def test_discovery_rejects_corrupt_trusted_artifact_metadata(monkeypatch, damage):
+    artifact = publication_artifact()
+    if damage == "digest":
+        artifact["digest"] = "invalid"
+    else:
+        artifact["workflow_run"]["head_sha"] = "f" * 40
+    mock_publications(monkeypatch, [artifact], {12: trusted_main_run()})
+    with pytest.raises(bundle.IntegrityError):
+        bundle.find_published(KEY, REPO)
+
+
+def test_discovery_accepts_exact_age_and_expiry_boundaries(monkeypatch):
+    now = datetime.now(UTC)
+    artifact = publication_artifact()
+    artifact["created_at"] = (now - timedelta(hours=36)).isoformat()
+    artifact["expires_at"] = (now + timedelta(hours=2)).isoformat()
+    mock_publications(monkeypatch, [artifact], {12: trusted_main_run()})
+    assert bundle.find_published(KEY, REPO, now)["artifact_id"] == 34
 
 
 def test_official_sources_are_isolated_signed_https_and_never_azure(tmp_path):
@@ -378,6 +506,105 @@ def publication_artifact(*, artifact_id=34, key=KEY, age=1, expires=24, size=452
     }
 
 
+@pytest.mark.parametrize(
+    "case",
+    [
+        "same-run",
+        "wrong-head",
+        "wrong-merge",
+        "different-run",
+        "push-consumer",
+        "missing-run",
+        "missing-event",
+        "missing-payload",
+        "invalid-payload",
+        "missing-head",
+        "invalid-head",
+        "wrong-artifact-run",
+        "wrong-artifact-id",
+        "wrong-digest",
+        "wrong-identity",
+        "wrong-repository",
+        "expired",
+    ],
+)
+def test_pull_request_bundle_handoff_is_bound_to_same_run_and_both_shas(
+    tmp_path, monkeypatch, case
+):
+    path, ref, manifest = fixture_archive(tmp_path)
+    head_sha = "e" * 40  # PR branch head differs from the checked-out merge SHA.
+    event_path = tmp_path / "event.json"
+    event_path.write_text(json.dumps({"pull_request": {"head": {"sha": head_sha}}}))
+    for name, value in {
+        "GITHUB_REPOSITORY": REPO,
+        "GITHUB_RUN_ID": "12",
+        "GITHUB_EVENT_NAME": "pull_request",
+        "GITHUB_SHA": SHA,
+        "GITHUB_EVENT_PATH": str(event_path),
+    }.items():
+        monkeypatch.setenv(name, value)
+    artifact = publication_artifact()
+    artifact["digest"] = "sha256:" + ref["digest"]
+    artifact["workflow_run"]["head_sha"] = head_sha
+    if case == "wrong-head":
+        artifact["workflow_run"]["head_sha"] = "f" * 40
+    elif case == "wrong-merge":
+        monkeypatch.setenv("GITHUB_SHA", "f" * 40)
+    elif case == "different-run":
+        monkeypatch.setenv("GITHUB_RUN_ID", "99")
+    elif case == "push-consumer":
+        monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
+    elif case in ("missing-run", "missing-event"):
+        monkeypatch.delenv("GITHUB_RUN_ID" if case == "missing-run" else "GITHUB_EVENT_NAME")
+    elif case == "missing-payload":
+        monkeypatch.delenv("GITHUB_EVENT_PATH")
+    elif case == "invalid-payload":
+        event_path.write_text("invalid JSON")
+    elif case == "missing-head":
+        event_path.write_text('{"pull_request": {"head": {}}}')
+    elif case == "invalid-head":
+        event_path.write_text('{"pull_request": {"head": {"sha": "invalid"}}}')
+    elif case == "wrong-artifact-run":
+        artifact["workflow_run"]["id"] = 99
+    elif case == "wrong-artifact-id":
+        artifact["id"] = 99
+    elif case == "wrong-digest":
+        artifact["digest"] = "f" * 64
+    elif case == "wrong-identity":
+        ref["identity"] = "f" * 64
+    elif case == "wrong-repository":
+        ref["repository"] = "foreign/project"
+    elif case == "expired":
+        artifact["expired"] = True
+
+    calls = []
+
+    def github(endpoint, *, output=None):
+        calls.append(endpoint)
+        if output is not None:
+            shutil.copyfile(path, output)
+            return None
+        return artifact
+
+    monkeypatch.setattr(bundle, "github", github)
+    monkeypatch.setattr(bundle, "baseline", lambda: HOST)
+    if case == "same-run":
+        target, actual = bundle.download(ref, KEY, tmp_path / "download")
+        assert actual == manifest
+        assert actual["producer"]["source_sha"] == SHA
+        assert (target / "debs/fictional_1_all.deb").is_file()
+        # The same environment never relaxes discovery or bootstrap validation.
+        with pytest.raises(bundle.IntegrityError, match="pinned producer"):
+            bundle.validate_artifact(artifact, ref)
+    else:
+        with pytest.raises((bundle.IntegrityError, bundle.PublisherUnavailable)) as error:
+            bundle.download(ref, KEY, tmp_path / "download")
+        assert not any(endpoint.endswith("/zip") for endpoint in calls)
+        if case == "wrong-head":
+            assert f"merge_sha={SHA}" in str(error.value)
+            assert f"artifact_head_sha={'f' * 40}" in str(error.value)
+
+
 def pinned_bootstrap(tmp_path, monkeypatch):
     pin = {
         "identity": KEY,
@@ -405,8 +632,8 @@ def pinned_bootstrap(tmp_path, monkeypatch):
 
     def github(path):
         calls.append(path)
-        if "workflows/application.yml/runs?" in path:
-            return {"workflow_runs": []}
+        if "/actions/artifacts?" in path:
+            return {"total_count": 0, "artifacts": []}
         if "/actions/runs/" in path:
             return run
         if "/commits/" in path:
@@ -552,6 +779,61 @@ def test_storage_admission_declines_without_acquisition_or_upload(monkeypatch, c
     assert len(calls) <= 100
     if case == "ownership":
         assert calls == []
+
+
+@pytest.mark.parametrize("old_copies", [1, 2])
+def test_identity_transition_admits_new_publication(monkeypatch, old_copies):
+    monkeypatch.setenv("PREREQ_PUBLICATION_OWNER", bundle.PUBLICATION_OWNER)
+    # Real retained bundle sizes, including the reviewed bootstrap pending expiry.
+    artifacts = [
+        publication_artifact(artifact_id=i, key="f" * 64, size=452105378) for i in range(old_copies)
+    ]
+    monkeypatch.setattr(
+        bundle, "github", lambda _: {"total_count": len(artifacts), "artifacts": artifacts}
+    )
+    admitted = bundle.admit_publication(KEY, REPO)
+    assert admitted["retained_identity_publications"] == 0
+    assert admitted["retained_bundle_bytes"] == old_copies * 452105378
+    assert admitted["reserved_upload_bytes"] == 512 * 1024 * 1024
+    assert admitted["bundle_byte_ceiling"] == 1536 * 1024 * 1024
+
+
+def test_identity_transition_refuses_third_concurrent_duplicate(monkeypatch):
+    monkeypatch.setenv("PREREQ_PUBLICATION_OWNER", bundle.PUBLICATION_OWNER)
+    artifacts = [
+        publication_artifact(artifact_id=33, key="f" * 64, size=452105378),
+        publication_artifact(artifact_id=34, size=452102261),
+    ]
+    monkeypatch.setattr(
+        bundle, "github", lambda _: {"total_count": len(artifacts), "artifacts": artifacts}
+    )
+    with pytest.raises(bundle.PublicationDeclined, match="duplicate publication declined"):
+        bundle.admit_publication(KEY, REPO)
+
+
+def test_identity_transition_retained_bundles_still_hit_storage_ceiling(monkeypatch):
+    monkeypatch.setenv("PREREQ_PUBLICATION_OWNER", bundle.PUBLICATION_OWNER)
+    artifacts = [
+        publication_artifact(artifact_id=i, key="f" * 64, size=452105378) for i in range(3)
+    ]
+    monkeypatch.setattr(bundle, "github", lambda _: {"total_count": 3, "artifacts": artifacts})
+    with pytest.raises(bundle.PublicationDeclined, match="storage admission declined"):
+        bundle.admit_publication(KEY, REPO)
+
+
+def test_identity_transition_still_refuses_total_four_gib_ceiling(monkeypatch):
+    monkeypatch.setenv("PREREQ_PUBLICATION_OWNER", bundle.PUBLICATION_OWNER)
+    old = publication_artifact(key="f" * 64, size=452105378)
+    diagnostics = {
+        **publication_artifact(artifact_id=35),
+        "name": "release-evidence",
+        "size_in_bytes": 4096 * 1024 * 1024 - 512 * 1024 * 1024 - old["size_in_bytes"] + 1,
+    }
+    monkeypatch.setattr(
+        bundle, "github", lambda _: {"total_count": 2, "artifacts": [old, diagnostics]}
+    )
+    with pytest.raises(bundle.PublicationDeclined, match="storage admission declined"):
+        bundle.admit_publication(KEY, REPO)
 
 
 def test_inventory_is_complete_before_admission_and_rechecked_before_upload(tmp_path, monkeypatch):
