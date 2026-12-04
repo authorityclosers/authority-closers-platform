@@ -1,0 +1,124 @@
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, expect, it, vi } from "vitest";
+import { PerformanceRoute } from "./performance-page";
+import { WorkspaceAccessContext } from "../workspace-access";
+
+vi.mock("../acquisition-shell", () => ({
+  AcquisitionShell: ({ children }: { children: React.ReactNode }) => (
+    <main>{children}</main>
+  ),
+}));
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+let root: Root;
+let host: HTMLDivElement;
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  host?.remove();
+  vi.unstubAllGlobals();
+});
+
+it.each([false, true])(
+  "keeps the period and existing sections before coverage (visual=%s)",
+  async (visual) => {
+    const side = {
+      attempted: 0,
+      connected: 0,
+      talk_seconds: 0,
+      leads_attempted: 0,
+      reached: 0,
+      interested: 0,
+      meetings: 0,
+      won: 0,
+      worked_interested: 0,
+      backlog: 0,
+      eligible: 0,
+      first_call_minutes: null,
+      late: 0,
+      missed_calls: 0,
+      not_called_back: 0,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input) => {
+        if (String(input).endsWith("/coverage"))
+          return Response.json({
+            periods: [7, 30, 90].map((days) => ({
+              days,
+              answered: 4,
+              found: 0,
+              rate: 0,
+            })),
+            notes: {
+              unmatched_calls: 1,
+              dials_without_outcome: 2,
+              no_sync_24h: false,
+            },
+            truncated: false,
+          });
+        if (String(input).includes("/performance/sellers"))
+          return Response.json({
+            days: 1,
+            start: "2026-12-04T00:00:00Z",
+            end: "2026-12-04T12:00:00Z",
+            team: true,
+            sellers: [],
+            inbound: side,
+            cold: side,
+            missing_recordings: 0,
+          });
+        return new Response("{}", { status: 404 });
+      }),
+    );
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () =>
+      root.render(
+        <WorkspaceAccessContext.Provider
+          value={{
+            status: "ready",
+            authenticated: true,
+            context: {
+              personId: "fictional-member",
+              tenantId: "fictional-workspace",
+              sessionId: "fictional-session",
+            },
+            retry: () => {},
+          }}
+        >
+          <PerformanceRoute
+            title={visual ? "My Growth" : "Performance"}
+            visual={visual}
+          />
+        </WorkspaceAccessContext.Provider>,
+      ),
+    );
+    const coverage = [...host.querySelectorAll("h2")].find(
+      (h) => h.textContent === "Recording capture and data quality",
+    )!;
+    expect(coverage).toBeDefined();
+    const period = host.querySelector(
+      '[role="group"][aria-label="Performance for"]',
+    );
+    expect(period).not.toBeNull();
+    expect(
+      period!.compareDocumentPosition(coverage) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const previous = [...host.querySelectorAll(visual ? "h3" : "h2")].find(
+      (h) => h.textContent === (visual ? "Needs attention" : "Team"),
+    )!;
+    expect(previous).toBeDefined();
+    expect(
+      previous.compareDocumentPosition(coverage) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(host.querySelector("main")?.lastElementChild).toBe(
+      coverage.closest("[data-panel]"),
+    );
+    expect(host.textContent).toContain("Recording found · 7 days 0% (0 of 4)");
+  },
+);
