@@ -140,6 +140,34 @@ const show = async (saved: (team: Team) => void = () => undefined) => {
   await settle();
 };
 
+it("keeps the saved taking preference when editing rules during dated leave", async () => {
+  await act(async () =>
+    root.render(
+      <SellerSheet
+        rep={{ ...rep, available: false, taking_leads: true, on_leave: true }}
+        callAi={callAi}
+        onClose={() => undefined}
+        onSaved={() => undefined}
+        onCallAiSaved={() => undefined}
+      />,
+    ),
+  );
+  await settle();
+  expect(
+    document.querySelector<HTMLInputElement>('[role="switch"]')?.checked,
+  ).toBe(true);
+  expect(document.body.textContent).toContain("On leave: new leads skip Priya");
+  await act(async () => button("25")!.click());
+  await act(async () => button("Save")!.click());
+  expect(
+    sent.find(
+      (request) =>
+        request.method === "PUT" &&
+        request.url.startsWith("/v1/lead-desk/team/"),
+    )?.body?.available,
+  ).toBe(true);
+});
+
 it("sets taking leads with a switch and the limit with a stepper and presets", async () => {
   await show();
   expect(document.body.textContent).toContain(

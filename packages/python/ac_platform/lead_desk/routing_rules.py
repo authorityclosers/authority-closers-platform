@@ -117,6 +117,7 @@ class Person(Model):
     person_id: UUID
     name: str
     available: bool
+    on_leave: bool = False
     open_leads: int
     max_open: int | None
 
@@ -310,6 +311,7 @@ def view(
                 person_id=state.person_id,
                 name=state.name,
                 available=state.available,
+                on_leave=state.on_leave,
                 open_leads=state.open_leads,
                 max_open=state.max_open,
             )

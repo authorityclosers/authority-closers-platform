@@ -462,6 +462,7 @@ LEFT_WORDS: Final = {
     "already_theirs": "already with a chosen seller",
     "no_seller_for_it": "no seller for their source or city",
     "everyone_at_cap": "everyone at their cap",
+    "everyone_away": "chosen sellers are on leave",
     "gone": "not found",
 }
 GROUPS_SHOWN: Final = 50
@@ -555,6 +556,9 @@ async def distribute_leads(desk: LeadDesk, command: DistributeLeads) -> Distribu
         gone = len(place) - len(found)
 
     all_cold = bool(found) and all(lead.pipeline == "cold" for lead in found)
+    from ac_platform.lead_desk.leave import away
+
+    on_leave = await away(desk.db, desk.tenant_id, desk.now)
     plan = spread.distribute(
         [
             spread.LeadSpot(lead.id, lead.stage, lead.owner_person_id, _source_of(lead), lead.city)
@@ -566,6 +570,7 @@ async def distribute_leads(desk: LeadDesk, command: DistributeLeads) -> Distribu
                 person,
                 reps[person].open_leads,
                 None if all_cold else reps[person].max_open,
+                available=person not in on_leave,
             )
             for person in people
         ],

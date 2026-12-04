@@ -492,7 +492,11 @@ function RuleSheet({
                     <span>
                       <strong>{person.name}</strong>
                       <small>
-                        {person.available ? "" : "Away · "}
+                        {person.on_leave
+                          ? "On leave · "
+                          : person.available
+                            ? ""
+                            : "Away · "}
                         {person.max_open === null
                           ? `${person.open_leads} open`
                           : `${person.open_leads}/${person.max_open} open`}

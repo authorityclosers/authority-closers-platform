@@ -907,6 +907,9 @@ class LeadDesk:
         return {person.id: person_name(person) for person in people}
 
     async def _reps(self) -> list[_Rep]:
+        from ac_platform.lead_desk.leave import away
+
+        on_leave = await away(self.db, self.tenant_id, self.now)
         cap = default_cap((await self.settings())[1])
         members = (
             await self.db.execute(
@@ -963,7 +966,8 @@ class LeadDesk:
                     allocation.RepState(
                         person_id=person_id,
                         name=person_name(person),
-                        available=takes_new_leads(role, row),
+                        available=takes_new_leads(role, row) and person_id not in on_leave,
+                        on_leave=person_id in on_leave,
                         max_open=row.max_open if row else cap,
                         open_leads=int(loads.get(person_id, 0)),
                         languages=_strings(row.languages) if row else (),
@@ -2841,6 +2845,7 @@ class LeadDesk:
                 name=seller.name,
                 open_leads=seller.open_leads,
                 available=seller.available,
+                on_leave=seller.on_leave,
                 photo_url=photos.get(seller.person_id),
             )
             for seller in sellers
@@ -7281,6 +7286,8 @@ class LeadDesk:
                     role=rep.role,
                     revision=rep.row.revision if rep.row else 0,
                     available=rep.state.available,
+                    taking_leads=takes_new_leads(rep.role, rep.row),
+                    on_leave=rep.state.on_leave,
                     max_open=rep.state.max_open,
                     default_cap=rep.row is None,
                     over_capacity=over_cap(rep.state.open_leads, rep.state.max_open),

@@ -1,0 +1,11 @@
+.page {
+  max-width: 960px;
+  margin: 24px auto;
+  padding: 16px;
+  display: grid;
+  gap: 20px;
+}
+.person {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--sx-line);
+}

@@ -1,0 +1,276 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useId, useRef, useState } from "react";
+import { Button, Field, Panel } from "../ui/kit";
+import { Sheet } from "../ui/sheet";
+import { DidntLoad, useLoadDeadline } from "../ui/didnt-load";
+import { commandId } from "./leads-client";
+import {
+  availabilityWords,
+  readMyAvailability,
+  saveAvailability,
+  type Availability,
+  type LeaveChoice,
+} from "./leave-client";
+import styles from "./leave-control.module.css";
+
+function LeaveForm({
+  value,
+  self,
+  close,
+  changed,
+}: {
+  value: Availability;
+  self: boolean;
+  close: () => void;
+  changed: (value: Availability) => void;
+}) {
+  const formId = useId();
+  const [start, setStart] = useState(
+    value.state === "ended" ? value.today : (value.starts_on ?? value.today),
+  );
+  const [end, setEnd] = useState(
+    value.state === "ended" ? "" : (value.ends_on ?? ""),
+  );
+  const [reason, setReason] = useState(
+    value.state === "ended" ? "" : (value.reason ?? ""),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  // A dropped response may already have committed. Retry the same choice with its
+  // original id; changing the choice creates another id and the revision gate protects it.
+  const attempt = useRef<{ key: string; id: string } | null>(null);
+  const request = async (choice: LeaveChoice) => {
+    if (busy) return;
+    const key = JSON.stringify(choice);
+    if (attempt.current?.key !== key)
+      attempt.current = { key, id: commandId() };
+    setBusy(true);
+    setError("");
+    try {
+      changed(await saveAvailability(value, choice, attempt.current.id));
+      close();
+    } catch (failure) {
+      setError(
+        failure instanceof Error
+          ? failure.message
+          : "Availability could not be saved. Try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  const booked = value.state === "scheduled" || value.state === "on_leave";
+  return (
+    <Sheet
+      open
+      onClose={() => {
+        if (!busy) close();
+      }}
+      title={self ? "Your leave and availability" : `Leave for ${value.name}`}
+      description="Leave dates use India time. Your Taking new leads preference stays as you set it."
+      footer={
+        <div className={styles.actions}>
+          {booked ? (
+            <Button
+              disabled={busy}
+              onClick={() => void request({ status: "available" })}
+            >
+              {value.state === "scheduled"
+                ? "Cancel booked leave"
+                : self
+                  ? "I'm back (available)"
+                  : "Mark available now"}
+            </Button>
+          ) : null}
+          <Button disabled={busy} onClick={close}>
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} variant="primary" disabled={busy}>
+            {busy
+              ? "Saving…"
+              : booked
+                ? "Update leave dates"
+                : "Set as on leave"}
+          </Button>
+        </div>
+      }
+    >
+      <form
+        id={formId}
+        className={styles.form}
+        aria-busy={busy}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!start) {
+            setError("Start date is required.");
+            return;
+          }
+          if (end && end < start) {
+            setError("End date must be on or after the start date.");
+            return;
+          }
+          void request({
+            status: "on_leave",
+            starts_on: start,
+            ends_on: end || null,
+            reason: reason.trim() || null,
+          });
+        }}
+      >
+        <p className={styles.status} data-state={value.state}>
+          {availabilityWords(value)}
+        </p>
+        <p>
+          During leave, automatic assignment skips {self ? "you" : value.name}{" "}
+          and routes new leads to available teammates. Leads already assigned
+          stay with {self ? "you" : "them"}.
+        </p>
+        <Field label="Leave start date">
+          <input
+            type="date"
+            required
+            value={start}
+            disabled={busy}
+            onChange={(event) => setStart(event.target.value)}
+          />
+        </Field>
+        <Field
+          label="Leave end date"
+          hint="Leave blank for indefinite leave. The end date is included."
+        >
+          <input
+            type="date"
+            min={start || undefined}
+            value={end}
+            disabled={busy}
+            onChange={(event) => setEnd(event.target.value)}
+          />
+        </Field>
+        <Field label="Leave reason" hint="Optional, up to 200 characters.">
+          <input
+            maxLength={200}
+            value={reason}
+            disabled={busy}
+            placeholder="Annual leave or sick leave"
+            onChange={(event) => setReason(event.target.value)}
+          />
+        </Field>
+        {error ? (
+          <p role="alert" className={styles.error}>
+            {error}
+          </p>
+        ) : null}
+      </form>
+    </Sheet>
+  );
+}
+
+export function LeaveControl({
+  value,
+  self = false,
+  canEdit = false,
+  onChanged,
+  showLeads = false,
+}: {
+  value: Availability;
+  self?: boolean;
+  canEdit?: boolean;
+  onChanged: (value: Availability) => void;
+  showLeads?: boolean;
+}) {
+  // Freeze the revision the editor opened with. A background refresh must not
+  // silently authorize overwriting a teammate's newer leave decision.
+  const [open, setOpen] = useState<Availability | null>(null);
+  return (
+    <div className={styles.control}>
+      <span className={styles.status} data-state={value.state}>
+        {availabilityWords(value)}
+      </span>
+      {showLeads ? (
+        <Link
+          href={`/leads?who=team&side=inbound&stage=open&seller=${encodeURIComponent(value.person_id)}`}
+          prefetch={false}
+        >
+          {value.assigned_leads} open Inbound leads
+        </Link>
+      ) : null}
+      {value.can_edit !== false && (self || canEdit) ? (
+        <Button
+          onClick={() => setOpen(value)}
+          aria-label={`Manage leave for ${self ? "yourself" : value.name}`}
+        >
+          {value.state === "scheduled" || value.state === "on_leave"
+            ? "Manage leave"
+            : "Schedule leave"}
+        </Button>
+      ) : null}
+      {open ? (
+        <LeaveForm
+          value={open}
+          self={self}
+          close={() => setOpen(null)}
+          changed={onChanged}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+export function MyLeave({ onChanged }: { onChanged?: () => void }) {
+  const [value, setValue] = useState<Availability | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [version, setVersion] = useState(0);
+  const late = useLoadDeadline(!value && !failed);
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = () =>
+      void readMyAvailability(controller.signal)
+        .then((answer) => {
+          if (!controller.signal.aborted) {
+            setValue(answer);
+            setFailed(false);
+          }
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setFailed(true);
+        });
+    load();
+    const timer = window.setInterval(load, 60000);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [version]);
+  return (
+    <Panel title="Leave and availability">
+      {failed || late ? (
+        <DidntLoad
+          what="Your availability"
+          onRetry={() => setVersion((count) => count + 1)}
+        />
+      ) : value ? (
+        <>
+          {value.state === "on_leave" ? (
+            <p>You are on leave. New leads go to your teammates.</p>
+          ) : null}
+          {value.reason &&
+          (value.state === "scheduled" || value.state === "on_leave") ? (
+            <p>{value.reason}</p>
+          ) : null}
+          <LeaveControl
+            value={value}
+            self
+            onChanged={(answer) => {
+              setValue(answer);
+              onChanged?.();
+            }}
+          />
+        </>
+      ) : (
+        <p role="status">Loading your availability…</p>
+      )}
+    </Panel>
+  );
+}

@@ -54,6 +54,7 @@ export type RoutingPerson = Readonly<{
   person_id: string;
   name: string;
   available: boolean;
+  on_leave?: boolean;
   open_leads: number;
   max_open: number | null;
 }>;
