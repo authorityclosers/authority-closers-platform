@@ -35,6 +35,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { LeadSignals } from "./lead-signals";
 import { displayName } from "../display-name";
 import { Avatar } from "../ui/kit";
 import {
@@ -762,6 +763,7 @@ export function LeadsTable({
               <strong title={displayName(row.name)}>
                 {displayName(row.name)}
               </strong>
+              <LeadSignals lead={row} />
               {statusUnderName ? (
                 <small>
                   {sides ? sideStage(row, row.stage_label) : row.stage_label}

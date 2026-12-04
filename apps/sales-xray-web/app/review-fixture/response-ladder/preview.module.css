@@ -1,0 +1,29 @@
+.page {
+  min-height: 100dvh;
+  padding: 16px;
+  color: var(--sx-ink);
+  background: var(--sx-bg);
+  box-sizing: border-box;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.side {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+.row {
+  padding: 16px;
+  background: var(--sx-surface);
+  border: 1px solid var(--sx-line);
+  border-radius: 12px;
+}
+@media (max-width: 760px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

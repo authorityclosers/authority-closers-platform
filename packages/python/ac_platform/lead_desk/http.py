@@ -47,6 +47,8 @@ from ac_platform.lead_desk import (
     owner_alerts,
     push,
     recording_guard,
+    response_ladder,
+    response_queue,
     revenue_push,
     saved_views,
     shelf,
@@ -996,6 +998,26 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         async with desk_for(request, response, write=True) as lead_desk:
             return await revenue_engine.set_amount(lead_desk, lead_id, command)
 
+    @router.get("/response-ladder", response_model=response_ladder.View)
+    async def response_ladder_read(request: Request, response: Response) -> response_ladder.View:
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return await response_ladder.view(lead_desk)
+
+    @router.put("/response-ladder", response_model=response_ladder.View)
+    async def response_ladder_save(
+        command: response_ladder.Settings, request: Request, response: Response
+    ) -> response_ladder.View:
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return await response_ladder.save(lead_desk, command)
+
+    @router.get("/work-queue", response_model=response_queue.View)
+    async def response_queue_read(request: Request, response: Response) -> response_queue.View:
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return await response_queue.view(lead_desk)
+
     @router.get("/my-day", response_model=MyDayView, response_model_by_alias=True)
     async def read_my_day(
         request: Request, response: Response, person: UUID | None = None
@@ -1194,6 +1216,11 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
     async def alert_text(lead_id: UUID, request: Request, response: Response) -> AlertText:
         no_query(request)
         async with desk_for(request, response) as lead_desk:
+            from ac_platform.lead_desk.response_ladder import words
+
+            ladder = await words(lead_desk, lead_id)
+            if ladder is not None:
+                return ladder
             # An owner alert about this lead just sent to this owner or admin.
             owner = await owner_alerts.words(lead_desk, lead_id=lead_id)
             return owner or await lead_desk.alert_text(lead_id)

@@ -34,6 +34,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 import type { LibrarySubmission } from "../acquisition-client";
 import { can } from "../organisation/roles";
+import { WorkQueue } from "./work-queue";
 import { FirstRun } from "./first-run";
 import { MyTasks, SellerBlocks, useSidesAccess } from "./seller-home";
 import type { Side } from "../ui/side-selector";
@@ -503,6 +504,7 @@ export function SalesHome({
       {/* The month's revenue against its target, above both modes
           (capture-setup session, 31 Oct 2026). */}
       <RevenueBar scope={shown === "team" ? "team" : "mine"} />
+      {shown === "mine" ? <WorkQueue /> : null}
 
       <div
         key={shown}

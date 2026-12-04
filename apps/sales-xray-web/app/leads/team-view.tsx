@@ -42,6 +42,7 @@ import { notify } from "../notice-center";
 import { CaptureRates } from "../capture-guard/capture-rates";
 import { CallsReport } from "./calls-report";
 import { AdSpendPanel } from "./ad-spend";
+import { ResponseLadderPanel } from "./response-ladder";
 import { SlaPanel } from "./sla-panel";
 import {
   LIMIT_RULE,
@@ -451,6 +452,7 @@ export function TeamView({
       )}
       {/* Who gets which leads, first: the routing rules (Lead OS, 27 Oct 2026). */}
       {rulesOnly && canEdit ? <RoutingRules /> : null}
+      {rulesOnly ? <ResponseLadderPanel readOnly={!canEdit} /> : null}
       {rulesOnly ? null : (
         <Tiles label="Team leads">
           <Kpi
