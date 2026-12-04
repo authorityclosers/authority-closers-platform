@@ -12,7 +12,6 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from ac_platform.call_data import taxonomy
 from ac_platform.call_data.taxonomy import ObjectType
 from ac_platform.call_data.values import CallValueError, display, from_model, similar
 
@@ -302,14 +301,14 @@ def validate_response(
                 ],
             )
         )
-    return _dedupe(drafts, drop), dropped
+    return _dedupe(drafts, drop, allowed), dropped
 
 
-def _dedupe(drafts: list[Draft], drop: Any) -> list[Draft]:
+def _dedupe(drafts: list[Draft], drop: Any, types: Mapping[str, ObjectType]) -> list[Draft]:
     """One draft per type (one) or per distinct item (many, near-same wording merged)."""
     kept: list[Draft] = []
     for draft in drafts:
-        kind_type = taxonomy.TYPES[draft.type_key]
+        kind_type = types[draft.type_key]
         held = next(
             (
                 k
@@ -328,4 +327,4 @@ def _dedupe(drafts: list[Draft], drop: Any) -> list[Draft]:
             kept[kept.index(held)] = draft
         else:
             held.mentions = max(draft.mentions, held.mentions)
-    return sorted(kept, key=lambda d: (taxonomy.TYPES[d.type_key].priority, d.display))
+    return sorted(kept, key=lambda d: (types[d.type_key].priority, d.display))
