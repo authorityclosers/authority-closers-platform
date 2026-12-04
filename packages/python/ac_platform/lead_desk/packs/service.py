@@ -269,6 +269,7 @@ class Fields:
                 & (FieldDefinitionVersion.revision == latest.c.revision),
             )
             .where(FieldDefinitionVersion.tenant_id == self.tenant)
+            .order_by(FieldDefinitionVersion.key)
         )
         return {r.key: r for r in rows}
 
@@ -293,14 +294,17 @@ class Fields:
                 )
         # Build concurrency token before projecting roles: it fences hidden updates as
         # well, but exposes only a hash, never hidden labels, keys or values.
+        viewer_role = role or self.desk.viewer.role
         token = digest(
             {
                 "tenant_id": str(self.tenant),
+                "viewer_role": viewer_role,
                 "setting_revision": workspace.revision,
-                "definitions": [d.model_dump(mode="json") for d in definitions.values()],
+                "definitions": [
+                    definitions[key].model_dump(mode="json") for key in sorted(definitions)
+                ],
             }
         )
-        viewer_role = role or self.desk.viewer.role
         visible = tuple(
             d
             for d in definitions.values()
@@ -429,6 +433,7 @@ class Fields:
             raise DeskError(403, "A field is hidden, archived or unavailable in this workspace.")
         values = dict(current.values if current else {})
         versions = dict(current.definitions if current else {})
+        changed: list[str] = []
         for key, raw in command.values.items():
             definition = by_key[key].definition
             if definition.type == "link_project" and raw is not None:
@@ -438,11 +443,16 @@ class Fields:
             try:
                 value = normalise(definition, raw)
             except InvalidField as error:
-                raise DeskError(422, str(error)) from None
-            values[key] = list(value) if isinstance(value, tuple) else value
+                raise DeskError(422, f"{definition.label}: {error}") from None
+            encoded = list(value) if isinstance(value, tuple) else value
+            if key in values and values[key] == encoded:
+                continue
+            changed.append(key)
+            values[key] = encoded
             versions[key] = {
                 "revision": by_key[key].revision,
                 "pack_version": catalog.workspace.choice.pack_version,
+                "source": "manual",
             }
         if creating is not None:
             versions["__creation_request"] = creating
@@ -459,18 +469,20 @@ class Fields:
                 created_at=self.desk.now,
             )
         )
-        lead.revision += 1
-        lead.updated_at = self.desk.now
-        # History/audit names keys only; sensitive field contents never enter generic
-        # timeline payloads, notifications or ad conversion data.
-        self.desk._event(
-            lead,
-            "edited",
-            {"changed": ["custom_fields"]},
-            actor=self.desk.viewer.person_id,
-            command_id=command.command_id,
+        if changed:
+            lead.revision += 1
+            lead.updated_at = self.desk.now
+            # Private contents never enter the generic timeline or ad payload.
+            self.desk._event(
+                lead,
+                "edited",
+                {"changed": ["custom_fields"]},
+                actor=self.desk.viewer.person_id,
+                command_id=command.command_id,
+            )
+        await self.audit(
+            "fields_changed", "lead", lead_id, {"fields": sorted(changed), "unchanged": not changed}
         )
-        await self.audit("fields_changed", "lead", lead_id, {"fields": sorted(command.values)})
         await self.db.flush()
         return await self.read(lead_id)
 
@@ -531,7 +543,7 @@ class Fields:
             try:
                 value = normalise(item.definition, from_cell(item.definition, cell))
             except InvalidField as error:
-                raise DeskError(422, str(error)) from None
+                raise DeskError(422, f"{item.definition.label}: {error}") from None
             if not replace and values.get(key) is not None:
                 continue
             encoded = list(value) if isinstance(value, tuple) else value

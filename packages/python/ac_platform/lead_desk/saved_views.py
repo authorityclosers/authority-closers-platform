@@ -110,6 +110,25 @@ async def _field_allowed(desk: LeadDesk, query: LeadFilter) -> bool:
     return True
 
 
+async def _display(desk: LeadDesk, display: dict[str, Any]) -> dict[str, Any]:
+    columns = display.get("columns")
+    if not isinstance(columns, list) or not any(
+        isinstance(key, str) and key.startswith("field:") for key in columns
+    ):
+        return display
+    from ac_platform.lead_desk.packs.service import Fields
+
+    allowed = {"field:" + item.definition.key for item in (await Fields(desk).catalog()).fields}
+    return {
+        **display,
+        "columns": [
+            key
+            for key in columns
+            if not isinstance(key, str) or not key.startswith("field:") or key in allowed
+        ],
+    }
+
+
 async def _view(desk: LeadDesk, row: LeadSavedView, *, counts: bool) -> SavedView:
     query = LeadFilter.model_validate(row.query)
     if not await _field_allowed(desk, query):
@@ -125,7 +144,7 @@ async def _view(desk: LeadDesk, row: LeadSavedView, *, counts: bool) -> SavedVie
         or row.visibility == "me"
         and row.owner_person_id == desk.viewer.person_id,
         filter=query,
-        display=row.display,
+        display=await _display(desk, row.display),
         position=row.position,
         revision=row.revision,
         count=await _count(desk, query) if counts else None,

@@ -66,12 +66,12 @@ def mapped_record(
     mapping = config.get(KEY)
     if not isinstance(mapping, dict) or not mapping:
         return record, None
-    flat = flatten(record)
+    flat = flatten(record, preserve_arrays=True)
     headers = set(mapping.values())
     values = {
         target: flat[header]
         for target, header in mapping.items()
-        if header in flat and flat[header] not in (None, "")
+        if header in flat and flat[header] not in (None, "", [])
     }
 
     def strip(value: Any) -> Any:
@@ -111,8 +111,10 @@ async def save(fields: Fields, source_id: UUID, command: MappingCommand) -> Mapp
     fields.require_admin()
     if command.tenant_id != fields.tenant:
         raise DeskError(409, "The workspace changed. Reopen this source.")
-    await fields.lock_org()
     source, current = await read(fields, source_id, lock=True)
+    # Intake already holds its source row before locking the organisation/catalog.
+    # Keep the same order so editing a mapping cannot deadlock a capture.
+    await fields.lock_org()
     hashed = digest(command.model_dump(mode="json"))
     last = (source.config or {}).get("custom_field_mapping_command") or {}
     if last.get("id") == str(command.command_id):

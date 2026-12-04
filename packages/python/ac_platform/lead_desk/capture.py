@@ -315,7 +315,7 @@ def language_name(raw: object) -> str | None:
 REFERENCE_KEYS: tuple[str, ...] = ("leadgen_id", "lead_id", "id", "submission_id", "entry_id")
 
 
-def flatten(record: Mapping[str, Any]) -> dict[str, Any]:
+def flatten(record: Mapping[str, Any], *, preserve_arrays: bool = False) -> dict[str, Any]:
     """One flat reading of a record: Meta ``field_data``, nested ``data``/``fields``."""
     flat: dict[str, Any] = {}
     for name, value in record.items():
@@ -325,7 +325,10 @@ def flatten(record: Mapping[str, Any]) -> dict[str, Any]:
                     values = item.get("values")
                     if isinstance(values, list):
                         flat.setdefault(
-                            item["name"], ", ".join(str(v) for v in values if v is not None)
+                            item["name"],
+                            values
+                            if preserve_arrays
+                            else ", ".join(str(v) for v in values if v is not None),
                         )
         elif name in {"data", "fields", "lead", "contact", "answers"} and isinstance(
             value, Mapping

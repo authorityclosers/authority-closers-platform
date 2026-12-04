@@ -963,11 +963,12 @@ def read_visit(body: Mapping[str, Any], origin: str | None) -> Visit:
     )
 
 
-async def _source_for(db: Any, key: str) -> LeadSource:
+async def _source_for(db: Any, key: str, *, lock: bool = False) -> LeadSource:
+    query = select(LeadSource).where(
+        LeadSource.token_sha256 == key_hash(key), LeadSource.kind == "webhook"
+    )
     source: LeadSource | None = await db.scalar(
-        select(LeadSource).where(
-            LeadSource.token_sha256 == key_hash(key), LeadSource.kind == "webhook"
-        )
+        query.with_for_update().execution_options(populate_existing=True) if lock else query
     )
     if source is None or not (source.config or {}).get("website"):
         raise WebsiteError(401, "This website line's key isn't in use any more.")
@@ -1116,7 +1117,8 @@ async def file_lead(
     A workspace with all its site slots taken still gets the lead; only the site's row and
     counters wait for a slot."""
     visit = read_visit(body, origin)
-    source = await _source_for(db, visit.key)
+    # Source mappings and capture both lock source, then organisation/catalog.
+    source = await _source_for(db, visit.key, lock=True)
     now = utcnow()
     site = await _site_for(db, source, visit.host, now)
     if site is not None and site.status != "active":

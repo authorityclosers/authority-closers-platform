@@ -410,3 +410,85 @@ it("does not attach a late phone refusal to an edited phone", async () => {
   expect(dialog.querySelector('[role="alert"]')).toBeNull();
   expect(document.activeElement).toBe(name);
 });
+
+it("keeps a custom phone rejection on its labelled error without invalidating the main phone", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo) =>
+      String(input).split("?")[0] === "/v1/lead-desk/field-catalog"
+        ? Response.json({
+            token: "a".repeat(64),
+            workspace: {
+              tenant_id: "11111111-1111-4111-8111-111111111111",
+              revision: 1,
+              can_manage: false,
+              offer_choice: false,
+              suggestion: null,
+              features: {},
+              words: {},
+              choice: {
+                pack_id: "other",
+                subtype: "general",
+                pack_version: 1,
+                features: {},
+                prompt_dismissed: true,
+              },
+            },
+            fields: [
+              {
+                revision: 1,
+                definition: {
+                  key: "custom.emergency_phone",
+                  label: "Emergency phone",
+                  type: "phone",
+                  group: "Extra contacts",
+                  options: [],
+                  subtypes: [],
+                  sensitive: false,
+                  visible_to: [],
+                  archived: false,
+                },
+              },
+            ],
+          })
+        : Response.json({}),
+    ),
+  );
+  matchLead.mockResolvedValue({ found: false });
+  const message =
+    "Emergency phone: Enter a phone number with its country code.";
+  addLead
+    .mockRejectedValueOnce(new LeadsError(message, 422))
+    .mockResolvedValueOnce({ lead: { lead_id: "custom-phone-fixed" } });
+  const { dialog, onAdded } = await mount();
+  const inputs = [
+    ...dialog.querySelectorAll<HTMLInputElement>('input[type="tel"]'),
+  ];
+  expect(inputs).toHaveLength(2);
+  await act(async () => {
+    type(dialog.querySelector<HTMLInputElement>("input")!, "Fictional contact");
+    type(inputs[0], "+65 6123 4567");
+    type(inputs[1], "199");
+  });
+  await act(async () =>
+    dialog
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+  );
+  expect(dialog.querySelector('[role="alert"]')?.textContent).toContain(
+    message,
+  );
+  expect(inputs[0].getAttribute("aria-invalid")).not.toBe("true");
+  expect(inputs[0].value).toBe("+65 6123 4567");
+  expect(inputs[1].value).toBe("199");
+  await act(async () => type(inputs[1], "+44 7700 900077"));
+  await act(async () =>
+    dialog
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+  );
+  expect(addLead.mock.calls[1][0].custom_fields).toEqual({
+    "custom.emergency_phone": "+44 7700 900077",
+  });
+  expect(onAdded).toHaveBeenCalledWith("custom-phone-fixed");
+});

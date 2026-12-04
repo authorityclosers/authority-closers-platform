@@ -6,6 +6,9 @@ import { commandId } from "../leads/leads-client";
 import { workspaceGeneration } from "../workspace-change";
 import {
   displayFieldValue,
+  formatTagInput,
+  localDateTime,
+  dateTimeValue,
   readLeadFields,
   useCatalog,
   valuesForApi,
@@ -20,22 +23,12 @@ const shown = (value: FieldValue | undefined) =>
   value == null
     ? ""
     : Array.isArray(value)
-      ? value.join(", ")
+      ? formatTagInput(value)
       : value === true
         ? "Yes"
         : value === false
           ? "No"
           : String(value);
-
-const localDateTime = (value: FieldValue | undefined) => {
-  if (typeof value !== "string" || !value) return "";
-  const date = new Date(value);
-  return Number.isFinite(date.getTime())
-    ? new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-        .toISOString()
-        .slice(0, 16)
-    : "";
-};
 
 export function FieldInputs({
   fields,
@@ -170,12 +163,10 @@ export function FieldInputs({
                       }
                       onChange={(e) => {
                         const raw = e.target.value;
-                        const date =
-                          f.type === "datetime" && raw ? new Date(raw) : null;
                         onChange(
                           f.key,
-                          date && Number.isFinite(date.getTime())
-                            ? date.toISOString()
+                          f.type === "datetime"
+                            ? dateTimeValue(raw)
                             : raw || null,
                         );
                       }}
@@ -206,91 +197,161 @@ export function LeadPackFields({
   leadId: string;
   onChanged: () => void;
 }) {
-  const { catalog } = useCatalog();
+  const { catalog, reload } = useCatalog();
+  const generation = workspaceGeneration();
+  const token = catalog?.token ?? "";
   const [loaded, setLoaded] = useState<{
     leadId: string;
     generation: number;
     view: LeadFields;
   } | null>(null);
   const view =
-    loaded?.leadId === leadId && loaded.generation === workspaceGeneration()
+    loaded?.leadId === leadId &&
+    loaded.generation === generation &&
+    loaded.view.catalog_token === token
       ? loaded.view
       : null;
   const [draft, setDraft] = useState<Record<string, FieldValue>>({});
   const [editing, setEditing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [savingGeneration, setSavingGeneration] = useState<number | null>(null);
+  const [failure, setFailure] = useState<{
+    leadId: string;
+    generation: number;
+    token: string;
+    message: string;
+  } | null>(null);
+  const [pending, setPending] = useState<{
+    leadId: string;
+    generation: number;
+    token: string;
+  } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const command = useRef(commandId());
   const [opened, setOpened] = useState<{
     generation: number;
     leadId: string;
     view: LeadFields;
+    fieldsKey: string;
   } | null>(null);
-  const generation = workspaceGeneration();
-  const saving = savingGeneration === generation;
+  const current = useRef<{
+    leadId: string;
+    generation: number;
+    token: string;
+  } | null>(null);
+  useEffect(() => {
+    const identity = { leadId, generation, token };
+    current.current = identity;
+    return () => {
+      if (current.current === identity) current.current = null;
+    };
+  }, [leadId, generation, token]);
+  const saving =
+    pending?.leadId === leadId &&
+    pending.generation === generation &&
+    pending.token === token;
+  const error =
+    failure?.leadId === leadId &&
+    failure.generation === generation &&
+    failure.token === token
+      ? failure.message
+      : null;
+  const fieldsKey =
+    catalog?.fields
+      .map((field) => field.definition.key)
+      .sort()
+      .join(",") ?? "";
   const isEditing =
-    editing && opened?.generation === generation && opened.leadId === leadId;
+    Boolean(view?.can_edit) &&
+    editing &&
+    opened?.generation === generation &&
+    opened.leadId === leadId &&
+    opened.fieldsKey === fieldsKey;
   useEffect(() => {
     if (!catalog?.fields.length) return;
     const controller = new AbortController();
-    let current = true;
+    let live = true;
     readLeadFields(leadId, controller.signal).then(
       (next) => {
-        if (current && generation === workspaceGeneration()) {
+        if (live && generation === workspaceGeneration()) {
           setLoaded({ leadId, generation, view: next });
-          setError(null);
+          setFailure(null);
         }
       },
       (reason) => {
-        if (current && generation === workspaceGeneration())
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : "The lead fields could not be read.",
-          );
+        if (live && generation === workspaceGeneration())
+          setFailure({
+            leadId,
+            generation,
+            token,
+            message:
+              reason instanceof Error
+                ? reason.message
+                : "The lead fields could not be read.",
+          });
       },
     );
     return () => {
-      current = false;
+      live = false;
       controller.abort();
     };
-  }, [leadId, generation, catalog?.token, catalog?.fields.length, attempt]);
+  }, [leadId, generation, token, catalog?.fields.length, attempt]);
   if (!catalog?.fields.length) return null;
-  if (!view || !view.fields.length)
-    return error ? (
+  if (!view || !view.fields.length) {
+    const changed =
+      loaded?.leadId === leadId &&
+      loaded.generation === generation &&
+      loaded.view.catalog_token !== token;
+    return error || changed ? (
       <Panel title="Lead fields">
-        <p role="alert">
-          {error}{" "}
-          <Button onClick={() => setAttempt((v) => v + 1)}>Retry</Button>
+        <p role={error ? "alert" : "status"}>
+          {error ??
+            "The workspace fields changed. Refresh to see the current fields."}
         </p>
+        <Button
+          onClick={() => {
+            reload();
+            setAttempt((value) => value + 1);
+          }}
+        >
+          {changed ? "Refresh fields" : "Retry"}
+        </Button>
       </Panel>
     ) : null;
+  }
   const save = async () => {
     if (saving || !isEditing || generation !== workspaceGeneration()) return;
-    setSavingGeneration(generation);
-    setError(null);
+    const requestId = command.current;
+    const stillHere = () =>
+      current.current?.leadId === leadId &&
+      current.current.generation === generation &&
+      current.current.token === token &&
+      command.current === requestId;
+    setPending({ leadId, generation, token });
+    setFailure(null);
     try {
       const opening = opened!.view;
       const next = await saveLeadFields(
         leadId,
         opening,
         valuesForApi(opening.fields, draft),
-        command.current,
+        requestId,
       );
-      if (generation !== workspaceGeneration()) return;
+      if (!stillHere()) return;
       setLoaded({ leadId, generation, view: next });
       setEditing(false);
       onChanged();
     } catch (reason) {
-      if (generation === workspaceGeneration())
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : "The fields could not be saved.",
-        );
+      if (stillHere())
+        setFailure({
+          leadId,
+          generation,
+          token,
+          message:
+            reason instanceof Error
+              ? reason.message
+              : "The fields could not be saved.",
+        });
     } finally {
-      if (generation === workspaceGeneration()) setSavingGeneration(null);
+      if (stillHere()) setPending(null);
     }
   };
   return (
@@ -301,17 +362,22 @@ export function LeadPackFields({
             fields={opened!.view.fields}
             values={draft}
             disabled={saving}
-            onChange={(key, value) => setDraft((v) => ({ ...v, [key]: value }))}
+            onChange={(key, value) =>
+              setDraft((values) => ({ ...values, [key]: value }))
+            }
           />
         ) : (
           <dl className={styles.values}>
-            {view.fields.map(({ definition: f }) => (
-              <div key={f.key}>
+            {view.fields.map(({ definition: field }) => (
+              <div key={field.key}>
                 <dt>
-                  {f.label}
-                  {f.sensitive ? " · Sensitive" : ""}
+                  {field.label}
+                  {field.sensitive ? " · Sensitive" : ""}
                 </dt>
-                <dd>{displayFieldValue(f, view.values[f.key]) || "Not set"}</dd>
+                <dd>
+                  {displayFieldValue(field, view.values[field.key]) ||
+                    "Not set"}
+                </dd>
               </div>
             ))}
           </dl>
@@ -336,7 +402,7 @@ export function LeadPackFields({
               <Button
                 onClick={() => {
                   command.current = commandId();
-                  setOpened({ generation, leadId, view });
+                  setOpened({ generation, leadId, view, fieldsKey });
                   setDraft({ ...view.values });
                   setEditing(true);
                 }}

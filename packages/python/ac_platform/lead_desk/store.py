@@ -3248,13 +3248,20 @@ class LeadDesk:
         if raw:
             fields = Fields(self)
             catalog = await fields.catalog(role="admin")
-            if not catalog.fields and not mapped_fields:
+            configured = bool(catalog.workspace.choice.pack_id) or bool(
+                await fields.latest_definitions()
+            )
+            if not configured and not mapped_fields:
                 if field_values is not None:
                     raise DeskError(422, "Choose the workspace fields before mapping them.")
                 # A legacy source may already carry a field called custom_fields.
                 # Without explicit configuration, keep its existing behavior exactly.
                 raw = None
             else:
+                if self.viewer.role == "system" and isinstance(embedded, dict) and embedded:
+                    raise DeskError(
+                        422, "Map source answers to workspace fields before sending custom values."
+                    )
                 await fields.lock_org()
                 cleaned = {key: value for key, value in record.items() if key != "custom_fields"}
         lead, outcome = await self._ingest_record(

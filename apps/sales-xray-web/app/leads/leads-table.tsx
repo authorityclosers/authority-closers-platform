@@ -1018,6 +1018,7 @@ export function LeadsTable({
       <button
         type="button"
         className={styles.columnsButton}
+        data-fields={fieldColumns.length ? "" : undefined}
         aria-expanded={picking}
         onClick={() => setPicking((open) => !open)}
       >
@@ -1029,7 +1030,10 @@ export function LeadsTable({
         catalog={fieldCatalog}
       />
       {picking ? (
-        <fieldset className={styles.columnsMenu}>
+        <fieldset
+          className={styles.columnsMenu}
+          data-fields={fieldColumns.length ? "" : undefined}
+        >
           <legend className={styles.srOnly}>Columns to show</legend>
           {fit ? (
             <p className={styles.columnsHint}>

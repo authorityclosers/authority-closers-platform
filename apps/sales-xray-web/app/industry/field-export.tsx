@@ -55,7 +55,8 @@ export function FieldExport({
         let message = "The fields could not be exported. Try again.";
         try {
           const body = await response.json();
-          if (typeof body.message === "string") message = body.message;
+          if (typeof body.detail === "string") message = body.detail;
+          else if (typeof body.message === "string") message = body.message;
         } catch {}
         throw new Error(message);
       }

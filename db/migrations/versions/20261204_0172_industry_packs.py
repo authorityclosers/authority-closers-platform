@@ -83,7 +83,7 @@ def downgrade() -> None:
         rows = sa.table(table, sa.column("revision"))
         if op.get_bind().scalar(sa.select(sa.exists().where(rows.c.revision.is_not(None)))):
             raise RuntimeError(
-                "Industry and field history require forward recovery; preserve all values."
+                "Industry and field history requires forward recovery; preserve all values."
             )
     op.drop_table("lead_desk_field_values")
     op.drop_table("lead_desk_field_definitions")

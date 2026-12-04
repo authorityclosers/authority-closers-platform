@@ -7,7 +7,7 @@ import importlib.util
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from alembic.autogenerate import compare_metadata
@@ -109,6 +109,70 @@ def test_no_industry_is_no_change_and_dismissal_is_permanent(
             assert (await here.client.get(BASE + "/journey")).json() == stages
             here.as_seller()
             assert not (await here.client.get(BASE + "/industry-pack")).json()["offer_choice"]
+
+    run(exercise())
+
+
+def test_mapping_edit_does_not_hold_the_catalog_while_waiting_for_an_active_source(
+    postgres_harness: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ac_platform.lead_desk.models import LeadSource
+    from ac_platform.lead_desk.packs import source_mapping
+    from ac_platform.tenancy.models import Organisation
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            await choose(here, "other", "general")
+            source = (
+                await here.client.post(
+                    BASE + "/sources",
+                    json={"kind": "webhook", "label": "Fictional concurrent mapping"},
+                    headers=WRITE,
+                )
+            ).json()
+            path = BASE + f"/sources/{source['source_id']}/fields"
+            old = (await here.client.get(path)).json()
+            reached_source = asyncio.Event()
+            original = source_mapping.read
+
+            async def observed(*args: Any, **kwargs: Any) -> Any:
+                if kwargs.get("lock"):
+                    reached_source.set()
+                return await original(*args, **kwargs)
+
+            monkeypatch.setattr(source_mapping, "read", observed)
+            pending = None
+            try:
+                async with here.setup.sessions() as db, db.begin():
+                    # This transaction is the capture already holding its source.
+                    await db.scalar(
+                        select(LeadSource)
+                        .where(LeadSource.id == UUID(source["source_id"]))
+                        .with_for_update()
+                    )
+                    pending = asyncio.create_task(
+                        here.client.put(
+                            path,
+                            json={
+                                "tenant_id": str(here.tenant_id),
+                                "command_id": str(uuid4()),
+                                "expected_token": old["token"],
+                                "mapping": {},
+                            },
+                            headers=WRITE,
+                        )
+                    )
+                    await asyncio.wait_for(reached_source.wait(), timeout=10)
+                    # Mapping must wait without holding the organisation that intake needs.
+                    assert await db.scalar(
+                        select(Organisation)
+                        .where(Organisation.tenant_id == here.tenant_id)
+                        .with_for_update(nowait=True)
+                    )
+            finally:
+                if pending is not None:
+                    result = await asyncio.wait_for(pending, timeout=10)
+                    assert result.status_code == 200, result.text
 
     run(exercise())
 
@@ -441,6 +505,19 @@ def test_typed_filters_cover_money_lists_and_booleans_without_hidden_field_probi
                 )
                 assert response.status_code == 200, response.text
                 assert response.json()["total"] == count
+            assert (
+                await put_fields(here, lead, {"pack.education.countries": []})
+            ).status_code == 200
+            for operation, count in [("is_set", 0), ("is_empty", 1)]:
+                empty = await here.client.get(
+                    BASE + "/leads",
+                    params={
+                        "scope": "team",
+                        "field": "pack.education.countries",
+                        "field_op": operation,
+                    },
+                )
+                assert empty.status_code == 200 and empty.json()["total"] == count
             unknown = await here.client.get(
                 BASE + "/leads", params={"field": "custom.hidden", "field_value": "secret"}
             )
@@ -691,8 +768,6 @@ def test_actual_meta_intake_and_mapping_source_discovery_preserve_private_projec
     postgres_harness: Engine, tmp_path: Path
 ) -> None:
     async def exercise() -> None:
-        from uuid import UUID
-
         from ac_platform.lead_desk.connectors.meta_backfill import file_lead
         from ac_platform.lead_desk.models import LeadSource
         from ac_platform.lead_desk.store import LeadDesk, Viewer
@@ -811,8 +886,26 @@ def test_saved_field_views_hide_private_predicates_and_bulk_freezes_only_matches
                 next(row for row in listed.json()["views"] if row["view_id"] == view_id)["count"]
                 == 1
             )
+            shared = await here.client.post(
+                BASE + "/views",
+                json={
+                    "command_id": str(uuid4()),
+                    "name": "Shared layout",
+                    "visibility": "team",
+                    "filter": {"scope": "team"},
+                    "display": {"columns": ["name", "field:custom.qualification"]},
+                },
+                headers=WRITE,
+            )
+            assert shared.status_code == 201
+            assert shared.json()["display"]["columns"] == ["name", "field:custom.qualification"]
             here.as_seller()
-            assert view_id not in str((await here.client.get(BASE + "/views")).json())
+            visible = (await here.client.get(BASE + "/views")).json()
+            assert view_id not in str(visible)
+            assert "custom.qualification" not in str(visible)
+            assert next(row for row in visible["views"] if row["name"] == "Shared layout")[
+                "display"
+            ]["columns"] == ["name"]
             here.as_admin()
             changed = await here.client.post(
                 BASE + "/leads/bulk-jobs",
@@ -856,5 +949,314 @@ def test_every_tile_and_subtype_has_explicit_choices_words_fields_and_existing_s
                         field.key for field in pack.fields_for(subtype.id)
                     }
             assert (await here.client.get(BASE + "/journey")).json() == stages
+
+    run(exercise())
+
+
+def test_equal_sized_role_projections_have_distinct_stable_catalog_tokens(
+    postgres_harness: Engine, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        from ac_platform.lead_desk.packs.service import Fields
+        from ac_platform.lead_desk.store import LeadDesk, Viewer
+
+        async with world(postgres_harness, tmp_path) as here:
+            here.as_admin()
+            await choose(here, "education", "coaching")
+            for role in ("member", "manager"):
+                made = await here.client.put(
+                    BASE + "/field-definitions",
+                    json={
+                        "tenant_id": str(here.tenant_id),
+                        "command_id": str(uuid4()),
+                        "expected_revision": 0,
+                        "definition": {
+                            "key": f"custom.private_{role}",
+                            "label": f"Private {role}",
+                            "type": "text",
+                            "visible_to": [role],
+                        },
+                    },
+                    headers=WRITE,
+                )
+                assert made.status_code == 200, made.text
+            async with here.setup.sessions() as db:
+                fields = Fields(
+                    LeadDesk(
+                        db,
+                        Viewer(
+                            here.setup.state.person_id, here.tenant_id, "admin", "Fictional admin"
+                        ),
+                    )
+                )
+                seller = await fields.catalog(role="member")
+                manager = await fields.catalog(role="manager")
+                assert len(seller.fields) == len(manager.fields)
+                assert seller.token != manager.token
+                assert seller.token == (await fields.catalog(role="member")).token
+                assert manager.token == (await fields.catalog(role="manager")).token
+                assert "custom.private_manager" not in {f.definition.key for f in seller.fields}
+                assert "custom.private_member" not in {f.definition.key for f in manager.fields}
+
+    run(exercise())
+
+
+def test_actual_website_mapping_keeps_typed_credit_answer_out_of_generic_form_payload(
+    postgres_harness: Engine, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        from ac_platform.http.routes import RouteContext
+        from ac_platform.lead_desk.websites_http import install_websites_http
+        from tests.database.test_lead_desk_websites_postgresql import PAGE, SITE, _from, _lead
+
+        async with world(postgres_harness, tmp_path) as here:
+            here.as_admin()
+            await choose(here, "loans", "dsa")
+            install_websites_http(
+                here.setup.app,
+                RouteContext(
+                    here.setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()}),
+                    here.setup.require_actor,
+                    here.setup.sessions,
+                ),
+            )
+            started = await here.client.post(BASE + "/websites/start", headers=WRITE)
+            assert started.status_code == 200
+            key = started.json()["key"]
+            hello = await here.client.post(
+                BASE + "/site/hello",
+                json={"k": key, "u": PAGE, "t": "Fictional form", "f": 1},
+                headers=_from(SITE),
+            )
+            assert hello.status_code == 200, hello.text
+            sources = (await here.client.get(BASE + "/field-mapping-sources")).json()["sources"]
+            assert len(sources) == 1
+            source_id = sources[0]["source_id"]
+            path = BASE + f"/sources/{source_id}/fields"
+            current = (await here.client.get(path)).json()
+            mapped = await here.client.put(
+                path,
+                json={
+                    "tenant_id": str(here.tenant_id),
+                    "command_id": str(uuid4()),
+                    "expected_token": current["token"],
+                    "mapping": {"pack.loans.cibil_band": "Credit answer"},
+                },
+                headers=WRITE,
+            )
+            assert mapped.status_code == 200, mapped.text
+            form = _lead(key)
+            form["fields"].append({"k": "Credit answer", "v": "750+"})
+            received = await here.client.post(BASE + "/site/lead", json=form, headers=_from(SITE))
+            assert received.status_code == 202, received.text
+            assert received.json()["received"] is True
+            lead = (
+                await here.client.get(
+                    BASE + "/leads", params={"scope": "team", "search": "Asha Fictional"}
+                )
+            ).json()["leads"][0]["lead_id"]
+            typed = (await here.client.get(BASE + f"/leads/{lead}/fields")).json()
+            assert typed["values"]["pack.loans.cibil_band"] == "750+"
+            payload = (await here.stored(lead)).payload
+            assert "750+" not in str(payload) and "never-kept" not in str(payload)
+
+    run(exercise())
+
+
+def test_mapped_list_export_import_roundtrip_and_no_change_save_preserve_intake_provenance(
+    postgres_harness: Engine, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        import csv
+        import io
+        from uuid import UUID
+
+        async with world(postgres_harness, tmp_path) as here:
+            here.as_admin()
+            await choose(here, "other", "general")
+            options = ["Physics, Chemistry", 'Maths; "advanced"']
+            made = await here.client.put(
+                BASE + "/field-definitions",
+                json={
+                    "tenant_id": str(here.tenant_id),
+                    "command_id": str(uuid4()),
+                    "expected_revision": 0,
+                    "definition": {
+                        "key": "custom.modules",
+                        "label": "Modules",
+                        "type": "multi_select",
+                        "options": options,
+                    },
+                },
+                headers=WRITE,
+            )
+            assert made.status_code == 200, made.text
+            source = (
+                await here.client.post(
+                    BASE + "/sources",
+                    json={"kind": "webhook", "label": "Fictional modules form"},
+                    headers=WRITE,
+                )
+            ).json()
+            path = BASE + f"/sources/{source['source_id']}/fields"
+            mapping = (await here.client.get(path)).json()
+            configured = await here.client.put(
+                path,
+                json={
+                    "tenant_id": str(here.tenant_id),
+                    "command_id": str(uuid4()),
+                    "expected_token": mapping["token"],
+                    "mapping": {"custom.modules": "Modules answer"},
+                },
+                headers=WRITE,
+            )
+            assert configured.status_code == 200
+            captured = await here.client.post(
+                BASE + f"/capture/{source['source_id']}",
+                json={
+                    "id": "fictional-modules-1",
+                    "name": "Fictional modules",
+                    "phone": "+919800008119",
+                    "field_data": [{"name": "Modules answer", "values": options}],
+                },
+                headers={"x-lead-desk-key": source["token"]},
+            )
+            assert captured.status_code == 202, captured.text
+            lead = captured.json()["lead_id"]
+            view = (await here.client.get(BASE + f"/leads/{lead}/fields")).json()
+            assert view["values"]["custom.modules"] == options
+            before = await here.stored(lead)
+            count = len(await here.events(lead))
+            unchanged = await put_fields(here, lead, view["values"])
+            assert unchanged.status_code == 200
+            after = await here.stored(lead)
+            assert (after.revision, after.updated_at) == (before.revision, before.updated_at)
+            assert len(await here.events(lead)) == count
+            async with here.setup.sessions() as db:
+                row = await db.scalar(
+                    select(FieldValueVersion)
+                    .where(FieldValueVersion.lead_id == UUID(lead))
+                    .order_by(FieldValueVersion.revision.desc())
+                    .limit(1)
+                )
+                assert row and row.definitions["custom.modules"]["source"] == "intake"
+            exported = await here.client.post(
+                BASE + "/lead-fields/export", json={"lead_ids": [lead]}, headers=WRITE
+            )
+            assert exported.status_code == 200
+            rows = list(csv.reader(io.StringIO(exported.content.decode("utf-8-sig"))))
+            cell = rows[1][rows[0].index("custom.modules")]
+            imported = await here.client.post(
+                BASE + "/imports",
+                json={
+                    "command_id": str(uuid4()),
+                    "file_name": "fictional-modules.csv",
+                    "field_tenant_id": str(here.tenant_id),
+                    "assign": "me",
+                    "mapping": {"name": "Name", "phone": "Phone", "custom.modules": "Modules"},
+                    "rows": [
+                        {"Name": "Fictional roundtrip", "Phone": "+919800008120", "Modules": cell}
+                    ],
+                },
+                headers=WRITE,
+            )
+            assert imported.status_code == 200, imported.text
+            other = (
+                await here.client.get(
+                    BASE + "/leads", params={"scope": "team", "search": "Fictional roundtrip"}
+                )
+            ).json()["leads"][0]["lead_id"]
+            assert (await here.client.get(BASE + f"/leads/{other}/fields")).json()["values"][
+                "custom.modules"
+            ] == options
+
+    run(exercise())
+
+
+def test_source_keys_require_declared_mappings_and_cannot_write_hidden_embedded_fields(
+    postgres_harness: Engine, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            here.as_admin()
+            source = (
+                await here.client.post(
+                    BASE + "/sources",
+                    json={"kind": "webhook", "label": "Fictional declared source"},
+                    headers=WRITE,
+                )
+            ).json()
+            capture = BASE + f"/capture/{source['source_id']}"
+            # No type/configuration: keep a pre-existing source's raw legacy object.
+            legacy = await here.client.post(
+                capture,
+                json={
+                    "id": "fictional-legacy",
+                    "name": "Fictional legacy object",
+                    "phone": "+919800008121",
+                    "custom_fields": {"legacy_note": "Untyped legacy answer"},
+                },
+                headers={"x-lead-desk-key": source["token"]},
+            )
+            assert legacy.status_code == 202
+            assert (await here.stored(legacy.json()["lead_id"])).payload["custom_fields"] == {
+                "legacy_note": "Untyped legacy answer"
+            }
+            await choose(here, "other", "general")
+            field = await here.client.put(
+                BASE + "/field-definitions",
+                json={
+                    "tenant_id": str(here.tenant_id),
+                    "command_id": str(uuid4()),
+                    "expected_revision": 0,
+                    "definition": {
+                        "key": "custom.private_answer",
+                        "label": "Private answer",
+                        "type": "text",
+                        "visible_to": ["admin"],
+                    },
+                },
+                headers=WRITE,
+            )
+            assert field.status_code == 200
+            before = await here.leads()
+            blocked = await here.client.post(
+                capture,
+                json={
+                    "id": "fictional-unmapped",
+                    "name": "Fictional undeclared",
+                    "phone": "+919800008122",
+                    "custom_fields": {"custom.private_answer": "Must not be written"},
+                },
+                headers={"x-lead-desk-key": source["token"]},
+            )
+            assert blocked.status_code == 422 and await here.leads() == before
+            path = BASE + f"/sources/{source['source_id']}/fields"
+            old = (await here.client.get(path)).json()
+            mapped = await here.client.put(
+                path,
+                json={
+                    "tenant_id": str(here.tenant_id),
+                    "command_id": str(uuid4()),
+                    "expected_token": old["token"],
+                    "mapping": {"custom.private_answer": "Declared answer"},
+                },
+                headers=WRITE,
+            )
+            assert mapped.status_code == 200
+            allowed = await here.client.post(
+                capture,
+                json={
+                    "id": "fictional-declared",
+                    "name": "Fictional declared",
+                    "phone": "+919800008123",
+                    "Declared answer": "Admitted by the admin mapping",
+                },
+                headers={"x-lead-desk-key": source["token"]},
+            )
+            assert allowed.status_code == 202
+            assert (
+                await here.client.get(BASE + f"/leads/{allowed.json()['lead_id']}/fields")
+            ).json()["values"]["custom.private_answer"] == "Admitted by the admin mapping"
 
     run(exercise())

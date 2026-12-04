@@ -34,7 +34,9 @@ Other retains the approved automotive and general subtypes. Forms, direct API wr
 webhook, connected Meta Page intake and mapped website/sheet intake share one validator.
 Money accepts exact rupees or lakh/crore; numeric ranges, ambiguous amounts, invalid dates,
 unknown choices and offset-free datetimes are refused. REST booleans remain booleans;
-CSV/form cells have explicit conversions. Project links reserve UUID typing and refuse
+CSV/form cells have explicit conversions. Exported lists use JSON arrays inside CSV cells
+to preserve separators; mapped Meta answers retain their arrays. Empty lists mean unset,
+while zero and No retain their values. Project links reserve UUID typing and refuse
 nonempty writes until P1-2 provides workspace-scoped project authority.
 
 Owners/admins manage definitions, grouping, options, roles, sensitivity and archival.
@@ -45,7 +47,9 @@ authority. Mapped cells are stripped from the generic lead payload before ingest
 and generic timeline events record changed field keys rather than private values.
 
 Typed fields appear on Add lead, lead detail, optional list columns, field filters, saved
-views, imports and page-field CSV export. Export operates on at most200 accessible leads;
+views, imports and page-field CSV export. The previously hidden column picker becomes
+available only when workspace fields exist, preserving the unconfigured list's appearance.
+Export operates on at most200 accessible leads;
 spreadsheet formula prefixes are escaped. Bulk selection uses exactly the same field
 predicate. Saved views with inaccessible field predicates are withheld from that role.
 Sensitive fields support presence filters only, preventing sensitive values entering URLs
@@ -55,6 +59,12 @@ Source mapping discovery includes connected Meta Pages and websites but returns 
 keys or configuration. Existing mappings retain known inactive-pack values across pack
 switches; new mappings use the current visible catalog. Contact/source-ID headers stay on
 the existing core mapping path. Existing unconfigured intake retains its original path.
+Once fields are configured, source-key writes require declared admin mappings; source
+senders cannot bypass hidden-field permissions with an embedded custom_fields object.
+Mapping edits and connected intake lock source before organisation to avoid opposing
+lock orders. Unchanged form saves retain field provenance and leave the lead revision
+and timeline unchanged, while recording the request receipt. Shared view layouts project
+field-column keys by the reader's role.
 
 The catalog and private values remain in memory. Workspace generation, tenant IDs, opening
 revisions and catalog hashes fence late reads, saves, imports and exports. Catalog refreshes

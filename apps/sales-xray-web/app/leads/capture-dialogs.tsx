@@ -240,6 +240,10 @@ export function AddLeadDialog({
   const [paste, setPaste] = useState("");
   const [pasteNote, setPasteNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [error]);
   const [phoneError, setPhoneError] = useState<{
     phone: string;
     message: string;
@@ -407,6 +411,9 @@ export function AddLeadDialog({
       if (
         reason instanceof LeadsError &&
         reason.status === 422 &&
+        !fieldCatalog?.fields.some(({ definition }) =>
+          reason.message.startsWith(`${definition.label}: `),
+        ) &&
         /phone number/i.test(reason.message)
       ) {
         setPhoneError({
@@ -707,7 +714,7 @@ export function AddLeadDialog({
             : "It goes on your desk. A number you already have joins that lead."}
         </p>
         {error ? (
-          <p className={styles.error} role="alert">
+          <p ref={errorRef} className={styles.error} role="alert">
             {error}
           </p>
         ) : null}

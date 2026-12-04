@@ -265,10 +265,7 @@ export function valuesForApi(
     Object.entries(values).map(([key, value]) => [
       key,
       definitions.get(key)?.type === "tags" && typeof value === "string"
-        ? value
-            .split(",")
-            .map((v) => v.trim())
-            .filter(Boolean)
+        ? parseTagInput(value)
         : value,
     ]),
   );
@@ -301,5 +298,95 @@ export function displayFieldValue(
       maximumFractionDigits: 2,
     }).format(Number(text));
   if (definition.type === "percent") return `${text}%`;
+  if (definition.type === "date" || definition.type === "datetime") {
+    const date = new Date(
+      definition.type === "date" ? `${text}T00:00:00Z` : text,
+    );
+    if (Number.isFinite(date.getTime()))
+      return new Intl.DateTimeFormat(
+        "en-IN",
+        definition.type === "date"
+          ? { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }
+          : {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+              timeZoneName: "short",
+            },
+      ).format(date);
+  }
   return text;
+}
+
+export function localDateTime(value: FieldValue | undefined): string {
+  if (typeof value !== "string" || !value) return "";
+  const date = new Date(value);
+  return Number.isFinite(date.getTime())
+    ? new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 16)
+    : "";
+}
+
+export function dateTimeValue(raw: string): string | null {
+  if (!raw) return null;
+  const date = new Date(raw);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : raw;
+}
+
+/** Quotes preserve tag names containing separators; JSON preserves control characters. */
+export function formatTagInput(values: readonly string[]): string {
+  if (values.some((value) => /[\r\n\t]/.test(value)))
+    return JSON.stringify(values);
+  return values
+    .map((value) =>
+      /[,";]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value,
+    )
+    .join(", ");
+}
+
+export function parseTagInput(value: string): readonly string[] | string {
+  if (value.trimStart().startsWith("[")) {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      return Array.isArray(parsed) &&
+        parsed.every((item) => typeof item === "string")
+        ? parsed
+        : value;
+    } catch {
+      /* A bracket can also be part of an ordinary tag. */
+    }
+  }
+  const items: string[] = [];
+  let part = "";
+  let quoted = false;
+  let closed = false;
+  for (let index = 0; index < value.length; index++) {
+    const char = value[index];
+    if (char === '"') {
+      if (quoted && value[index + 1] === '"') {
+        part += '"';
+        index++;
+      } else if (quoted) {
+        quoted = false;
+        closed = true;
+      } else if (!part.trim() && !closed) {
+        quoted = true;
+        part = "";
+      } else if (closed) return value;
+      else part += char;
+    } else if (char === "," && !quoted) {
+      if (part.trim()) items.push(part.trim());
+      part = "";
+      closed = false;
+    } else {
+      if (closed && char.trim()) return value;
+      part += char;
+    }
+  }
+  if (quoted) return value;
+  if (part.trim()) items.push(part.trim());
+  return items;
 }

@@ -694,9 +694,9 @@
   padding-block: 4px;
 }
 
-/* Off until a working column picker (owner, 31 Oct 2026). */
-.columnsButton,
-.columnsMenu {
+/* Preserve the existing list until explicit workspace fields enable its picker. */
+.columnsButton:not([data-fields]),
+.columnsMenu:not([data-fields]) {
   display: none !important;
 }
 

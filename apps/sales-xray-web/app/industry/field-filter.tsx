@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Button } from "../ui/kit";
 import type { ListMore } from "../leads/leads-client";
-import { useCatalog } from "./pack-client";
+import { useCatalog, localDateTime, dateTimeValue } from "./pack-client";
 import styles from "./pack-fields.module.css";
 export function FieldFilter({
   current,
@@ -111,8 +111,25 @@ export function FieldFilter({
               ) : (
                 <input
                   maxLength={2000}
-                  value={value}
-                  onChange={(e) => setValue(e.target.value)}
+                  type={
+                    definition.type === "date"
+                      ? "date"
+                      : definition.type === "datetime"
+                        ? "datetime-local"
+                        : "text"
+                  }
+                  value={
+                    definition.type === "datetime"
+                      ? localDateTime(value)
+                      : value
+                  }
+                  onChange={(e) =>
+                    setValue(
+                      definition.type === "datetime"
+                        ? (dateTimeValue(e.target.value) ?? "")
+                        : e.target.value,
+                    )
+                  }
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();

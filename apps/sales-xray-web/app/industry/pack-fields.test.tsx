@@ -355,6 +355,7 @@ it("retains the opening revisions when a catalog refresh arrives during editing"
     ...opening,
     revision: 2,
     lead_revision: 3,
+    catalog_token: "b".repeat(64),
     values: { "custom.note": "New concurrent value" },
   });
   api.catalog = { ...api.catalog, token: "b".repeat(64) };
@@ -377,4 +378,163 @@ it("renders no extra lead-field surface or private read without configured field
   await render(<LeadPackFields leadId="lead-one" onChanged={vi.fn()} />);
   expect(host.textContent).toBe("");
   expect(api.readLeadFields).not.toHaveBeenCalled();
+});
+
+it("withholds a private loaded view and open draft after visible roles change in the same workspace", async () => {
+  api.catalog = { ...catalog(), fields: [field("custom.private_a")] };
+  api.readLeadFields.mockResolvedValue({
+    revision: 1,
+    lead_revision: 2,
+    catalog_token: "a".repeat(64),
+    fields: api.catalog.fields,
+    values: { "custom.private_a": "Fictional private old role" },
+    can_edit: true,
+  });
+  await render(<LeadPackFields leadId="lead-one" onChanged={vi.fn()} />);
+  await click("Edit fields");
+  expect(host.querySelector<HTMLInputElement>("input")?.value).toBe(
+    "Fictional private old role",
+  );
+  api.catalog = {
+    ...api.catalog,
+    token: "b".repeat(64),
+    fields: [field("custom.private_b")],
+  };
+  api.readLeadFields.mockReturnValue(new Promise(() => {}));
+  await render(<LeadPackFields leadId="lead-one" onChanged={vi.fn()} />);
+  expect(host.querySelector("input")).toBeNull();
+  expect(host.textContent).not.toContain("Fictional private old role");
+  expect(host.textContent).not.toContain("custom.private_a");
+});
+
+it("hides the editor when a refreshed role can only read the lead", async () => {
+  api.catalog = { ...catalog(), fields: [field("custom.note")] };
+  const view: LeadFields = {
+    revision: 1,
+    lead_revision: 2,
+    catalog_token: "a".repeat(64),
+    fields: api.catalog.fields,
+    values: { "custom.note": "Fictional current value" },
+    can_edit: true,
+  };
+  api.readLeadFields.mockResolvedValue(view);
+  await render(<LeadPackFields leadId="lead-one" onChanged={vi.fn()} />);
+  await click("Edit fields");
+  api.catalog = { ...api.catalog, token: "b".repeat(64) };
+  api.readLeadFields.mockResolvedValue({
+    ...view,
+    catalog_token: "b".repeat(64),
+    can_edit: false,
+  });
+  await render(<LeadPackFields leadId="lead-one" onChanged={vi.fn()} />);
+  expect(host.querySelector("input")).toBeNull();
+  expect(host.textContent).toContain("Fictional current value");
+  expect(button("Edit fields")).toBeUndefined();
+});
+
+it("does not replace a new role's editor with a late save from the previous role", async () => {
+  api.catalog = { ...catalog(), fields: [field("custom.private_a")] };
+  const old: LeadFields = {
+    revision: 1,
+    lead_revision: 2,
+    catalog_token: "a".repeat(64),
+    fields: api.catalog.fields,
+    values: { "custom.private_a": "Fictional old role" },
+    can_edit: true,
+  };
+  api.readLeadFields.mockResolvedValue(old);
+  let finish!: (view: LeadFields) => void;
+  api.saveLeadFields.mockReturnValue(
+    new Promise<LeadFields>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const onChanged = vi.fn();
+  await render(<LeadPackFields leadId="lead-one" onChanged={onChanged} />);
+  await click("Edit fields");
+  await click("Save fields");
+  api.catalog = {
+    ...api.catalog,
+    token: "b".repeat(64),
+    fields: [field("custom.private_b")],
+  };
+  api.readLeadFields.mockResolvedValue({
+    ...old,
+    catalog_token: "b".repeat(64),
+    fields: api.catalog.fields,
+    values: { "custom.private_b": "Fictional new role" },
+  });
+  await render(<LeadPackFields leadId="lead-one" onChanged={onChanged} />);
+  await click("Edit fields");
+  expect(button("Save fields").disabled).toBe(false);
+  await act(async () => finish(old));
+  expect(host.querySelector<HTMLInputElement>("input")?.value).toBe(
+    "Fictional new role",
+  );
+  expect(onChanged).not.toHaveBeenCalled();
+});
+
+it("offers a refresh when the detail and catalog were read across a configuration change", async () => {
+  api.catalog = { ...catalog(), fields: [field("custom.note")] };
+  api.readLeadFields.mockResolvedValue({
+    revision: 1,
+    lead_revision: 2,
+    catalog_token: "b".repeat(64),
+    fields: api.catalog.fields,
+    values: { "custom.note": "Fictional newer catalog" },
+    can_edit: true,
+  });
+  await render(<LeadPackFields leadId="lead-one" onChanged={vi.fn()} />);
+  expect(host.textContent).not.toContain("Fictional newer catalog");
+  await click("Refresh fields");
+  expect(api.reload).toHaveBeenCalledOnce();
+  api.catalog = { ...api.catalog, token: "b".repeat(64) };
+  await render(<LeadPackFields leadId="lead-one" onChanged={vi.fn()} />);
+  expect(host.textContent).toContain("Fictional newer catalog");
+});
+
+it("keeps separators and quotes inside typed tag values through an edit and save", async () => {
+  const { formatTagInput } = await import("./pack-client");
+  const values = ["Physics, Chemistry", 'He said "yes"', "A; B"];
+  const fields = [field("custom.tags", "tags")];
+  await render(
+    <FieldInputs
+      fields={fields}
+      values={{ "custom.tags": values }}
+      onChange={vi.fn()}
+    />,
+  );
+  expect(host.querySelector<HTMLInputElement>("input")?.value).toBe(
+    formatTagInput(values),
+  );
+  expect(
+    valuesForApi(fields, { "custom.tags": formatTagInput(values) }),
+  ).toEqual({ "custom.tags": values });
+  const multiline = ["First\nsecond"];
+  expect(
+    valuesForApi(fields, { "custom.tags": formatTagInput(multiline) }),
+  ).toEqual({ "custom.tags": multiline });
+});
+
+it("shows the server's export refusal so the user can change the request", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json(
+        { detail: "Export fewer leads at a time." },
+        { status: 413 },
+      ),
+    ),
+  );
+  await render(
+    <FieldExport
+      ids={["lead-one"]}
+      catalog={{ ...catalog(), fields: [field("custom.note")] }}
+    />,
+  );
+  await click("Export page fields");
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+    "Export fewer leads at a time.",
+  );
+  expect(button("Export page fields").disabled).toBe(false);
 });

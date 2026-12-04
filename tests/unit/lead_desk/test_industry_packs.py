@@ -107,6 +107,8 @@ def test_invalid_manifest_is_rejected_as_one_unit(change: str) -> None:
     [
         ("80 lakh", "8000000"),
         ("1.2 crore", "12000000"),
+        ("1.265 crore", "12650000"),
+        ("0.001 lakh", "100"),
         ("₹1,20,000.50", "120000.5"),
         ("10.25", "10.25"),
         (0, "0"),
@@ -264,3 +266,55 @@ def test_each_pack_has_valid_typed_field_fixtures_without_provider_activation(pa
 def test_export_formula_guards_match_the_existing_csv_contract(text: str) -> None:
     field = FieldDefinition(key="custom.text", label="Text", type="text")
     assert export_value(field, text, "admin") == "'" + text
+
+
+@pytest.mark.parametrize("raw", ["1,23", "1,234,56", "1234,567", "1,2,000"])
+def test_money_rejects_malformed_comma_groups(raw: str) -> None:
+    with pytest.raises(InvalidField):
+        normalise(FieldDefinition(key="custom.amount", label="Amount", type="money_inr"), raw)
+
+
+def test_invalid_datetime_refusal_does_not_echo_a_private_answer() -> None:
+    private = "Fictional private appointment detail"
+    with pytest.raises(InvalidField) as raised:
+        normalise(
+            FieldDefinition(key="custom.appointment", label="Appointment", type="datetime"), private
+        )
+    assert private not in str(raised.value)
+    assert "valid date and time" in str(raised.value)
+
+
+@pytest.mark.parametrize("kind", ["multi_select", "tags"])
+def test_exported_lists_round_trip_separator_labels_and_empty_lists_are_unset(kind: str) -> None:
+    from ac_platform.lead_desk.packs.values import from_cell
+
+    values = ("Physics, Chemistry", 'Maths; "advanced"')
+    field = FieldDefinition(
+        key="custom.modules",
+        label="Modules",
+        type=kind,
+        options=values if kind == "multi_select" else (),
+    )
+    encoded = export_value(field, values, "admin")
+    assert encoded is not None
+    assert normalise(field, from_cell(field, encoded)) == values
+    assert normalise(field, []) is None
+
+
+def test_mapped_meta_lists_retain_single_answer_boundaries_before_type_validation() -> None:
+    from ac_platform.lead_desk.packs.source_mapping import mapped_record
+    from ac_platform.lead_desk.packs.values import from_cell
+
+    record = {"field_data": [{"name": "Modules answer", "values": ["Physics, Chemistry"]}]}
+    cleaned, values = mapped_record(
+        record, {"custom_field_mapping": {"custom.modules": "Modules answer"}}
+    )
+    field = FieldDefinition(
+        key="custom.modules", label="Modules", type="multi_select", options=("Physics, Chemistry",)
+    )
+    assert values and normalise(field, from_cell(field, values[field.key])) == (
+        "Physics, Chemistry",
+    )
+    assert "Physics, Chemistry" not in str(cleaned)
+    scalar = FieldDefinition(key="custom.note", label="Note", type="text")
+    assert normalise(scalar, from_cell(scalar, ["One answer"])) == "One answer"

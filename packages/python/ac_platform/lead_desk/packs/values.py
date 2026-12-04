@@ -7,6 +7,7 @@ Project identifiers must additionally be resolved inside the workspace by caller
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
@@ -28,7 +29,8 @@ _UNITS = {
     "crores": 10000000,
 }
 _MONEY = re.compile(
-    r"(?:₹|INR|Rs\.?)?\s*([0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]{1,2})?)\s*(k|l|lac|lakhs?|cr|crores?)?",
+    r"(?:₹|INR|Rs\.?)?\s*((?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+|"
+    r"[0-9]{1,2}(?:,[0-9]{2})*,[0-9]{3})(?:\.[0-9]{1,9})?)\s*(k|l|lac|lakhs?|cr|crores?)?",
     re.IGNORECASE,
 )
 _NUMBER = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]{1,6})?")
@@ -90,7 +92,7 @@ def normalise(definition: FieldDefinition, raw: object) -> Value:
             values = tuple(dict.fromkeys(v.strip() for v in raw))
             if kind == "multi_select" and not set(values) <= set(definition.options):
                 raise ValueError("Choose values from this field's list.")
-            return values
+            return values or None
         if not isinstance(raw, str):
             raise ValueError("Enter text for this field.")
         value = raw.strip()
@@ -106,7 +108,10 @@ def normalise(definition: FieldDefinition, raw: object) -> Value:
                 raise ValueError("Use a date, such as 2026-12-04.")
             value = date.fromisoformat(value).isoformat()
         elif kind == "datetime":
-            moment = datetime.fromisoformat(value)
+            try:
+                moment = datetime.fromisoformat(value)
+            except ValueError:
+                raise ValueError("Enter a valid date and time, including its time zone.") from None
             if moment.tzinfo is None or moment.utcoffset() is None:
                 raise ValueError("Include the time zone with this date and time.")
             value = moment.astimezone(UTC).isoformat()
@@ -131,7 +136,7 @@ def export_value(definition: FieldDefinition, value: Value, role: str) -> str | 
     if value is None:
         return ""
     text = (
-        "; ".join(value)
+        json.dumps(list(value), ensure_ascii=False)
         if isinstance(value, tuple)
         else "Yes"
         if value is True
@@ -150,6 +155,12 @@ def ad_value(definition: FieldDefinition, value: Value) -> None:
 
 def from_cell(definition: FieldDefinition, raw: object) -> object:
     """CSV/form cells have strings; REST patches continue to require typed booleans/lists."""
+    if (
+        isinstance(raw, (list, tuple))
+        and len(raw) == 1
+        and definition.type not in {"multi_select", "tags"}
+    ):
+        raw = raw[0]
     if not isinstance(raw, str):
         return raw
     value = raw.strip()
@@ -162,5 +173,11 @@ def from_cell(definition: FieldDefinition, raw: object) -> object:
         if lowered in {"no", "false"}:
             return False
     if definition.type in {"multi_select", "tags"}:
+        if value.startswith("["):
+            try:
+                parsed: object = json.loads(value)
+                return parsed
+            except ValueError:
+                raise InvalidField(definition.key, "Enter a valid list of values.") from None
         return tuple(v.strip() for v in re.split(r"[;,]", value) if v.strip())
     return value
