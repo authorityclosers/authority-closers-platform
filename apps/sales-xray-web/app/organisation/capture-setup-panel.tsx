@@ -1,4 +1,5 @@
 "use client";
+import { CaptureCoverageView } from "../capture-guard/capture-coverage";
 
 /**
  * Team: who has set up call capture, and why not (owner, 30 Oct 2026: "the
@@ -217,7 +218,17 @@ function stateLine(row: CaptureTeamRow): string {
 
 /** A state that needs someone to act: anything but a recording phone with logging on. */
 export function needsAction(row: CaptureTeamRow): boolean {
-  return row.state !== "set_up" || Boolean(row.call_log_off);
+  return (
+    row.state !== "set_up" ||
+    Boolean(row.call_log_off) ||
+    Boolean(
+      row.devices?.some(
+        (d) =>
+          d.capture_health &&
+          (d.capture_health.stale || d.capture_health.state !== "ready"),
+      ),
+    )
+  );
 }
 
 /** The chip's colour: red for a phone that doesn't record, amber for set up to do. */
@@ -235,25 +246,55 @@ export function captureBadge(row: CaptureTeamRow): {
   label: string;
   tone?: string;
 } {
+  const health = row.devices
+    ?.map((d) => d.capture_health)
+    .find((h) => h && (h.stale || h.state !== "ready"));
+  if (health)
+    return {
+      label: health.stale ? "Recording status old" : healthLabel(health),
+      tone: "amber",
+    };
   return { label: BADGE[row.state], tone: TONE[row.state] };
 }
 
-/** The team's capture list, read once (Team's hero and Sellers' phones). */
+/** Refresh phone state while the admin keeps Phones open; scope every result to its account. */
 export function useCaptureTeam(on = true): {
   team: CaptureTeam | null;
   failed: boolean;
 } {
-  const [team, setTeam] = useState<CaptureTeam | null>(null);
+  const context = useWorkspaceAccess()?.context;
+  const account = context ? `${context.tenantId}:${context.personId}` : "";
+  const [reading, setReading] = useState<{
+    account: string;
+    team: CaptureTeam;
+  } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!on) return;
     const controller = new AbortController();
-    readCaptureTeam(controller.signal).then(setTeam, () => {
-      if (!controller.signal.aborted) setFailed(true);
-    });
-    return () => controller.abort();
-  }, [on]);
-  return { team, failed };
+    let busy = false;
+    const read = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const team = await readCaptureTeam(controller.signal);
+        if (!controller.signal.aborted) {
+          setReading({ account, team });
+          setFailed(false);
+        }
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      }
+      busy = false;
+    };
+    void read();
+    const timer = setInterval(() => void read(), 60_000);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [on, account]);
+  return { team: reading?.account === account ? reading.team : null, failed };
 }
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
@@ -331,7 +372,16 @@ export function CaptureSetupPanel() {
   if (failed || (rows && !rows.length)) return null;
   const waiting = rows?.filter(needsAction) ?? [];
   const ready = rows?.filter((row) => !needsAction(row)) ?? [];
-  const missing = rows?.filter((row) => row.state !== "set_up").length ?? 0;
+  const missing =
+    rows?.filter(
+      (row) =>
+        row.state !== "set_up" ||
+        row.devices?.some(
+          (d) =>
+            d.capture_health &&
+            (d.capture_health.stale || d.capture_health.state !== "ready"),
+        ),
+    ).length ?? 0;
   // Never "Everyone is set up" while Connections names a phone (ph1-23).
   const logOff = rows?.filter((row) => row.call_log_off).length ?? 0;
   // Owner, 30 Oct 2026 (fix 5): "calls without recordings today".
@@ -392,9 +442,33 @@ export function CaptureSetupPanel() {
               {` · ${row.call_confirmation.manual} picked manually · ${row.call_confirmation.not_confirmed} not confirmed`}
             </small>
           ) : null}
+          {row.capture_coverage ? (
+            <CaptureCoverageView value={row.capture_coverage} />
+          ) : null}
+          {lines.map((line) =>
+            line.capture_health ? (
+              <small
+                className={family.rowSub}
+                data-wrap=""
+                key={`health-${line.device}`}
+              >
+                {line.name}: {healthLabel(line.capture_health)} ·{" "}
+                {line.capture_health.consecutive_misses} consecutive misses
+                {line.capture_health.stale ? " · Status over 24 hours old" : ""}
+                {isMe && line.device === here ? (
+                  <button
+                    type="button"
+                    onClick={() => openCaptureSetup("recordings")}
+                  >
+                    Check recording
+                  </button>
+                ) : null}
+              </small>
+            ) : null,
+          )}
           {lines.map((line, at) => {
             const parts = recordingParts(line.recording, now);
-            if (!line.recording || !parts) return null;
+            if (line.capture_health || !line.recording || !parts) return null;
             return (
               <small
                 key={line.device ?? at}
@@ -549,4 +623,26 @@ export function CaptureSetupPanel() {
       />
     </section>
   );
+}
+
+const HEALTH_LABELS = {
+  ready: "Capture ready",
+  needs_folder: "Choose recordings folder",
+  not_recording: "No recordings found",
+  switch_dialer: "Check Phone app",
+  third_party_dialer: "Phone app cannot record",
+  google_share: "Share recordings from Phone",
+  no_recorder: "No call recorder",
+  permission_lost: "Recording access lost",
+  off: "Automatic capture off",
+};
+
+function healthLabel(health: NonNullable<CaptureTeamDevice["capture_health"]>) {
+  if (health.cause === "folder_access_lost") return "Folder access lost";
+  if (health.cause === "call_permission_lost")
+    return "Call history access lost";
+  if (health.cause === "recorder_off") return "Phone recorder off";
+  if (health.cause === "waiting_first_call")
+    return "Waiting for first recorded call";
+  return HEALTH_LABELS[health.state];
 }

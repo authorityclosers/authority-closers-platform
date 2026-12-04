@@ -434,3 +434,55 @@ describe("local after-call recording controls", () => {
     ).toBe("ambiguous");
   });
 });
+
+describe("identity-bound recording health", () => {
+  const health = {
+    available: true,
+    supported: true,
+    state: "permission_lost",
+    cause: "folder_access_lost",
+    title: "Folder access lost",
+    body: "Pick the folder again",
+    fix: "folder",
+    consecutiveMisses: 3,
+    checkedAt: 1234,
+    lastFoundAt: null,
+  };
+  it("keeps health reads local and ignores another identity", async () => {
+    const { sent } = fakePhone(() => health);
+    setCallAccount("org:one");
+    const { recordingHealth } = await import("./native-phone");
+    expect(await recordingHealth("org:two")).toBeNull();
+    expect(sent).toHaveLength(0);
+    expect(await recordingHealth("org:one")).toMatchObject({
+      title: "Folder access lost",
+      consecutiveMisses: 3,
+    });
+    expect(sent).toEqual([
+      { method: "captureHealth", args: { identity: "org:one" } },
+    ]);
+  });
+  it("rejects responses across an account switch away and back", async () => {
+    const { recordingHealth } = await import("./native-phone");
+    fakePhone(() => {
+      setCallAccount("org:two");
+      setCallAccount("org:one");
+      return health;
+    });
+    setCallAccount("org:one");
+    expect(await recordingHealth("org:one", "captureHealthBind")).toBeNull();
+  });
+  it("fails closed for old/unavailable/malformed bridge replies", async () => {
+    const { parseRecordingHealth } = await import("./native-phone");
+    for (const raw of [
+      null,
+      {},
+      { ...health, available: false },
+      { ...health, state: "invented" },
+      { ...health, fix: "arbitrary" },
+      { ...health, checkedAt: NaN },
+      { ...health, consecutiveMisses: -1 },
+    ])
+      expect(parseRecordingHealth(raw)).toBeNull();
+  });
+});
