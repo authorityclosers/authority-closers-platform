@@ -923,9 +923,11 @@ export function parseSetup(raw: unknown): SetupStatus | null {
   const checks: Record<string, boolean> = {};
   for (const [key, on] of Object.entries(value.checks as object))
     if (typeof on === "boolean") checks[key] = on;
+  const verification = parseRecordingVerification(value.verification);
+  if ("testCall" in checks) checks.testCall = verification?.passed === true;
   return {
     checks,
-    verification: parseRecordingVerification(value.verification),
+    verification,
     captureHealth: parseRecordingHealth(value.captureHealth),
     family: text(value.family) || "other",
     model: text(value.model),
@@ -961,7 +963,12 @@ export async function setupStatus(): Promise<SetupStatus | null> {
         ])
       : [null, null];
     return generation === callAccountGeneration
-      ? { ...status, verification, captureHealth }
+      ? {
+          ...status,
+          checks: { ...status.checks, testCall: verification?.passed === true },
+          verification,
+          captureHealth,
+        }
       : null;
   } catch {
     return null;

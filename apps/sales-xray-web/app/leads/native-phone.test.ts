@@ -601,6 +601,14 @@ describe("explicit recording verification", () => {
     setCallAccount("tenant:other");
     const status = await setupStatus();
     expect(status?.verification).toBeNull();
+    expect(status?.checks.testCall).toBe(false);
     expect(status?.captureHealth).toBeNull();
   });
+});
+
+it("normalizes the checklist test tick to explicit proof even outside capture setup", async () => {
+  const { parseSetup } = await import("./native-phone");
+  expect(parseSetup({ checks: { testCall: true } })?.checks.testCall).toBe(
+    false,
+  );
 });

@@ -3,7 +3,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PhoneHealth, RepView } from "./leads-client";
-import { parseSetup } from "./native-phone";
+import { WorkspaceAccessContext } from "../workspace-access";
+import { parseSetup, setCallAccount } from "./native-phone";
 import {
   lineDone,
   lineTodo,
@@ -92,6 +93,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  setCallAccount(null);
   await act(async () => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
@@ -109,6 +111,7 @@ async function settle() {
 describe("the phone setup bar (UX study item 7)", () => {
   it("shows nothing in a browser", async () => {
     await act(async () => root.render(<PhoneSetupBar />));
+    await settle();
     expect(host.innerHTML).toBe("");
   });
 
@@ -160,20 +163,39 @@ describe("the phone setup bar (UX study item 7)", () => {
     expect(host.textContent).toContain("4 of 9 done");
   });
 
-  it("walks the call recorder steps for the phone's brand from the checklist", async () => {
+  it("walks the current recorder guide and rechecks instead of ticking on a settings tap", async () => {
     let checks = { ...CHECKS };
+    const profile = {
+      kind: "folder",
+      maker: "xiaomi",
+      dialerLabel: "Xiaomi Phone",
+      recording: "unknown",
+      folders: [],
+    };
     const sent = fakePhone((message) => {
-      if (message.method === "setupOpen") return { opened: true };
-      if (message.method === "setupMark")
-        checks = { ...checks, recorder: true };
-      return setup(checks);
+      if (message.method === "recorderOpen") return { opened: true };
+      if (message.method === "recorderStatus") return profile;
+      return setup(checks, { recorderProfile: profile });
     });
     vi.stubGlobal(
       "fetch",
       vi.fn<typeof fetch>(async () => new Response("{}")),
     );
     window.history.replaceState(null, "", "/leads#phone-setup");
-    await act(async () => root.render(<PhoneSetupBar />));
+    await act(async () =>
+      root.render(
+        <WorkspaceAccessContext.Provider
+          value={{
+            status: "ready",
+            authenticated: true,
+            context: { tenantId: "t", personId: "p", sessionId: "s" },
+            retry: () => {},
+          }}
+        >
+          <PhoneSetupBar />
+        </WorkspaceAccessContext.Provider>,
+      ),
+    );
     await settle();
     const lines = [...host.querySelectorAll('ol[aria-label="Phone setup"] li')];
     expect(lines).toHaveLength(9);
@@ -181,22 +203,23 @@ describe("the phone setup bar (UX study item 7)", () => {
     await act(async () => lines[3].querySelector("button")!.click());
     await settle();
     expect(host.textContent).toContain("Record calls automatically");
-    await act(async () => button("Open call recording settings").click());
+    await act(async () => button("Open Phone settings").click());
     await settle();
     expect(sent).toContainEqual({
-      method: "setupOpen",
-      args: { what: "recorder" },
+      method: "recorderOpen",
+      args: { what: "settings" },
     });
-    // Back from the dialer's settings: the line ticks.
-    await act(async () => {
+    expect(sent.filter((item) => item.method === "setupMark")).toEqual([]);
+    checks = { ...checks, recorder: true };
+    profile.recording = "on";
+    await act(async () =>
       window.dispatchEvent(
         new CustomEvent("sx-phone", { detail: { event: "resume" } }),
-      );
-    });
+      ),
+    );
     await settle();
-    expect(sent.filter((item) => item.method === "setupMark")).toEqual([
-      { method: "setupMark", args: { what: "recorder", done: true } },
-    ]);
+    expect(sent.map((item) => item.method)).toContain("recorderStatus");
+    expect(sent.filter((item) => item.method === "setupMark")).toEqual([]);
     expect(host.textContent).toContain("4 of 9 done");
     window.history.replaceState(null, "", "/leads");
   });
@@ -205,7 +228,21 @@ describe("the phone setup bar (UX study item 7)", () => {
     const all = Object.fromEntries(
       Object.keys(CHECKS).map((key) => [key, true]),
     );
-    fakePhone(() => setup(all));
+    const proof = {
+      available: true,
+      passed: true,
+      state: "verified",
+      requestedAt: 1000,
+      provedAt: 2000,
+      callSeconds: 10,
+      recordingsFound: 1,
+    };
+    setCallAccount("t:p");
+    fakePhone((message) =>
+      message.method === "setupTestStatus"
+        ? proof
+        : setup(all, { verification: proof }),
+    );
     vi.stubGlobal(
       "fetch",
       vi.fn<typeof fetch>(async () => new Response("{}")),

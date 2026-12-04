@@ -14,7 +14,7 @@
   flex-wrap: wrap;
 }
 .steps li {
-  border-bottom: 2px solid var(--border, #ccc);
+  border-bottom: 2px solid var(--sx-line);
   padding: 0.5rem;
 }
 .steps li[aria-current="step"] {
