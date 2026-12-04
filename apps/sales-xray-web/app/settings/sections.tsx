@@ -6,6 +6,7 @@
  * section, and adds what had no home (notifications, apps and devices).
  */
 import Link from "next/link";
+import { EmailSettingsPanel } from "../email/email-settings";
 import type { ReactNode } from "react";
 import { Download, RefreshCw, Smartphone } from "lucide-react";
 
@@ -189,6 +190,8 @@ export function SettingsSectionView({
   billing?: SettingsBillingProps;
 }) {
   switch (id) {
+    case "email":
+      return <EmailSettingsPanel />;
     case "profile":
       return (
         <>

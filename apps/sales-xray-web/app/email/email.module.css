@@ -1,0 +1,133 @@
+.card {
+  padding: 16px;
+  border: 1px solid var(--sx-hairline);
+  border-radius: 12px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.stack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.form label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+}
+.form input,
+.form textarea,
+.form select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--sx-hairline);
+  border-radius: 8px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  padding: 10px;
+  font: inherit;
+}
+.form textarea {
+  min-height: 130px;
+  resize: vertical;
+}
+.button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--sx-hairline);
+  border-radius: 8px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.button:focus-visible,
+.card summary:focus-visible,
+.form input:focus-visible,
+.form textarea:focus-visible,
+.form select:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 3px;
+}
+.primary {
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+}
+.muted {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+}
+.error {
+  border-left: 3px solid var(--sx-accent);
+  padding: 8px 12px;
+}
+.list {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+.message {
+  border-top: 1px solid var(--sx-hairline);
+  padding-top: 12px;
+}
+.message pre {
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.audience {
+  display: grid;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.audience label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.audience input {
+  width: auto;
+}
+.card summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+.card h3,
+.card h4 {
+  margin: 0 0 10px;
+}
+
+.card a {
+  color: var(--sx-accent);
+}
+.fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
