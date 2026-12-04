@@ -40,6 +40,9 @@ import {
   type PickedContact,
   type SharedLead,
 } from "./leads-client";
+import { BuyerProfileFields } from "./buyer-profile-fields";
+import { EMPTY_BUYER_PROFILE, type BuyerProfile } from "./buyer-profile-client";
+import buyerStyles from "./buyer-profile-card.module.css";
 import styles from "./leads.module.css";
 
 export type AddWay = "type" | "contacts" | "file" | "sources";
@@ -186,6 +189,10 @@ export function AddLeadDialog({
   const [form, setForm] = useState(() =>
     initial ? { ...EMPTY, ...initial } : EMPTY,
   );
+  const [buyer, setBuyer] = useState(EMPTY_BUYER_PROFILE);
+  const [showBuyer, setShowBuyer] = useState(false);
+  const savingLock = useRef(false);
+  const attempt = useRef<{ body: string; id: string } | null>(null);
   const [source, setSource] = useState<"manual" | "referral">("manual");
   // Inbound by default: a lead typed in is usually a real enquiry (section 5);
   // Cold when Leads shows the Cold list (ph2-21, 1 Nov 2026).
@@ -210,7 +217,9 @@ export function AddLeadDialog({
   // is thrown away (Back, the scrim, Cancel).
   const [start] = useState(form);
   const [discarding, setDiscarding] = useState(false);
-  const dirty = JSON.stringify(form) !== JSON.stringify(start);
+  const dirty =
+    JSON.stringify(form) !== JSON.stringify(start) ||
+    JSON.stringify(buyer) !== JSON.stringify(EMPTY_BUYER_PROFILE);
   const close = () => {
     if (dirty && !discarding && !saving) {
       setDiscarding(true);
@@ -305,14 +314,32 @@ export function AddLeadDialog({
   };
 
   const save = async () => {
+    if (savingLock.current) return;
     if (!form.name.trim() && !form.phone.trim()) {
       setError("Add a name or a phone number.");
       flow.blocked("form");
       return;
     }
+    if (
+      buyer.budget_min !== null &&
+      buyer.budget_max !== null &&
+      buyer.budget_min > buyer.budget_max
+    ) {
+      setError("Minimum budget must not exceed maximum budget.");
+      return;
+    }
+    savingLock.current = true;
     setSaving(true);
     setError(null);
     try {
+      const buyerValues = Object.fromEntries(
+        Object.entries(buyer).filter(
+          ([, value]) =>
+            value !== null &&
+            value !== "" &&
+            (!Array.isArray(value) || value.length > 0),
+        ),
+      );
       const lead: NewLead = {
         ...form,
         name: form.name.trim() || form.phone.trim(),
@@ -321,8 +348,18 @@ export function AddLeadDialog({
         referred_by: source === "referral" ? form.referred_by : undefined,
         pipeline: pipeline || undefined,
         side,
+        ...(Object.keys(buyerValues).length
+          ? { buyer_profile: buyerValues }
+          : {}),
       };
-      const detail = await addLead(lead, command.current);
+      const body = JSON.stringify(lead);
+      if (attempt.current?.body !== body) {
+        attempt.current = {
+          body,
+          id: attempt.current ? commandId() : command.current,
+        };
+      }
+      const detail = await addLead(lead, attempt.current.id);
       flow.done({ step: "save" });
       // A number already a lead joins it (the API's 201): say so, and open it
       // (simulation lab d208a435; orchestrator, 1 Nov 2026).
@@ -339,6 +376,7 @@ export function AddLeadDialog({
         reason instanceof LeadsError ? reason.message : "Not added. Try again.",
       );
     } finally {
+      savingLock.current = false;
       setSaving(false);
     }
   };
@@ -565,6 +603,33 @@ export function AddLeadDialog({
               />
             </div>
           </div>
+        ) : null}
+        <Button
+          aria-expanded={showBuyer}
+          onClick={() => setShowBuyer((old) => !old)}
+        >
+          Buyer profile
+        </Button>
+        {showBuyer ? (
+          <fieldset
+            disabled={saving || Boolean(existing)}
+            className={`${buyerStyles.form} ${buyerStyles.requirement}`}
+          >
+            <legend>Buyer profile</legend>
+            <p className={buyerStyles.hint}>
+              {existing
+                ? "Open the existing lead to edit its buyer profile."
+                : "Add what the buyer has told you. You can fill in the rest later."}
+            </p>
+            <BuyerProfileFields
+              draft={buyer}
+              busy={saving || Boolean(existing)}
+              set={<K extends keyof BuyerProfile>(
+                key: K,
+                value: BuyerProfile[K],
+              ) => setBuyer((old) => ({ ...old, [key]: value }))}
+            />
+          </fieldset>
         ) : null}
         <div className={styles.whoGets}>
           <span className={kitStyles.fieldLabel} aria-hidden="true">

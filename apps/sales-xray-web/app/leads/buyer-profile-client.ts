@@ -98,7 +98,9 @@ export function buyerMoney(value: number): string {
     return `₹${(value / 100000).toLocaleString("en-IN", { maximumFractionDigits: 5 })} lakh`;
   return `₹${value.toLocaleString("en-IN")}`;
 }
-export function buyerBudget(value: BuyerProfile): string {
+export function buyerBudget(
+  value: Pick<BuyerProfile, "budget_min" | "budget_max">,
+): string {
   const low = value.budget_min,
     high = value.budget_max;
   if (low === null && high === null) return "Not known";
@@ -107,4 +109,101 @@ export function buyerBudget(value: BuyerProfile): string {
   return low === high
     ? buyerMoney(low)
     : `${buyerMoney(low)} – ${buyerMoney(high)}`;
+}
+
+export const EMPTY_BUYER_PROFILE: BuyerProfile = {
+  bhk_preferences: [],
+  budget_min: null,
+  budget_max: null,
+  purchase_timeline: null,
+  finance_readiness: null,
+  buyer_persona: null,
+  buying_purpose: null,
+  preferred_location: null,
+  current_location: null,
+  occupation: null,
+};
+export type BuyerSummary = Pick<
+  BuyerProfile,
+  | "bhk_preferences"
+  | "budget_min"
+  | "budget_max"
+  | "purchase_timeline"
+  | "preferred_location"
+>;
+export function buyerSummary(value: BuyerSummary): string {
+  return [
+    BHK.filter(([key]) => value.bhk_preferences.includes(key))
+      .map(([, label]) => label)
+      .join(", "),
+    value.budget_min !== null || value.budget_max !== null
+      ? buyerBudget(value)
+      : "",
+    BUYER_CHOICES.purchase_timeline.find(
+      ([key]) => key === value.purchase_timeline,
+    )?.[1],
+    value.preferred_location,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export type BuyerRequirement = {
+  object_id: string;
+  recording_id: string;
+  token: string;
+  at: string;
+  label: string;
+  values: Partial<BuyerProfile>;
+  evidence: {
+    segment_id: string;
+    quote: string;
+    start_ms: number;
+    end_ms: number;
+    speaker: string;
+  }[];
+  transcript_revision: string;
+};
+export type BuyerRequirements = {
+  lead_id: string;
+  revision: number;
+  can_review: boolean;
+  items: BuyerRequirement[];
+  limited: boolean;
+};
+export const readBuyerRequirements = (leadId: string, signal?: AbortSignal) =>
+  deskRequest<BuyerRequirements>(`${path(leadId)}/requirements`, { signal });
+export const reviewBuyerRequirements = (
+  value: BuyerView,
+  candidates: Record<string, string>,
+  id: string,
+) =>
+  deskRequest<BuyerView>(
+    `${path(value.lead_id)}/requirements/review`,
+    deskJson("POST", {
+      command_id: id,
+      expected_revision: value.revision,
+      candidates,
+    }),
+  );
+
+export function buyerFieldValue(
+  key: keyof BuyerProfile,
+  profile: BuyerProfile,
+): string {
+  if (key === "bhk_preferences")
+    return (
+      BHK.filter(([choice]) => profile.bhk_preferences.includes(choice))
+        .map(([, label]) => label)
+        .join(", ") || "Not known"
+    );
+  if (key === "budget_min" || key === "budget_max")
+    return profile[key] === null ? "Not known" : buyerMoney(profile[key]);
+  if (key in BUYER_CHOICES)
+    return (
+      BUYER_CHOICES[key as keyof typeof BUYER_CHOICES].find(
+        ([choice]) => choice === profile[key],
+      )?.[1] || "Not known"
+    );
+  return String(profile[key] || "Not known");
 }

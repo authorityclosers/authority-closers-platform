@@ -10,6 +10,7 @@ import { withDisplayNames } from "../display-name";
 import { sendWrite } from "../sync/write-queue";
 import { earlyFetch, forgetSharedReads } from "../early-reads";
 import { noteLeadMoved } from "./lead-moves";
+import type { BuyerProfile, BuyerSummary } from "./buyer-profile-client";
 import type { Badge } from "./badge-client";
 import type { MeetingView, MoveOption } from "./pipeline/pipeline-client";
 
@@ -69,6 +70,7 @@ export type LeadRow = {
   last_enquiry_at?: string | null;
   connected_calls?: number;
   buyer_intent_score?: number | null;
+  buyer_profile?: BuyerSummary | null;
   sla?: SlaSignal | null;
   attempts: number;
   calls: number;
@@ -1607,6 +1609,7 @@ export function readLead(leadId: string, signal?: AbortSignal) {
 }
 
 export type NewLead = {
+  buyer_profile?: Partial<BuyerProfile>;
   source: "manual" | "referral";
   name: string;
   phone?: string;

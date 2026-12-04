@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Button, Field, Panel } from "../ui/kit";
+import { Button, Panel } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
 import { DidntLoad, useLoadDeadline } from "../ui/didnt-load";
 import { commandId, LeadsError } from "./leads-client";
@@ -16,6 +16,8 @@ import {
   type BuyerProfile,
   type BuyerView,
 } from "./buyer-profile-client";
+import { BuyerCallReview } from "./buyer-call-review";
+import { BuyerProfileFields } from "./buyer-profile-fields";
 import styles from "./buyer-profile-card.module.css";
 
 function BuyerForm({
@@ -107,78 +109,7 @@ function BuyerForm({
           void save();
         }}
       >
-        <fieldset disabled={busy} className={styles.bhk}>
-          <legend>BHK preference</legend>
-          {BHK.map(([key, label]) => (
-            <label key={key}>
-              <input
-                type="checkbox"
-                checked={draft.bhk_preferences.includes(key)}
-                onChange={(event) =>
-                  set(
-                    "bhk_preferences",
-                    event.target.checked
-                      ? [...draft.bhk_preferences, key]
-                      : draft.bhk_preferences.filter((item) => item !== key),
-                  )
-                }
-              />
-              {label}
-            </label>
-          ))}
-        </fieldset>
-        <p className={styles.hint}>
-          Budgets use whole rupees. 80 lakh = 8000000; 1 crore = 10000000.
-        </p>
-        {(["budget_min", "budget_max"] as const).map((key) => (
-          <Field key={key} label={BUYER_LABELS[key]}>
-            <input
-              type="number"
-              min={0}
-              max={1000000000000}
-              step={1}
-              inputMode="numeric"
-              disabled={busy}
-              value={draft[key] ?? ""}
-              onChange={(event) =>
-                set(
-                  key,
-                  event.target.value === "" ? null : Number(event.target.value),
-                )
-              }
-            />
-          </Field>
-        ))}
-        {(Object.keys(BUYER_CHOICES) as (keyof typeof BUYER_CHOICES)[]).map(
-          (key) => (
-            <Field key={key} label={BUYER_LABELS[key]}>
-              <select
-                value={draft[key] ?? ""}
-                disabled={busy}
-                onChange={(event) => set(key, event.target.value || null)}
-              >
-                <option value="">Not known</option>
-                {BUYER_CHOICES[key].map(([choice, label]) => (
-                  <option key={choice} value={choice}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          ),
-        )}
-        {(
-          ["preferred_location", "current_location", "occupation"] as const
-        ).map((key) => (
-          <Field key={key} label={BUYER_LABELS[key]}>
-            <input
-              value={draft[key] ?? ""}
-              maxLength={200}
-              disabled={busy}
-              onChange={(event) => set(key, event.target.value || null)}
-            />
-          </Field>
-        ))}
+        <BuyerProfileFields draft={draft} busy={busy} set={set} />
         {error ? <p role="alert">{error}</p> : null}
         {conflict ? (
           <>
@@ -208,6 +139,7 @@ export function BuyerProfileCard({
   const [retry, setRetry] = useState(0);
   const [editing, setEditing] = useState<BuyerView | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reviewing, setReviewing] = useState<BuyerView | null>(null);
   const lock = useRef(false);
   const undoAttempt = useRef<{ event: string | null; id: string } | null>(null);
   useEffect(() => {
@@ -318,6 +250,11 @@ export function BuyerProfileCard({
                 Includes answers from the lead form.
               </p>
             ) : null}
+            {Object.values(value.field_sources).includes("reviewed_call") ? (
+              <p className={styles.hint}>
+                Includes requirements reviewed from saved calls.
+              </p>
+            ) : null}
             {value.can_edit ? (
               <div className={styles.actions}>
                 <Button
@@ -325,6 +262,12 @@ export function BuyerProfileCard({
                   onClick={() => setEditing(value)}
                 >
                   Edit buyer profile
+                </Button>
+                <Button
+                  disabled={busy || Boolean(error)}
+                  onClick={() => setReviewing(value)}
+                >
+                  Review call requirements
                 </Button>
                 {value.can_undo ? (
                   <Button
@@ -337,6 +280,18 @@ export function BuyerProfileCard({
               </div>
             ) : null}
           </>
+        ) : null}
+        {reviewing ? (
+          <BuyerCallReview
+            value={reviewing}
+            onSaved={changed}
+            onClose={() => setReviewing(null)}
+            onReload={() => {
+              setReviewing(null);
+              setLoaded(false);
+              setRetry((old) => old + 1);
+            }}
+          />
         ) : null}
         {editing ? (
           <BuyerForm

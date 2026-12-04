@@ -6,7 +6,9 @@ table is needed: the latest decision holds the complete validated projection.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from collections.abc import Sequence
+from hashlib import sha256
+from typing import TYPE_CHECKING, Annotated, Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -16,11 +18,13 @@ from sqlalchemy.exc import IntegrityError
 from ac_platform.audit.service import append_audit_event
 from ac_platform.lead_desk.buyer_capture import from_form
 from ac_platform.lead_desk.buyer_profile import PROFILE_VERSION, BuyerProfile, apply_patch
+from ac_platform.lead_desk.contracts import BuyerSummary
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.models import Lead, LeadEvent
 from ac_platform.tenancy.roles import can
 
 if TYPE_CHECKING:
+    from ac_platform.lead_desk.contracts import NewLead
     from ac_platform.lead_desk.store import LeadDesk
 
 KEY = "buyer_profile"
@@ -40,6 +44,16 @@ class ProfileUndo(BaseModel):
     command_id: UUID
     expected_revision: int = Field(strict=True, ge=1)
     event_id: UUID
+
+
+class ProfileReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    command_id: UUID
+    expected_revision: int = Field(strict=True, ge=1)
+    candidates: dict[UUID, Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]] = Field(
+        min_length=1, max_length=20
+    )
 
 
 class ProfileView(BaseModel):
@@ -92,7 +106,9 @@ async def view(desk: LeadDesk, lead: Lead, *, readonly: bool = False) -> Profile
         event_id=row.id if row else None,
         field_sources=row.data[KEY]["field_sources"] if row else {},
         can_edit=changeable,
-        can_undo=changeable and row is not None and row.data[KEY]["source"] == "manual",
+        can_undo=changeable
+        and row is not None
+        and row.data[KEY]["source"] in {"manual", "reviewed_call"},
     )
 
 
@@ -111,7 +127,7 @@ async def _write_target(desk: LeadDesk, lead_id: UUID) -> Lead:
 
 
 async def _replayed(
-    desk: LeadDesk, lead: Lead, command: ProfileEdit | ProfileUndo, operation: str
+    desk: LeadDesk, lead: Lead, command: ProfileEdit | ProfileUndo | ProfileReview, operation: str
 ) -> bool:
     seen = await desk._command_seen(command.command_id)
     if seen is None:
@@ -138,6 +154,7 @@ async def _append(
     command_id: UUID | None = None,
     request: dict[str, Any] | None = None,
     provenance: dict[str, Any] | None = None,
+    restored_sources: dict[str, str] | None = None,
 ) -> None:
     row = await latest(desk, lead.id)
     old_sources = row.data[KEY]["field_sources"] if row else {}
@@ -154,7 +171,10 @@ async def _append(
                 "before": before.model_dump(mode="json"),
                 "after": after.model_dump(mode="json"),
                 "source": source,
-                "field_sources": {**old_sources, **fields},
+                "before_field_sources": dict(old_sources),
+                "field_sources": dict(restored_sources)
+                if restored_sources is not None
+                else {**old_sources, **fields},
                 "request": request,
                 "provenance": provenance or {},
             },
@@ -225,11 +245,14 @@ async def undo(desk: LeadDesk, lead_id: UUID, command: ProfileUndo) -> ProfileVi
         command.expected_revision != lead.revision
         or row is None
         or row.id != command.event_id
-        or row.data[KEY]["source"] != "manual"
+        or row.data[KEY]["source"] not in {"manual", "reviewed_call"}
     ):
         raise DeskError(409, "The buyer profile changed. Reload before undoing.")
     before = profile(row)
     after = BuyerProfile.model_validate(row.data[KEY]["before"])
+    # New decisions retain their opening lineage. Older snapshots keep the
+    # conservative legacy undo markers rather than inventing missing provenance.
+    restored = row.data[KEY].get("before_field_sources")
     await _append(
         desk,
         lead,
@@ -240,11 +263,16 @@ async def undo(desk: LeadDesk, lead_id: UUID, command: ProfileUndo) -> ProfileVi
             key: "undo"
             for key in BuyerProfile.model_fields
             if getattr(before, key) != getattr(after, key)
+            or (
+                restored is not None
+                and row.data[KEY]["field_sources"].get(key) != restored.get(key)
+            )
         },
         actor=desk.viewer.person_id,
         command_id=command.command_id,
         request={"operation": "undo", **command.model_dump(mode="json")},
         provenance={"undo_of": str(row.id)},
+        restored_sources=restored,
     )
     return await view(desk, lead)
 
@@ -292,4 +320,72 @@ async def capture_form(
             "issues": [{"field": issue.field, "code": issue.code} for issue in captured.issues],
             "project_match": "deferred" if captured.project_name else None,
         },
+    )
+
+
+async def summaries(desk: LeadDesk, leads: Sequence[Lead]) -> dict[UUID, BuyerSummary]:
+    """Only already-authorized rows, in one query regardless of page size."""
+    if not leads:
+        return {}
+    rows = await desk.db.scalars(
+        select(LeadEvent)
+        .where(
+            LeadEvent.tenant_id == desk.tenant_id,
+            LeadEvent.lead_id.in_([lead.id for lead in leads]),
+            LeadEvent.kind == "edited",
+            LeadEvent.data[KEY]["version"].as_string() == PROFILE_VERSION,
+        )
+        .distinct(LeadEvent.lead_id)
+        .order_by(LeadEvent.lead_id, LeadEvent.data[KEY]["revision"].as_integer().desc())
+    )
+    return {
+        row.lead_id: BuyerSummary.model_validate(
+            {
+                key: value
+                for key, value in profile(row).model_dump().items()
+                if key in BuyerSummary.model_fields
+            }
+        )
+        for row in rows
+    }
+
+
+def _creation_digest(command: NewLead) -> str:
+    return sha256(command.model_dump_json().encode()).hexdigest()
+
+
+async def check_creation_retry(desk: LeadDesk, command: NewLead, seen: LeadEvent) -> None:
+    row = await desk.db.scalar(
+        select(LeadEvent).where(
+            LeadEvent.tenant_id == desk.tenant_id,
+            LeadEvent.lead_id == seen.lead_id,
+            LeadEvent.data[KEY]["provenance"]["creation_command"].as_string()
+            == str(command.command_id),
+        )
+    )
+    if (command.buyer_profile is not None or row is not None) and (
+        row is None
+        or seen.actor_person_id != desk.viewer.person_id
+        or row.data[KEY]["request"] != {"operation": "create", "sha256": _creation_digest(command)}
+    ):
+        raise DeskError(409, "This request was already used. Reload and try again.")
+
+
+async def capture_creation(desk: LeadDesk, lead: Lead, command: NewLead) -> None:
+    if command.buyer_profile is None:
+        return
+    values = command.buyer_profile.model_dump(exclude_unset=True)
+    if not values:
+        raise DeskError(422, "Choose a buyer field to save.")
+    before = profile(await latest(desk, lead.id))
+    await _append(
+        desk,
+        lead,
+        before,
+        apply_patch(before, values),
+        source="manual",
+        fields=dict.fromkeys(values, "manual"),
+        actor=desk.viewer.person_id,
+        request={"operation": "create", "sha256": _creation_digest(command)},
+        provenance={"creation_command": str(command.command_id)},
     )

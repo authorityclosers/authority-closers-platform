@@ -1,7 +1,7 @@
 # P1-1 buyer profile foundation
 
 Local implementation checkpoint for issue #712, integrated with main a0da0c13.
-This remains an incomplete slice awaiting reviewed call integration, approved
+This remains an incomplete slice awaiting runtime extraction activation, approved
 scoring, staging and real-phone proof. It is not release approval.
 
 `lead_desk.buyer_profile` defines BHK choices, whole-INR budget bounds, timeline,
@@ -44,7 +44,7 @@ read only; Finance cannot read this endpoint. Every decision appends an audit
 entry with field names and revision rather than buyer values.
 
 Manual edits preserve omitted fields and explicitly clear null/empty choices.
-Undo appends the previous snapshot only while the named manual decision remains
+Undo appends the previous snapshot only while the named manual or reviewed-call decision remains
 the latest profile decision; later profile work wins. Form ingestion fills only
 fields never explicitly set or cleared. Original form payloads stay intact;
 profile history records source question lineage. Project matching remains
@@ -69,20 +69,71 @@ but the original controlled AC-SVAL-01 document and the Pro research chat are
 unavailable in this environment. No substitute formula, official AI score or
 external processing of real calls was introduced.
 
+## Creation and list summaries
+
+The optional `buyer_profile` on `NewLead` is strictly validated and saved in the
+same transaction as a new lead. The existing short name/phone path stays short;
+Buyer profile opens a separate optional section using the same fields as edit.
+Initial profile choices are manual decisions. A duplicate lead with buyer fields
+returns a conflict and rolls back; adding a number never edits an existing buyer
+profile. Exact creation retries check the creator and full normalized request
+fingerprint. A concurrent command-id collision rolls back rather than returning
+an unhandled database error.
+
+The existing authorized lead rows now include a small buyer projection, loaded
+in one tenant-scoped query per page. Desktop, phone rows and the work queue show
+saved BHK/budget/timeline/location when present. Private detail fields such as
+occupation are excluded. Empty profiles add no summary; unknown scores stay
+unknown. Existing row measurement handles the extra phone summary line.
+
+## Explicit review of saved call requirements
+
+`GET .../buyer-profile/requirements` reads only existing saved real-estate pack
+objects belonging to that lead. It never starts analysis or calls a provider.
+`POST .../requirements/review` takes selected object ids and server-issued content
+tokens plus the opening lead revision. Browser-supplied profile values are not
+accepted through this route. The person sees current saved fields, proposed
+values, copied transcript evidence and call dates; nothing is preselected.
+
+Reads and Apply recheck recording admission/permission, newest retained C2
+revision, exact bounded evidence, current object/decision/erasure state, and
+effective sensitive marks, including shared transcript revisions across duplicate
+uploads and explicit release chains. Call decisions follow their supersession
+chain rather than request timestamps. Older object versions, rejected/edited facts, missing evidence,
+withdrawn permissions, stale transcripts and erased content cannot be applied.
+All selected values validate together against the saved profile; conflicting
+requirements or an inverted combined budget refuse the whole write.
+
+Apply records a new `reviewed_call` profile decision and content-free audit
+metadata. Provenance identifies the pack, objects, recordings, checkpoint,
+transcript revision, content token and segment/time references; it does not
+copy transcript quotes into the profile ledger. Unselected profile fields and
+manual values stay saved. Explicitly selected replacements update those fields.
+Undo is append-only and only works while this remains the latest profile
+change. New snapshots retain and restore the opening field provenance as well
+as values, including fields whose value did not change during review. Older
+snapshots without that lineage retain the conservative legacy undo markers. Normal lead ownership, role, tenant, origin, retry and revision guards
+apply. Review retains selection after transient failure and offers reload for
+conflicts. Read-only historical access does not disclose new call quotes.
+
+This path is ready for saved pack objects; the current default fast/deep
+pipelines still do not generate them. Do not claim automatic extraction or
+F-126 deployed parity from the fictional saved-object tests. Runtime pack
+selection/activation still needs its controlled integration and verification.
+
 ## Remaining in this same slice
 
-- Wire buyer fields during lead creation and list summaries; connect reviewed
-  saved-call requirements with provenance and undo. Default extraction remains
-  unchanged until that integration is complete. Check the app's supported
-  languages and light/dark phone layouts.
-- If later work needs a new migration/table, register it in the exact inventory
-  and backup/restore parity contracts before PR verification.
+- Complete controlled runtime real-estate pack selection, preserving consent,
+  retention, provenance and provider gates. No real calls have been processed
+  externally by this work. Project matching remains P1-2 F-192.
 - Obtain an authoritative buyer-score policy, implement its versioned formula
   and labelled per-call intent provenance, then wire threshold/settings, smart
   views and Home/queue counts. Preserve unknown scores as unknown.
-- Run touched backend/full web/browser checks and normal unchanged PR CI; one
-  P1-1 PR only when the entire slice is reviewable. Driver merges/releases.
-- Record staging and real-phone proof only against actual supplied builds and
-  accounts. The prior P0-6/P0-7 deployed proof is still pending separately.
+- If later work needs a new migration/table, register its exact inventory and
+  backup/restore parity contracts before PR verification. This checkpoint uses
+  existing tables and introduces no migration.
+- Finish ordinary local checks and unchanged required PR CI for the complete
+  slice. Driver merges/releases. Record deployed and phone proof only against
+  actual supplied builds/accounts; prior P0-6/P0-7 proof remains pending.
 
 Tests use fictional buyer statements and a disposable local test database.

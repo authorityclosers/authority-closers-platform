@@ -210,3 +210,61 @@ it("says a number was already a lead, and opens that lead", async () => {
     "Already a lead: Asha Fictional · Call back",
   );
 });
+
+it("saves optional buyer fields atomically, retains failed drafts and changes retry id only for a changed request", async () => {
+  addLead.mockRejectedValue(new Error("Network error"));
+  const { dialog } = await mount();
+  await act(async () =>
+    type(dialog.querySelectorAll("input")[0], "Fictional Buyer"),
+  );
+  await act(async () => press(dialog, "Buyer profile").click());
+  const field = (label: string) =>
+    Array.from(dialog.querySelectorAll("label"))
+      .find((item) => item.textContent?.startsWith(label))!
+      .querySelector("input")!;
+  await act(async () => field("2 BHK").click());
+  await act(async () => type(field("Maximum budget"), "8000000"));
+  const submit = () =>
+    dialog
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  await act(async () => submit());
+  expect(addLead.mock.calls[0][0].buyer_profile).toEqual({
+    bhk_preferences: ["2_bhk"],
+    budget_max: 8000000,
+  });
+  const firstId = addLead.mock.calls[0][1];
+  await act(async () => submit());
+  expect(addLead.mock.calls[1][1]).toBe(firstId);
+  expect(field("Maximum budget").value).toBe("8000000");
+  await act(async () => type(field("Maximum budget"), "9000000"));
+  await act(async () => submit());
+  expect(addLead.mock.calls[2][1]).not.toBe(firstId);
+});
+
+it("protects a buyer-only draft from discard and refuses an inverted budget", async () => {
+  const closed = vi.fn();
+  const { dialog } = await mount(false, closed);
+  await act(async () => press(dialog, "Buyer profile").click());
+  const amounts = dialog.querySelectorAll<HTMLInputElement>(
+    'input[type="number"]',
+  );
+  await act(async () => type(amounts[0], "9000000"));
+  await act(async () => press(dialog, "Cancel").click());
+  expect(closed).not.toHaveBeenCalled();
+  expect(dialog.textContent).toContain("Discard this lead?");
+  await act(async () => press(dialog, "Keep editing").click());
+  await act(async () =>
+    type(dialog.querySelectorAll("input")[0], "Fictional Buyer"),
+  );
+  await act(async () => type(amounts[1], "8000000"));
+  await act(async () =>
+    dialog
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+  );
+  expect(addLead).not.toHaveBeenCalled();
+  expect(dialog.querySelector('[role="alert"]')?.textContent).toContain(
+    "Minimum budget",
+  );
+});

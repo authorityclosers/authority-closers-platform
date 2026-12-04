@@ -473,3 +473,28 @@ it("puts stage and next step under the name when no column fits", async () => {
     expect(host.querySelector("tbody tr small")?.textContent).toBe("Follow up");
   });
 });
+
+it("shows a saved buyer summary in the desktop row", async () => {
+  await act(async () =>
+    root.render(
+      <LeadsTable
+        showOwner={false}
+        rows={[
+          row(1, {
+            buyer_profile: {
+              bhk_preferences: ["2_bhk"],
+              budget_min: null,
+              budget_max: 8000000,
+              purchase_timeline: null,
+              preferred_location: "Fictional Baner",
+            },
+          }),
+        ]}
+        onOpen={() => undefined}
+      />,
+    ),
+  );
+  expect(host.querySelector('[aria-label="Buyer profile"]')?.textContent).toBe(
+    "2 BHK · Up to ₹80 lakh · Fictional Baner",
+  );
+});

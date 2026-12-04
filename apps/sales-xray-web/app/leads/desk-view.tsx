@@ -37,6 +37,8 @@ import {
   type Desk,
   type LeadRow,
 } from "./leads-client";
+import { buyerSummary } from "./buyer-profile-client";
+import buyerStyles from "./buyer-profile-card.module.css";
 import styles from "./leads.module.css";
 import { reportCallPress } from "./phone-call-steps";
 import { placed } from "./row-window";
@@ -273,6 +275,7 @@ export function LeadLine({
    *  the current row. */
   current?: boolean;
 }) {
+  const buyer = row.buyer_profile ? buyerSummary(row.buyer_profile) : "";
   const reachable = !!row.phone_last4;
   const {
     row: rowRef,
@@ -538,6 +541,11 @@ export function LeadLine({
               </span>
             ) : sub ? (
               <span className={styles.leadSub}>{sub}</span>
+            ) : null}
+            {buyer ? (
+              <span className={buyerStyles.summary} aria-label="Buyer profile">
+                {buyer}
+              </span>
             ) : null}
             {/* The owner's view: who owns the lead, on its own line (part 01). */}
             {compact && showOwner && !unowned ? (

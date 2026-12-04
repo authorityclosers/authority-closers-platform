@@ -34,6 +34,7 @@ from ac_platform.integrations.ai_writes import IN_APP, AiWrites, AiWritesSetting
 from ac_platform.kernel.errors import DomainError
 from ac_platform.lead_desk import (
     bulk_jobs,
+    buyer_call_review,
     buyer_profiles,
     capture_guard,
     choices,
@@ -936,6 +937,28 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         no_query(request)
         async with desk_for(request, response, write=True) as lead_desk:
             return await buyer_profiles.save(lead_desk, lead_id, command)
+
+    @router.get(
+        "/leads/{lead_id}/buyer-profile/requirements",
+        response_model=buyer_call_review.RequirementsView,
+    )
+    async def buyer_requirements(
+        lead_id: UUID, request: Request, response: Response
+    ) -> buyer_call_review.RequirementsView:
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return await buyer_call_review.read(lead_desk, lead_id)
+
+    @router.post(
+        "/leads/{lead_id}/buyer-profile/requirements/review",
+        response_model=buyer_profiles.ProfileView,
+    )
+    async def review_buyer_requirements(
+        lead_id: UUID, command: buyer_profiles.ProfileReview, request: Request, response: Response
+    ) -> buyer_profiles.ProfileView:
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return await buyer_call_review.review(lead_desk, lead_id, command)
 
     @router.post("/leads/{lead_id}/buyer-profile/undo", response_model=buyer_profiles.ProfileView)
     async def undo_buyer_profile(

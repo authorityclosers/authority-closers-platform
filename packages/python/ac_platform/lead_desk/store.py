@@ -1294,6 +1294,9 @@ class LeadDesk:
         from ac_platform.lead_desk.response_ladder import signals
 
         summaries = await signals(self, leads)
+        from ac_platform.lead_desk.buyer_profiles import summaries as buyer_summaries
+
+        buyers = await buyer_summaries(self, leads)
         return tuple(
             self._row(
                 lead,
@@ -1306,6 +1309,7 @@ class LeadDesk:
                 update={
                     **summaries[lead.id].model_dump(exclude={"sla"}),
                     "sla": summaries[lead.id].sla,
+                    "buyer_profile": buyers.get(lead.id),
                 }
             )
             for lead in leads
@@ -4827,8 +4831,25 @@ class LeadDesk:
         return decision
 
     async def add(self, command: NewLead) -> LeadDetail:
+        try:
+            return await self._add(command)
+        except IntegrityError as error:
+            diagnostic = getattr(error.orig, "diag", None)
+            if (
+                command.buyer_profile is not None
+                and getattr(diagnostic, "constraint_name", None) == "uq_lead_desk_event_command"
+            ):
+                raise DeskError(
+                    409, "This request was already used. Reload and try again."
+                ) from None
+            raise
+
+    async def _add(self, command: NewLead) -> LeadDetail:
+        from ac_platform.lead_desk.buyer_profiles import capture_creation, check_creation_retry
+
         seen = await self._command_seen(command.command_id)
         if seen is not None:
+            await check_creation_retry(self, command, seen)
             return await self.detail(seen.lead_id)
         if command.assign == "person" and not self.viewer.can_manage:
             raise DeskError(403, "Only owners and admins choose who gets a lead.")
@@ -4867,6 +4888,12 @@ class LeadDesk:
             raise DeskError(422, "Add a name or a phone number.")
         if outcome == "created":
             lead.pipeline = command.side
+        if command.buyer_profile is not None:
+            if outcome != "created":
+                raise DeskError(
+                    409, "This number is already a lead. Open it to edit the buyer profile."
+                )
+            await capture_creation(self, lead, command)
         await self.db.flush()
         if outcome == "repeat" and not (
             self.viewer.can_manage or lead.owner_person_id == self.viewer.person_id

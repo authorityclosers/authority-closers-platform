@@ -458,3 +458,30 @@ it("gives an owner a tick that starts picking, and a seller none", async () => {
   );
   expect(host.querySelector('[aria-label="Select Fictional Neha"]')).toBeNull();
 });
+
+it("shows a saved buyer summary on the phone row without inventing a score", async () => {
+  await act(async () =>
+    root.render(
+      <ul>
+        <LeadLine
+          row={{
+            ...row,
+            buyer_profile: {
+              bhk_preferences: ["2_bhk"],
+              budget_min: 8000000,
+              budget_max: 10000000,
+              purchase_timeline: "60_90_days",
+              preferred_location: "Fictional Baner",
+            },
+          }}
+          compact
+          onOpen={() => undefined}
+        />
+      </ul>,
+    ),
+  );
+  expect(host.querySelector('[aria-label="Buyer profile"]')?.textContent).toBe(
+    "2 BHK · ₹80 lakh – ₹1 crore · 60–90 days · Fictional Baner",
+  );
+  expect(host.textContent).not.toContain("/100");
+});

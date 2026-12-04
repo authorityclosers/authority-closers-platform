@@ -112,6 +112,16 @@ it("shows the actual profile, exact lakh/crore budget and form provenance", asyn
 it("submits only changed fields, explicit clears and its opening revision", async () => {
   await render();
   await act(async () => button("Edit buyer profile").click());
+  expect(
+    [...document.querySelectorAll("select")].map((select) =>
+      select.getAttribute("aria-label"),
+    ),
+  ).toEqual([
+    "Purchase timeline",
+    "Finance readiness",
+    "Buyer persona",
+    "Buying purpose",
+  ]);
   await fill("Maximum budget", "");
   await fill("Occupation", "Fictional architect");
   await submit();

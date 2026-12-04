@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { buyerSummary } from "./buyer-profile-client";
 import type { LeadRow, SlaSignal } from "./leads-client";
 import styles from "./lead-signals.module.css";
 
@@ -31,8 +32,10 @@ export function LeadSignals({ lead }: { lead: LeadRow }) {
     const timer = window.setInterval(() => setNow(Date.now()), 15_000);
     return () => window.clearInterval(timer);
   }, [lead.sla]);
+  const buyer = lead.buyer_profile ? buyerSummary(lead.buyer_profile) : "";
   const sla = lead.sla ? slaWords(lead.sla, now) : null;
   if (
+    !buyer &&
     !sla &&
     !lead.calls &&
     !lead.re_enquiry_count &&
@@ -41,6 +44,7 @@ export function LeadSignals({ lead }: { lead: LeadRow }) {
     return null;
   return (
     <span className={styles.signals}>
+      {buyer ? <span aria-label="Buyer profile">{buyer}</span> : null}
       {sla ? (
         <span data-late={sla.late ? "" : undefined}>{sla.text}</span>
       ) : null}

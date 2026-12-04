@@ -55,3 +55,31 @@
     gap: 0.2rem;
   }
 }
+.quote {
+  margin: 0.75rem 0;
+  padding: 0 0.75rem;
+  border-left: 2px solid var(--sx-line);
+  overflow-wrap: anywhere;
+}
+.quote p {
+  margin: 0;
+}
+.quote cite {
+  font: var(--sx-text-caption);
+  color: var(--sx-muted);
+}
+
+.summary {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--sx-muted);
+  font: var(--sx-text-caption);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.requirement {
+  min-inline-size: 0;
+  border: 1px solid var(--sx-line);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+}

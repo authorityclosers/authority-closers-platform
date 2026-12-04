@@ -83,6 +83,7 @@ def test_manual_partial_clear_undo_retry_and_immutable_audit(
             undone = await here.client.post(url + "/undo", json=undo_request, headers=WRITE)
             assert undone.status_code == 200, undone.text
             assert undone.json()["profile"] == first["profile"] and not undone.json()["can_undo"]
+            assert undone.json()["field_sources"] == first["field_sources"]
             assert (
                 await here.client.post(url + "/undo", json=undo_request, headers=WRITE)
             ).json() == undone.json()
@@ -499,5 +500,162 @@ def test_simultaneous_different_leads_cannot_share_a_retry_id(
                     )
                 )
                 assert len(events) == 1
+
+    run(exercise())
+
+
+def test_create_profile_atomic_retry_duplicate_and_list_summary(
+    postgres_harness: Engine, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            here.as_admin()
+            request = {
+                "command_id": str(uuid4()),
+                "name": "Fictional Creation",
+                "phone": "9876087190",
+                "assign": "me",
+                "buyer_profile": {
+                    "bhk_preferences": ["2_bhk"],
+                    "budget_min": 8000000,
+                    "budget_max": 10000000,
+                    "purchase_timeline": "60_90_days",
+                    "preferred_location": "Fictional Baner",
+                    "occupation": "Fictional job",
+                },
+            }
+            made = await here.client.post(f"{BASE}/leads", json=request, headers=WRITE)
+            assert made.status_code == 201, made.text
+            lead_id = made.json()["lead"]["lead_id"]
+            url = f"{BASE}/leads/{lead_id}/buyer-profile"
+            value = (await here.client.get(url)).json()
+            assert value["profile"]["budget_min"] == 8000000
+            assert value["field_sources"]["budget_min"] == "manual" and value["can_undo"]
+            old = digest(await here.events(lead_id))
+            replay = await here.client.post(f"{BASE}/leads", json=request, headers=WRITE)
+            assert replay.status_code == 201 and replay.json() == made.json()
+            assert digest(await here.events(lead_id)) == old
+            for replacement in (
+                {"name": "Changed"},
+                {"buyer_profile": None},
+                {"buyer_profile": {"budget_max": 100}},
+            ):
+                bad = await here.client.post(
+                    f"{BASE}/leads", json={**request, **replacement}, headers=WRITE
+                )
+                assert bad.status_code == 409, bad.text
+            # Another request cannot turn adding a duplicate number into a profile edit.
+            duplicate = await here.client.post(
+                f"{BASE}/leads", json={**request, "command_id": str(uuid4())}, headers=WRITE
+            )
+            assert duplicate.status_code == 409 and digest(await here.events(lead_id)) == old
+            assert await here.leads() == 1
+            here.as_seller()
+            stolen = await here.client.post(f"{BASE}/leads", json=request, headers=WRITE)
+            assert stolen.status_code == 409
+            here.as_admin()
+            other = await here.client.post(
+                f"{BASE}/leads",
+                json={"command_id": str(uuid4()), "name": "No profile", "assign": "me"},
+                headers=WRITE,
+            )
+            assert other.status_code == 201
+            page = await here.client.get(f"{BASE}/leads")
+            assert page.status_code == 200, page.text
+            rows = {row["lead_id"]: row for row in page.json()["leads"]}
+            summary = rows[lead_id]["buyer_profile"]
+            assert summary == {
+                key: value["profile"][key]
+                for key in (
+                    "bhk_preferences",
+                    "budget_min",
+                    "budget_max",
+                    "purchase_timeline",
+                    "preferred_location",
+                )
+            }
+            assert (
+                "occupation" not in summary
+                and rows[other.json()["lead"]["lead_id"]]["buyer_profile"] is None
+            )
+            assert made.json()["lead"]["buyer_intent_score"] is None
+            # A later profile decision wins in the batch projection too.
+            saved = await here.client.patch(
+                url,
+                json={
+                    "command_id": str(uuid4()),
+                    "expected_revision": value["revision"],
+                    "patch": {"budget_max": 12000000},
+                },
+                headers=WRITE,
+            )
+            assert saved.status_code == 200, saved.text
+            latest = (await here.client.get(f"{BASE}/leads")).json()["leads"]
+            assert (
+                next(row for row in latest if row["lead_id"] == lead_id)["buyer_profile"][
+                    "budget_max"
+                ]
+                == 12000000
+            )
+            final = digest(await here.events(lead_id))
+            assert all(final[key] == value for key, value in old.items())
+
+    run(exercise())
+
+
+def test_invalid_create_profile_rolls_back_whole_lead(
+    postgres_harness: Engine, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            here.as_admin()
+            for profile in (
+                {"budget_min": 100, "budget_max": 50},
+                {"budget_max": 1.2},
+                {"score": 100},
+                {},
+            ):
+                made = await here.client.post(
+                    f"{BASE}/leads",
+                    json={
+                        "command_id": str(uuid4()),
+                        "name": "Invalid profile",
+                        "buyer_profile": profile,
+                    },
+                    headers=WRITE,
+                )
+                assert made.status_code == 422, made.text
+                assert await here.leads() == 0
+
+    run(exercise())
+
+
+def test_concurrent_buyer_create_command_reuse_rolls_back_loser(
+    postgres_harness: Engine, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            here.as_admin()
+            command = str(uuid4())
+            responses = await asyncio.gather(
+                *(
+                    here.client.post(
+                        f"{BASE}/leads",
+                        json={
+                            "command_id": command,
+                            "name": "Fictional racing buyer",
+                            "phone": phone,
+                            "assign": "me",
+                            "buyer_profile": {"budget_max": 8000000},
+                        },
+                        headers=WRITE,
+                    )
+                    for phone in ("9876087191", "9876087192")
+                )
+            )
+            assert sorted(response.status_code for response in responses) == [201, 409]
+            assert await here.leads() == 1
+            winner = next(response for response in responses if response.status_code == 201).json()
+            assert winner["lead"]["buyer_profile"]["budget_max"] == 8000000
 
     run(exercise())

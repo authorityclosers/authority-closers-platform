@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
+from ac_platform.lead_desk.buyer_profile import Bhk, BuyerProfile, Rupees, Timeline
 from ac_platform.lead_desk.vocabulary import Channel, ConnectedStage, Reason
 
 MeetingMode = Literal["zoom", "google_meet", "phone", "in_person", "other"]
@@ -141,6 +142,14 @@ class SlaSignal(Model):
     refresh_at: datetime | None = None
 
 
+class BuyerSummary(Model):
+    bhk_preferences: tuple[Bhk, ...] = ()
+    budget_min: Rupees | None = None
+    budget_max: Rupees | None = None
+    purchase_timeline: Timeline | None = None
+    preferred_location: str | None = None
+
+
 class LeadRow(Model):
     lead_id: UUID
     revision: int
@@ -175,6 +184,7 @@ class LeadRow(Model):
     assigned_at: datetime | None = None
     connected_calls: int = 0
     buyer_intent_score: int | None = None
+    buyer_profile: BuyerSummary | None = None
     re_enquiry_count: int = 0
     latest_source: str | None = None
     last_enquiry_at: datetime | None = None
@@ -1774,6 +1784,7 @@ class MeetingClosed(Command):
 
 class NewLead(Command):
     command_id: UUID
+    buyer_profile: BuyerProfile | None = None
     source: Literal["manual", "referral"] = "manual"
     name: str = Field(min_length=1, max_length=200)
     phone: str | None = Field(default=None, max_length=40)
