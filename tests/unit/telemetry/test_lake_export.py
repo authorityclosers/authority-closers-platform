@@ -13,7 +13,7 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from ac_platform.telemetry import lake, lake_cli
+from ac_platform.telemetry import lake, lake_cli, sales_xray
 
 DAY = date(2026, 10, 28)
 NOW = datetime(2026, 10, 29, 1, tzinfo=UTC)
@@ -58,6 +58,28 @@ def lead() -> dict:
         "data": {"text": "Fictional Person", "phone": "+910000000000"},
         "command_id": UUID(int=5),
     }
+
+
+def test_lake_contract_covers_the_accepted_sales_xray_event_names() -> None:
+    spec = lake.contract("analytics_events")
+    assert set(sales_xray.SALES_XRAY_EVENTS) <= set(spec["columns"]["event_name"]["enum"])
+
+
+@pytest.mark.parametrize(
+    "name,rule",
+    [
+        (name, rule)
+        for name, rule in lake.contract("analytics_events")["columns"].items()
+        if "enum" in rule and name != "event_name"
+    ],
+)
+def test_exported_enum_columns_cover_the_accepted_telemetry_values(name, rule) -> None:
+    # Only fields already explicitly allowed into the lake are checked. Token/free-text
+    # fields do not become exportable simply because intake accepts them.
+    accepted = set().union(
+        *(set(event.values.get(name, ())) for event in sales_xray.SALES_XRAY_EVENTS.values())
+    )
+    assert accepted <= set(rule["enum"])
 
 
 def test_hmac_is_stable_scoped_and_secret_dependent() -> None:

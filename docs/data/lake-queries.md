@@ -195,6 +195,26 @@ builder. After green checks, the operator installs the tested revision:
    `ac-lake-export@production.timer`. The notice's purpose is product speed and ease of use;
    training models on this data needs that purpose added to the notice first.
 
+### Updating an enabled exporter
+
+Update the runner, installed `ac_platform` wheel, and packaged `lake_contracts` from the same reviewed revision.
+The isolated worker imports the copy in `/opt/ac-lake-export/.venv`, not the repository checkout. New intake
+telemetry enums can therefore be accepted by the API while an old installed contract refuses the entire day.
+The taxonomy/contract regression tests cover event names and each already-exported enum column; they do not
+allow free-text fields into the lake or bypass contract validation.
+
+On 4 Dec 2026 a root-only temporary worker copy reproduced `ContractError` at analytics `event_name` validation.
+Credentials, configured bucket/region, database access, and a bounded read-only worker probe passed. The full
+previous-day read-only export failed with installed contracts and passed with only the reviewed main contracts
+substituted in the temporary process. No S3 objects or manifests were published by these diagnostic runs.
+This identifies a stale installed worker/contract, rather than evidence of a missing credential or database URL.
+
+The release operator must update the installed worker from the reviewed wheel (including its JSON contracts),
+run the service once, and require verified manifests for both tables before calling the export healthy.
+A successful local read-only reproduction does not verify S3 upload/checksum permissions. The private state
+folder holds temporary export files and is cleaned after every run, so its being empty alone cannot prove that
+no export has succeeded. Use service results and verified S3 manifests as evidence.
+
 The `-I` script uses fixed root-owned executables, a minimal child environment,
 private temporary files and low CPU/I/O priority. Provider errors and source
 exceptions are replaced with fixed diagnostics; credentials never enter argv.
