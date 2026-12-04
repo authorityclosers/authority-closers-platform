@@ -215,3 +215,78 @@ def test_legacy_in_app_hint_cannot_reuse_an_already_timed_dial(
             assert original["outcome"] == "not_connected" and original["duration_seconds"] == 0
 
     run(exercise())
+
+
+def test_apk214_predial_pause_is_excluded_from_projected_times_without_rewriting_audit(
+    postgres_harness: Any,
+    tmp_path: Path,
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            lead = await here.add("Fictional Predial Pause", "98760 73004")
+            device, pin = str(uuid4()), str(uuid4())
+            # APK 214 intervals: tap 20:25:56, dial 20:26:17, end 20:26:42 IST.
+            tap = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=3)
+            dial = tap + timedelta(seconds=21)
+            browser = await here.client.post(
+                f"{BASE}/leads/{lead}/calls/phone",
+                json={"command_id": pin, "tracked_started_at": tap.isoformat()},
+                headers=WRITE,
+            )
+            assert browser.status_code == 200
+            row = {
+                "log_id": "254",
+                "number": "9876073004",
+                "started_at": dial.isoformat(),
+                "duration_seconds": 0,
+                "direction": "outgoing",
+                "in_app": True,
+                "app_call_id": pin,
+                "lead_id": lead,
+                "confirmation": "call_log",
+                "ring_seconds": 25,
+                "raw_type": 2,
+            }
+            for _ in range(2):
+                sent = await here.client.post(
+                    f"{BASE}/phone-log",
+                    json={"device_id": device, "calls": [row]},
+                    headers=WRITE,
+                )
+                assert sent.status_code == 200
+            detail = await here.detail(lead)
+            calls = [event for event in detail["events"] if event["kind"] == "call"]
+            assert len(calls) == 1
+            call = calls[0]
+            assert datetime.fromisoformat(call["at"]) == dial
+            assert call["ring_seconds"] == 25 and call["duration_seconds"] == 0
+            activity = await here.client.get(f"{BASE}/activity", params={"kind": "call"})
+            item = next(
+                item for item in activity.json()["items"] if item["event_id"] == call["event_id"]
+            )
+            assert datetime.fromisoformat(item["event"]["at"]) == dial
+            touches = await here.client.get(f"{BASE}/leads/{lead}/touches")
+            touch = next(
+                touch
+                for touch in touches.json()["touches"]
+                if touch["event_id"] == call["event_id"]
+            )
+            assert datetime.fromisoformat(touch["sent_at"]) == dial
+            assert touch["call"]["ring_seconds"] == 25
+            async with here.setup.sessions() as db:
+                raw = await db.scalar(select(LeadEvent).where(LeadEvent.command_id == UUID(pin)))
+                assert abs((raw.created_at - tap).total_seconds()) < 0.001
+                assert "started_at" not in raw.data and raw.data["confirmation"] == "not_confirmed"
+                from ac_platform.lead_desk.call_evidence import project_rows
+                from ac_platform.lead_desk.store import CallRow
+
+                projected = await project_rows(
+                    db,
+                    raw.tenant_id,
+                    [
+                        CallRow(raw.id, raw.actor_person_id, raw.lead_id, raw.created_at, raw.data),
+                    ],
+                )
+                assert projected[0].at == dial
+
+    run(exercise())
