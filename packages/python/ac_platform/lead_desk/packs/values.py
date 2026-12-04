@@ -125,7 +125,7 @@ def normalise(definition: FieldDefinition, raw: object) -> Value:
         elif kind == "text" and any(ord(c) < 32 and c not in "\n\t" for c in value):
             raise ValueError("Remove control characters from this text.")
         return value
-    except (ValueError, InvalidOperation) as error:
+    except (ValueError, InvalidOperation, OverflowError) as error:
         raise InvalidField(definition.key, str(error)) from None
 
 
@@ -144,6 +144,10 @@ def export_value(definition: FieldDefinition, value: Value, role: str) -> str | 
         if value is False
         else value
     )
+    # Normalised decimal literals are safe spreadsheet numbers. Escaping their
+    # minus sign would turn valid negative values into text our importer rejects.
+    if definition.type in {"number", "money_inr", "percent"} and _NUMBER.fullmatch(text):
+        return text
     # Spreadsheet cells must not execute untrusted text as a formula.
     return "'" + text if re.match(r"^[\t\r]|^\s*[=+\-@＝＋－＠]", text) else text
 

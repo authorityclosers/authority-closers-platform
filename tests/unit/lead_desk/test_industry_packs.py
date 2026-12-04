@@ -318,3 +318,30 @@ def test_mapped_meta_lists_retain_single_answer_boundaries_before_type_validatio
     assert "Physics, Chemistry" not in str(cleaned)
     scalar = FieldDefinition(key="custom.note", label="Note", type="text")
     assert normalise(scalar, from_cell(scalar, ["One answer"])) == "One answer"
+
+
+@pytest.mark.parametrize("raw", ["-12.5", "-0.000001", "-999999999999999", "0", "12.5"])
+def test_signed_numeric_csv_values_round_trip_without_text_escaping(raw: str) -> None:
+    from ac_platform.lead_desk.packs.values import from_cell
+
+    field = FieldDefinition(key="custom.adjustment", label="Adjustment", type="number")
+    value = normalise(field, raw)
+    cell = export_value(field, value, "admin")
+    assert cell is not None
+    assert normalise(field, from_cell(field, cell)) == value
+
+
+@pytest.mark.parametrize("kind", ["text", "number", "money_inr", "percent"])
+@pytest.mark.parametrize("raw", ["-1+2", "=SUM(1,2)"])
+def test_numeric_export_does_not_allow_formula_expressions(kind: str, raw: str) -> None:
+    field = FieldDefinition(key="custom.value", label="Value", type=kind)
+    assert export_value(field, raw, "admin") == "'" + raw
+
+
+@pytest.mark.parametrize("raw", ["9999-12-31T23:59:59-23:59", "0001-01-01T00:00:00+23:59"])
+def test_datetime_timezone_overflow_is_a_field_error(raw: str) -> None:
+    field = FieldDefinition(key="custom.appointment", label="Appointment", type="datetime")
+    with pytest.raises(InvalidField) as raised:
+        normalise(field, raw)
+    assert raised.value.key == field.key
+    assert raw not in str(raised.value)

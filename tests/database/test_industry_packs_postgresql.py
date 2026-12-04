@@ -85,14 +85,30 @@ def test_migration_matches_models_and_unused_downgrade_is_additive(
 
 
 def test_no_industry_is_no_change_and_dismissal_is_permanent(
-    postgres_harness: Engine, tmp_path: Path
+    postgres_harness: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from ac_platform.lead_desk import store
+
     async def exercise() -> None:
         async with world(postgres_harness, tmp_path) as here:
+            # Keep live timers/report windows fixed for exact response comparisons.
+            fixed = store.utcnow()
+            monkeypatch.setattr(store, "utcnow", lambda: fixed)
             lead = await here.add("Fictional baseline", "+919800008101")
             here.as_admin()
             detail = (await here.client.get(BASE + f"/leads/{lead}")).json()
             stages = (await here.client.get(BASE + "/journey")).json()
+            unchanged_surfaces = (
+                "/leads?scope=team",
+                "/reports/performance?days=7",
+                "/reports/pipeline?days=30",
+                "/performance/sellers?days=1",
+            )
+            before = {}
+            for surface in unchanged_surfaces:
+                response = await here.client.get(BASE + surface)
+                assert response.status_code == 200, response.text
+                before[surface] = response.content
             empty = (await here.client.get(BASE + "/industry-pack")).json()
             assert (
                 empty["choice"]["pack_id"] is None
@@ -107,6 +123,10 @@ def test_no_industry_is_no_change_and_dismissal_is_permanent(
             assert not saved.json()["offer_choice"]
             assert (await here.client.get(BASE + f"/leads/{lead}")).json() == detail
             assert (await here.client.get(BASE + "/journey")).json() == stages
+            for surface in unchanged_surfaces:
+                response = await here.client.get(BASE + surface)
+                assert response.status_code == 200, response.text
+                assert response.content == before[surface], surface
             here.as_seller()
             assert not (await here.client.get(BASE + "/industry-pack")).json()["offer_choice"]
 
@@ -1063,7 +1083,7 @@ def test_actual_website_mapping_keeps_typed_credit_answer_out_of_generic_form_pa
     run(exercise())
 
 
-def test_mapped_list_export_import_roundtrip_and_no_change_save_preserve_intake_provenance(
+def test_mapped_list_and_signed_number_roundtrip_and_no_change_save_preserve_intake_provenance(
     postgres_harness: Engine, tmp_path: Path
 ) -> None:
     async def exercise() -> None:
@@ -1091,6 +1111,21 @@ def test_mapped_list_export_import_roundtrip_and_no_change_save_preserve_intake_
                 headers=WRITE,
             )
             assert made.status_code == 200, made.text
+            number = await here.client.put(
+                BASE + "/field-definitions",
+                json={
+                    "tenant_id": str(here.tenant_id),
+                    "command_id": str(uuid4()),
+                    "expected_revision": 0,
+                    "definition": {
+                        "key": "custom.adjustment",
+                        "label": "Adjustment",
+                        "type": "number",
+                    },
+                },
+                headers=WRITE,
+            )
+            assert number.status_code == 200, number.text
             source = (
                 await here.client.post(
                     BASE + "/sources",
@@ -1106,7 +1141,10 @@ def test_mapped_list_export_import_roundtrip_and_no_change_save_preserve_intake_
                     "tenant_id": str(here.tenant_id),
                     "command_id": str(uuid4()),
                     "expected_token": mapping["token"],
-                    "mapping": {"custom.modules": "Modules answer"},
+                    "mapping": {
+                        "custom.modules": "Modules answer",
+                        "custom.adjustment": "Adjustment answer",
+                    },
                 },
                 headers=WRITE,
             )
@@ -1117,14 +1155,17 @@ def test_mapped_list_export_import_roundtrip_and_no_change_save_preserve_intake_
                     "id": "fictional-modules-1",
                     "name": "Fictional modules",
                     "phone": "+919800008119",
-                    "field_data": [{"name": "Modules answer", "values": options}],
+                    "field_data": [
+                        {"name": "Modules answer", "values": options},
+                        {"name": "Adjustment answer", "values": ["-12.5"]},
+                    ],
                 },
                 headers={"x-lead-desk-key": source["token"]},
             )
             assert captured.status_code == 202, captured.text
             lead = captured.json()["lead_id"]
             view = (await here.client.get(BASE + f"/leads/{lead}/fields")).json()
-            assert view["values"]["custom.modules"] == options
+            assert view["values"] == {"custom.modules": options, "custom.adjustment": "-12.5"}
             before = await here.stored(lead)
             count = len(await here.events(lead))
             unchanged = await put_fields(here, lead, view["values"])
@@ -1146,6 +1187,8 @@ def test_mapped_list_export_import_roundtrip_and_no_change_save_preserve_intake_
             assert exported.status_code == 200
             rows = list(csv.reader(io.StringIO(exported.content.decode("utf-8-sig"))))
             cell = rows[1][rows[0].index("custom.modules")]
+            numeric_cell = rows[1][rows[0].index("custom.adjustment")]
+            assert numeric_cell == "-12.5"
             imported = await here.client.post(
                 BASE + "/imports",
                 json={
@@ -1153,9 +1196,19 @@ def test_mapped_list_export_import_roundtrip_and_no_change_save_preserve_intake_
                     "file_name": "fictional-modules.csv",
                     "field_tenant_id": str(here.tenant_id),
                     "assign": "me",
-                    "mapping": {"name": "Name", "phone": "Phone", "custom.modules": "Modules"},
+                    "mapping": {
+                        "name": "Name",
+                        "phone": "Phone",
+                        "custom.modules": "Modules",
+                        "custom.adjustment": "Adjustment",
+                    },
                     "rows": [
-                        {"Name": "Fictional roundtrip", "Phone": "+919800008120", "Modules": cell}
+                        {
+                            "Name": "Fictional roundtrip",
+                            "Phone": "+919800008120",
+                            "Modules": cell,
+                            "Adjustment": numeric_cell,
+                        }
                     ],
                 },
                 headers=WRITE,
@@ -1166,9 +1219,10 @@ def test_mapped_list_export_import_roundtrip_and_no_change_save_preserve_intake_
                     BASE + "/leads", params={"scope": "team", "search": "Fictional roundtrip"}
                 )
             ).json()["leads"][0]["lead_id"]
-            assert (await here.client.get(BASE + f"/leads/{other}/fields")).json()["values"][
-                "custom.modules"
-            ] == options
+            assert (await here.client.get(BASE + f"/leads/{other}/fields")).json()["values"] == {
+                "custom.modules": options,
+                "custom.adjustment": "-12.5",
+            }
 
     run(exercise())
 
