@@ -358,6 +358,52 @@ def test_slow_screens_become_speed_cards_and_close_when_fast(
     assert _ops(tmp_path, "move")[0]["id"] == "task-perf:leads:lead_open"
 
 
+@pytest.mark.parametrize("command", ["nightly", "check"])
+def test_failed_ci_reports_its_run_without_downloading_or_writing_cards(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: str
+) -> None:
+    radar = _load(monkeypatch, tmp_path)
+    wb_ci = _fake(
+        tmp_path / "wb-ci",
+        "import sys\n"
+        "print('wb-ci: run https://github.com/o/r/actions/runs/4242')\n"
+        "print('result: failure')\n"
+        "print('FICTIONAL-SECRET', file=sys.stderr)\n"
+        "sys.exit(1)\n",
+    )
+    monkeypatch.setattr(radar, "WB_CI", wb_ci)
+    monkeypatch.setattr(radar, "workbench_head", lambda: "a" * 40)
+    monkeypatch.setattr(radar, "wait_for_ship", lambda: None)
+
+    def no_download(*args, **kwargs):
+        pytest.fail("failed CI must not download artifacts")
+
+    monkeypatch.setattr(radar, "download", no_download)
+    with pytest.raises(RuntimeError, match="radar CI failed") as caught:
+        radar.main([command])
+    assert "https://github.com/o/r/actions/runs/4242" in str(caught.value)
+    assert "FICTIONAL-SECRET" not in str(caught.value)
+    assert _requests(tmp_path) == []
+    assert not (tmp_path / "state").exists()
+
+
+def test_failed_unrelated_ci_job_does_not_discard_a_published_radar_report(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    radar = _load(monkeypatch, tmp_path)
+    wb_ci = _fake(
+        tmp_path / "wb-ci",
+        "import sys\n"
+        "print('wb-ci: run https://github.com/o/r/actions/runs/4242')\n"
+        "print('result: failure')\n"
+        "print('  lint failure 12s')\n"
+        "print('  artifact wb-radar (123 KB): https://github.com/o/r/actions/runs/4242/artifacts/1')\n"
+        "sys.exit(1)\n",
+    )
+    monkeypatch.setattr(radar, "WB_CI", wb_ci)
+    assert radar.run_radar("a" * 40) == ("4242", "https://github.com/o/r/actions/runs/4242")
+
+
 def test_a_cancelled_run_is_tried_again(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     radar = _load(monkeypatch, tmp_path)
     count = tmp_path / "count"
