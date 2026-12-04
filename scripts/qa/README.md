@@ -87,3 +87,19 @@ node scripts/qa/judge.mjs --after after.png --before before.png --question "Is t
 
 One narrow question, small pictures, a fresh session, `--model haiku|sonnet|opus|fable` (sonnet by default). It
 refuses questions about overflow, overlap, cut text, contrast or tap size: the gate measures those.
+
+
+## Nightly QA host patch (4 Dec 2026)
+
+The installed `/home/acdev/qa-nightly/nightly.mjs` and the workbench's tracked
+`scripts/qa/nightly/nightly.mjs` still default to the retired host. That workbench-only source is absent from
+current main. The reviewed delta is kept in
+`infra/release/host-patches/qa-nightly-salesxray-in-20261204.patch`, following the existing host-patch convention.
+It changes only the host selection to `process.env.SX_HOST || "app.salesxray.in"`; it applies cleanly to both
+current source and installed snapshots, and both patched copies pass `node --check` without launching a browser.
+
+After review/merge, the operator applies the patch to the workbench's tracked nightly source, preserving its
+other edits, records that source change, and installs that reviewed script into the running nightly copy.
+The patch is an installation artifact and does not apply itself on merge. Do not import the whole workbench-only
+nightly suite into main just to change this default. This worker did not change either live copy or run the
+nightly check, which may perform an analysis.

@@ -1,0 +1,11 @@
+--- a/scripts/qa/nightly/nightly.mjs
++++ b/scripts/qa/nightly/nightly.mjs
+@@ -19,7 +19,7 @@
+ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+ import { chromium } from "playwright-core";
+ 
+-const HOST = "salesxray.authorityclosers.com";
++const HOST = process.env.SX_HOST || "app.salesxray.in";
+ const ORIGIN = `https://${HOST}`;
+ const EDGE = process.env.SX_EDGE || "http://127.0.0.1:8080";
+ const ROOT = "/home/acdev/qa-nightly";
