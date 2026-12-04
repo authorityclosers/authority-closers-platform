@@ -186,10 +186,10 @@ it("shows found coverage and quality caveats without treating no calls as zero p
     />,
   );
   for (const words of [
-    "Recording found · 7 days 50% (1 of 2)",
-    "Recording found · 30 days No answered calls",
-    "Found includes recordings you choose not to upload.",
-    "2 calls unconfirmed",
+    "7 days: 50% (1/2)",
+    "30 days: No answered calls",
+    "Don't upload",
+    "2 calls the phone could not confirm",
     "3 dials without an outcome",
     "No call-history sync",
     "most recent calls only",

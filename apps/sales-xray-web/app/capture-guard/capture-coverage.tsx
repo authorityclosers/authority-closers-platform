@@ -20,10 +20,44 @@ import {
 export function CaptureCoverageView({
   value,
   language = "en",
+  compact = false,
 }: {
   value: CaptureCoverage;
   language?: CoverageLanguage;
+  /** Growth alone uses the compact rows; Organisation keeps its existing view. */
+  compact?: boolean;
 }) {
+  if (!compact) {
+    return (
+      <div>
+        <p>Recording capture · recordings found / answered lead calls</p>
+        <div className={styles.state}>
+          {value.periods.map((period) => (
+            <span key={period.days}>
+              {period.days} days:{" "}
+              {period.rate === null
+                ? "No answered calls"
+                : `${period.rate}% (${period.found}/${period.answered})`}
+            </span>
+          ))}
+        </div>
+        <p>Found recordings count even when you choose Don&apos;t upload.</p>
+        <p>
+          Data quality · last 7 days: {value.notes.unmatched_calls} calls the
+          phone could not confirm · {value.notes.dials_without_outcome} dials
+          without an outcome.
+        </p>
+        {value.notes.no_sync_24h ? (
+          <p>No call-history sync in 24 hours. Counts may be incomplete.</p>
+        ) : null}
+        {value.truncated ? (
+          <p>
+            High call volume: these counts cover the most recent calls only.
+          </p>
+        ) : null}
+      </div>
+    );
+  }
   const copy = COVERAGE_COPY[language];
   return (
     <div className={styles.coverage} lang={language}>
@@ -89,7 +123,7 @@ function OwnCoverage() {
     <Panel title={copy.title}>
       <div className={styles.content}>
         {value ? (
-          <CaptureCoverageView value={value} language={language} />
+          <CaptureCoverageView value={value} language={language} compact />
         ) : (
           <p className={styles.note}>{copy.unavailable}</p>
         )}

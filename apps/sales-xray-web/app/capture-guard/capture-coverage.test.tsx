@@ -57,7 +57,9 @@ it.each([
 ] as const)(
   "keeps compact %s periods, no-call distinction and quality caveats",
   async (language, first, last) => {
-    await render(<CaptureCoverageView value={value} language={language} />);
+    await render(
+      <CaptureCoverageView value={value} language={language} compact />,
+    );
     const rows = [...host.querySelectorAll("li")].map((li) => li.textContent);
     expect(rows).toHaveLength(3);
     expect(rows[0]).toBe(first);
