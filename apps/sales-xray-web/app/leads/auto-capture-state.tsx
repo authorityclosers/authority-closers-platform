@@ -519,16 +519,21 @@ export function watchCapture(
 export function AutoCaptureState({
   eventId,
   links = true,
+  connected,
+  confirmation,
 }: {
   eventId?: string | null;
   links?: boolean;
+  connected?: boolean | null;
+  confirmation?: string | null;
 }) {
+  const noRecording = confirmation === "call_log" && connected === false;
   const [shown, setShown] = useState<{
     id: string;
     track: Track | null;
   } | null>(null);
   useEffect(() => {
-    if (!eventId) return;
+    if (!eventId || noRecording) return;
     return watchCapture(eventId, (evidence) =>
       setShown({
         id: eventId,
@@ -541,9 +546,9 @@ export function AutoCaptureState({
         ),
       }),
     );
-  }, [eventId]);
+  }, [eventId, noRecording]);
   const track = shown && eventId && shown.id === eventId ? shown.track : null;
   // In a list, a call with no evidence says nothing (an older app, or no capture here).
-  if (!track || (!links && track.done < 0)) return null;
+  if (noRecording || !track || (!links && track.done < 0)) return null;
   return <CallTrack track={track} links={links} />;
 }

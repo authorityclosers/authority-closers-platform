@@ -113,3 +113,32 @@ it("reads ahead call backs, then overdue, then due now, never later today", () =
     [],
   );
 });
+
+it("native evidence refresh bypasses and retires an older read-ahead result", async () => {
+  let known = false;
+  const fetchMock = vi.fn(
+    async () =>
+      new Response(
+        JSON.stringify({
+          ...detail("a"),
+          events: [
+            {
+              kind: "call",
+              confirmation: known ? "call_log" : "not_confirmed",
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  setAheadScope("me");
+  readLeadAhead("a");
+  known = true;
+  expect((await readLead("a", undefined, true)).events[0].confirmation).toBe(
+    "call_log",
+  );
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect((await readLead("a")).events[0].confirmation).toBe("call_log");
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+});

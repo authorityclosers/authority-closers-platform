@@ -1,0 +1,21 @@
+# P0-1 phone failures: provider ownership and evidence projections
+
+Urgent driver order (NEETI-ANDROID.md, 4 Dec): fix BUG-P0-1-003/004 before P0-2/P0-5. Platform issue #715 / existing draft #714; native apps #51 `dc52ee6`. The unfinished OEM work is preserved at local checkpoint/neeti-p0-2-oem-setup-3fa2bbaa and its retained binary patch. History-preserving reverts remove it from this PR's final diff; OEM issue #713 stays open. No PR/branch was closed/deleted, no reset/stash, no gate change. The existing sx-report branch name is retained to reuse the one open draft PR under the 2 Dec lane amendment.
+
+## Separate calls
+
+The real Redmi sequence is an app dial/provider row 244, followed 87 seconds later by a system-dialer call to the same lead/provider row 245. Native candidate matching admitted the already resolved pin, the old `in_app` hint still covered the second call, and decoration replaced the actual provider start with the earlier tap time. Apps #51 binds exactly one provider row durably, suppresses the old hint beside a durable pin, preserves the provider start and refuses ambiguous/time-invalid matches. Its normal Android/staging CI is green with exact 30 upload + 3 trigger + 12 health + 4 new persistence cases; JVM rules include the exact sequence.
+
+Server ingest independently enforces the existing pin's 15-second-before/120-second-after start bounds and rejects a different real provider id for a resolved pin. Placeholder `app-<UUID>` reads can upgrade to actual evidence. The lead lock serializes browser/Worker/concurrent retries. A separate corrected native row creates its own call. Legacy in_app correlation also excludes already-timed and same-batch claimed dials, refuses ambiguity and bounds the actual dial start; a later row cannot disappear into an already timed dial. Immutable historical markers from a different provider cannot overwrite the first call's projection. Correct native version-repair/lookback can replay the separate provider row; no manual production SQL/history rewrite is performed.
+
+## Measured state everywhere
+
+Lead detail/history, activity and Touches share the existing `project_rows` evidence overlay. Legacy phone-timing markers project measured zero as known zero, never time away. Later null ring/raw-type samples retain measured values. Touches receive an optional call-evidence object, omitted for non-call or inaccessible private-call rows; delivery status and the delivery ledger stay unchanged. The UI shows Not connected/Connected/Not confirmed and observed ringing beside the call, instead of confusing Sent with a call outcome.
+
+The open lead view previously had no native evidence refresh after its first browser call row. Native `calls`/resume/visible signals now trigger a coalesced fresh read that bypasses read-ahead data; old-lead/unmounted requests are aborted. The answer form keeps its key and unsaved text. Measured unanswered calls do not render or poll “Recording: waiting”. Manual confirmed outcomes keep their explicit meaning without fabricated talk seconds.
+
+## Ring time and proof limits
+
+Native Worker recovery did not compute ringing from a previously observed live end, while stale snapshots could replace a measured ring or observed end. Apps #51 preserves those facts. If the app was killed/rebooted or only polling recovered the call without a live end, elapsed time away is not ringing: the value stays unknown. This explains why some teardown paths legitimately lack a ring estimate; no new ring measurement is claimed for them.
+
+New disposable PostgreSQL acceptance covers the exact 244/245 sequence (including bad-pin rejection/replay), zero-talk/ring detail/activity/Touches, null-ring preservation and the legacy in_app case. Focused UI tests cover refreshing after evidence, stale-lead cancellation, separate delivery/outcome words and zero-talk recording suppression. Existing pin/privacy/legacy cases, strict response assertions and normal gates remain. Native review debug APKs are not a signed integrated phone candidate. PR-READY-P0-1-fix follows green paired checks; driver merges/deploys and a new main-only durable-key exact-web-SHA APK goes to teardown. Signed APK 211 predates these fixes and is not a fix-pass claim.

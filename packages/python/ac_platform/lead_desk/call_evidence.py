@@ -53,7 +53,21 @@ def overlay(base: Mapping[str, Any], markers: Sequence[Mapping[str, Any]]) -> di
                 and marker.get("confirmation") == "not_confirmed"
             ):
                 continue
-            result.update({key: marker[key] for key in FIELDS if key in marker})
+            old_log, new_log = result.get("log_id"), marker.get("log_id")
+            if old_log and new_log and old_log != new_log and not str(old_log).startswith("app-"):
+                continue  # A later provider row is another call, never this call's replacement.
+            result.update(
+                {
+                    key: marker[key]
+                    for key in FIELDS
+                    if key in marker
+                    and not (
+                        key in {"ring_seconds", "raw_type"}
+                        and marker[key] is None
+                        and result.get(key) is not None
+                    )
+                }
+            )
     if result.get("confirmation") == "not_confirmed" and manual is not None:
         result.update(confirmation="manual", connected=manual)
     return result
@@ -75,22 +89,60 @@ async def evidence_for(
                 (
                     LeadEvent.data[EVIDENCE].as_string().in_(wanted)
                     | LeadEvent.data[MANUAL].as_string().in_(wanted)
+                    | LeadEvent.data["timed_call"].as_string().in_(wanted)
                 ),
             )
             .order_by(LeadEvent.created_at, LeadEvent.id)
         )
         for event in rows:
-            key = str(event.data.get(EVIDENCE) or event.data.get(MANUAL))
-            result.setdefault(key, []).append(event.data)
+            marker = event.data
+            target = marker.get(EVIDENCE) or marker.get(MANUAL)
+            if (
+                not target
+                and marker.get("timed_call")
+                and marker.get("changed") == ["call_timing"]
+                and marker.get("device_id")
+            ):
+                seconds = marker.get("duration_seconds")
+                if isinstance(seconds, int) and not isinstance(seconds, bool):
+                    target = marker["timed_call"]
+                    marker = {
+                        **marker,
+                        EVIDENCE: target,
+                        "confirmation": "call_log",
+                        "connected": seconds > 0,
+                    }
+            if target:
+                result.setdefault(str(target), []).append(marker)
     return result
 
 
 async def project_rows(db: AsyncSession, tenant_id: UUID, rows: list[CallRow]) -> list[CallRow]:
     tracked = [row.event_id for row in rows]
     markers = await evidence_for(db, tenant_id, tracked)
-    return [
-        row._replace(data=overlay(row.data, markers.get(str(row.event_id), ()))) for row in rows
+    from .store import PHONE_SECONDS, is_dial
+
+    projected = []
+    for row in rows:
+        data = overlay(row.data, markers.get(str(row.event_id), ()))
+        if is_dial(row.data) and data.get("confirmation") == "call_log":
+            data[PHONE_SECONDS] = data.get("duration_seconds", 0)
+        projected.append(row._replace(data=data))
+    return projected
+
+
+async def project_events(
+    db: AsyncSession, tenant_id: UUID, events: Sequence[LeadEvent]
+) -> dict[UUID, dict[str, Any]]:
+    """The same immutable evidence projection for lead history and touch/API surfaces."""
+    from .store import CallRow
+
+    rows = [
+        CallRow(event.id, event.actor_person_id, event.lead_id, event.created_at, event.data)
+        for event in events
+        if event.kind == "call"
     ]
+    return {row.event_id: row.data for row in await project_rows(db, tenant_id, rows)}
 
 
 async def ingest(desk: LeadDesk, device: UUID, call: PhoneLogCall) -> tuple[PhoneLogged, bool]:
@@ -145,6 +197,17 @@ async def ingest(desk: LeadDesk, device: UUID, call: PhoneLogCall) -> tuple[Phon
 
         await outreach.phone_calls(desk, [(lead, event)])
     else:
+        if (
+            not event.created_at - timedelta(seconds=15)
+            <= call.started_at
+            <= event.created_at + timedelta(seconds=120)
+        ):
+            raise DeskError(409, "This provider row is outside the native dial window.")
+        markers = await evidence_for(desk.db, desk.tenant_id, [event.id])
+        current = overlay(event.data, markers.get(str(event.id), ()))
+        bound = current.get("log_id")
+        if bound and bound != f"app-{call.app_call_id}" and bound != call.log_id:
+            raise DeskError(409, "This native call already belongs to another provider row.")
         await append_evidence(desk, lead, event.id, device, data)
     await desk.db.flush()
     return PhoneLogged(
@@ -163,6 +226,8 @@ async def append_evidence(
     digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
     key = uuid5(NAMESPACE, f"{desk.tenant_id}:{event_id}:{device}:{digest}")
     if await desk._command_seen(key) is None:
+        lead.revision += 1
+        lead.updated_at = desk.now
         desk._event(
             lead,
             "edited",

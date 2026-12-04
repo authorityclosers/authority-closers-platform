@@ -35,6 +35,7 @@ import {
   type OverrideReason,
   type TouchView,
 } from "./leads-client";
+import { clockTime } from "./phone-call-text";
 import { WhatsAppGlyph } from "./whatsapp-glyph";
 import styles from "./outreach.module.css";
 
@@ -635,9 +636,18 @@ export function TouchLine({
         </span>
       </span>
       <span className={styles.touchMeta}>
-        <span data-status={touch.status}>
-          {STATUS_WORDS[touch.status] ?? touch.status}
+        <span data-status={touch.call?.outcome ?? touch.status}>
+          {touch.call
+            ? touch.call.outcome === "not_connected"
+              ? "Not connected"
+              : touch.call.outcome === "connected"
+                ? `Connected${touch.call.duration_seconds ? ` · ${clockTime(touch.call.duration_seconds)}` : ""}`
+                : "Not confirmed"
+            : (STATUS_WORDS[touch.status] ?? touch.status)}
         </span>
+        {touch.call?.ring_seconds != null ? (
+          <span>Rang about {touch.call.ring_seconds}s</span>
+        ) : null}
         {touch.replied_at ? (
           <span className={styles.replied}>
             Replied {when(touch.replied_at)}

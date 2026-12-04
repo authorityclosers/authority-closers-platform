@@ -65,3 +65,29 @@ def test_metadata_is_bounded_and_personal_content_is_refused() -> None:
     for extra in ({"ring_seconds": -1}, {"ring_seconds": 14401}, {"contact_name": "private"}):
         with pytest.raises(ValidationError):
             PhoneLogCall.model_validate(body | extra)
+
+
+def test_a_later_provider_row_or_null_ring_cannot_replace_the_first_call() -> None:
+    base = {"confirmation": "not_confirmed", "duration_seconds": 0}
+    first = {
+        EVIDENCE: "call",
+        "confirmation": "call_log",
+        "log_id": "244",
+        "duration_seconds": 0,
+        "connected": False,
+        "ring_seconds": 39,
+        "raw_type": 2,
+    }
+    later = {
+        EVIDENCE: "call",
+        "confirmation": "call_log",
+        "log_id": "245",
+        "duration_seconds": 45,
+        "connected": True,
+        "ring_seconds": None,
+    }
+    null = {**first, "ring_seconds": None, "raw_type": None}
+    result = overlay(base, [first, later, null])
+    assert result["log_id"] == "244" and result["connected"] is False
+    assert result["duration_seconds"] == 0 and result["ring_seconds"] == 39
+    assert result["raw_type"] == 2

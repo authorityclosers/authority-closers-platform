@@ -81,6 +81,7 @@ from ac_platform.lead_desk.contracts import (
     Senders,
     SenderView,
     SendHours,
+    TouchCallEvidence,
     TouchCommand,
     TouchLogged,
     TouchPage,
@@ -1361,6 +1362,32 @@ async def expire_reservations(db: AsyncSession, now: datetime, *, limit: int = 1
 async def views(desk: LeadDesk, touches: Sequence[LeadTouch]) -> list[TouchView]:
     if not touches:
         return []
+    from .call_evidence import project_events
+    from .store import call_answered, call_seconds, outcome_known
+
+    event_ids = [touch.event_id for touch in touches if touch.channel == "call" and touch.event_id]
+    events = (
+        list(
+            await desk.db.scalars(
+                select(LeadEvent).where(
+                    LeadEvent.tenant_id == desk.tenant_id, LeadEvent.id.in_(event_ids)
+                )
+            )
+        )
+        if event_ids
+        else []
+    )
+    hidden = (
+        await desk._private_calls(min(event.created_at for event in events))
+        if events
+        else frozenset()
+    )
+    events = [
+        event
+        for event in events
+        if str(event.id) not in hidden or event.actor_person_id == desk.viewer.person_id
+    ]
+    calls = await project_events(desk.db, desk.tenant_id, events)
     sender_ids = {touch.sender_id for touch in touches if touch.sender_id}
     labels: dict[UUID, str] = {}
     if sender_ids:
@@ -1418,6 +1445,20 @@ async def views(desk: LeadDesk, touches: Sequence[LeadTouch]) -> list[TouchView]
         out.append(
             TouchView(
                 touch_id=touch.id,
+                call=TouchCallEvidence(
+                    outcome="connected"
+                    if call_answered(calls[touch.event_id])
+                    else "not_connected"
+                    if outcome_known(calls[touch.event_id])
+                    else "unknown",
+                    confirmation=calls[touch.event_id].get("confirmation"),
+                    duration_seconds=call_seconds(calls[touch.event_id])
+                    if calls[touch.event_id].get("confirmation") == "call_log"
+                    else None,
+                    ring_seconds=calls[touch.event_id].get("ring_seconds"),
+                )
+                if touch.event_id in calls
+                else None,
                 lead_id=touch.lead_id,
                 lead_name=lead_names.get(touch.lead_id),
                 channel=touch.channel,
