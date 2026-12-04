@@ -15,6 +15,9 @@ messages, append-only status transitions, template versions, campaigns, unsubscr
 state and webhook dedupe receipts. Mutable message bodies are erasable domain data,
 never immutable audit payloads. Lead deletion cascades to email bodies/history;
 mailbox credentials remain separately scoped to the connecting workspace/person.
+Revision 0172 also extends the versioned backup, restore-proof and restore-drill
+row-count contract to all eight email tables. Missing or changed mailbox/message/
+transition counts fail recovery validation; prior revision contracts stay intact.
 
 Mailbox OAuth is Outlook first, Gmail second. State is random, hashed, bound to
 workspace/person/sign-in session/provider, expires in ten minutes and is consumed
