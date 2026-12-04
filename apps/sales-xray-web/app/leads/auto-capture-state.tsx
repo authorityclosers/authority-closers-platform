@@ -124,6 +124,9 @@ export type Track = {
   stuck: boolean;
   /** Finished before the last step: a short call has a transcript and no report. */
   ended?: boolean;
+  /** The recording stays local, or needs an explicit file pick. */
+  cancelled?: boolean;
+  manualPick?: boolean;
   /**
    * sheet: the recording check opens over the call (Back returns to it); run:
    * a phone screen opens; else a link.
@@ -277,9 +280,18 @@ export function trackFor(
     return {
       done: 2,
       label: "Upload cancelled · the recording stays on the phone",
+      cancelled: true,
       stuck: true,
       recording: arrived,
       fix: setupFix,
+    };
+  if (native?.state === "ambiguous")
+    return {
+      done: 0,
+      label: "Choose the recording for this call",
+      stuck: true,
+      manualPick: true,
+      recording: "waiting",
     };
   if (
     recorder &&

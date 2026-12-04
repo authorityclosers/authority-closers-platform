@@ -1,0 +1,505 @@
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AutoCaptureItem, NativeCall } from "./native-phone";
+
+const phone = vi.hoisted(() => ({
+  inApp: true,
+  listeners: new Set<(call: NativeCall) => void>(),
+  status:
+    vi.fn<() => Promise<import("./native-phone").AutoCaptureStatus | null>>(),
+  readFile: vi.fn<() => Promise<File>>(),
+  account: { tenantId: "tenant", personId: "person", sessionId: "session" },
+  read: vi.fn<() => Promise<AutoCaptureItem[] | null>>(),
+  decline: vi.fn<() => Promise<boolean | null>>(),
+}));
+vi.mock("../workspace-access", () => ({
+  useWorkspaceAccess: () => ({ context: phone.account }),
+}));
+vi.mock("./native-phone", async (load) => ({
+  ...(await load<typeof import("./native-phone")>()),
+  inPhoneApp: () => phone.inApp,
+  afterCallCaptureStates: phone.read,
+  autoCaptureDecline: phone.decline,
+  readLastCall: async () => null,
+  autoCaptureStatus: phone.status,
+  readPhoneRecording: phone.readFile,
+  onPhoneCall: (listener: (call: NativeCall) => void) => {
+    phone.listeners.add(listener);
+    return () => phone.listeners.delete(listener);
+  },
+}));
+
+import { AfterCallRecording, recordingForCall } from "./after-call-recording";
+import { reportRows, WrapUpFrame } from "./wrap-up";
+import { trackFor } from "./auto-capture-state";
+import { LeadCard, LeadSheet } from "./lead-sheet";
+import type { LeadDetail } from "./leads-client";
+
+(
+  globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+let root: Root;
+let host: HTMLDivElement;
+const call: NativeCall = {
+  appCallId: "pin-1",
+  identity: "tenant:person",
+  leadId: "lead-1",
+  number: "",
+  startedMs: 1000000,
+  endedMs: 1072000,
+  durationSeconds: 72,
+  connected: true,
+  result: "answered",
+  recording: null,
+  final: true,
+};
+const job: AutoCaptureItem = {
+  id: "job-1",
+  leadId: "lead-1",
+  eventId: "event-1",
+  state: "waiting",
+  stamp: 1000100,
+  seconds: 72,
+  recordingMs: 72000,
+  canCancel: true,
+};
+const button = () =>
+  [...document.querySelectorAll("button")].find(
+    (b) => b.textContent === "Don't upload",
+  );
+async function show(value = call) {
+  await act(async () => root.render(<AfterCallRecording call={value} />));
+}
+beforeEach(() => {
+  vi.useFakeTimers();
+  phone.inApp = true;
+  phone.listeners.clear();
+  phone.status.mockReset().mockResolvedValue(null);
+  phone.readFile
+    .mockReset()
+    .mockRejectedValue(new Error("synthetic file must stay local"));
+  phone.account = {
+    tenantId: "tenant",
+    personId: "person",
+    sessionId: "session",
+  };
+  phone.read.mockReset().mockResolvedValue([{ ...job }]);
+  phone.decline.mockReset().mockResolvedValue(true);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("the after-call recording choice", () => {
+  it("shows the file's duration and confirms only the native decline acknowledgement", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    await show();
+    expect(host.textContent).toContain("Recording found · 1m 12s");
+    await act(async () => button()!.click());
+    expect(phone.decline).toHaveBeenCalledExactlyOnceWith(
+      "job-1",
+      "tenant:person",
+    );
+    expect(host.textContent).toContain("This recording won't be uploaded.");
+    expect(button()).toBeUndefined();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(host.textContent).toContain("This recording won't be uploaded.");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("shows a too-late refusal without claiming cancellation or offering another attempt", async () => {
+    phone.decline.mockResolvedValue(false);
+    await show();
+    await act(async () => button()!.click());
+    expect(host.textContent).toContain("The upload could not be stopped.");
+    expect(host.textContent).not.toContain("won't be uploaded");
+    expect(button()).toBeUndefined();
+  });
+  it("allows a failed acknowledgement to be retried and prevents double submission", async () => {
+    let finish!: (value: boolean | null) => void;
+    phone.decline.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await show();
+    const action = button()!;
+    await act(async () => action.click());
+    expect(action.disabled).toBe(true);
+    await act(async () => action.click());
+    expect(phone.decline).toHaveBeenCalledTimes(1);
+    await act(async () => finish(null));
+    expect(host.textContent).toContain("Could not stop the upload.");
+    expect(button()?.disabled).toBe(false);
+    phone.decline.mockResolvedValue(true);
+    await act(async () => button()!.click());
+    expect(host.textContent).toContain("won't be uploaded");
+  });
+  it.each(["uploading", "analysing", "report_ready", "held"])(
+    "never offers decline after the queue is %s",
+    async (state) => {
+      phone.read.mockResolvedValue([{ ...job, state, canCancel: true }]);
+      await show();
+      expect(button()).toBeUndefined();
+      expect(phone.decline).not.toHaveBeenCalled();
+    },
+  );
+  it("restores a persisted cancellation on reopening", async () => {
+    phone.read.mockResolvedValue([
+      { ...job, state: "cancelled", canCancel: false },
+    ]);
+    await show();
+    expect(host.textContent).toContain("This recording won't be uploaded.");
+    expect(button()).toBeUndefined();
+  });
+  it.each(["call", "queue"])(
+    "surfaces %s ambiguity and leaves the file for explicit manual attachment",
+    async (source) => {
+      phone.read.mockResolvedValue(
+        source === "queue" ? [{ ...job, state: "ambiguous" }] : [],
+      );
+      await show({
+        ...call,
+        ...(source === "call" ? { recordingSkipped: "ambiguous" } : {}),
+      });
+      expect(host.textContent).toContain("More than one recording matches.");
+      expect(host.textContent).toContain(
+        "Save how the call went, then add the recording on the lead.",
+      );
+      expect(button()).toBeUndefined();
+      expect(phone.decline).not.toHaveBeenCalled();
+    },
+  );
+  it("does not guess among repeat-call jobs or borrow another lead's upload", async () => {
+    phone.read.mockResolvedValue([
+      { ...job },
+      { ...job, id: "job-2", stamp: call.startedMs + 1000 },
+    ]);
+    await show();
+    expect(button()).toBeUndefined();
+    phone.read.mockResolvedValue([{ ...job, leadId: "other" }]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(button()).toBeUndefined();
+  });
+  it("keeps a known local decline available after a transient read failure", async () => {
+    await show();
+    phone.read.mockResolvedValue(null);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(button()).toBeDefined();
+  });
+  it("treats an older app or unavailable local read as unknown, never as no recording", async () => {
+    phone.read.mockResolvedValue(null);
+    await show();
+    expect(host.textContent).toContain("Recording controls are unavailable.");
+    expect(host.textContent).not.toContain("No recording found");
+    expect(button()).toBeUndefined();
+  });
+  it("ignores a stale queue response after moving to another call and removes listeners on close", async () => {
+    let finish!: (items: AutoCaptureItem[]) => void;
+    phone.read.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await show();
+    phone.read.mockResolvedValue([]);
+    await show({
+      ...call,
+      appCallId: "pin-2",
+      leadId: "other",
+      startedMs: 2000000,
+    });
+    await act(async () => finish([{ ...job }]));
+    expect(button()).toBeUndefined();
+    expect(host.textContent).not.toContain("Recording found");
+    expect(vi.getTimerCount()).toBe(1);
+    await act(async () => root.render(null));
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it("clears the old acknowledgement across calls and session changes", async () => {
+    await show();
+    await act(async () => button()!.click());
+    await show({ ...call, appCallId: "pin-2" });
+    expect(button()).toBeDefined();
+    phone.account = { ...phone.account, sessionId: "new-session" };
+    await show();
+    expect(button()).toBeDefined();
+  });
+  it("renders nothing in a browser or for another account's call", async () => {
+    phone.inApp = false;
+    await show();
+    expect(host.textContent).toBe("");
+    phone.inApp = true;
+    await show({ ...call, identity: "other:person" });
+    expect(host.textContent).toBe("");
+    expect(phone.read).not.toHaveBeenCalled();
+  });
+  it("wires the native call into the real lead sheet and declines without a server write", async () => {
+    Element.prototype.scrollIntoView = () => undefined;
+    const detail = {
+      lead: {
+        lead_id: call.leadId,
+        revision: 1,
+        name: "Ravi Kulkarni",
+        company: null,
+        city: null,
+        language: null,
+        interest: null,
+        phone_last4: "0000",
+        stage: "new",
+        stage_label: "New",
+        source: "manual",
+        source_label: "Added by hand",
+        owner_person_id: null,
+        owner_name: null,
+        why: "",
+        why_kind: "open",
+        next_action_at: null,
+        created_at: "2026-12-04T00:00:00Z",
+        attempts: 1,
+        calls: 1,
+        last_result: null,
+        last_result_label: null,
+        test_data: true,
+      },
+      phone: null,
+      email: null,
+      owner_reason: null,
+      next_action_note: null,
+      fields: [],
+      source_fields: [],
+      events: [],
+      can_edit: true,
+      can_assign: false,
+      reps: [],
+      call_mode: "phone",
+    } as LeadDetail;
+    const request = vi.fn(async (url: string) =>
+      url.includes(`/leads/${call.leadId}`)
+        ? Response.json(detail)
+        : Response.json({ detail: "Not Found" }, { status: 404 }),
+    );
+    vi.stubGlobal("fetch", request);
+    await act(async () =>
+      root.render(
+        <LeadSheet
+          leadId={call.leadId}
+          me={null}
+          onClose={() => undefined}
+          onChanged={() => undefined}
+        />,
+      ),
+    );
+    await act(async () =>
+      phone.listeners.forEach((listener) => listener(call)),
+    );
+    for (let i = 0; i < 10; i++)
+      await act(async () => {
+        await Promise.resolve();
+      });
+    const dialog = document.querySelector(
+      '[aria-label="After the call with Ravi Kulkarni"]',
+    );
+    expect(dialog?.textContent).toContain("Recording found · 1m 12s");
+    expect(dialog?.contains(button()!)).toBe(true);
+    const requestsBeforeDecline = request.mock.calls.length;
+    await act(async () => button()!.click());
+    expect(dialog?.textContent).toContain("This recording won't be uploaded.");
+    expect(phone.decline).toHaveBeenCalledExactlyOnceWith(
+      "job-1",
+      "tenant:person",
+    );
+    expect(request.mock.calls.length).toBe(requestsBeforeDecline);
+  });
+  it.each([null, false, true])(
+    "never lets the web auto-upload a phone file when native status is %s",
+    async (on) => {
+      Element.prototype.scrollIntoView = () => undefined;
+      phone.status.mockResolvedValue(
+        on === null
+          ? null
+          : {
+              supported: true,
+              on,
+              wifiOnly: true,
+              unanswered: true,
+            },
+      );
+      const found = {
+        source: "tree:synthetic",
+        name: "test-call.m4a",
+        size: 100,
+        durationMs: 72000,
+        ext: "m4a",
+        mime: "audio/mp4",
+        supported: true,
+      };
+      const detail = {
+        lead: {
+          lead_id: call.leadId,
+          revision: 1,
+          name: "Ravi Kulkarni",
+          stage: "new",
+          stage_label: "New",
+          source: "manual",
+          source_label: "Added by hand",
+          calls: 1,
+          attempts: 1,
+          why: "",
+          why_kind: "open",
+          test_data: true,
+        },
+        fields: [],
+        source_fields: [],
+        events: [],
+        can_edit: true,
+        can_assign: false,
+        reps: [],
+        call_mode: "phone",
+      } as unknown as LeadDetail;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) =>
+          url.includes("/call-ai/auto-analysis")
+            ? Response.json({
+                schema: "sales-xray-auto-analysis/1",
+                state: "on",
+                can_start: true,
+              })
+            : Response.json({ detail: "Not Found" }, { status: 404 }),
+        ),
+      );
+      await act(async () =>
+        root.render(
+          <LeadCard
+            detail={detail}
+            me={{
+              person_id: "person",
+              name: "Test",
+              role: "member",
+              can_manage: false,
+            }}
+            onChanged={() => undefined}
+            outcome={null}
+            phoneCall={{ ...call, recording: found }}
+          />,
+        ),
+      );
+      for (let i = 0; i < 12; i++)
+        await act(async () => {
+          await Promise.resolve();
+        });
+      expect(phone.status).toHaveBeenCalled();
+      expect(phone.readFile).not.toHaveBeenCalled();
+      expect(host.textContent).not.toContain("Analysis started automatically.");
+      if (on === true) {
+        expect(host.textContent).toContain("Automatic upload on");
+      } else {
+        const manual = [...host.querySelectorAll("button")].find((item) =>
+          item.textContent?.includes("Analyse this call's recording"),
+        );
+        expect(manual).toBeDefined();
+        await act(async () => manual!.click());
+        expect(phone.readFile).toHaveBeenCalledExactlyOnceWith(found);
+      }
+    },
+  );
+  it("renders inside the wrap-up frame across outcome steps, and omits controls once saved", async () => {
+    await act(async () =>
+      root.render(
+        <WrapUpFrame name="Ravi" call={call}>
+          <p>Step one</p>
+        </WrapUpFrame>,
+      ),
+    );
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      "Recording found · 1m 12s",
+    );
+    await act(async () =>
+      root.render(
+        <WrapUpFrame name="Ravi" call={call}>
+          <p>Step two</p>
+        </WrapUpFrame>,
+      ),
+    );
+    expect(button()).toBeDefined();
+    await act(async () =>
+      root.render(
+        <WrapUpFrame name="Ravi" call={call} asking={false}>
+          <p>Saved</p>
+        </WrapUpFrame>,
+      ),
+    );
+    expect(document.querySelector('[aria-label="Call recording"]')).toBeNull();
+  });
+});
+
+describe("after-call queue correlation", () => {
+  it("requires one matching lead/time job with a known compatible talk duration", () => {
+    expect(recordingForCall([job], call)).toEqual(job);
+    for (const invalid of [
+      { ...job, leadId: "other" },
+      { ...job, stamp: call.startedMs + 90001 },
+      { ...job, stamp: NaN },
+      { ...job, seconds: 3 },
+      { ...job, seconds: 0 },
+      { ...job, seconds: Infinity },
+    ])
+      expect(recordingForCall([invalid], call)).toBeNull();
+    expect(recordingForCall([job, { ...job, id: "other" }], call)).toBeNull();
+    expect(
+      recordingForCall([job], { ...call, durationSeconds: null }),
+    ).toBeNull();
+    expect(recordingForCall([job], { ...call, durationSeconds: 0 })).toBeNull();
+    expect(recordingForCall([job], { ...call, startedMs: 0 })).toBeNull();
+  });
+});
+
+describe("the saved report message after a local choice", () => {
+  it("does not promise a report for a declined recording", () => {
+    const track = trackFor({ ...job, state: "cancelled" }, null, false);
+    expect(reportRows(track, "Ravi")).toEqual({
+      title: "Recording kept on your phone",
+      rows: [],
+      line: "This recording won't be uploaded, so there is no report for this call.",
+    });
+  });
+  it("requests an explicit file choice for native ambiguity", () => {
+    const track = trackFor({ ...job, state: "ambiguous" }, null, false);
+    expect(reportRows(track, "Ravi").title).toBe(
+      "Choose the recording for this call",
+    );
+    expect(reportRows(track, "Ravi").line).toContain(
+      "More than one file matched",
+    );
+  });
+  it("preserves a confirmed server upload over stale native cancellation", () => {
+    const track = trackFor(
+      { ...job, state: "cancelled" },
+      { state: "uploaded" } as Parameters<typeof trackFor>[1],
+      false,
+    );
+    expect(reportRows(track, "Ravi").title).toBe(
+      "Your call report is on its way",
+    );
+    expect(reportRows(track, "Ravi").rows).toContainEqual({
+      label: "Uploaded",
+      state: "done",
+    });
+  });
+});

@@ -3451,9 +3451,11 @@ function RecordingUpload({
   // The found recording, uploaded and started under the standing consent.
   const startOnItsOwn = async () => {
     if (!found) return;
-    // The native queue owns Undo, network policy and retry identity for dialler files.
-    if (!readFound && (await autoCaptureStatus())?.on) {
-      setNativeCapture(true);
+    // Only the native queue may auto-upload dialler files: a missing/off status
+    // must not bypass Don't upload, network policy or retry identity in the web.
+    // The rep can still explicitly choose a manual recording below.
+    if (!readFound) {
+      if ((await autoCaptureStatus())?.on) setNativeCapture(true);
       return;
     }
     setError(null);
@@ -6094,6 +6096,7 @@ export function LeadSheet({
       {wrapping && detail ? (
         <WrapUpFrame
           name={detail.lead.name}
+          call={after?.heard ?? null}
           line={
             after?.heard?.connected === true
               ? `Talked ${talkTime(after.heard.durationSeconds ?? 0)} · just now`

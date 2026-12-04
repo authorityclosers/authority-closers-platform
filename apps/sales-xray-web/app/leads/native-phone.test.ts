@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NativeCall } from "./native-phone";
 
 import {
+  afterCallCaptureStates,
+  autoCaptureDecline,
   drainPhoneTelemetry,
   inPhoneApp,
   missedReason,
@@ -324,4 +326,111 @@ it("passes the authenticated call scope and ignores a different account's native
   phone.emit({ event: "call", call: record });
   expect(received).toHaveLength(1);
   stop();
+});
+
+describe("local after-call recording controls", () => {
+  const scope = "tenant:person";
+  it("reads metadata and declines through the native channel without sending audio", async () => {
+    setCallAccount(scope);
+    const { sent } = fakePhone(({ method }) =>
+      method === "autoCaptureLocalStates"
+        ? {
+            items: [
+              {
+                id: "job-1",
+                leadId: "lead-1",
+                state: "waiting",
+                stamp: 1000,
+                seconds: 72,
+                recordingMs: 72000,
+                canCancel: true,
+                source: "private",
+                number: "private",
+              },
+            ],
+          }
+        : { declined: true },
+    );
+    expect(await afterCallCaptureStates(scope)).toEqual([
+      {
+        id: "job-1",
+        eventId: "",
+        leadId: "lead-1",
+        state: "waiting",
+        stamp: 1000,
+        seconds: 72,
+        recordingMs: 72000,
+        canCancel: true,
+      },
+    ]);
+    expect(await autoCaptureDecline("job-1", scope)).toBe(true);
+    expect(sent).toEqual([
+      { method: "autoCaptureLocalStates", args: { identity: scope } },
+      { method: "autoCaptureDecline", args: { id: "job-1", identity: scope } },
+    ]);
+  });
+  it("requires a boolean durable acknowledgement and preserves a too-late refusal", async () => {
+    setCallAccount(scope);
+    fakePhone(() => ({ declined: "true" }));
+    expect(await autoCaptureDecline("job-1", scope)).toBeNull();
+    fakePhone(() => ({ declined: false }));
+    expect(await autoCaptureDecline("job-1", scope)).toBe(false);
+  });
+  it("does nothing for a browser, an empty job, or another account", async () => {
+    expect(await afterCallCaptureStates(scope)).toBeNull();
+    const { sent } = fakePhone(() => ({ declined: true }));
+    expect(await autoCaptureDecline("job-1", scope)).toBeNull();
+    setCallAccount(scope);
+    expect(await autoCaptureDecline("", scope)).toBeNull();
+    expect(await afterCallCaptureStates("other:person")).toBeNull();
+    expect(sent).toEqual([]);
+  });
+  it("drops old replies even when the seller switches away and back to the same account", async () => {
+    setCallAccount(scope);
+    fakePhone(() => ({ items: [], declined: true }));
+    const read = afterCallCaptureStates(scope);
+    const decline = autoCaptureDecline("job-1", scope);
+    setCallAccount("other:person");
+    setCallAccount(scope);
+    expect(await read).toBeNull();
+    expect(await decline).toBeNull();
+  });
+  it("rejects malformed queue rows and never trusts canCancel for an uploading job", async () => {
+    setCallAccount(scope);
+    fakePhone(() => ({
+      items: [
+        null,
+        {},
+        { id: "bad", leadId: "lead", state: "waiting", stamp: -1 },
+        {
+          id: "one",
+          leadId: "lead",
+          state: "uploading",
+          stamp: 1000,
+          canCancel: true,
+          recordingMs: -10,
+        },
+      ],
+    }));
+    expect(await afterCallCaptureStates(scope)).toEqual([
+      {
+        id: "one",
+        eventId: "",
+        leadId: "lead",
+        state: "uploading",
+        stamp: 1000,
+        seconds: 0,
+        recordingMs: 0,
+        canCancel: false,
+      },
+    ]);
+    fakePhone(() => ({}));
+    expect(await afterCallCaptureStates(scope)).toBeNull();
+  });
+  it("keeps the native ambiguity reason on the call", () => {
+    expect(
+      parseCall({ leadId: "lead", recordingSkipped: "ambiguous" })
+        ?.recordingSkipped,
+    ).toBe("ambiguous");
+  });
 });

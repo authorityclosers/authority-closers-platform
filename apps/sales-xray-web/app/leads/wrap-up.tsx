@@ -36,6 +36,8 @@ import { CombinedCheckin } from "../ask-dipak/combined-checkin";
 import { trackFor, watchCapture, type Track } from "./auto-capture-state";
 import { when, type LeadDetail } from "./leads-client";
 import styles from "./wrap-up.module.css";
+import { AfterCallRecording } from "./after-call-recording";
+import type { NativeCall } from "./native-phone";
 
 /** Step 2 hands the frame its way back to step 1 (null on step 1). */
 export const WrapBack = createContext<
@@ -47,10 +49,13 @@ export function WrapUpFrame({
   line,
   onLater,
   asking = true,
+  call = null,
   children,
 }: {
   /** Still asking (not the Saved screen). */
   asking?: boolean;
+  /** The exact call being answered; absent for manual/browser wrap-ups. */
+  call?: NativeCall | null;
   /** The lead's name, at the top: whose call this is. */
   name: string;
   /** "Talked 4 min 12 s · just now", when the phone said. */
@@ -143,7 +148,10 @@ export function WrapUpFrame({
           </span>
         </header>
         <WrapBack.Provider value={register}>
-          <div className={styles.body}>{children}</div>
+          <div className={styles.body}>
+            {asking && call ? <AfterCallRecording call={call} /> : null}
+            {children}
+          </div>
         </WrapBack.Provider>
       </div>
     </div>,
@@ -164,6 +172,18 @@ export function reportRows(
 ): { title: string; rows: Row[]; line: string | null } {
   const onItsWay = "Your call report is on its way";
   const reading = "Reading the call · about 2 min";
+  if (track?.cancelled)
+    return {
+      title: "Recording kept on your phone",
+      rows: [],
+      line: "This recording won't be uploaded, so there is no report for this call.",
+    };
+  if (track?.manualPick)
+    return {
+      title: "Choose the recording for this call",
+      rows: [],
+      line: `More than one file matched. Add the right recording on ${first}'s page to get a report.`,
+    };
   if (!track || track.done < 0)
     return {
       title: onItsWay,
