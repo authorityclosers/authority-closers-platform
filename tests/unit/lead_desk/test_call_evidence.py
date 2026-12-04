@@ -91,3 +91,34 @@ def test_a_later_provider_row_or_null_ring_cannot_replace_the_first_call() -> No
     assert result["log_id"] == "244" and result["connected"] is False
     assert result["duration_seconds"] == 0 and result["ring_seconds"] == 39
     assert result["raw_type"] == 2
+
+
+def test_measured_provider_start_replaces_tap_only_in_the_projection() -> None:
+    from datetime import timedelta
+
+    from ac_platform.lead_desk.call_evidence import call_started_at
+
+    tap = datetime(2026, 12, 4, 14, 55, 56, tzinfo=UTC)
+    dial = tap + timedelta(seconds=21)
+    call = PhoneLogCall(
+        log_id="254",
+        number="9876073004",
+        started_at=dial,
+        duration_seconds=0,
+        direction="outgoing",
+        confirmation="call_log",
+        ring_seconds=25,
+    )
+    base = {"confirmation": "not_confirmed", "log_id": "app-pin"}
+    marker = {EVIDENCE: "event", **values(call)}
+    projected = overlay(base, [marker])
+    assert call_started_at(projected, tap) == dial
+    assert projected["ring_seconds"] == 25
+    assert base == {"confirmation": "not_confirmed", "log_id": "app-pin"}
+    # Late missing-log retry / a different provider row cannot move this call's time.
+    retry = {EVIDENCE: "event", "confirmation": "not_confirmed", "started_at": tap.isoformat()}
+    other = {**marker, "log_id": "255", "started_at": (dial + timedelta(seconds=89)).isoformat()}
+    assert call_started_at(overlay(projected, [retry, other]), tap) == dial
+    for value in (None, "invalid", "2026-12-04T14:56:17"):
+        assert call_started_at({"confirmation": "call_log", "started_at": value}, tap) == tap
+    assert call_started_at({"confirmation": "manual", "started_at": dial.isoformat()}, tap) == tap
