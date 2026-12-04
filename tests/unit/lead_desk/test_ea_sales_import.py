@@ -21,7 +21,7 @@ def row(**extra: str) -> dict[str, str]:
         "phone_e164": "+919876073001",
         "email": "fictional@example.com",
         "owner": "Fictional Seller",
-        "source_system": "neeti_crm_export",
+        "source_system": "ea_crm_export",
         "status_raw": "Low Budget",
         "campaign": "Demo",
         "created_at": "2026-06-25T12:00:00+05:30",
@@ -37,9 +37,9 @@ def test_keep_source_fields_and_dates_without_inventing_loss() -> None:
     spec = tool.prepare([source])
     imported = spec["history_rows"][0]
     assert imported["stage"] == "follow_up"
-    assert imported["record"]["Owner in Neeti"] == "Fictional Seller"
+    assert imported["record"]["Owner in EA CRM"] == "Fictional Seller"
     assert all(imported["record"][k] == v for k, v in source.items())
-    assert imported["label"] == "Neeti CRM / Demo"
+    assert imported["label"] == "EA CRM / Demo"
     assert imported["received_at"] == source["created_at"]
     assert "created_at" not in imported  # never backdate the stored lead
 

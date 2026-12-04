@@ -129,21 +129,21 @@
       "Shop / office"
      ],
      "group": "Buyer profile",
-     "evidence": "Neeti app Add lead + buyer profile (web walk 4 Dec)"
+     "evidence": "reference CRM app Add lead + buyer profile (web walk 4 Dec)"
     },
     {
      "key": "budget_min",
      "label": "Budget from (₹)",
      "type": "money_inr",
      "group": "Buyer profile",
-     "evidence": "Neeti"
+     "evidence": "reference CRM"
     },
     {
      "key": "budget_max",
      "label": "Budget up to (₹)",
      "type": "money_inr",
      "group": "Buyer profile",
-     "evidence": "Neeti"
+     "evidence": "reference CRM"
     },
     {
      "key": "timeline",
@@ -157,7 +157,7 @@
       "90+ days"
      ],
      "group": "Buyer profile",
-     "evidence": "Neeti"
+     "evidence": "reference CRM"
     },
     {
      "key": "finance",
@@ -169,7 +169,7 @@
       "Loan needed"
      ],
      "group": "Buyer profile",
-     "evidence": "Neeti"
+     "evidence": "reference CRM"
     },
     {
      "key": "buyer_type",
@@ -181,7 +181,7 @@
       "NRI"
      ],
      "group": "Buyer profile",
-     "evidence": "Neeti (+NRI: Sell.Do routing)"
+     "evidence": "reference CRM (+NRI: Sell.Do routing)"
     },
     {
      "key": "purpose",
@@ -193,7 +193,7 @@
       "Rental income"
      ],
      "group": "Buyer profile",
-     "evidence": "Neeti"
+     "evidence": "reference CRM"
     },
     {
      "key": "possession",
@@ -219,14 +219,14 @@
      "label": "Occupation / employer",
      "type": "text",
      "group": "Buyer profile",
-     "evidence": "Neeti"
+     "evidence": "reference CRM"
     },
     {
      "key": "project",
      "label": "Project",
      "type": "link_project",
      "group": "Interest",
-     "evidence": "Neeti, Sell.Do"
+     "evidence": "reference CRM, Sell.Do"
     },
     {
      "key": "deal_type",
@@ -329,7 +329,7 @@
     "possession",
     "site_visit_commitment"
    ],
-   "evidence": "Neeti app + site (developer, mandate firm, channel partner, marketing agency in its demo form); Sell.Do sub-type pages; LeadSquared RE pages and Group Satellite / MS Realty cases; Bigin Real Estate template."
+   "evidence": "reference CRM app + site (developer, mandate firm, channel partner, marketing agency in its demo form); Sell.Do sub-type pages; LeadSquared RE pages and Group Satellite / MS Realty cases; Bigin Real Estate template."
   },
   {
    "id": "education",
@@ -1668,7 +1668,7 @@
    "effort": "M",
    "what": "Sign-up asks 'What do you sell?' (one screen, 8 tiles + sub-type chips; real estate: builder, broker / channel partner, mandate firm, marketing agency). Settings > Workspace shows and changes it. Stored on the organisation; each pipeline still keeps its own kind of business. A workspace with no type picked stays exactly as today (owner rule): one dismissible admin card, no automatic switch.",
    "sx_today": "SX has a 'kind of business' per pipeline (journey version industry; journey-view.tsx BusinessCard, owner 22 Oct) and report settings resolve an org's industry from its newest stages. No workspace-level type, no sub-types.",
-   "market": "Neeti demo form (5 business types); Bigin per-industry templates; LeadSquared verticals."
+   "market": "reference CRM demo form (5 business types); Bigin per-industry templates; LeadSquared verticals."
   },
   {
    "id": "IP-02",
@@ -1686,7 +1686,7 @@
    "effort": "L",
    "what": "Typed fields: text, number, money in lakh/crore, percent, select, multi-select, tags, date, datetime, yes/no, phone, link to project, dynamic select (admin list). Grouped into cards. Shown on the lead page, Add lead, the phone, list columns, filters, smart views, import/export mapping, form/webhook/Meta field mapping, the API and Ask AI. Per-field visibility by role and a 'sensitive' flag (hidden from exports and never sent to ad platforms). P1-1's buyer profile is the real-estate field group on this engine.",
    "sx_today": "No lead custom fields in SX today (git grep of lead_desk for custom_field / field_definitions finds only Meta form keys). Call facts are a fixed generic taxonomy.",
-   "market": "Privyr custom client fields (text/number/date/dropdown); Kylas/TeleCRM custom fields; Neeti fixed buyer profile."
+   "market": "Privyr custom client fields (text/number/date/dropdown); Kylas/TeleCRM custom fields; reference CRM fixed buyer profile."
   },
   {
    "id": "IP-04",
@@ -1695,7 +1695,7 @@
    "effort": "M",
    "what": "Lead / appointment / won / value / product words from the pack drive page titles, buttons, KPI tiles, queue tabs, smart views, Home cards, reports and notifications (e.g. Buyer / Site visit / Booked; Student / Demo class / Enrolled; Patient / Appointment / Treatment started). English first; Hindi and Marathi with the UI language work.",
    "sx_today": "Stage labels already come from the profile; every other word is fixed ('Lead', 'Meeting').",
-   "market": "Bigin renames the whole object model; Neeti uses buyer / site visit / booking throughout."
+   "market": "Bigin renames the whole object model; reference CRM uses buyer / site visit / booking throughout."
   },
   {
    "id": "IP-05",
@@ -1713,7 +1713,7 @@
    "effort": "M",
    "what": "Add pack.<industry>.* types to the call taxonomy (the module already reserves this prefix). Each pack field marked call_fact is extracted and offered back to the lead with accept / edit / reject (the existing facts flow). Report settings already default per industry.",
    "sx_today": "call_data/taxonomy.py: 'Industry packs (later) add types under their own pack.<industry>. prefix'. Generic facts (budget, timeline, decision, needs, objections) already write back with review.",
-   "market": "Neeti RE call AI (BHK/budget from calls); LeadSquared offer engines."
+   "market": "reference CRM RE call AI (BHK/budget from calls); LeadSquared offer engines."
   },
   {
    "id": "IP-07",
@@ -1722,7 +1722,7 @@
    "effort": "M",
    "what": "On choosing a type: stages for the sub-type (new stage profiles where the table below differs from today's), lost reasons, starter tags, sources list, smart views, quick-message and WhatsApp template starters, Ask AI suggestions, trial demo data. Nothing is applied to a workspace that already has leads without the admin's confirm (existing template map flow).",
    "sx_today": "Stage profiles and report defaults exist; no per-industry tags, lost reasons, views or templates.",
-   "market": "Neeti starter real-estate tags; Bigin deal tags per template."
+   "market": "reference CRM starter real-estate tags; Bigin deal tags per template."
   },
   {
    "id": "IP-08",

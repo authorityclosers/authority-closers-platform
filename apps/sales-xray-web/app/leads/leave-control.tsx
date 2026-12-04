@@ -218,7 +218,13 @@ export function LeaveControl({
   );
 }
 
-export function MyLeave({ onChanged }: { onChanged?: () => void }) {
+export function MyLeave({
+  onChanged,
+  onAvailability,
+}: {
+  onChanged?: () => void;
+  onAvailability?: (value: Availability) => void;
+}) {
   const [value, setValue] = useState<Availability | null>(null);
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0);
@@ -231,6 +237,7 @@ export function MyLeave({ onChanged }: { onChanged?: () => void }) {
           if (!controller.signal.aborted) {
             setValue(answer);
             setFailed(false);
+            onAvailability?.(answer);
           }
         })
         .catch(() => {
@@ -242,7 +249,7 @@ export function MyLeave({ onChanged }: { onChanged?: () => void }) {
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [version]);
+  }, [version, onAvailability]);
   return (
     <Panel title="Leave and availability">
       {failed || late ? (
@@ -264,6 +271,7 @@ export function MyLeave({ onChanged }: { onChanged?: () => void }) {
             self
             onChanged={(answer) => {
               setValue(answer);
+              onAvailability?.(answer);
               onChanged?.();
             }}
           />

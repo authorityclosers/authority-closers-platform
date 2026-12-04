@@ -21,7 +21,15 @@ if TYPE_CHECKING:
 EVIDENCE = "phone_evidence_for"
 MANUAL = "call_confirmation_for"
 NAMESPACE = UUID("67e814cc-6fca-43b7-8872-15da3432b62b")
-FIELDS = ("confirmation", "duration_seconds", "connected", "ring_seconds", "raw_type", "log_id")
+FIELDS = (
+    "confirmation",
+    "duration_seconds",
+    "connected",
+    "ring_seconds",
+    "raw_type",
+    "log_id",
+    "started_at",
+)
 
 
 def values(call: PhoneLogCall) -> dict[str, Any]:
@@ -35,6 +43,7 @@ def values(call: PhoneLogCall) -> dict[str, Any]:
         "ring_seconds": call.ring_seconds,
         "raw_type": call.raw_type,
         "log_id": call.log_id,
+        **({"started_at": call.started_at.isoformat()} if known else {}),
     }
 
 
@@ -117,6 +126,19 @@ async def evidence_for(
     return result
 
 
+def call_started_at(data: Mapping[str, Any], fallback: datetime) -> datetime:
+    """Provider time is a read projection; the intent/audit timestamp stays immutable."""
+    value = data.get("started_at")
+    if data.get("confirmation") == "call_log" and isinstance(value, str):
+        try:
+            started = datetime.fromisoformat(value)
+        except ValueError:
+            return fallback
+        if started.tzinfo is not None:
+            return started
+    return fallback
+
+
 async def project_rows(db: AsyncSession, tenant_id: UUID, rows: list[CallRow]) -> list[CallRow]:
     tracked = [row.event_id for row in rows]
     markers = await evidence_for(db, tenant_id, tracked)
@@ -127,7 +149,7 @@ async def project_rows(db: AsyncSession, tenant_id: UUID, rows: list[CallRow]) -
         data = overlay(row.data, markers.get(str(row.event_id), ()))
         if is_dial(row.data) and data.get("confirmation") == "call_log":
             data[PHONE_SECONDS] = data.get("duration_seconds", 0)
-        projected.append(row._replace(data=data))
+        projected.append(row._replace(data=data, at=call_started_at(data, row.at)))
     return projected
 
 

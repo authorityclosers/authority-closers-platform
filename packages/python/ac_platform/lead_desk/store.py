@@ -3100,9 +3100,11 @@ class LeadDesk:
                 return datetime.fromisoformat(value)
             return None
 
+        from .call_evidence import call_started_at
+
         return LeadEventView(
             kind=event.kind,
-            at=event.created_at,
+            at=call_started_at(call, event.created_at) if call is not None else event.created_at,
             actor_name=names.get(event.actor_person_id) if event.actor_person_id else None,
             actor_person_id=event.actor_person_id,
             actor_photo_url=(photos or {}).get(event.actor_person_id)

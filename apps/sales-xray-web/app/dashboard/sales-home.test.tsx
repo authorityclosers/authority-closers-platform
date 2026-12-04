@@ -760,3 +760,72 @@ it("gives a Viewer the team's Home with nothing to change", async () => {
     ),
   ).toBe(false);
 });
+
+it.each([false, true])(
+  "keeps the personal Home sections before Work queue (manager=%s)",
+  async (manager) => {
+    const personal = desk([row("Fictional buyer")]);
+    const own = {
+      counts: { new: 1, open_leads: 3, follow_ups_today: 0 },
+      numbers: personal.numbers,
+      numbers_week: personal.numbers,
+      numbers_month: personal.numbers,
+      to_call_today: { left: 1, called: 2 },
+      next_lead: personal.queue[0],
+      upcoming: [],
+      new_key: "new",
+      open_key: "open_leads",
+    };
+    answer({
+      "/v1/lead-desk": {
+        ...(manager ? owner(personal) : personal),
+        sides: { inbound: own, cold: own },
+      },
+      "/v1/lead-desk/sides?scope=mine": { inbound: true, cold: false },
+      "/v1/lead-desk/tasks?view=today": { tasks: [], counts: {} },
+      "/v1/lead-desk/tasks?view=overdue": { tasks: [], counts: {} },
+      "/v1/lead-desk/work-queue": {
+        fresh: [],
+        stale: [],
+        hot: [],
+        due: [],
+        overdue: [],
+        upcoming: [],
+        visits: [],
+        counts: {
+          fresh: 0,
+          stale: 0,
+          hot: 0,
+          due: 0,
+          overdue: 0,
+          upcoming: 0,
+          visits: 0,
+        },
+        generated_at: "2026-12-04T06:00:00Z",
+      },
+    });
+    await mount(manager);
+    if (manager) {
+      // Team does not gain a personal queue; Me keeps the same order as a seller.
+      expect(host.textContent).not.toContain("Work queue");
+      await act(async () =>
+        [...host.querySelectorAll("button")]
+          .find((b) => b.textContent === "Me")!
+          .click(),
+      );
+    }
+    const headings = [...host.querySelectorAll("h2,h3")].map(
+      (h) => h.textContent,
+    );
+    const queueIndex = headings.indexOf("Work queue");
+    for (const title of ["Today's overview", "Next action", "Done today"]) {
+      expect(headings.indexOf(title)).toBeGreaterThanOrEqual(0);
+      expect(headings.indexOf(title)).toBeLessThan(queueIndex);
+    }
+    expect(
+      host.querySelector('[role="tablist"][aria-label="Work queue"]'),
+    ).not.toBeNull();
+    expect(host.querySelector("#queue-tab-visits")).toBeNull();
+    expect(host.querySelector("#queue-tab-hot")).toBeNull();
+  },
+);

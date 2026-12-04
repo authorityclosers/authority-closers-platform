@@ -83,3 +83,92 @@ it("does not show an empty queue while it is loading", async () => {
   expect(host.textContent).not.toContain("Nothing urgent right now");
   expect(host.textContent).toContain("Work queue");
 });
+
+it.each(["priority", "visits", "hot"])(
+  "hides zero-count optional tabs and recovers the saved %s selection",
+  async (saved) => {
+    window.history.replaceState(null, "", `/dashboard?queue=${saved}`);
+    vi.mocked(readWorkQueue).mockResolvedValue({
+      ...queue,
+      visits: [],
+      hot: [],
+      counts: { ...queue.counts, visits: 0, hot: 0 },
+    });
+    await act(async () => root.render(<WorkQueue />));
+    const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    expect(tabs).toHaveLength(5);
+    expect(host.querySelector("#queue-tab-visits")).toBeNull();
+    expect(host.querySelector("#queue-tab-hot")).toBeNull();
+    expect(host.querySelector('[aria-selected="true"]')?.id).toBe(
+      "queue-tab-priority",
+    );
+    expect(
+      host.querySelector('[role="tabpanel"]')?.getAttribute("aria-labelledby"),
+    ).toBe("queue-tab-priority");
+    // End and wrap use the visible tabs, including focus and selected panel.
+    await act(async () =>
+      tabs[0].dispatchEvent(
+        new KeyboardEvent("keydown", { key: "End", bubbles: true }),
+      ),
+    );
+    expect(document.activeElement).toBe(tabs[4]);
+    expect(tabs[4].getAttribute("aria-selected")).toBe("true");
+    await act(async () =>
+      tabs[4].dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+      ),
+    );
+    expect(document.activeElement).toBe(tabs[0]);
+    await act(async () =>
+      tabs[0].dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+      ),
+    );
+    expect(document.activeElement).toBe(tabs[4]);
+  },
+);
+
+it.each(["visits", "hot"] as const)(
+  "retains the non-empty %s tab independently",
+  async (key) => {
+    const other = key === "visits" ? "hot" : "visits";
+    vi.mocked(readWorkQueue).mockResolvedValue({
+      ...queue,
+      counts: { ...queue.counts, [other]: 0 },
+    });
+    await act(async () => root.render(<WorkQueue />));
+    expect(host.querySelector(`#queue-tab-${other}`)).toBeNull();
+    const button = host.querySelector<HTMLButtonElement>(`#queue-tab-${key}`)!;
+    expect(button.textContent).toContain("(1)");
+    await act(async () => button.click());
+    expect(button.getAttribute("aria-selected")).toBe("true");
+    expect(host.querySelector('[role="tabpanel"]')?.textContent).toContain(
+      "Fictional buyer",
+    );
+  },
+);
+
+it("returns to Priority when a refresh empties the selected optional tab", async () => {
+  window.history.replaceState(null, "", "/dashboard?queue=hot");
+  await act(async () => root.render(<WorkQueue />));
+  expect(
+    host.querySelector("#queue-tab-hot")?.getAttribute("aria-selected"),
+  ).toBe("true");
+  vi.mocked(readWorkQueue).mockResolvedValue({
+    ...queue,
+    hot: [],
+    counts: { ...queue.counts, hot: 0 },
+  });
+  await act(async () =>
+    [...host.querySelectorAll<HTMLButtonElement>("button")]
+      .find((b) => b.textContent === "Refresh")!
+      .click(),
+  );
+  expect(host.querySelector("#queue-tab-hot")).toBeNull();
+  expect(host.querySelector('[aria-selected="true"]')?.id).toBe(
+    "queue-tab-priority",
+  );
+  expect(
+    host.querySelector('[role="tabpanel"]')?.getAttribute("aria-labelledby"),
+  ).toBe("queue-tab-priority");
+});
