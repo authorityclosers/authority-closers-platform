@@ -134,6 +134,7 @@ import type { FirstTapEvent } from "./first-tap";
 import { callStep } from "./phone-call-steps";
 import { CompanyCallStrip, useCompanyCall } from "./company-call";
 import { LeadTasks } from "./lead-tasks";
+import { LeadEmail } from "../email/lead-email";
 import { AddTaskSheet } from "./add-task-sheet";
 import { ReminderTime, reminderAt } from "./reminder-time";
 import {
@@ -4968,6 +4969,9 @@ export function LeadCard({
       <MeetingCard detail={detail} onChanged={onChanged} />
       <LeadTasks detail={detail} onChanged={onChanged} />
       {idleLog && (!primarySlot || hidePrimary || formOpen) ? question : null}
+      {detail.can_edit ? (
+        <LeadEmail key={lead.lead_id} leadId={lead.lead_id} />
+      ) : null}
       <Picker open={more} onClose={() => setMore(false)} title="More">
         <ul className={page.moreList}>
           <li>
