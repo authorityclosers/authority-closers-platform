@@ -57,8 +57,7 @@ import { PLAY_LISTING } from "../app-compatibility-provider";
 import { openBugReport } from "../bug-report/open";
 import { markPhoneOnboarded } from "../leads/phone-onboarding";
 import styles from "../leads/phone-onboarding.module.css";
-import { OemRecordingWizard } from "./oem-recording-wizard";
-import { oemGuide } from "./oem-recording-guide";
+import { recorderGuide } from "../leads/phone-setup-words";
 import {
   askNotifications,
   autoCaptureSetup,
@@ -66,6 +65,9 @@ import {
   captureForSetup,
   forgetCaptureForSetup,
   onPhoneSignal,
+  openDialer,
+  pickRecordingsFolder,
+  recorderOpen,
   setupMark,
   setupOpen,
   setupStatus,
@@ -84,6 +86,7 @@ import { recordCaptureSetup, type CaptureSetup } from "./capture-setup-client";
 import {
   finishedPhone,
   markRecordingsLater,
+  markTestCall,
   phoneFacts,
   recordingProven,
   recordingsReady,
@@ -461,6 +464,355 @@ function ConsentStep({
   );
 }
 
+/** A recording's length as a clock: 0:10. */
+const clock = (ms: number) => {
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+};
+
+/** The phone's own word in a sentence: "Redmi" for a Redmi 13, else its maker. */
+function phoneWord(model: string, family: string): string {
+  const first = model.trim().split(/\s+/)[0] ?? "";
+  return /^(redmi|poco|galaxy|pixel|oneplus|nord|iqoo|realme|vivo|oppo)$/i.test(
+    first,
+  )
+    ? first
+    : (BRAND[family] ?? "phone");
+}
+
+/** A test call's recording is looked for this long after the seller comes back. */
+const TEST_WAIT_MS = 45_000;
+
+type TestCall = { started: number; found: number | null; gaveUp: boolean };
+
+type RecordingItem = {
+  key: "recorder" | "folder" | "test";
+  label: string;
+  done: boolean;
+  say: string;
+};
+
+/**
+ * Step 3: recording as one checked list (competitor teardown #6, 1 Nov 2026):
+ * the Phone app's switch, the recordings folder, then a 10-second test call
+ * the seller places, until a recording is found. Each line checks itself and
+ * says what is still missing; a Phone app that keeps recordings private says
+ * so first.
+ */
+function RecordingsStep({
+  titleId,
+  phone,
+  leave,
+  refresh,
+  onDone,
+  onSkip,
+}: {
+  titleId: string;
+  phone: Phone;
+  leave: (after: () => Promise<void>) => void;
+  refresh: () => Promise<Phone>;
+  onDone: () => void;
+  /** Skip the test call: on, and no closing "isn't working yet" screen. */
+  onSkip: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [test, setTest] = useState<TestCall | null>(null);
+  const [now] = useState(() => Date.now());
+  const look = useRef(refresh);
+  useEffect(() => {
+    look.current = refresh;
+  });
+
+  // A test call is out: its recording is looked for every few seconds and when
+  // the app comes back, until it is found or the seller has been back a while.
+  const waitingFrom =
+    test && test.found === null && !test.gaveUp ? test.started : null;
+  useEffect(() => {
+    if (waitingFrom === null) return;
+    let stopped = false;
+    let giveUp: number | undefined;
+    const check = async () => {
+      const next = await look.current();
+      const newest = next.facts?.newestMs ?? null;
+      if (stopped || newest === null || newest < waitingFrom) return;
+      if (next.facts) markTestCall(next.facts.device);
+      setTest((value) => (value ? { ...value, found: newest } : value));
+    };
+    const timer = window.setInterval(() => void check(), 4_000);
+    const stop = onPhoneSignal((event) => {
+      if (event !== "resume") return;
+      void check();
+      giveUp ??= window.setTimeout(
+        () =>
+          setTest((value) =>
+            value && value.found === null ? { ...value, gaveUp: true } : value,
+          ),
+        TEST_WAIT_MS,
+      );
+    });
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      window.clearTimeout(giveUp);
+      stop();
+    };
+  }, [waitingFrom]);
+
+  const facts = phone.facts;
+  const status = phone.status;
+  if (!facts || !status) return null;
+  const guide = recorderGuide(status.recorder, status.family);
+  const dialer = status.recorder?.dialerLabel ?? "your Phone app";
+  const Dialer = dialer.charAt(0).toUpperCase() + dialer.slice(1);
+
+  if (facts.privateDialler)
+    return (
+      <Screen
+        icon={Mic}
+        title={`${Dialer} keeps recordings private here`}
+        titleId={titleId}
+        line={guide.lead}
+        actions={
+          <>
+            {status.recorder?.switchTo ? (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  void recorderOpen("defaultDialer").then((opened) => {
+                    if (opened)
+                      leave(async () => {
+                        const next = await refresh();
+                        if (!next.facts?.privateDialler)
+                          setNote("Now pick its recordings folder.");
+                      });
+                  });
+                }}
+              >
+                Choose the Phone app
+              </Button>
+            ) : null}
+            <Button
+              variant={status.recorder?.switchTo ? "ghost" : "primary"}
+              onClick={onDone}
+            >
+              Continue without recordings
+            </Button>
+          </>
+        }
+      >
+        <ol className={styles.steps}>
+          {guide.steps.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ol>
+        {note ? <p className={own.note}>{note}</p> : null}
+      </Screen>
+    );
+
+  const recorderOn =
+    !facts.recorderOff &&
+    (status.recorder?.recording === "on" || status.checks.recorder === true);
+  const tested = test?.found ?? null;
+  const proven = tested !== null || recordingProven(facts);
+  const when = savedWhen(facts.newestMs, now);
+  const testSay =
+    tested !== null
+      ? `Test recording found ✓${facts.newestDurationMs ? ` ${clock(facts.newestDurationMs)}` : ""}`
+      : proven
+        ? when
+          ? `Last call recording found ${when}.`
+          : "A call recording was found."
+        : !test
+          ? "Call anyone for 10 seconds from your Phone app (a friend, or your own voicemail), then come back."
+          : !test.gaveUp
+            ? "Looking for the test recording…"
+            : recorderOn
+              ? `No recording arrived in the folder you chose. Check ${dialer} records all calls, or choose the folder again, then test again.`
+              : `No recording arrived: turn on Call recording in ${dialer} for all calls, then test again.`;
+  const items: RecordingItem[] = [
+    {
+      key: "recorder",
+      label: `Call recording on in ${dialer}`,
+      done: recorderOn,
+      say: recorderOn
+        ? "On."
+        : facts.recorderOff
+          ? "Off: calls aren't saved yet."
+          : "This phone can't say: check it records all calls.",
+    },
+    {
+      key: "folder",
+      label: "Recordings folder chosen",
+      done: facts.folderPicked,
+      // Name the folder and the two taps (SX-AUTOUPLOAD, 25 Nov 2026: sellers picked "Recordings" while the
+      // dialer saved to "Music/Recordings/Call Recordings", so nothing ever uploaded; judged design U2).
+      say: facts.folderPicked
+        ? "Chosen."
+        : folderHint(status.recorder?.folders),
+    },
+    { key: "test", label: "10-second test call", done: proven, say: testSay },
+  ];
+  const left = items.filter((item) => !item.done).length;
+  const first = items.find((item) => !item.done)?.key ?? null;
+
+  const chooseFolder = () => {
+    setBusy(true);
+    setNote(null);
+    void pickRecordingsFolder().then(async (picked) => {
+      const next = picked ? await refresh() : phone;
+      setBusy(false);
+      if (!next.facts?.folderPicked)
+        setNote("No folder chosen yet. Tap Choose the folder again.");
+    });
+  };
+  const startTest = () => {
+    setTest({ started: Date.now(), found: null, gaveUp: false });
+    openDialer();
+  };
+
+  let actions: ReactNode;
+  if (first === "recorder")
+    actions = (
+      <>
+        <Button
+          variant="primary"
+          onClick={() => {
+            void setupOpen("recorder").then((opened) => {
+              if (!opened) {
+                setNote(
+                  "Open your Phone app's settings yourself, then come back.",
+                );
+                return;
+              }
+              // A switch the phone can read is checked on the way back; one it
+              // can't counts as done once the seller has been there.
+              leave(async () => {
+                if (status.recorder?.recording !== "off")
+                  await setupMark("recorder", true);
+                await refresh();
+              });
+            });
+          }}
+        >
+          Open call recording settings
+        </Button>
+        <Button
+          variant="ghost"
+          onClick={() => {
+            void setupMark("recorder", true).then(() => refresh());
+          }}
+        >
+          It&apos;s on
+        </Button>
+      </>
+    );
+  else if (first === "folder")
+    actions = (
+      <Button
+        variant="primary"
+        disabled={busy}
+        aria-busy={busy || undefined}
+        onClick={chooseFolder}
+      >
+        Choose the folder
+      </Button>
+    );
+  else if (first === "test")
+    actions = (
+      <>
+        {/* Skip beside the dialer, never under the fold (Redmi QA on
+            production, 10 Nov 2026: at 130% text it showed only after a
+            scroll, so the test call felt forced). */}
+        <span className={own.pair}>
+          {!test || test.gaveUp ? (
+            <Button variant="primary" onClick={startTest}>
+              {test ? "Test again" : "Open the dialer"}
+            </Button>
+          ) : null}
+          <Button
+            variant="ghost"
+            aria-label="Skip the test call"
+            onClick={onSkip}
+          >
+            Skip
+          </Button>
+        </span>
+        {test?.gaveUp && recorderOn ? (
+          <Button variant="ghost" disabled={busy} onClick={chooseFolder}>
+            Choose the folder again
+          </Button>
+        ) : null}
+      </>
+    );
+  else
+    actions = (
+      <Button variant="primary" onClick={onDone}>
+        Continue
+      </Button>
+    );
+
+  return (
+    <Screen
+      icon={Mic}
+      title={
+        left
+          ? `Your ${phoneWord(facts.model, facts.family)} can record · ${left === 1 ? "1 step" : `${left} steps`}`
+          : "Recording works"
+      }
+      titleId={titleId}
+      line="Each step checks itself."
+      actions={actions}
+    >
+      <ul className={own.checks} aria-label="Recording setup">
+        {items.map((item) => (
+          <li key={item.key} data-on={item.done ? "" : undefined}>
+            {item.done ? (
+              <CheckCircle2 size={18} aria-hidden="true" />
+            ) : (
+              <CircleDashed size={18} aria-hidden="true" />
+            )}
+            <span>
+              {item.label}
+              <span className={own.hidden}>
+                {item.done ? " done" : " not done"}
+              </span>
+              <span
+                className={own.why}
+                role={item.key === "test" ? "status" : undefined}
+              >
+                {named(item.say)}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {first === "recorder" ? (
+        <ol className={styles.steps}>
+          {guide.steps.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ol>
+      ) : null}
+      {note ? (
+        <p className={own.issue} role="status">
+          {note}
+        </p>
+      ) : null}
+    </Screen>
+  );
+}
+
+const BRAND: Record<string, string> = {
+  xiaomi: "Xiaomi",
+  samsung: "Samsung",
+  vivo: "Vivo",
+  oppo: "Oppo",
+  realme: "Realme",
+  oneplus: "OnePlus",
+  huawei: "Huawei",
+};
+
 /** Step 4: battery, then Autostart on the brands that stop apps. */
 function BackgroundStep({
   titleId,
@@ -539,22 +891,6 @@ function BackgroundStep({
           )
         }
       >
-        <p>{oemGuide(facts.family).battery}</p>
-        {facts.family === "xiaomi" ? (
-          <>
-            <p>{oemGuide(facts.family).autostart}</p>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                void setupOpen("autostart").then((opened) => {
-                  if (opened) leave(afterBattery);
-                });
-              }}
-            >
-              Allow auto-start
-            </Button>
-          </>
-        ) : null}
         {tried ? (
           <p className={own.note} role="status">
             Not allowed yet. If nothing opened, open App info, then {where}.
@@ -568,7 +904,7 @@ function BackgroundStep({
       icon={Power}
       title="Turn on Autostart"
       titleId={titleId}
-      line={oemGuide(facts.family).autostart}
+      line={`${BRAND[facts.family] ?? "Your"} phones stop apps after a restart unless Autostart is on. Switch Sales X-Ray on, then come back.`}
       actions={
         <>
           <Button
@@ -751,8 +1087,7 @@ function DoneStep({
   // An organisation's phone finishes only with its recordings working
   // (orchestrator, 1 Nov 2026: one finished with no folder, counted as done for
   // good, and its seller sent no recording in a week).
-  const stuck =
-    !personal && facts !== null && !facts.noRecorder && !recordingsReady(facts);
+  const stuck = !personal && facts !== null && !recordingsReady(facts);
   // Just skipped the test call: straight on, as Not now would (owner's S2, 10
   // Nov 2026), with no screen saying recording isn't working yet.
   const skipEnd = stuck && skippedTest;
@@ -845,31 +1180,27 @@ function DoneStep({
     <Screen
       icon={stuck ? Mic : CheckCircle2}
       title={
-        facts.noRecorder
-          ? "Manual recordings are available"
-          : stuck
-            ? "Recording isn't working yet"
-            : left
-              ? "Almost set"
-              : "You're set"
+        stuck
+          ? "Recording isn't working yet"
+          : left
+            ? "Almost set"
+            : "You're set"
       }
       titleId={titleId}
       line={
-        facts.noRecorder
-          ? "Recording reminders are off for this Phone app. Attach a recording to a lead when you have one."
-          : stuck
-            ? facts.privateDialler
-              ? "Your Phone app keeps call recordings to itself, so none reach Sales X-Ray yet."
-              : !facts.folderPicked
-                ? "No recordings folder is chosen, so no call's recording reaches Sales X-Ray yet."
-                : facts.recorderOff
-                  ? "Call recording is off in your Phone app, so calls aren't saved yet."
-                  : "No call recording was found yet. A 10-second test call checks it."
-            : !recordings
-              ? "You can start working. What's left is below."
-              : when
-                ? `Last call recording found ${when}.`
-                : "No call recording found yet. Call a lead: its recording uploads by itself."
+        stuck
+          ? facts.privateDialler
+            ? "Your Phone app keeps call recordings to itself, so none reach Sales X-Ray yet."
+            : !facts.folderPicked
+              ? "No recordings folder is chosen, so no call's recording reaches Sales X-Ray yet."
+              : facts.recorderOff
+                ? "Call recording is off in your Phone app, so calls aren't saved yet."
+                : "No call recording was found yet. A 10-second test call checks it."
+          : !recordings
+            ? "You can start working. What's left is below."
+            : when
+              ? `Last call recording found ${when}.`
+              : "No call recording found yet. Call a lead: its recording uploads by itself."
       }
       actions={
         stuck ? (
@@ -1174,18 +1505,19 @@ export function CaptureSetupFlow({
       );
       break;
     case "recordings":
-      screen = phone.status ? (
-        <OemRecordingWizard
+      screen = (
+        <RecordingsStep
           titleId={titleId}
-          status={phone.status}
-          onRefresh={refresh}
+          phone={phone}
+          leave={leave}
+          refresh={refresh}
           onDone={next}
-          onLater={() => {
+          onSkip={() => {
             setSkippedTest(true);
             next();
           }}
         />
-      ) : null;
+      );
       break;
     case "background":
       screen = (

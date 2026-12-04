@@ -26,7 +26,6 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { OemRecordingWizard } from "../capture-setup/oem-recording-wizard";
 import { WalkFrame } from "../capture-setup/setup-walk";
 import walk from "../capture-setup/setup-walk.module.css";
 import { batteryLines, folderPath } from "../capture-setup/setup-walk-words";
@@ -480,99 +479,84 @@ export function PhoneSetupFlow({
         close();
       }}
     >
-      {(step === "recordings" && !allFiles(plan.status)) ||
-      step === "recorder" ? (
-        <OemRecordingWizard
-          titleId="sx-setup-title"
-          status={plan.status}
-          onRefresh={async () => {
-            const status = await setupStatus();
-            if (status)
-              setPlan((value) => (value ? { ...value, status } : value));
-          }}
-          onDone={() => void advance()}
-          onLater={() => void advance()}
-        />
-      ) : (
-        <WalkFrame
-          titleId="sx-setup-title"
-          progress={{ index, total: plan.steps.length }}
-          onClose={close}
-          title={screen.title}
-          art={
-            art ? (
-              <WalkArt {...art} />
-            ) : (
-              <span className={styles.icon}>
-                <Icon size={28} aria-hidden="true" />
-              </span>
-            )
-          }
-          actions={
-            <>
-              <Button
-                variant="primary"
-                className={walk.primary}
-                disabled={busy || away !== null}
-                aria-busy={busy || undefined}
-                onClick={() => void go()}
+      <WalkFrame
+        titleId="sx-setup-title"
+        progress={{ index, total: plan.steps.length }}
+        onClose={close}
+        title={screen.title}
+        art={
+          art ? (
+            <WalkArt {...art} />
+          ) : (
+            <span className={styles.icon}>
+              <Icon size={28} aria-hidden="true" />
+            </span>
+          )
+        }
+        actions={
+          <>
+            <Button
+              variant="primary"
+              className={walk.primary}
+              disabled={busy || away !== null}
+              aria-busy={busy || undefined}
+              onClick={() => void go()}
+            >
+              {away ? "Waiting for you to come back…" : screen.action}
+            </Button>
+            <Button
+              variant="ghost"
+              className={walk.quiet}
+              disabled={busy}
+              onClick={() => {
+                setAway(null);
+                void advance();
+              }}
+            >
+              Not now
+            </Button>
+          </>
+        }
+      >
+        <p className={walk.line}>{screen.why}</p>
+        {screen.steps ? (
+          <ol className={styles.steps}>
+            {screen.steps.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ol>
+        ) : null}
+        {step === "callLog" && log && log.sims.length > 1 ? (
+          <div className={styles.sims} role="group" aria-label="Work SIM">
+            {log.sims.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={sim === item.id}
+                onClick={() => setSim(item.id)}
               >
-                {away ? "Waiting for you to come back…" : screen.action}
-              </Button>
-              <Button
-                variant="ghost"
-                className={walk.quiet}
-                disabled={busy}
-                onClick={() => {
-                  setAway(null);
-                  void advance();
-                }}
-              >
-                Not now
-              </Button>
-            </>
-          }
-        >
-          <p className={walk.line}>{screen.why}</p>
-          {screen.steps ? (
-            <ol className={styles.steps}>
-              {screen.steps.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ol>
-          ) : null}
-          {step === "callLog" && log && log.sims.length > 1 ? (
-            <div className={styles.sims} role="group" aria-label="Work SIM">
-              {log.sims.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={sim === item.id}
-                  onClick={() => setSim(item.id)}
-                >
-                  {item.label || "SIM"}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          {screen.reads || screen.sends ? (
-            <dl className={styles.fine}>
-              {screen.reads ? (
-                <div>
-                  <dt>Reads</dt>
-                  <dd>{screen.reads}</dd>
-                </div>
-              ) : null}
-              {screen.sends ? (
-                <div>
-                  <dt>Leaves your phone</dt>
-                  <dd>{screen.sends}</dd>
-                </div>
-              ) : null}
-            </dl>
-          ) : null}
-        </WalkFrame>
-      )}
+                {item.label || "SIM"}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {screen.reads || screen.sends ? (
+          <dl className={styles.fine}>
+            {screen.reads ? (
+              <div>
+                <dt>Reads</dt>
+                <dd>{screen.reads}</dd>
+              </div>
+            ) : null}
+            {screen.sends ? (
+              <div>
+                <dt>Leaves your phone</dt>
+                <dd>{screen.sends}</dd>
+              </div>
+            ) : null}
+          </dl>
+        ) : null}
+      </WalkFrame>
     </dialog>
   );
 }

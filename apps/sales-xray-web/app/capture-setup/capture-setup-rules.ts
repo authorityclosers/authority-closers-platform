@@ -70,7 +70,6 @@ export type PhoneFacts = Readonly<{
   newestDurationMs: number | null;
   /** A call placed from the app found its recording (the phone's own check). */
   testCall: boolean;
-  noRecorder?: boolean;
 }>;
 
 export function phoneFacts(
@@ -90,10 +89,9 @@ export function phoneFacts(
       capture?.supported === true && setup.folderPickSupported === true,
     folderPicked: setup.folderPicked,
     recorderOff:
-      recorder?.kind === "unsupported" ||
-      (recorder?.kind === "folder" &&
-        recorder.recording === "off" &&
-        setup.checks.recorder !== true),
+      recorder?.kind === "folder" &&
+      recorder.recording === "off" &&
+      setup.checks.recorder !== true,
     privateDialler: recorder?.kind === "private",
     battery: setup.checks.battery === true || said.battery === true,
     autostartNeeded: setup.autostartNeeded,
@@ -105,24 +103,42 @@ export function phoneFacts(
     wifiOnly: capture?.wifiOnly === true,
     newestMs: recorder?.newestMs ?? null,
     newestDurationMs: recorder?.newestDurationMs ?? null,
-    testCall: setup.verification?.passed === true,
-    noRecorder: setup.captureHealth?.state === "no_recorder",
+    testCall: setup.checks.testCall === true,
   };
 }
 
-/** Only the explicit native attempt can prove recording; old files and local ticks cannot. */
+const TEST_CALL_KEY = (device: string) => `sx-test-call:${device}`;
+
+/** The setup's own test call found its recording on this install. */
+export function markTestCall(device: string) {
+  try {
+    window.localStorage.setItem(
+      TEST_CALL_KEY(device),
+      new Date().toISOString(),
+    );
+  } catch {
+    // Private storage off: the next run asks for the test again.
+  }
+}
+
+/**
+ * Recording works on this phone: a call placed from the app found its
+ * recording, the setup's test call did, or the chosen folder already holds a
+ * call recording. Until then the setup ends its recording list with a
+ * 10-second test call (competitor teardown #6, 1 Nov 2026).
+ */
 export function recordingProven(phone: PhoneFacts): boolean {
-  return phone.testCall;
+  if (phone.testCall || phone.newestMs !== null) return true;
+  try {
+    return window.localStorage.getItem(TEST_CALL_KEY(phone.device)) !== null;
+  } catch {
+    return false;
+  }
 }
 
 /** Nothing on this phone stops a call's recording reaching Sales X-Ray now. */
 export function recordingsLive(phone: PhoneFacts): boolean {
-  return (
-    phone.folderPicked &&
-    !phone.noRecorder &&
-    !phone.privateDialler &&
-    !phone.recorderOff
-  );
+  return phone.folderPicked && !phone.privateDialler && !phone.recorderOff;
 }
 
 /**
@@ -306,7 +322,7 @@ export function finishedPhone(
     model: phone.model,
     family: phone.family,
     app_version: phone.version,
-    recordings: recordingsLive(phone) && phone.testCall && proven,
+    recordings: recordingsLive(phone) && proven,
     background: phone.battery && (!phone.autostartNeeded || phone.autostart),
     uploads: phone.uploadsOn,
   };
@@ -327,11 +343,11 @@ export function setupRequired(
   if (noStillStands(setup, now)) return false;
   if (!setup.profile_complete || setup.consent !== "on") return true;
   // The web, or an app too old to upload calls by itself: the first two steps are all.
-  if (!phone?.captureSupported || phone.noRecorder) return false;
+  if (!phone?.captureSupported) return false;
   // Finished with its recordings working, here or in another workspace (the gate
   // records the phone for this workspace's Team by itself): asked again only
   // when they stop (no folder, a private Phone app, the recorder off).
-  if (phoneDone(setup, phone) && recordingsReady(phone)) return false;
+  if (phoneDone(setup, phone) && recordingsLive(phone)) return false;
   // Went through it before without recordings, and they work now (a call's
   // recording was found): nothing to show; the gate records it.
   if (phoneTried(setup, phone) && phoneReady(setup, phone)) return false;
@@ -355,11 +371,10 @@ export function stepsFor(
     if (!personal) steps.push("phone");
     return steps;
   }
-  if (phone.noRecorder) return [...steps, "done"];
   // The phone's own steps, once per install for this person (ph2-15); a run
   // again from Settings in a workspace it finished in still shows them, and so
   // does a phone whose recordings stopped since.
-  if (phoneDoneElsewhere(setup, phone) && recordingsReady(phone)) {
+  if (phoneDoneElsewhere(setup, phone) && recordingsLive(phone)) {
     steps.push("done");
     return steps;
   }
