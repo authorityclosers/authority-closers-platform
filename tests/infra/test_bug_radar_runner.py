@@ -387,6 +387,23 @@ def test_failed_ci_reports_its_run_without_downloading_or_writing_cards(
     assert not (tmp_path / "state").exists()
 
 
+def test_failed_unrelated_ci_job_does_not_discard_a_published_radar_report(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    radar = _load(monkeypatch, tmp_path)
+    wb_ci = _fake(
+        tmp_path / "wb-ci",
+        "import sys\n"
+        "print('wb-ci: run https://github.com/o/r/actions/runs/4242')\n"
+        "print('result: failure')\n"
+        "print('  lint failure 12s')\n"
+        "print('  artifact wb-radar (123 KB): https://github.com/o/r/actions/runs/4242/artifacts/1')\n"
+        "sys.exit(1)\n",
+    )
+    monkeypatch.setattr(radar, "WB_CI", wb_ci)
+    assert radar.run_radar("a" * 40) == ("4242", "https://github.com/o/r/actions/runs/4242")
+
+
 def test_a_cancelled_run_is_tried_again(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     radar = _load(monkeypatch, tmp_path)
     count = tmp_path / "count"

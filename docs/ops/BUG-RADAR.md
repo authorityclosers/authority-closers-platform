@@ -231,7 +231,8 @@ Bootstrap references have a bounded lifetime; if a newer reviewed pin is needed 
 the documented CI bootstrap review/recovery process. A fresh duplicate should be reused through its reviewed
 pin; when a pin has aged out, the existing bounded publication recovery applies.
 
-The diagnostic patch reports a nonzero `wb-ci` result and its URL before downloading reports. It does not
+The diagnostic patch reports a nonzero `wb-ci` result with no listed radar report and its URL before downloading.
+A failed unrelated job does not discard an already-published radar report. It does not
 update the installed workbench's pin by itself. No timer disablement is recommended from these findings,
 and operators retain the decision to pause scheduling while repairing CI. This investigation did not run
 the nightly sweep or create, update, or message any Pulse cards.
