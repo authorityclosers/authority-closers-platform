@@ -1,5 +1,6 @@
 // node --test scripts/qa/monitor/monitor.test.mjs
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { ALLOWED_WRITES, SCREENS, isQaAccount, judge, mayLeave, reasonOf, redNote } from "./monitor.mjs";
 
@@ -53,4 +54,26 @@ test("a card is due only when the same failure shows twice in a row", () => {
     reasonOf(red("scrolls sideways by 24 px").steps),
     reasonOf(red("scrolls sideways by 31 px").steps),
   );
+});
+
+test("the monitor uses the customer production host unless an operator overrides it", () => {
+  for (const [configured, expected] of [
+    [undefined, "app.salesxray.in"],
+    ["", "app.salesxray.in"],
+    ["app-staging.salesxray.in", "app-staging.salesxray.in"],
+  ]) {
+    const env = { ...process.env };
+    if (configured === undefined) delete env.SX_HOST;
+    else env.SX_HOST = configured;
+    const output = execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "--eval",
+        `import { HOST } from ${JSON.stringify(new URL("./monitor.mjs", import.meta.url).href)}; process.stdout.write(HOST);`,
+      ],
+      { env, encoding: "utf8" },
+    );
+    assert.equal(output, expected);
+  }
 });
