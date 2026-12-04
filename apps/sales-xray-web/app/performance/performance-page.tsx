@@ -8,6 +8,7 @@ import { SignedOutWelcome } from "../shell/signed-out-welcome";
 import { PageHeader } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
 import styles from "./performance.module.css";
+import { CaptureCoveragePanel } from "../capture-guard/capture-coverage";
 import { PerformanceLoading, PerformanceView } from "./performance-view";
 
 /** Growth and Performance light the sidebar's Results area, not Home (v1.96
@@ -81,6 +82,7 @@ export function PerformanceRoute({
         <PageHeader title={title} titleInBar />
       </div>
       {section ? <h2 className={styles.section}>{section}</h2> : null}
+      <CaptureCoveragePanel />
       <PerformanceView
         key={`${access.context?.personId}:${access.context?.tenantId}`}
         visual={visual}

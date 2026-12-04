@@ -93,6 +93,7 @@ import { csvRows } from "./csv-export";
 import { Panel } from "./ui/kit";
 import { RecentCallsList, RecentCallsSkeleton } from "./dashboard/recent-calls";
 import { callsFilter, PhoneCalls } from "./calls/phone-calls";
+import { RecordingHealthCard } from "./capture-guard/recording-health-card";
 import { RecordingLine } from "./capture-setup/recording-check";
 
 const libraryError =
@@ -1668,7 +1669,12 @@ function CallsLibraryContent({
       {/* Calls with no recording: one line at the very top, above the phone's
           calls, never a card over a call (teardown #13; on dev it sat under
           "Your calls", a screen down). */}
-      {preview ? null : <RecordingLine />}
+      {preview ? null : (
+        <>
+          <RecordingHealthCard />
+          <RecordingLine />
+        </>
+      )}
       {/* The phone's calls (owner, 27 Oct 2026: call logs and recordings were
           "hidden somewhere"): first when a number or a search asked for them,
           else after the reports. */}

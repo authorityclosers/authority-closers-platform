@@ -28,7 +28,7 @@ from fastapi import APIRouter, FastAPI, Header, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from ac_platform.call_ai import auto_consent, capture_setup, missing_recordings
+from ac_platform.call_ai import auto_consent, capture_health, capture_setup, missing_recordings
 from ac_platform.conversation_intelligence.sales_xray_tenants import SALES_XRAY_MEMBER_ROLES
 from ac_platform.http.auth import require_safe_origin
 from ac_platform.http.routes import RouteContext
@@ -298,6 +298,16 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
             confirmations = await confirmation_rates(
                 auth.database, tenant_id, now - timedelta(days=30)
             )
+            coverage = await capture_health.coverage(
+                auth.database,
+                tenant_id,
+                auth.resolved.actor.person_id,
+                role,
+                now,
+                [row[0].id for row in rows],
+                stored,
+                team=True,
+            )
             people: list[dict[str, Any]] = []
             for person, member_role in rows:
                 consent = await consent_of(request, auth, tenant_id, person.id)
@@ -319,6 +329,7 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                             "device": entry.get("device_id"),
                             "name": name,
                             "recording": recording,
+                            "capture_health": capture_health.device_health(entry, now),
                             "call_log_off": capture_setup.call_log_off(entry),
                         }
                     )
@@ -355,6 +366,7 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                 )
                 people.append(
                     {
+                        "capture_coverage": coverage.get(person.id),
                         "call_confirmation": confirmations.get(person.id),
                         "person_id": str(person.id),
                         "name": person_name(person),
@@ -383,6 +395,38 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                 "missing_today": missing.total,
                 "call_log_off": sum(row["call_log_off"] is not None for row in people),
             }
+
+    @router.post("/state")
+    async def report_state(
+        command: capture_health.StateReport,
+        request: Request,
+        response: Response,
+        identity: Annotated[str | None, Header(alias="X-Auto-Capture-Identity")] = None,
+    ) -> dict[str, Any]:
+        async with member(request, response, write=True) as (auth, tenant_id, person_id, _):
+            if identity != f"{tenant_id}:{person_id}":
+                raise HTTPException(
+                    409, "The phone account changed. Refresh its lead book.", headers=PRIVATE
+                )
+            await capture_health.report(
+                auth.database, tenant_id, person_id, command, datetime.now(UTC)
+            )
+            return {"recorded": True}
+
+    @router.get("/coverage")
+    async def read_coverage(request: Request, response: Response) -> dict[str, Any]:
+        async with member(request, response) as (auth, tenant_id, person_id, role):
+            row = await auth.database.get(LeadDeskSettings, tenant_id)
+            values = await capture_health.coverage(
+                auth.database,
+                tenant_id,
+                person_id,
+                role,
+                datetime.now(UTC),
+                [person_id],
+                (row.config if row else None) or {},
+            )
+            return values[person_id]
 
     @router.post("/recording-health")
     async def report_recording(

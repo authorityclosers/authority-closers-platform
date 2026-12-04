@@ -340,3 +340,60 @@ it("shows the phone confirmation rate separately from manual picks and unresolve
   expect(host.textContent).toContain("2 picked manually");
   expect(host.textContent).toContain("1 not confirmed");
 });
+
+it("shows the phone's revoked folder grant and found coverage instead of an old Recording OK", async () => {
+  await mount([
+    row("Karan Fictional", "set_up", {
+      devices: [
+        {
+          device: "install",
+          name: "Redmi 13",
+          call_log_off: false,
+          recording: {
+            state: "ok",
+            last_at: "2026-12-04T03:00:00Z",
+            fix: null,
+          },
+          capture_health: {
+            state: "permission_lost",
+            cause: "folder_access_lost",
+            consecutive_misses: 3,
+            reported_at: "2026-12-04T03:00:00Z",
+            stale: false,
+          },
+        },
+      ],
+      capture_coverage: {
+        periods: [7, 30, 90].map((days) => ({
+          days,
+          answered: 2,
+          found: 1,
+          rate: 50,
+        })),
+        truncated: false,
+        notes: {
+          unmatched_calls: 1,
+          dials_without_outcome: 1,
+          no_sync_24h: true,
+        },
+      },
+    }),
+  ]);
+  expect(host.textContent).toContain("Folder access lost");
+  expect(host.textContent).toContain("7 days: 50% (1/2)");
+  expect(host.textContent).not.toContain("Recording OK");
+  expect(host.textContent).not.toContain("Everyone is set up");
+});
+it("refreshes admin phone state without reloading the page", async () => {
+  vi.useFakeTimers();
+  try {
+    await mount([row("Karan Fictional", "set_up")]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});

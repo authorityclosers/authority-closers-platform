@@ -1,3 +1,8 @@
+import {
+  parseCaptureCoverage,
+  type CaptureCoverage,
+} from "../capture-guard/capture-coverage-client";
+import type { RecordingHealthState } from "../leads/native-phone";
 /**
  * Call capture setup (owner, 30 Oct 2026; server: call_ai/capture_setup.py). The
  * server says whether the steps are required here, where the seller's profile and
@@ -57,6 +62,7 @@ export type CaptureTeamRow = Readonly<{
   phones?: readonly string[];
   /** Their connected lead calls today with no recording (owner, fix 5). */
   missing_today?: number;
+  capture_coverage?: CaptureCoverage;
   call_confirmation?: {
     calls: number;
     automatic: number;
@@ -78,6 +84,13 @@ export type CaptureTeamDevice = Readonly<{
   name: string;
   recording: CaptureRecording | null;
   call_log_off: boolean;
+  capture_health?: {
+    state: RecordingHealthState;
+    cause: string;
+    consecutive_misses: number;
+    reported_at: string;
+    stale: boolean;
+  } | null;
 }>;
 
 /** "ok": a recording lately; "late": none lately, or none yet; "off": no folder or recorder. */
@@ -187,6 +200,8 @@ export function parseCaptureTeam(body: unknown): CaptureTeam {
       )
       .map((row) => ({
         ...row,
+        capture_coverage:
+          parseCaptureCoverage(row.capture_coverage) ?? undefined,
         phones: Array.isArray(row.phones)
           ? row.phones.filter(
               (name): name is string => typeof name === "string",
