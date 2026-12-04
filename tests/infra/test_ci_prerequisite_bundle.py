@@ -14,6 +14,7 @@ import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import yaml
@@ -141,44 +142,171 @@ def test_identity_binds_all_locked_inputs_and_producer_code(tmp_path):
     assert bundle.identity(tmp_path) != key
 
 
-@pytest.mark.parametrize(
-    "case", ["fresh", "expired", "near-expiry", "old", "pull-request", "sibling"]
-)
-def test_only_available_fresh_trusted_main_producer_can_be_reused(monkeypatch, case):
-    now = datetime(2026, 10, 22, tzinfo=UTC)
-    run = {
+def trusted_main_run(**changes):
+    return {
         "id": 12,
         "head_sha": SHA,
         "event": "push",
         "head_branch": "main",
+        "status": "completed",
         "conclusion": "success",
         "path": ".github/workflows/application.yml",
+        "repository": {"full_name": REPO},
+        "head_repository": {"full_name": REPO},
+        **changes,
     }
-    artifact = {
-        "id": 34,
-        "digest": "sha256:" + "d" * 64,
-        "name": f"ci-prerequisites-v2-{KEY}-1",
-        "expired": False,
-        "created_at": (now - timedelta(hours=1)).isoformat(),
-        "expires_at": (now + timedelta(days=3)).isoformat(),
-    }
+
+
+def mock_publications(monkeypatch, artifacts, runs):
+    calls = []
+
+    def github(path):
+        calls.append(path)
+        if "/actions/artifacts?" in path:
+            query = parse_qs(urlsplit(path).query)
+            matching = [a for a in artifacts if a["name"] == query["name"][0]]
+            start = (int(query["page"][0]) - 1) * 100
+            return {"total_count": len(matching), "artifacts": matching[start : start + 100]}
+        if "/workflows/application.yml/runs?" in path:
+            # Exactly five newer successful main runs reused the producer's bundle.
+            return {"workflow_runs": [trusted_main_run(id=i) for i in range(17, 12, -1)]}
+        if "/artifacts?" in path:
+            return {"total_count": 0, "artifacts": []}  # newer runs published nothing
+        return runs[int(path.rsplit("/", 1)[1])]
+
+    monkeypatch.setattr(bundle, "github", github)
+    monkeypatch.setattr(bundle, "find_bootstrap", lambda *args: None)
+    return calls
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "fresh",
+        "expired",
+        "near-expiry",
+        "old",
+        "future",
+        "pull-request",
+        "sibling",
+        "non-main",
+        "failed",
+        "incomplete",
+        "workflow",
+        "foreign-repository",
+        "foreign-head",
+        "wrong-run",
+        "missing-producer",
+        "wrong-name",
+        "unsupported-publication",
+    ],
+)
+def test_only_available_fresh_trusted_main_producer_can_be_reused(monkeypatch, case):
+    now = datetime.now(UTC)
+    run = trusted_main_run()
+    artifact = publication_artifact()
     if case == "expired":
         artifact["expired"] = True
-    if case == "near-expiry":
+    elif case == "near-expiry":
         artifact["expires_at"] = (now + timedelta(hours=1)).isoformat()
-    if case == "old":
-        artifact["created_at"] = (now - timedelta(days=2)).isoformat()
-    if case == "pull-request":
+    elif case in ("old", "future"):
+        artifact["created_at"] = (now + timedelta(hours=1 if case == "future" else -37)).isoformat()
+    elif case == "pull-request":
         run["event"] = "pull_request"
-    if case == "sibling":
-        run["head_branch"] = "wb-ci/sibling"
-    monkeypatch.setattr(
-        bundle,
-        "github",
-        lambda path: {"workflow_runs": [run]} if "/runs?" in path else {"artifacts": [artifact]},
-    )
+    elif case in ("sibling", "non-main"):
+        run["head_branch"] = "wb-ci/sibling" if case == "sibling" else "feature"
+    elif case == "failed":
+        run["conclusion"] = "failure"
+    elif case == "incomplete":
+        run["status"] = "in_progress"
+    elif case == "workflow":
+        run["path"] = ".github/workflows/workbench-checks.yml"
+    elif case == "foreign-repository":
+        run["repository"] = {"full_name": "foreign/project"}
+    elif case == "foreign-head":
+        run["head_repository"] = {"full_name": "foreign/project"}
+    elif case == "wrong-run":
+        run["id"] = 99
+    elif case == "missing-producer":
+        artifact.pop("workflow_run")
+    elif case == "wrong-name":
+        artifact["name"] += "-unexpected"
+    elif case == "unsupported-publication":
+        artifact["name"] = f"ci-prerequisites-v2-{KEY}-{bundle.MAX_IDENTITY_PUBLICATIONS + 1}"
+    mock_publications(monkeypatch, [artifact], {12: run})
     ref = bundle.find_published(KEY, REPO, now)
     assert (ref is not None) == (case == "fresh")
+    if ref:
+        assert ref == {
+            "artifact_id": 34,
+            "digest": "d" * 64,
+            "identity": KEY,
+            "repository": REPO,
+            "run_id": 12,
+            "source_sha": SHA,
+        }
+
+
+def test_fresh_producer_behind_five_newer_reuse_only_main_runs_is_found(monkeypatch):
+    artifact = publication_artifact(age=8)
+    artifact["name"] = f"ci-prerequisites-v2-{KEY}-2"
+    calls = mock_publications(monkeypatch, [artifact], {12: trusted_main_run()})
+    ref = bundle.find_published(KEY, REPO)
+    assert ref["artifact_id"] == 34
+    assert ref["run_id"] == 12
+    assert calls == [
+        f"repos/{REPO}/actions/artifacts?name=ci-prerequisites-v2-{KEY}-1&per_page=100&page=1",
+        f"repos/{REPO}/actions/artifacts?name=ci-prerequisites-v2-{KEY}-2&per_page=100&page=1",
+        f"repos/{REPO}/actions/runs/12",
+    ]
+
+
+def test_discovery_paginates_past_untrusted_same_name_artifacts(monkeypatch):
+    artifacts = [publication_artifact(artifact_id=i, age=1) for i in range(100, 200)]
+    for artifact in artifacts:
+        artifact["workflow_run"] = {"id": 13, "head_sha": SHA}
+    artifacts.append(publication_artifact(age=8))
+    calls = mock_publications(
+        monkeypatch,
+        artifacts,
+        {12: trusted_main_run(), 13: trusted_main_run(id=13, event="pull_request")},
+    )
+    assert bundle.find_published(KEY, REPO)["artifact_id"] == 34
+    assert any("page=2" in path for path in calls)
+
+
+@pytest.mark.parametrize("newest_publication", [1, 2])
+def test_discovery_selects_newest_trusted_bundle_across_names(monkeypatch, newest_publication):
+    artifacts = []
+    for publication in (1, 2):
+        artifact = publication_artifact(
+            artifact_id=publication, age=1 if publication == newest_publication else 8
+        )
+        artifact["name"] = f"ci-prerequisites-v2-{KEY}-{publication}"
+        artifacts.append(artifact)
+    mock_publications(monkeypatch, artifacts, {12: trusted_main_run()})
+    assert bundle.find_published(KEY, REPO)["artifact_id"] == newest_publication
+
+
+@pytest.mark.parametrize("damage", ["digest", "source"])
+def test_discovery_rejects_corrupt_trusted_artifact_metadata(monkeypatch, damage):
+    artifact = publication_artifact()
+    if damage == "digest":
+        artifact["digest"] = "invalid"
+    else:
+        artifact["workflow_run"]["head_sha"] = "f" * 40
+    mock_publications(monkeypatch, [artifact], {12: trusted_main_run()})
+    with pytest.raises(bundle.IntegrityError):
+        bundle.find_published(KEY, REPO)
+
+
+def test_discovery_accepts_exact_age_and_expiry_boundaries(monkeypatch):
+    now = datetime.now(UTC)
+    artifact = publication_artifact()
+    artifact["created_at"] = (now - timedelta(hours=36)).isoformat()
+    artifact["expires_at"] = (now + timedelta(hours=2)).isoformat()
+    mock_publications(monkeypatch, [artifact], {12: trusted_main_run()})
+    assert bundle.find_published(KEY, REPO, now)["artifact_id"] == 34
 
 
 def test_official_sources_are_isolated_signed_https_and_never_azure(tmp_path):
@@ -405,8 +533,8 @@ def pinned_bootstrap(tmp_path, monkeypatch):
 
     def github(path):
         calls.append(path)
-        if "workflows/application.yml/runs?" in path:
-            return {"workflow_runs": []}
+        if "/actions/artifacts?" in path:
+            return {"total_count": 0, "artifacts": []}
         if "/actions/runs/" in path:
             return run
         if "/commits/" in path:
