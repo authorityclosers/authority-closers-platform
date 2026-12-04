@@ -862,8 +862,13 @@
   background: var(--sx-surface);
   overflow-wrap: anywhere;
 }
-.recordingControl p { margin: 0; font-weight: 600; }
-.recordingControl small { color: var(--sx-muted); }
+.recordingControl p {
+  margin: 0;
+  font-weight: 600;
+}
+.recordingControl small {
+  color: var(--sx-muted);
+}
 .recordingControl button {
   min-height: 48px;
   justify-self: start;
@@ -876,5 +881,11 @@
   font-weight: 600;
   cursor: pointer;
 }
-.recordingControl button:focus-visible { outline: 2px solid var(--sx-ink); outline-offset: 3px; }
-.recordingControl button:disabled { opacity: .6; cursor: wait; }
+.recordingControl button:focus-visible {
+  outline: 2px solid var(--sx-ink);
+  outline-offset: 3px;
+}
+.recordingControl button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}

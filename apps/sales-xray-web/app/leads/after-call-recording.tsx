@@ -20,8 +20,10 @@ export function recordingForCall(
 ): AutoCaptureItem | null {
   if (!Number.isFinite(call.startedMs) || call.startedMs <= 0) return null;
   const matches = items.filter(
-    (item) => item.leadId === call.leadId &&
-      typeof item.stamp === "number" && Number.isFinite(item.stamp) &&
+    (item) =>
+      item.leadId === call.leadId &&
+      typeof item.stamp === "number" &&
+      Number.isFinite(item.stamp) &&
       Math.abs(item.stamp - call.startedMs) <= 90_000,
   );
   if (matches.length !== 1) return null;
@@ -29,9 +31,15 @@ export function recordingForCall(
   // The pin clock precedes Android's call-log clock. A unique nearby job still
   // needs the known talk length to fit; unknown/zero calls cannot select it.
   const seconds = call.durationSeconds;
-  if (seconds === null || !Number.isFinite(seconds) || seconds <= 0 ||
-      typeof job.seconds !== "number" || !Number.isFinite(job.seconds) ||
-      job.seconds <= 0 || Math.abs(job.seconds - seconds) > seconds * .15)
+  if (
+    seconds === null ||
+    !Number.isFinite(seconds) ||
+    seconds <= 0 ||
+    typeof job.seconds !== "number" ||
+    !Number.isFinite(job.seconds) ||
+    job.seconds <= 0 ||
+    Math.abs(job.seconds - seconds) > seconds * 0.15
+  )
     return null;
   return job;
 }
@@ -44,17 +52,32 @@ function duration(ms: number): string {
 export function AfterCallRecording({ call }: { call: NativeCall }) {
   const workspace = useWorkspaceAccess();
   const identity = answerAccount(workspace?.context);
-  if (!inPhoneApp() || !identity || (call.identity && call.identity !== identity))
+  if (
+    !inPhoneApp() ||
+    !identity ||
+    (call.identity && call.identity !== identity)
+  )
     return null;
-  return <RecordingControl
-    key={`${identity}:${workspace?.context?.sessionId}:${call.appCallId ?? call.startedMs}:${call.leadId}`}
-    call={call}
-    identity={identity}
-  />;
+  return (
+    <RecordingControl
+      key={`${identity}:${workspace?.context?.sessionId}:${call.appCallId ?? call.startedMs}:${call.leadId}`}
+      call={call}
+      identity={identity}
+    />
+  );
 }
 
-function RecordingControl({ call, identity }: { call: NativeCall; identity: string }) {
-  const [read, setRead] = useState<{ job: AutoCaptureItem | null; unavailable: boolean } | null>(null);
+function RecordingControl({
+  call,
+  identity,
+}: {
+  call: NativeCall;
+  identity: string;
+}) {
+  const [read, setRead] = useState<{
+    job: AutoCaptureItem | null;
+    unavailable: boolean;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<boolean | null>(null);
   const [error, setError] = useState(false);
@@ -68,9 +91,11 @@ function RecordingControl({ call, identity }: { call: NativeCall; identity: stri
         const items = await afterCallCaptureStates(identity);
         if (!active) return;
         // A temporary failure must not remove a known local Undo control.
-        setRead((previous) => items === null
-          ? previous ?? { job: null, unavailable: true }
-          : { job: recordingForCall(items, call), unavailable: false });
+        setRead((previous) =>
+          items === null
+            ? (previous ?? { job: null, unavailable: true })
+            : { job: recordingForCall(items, call), unavailable: false },
+        );
       } finally {
         reading = false;
       }
@@ -88,11 +113,17 @@ function RecordingControl({ call, identity }: { call: NativeCall; identity: stri
   }, [call, identity]);
   const job = read?.job;
   const cancelled = reply === true || job?.state === "cancelled";
-  const ambiguous = call.recordingSkipped === "ambiguous" || job?.state === "ambiguous";
+  const ambiguous =
+    call.recordingSkipped === "ambiguous" || job?.state === "ambiguous";
   const ms = job?.recordingMs || call.recording?.durationMs || 0;
   const found = (!!job && !ambiguous) || !!call.recording;
-  const canCancel = job?.state === "waiting" && job.canCancel === true &&
-    !!job.id && reply === null && !cancelled && !ambiguous;
+  const canCancel =
+    job?.state === "waiting" &&
+    job.canCancel === true &&
+    !!job.id &&
+    reply === null &&
+    !cancelled &&
+    !ambiguous;
   const decline = async () => {
     if (!job?.id || busy) return;
     setBusy(true);
@@ -104,21 +135,45 @@ function RecordingControl({ call, identity }: { call: NativeCall; identity: stri
   };
   let message = "Looking for the call recording…";
   if (cancelled) message = "This recording won't be uploaded.";
-  else if (ambiguous) message = "More than one recording matches. Choose the right file yourself.";
-  else if (found) message = `Recording found${Number.isFinite(ms) && ms > 0 ? ` · ${duration(ms)}` : ""}`;
-  else if (read?.unavailable) message = "Recording controls are unavailable. You can still use Undo on the phone's upload notification.";
+  else if (ambiguous)
+    message =
+      "More than one recording matches. Choose the right file yourself.";
+  else if (found)
+    message = `Recording found${Number.isFinite(ms) && ms > 0 ? ` · ${duration(ms)}` : ""}`;
+  else if (read?.unavailable)
+    message =
+      "Recording controls are unavailable. You can still use Undo on the phone's upload notification.";
   else if (read && call.final) message = "No recording found yet.";
-  return <section className={styles.recordingControl} aria-label="Call recording">
-    <p role="status">{message}</p>
-    {ambiguous || (read && !found && !cancelled) ?
-      <small>Save how the call went, then add the recording on the lead. No file is chosen for you.</small> : null}
-    {canCancel ? <>
-      <small>Choose Don&apos;t upload to keep this recording on your phone.</small>
-      <button type="button" disabled={busy} onClick={() => void decline()}>
-        {busy ? "Stopping upload…" : "Don't upload"}
-      </button>
-    </> : null}
-    {reply === false ? <small role="status">The upload could not be stopped. It may already have started; check the recording on the lead.</small> : null}
-    {error ? <small role="status">Could not stop the upload. Try again before it starts.</small> : null}
-  </section>;
+  return (
+    <section className={styles.recordingControl} aria-label="Call recording">
+      <p role="status">{message}</p>
+      {ambiguous || (read && !found && !cancelled) ? (
+        <small>
+          Save how the call went, then add the recording on the lead. No file is
+          chosen for you.
+        </small>
+      ) : null}
+      {canCancel ? (
+        <>
+          <small>
+            Choose Don&apos;t upload to keep this recording on your phone.
+          </small>
+          <button type="button" disabled={busy} onClick={() => void decline()}>
+            {busy ? "Stopping upload…" : "Don't upload"}
+          </button>
+        </>
+      ) : null}
+      {reply === false ? (
+        <small role="status">
+          The upload could not be stopped. It may already have started; check
+          the recording on the lead.
+        </small>
+      ) : null}
+      {error ? (
+        <small role="status">
+          Could not stop the upload. Try again before it starts.
+        </small>
+      ) : null}
+    </section>
+  );
 }

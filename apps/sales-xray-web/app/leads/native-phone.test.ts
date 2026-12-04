@@ -328,19 +328,41 @@ it("passes the authenticated call scope and ignores a different account's native
   stop();
 });
 
-
 describe("local after-call recording controls", () => {
   const scope = "tenant:person";
   it("reads metadata and declines through the native channel without sending audio", async () => {
     setCallAccount(scope);
-    const { sent } = fakePhone(({ method }) => method === "autoCaptureLocalStates"
-      ? { items: [{ id: "job-1", leadId: "lead-1", state: "waiting", stamp: 1000,
-          seconds: 72, recordingMs: 72000, canCancel: true, source: "private", number: "private" }] }
-      : { declined: true });
-    expect(await afterCallCaptureStates(scope)).toEqual([{
-      id: "job-1", eventId: "", leadId: "lead-1", state: "waiting", stamp: 1000,
-      seconds: 72, recordingMs: 72000, canCancel: true,
-    }]);
+    const { sent } = fakePhone(({ method }) =>
+      method === "autoCaptureLocalStates"
+        ? {
+            items: [
+              {
+                id: "job-1",
+                leadId: "lead-1",
+                state: "waiting",
+                stamp: 1000,
+                seconds: 72,
+                recordingMs: 72000,
+                canCancel: true,
+                source: "private",
+                number: "private",
+              },
+            ],
+          }
+        : { declined: true },
+    );
+    expect(await afterCallCaptureStates(scope)).toEqual([
+      {
+        id: "job-1",
+        eventId: "",
+        leadId: "lead-1",
+        state: "waiting",
+        stamp: 1000,
+        seconds: 72,
+        recordingMs: 72000,
+        canCancel: true,
+      },
+    ]);
     expect(await autoCaptureDecline("job-1", scope)).toBe(true);
     expect(sent).toEqual([
       { method: "autoCaptureLocalStates", args: { identity: scope } },
@@ -375,17 +397,40 @@ describe("local after-call recording controls", () => {
   });
   it("rejects malformed queue rows and never trusts canCancel for an uploading job", async () => {
     setCallAccount(scope);
-    fakePhone(() => ({ items: [null, {}, { id: "bad", leadId: "lead", state: "waiting", stamp: -1 },
-      { id: "one", leadId: "lead", state: "uploading", stamp: 1000, canCancel: true, recordingMs: -10 }] }));
-    expect(await afterCallCaptureStates(scope)).toEqual([{
-      id: "one", eventId: "", leadId: "lead", state: "uploading", stamp: 1000,
-      seconds: 0, recordingMs: 0, canCancel: false,
-    }]);
+    fakePhone(() => ({
+      items: [
+        null,
+        {},
+        { id: "bad", leadId: "lead", state: "waiting", stamp: -1 },
+        {
+          id: "one",
+          leadId: "lead",
+          state: "uploading",
+          stamp: 1000,
+          canCancel: true,
+          recordingMs: -10,
+        },
+      ],
+    }));
+    expect(await afterCallCaptureStates(scope)).toEqual([
+      {
+        id: "one",
+        eventId: "",
+        leadId: "lead",
+        state: "uploading",
+        stamp: 1000,
+        seconds: 0,
+        recordingMs: 0,
+        canCancel: false,
+      },
+    ]);
     fakePhone(() => ({}));
     expect(await afterCallCaptureStates(scope)).toBeNull();
   });
   it("keeps the native ambiguity reason on the call", () => {
-    expect(parseCall({ leadId: "lead", recordingSkipped: "ambiguous" })?.recordingSkipped)
-      .toBe("ambiguous");
+    expect(
+      parseCall({ leadId: "lead", recordingSkipped: "ambiguous" })
+        ?.recordingSkipped,
+    ).toBe("ambiguous");
   });
 });

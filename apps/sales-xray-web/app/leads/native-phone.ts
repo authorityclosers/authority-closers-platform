@@ -1382,18 +1382,25 @@ export async function afterCallCaptureStates(
     return raw.items.flatMap((item): AutoCaptureItem[] => {
       if (!item || typeof item !== "object") return [];
       const row = item as Record<string, unknown>;
-      if (!text(row.id) || !text(row.leadId) || !text(row.state) || count(row.stamp) <= 0)
+      if (
+        !text(row.id) ||
+        !text(row.leadId) ||
+        !text(row.state) ||
+        count(row.stamp) <= 0
+      )
         return [];
-      return [{
-        id: text(row.id),
-        eventId: text(row.eventId),
-        leadId: text(row.leadId),
-        state: text(row.state),
-        stamp: count(row.stamp),
-        seconds: count(row.seconds),
-        recordingMs: Math.max(0, count(row.recordingMs)),
-        canCancel: row.state === "waiting" && row.canCancel === true,
-      }];
+      return [
+        {
+          id: text(row.id),
+          eventId: text(row.eventId),
+          leadId: text(row.leadId),
+          state: text(row.state),
+          stamp: count(row.stamp),
+          seconds: count(row.seconds),
+          recordingMs: Math.max(0, count(row.recordingMs)),
+          canCancel: row.state === "waiting" && row.canCancel === true,
+        },
+      ];
     });
   } catch {
     return null;
@@ -1413,7 +1420,8 @@ export async function autoCaptureDecline(
       { id, identity },
       5_000,
     );
-    return generation === callAccountGeneration && typeof raw?.declined === "boolean"
+    return generation === callAccountGeneration &&
+      typeof raw?.declined === "boolean"
       ? raw.declined
       : null;
   } catch {
