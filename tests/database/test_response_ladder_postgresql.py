@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import Engine, func, select, update
@@ -373,5 +373,89 @@ def test_pool_strategy_is_distinct_for_load_and_turns(
             await sweep(here, at + timedelta(minutes=15))
             async with here.setup.sessions() as db:
                 assert (await db.get(Lead, lead_id)).owner_person_id == backups[expected].person_id
+
+    run(exercise())
+
+
+@pytest.mark.parametrize("answer", ["measured", "manual_yes", "manual_no"])
+def test_appended_native_call_evidence_controls_ladder_without_rewriting_history(
+    postgres_harness: Any, tmp_path: Path, answer: str
+) -> None:
+    from ac_platform.lead_desk.call_evidence import confirm
+    from ac_platform.lead_desk.contracts import CallConfirmation, PhoneLog, PhoneLogCall
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            at = datetime.now(UTC)
+            await configure(here, at, working_hours_only=False)
+            lead_id = await capture(here, at, "+919800009071")
+            pin, device = uuid4(), uuid4()
+            viewer = Viewer(
+                person_id=here.seller.person_id,
+                tenant_id=here.tenant_id,
+                role="member",
+                name="Fictional seller",
+            )
+            async with here.setup.sessions() as db, db.begin():
+                desk = LeadDesk(db, viewer, now=at + timedelta(minutes=1))
+                await desk.record_call(
+                    lead_id,
+                    command_id=pin,
+                    submission_id=None,
+                    simulated=False,
+                    duration_seconds=None,
+                    tracked_started_at=at + timedelta(seconds=30),
+                )
+                detail = await desk.detail(lead_id)
+                assert detail.lead.sla is not None
+                assert detail.lead.connected_calls == 0
+            async with here.setup.sessions() as db, db.begin():
+                desk = LeadDesk(db, viewer, now=at + timedelta(minutes=2))
+                await desk.log_phone_calls(
+                    PhoneLog(
+                        device_id=device,
+                        calls=(
+                            PhoneLogCall(
+                                log_id="fictional-log",
+                                number="+919800009071",
+                                started_at=at + timedelta(seconds=30),
+                                duration_seconds=42,
+                                direction="outgoing",
+                                in_app=True,
+                                app_call_id=pin,
+                                lead_id=lead_id,
+                                confirmation="call_log"
+                                if answer == "measured"
+                                else "not_confirmed",
+                            ),
+                        ),
+                    )
+                )
+                if answer != "measured":
+                    assert (await desk.detail(lead_id)).lead.sla is not None
+                    event = await desk._command_seen(pin)
+                    assert event is not None
+                    await confirm(
+                        desk,
+                        lead_id,
+                        event.id,
+                        CallConfirmation(
+                            command_id=uuid4(),
+                            connected=answer == "manual_yes",
+                        ),
+                    )
+                detail = await desk.detail(lead_id)
+                stops = answer != "manual_no"
+                assert (detail.lead.sla is None) is stops
+                assert detail.lead.connected_calls == int(stops)
+                # Signal projection must never mutate the original audit event.
+                stored = await desk._command_seen(pin)
+                assert stored is not None and stored.data["confirmation"] == "not_confirmed"
+                assert stored.data.get("connected") is None
+            fired = await sweep(here, at + timedelta(minutes=5))
+            assert bool(fired) is (answer == "manual_no")
+            async with here.setup.sessions() as db:
+                stored = await db.scalar(select(LeadEvent).where(LeadEvent.command_id == pin))
+                assert stored.data["confirmation"] == "not_confirmed"
 
     run(exercise())

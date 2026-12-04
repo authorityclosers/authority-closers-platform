@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
@@ -128,7 +129,18 @@ class Summary(Model):
     sla: Signal | None = None
 
 
-def answered(event: LeadEvent) -> bool:
+@dataclass(frozen=True)
+class HistoryEvent:
+    """Read projection; appended call evidence never changes the stored event."""
+
+    id: UUID
+    lead_id: UUID
+    kind: str
+    data: dict[str, Any]
+    created_at: datetime
+
+
+def answered(event: LeadEvent | HistoryEvent) -> bool:
     data = event.data or {}
     return (
         event.kind == "call"
@@ -137,7 +149,7 @@ def answered(event: LeadEvent) -> bool:
     )
 
 
-def stopped(event: LeadEvent) -> bool:
+def stopped(event: LeadEvent | HistoryEvent) -> bool:
     return answered(event) or (
         event.kind in ("stage", "result")
         and event.data.get("to_kind", event.data.get("stage", "new")) != "new"
@@ -157,7 +169,7 @@ def clock_state(work: hours.WorkHours | None, now: datetime) -> tuple[bool, date
     return False, datetime.combine(local.date(), closes, tzinfo=hours.IST).astimezone(UTC)
 
 
-def cycle(lead: Lead, events: Sequence[LeadEvent]) -> datetime:
+def cycle(lead: Lead, events: Sequence[LeadEvent | HistoryEvent]) -> datetime:
     starts = [
         e.created_at
         for e in events
@@ -169,7 +181,7 @@ def cycle(lead: Lead, events: Sequence[LeadEvent]) -> datetime:
 
 
 def summarize(
-    lead: Lead, events: Sequence[LeadEvent], config: Mapping[str, Any], now: datetime
+    lead: Lead, events: Sequence[LeadEvent | HistoryEvent], config: Mapping[str, Any], now: datetime
 ) -> Summary:
     settings = read(config)
     repeats = sorted(
@@ -217,10 +229,12 @@ def summarize(
 
 async def histories(
     db: AsyncSession, tenant: UUID, leads: Sequence[Lead]
-) -> dict[UUID, list[LeadEvent]]:
-    out: dict[UUID, list[LeadEvent]] = defaultdict(list)
+) -> dict[UUID, list[HistoryEvent]]:
+    from .call_evidence import evidence_for, overlay
+
+    out: dict[UUID, list[HistoryEvent]] = defaultdict(list)
     if leads:
-        for event in (
+        events = (
             await db.scalars(
                 select(LeadEvent).where(
                     LeadEvent.tenant_id == tenant,
@@ -228,8 +242,22 @@ async def histories(
                     LeadEvent.kind.in_(("repeat", "call", "stage", "result")),
                 )
             )
-        ).all():
-            out[event.lead_id].append(event)
+        ).all()
+        markers = await evidence_for(
+            db, tenant, [event.id for event in events if event.kind == "call"]
+        )
+        for event in events:
+            out[event.lead_id].append(
+                HistoryEvent(
+                    id=event.id,
+                    lead_id=event.lead_id,
+                    kind=event.kind,
+                    data=overlay(event.data, markers.get(str(event.id), ()))
+                    if event.kind == "call"
+                    else event.data,
+                    created_at=event.created_at,
+                )
+            )
     return out
 
 

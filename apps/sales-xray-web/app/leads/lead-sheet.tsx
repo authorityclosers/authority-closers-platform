@@ -168,7 +168,7 @@ import {
   isHeld,
   whyWords,
 } from "./outreach";
-import { ReEnquiry } from "./lead-signals";
+import { LeadSignals, ReEnquiry } from "./lead-signals";
 import { dueWords, whyLine } from "./desk-view";
 import type { Kind, StageView } from "./journey/journey-client";
 import { stageTone as stageDot } from "./journey/stage-look";
@@ -4808,6 +4808,7 @@ export function LeadCard({
             {/* The follow-up, then its tags (0165) and Tag for whoever may
                 change the lead: beside it when they fit, else on the next
                 line, clear of the follow-up's 48 dp target (v1.94). */}
+            <LeadSignals lead={lead} />
             <div className={page.followRow}>
               {followLine}
               <LeadTagsLine

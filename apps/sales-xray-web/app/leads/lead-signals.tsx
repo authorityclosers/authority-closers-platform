@@ -17,8 +17,9 @@ export function slaWords(
       ? 0
       : Math.max(0, until - Date.parse(signal.computed_at)) / 60_000);
   const late = elapsed >= signal.target_minutes;
+  const overdue = Math.max(0, Math.floor(elapsed - signal.target_minutes));
   return {
-    text: `${late ? "Late to call" : `Call in ${Math.max(1, Math.ceil(signal.target_minutes - elapsed))}m`}${signal.paused || (signal.refresh_at && now >= Date.parse(signal.refresh_at)) ? " · clock paused" : ""}`,
+    text: `${late ? `Late to call · overdue ${overdue}m` : `Call in ${Math.max(1, Math.ceil(signal.target_minutes - elapsed))}m`}${signal.paused || (signal.refresh_at && now >= Date.parse(signal.refresh_at)) ? " · clock paused" : ""}`,
     late,
   };
 }

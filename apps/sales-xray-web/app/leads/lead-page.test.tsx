@@ -384,3 +384,31 @@ it("takes the list out of the page's height on a phone and gives its scroll back
   expect(list.scrollTop).toBe(640);
   shell.remove();
 });
+
+it("keeps the live response countdown and overdue time in the lead header", async () => {
+  vi.useFakeTimers();
+  const now = new Date("2026-12-04T06:00:00Z");
+  vi.setSystemTime(now);
+  const detail = {
+    ...base,
+    lead: {
+      ...base.lead,
+      sla: {
+        started_at: now.toISOString(),
+        computed_at: now.toISOString(),
+        elapsed_minutes: 2,
+        target_minutes: 5,
+        paused: false,
+      },
+    },
+  };
+  await show(detail);
+  const header = host.querySelector(
+    'section[aria-label="Shrikant Fictional Patil"]',
+  );
+  expect(header?.textContent).toContain("Call in 3m");
+  await act(async () => vi.advanceTimersByTime(4 * 60_000));
+  expect(header?.textContent).toContain("Late to call · overdue 1m");
+  await show({ ...detail, lead: { ...detail.lead, sla: null } });
+  expect(header?.textContent).not.toContain("Late to call");
+});

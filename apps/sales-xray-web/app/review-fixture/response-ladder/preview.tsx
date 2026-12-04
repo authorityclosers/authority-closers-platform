@@ -3,6 +3,7 @@
 /** Fictional, browser-only evidence. No API writes leave this fixture. */
 import { useEffect, useState } from "react";
 import { WorkQueue } from "../../dashboard/work-queue";
+import { LeadCard } from "../../leads/lead-sheet";
 import { LeadSignals, ReEnquiry } from "../../leads/lead-signals";
 import { ResponseLadderPanel } from "../../leads/response-ladder";
 import type {
@@ -13,6 +14,7 @@ import type {
 import styles from "./preview.module.css";
 
 export function ResponsePreview() {
+  const [header, setHeader] = useState(false);
   const [lead, setLead] = useState<LeadRow | null>(null);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -48,7 +50,7 @@ export function ResponsePreview() {
       test_data: true,
       sla: {
         started_at: now,
-        elapsed_minutes: 2,
+        elapsed_minutes: state === "late" ? 7 : 2,
         target_minutes: 5,
         computed_at: now,
         paused: state === "paused",
@@ -107,7 +109,10 @@ export function ResponsePreview() {
       return original(input, init);
     };
     // Mount the real components on the next frame, after the browser fixture is installed.
-    const frame = window.requestAnimationFrame(() => setLead(item));
+    const frame = window.requestAnimationFrame(() => {
+      setLead(item);
+      setHeader(params.get("view") === "lead");
+    });
     return () => {
       window.cancelAnimationFrame(frame);
       window.fetch = original;
@@ -117,17 +122,40 @@ export function ResponsePreview() {
   return (
     <main className={styles.page}>
       <h1>Response time</h1>
-      <div className={styles.grid}>
-        <ResponseLadderPanel />
-        <div className={styles.side}>
-          <WorkQueue />
-          <section className={styles.row}>
-            <strong>{lead.name}</strong>
-            <LeadSignals lead={lead} />
-          </section>
-          <ReEnquiry lead={lead} />
+      {header ? (
+        <LeadCard
+          detail={{
+            lead,
+            phone: null,
+            email: null,
+            owner_reason: null,
+            next_action_note: null,
+            fields: [],
+            source_fields: [],
+            events: [],
+            reps: [],
+            can_edit: false,
+            can_assign: false,
+            moves: [],
+            call_mode: "phone",
+          }}
+          me={null}
+          onChanged={() => undefined}
+          outcome={null}
+        />
+      ) : (
+        <div className={styles.grid}>
+          <ResponseLadderPanel />
+          <div className={styles.side}>
+            <WorkQueue />
+            <section className={styles.row}>
+              <strong>{lead.name}</strong>
+              <LeadSignals lead={lead} />
+            </section>
+            <ReEnquiry lead={lead} />
+          </div>
         </div>
-      </div>
+      )}
     </main>
   );
 }
