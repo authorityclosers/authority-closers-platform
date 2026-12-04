@@ -7,6 +7,7 @@ here by code points so this guard does not trip on itself. Devanagari words are 
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -16,15 +17,17 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".next", "dist", "b
 
 
 def _tracked() -> list[str]:
-    try:
-        out = subprocess.run(
-            ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True
-        ).stdout.decode()
-        files = [p for p in out.split("\0") if p]
-        if files:
-            return files
-    except (OSError, subprocess.CalledProcessError):
-        pass
+    git = shutil.which("git")
+    if git:
+        try:
+            out = subprocess.run(
+                [git, "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True
+            ).stdout.decode()
+            files = [p for p in out.split("\0") if p]
+            if files:
+                return files
+        except (OSError, subprocess.CalledProcessError):
+            pass
     found = []
     for base, dirs, names in os.walk(ROOT):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
