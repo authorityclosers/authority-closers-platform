@@ -119,7 +119,10 @@ export function sameView(a: ViewSpec, b: ViewSpec): boolean {
     a.stage === b.stage &&
     (a.pipeline ?? null) === (b.pipeline ?? null) &&
     a.who === b.who &&
-    words(a.q) === words(b.q)
+    words(a.q) === words(b.q) &&
+    (a.more?.field ?? null) === (b.more?.field ?? null) &&
+    (a.more?.field_op ?? null) === (b.more?.field_op ?? null) &&
+    (a.more?.field_value ?? null) === (b.more?.field_value ?? null)
   );
 }
 

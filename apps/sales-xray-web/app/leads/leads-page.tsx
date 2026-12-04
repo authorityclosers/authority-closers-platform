@@ -348,6 +348,14 @@ function moreFrom(params: { get: (key: string) => string | null }): ListMore {
     sort,
     order: sort && (order === "asc" || order === "desc") ? order : null,
     tag: TAG_ID.test(params.get("tag") ?? "") ? params.get("tag") : null,
+    ...(params.get("field") &&
+    /^(pack|custom)\.[a-z0-9_.]{1,95}$/.test(params.get("field") ?? "")
+      ? {
+          field: params.get("field"),
+          field_op: params.get("field_op") ?? "eq",
+          field_value: params.get("field_value")?.slice(0, 2000) ?? null,
+        }
+      : {}),
   };
 }
 

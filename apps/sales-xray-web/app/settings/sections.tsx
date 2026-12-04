@@ -43,6 +43,8 @@ import { MySounds, TeamSounds } from "./sounds";
 import type { SettingsSectionId } from "./settings-sections";
 import { useCanHere } from "../workspace-role";
 import styles from "./sections.module.css";
+import { BusinessSettings } from "../industry/business-settings";
+import { FieldSettings } from "../industry/field-settings";
 
 function Note({
   icon,
@@ -219,7 +221,15 @@ export function SettingsSectionView({
       return <AccountSettings only={["help"]} />;
     case "organisation":
       return (
-        <OrganisationView embedded headless={headless} sections={["company"]} />
+        <>
+          <OrganisationView
+            embedded
+            headless={headless}
+            sections={["company"]}
+          />
+          <BusinessSettings settings />
+          <FieldSettings />
+        </>
       );
     case "team":
       return (

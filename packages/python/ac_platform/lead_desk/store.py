@@ -2178,6 +2178,7 @@ class LeadDesk:
         shelf: Literal["archived", "bin"] | None = None,
         tag: UUID | None = None,
         freeze: int | None = None,
+        field_filter: tuple[str, str, object] | None = None,
     ) -> LeadPage:
         """One page of leads. ``freeze``: a bulk change's selection instead (bulk_jobs.py):
         no rows or counts, only ``total``, and up to ``freeze`` matching ids kept in
@@ -2186,6 +2187,10 @@ class LeadDesk:
         if scope != "mine" and not self.viewer.can_see_team:
             raise DeskError(403, "Your role sees your own leads only.")
         where: list[Any] = [self._seen()]
+        if field_filter is not None:
+            from ac_platform.lead_desk.packs.service import Fields
+
+            where.append(await Fields(self).filter_clause(*field_filter))
         if shelf is not None:
             # The Archived list and the Bin (shelf.py): every side, no work view; the Bin
             # is for owners and admins only.
@@ -3205,6 +3210,97 @@ class LeadDesk:
     # ----- capture ---------------------------------------------------------------
 
     async def ingest(
+        self,
+        record: Mapping[str, Any],
+        *,
+        source: str,
+        source_label: str | None = None,
+        source_ref: str | None = None,
+        mapping: Mapping[str, str] | None = None,
+        assign: Literal["rules", "me", "person", "none"] = "rules",
+        person_id: UUID | None = None,
+        actor: UUID | None = None,
+        test_data: bool = False,
+        reps: list[_Rep] | None = None,
+        command_id: UUID | None = None,
+        pipeline: str | None = None,
+        received_at: datetime | None = None,
+        kind: str | None = None,
+        batch: tuple[UUID, str] | None = None,
+        as_is: bool = False,
+        side: str | None = None,
+        field_values: Mapping[str, Any] | None = None,
+        field_policy: Literal["skip", "fill", "replace"] = "fill",
+        mapped_fields: bool = False,
+    ) -> tuple[Lead | None, Literal["created", "repeat", "known", "skipped"]]:
+        """Keep the existing intake behavior; declared pack fields use its shared typed engine."""
+        from uuid import NAMESPACE_URL, uuid5
+
+        from ac_platform.lead_desk.packs.service import Fields, digest
+
+        raw = field_values
+        embedded = record.get("custom_fields")
+        if raw is None and isinstance(embedded, dict):
+            raw = embedded
+        cleaned = record
+        fields = None
+        if raw:
+            fields = Fields(self)
+            catalog = await fields.catalog(role="admin")
+            if not catalog.fields and not mapped_fields:
+                if field_values is not None:
+                    raise DeskError(422, "Choose the workspace fields before mapping them.")
+                # A legacy source may already carry a field called custom_fields.
+                # Without explicit configuration, keep its existing behavior exactly.
+                raw = None
+            else:
+                await fields.lock_org()
+                cleaned = {key: value for key, value in record.items() if key != "custom_fields"}
+        lead, outcome = await self._ingest_record(
+            cleaned,
+            source=source,
+            source_label=source_label,
+            source_ref=source_ref,
+            mapping=mapping,
+            assign=assign,
+            person_id=person_id,
+            actor=actor,
+            test_data=test_data,
+            reps=reps,
+            command_id=command_id,
+            pipeline=pipeline,
+            received_at=received_at,
+            kind=kind,
+            batch=batch,
+            as_is=as_is,
+            side=side,
+        )
+        if (
+            lead is not None
+            and raw
+            and fields is not None
+            and outcome not in {"known", "skipped"}
+            and (outcome == "created" or field_policy != "skip")
+        ):
+            field_command = uuid5(
+                NAMESPACE_URL,
+                "sx:captured-fields:"
+                + str(self.tenant_id)
+                + ":"
+                + str(lead.id)
+                + ":"
+                + str(command_id or source_ref or digest(raw)),
+            )
+            await fields.capture_values(
+                lead,
+                dict(raw),
+                field_command,
+                replace=field_policy == "replace",
+                allow_inactive=mapped_fields,
+            )
+        return lead, outcome
+
+    async def _ingest_record(
         self,
         record: Mapping[str, Any],
         *,
@@ -4822,9 +4918,41 @@ class LeadDesk:
         return decision
 
     async def add(self, command: NewLead) -> LeadDetail:
+        from uuid import uuid5
+
+        from ac_platform.lead_desk.packs.models import FieldValueVersion
+        from ac_platform.lead_desk.packs.service import Fields, ValuesCommand, digest
+
+        fields = Fields(self)
+        fingerprint = digest(
+            {"values": command.custom_fields, "catalog_token": command.catalog_token}
+        )
         seen = await self._command_seen(command.command_id)
         if seen is not None:
+            if command.custom_fields:
+                written = await self.db.scalar(
+                    select(FieldValueVersion).where(
+                        FieldValueVersion.tenant_id == self.tenant_id,
+                        FieldValueVersion.command_id == uuid5(command.command_id, "custom-fields"),
+                    )
+                )
+                if (
+                    written is None
+                    or written.actor_person_id != self.viewer.person_id
+                    or written.definitions.get("__creation_request") != fingerprint
+                ):
+                    raise DeskError(
+                        409, "This Add lead request has already been used with different fields."
+                    )
             return await self.detail(seen.lead_id)
+        if command.custom_fields:
+            if command.field_tenant_id != self.tenant_id:
+                raise DeskError(409, "The workspace changed. Reopen Add lead.")
+            await fields.lock_org()
+            if command.catalog_token != (await fields.catalog()).token:
+                raise DeskError(
+                    409, "The workspace fields changed. Reload before adding this lead."
+                )
         if command.assign == "person" and not self.viewer.can_manage:
             raise DeskError(403, "Only owners and admins choose who gets a lead.")
         record: dict[str, Any] = {
@@ -4868,6 +4996,22 @@ class LeadDesk:
         ):
             # The whole request rolls back: the lead stays with its owner, unchanged.
             raise DeskError(409, "This number is already a lead on a teammate's desk.")
+        if command.custom_fields:
+            # A duplicate must never acquire a second person's private field values.
+            if outcome != "created":
+                raise DeskError(409, "This person is already a lead. Open it to review the fields.")
+            current = await fields.read(lead.id)
+            await fields.save(
+                lead.id,
+                ValuesCommand(
+                    command_id=uuid5(command.command_id, "custom-fields"),
+                    expected_revision=0,
+                    expected_lead_revision=lead.revision,
+                    catalog_token=current.catalog_token,
+                    values=command.custom_fields,
+                ),
+                creating=fingerprint,
+            )
         return await self.detail(lead.id)
 
     # ----- dispose ---------------------------------------------------------------

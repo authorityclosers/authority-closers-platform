@@ -1,4 +1,12 @@
 "use client";
+import { workspaceGeneration } from "../workspace-change";
+
+import { FieldInputs } from "../industry/pack-fields";
+import {
+  useCatalog,
+  valuesForApi,
+  type FieldValue,
+} from "../industry/pack-client";
 
 /**
  * Adding leads: one "Add leads" menu with the ways people actually have
@@ -198,6 +206,22 @@ export function AddLeadDialog({
   /** Where the filled-in details came from (the extension, or a work call on the phone). */
   initialNote?: string;
 }) {
+  const { catalog: fieldCatalog } = useCatalog(open);
+  const [fieldDraft, setFieldDraft] = useState<{
+    generation: number;
+    values: Record<string, FieldValue>;
+  }>({ generation: workspaceGeneration(), values: {} });
+  const customFields =
+    fieldDraft.generation === workspaceGeneration() ? fieldDraft.values : {};
+  const setCustomFields = (
+    update: (v: Record<string, FieldValue>) => Record<string, FieldValue>,
+  ) =>
+    setFieldDraft((old) => ({
+      generation: workspaceGeneration(),
+      values: update(
+        old.generation === workspaceGeneration() ? old.values : {},
+      ),
+    }));
   const [form, setForm] = useState(() =>
     initial ? { ...EMPTY, ...initial } : EMPTY,
   );
@@ -233,7 +257,9 @@ export function AddLeadDialog({
   // is thrown away (Back, the scrim, Cancel).
   const [start] = useState(form);
   const [discarding, setDiscarding] = useState(false);
-  const dirty = JSON.stringify(form) !== JSON.stringify(start);
+  const dirty =
+    JSON.stringify(form) !== JSON.stringify(start) ||
+    Object.keys(customFields).length > 0;
   const close = () => {
     if (dirty && !discarding && !saving) {
       setDiscarding(true);
@@ -350,6 +376,13 @@ export function AddLeadDialog({
     setSaving(true);
     try {
       const lead: NewLead = {
+        ...(Object.keys(customFields).length && fieldCatalog
+          ? {
+              field_tenant_id: fieldCatalog.workspace.tenant_id,
+              custom_fields: valuesForApi(fieldCatalog.fields, customFields),
+              catalog_token: fieldCatalog.token,
+            }
+          : {}),
         ...form,
         name: form.name.trim() || form.phone.trim(),
         source,
@@ -560,6 +593,16 @@ export function AddLeadDialog({
               </p>
             ) : null}
           </div>
+        ) : null}
+        {fieldCatalog?.fields.length ? (
+          <FieldInputs
+            fields={fieldCatalog.fields}
+            values={customFields}
+            disabled={saving}
+            onChange={(key, value) =>
+              setCustomFields((v) => ({ ...v, [key]: value }))
+            }
+          />
         ) : null}
         {more ? (
           <div className={styles.formGrid}>

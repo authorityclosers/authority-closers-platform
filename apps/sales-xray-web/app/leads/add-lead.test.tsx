@@ -290,7 +290,7 @@ it.each(["en", "hi", "mr"])(
     const client =
       await vi.importActual<typeof import("./leads-client")>("./leads-client");
     addLead.mockImplementation(client.addLead);
-    const fetcher = vi
+    const posts = vi
       .fn()
       .mockResolvedValueOnce(
         Response.json(
@@ -302,6 +302,17 @@ it.each(["en", "hi", "mr"])(
         ),
       )
       .mockResolvedValueOnce(Response.json({ lead: { lead_id: "after-422" } }));
+    const fetcher = vi.fn((path: string, init?: RequestInit) =>
+      path === "/v1/lead-desk/field-catalog"
+        ? Promise.resolve(
+            Response.json({
+              token: "a".repeat(64),
+              fields: [],
+              workspace: { choice: { pack_id: null }, can_manage: false },
+            }),
+          )
+        : posts(path, init),
+    );
     vi.stubGlobal("fetch", fetcher);
     const { dialog, onAdded } = await mount();
     const [name, phone] = Array.from(dialog.querySelectorAll("input"));
@@ -310,7 +321,7 @@ it.each(["en", "hi", "mr"])(
       type(phone, "0000000000");
     });
     await submitLead(dialog);
-    expect(fetcher.mock.calls[0][0]).toBe("/v1/lead-desk/leads");
+    expect(posts.mock.calls[0][0]).toBe("/v1/lead-desk/leads");
     expect(onAdded).not.toHaveBeenCalled();
     expect(
       dialog
@@ -329,7 +340,12 @@ it.each(["en", "hi", "mr"])(
     );
     await act(async () => type(phone, "98765 43210"));
     await submitLead(dialog);
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(posts).toHaveBeenCalledTimes(2);
+    expect(
+      fetcher.mock.calls.filter(
+        ([path]) => path === "/v1/lead-desk/field-catalog",
+      ),
+    ).toHaveLength(1);
     expect(onAdded).toHaveBeenCalledWith("after-422");
   },
 );

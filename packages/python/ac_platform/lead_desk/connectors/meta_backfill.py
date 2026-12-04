@@ -258,7 +258,11 @@ async def file_lead(
     leads were asked for (``older``): then it is an older enquiry, kept on Cold and given
     to nobody, so it starts no clock, alert or push; a person already a lead is left as
     they are (owner, 2 Nov 2026)."""
-    record = meta.lead_record(lead, page_name=page_name)
+    from ac_platform.lead_desk.packs.source_mapping import mapped_record
+
+    record, mapped_values = mapped_record(
+        meta.lead_record(lead, page_name=page_name), source.config or {}
+    )
     ref = str(lead.get("id") or "")[:200] or None
     test = meta.is_test_lead(lead)
     sent = submitted_at(lead)
@@ -282,6 +286,9 @@ async def file_lead(
         received_at=sent,
         assign="none" if older or mode != "share" else "rules",
         as_is=older,
+        field_values=mapped_values,
+        mapped_fields=bool(mapped_values),
+        field_policy="skip" if older else "fill",
     )
     if older and outcome == "created" and filed is not None:
         filed.pipeline = COLD

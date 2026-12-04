@@ -1,4 +1,5 @@
 "use client";
+import { FieldFilter } from "../industry/field-filter";
 
 /**
  * Leads → Filter (Leads header, agreed with Liquid Glass, 22 Oct 2026): one chip
@@ -176,6 +177,7 @@ export function filtersOn(filters: LeadFilters, defaultWho: Scope): number {
     (filters.owner && filters.who === "team" ? 1 : 0) +
     (filters.pipeline ? 1 : 0) +
     (more.source ? 1 : 0) +
+    (more.field ? 1 : 0) +
     (more.due ? 1 : 0) +
     (more.when && more.view !== "follow_ups" ? 1 : 0) +
     (more.contact ? 1 : 0) +
@@ -195,6 +197,7 @@ export function moreWords(more: ListMore | undefined): string[] {
       : null,
     more.source ? (SOURCE_WORDS[more.source] ?? more.source) : null,
     more.sort ? sortLabel(more) : null,
+    more.field ? "Lead field" : null,
   ].filter((word): word is string => !!word);
 }
 
@@ -265,6 +268,15 @@ function filterChips(
         pipes.find((item) => item.key === filters.pipeline)?.name ??
         "One pipeline",
       clear: { ...filters, pipeline: null },
+    });
+  if (more.field)
+    chips.push({
+      key: "field",
+      label: "Lead field",
+      clear: {
+        ...filters,
+        more: { ...more, field: null, field_op: null, field_value: null },
+      },
     });
   if (more.due)
     chips.push({
@@ -600,6 +612,7 @@ export function FilterSheet({
             }
           />
         ) : null}
+        <FieldFilter current={more} onChange={setMore} />
         {/* Dipak's handoff (31 Oct 2026, items 50-52): source, date and
             follow-up; search is on the page. */}
         <Choices

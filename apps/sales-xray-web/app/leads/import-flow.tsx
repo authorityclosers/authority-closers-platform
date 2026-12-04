@@ -1,4 +1,6 @@
 "use client";
+import { onWorkspaceChange, workspaceGeneration } from "../workspace-change";
+import { useCatalog } from "../industry/pack-client";
 
 /**
  * Importing a lead file, as a full-page workspace (owner's picks, 17 Nov 2026: lead
@@ -351,6 +353,12 @@ export function ImportFlow({
    *  Sheet): Google's Picker opens as soon as Google is known connected. */
   google?: boolean;
 }) {
+  const { catalog: fieldCatalog } = useCatalog(open);
+  const importWorkspace = useRef<number | null>(null);
+  useEffect(() => {
+    importWorkspace.current = open ? workspaceGeneration() : null;
+  }, [open]);
+
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useBackClose(open, onClose);
@@ -427,6 +435,22 @@ export function ImportFlow({
   const [passed, setPassed] = useState<string[]>([]);
   const [held, setHeld] = useState<Question | null>(null);
   const narrow = useNarrow();
+  useEffect(
+    () =>
+      onWorkspaceChange(() => {
+        importWorkspace.current = null;
+        setPreview(null);
+        setMapping({});
+        setResult(null);
+        setText("");
+        picked.current = null;
+        setBusy(false);
+        setError(null);
+        setStep("file");
+        onClose();
+      }),
+    [onClose],
+  );
   // Old leads (owner, 2 Nov 2026): the file says each lead's day, stage, campaign and
   // salesperson, so there is no Assign step; Check says what each stage word becomes.
   const history = choices.side === "history";
@@ -459,6 +483,7 @@ export function ImportFlow({
     setStep("columns");
   };
   const landed = (next: ImportPreview) => {
+    if (importWorkspace.current !== workspaceGeneration()) return;
     setPreview(next);
     // Several sheets: stay on File to ask which has the leads.
     if ((next.sheets?.length ?? 0) > 1) {
@@ -746,6 +771,12 @@ export function ImportFlow({
 
   const run = async () => {
     if (!preview) return;
+    if (importWorkspace.current !== workspaceGeneration()) {
+      setError(
+        "The workspace changed. Close this import and open it in the workspace you want.",
+      );
+      return;
+    }
     if (noColumn) {
       setError("Choose the column with the name or the phone number.");
       return;
@@ -759,42 +790,46 @@ export function ImportFlow({
           !skip.includes(header) && !Object.values(mapping).includes(header),
       );
       const memory = {
+        ...(Object.keys(mapping).some(
+          (key) => key.startsWith("pack.") || key.startsWith("custom."),
+        ) && fieldCatalog
+          ? { field_tenant_id: fieldCatalog.workspace.tenant_id }
+          : {}),
         ...(Object.keys(ownersSent).length ? { owners: ownersSent } : {}),
         ...(skip.length ? { skipped: skip } : {}),
         ...(kept.length ? { kept } : {}),
       };
-      setResult(
-        await commitImport(
-          sent ?? preview,
-          mapping,
-          history ? "none" : serverAssign(choices.assign),
-          command.current,
-          pipeline || null,
-          history
-            ? {
-                side: "history",
-                stages: { ...stagePicks, ...old.chosen },
-                ...memory,
-                ...(duplicates !== "skip" ? { duplicates } : {}),
-              }
-            : {
-                side: choices.side,
-                ...(Object.keys(stagePicks).length
-                  ? { stages: stagePicks }
-                  : {}),
-                ...memory,
-                ...(sharing(choices.assign) && team
-                  ? { shares: sharesFor(choices, team, toShare) }
-                  : {}),
-                ...(choices.step ? { step: choices.step } : {}),
-                ...(duplicates !== "skip" ? { duplicates } : {}),
-              },
-        ),
+      const imported = await commitImport(
+        sent ?? preview,
+        mapping,
+        history ? "none" : serverAssign(choices.assign),
+        command.current,
+        pipeline || null,
+        history
+          ? {
+              side: "history",
+              stages: { ...stagePicks, ...old.chosen },
+              ...memory,
+              ...(duplicates !== "skip" ? { duplicates } : {}),
+            }
+          : {
+              side: choices.side,
+              ...(Object.keys(stagePicks).length ? { stages: stagePicks } : {}),
+              ...memory,
+              ...(sharing(choices.assign) && team
+                ? { shares: sharesFor(choices, team, toShare) }
+                : {}),
+              ...(choices.step ? { step: choices.step } : {}),
+              ...(duplicates !== "skip" ? { duplicates } : {}),
+            },
       );
+      if (importWorkspace.current !== workspaceGeneration()) return;
+      setResult(imported);
       onDone();
       // Reviews engine: how the first import went, asked once.
       askFeedback("first_import", { subject: "first-import" });
     } catch (reason) {
+      if (importWorkspace.current !== workspaceGeneration()) return;
       setError(
         reason instanceof LeadsError
           ? reason.message

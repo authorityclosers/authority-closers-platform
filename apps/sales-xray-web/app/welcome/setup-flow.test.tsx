@@ -96,6 +96,61 @@ beforeEach(() => {
       if (path === "/v1/organisation/members") return json({});
       if (path === "/v1/context")
         return json({ tenant_id: JSON.parse(String(init?.body)).tenant_id });
+      if (path === "/v1/lead-desk/field-catalog")
+        return json({
+          token: "a".repeat(64),
+          fields: [],
+          workspace: {
+            tenant_id: NEW_ORG,
+            revision: 0,
+            can_manage: true,
+            offer_choice: true,
+            suggestion: null,
+            features: null,
+            words: null,
+            choice: {
+              pack_id: null,
+              subtype: null,
+              pack_version: 1,
+              features: {},
+              prompt_dismissed: false,
+            },
+          },
+        });
+      if (path === "/v1/lead-desk/industry-packs")
+        return json({
+          version: 1,
+          packs: [
+            ["real_estate", "Real estate"],
+            ["education", "Education"],
+            ["insurance", "Insurance"],
+            ["loans", "Loans"],
+            ["solar", "Solar"],
+            ["healthcare", "Healthcare"],
+            ["b2b_services", "B2B services"],
+            ["other", "Other"],
+          ].map(([id, name]) => ({
+            id,
+            name,
+            version: 1,
+            icon: "building",
+            words: {},
+            features: [],
+            stage_profiles: { developer: "real_estate" },
+            subtypes:
+              id === "real_estate"
+                ? [
+                    {
+                      id: "developer",
+                      name: "Builder / developer",
+                      note: "Own projects",
+                    },
+                  ]
+                : [],
+          })),
+        });
+      if (path === "/v1/lead-desk/industry-pack" && method === "PUT")
+        return json({});
       if (path === "/v1/lead-desk/journey/templates")
         return json([
           {
@@ -216,13 +271,22 @@ it("sets up a business one question at a time, then adds the first lead", async 
   expect(writes()).toEqual([]);
   await press("Create my business");
 
-  expect(heading()).toBe("What does your business sell?");
+  expect(heading()).toBe("What do you sell?");
   expect(progress()).toBe("3");
-  const use = Array.from(host.querySelectorAll("button")).find((item) =>
-    item.textContent?.includes("Pick one to continue"),
-  )!;
-  expect(use.disabled).toBe(true);
+  expect(
+    host.querySelector('[aria-label="Business type"]')?.children,
+  ).toHaveLength(8);
+  expect(
+    sent.some((request) => request.path === "/v1/lead-desk/journey/template"),
+  ).toBe(false);
   await press("Real estate");
+  await press("Builder / developer");
+  await press("Use this business type");
+  expect(heading()).toBe("What does your business sell?");
+  // Selecting the workspace pack only suggests the existing stages. Applying them remains explicit.
+  expect(
+    sent.some((request) => request.path === "/v1/lead-desk/journey/template"),
+  ).toBe(false);
   await press("Use these stages");
 
   expect(heading()).toBe("Who sells with you?");
@@ -243,6 +307,15 @@ it("sets up a business one question at a time, then adds the first lead", async 
   expect(writes()).toEqual([
     ["/v1/organisation", { name: "Bright Homes" }],
     ["/v1/context", { tenant_id: NEW_ORG }],
+    [
+      "/v1/lead-desk/industry-pack",
+      expect.objectContaining({
+        tenant_id: NEW_ORG,
+        pack_id: "real_estate",
+        subtype: "developer",
+        expected_revision: 0,
+      }),
+    ],
     [
       "/v1/lead-desk/journey/template",
       { expectedVersion: 0, template: "real_estate" },

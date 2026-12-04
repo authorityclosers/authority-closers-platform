@@ -570,6 +570,7 @@ export type ImportView = {
 /** Bulk upload's choices (stages-views-sources.md section 5): Inbound ("live") or Cold,
  *  the salespeople picked and how many each, and the stage new leads start in. */
 export type ImportOptions = {
+  field_tenant_id?: string;
   side?: "live" | "cold" | "history";
   shares?: { person_id: string; count: number }[];
   step?: string;
@@ -913,6 +914,9 @@ export type WorkView = "to_call" | "follow_ups" | "all";
 /** Follow-ups due today, overdue or upcoming. */
 export type FollowUpWhen = "today" | "overdue" | "upcoming";
 export type ListMore = {
+  field?: string | null;
+  field_op?: string | null;
+  field_value?: string | null;
   side?: LeadSide | null;
   view?: WorkView | null;
   /** One of the organisation's stages (its key). */
@@ -949,6 +953,9 @@ export function moreParams(
       ["since", more.since],
       ["until", more.until],
       ["tag", more.tag],
+      ["field", more.field],
+      ["field_op", more.field ? more.field_op : null],
+      ["field_value", more.field ? more.field_value : null],
       ["sort", more.sort],
       ["order", more.sort ? more.order : null],
     ] as [string, string | null | undefined][]
@@ -1267,6 +1274,9 @@ export type BulkJobAction =
 
 /** A Leads list as `GET /leads` names it, frozen when the bulk change arrives. */
 export type LeadFilter = {
+  field?: string | null;
+  field_op?: string | null;
+  field_value?: string | null;
   scope?: "mine" | "team" | "unassigned";
   side?: "inbound" | "cold" | null;
   view?: "to_call" | "follow_ups" | "all" | null;
@@ -1622,6 +1632,9 @@ export type NewLead = {
   pipeline?: string;
   /** Inbound ("live", the default) or Cold Leads (section 5). */
   side?: "live" | "cold";
+  field_tenant_id?: string;
+  custom_fields?: Record<string, string | boolean | readonly string[] | null>;
+  catalog_token?: string;
 };
 
 /** Whether a number is already a lead (Add lead asks while it is typed). */

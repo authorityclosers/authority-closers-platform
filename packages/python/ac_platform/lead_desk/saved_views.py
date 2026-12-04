@@ -71,6 +71,9 @@ async def _count(desk: LeadDesk, query: LeadFilter) -> int | None:
             stage=query.stage,
             search=query.search,
             tag=query.tag,
+            field_filter=(query.field, query.field_op or "eq", query.field_value)
+            if query.field is not None
+            else None,
             offset=0,
             test_only=query.test,
             older_only=query.older,
@@ -95,8 +98,22 @@ async def _count(desk: LeadDesk, query: LeadFilter) -> int | None:
     return page.total
 
 
+async def _field_allowed(desk: LeadDesk, query: LeadFilter) -> bool:
+    if query.field is None:
+        return True
+    from ac_platform.lead_desk.packs.service import Fields
+
+    try:
+        await Fields(desk).filter_clause(query.field, query.field_op or "eq", query.field_value)
+    except DeskError:
+        return False
+    return True
+
+
 async def _view(desk: LeadDesk, row: LeadSavedView, *, counts: bool) -> SavedView:
     query = LeadFilter.model_validate(row.query)
+    if not await _field_allowed(desk, query):
+        raise DeskError(404, "This view is not available for your role or business type.")
     return SavedView(
         view_id=row.id,
         name=row.name,
@@ -138,7 +155,10 @@ async def listed(desk: LeadDesk, *, counts: bool = False) -> SavedViews:
             )
         )
     ).all()
-    return SavedViews(views=tuple([await _view(desk, row, counts=counts) for row in rows]))
+    visible = [
+        row for row in rows if await _field_allowed(desk, LeadFilter.model_validate(row.query))
+    ]
+    return SavedViews(views=tuple([await _view(desk, row, counts=counts) for row in visible]))
 
 
 async def create(desk: LeadDesk, command: SavedViewCommand) -> SavedView:
@@ -152,6 +172,8 @@ async def create(desk: LeadDesk, command: SavedViewCommand) -> SavedView:
     )
     if done is not None:
         return await _view(desk, done, counts=False)
+    if not await _field_allowed(desk, command.filter):
+        raise DeskError(403, "Choose a visible field filter for this view.")
     _check_display(command.display)
     mine = (
         LeadSavedView.visibility == "team"
@@ -225,6 +247,8 @@ async def edit(desk: LeadDesk, view_id: UUID, command: SavedViewEdit) -> SavedVi
     if command.name is not None:
         row.name = command.name
     if command.filter is not None:
+        if not await _field_allowed(desk, command.filter):
+            raise DeskError(403, "Choose a visible field filter for this view.")
         row.query = command.filter.model_dump(mode="json", exclude_none=True)
     if command.display is not None:
         _check_display(command.display)

@@ -18,6 +18,7 @@
 import { ArrowDown, ArrowRight, Ban, Check, CircleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { useCatalog } from "../industry/pack-client";
 import { displayName } from "../display-name";
 import { Picker } from "../ui/picker";
 import { readJourney, type StageView } from "./journey/journey-client";
@@ -339,10 +340,15 @@ function ColumnPick({
   onColumn: MatchProps["onColumn"];
   compact?: boolean;
 }) {
+  const { catalog } = useCatalog();
   const options = [
     ...fieldsFor(match.history, match.canManage).map((field) => ({
       key: field,
       label: fieldLabel(field, match.history),
+    })),
+    ...(catalog?.fields ?? []).map((item) => ({
+      key: item.definition.key,
+      label: item.definition.label,
     })),
     { key: KEEP, label: fieldLabel(KEEP, match.history) },
     { key: SKIP, label: fieldLabel(SKIP, match.history) },
@@ -735,6 +741,13 @@ export function MatchedCard({
   open: boolean;
   onToggle: () => void;
 }) {
+  const { catalog } = useCatalog();
+  const fieldLabels = Object.fromEntries(
+    (catalog?.fields ?? []).map((item) => [
+      item.definition.key,
+      item.definition.label,
+    ]),
+  );
   const counts = tally(rows);
   const matched = rows.filter(
     (row) => row.state === "matched" && row.choice !== KEEP,
@@ -754,7 +767,10 @@ export function MatchedCard({
         <ul className={styles.chips}>
           {matched.slice(0, 8).map((row) => (
             <li key={row.header}>
-              {row.header} → {COLUMN_LABELS[row.choice] ?? row.choice}
+              {row.header} →{" "}
+              {COLUMN_LABELS[row.choice] ??
+                fieldLabels[row.choice] ??
+                row.choice}
             </li>
           ))}
         </ul>

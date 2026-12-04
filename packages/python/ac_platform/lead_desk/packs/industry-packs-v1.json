@@ -1,0 +1,1747 @@
+{
+ "version": "industry-packs/1 (4 Dec 2026)",
+ "base_fields": [
+  {
+   "key": "city",
+   "label": "City / area",
+   "type": "text"
+  },
+  {
+   "key": "requirement",
+   "label": "What they want",
+   "type": "text"
+  },
+  {
+   "key": "value",
+   "label": "Deal value (₹)",
+   "type": "money_inr"
+  },
+  {
+   "key": "next_follow_up",
+   "label": "Next follow-up",
+   "type": "datetime"
+  }
+ ],
+ "packs": [
+  {
+   "id": "real_estate",
+   "name": "Real estate",
+   "icon": "building",
+   "subtypes": [
+    {
+     "id": "developer",
+     "name": "Builder / developer",
+     "note": "Sells its own projects. Projects, towers, home types; site visits and revisits; booking with token; CP tagging inbound; cost per booking per project."
+    },
+    {
+     "id": "channel_partner",
+     "name": "Broker / channel partner",
+     "note": "Sells many developers' projects (and resale/rental). Developer list, registration (tagging) with the developer and its validity, brokerage per booking."
+    },
+    {
+     "id": "mandate_firm",
+     "name": "Mandate sales firm",
+     "note": "Holds a sales mandate from developers (principals). One funnel per principal, reports shareable with each developer, own CP network, fee per booking."
+    },
+    {
+     "id": "marketing_agency",
+     "name": "Marketing agency (lead-gen for developers)",
+     "note": "Runs ads for developers. Client = developer; campaign per project; delivered-lead status and client response time; cost per qualified lead."
+    }
+   ],
+   "stage_profile": "real_estate",
+   "words": {
+    "lead": "Buyer",
+    "leads": "Buyers",
+    "appointment": "Site visit",
+    "appointment_done": "Site visit done",
+    "won": "Booked",
+    "value": "Budget",
+    "product": "Project"
+   },
+   "stages": {
+    "developer": [
+     "New enquiry",
+     "Contacted",
+     "Site visit booked",
+     "Site visit done",
+     "Revisit",
+     "Negotiation",
+     "Booked (token)",
+     "Agreement / documents",
+     "Lost",
+     "Junk"
+    ],
+    "channel_partner": [
+     "New enquiry",
+     "Contacted",
+     "Requirement understood",
+     "Registered with developer",
+     "Site visit booked",
+     "Site visit done",
+     "Negotiation",
+     "Booked",
+     "Brokerage received",
+     "Lost",
+     "Junk"
+    ],
+    "mandate_firm": [
+     "New enquiry",
+     "Contacted",
+     "Site visit booked",
+     "Site visit done",
+     "Revisit",
+     "Negotiation",
+     "Booked",
+     "Lost",
+     "Junk"
+    ],
+    "marketing_agency": [
+     "Lead delivered",
+     "Contacted by client",
+     "Qualified",
+     "Site visit done",
+     "Booked (client reported)",
+     "Bad lead (client feedback)"
+    ]
+   },
+   "lost_reasons": [
+    "Budget",
+    "Location",
+    "Bought elsewhere",
+    "Not responding",
+    "Wrong enquiry",
+    "Loan not approved",
+    "Postponed purchase"
+   ],
+   "fields": [
+    {
+     "key": "configuration",
+     "label": "Configuration",
+     "type": "multi_select",
+     "options": [
+      "1 BHK",
+      "2 BHK",
+      "3 BHK",
+      "4+ BHK",
+      "Plot / land",
+      "Villa / penthouse",
+      "Shop / office"
+     ],
+     "group": "Buyer profile",
+     "evidence": "Neeti app Add lead + buyer profile (web walk 4 Dec)"
+    },
+    {
+     "key": "budget_min",
+     "label": "Budget from (₹)",
+     "type": "money_inr",
+     "group": "Buyer profile",
+     "evidence": "Neeti"
+    },
+    {
+     "key": "budget_max",
+     "label": "Budget up to (₹)",
+     "type": "money_inr",
+     "group": "Buyer profile",
+     "evidence": "Neeti"
+    },
+    {
+     "key": "timeline",
+     "label": "Buying timeline",
+     "type": "select",
+     "options": [
+      "Immediate (0-15 days)",
+      "Within 30 days",
+      "30-60 days",
+      "60-90 days",
+      "90+ days"
+     ],
+     "group": "Buyer profile",
+     "evidence": "Neeti"
+    },
+    {
+     "key": "finance",
+     "label": "Finance",
+     "type": "select",
+     "options": [
+      "Loan pre-approved",
+      "Self-funded",
+      "Loan needed"
+     ],
+     "group": "Buyer profile",
+     "evidence": "Neeti"
+    },
+    {
+     "key": "buyer_type",
+     "label": "Buyer type",
+     "type": "select",
+     "options": [
+      "End user",
+      "Investor",
+      "NRI"
+     ],
+     "group": "Buyer profile",
+     "evidence": "Neeti (+NRI: Sell.Do routing)"
+    },
+    {
+     "key": "purpose",
+     "label": "Purpose",
+     "type": "select",
+     "options": [
+      "Self use",
+      "Investment",
+      "Rental income"
+     ],
+     "group": "Buyer profile",
+     "evidence": "Neeti"
+    },
+    {
+     "key": "possession",
+     "label": "Possession wanted",
+     "type": "select",
+     "options": [
+      "Ready to move",
+      "Under construction",
+      "Either"
+     ],
+     "group": "Buyer profile",
+     "evidence": "Indian RE practice [I]"
+    },
+    {
+     "key": "preferred_locations",
+     "label": "Preferred locations",
+     "type": "tags",
+     "group": "Buyer profile",
+     "evidence": "LeadSquared RE"
+    },
+    {
+     "key": "occupation",
+     "label": "Occupation / employer",
+     "type": "text",
+     "group": "Buyer profile",
+     "evidence": "Neeti"
+    },
+    {
+     "key": "project",
+     "label": "Project",
+     "type": "link_project",
+     "group": "Interest",
+     "evidence": "Neeti, Sell.Do"
+    },
+    {
+     "key": "deal_type",
+     "label": "Deal type",
+     "type": "select",
+     "options": [
+      "New booking",
+      "Resale",
+      "Rental"
+     ],
+     "group": "Interest",
+     "subtypes": [
+      "channel_partner"
+     ],
+     "evidence": "Sell.Do brokers, Bigin buy/sell/rent"
+    },
+    {
+     "key": "developer",
+     "label": "Developer",
+     "type": "select_dynamic",
+     "group": "Developer",
+     "subtypes": [
+      "channel_partner",
+      "mandate_firm",
+      "marketing_agency"
+     ],
+     "evidence": "Sell.Do mandate/CP"
+    },
+    {
+     "key": "registered_on",
+     "label": "Registered with developer on",
+     "type": "date",
+     "group": "Developer",
+     "subtypes": [
+      "channel_partner"
+     ],
+     "evidence": "Sell.Do CP tagging"
+    },
+    {
+     "key": "registration_valid_till",
+     "label": "Registration valid till",
+     "type": "date",
+     "group": "Developer",
+     "subtypes": [
+      "channel_partner"
+     ],
+     "evidence": "Sell.Do 'book a site visit to extend validity'"
+    },
+    {
+     "key": "brokerage_pct",
+     "label": "Brokerage %",
+     "type": "percent",
+     "group": "Developer",
+     "subtypes": [
+      "channel_partner"
+     ],
+     "evidence": "Sell.Do brokerage slab"
+    },
+    {
+     "key": "cp_name",
+     "label": "Channel partner",
+     "type": "select_dynamic",
+     "group": "Source",
+     "subtypes": [
+      "developer",
+      "mandate_firm"
+     ],
+     "evidence": "LeadSquared Group Satellite case (CP attribution)"
+    }
+   ],
+   "sources": [
+    "99acres",
+    "MagicBricks",
+    "Housing.com",
+    "CommonFloor",
+    "NoBroker",
+    "JustDial",
+    "Walk-in",
+    "Channel partner",
+    "Hoarding / print"
+   ],
+   "features": [
+    "Buyer profile + buyer score (P1-1)",
+    "Projects, towers, home types, inventory (P1-2)",
+    "Site visits end to end (P1-3)",
+    "Portal intake (P1-4)",
+    "Project performance + sell-out plan (P2-9)",
+    "Real-estate call AI: visit verdict, budget gap, project fact-check (P2-10)",
+    "Project-to-WhatsApp-number routing (P2-1)",
+    "CP registration validity reminders (IP-08)",
+    "Principal-shareable report link (mandate firm / agency)"
+   ],
+   "call_facts": [
+    "configuration",
+    "budget_min/max",
+    "timeline",
+    "finance",
+    "purpose",
+    "preferred_locations",
+    "possession",
+    "site_visit_commitment"
+   ],
+   "evidence": "Neeti app + site (developer, mandate firm, channel partner, marketing agency in its demo form); Sell.Do sub-type pages; LeadSquared RE pages and Group Satellite / MS Realty cases; Bigin Real Estate template."
+  },
+  {
+   "id": "education",
+   "name": "Education",
+   "icon": "cap",
+   "subtypes": [
+    {
+     "id": "coaching",
+     "name": "Coaching / tuition",
+     "note": "Course, exam target, batch, centre, demo class."
+    },
+    {
+     "id": "admissions",
+     "name": "School / college admissions",
+     "note": "Application, documents, GD/PI, offer, admission fee."
+    },
+    {
+     "id": "edtech",
+     "name": "Online courses / ed-tech",
+     "note": "Course, language, learner level, EMI."
+    },
+    {
+     "id": "overseas",
+     "name": "Overseas education consultancy",
+     "note": "Countries, intake, test scores, many applications per student, visa."
+    }
+   ],
+   "stage_profile": "education",
+   "words": {
+    "lead": "Student",
+    "leads": "Students",
+    "appointment": "Demo class / counselling",
+    "appointment_done": "Counselling done",
+    "won": "Enrolled",
+    "value": "Fee",
+    "product": "Course"
+   },
+   "stages": {
+    "coaching": [
+     "New enquiry",
+     "Counselled",
+     "Demo class booked",
+     "Demo attended",
+     "Fee discussed",
+     "Enrolled",
+     "Lost",
+     "Junk"
+    ],
+    "admissions": [
+     "Enquiry",
+     "Counselled",
+     "Application started",
+     "Application submitted",
+     "Documents verified",
+     "GD / PI",
+     "Offer made",
+     "Admission fee paid",
+     "Lost",
+     "Junk"
+    ],
+    "edtech": [
+     "New enquiry",
+     "Counselled",
+     "Demo / trial booked",
+     "Demo done",
+     "Payment link sent",
+     "Enrolled",
+     "Lost",
+     "Junk"
+    ],
+    "overseas": [
+     "Enquiry",
+     "Counselling",
+     "Shortlisting",
+     "Applied",
+     "Offer received",
+     "Deposit paid",
+     "Visa filed",
+     "Visa approved",
+     "Enrolled / flown",
+     "Lost",
+     "Junk"
+    ]
+   },
+   "lost_reasons": [
+    "Fee too high",
+    "Joined another institute",
+    "Not eligible",
+    "Postponed to next session",
+    "Not responding",
+    "Wrong enquiry"
+   ],
+   "fields": [
+    {
+     "key": "course",
+     "label": "Course / program",
+     "type": "select_dynamic",
+     "group": "Interest",
+     "evidence": "LeadSquared, Kylas, Meritto, Bigin Courses"
+    },
+    {
+     "key": "exam_target",
+     "label": "Exam target",
+     "type": "select",
+     "options": [
+      "JEE",
+      "NEET",
+      "UPSC",
+      "CA",
+      "CAT",
+      "Banking / SSC",
+      "Other"
+     ],
+     "group": "Interest",
+     "subtypes": [
+      "coaching"
+     ],
+     "evidence": "Indian coaching practice [I]"
+    },
+    {
+     "key": "class_grade",
+     "label": "Class / grade",
+     "type": "select",
+     "options": [
+      "8",
+      "9",
+      "10",
+      "11",
+      "12",
+      "Graduate",
+      "Working"
+     ],
+     "group": "Student",
+     "subtypes": [
+      "coaching",
+      "admissions",
+      "edtech"
+     ],
+     "evidence": "Bigin 'Sharma - Class 12'"
+    },
+    {
+     "key": "intake",
+     "label": "Batch / intake",
+     "type": "text",
+     "group": "Interest",
+     "evidence": "Kylas intake cycle, LeadSquared overseas Fall/Spring"
+    },
+    {
+     "key": "mode",
+     "label": "Mode",
+     "type": "select",
+     "options": [
+      "Classroom",
+      "Online",
+      "Hybrid"
+     ],
+     "group": "Interest",
+     "subtypes": [
+      "coaching",
+      "edtech"
+     ],
+     "evidence": "[I]"
+    },
+    {
+     "key": "centre",
+     "label": "Centre / campus",
+     "type": "select_dynamic",
+     "group": "Interest",
+     "subtypes": [
+      "coaching",
+      "admissions"
+     ],
+     "evidence": "LeadSquared centre-wise distribution"
+    },
+    {
+     "key": "parent_name",
+     "label": "Parent / guardian",
+     "type": "text",
+     "group": "Parent",
+     "subtypes": [
+      "coaching",
+      "admissions"
+     ],
+     "evidence": "Bigin Parents module"
+    },
+    {
+     "key": "parent_phone",
+     "label": "Parent phone",
+     "type": "phone",
+     "group": "Parent",
+     "subtypes": [
+      "coaching",
+      "admissions"
+     ],
+     "evidence": "Bigin Parents module"
+    },
+    {
+     "key": "last_qualification",
+     "label": "Last qualification and %",
+     "type": "text",
+     "group": "Student",
+     "subtypes": [
+      "admissions",
+      "overseas"
+     ],
+     "evidence": "[I]"
+    },
+    {
+     "key": "entrance_score",
+     "label": "Entrance exam and score",
+     "type": "text",
+     "group": "Student",
+     "subtypes": [
+      "admissions"
+     ],
+     "evidence": "LeadSquared coaching 'grades, scores'"
+    },
+    {
+     "key": "countries",
+     "label": "Preferred countries",
+     "type": "multi_select",
+     "options": [
+      "Canada",
+      "UK",
+      "USA",
+      "Australia",
+      "Germany",
+      "Ireland",
+      "New Zealand",
+      "Other"
+     ],
+     "group": "Overseas",
+     "subtypes": [
+      "overseas"
+     ],
+     "evidence": "TeleCRM consultancy, LeadSquared overseas"
+    },
+    {
+     "key": "test_score",
+     "label": "Test and score (IELTS / PTE / TOEFL / GRE / GMAT)",
+     "type": "text",
+     "group": "Overseas",
+     "subtypes": [
+      "overseas"
+     ],
+     "evidence": "LeadSquared overseas GMAT/GRE milestone"
+    },
+    {
+     "key": "budget",
+     "label": "Budget (₹)",
+     "type": "money_inr",
+     "group": "Interest",
+     "evidence": "[I]"
+    },
+    {
+     "key": "loan_needed",
+     "label": "Education loan needed",
+     "type": "yes_no",
+     "group": "Interest",
+     "subtypes": [
+      "overseas",
+      "edtech"
+     ],
+     "evidence": "Meritto loan partners"
+    },
+    {
+     "key": "passport",
+     "label": "Passport",
+     "type": "select",
+     "options": [
+      "Have",
+      "Applied",
+      "No"
+     ],
+     "group": "Overseas",
+     "subtypes": [
+      "overseas"
+     ],
+     "evidence": "[I]"
+    }
+   ],
+   "sources": [
+    "Shiksha",
+    "CollegeDunia",
+    "Careers360",
+    "JustDial",
+    "Walk-in",
+    "Webinar / seminar",
+    "School tie-up",
+    "Referral"
+   ],
+   "features": [
+    "Counsellor allocation by course / centre / language (core routing, pack words)",
+    "Demo class / counselling as the appointment (core meetings)",
+    "Parent as second contact (IP-03 group)",
+    "Application + document checklist (later pack feature)",
+    "Fee / token payment link (later, with billing)",
+    "Intake deadline reminders (IP-08)",
+    "Centre-wise and course-wise reports (core reports by field)"
+   ],
+   "call_facts": [
+    "course",
+    "intake",
+    "budget / fee objection",
+    "exam_target / score",
+    "decision_maker (parent)",
+    "mode"
+   ],
+   "evidence": "SX stage profile 'education' exists; LeadSquared higher-ed/coaching/overseas pages; Bigin Education template (Admission, Students, Parents, Courses); Meritto; TeleCRM; Kylas."
+  },
+  {
+   "id": "insurance",
+   "name": "Insurance",
+   "icon": "shield",
+   "subtypes": [
+    {
+     "id": "agency",
+     "name": "Agent / POSP / agency",
+     "note": "Life, health, motor; renewals drive repeat business."
+    },
+    {
+     "id": "broker",
+     "name": "Broker / bancassurance / insurer team",
+     "note": "Product-line pipelines, RM mapping, renewal book."
+    }
+   ],
+   "stage_profile": "insurance",
+   "words": {
+    "lead": "Client",
+    "leads": "Clients",
+    "appointment": "Meeting",
+    "appointment_done": "Meeting done",
+    "won": "Policy issued",
+    "value": "Premium",
+    "product": "Policy"
+   },
+   "stages": {
+    "default": [
+     "New lead",
+     "Contacted",
+     "Needs understood",
+     "Quote shared",
+     "Proposal / medicals",
+     "Payment done",
+     "Policy issued",
+     "Lost",
+     "Junk"
+    ],
+    "renewal": [
+     "Renewal due",
+     "Renewal quote sent",
+     "Renewed",
+     "Lapsed"
+    ]
+   },
+   "lost_reasons": [
+    "Premium too high",
+    "Bought elsewhere",
+    "Medical / underwriting rejection",
+    "Not interested",
+    "Not responding"
+   ],
+   "fields": [
+    {
+     "key": "line",
+     "label": "Insurance type",
+     "type": "select",
+     "options": [
+      "Term / life",
+      "Health",
+      "Motor",
+      "Home",
+      "Travel",
+      "Business / group"
+     ],
+     "group": "Need",
+     "evidence": "LeadSquared lines; Bigin team pipelines; TeleCRM"
+    },
+    {
+     "key": "sum_assured",
+     "label": "Sum assured / insured (₹)",
+     "type": "money_inr",
+     "group": "Need",
+     "evidence": "[I] Indian practice"
+    },
+    {
+     "key": "premium_budget",
+     "label": "Premium budget (₹/year)",
+     "type": "money_inr",
+     "group": "Need",
+     "evidence": "Kylas premium"
+    },
+    {
+     "key": "dob",
+     "label": "Date of birth",
+     "type": "date",
+     "group": "Person",
+     "evidence": "Zoho lending DOB->age pattern [I]"
+    },
+    {
+     "key": "members",
+     "label": "Members covered",
+     "type": "text",
+     "group": "Health",
+     "evidence": "[I]"
+    },
+    {
+     "key": "pre_existing",
+     "label": "Pre-existing illness",
+     "type": "yes_no",
+     "group": "Health",
+     "sensitive": true,
+     "evidence": "Bigin patient-style health fields [I]"
+    },
+    {
+     "key": "smoker",
+     "label": "Smoker",
+     "type": "yes_no",
+     "group": "Life",
+     "sensitive": true,
+     "evidence": "[I]"
+    },
+    {
+     "key": "annual_income",
+     "label": "Annual income (₹)",
+     "type": "money_inr",
+     "group": "Life",
+     "evidence": "[I]"
+    },
+    {
+     "key": "vehicle_no",
+     "label": "Vehicle number",
+     "type": "text",
+     "group": "Motor",
+     "evidence": "[I]"
+    },
+    {
+     "key": "vehicle_model",
+     "label": "Make / model",
+     "type": "text",
+     "group": "Motor",
+     "evidence": "Bigin 'Car Insurance - Bumper to Bumper'"
+    },
+    {
+     "key": "ncb",
+     "label": "NCB %",
+     "type": "percent",
+     "group": "Motor",
+     "evidence": "[I]"
+    },
+    {
+     "key": "current_insurer",
+     "label": "Current insurer",
+     "type": "text",
+     "group": "Existing policy",
+     "evidence": "Indian vendor blog (LIC, HDFC Life, ICICI Lombard)"
+    },
+    {
+     "key": "policy_number",
+     "label": "Policy number",
+     "type": "text",
+     "group": "Existing policy",
+     "evidence": "TeleCRM insurance"
+    },
+    {
+     "key": "expiry_date",
+     "label": "Policy expiry / renewal date",
+     "type": "date",
+     "group": "Existing policy",
+     "evidence": "LeadSquared T-15, Privyr Policy Expiry Date"
+    }
+   ],
+   "sources": [
+    "PolicyBazaar",
+    "Referral",
+    "Walk-in",
+    "Existing customer",
+    "Bank branch",
+    "Website"
+   ],
+   "features": [
+    "Renewal reminders at T-30 / T-15 / T-7 from the expiry date (IP-08)",
+    "Renewal pipeline (second pipeline, existing multi-pipeline support)",
+    "Product-line pipelines (Motor / Health / Life)",
+    "KYC / document checklist (later pack feature)",
+    "Cross-sell: policies held vs missing (later)"
+   ],
+   "call_facts": [
+    "line",
+    "sum_assured",
+    "premium_budget",
+    "existing cover",
+    "expiry_date"
+   ],
+   "evidence": "SX stage profile 'insurance' exists; LeadSquared insurance (T-15 renewals, PIVC, Branch-RM); Bigin Insurance template (Inquiry, Policies, line pipelines); TeleCRM/Kylas/Privyr fields."
+  },
+  {
+   "id": "loans",
+   "name": "Loans and finance",
+   "icon": "bank",
+   "subtypes": [
+    {
+     "id": "dsa",
+     "name": "DSA / loan agent / connector",
+     "note": "Many lenders; login, sanction, disbursal, payout."
+    },
+    {
+     "id": "lender",
+     "name": "Bank / NBFC / fintech sales team",
+     "note": "Own products; eligibility, documents, credit, disbursal."
+    }
+   ],
+   "stage_profile": "loans",
+   "words": {
+    "lead": "Applicant",
+    "leads": "Applicants",
+    "appointment": "Meeting / document pickup",
+    "appointment_done": "Documents picked up",
+    "won": "Disbursed",
+    "value": "Loan amount",
+    "product": "Loan product"
+   },
+   "stages": {
+    "dsa": [
+     "New lead",
+     "Contacted",
+     "Eligible",
+     "Documents pending",
+     "Documents collected",
+     "File logged in",
+     "Sanctioned",
+     "Disbursed",
+     "Payout received",
+     "Rejected by lender",
+     "Lost",
+     "Junk"
+    ],
+    "lender": [
+     "New lead",
+     "Contacted",
+     "Eligible",
+     "Documents collected",
+     "Credit check",
+     "Approved",
+     "Disbursed",
+     "Rejected",
+     "Lost",
+     "Junk"
+    ]
+   },
+   "lost_reasons": [
+    "Low CIBIL",
+    "Income not enough",
+    "Rejected by lender",
+    "Took loan elsewhere",
+    "Documents not given",
+    "Not interested"
+   ],
+   "fields": [
+    {
+     "key": "loan_type",
+     "label": "Loan type",
+     "type": "select",
+     "options": [
+      "Home loan",
+      "Loan against property",
+      "Personal loan",
+      "Business loan",
+      "Car loan",
+      "Education loan",
+      "Gold loan",
+      "Working capital"
+     ],
+     "group": "Need",
+     "evidence": "LeadSquared lending products; Zoho partner NBFC"
+    },
+    {
+     "key": "amount",
+     "label": "Amount needed (₹)",
+     "type": "money_inr",
+     "group": "Need",
+     "evidence": "Zoho partner NBFC"
+    },
+    {
+     "key": "tenure",
+     "label": "Tenure (years)",
+     "type": "number",
+     "group": "Need",
+     "evidence": "Zoho CRM lender use case"
+    },
+    {
+     "key": "employment",
+     "label": "Employment",
+     "type": "select",
+     "options": [
+      "Salaried",
+      "Self-employed professional",
+      "Self-employed business"
+     ],
+     "group": "Profile",
+     "evidence": "Zoho partner NBFC"
+    },
+    {
+     "key": "income",
+     "label": "Monthly income / yearly turnover (₹)",
+     "type": "money_inr",
+     "group": "Profile",
+     "evidence": "LeadSquared, TeleCRM salary"
+    },
+    {
+     "key": "employer",
+     "label": "Employer / business name",
+     "type": "text",
+     "group": "Profile",
+     "evidence": "[I]"
+    },
+    {
+     "key": "vintage",
+     "label": "Business vintage (years)",
+     "type": "number",
+     "group": "Profile",
+     "evidence": "[I]"
+    },
+    {
+     "key": "existing_emi",
+     "label": "Existing EMIs (₹/month)",
+     "type": "money_inr",
+     "group": "Profile",
+     "evidence": "LeadSquared 'existing loan details'"
+    },
+    {
+     "key": "cibil_band",
+     "label": "CIBIL (self-declared)",
+     "type": "select",
+     "options": [
+      "Below 650",
+      "650-699",
+      "700-749",
+      "750+",
+      "Don't know"
+     ],
+     "group": "Profile",
+     "sensitive": true,
+     "evidence": "TeleCRM CIBIL; Zoho partner hides CIBIL from front desk"
+    },
+    {
+     "key": "property_identified",
+     "label": "Property identified",
+     "type": "yes_no",
+     "group": "Need",
+     "evidence": "[I] home loan"
+    },
+    {
+     "key": "co_applicant",
+     "label": "Co-applicant",
+     "type": "text",
+     "group": "Profile",
+     "evidence": "LeadSquared Applicant Type; Zoho partner"
+    },
+    {
+     "key": "lender",
+     "label": "Lender",
+     "type": "select_dynamic",
+     "group": "File",
+     "subtypes": [
+      "dsa"
+     ],
+     "evidence": "TeleCRM bank preference; DSA practice"
+    },
+    {
+     "key": "login_date",
+     "label": "Login date",
+     "type": "date",
+     "group": "File",
+     "subtypes": [
+      "dsa"
+     ],
+     "evidence": "DSA practice (Maktech snippet)"
+    },
+    {
+     "key": "sanctioned_amount",
+     "label": "Sanctioned amount (₹)",
+     "type": "money_inr",
+     "group": "File",
+     "evidence": "Indian DSA vocabulary"
+    },
+    {
+     "key": "roi",
+     "label": "Rate of interest %",
+     "type": "percent",
+     "group": "File",
+     "evidence": "Zoho CRM lender use case"
+    },
+    {
+     "key": "disbursed_amount",
+     "label": "Disbursed amount (₹)",
+     "type": "money_inr",
+     "group": "File",
+     "evidence": "[I]"
+    },
+    {
+     "key": "payout_pct",
+     "label": "Payout %",
+     "type": "percent",
+     "group": "File",
+     "subtypes": [
+      "dsa"
+     ],
+     "evidence": "LeadSquared DSA payouts; Maktech"
+    }
+   ],
+   "sources": [
+    "BankBazaar / Paisabazaar",
+    "Connector / sub-DSA",
+    "Walk-in",
+    "Builder tie-up",
+    "Referral",
+    "Website"
+   ],
+   "features": [
+    "Document checklist per loan type (later pack feature)",
+    "EMI and eligibility calculator (later)",
+    "Payout tracking per lender (later)",
+    "Hide CIBIL / income from callers by role (IP-03 field visibility)"
+   ],
+   "call_facts": [
+    "loan_type",
+    "amount",
+    "income",
+    "employment",
+    "existing_emi",
+    "cibil_band"
+   ],
+   "evidence": "SX stage profile 'loans' exists; LeadSquared lending (DSA portal, payouts, bureau); Zoho partner Indian NBFC model; TeleCRM DSA pages."
+  },
+  {
+   "id": "solar",
+   "name": "Solar",
+   "icon": "home",
+   "subtypes": [
+    {
+     "id": "residential",
+     "name": "Rooftop (homes, PM Surya Ghar)",
+     "note": "Subsidy, net metering, DISCOM steps."
+    },
+    {
+     "id": "society",
+     "name": "Housing societies (RWA)",
+     "note": "Group decision, common-area load."
+    },
+    {
+     "id": "commercial",
+     "name": "Commercial and industrial",
+     "note": "No PM Surya Ghar subsidy; contract demand; larger kW; finance/OPEX."
+    }
+   ],
+   "stage_profile": "home_services",
+   "words": {
+    "lead": "Customer",
+    "leads": "Customers",
+    "appointment": "Site survey",
+    "appointment_done": "Survey done",
+    "won": "Order confirmed",
+    "value": "Order value",
+    "product": "System"
+   },
+   "stages": {
+    "sales": [
+     "New enquiry",
+     "Contacted",
+     "Site survey booked",
+     "Survey done",
+     "Quote sent",
+     "Negotiation",
+     "Advance received",
+     "Lost",
+     "Junk"
+    ],
+    "execution_residential": [
+     "Portal registered",
+     "Feasibility approved",
+     "Agreement uploaded",
+     "Installed",
+     "Net meter applied",
+     "Inspection done",
+     "Commissioned",
+     "Subsidy requested",
+     "Subsidy credited"
+    ]
+   },
+   "lost_reasons": [
+    "Price",
+    "Renter / no roof rights",
+    "Shade or roof not suitable",
+    "Chose another vendor",
+    "Subsidy confusion",
+    "Not responding"
+   ],
+   "fields": [
+    {
+     "key": "segment",
+     "label": "Segment",
+     "type": "select",
+     "options": [
+      "Home",
+      "Housing society",
+      "Commercial",
+      "Industrial"
+     ],
+     "group": "Site",
+     "evidence": "Indian solar vendors; SaySolar residential/commercial pipelines"
+    },
+    {
+     "key": "monthly_bill",
+     "label": "Monthly electricity bill (₹)",
+     "type": "money_inr",
+     "group": "Site",
+     "evidence": "Solar vendor funnels; LeadSquared SolarSquare scoring by consumption"
+    },
+    {
+     "key": "discom",
+     "label": "DISCOM",
+     "type": "select_dynamic",
+     "group": "Site",
+     "evidence": "PM Surya Ghar flow"
+    },
+    {
+     "key": "consumer_number",
+     "label": "Consumer number",
+     "type": "text",
+     "group": "Site",
+     "evidence": "PM Surya Ghar flow; Zoho partner model"
+    },
+    {
+     "key": "sanctioned_load",
+     "label": "Sanctioned load (kW)",
+     "type": "number",
+     "group": "Site",
+     "evidence": "Zoho partner model"
+    },
+    {
+     "key": "phase",
+     "label": "Connection",
+     "type": "select",
+     "options": [
+      "Single phase",
+      "Three phase"
+     ],
+     "group": "Site",
+     "evidence": "[I]"
+    },
+    {
+     "key": "roof_type",
+     "label": "Roof type",
+     "type": "select",
+     "options": [
+      "RCC",
+      "Tin / metal sheet",
+      "Asbestos",
+      "Ground mount"
+     ],
+     "group": "Site",
+     "evidence": "Zoho partner model"
+    },
+    {
+     "key": "roof_area",
+     "label": "Shadow-free roof area (sq ft)",
+     "type": "number",
+     "group": "Site",
+     "evidence": "Zoho partner EPC case"
+    },
+    {
+     "key": "ownership",
+     "label": "Owner or tenant",
+     "type": "select",
+     "options": [
+      "Owner",
+      "Tenant"
+     ],
+     "group": "Site",
+     "evidence": "Solar vendor funnel"
+    },
+    {
+     "key": "system_kw",
+     "label": "System size wanted (kW)",
+     "type": "number",
+     "group": "System",
+     "evidence": "Zoho partner model"
+    },
+    {
+     "key": "system_type",
+     "label": "System type",
+     "type": "select",
+     "options": [
+      "On-grid",
+      "Hybrid",
+      "Off-grid"
+     ],
+     "group": "System",
+     "evidence": "[I]"
+    },
+    {
+     "key": "battery",
+     "label": "Battery wanted",
+     "type": "yes_no",
+     "group": "System",
+     "evidence": "[I]"
+    },
+    {
+     "key": "subsidy_interest",
+     "label": "PM Surya Ghar subsidy",
+     "type": "yes_no",
+     "group": "System",
+     "subtypes": [
+      "residential"
+     ],
+     "evidence": "PM Surya Ghar"
+    },
+    {
+     "key": "loan_needed",
+     "label": "Solar loan needed",
+     "type": "yes_no",
+     "group": "System",
+     "evidence": "PM Surya Ghar bank loans"
+    }
+   ],
+   "sources": [
+    "Meta / Google ads",
+    "PM Surya Ghar portal (vendor selection)",
+    "JustDial",
+    "IndiaMART",
+    "Referral",
+    "Walk-in"
+   ],
+   "features": [
+    "Site survey as the appointment, with photos (core meetings + attachments)",
+    "Second pipeline for execution and subsidy (existing multi-pipeline support)",
+    "Quote with subsidy estimate (later pack feature; rule: ₹30,000/kW to 2 kW, ₹18,000 for the 3rd kW, cap ₹78,000, from research, re-check before use)",
+    "AMC reminders after commissioning (IP-08)"
+   ],
+   "call_facts": [
+    "monthly_bill",
+    "sanctioned_load",
+    "roof_type / area",
+    "ownership",
+    "subsidy_interest",
+    "budget"
+   ],
+   "evidence": "SX stage profile 'home_services' (Home services & solar) exists; no vendor ships a solar template (LeadSquared and Bigin only have SolarSquare / SaySolar stories); fields from the Zoho partner Indian model and the PM Surya Ghar flow."
+  },
+  {
+   "id": "healthcare",
+   "name": "Healthcare",
+   "icon": "heart",
+   "subtypes": [
+    {
+     "id": "hospital",
+     "name": "Hospital",
+     "note": "OPD / IPD, departments, doctor mapping, TPA."
+    },
+    {
+     "id": "clinic",
+     "name": "Clinic / dental / aesthetics / hair",
+     "note": "Consultation, treatment plan, package value."
+    },
+    {
+     "id": "ivf",
+     "name": "IVF / fertility",
+     "note": "Long cycle; counselling; treatment plan."
+    },
+    {
+     "id": "diagnostics",
+     "name": "Diagnostics / lab",
+     "note": "Test or package, home collection, report ready."
+    }
+   ],
+   "stage_profile": "clinic",
+   "words": {
+    "lead": "Patient",
+    "leads": "Patients",
+    "appointment": "Appointment",
+    "appointment_done": "Consulted",
+    "won": "Treatment started",
+    "value": "Estimate",
+    "product": "Treatment"
+   },
+   "stages": {
+    "default": [
+     "New enquiry",
+     "Spoke to patient",
+     "Appointment booked",
+     "Consulted",
+     "Treatment advised",
+     "Treatment started",
+     "Follow-up",
+     "Lost",
+     "Junk"
+    ],
+    "diagnostics": [
+     "New enquiry",
+     "Test booked",
+     "Sample collected",
+     "Report shared",
+     "Lost",
+     "Junk"
+    ]
+   },
+   "lost_reasons": [
+    "No-show",
+    "Cost",
+    "Went elsewhere",
+    "Not needed now",
+    "Not responding"
+   ],
+   "fields": [
+    {
+     "key": "department",
+     "label": "Speciality / department",
+     "type": "select_dynamic",
+     "group": "Need",
+     "evidence": "LeadSquared department routing; Kylas"
+    },
+    {
+     "key": "treatment",
+     "label": "Treatment / test of interest",
+     "type": "text",
+     "group": "Need",
+     "evidence": "LeadSquared service interest; TeleCRM"
+    },
+    {
+     "key": "doctor",
+     "label": "Preferred doctor",
+     "type": "select_dynamic",
+     "group": "Need",
+     "evidence": "LeadSquared Patient-Doctor mapping"
+    },
+    {
+     "key": "centre",
+     "label": "Centre / branch",
+     "type": "select_dynamic",
+     "group": "Need",
+     "evidence": "Kylas location routing"
+    },
+    {
+     "key": "age",
+     "label": "Age",
+     "type": "number",
+     "group": "Patient",
+     "evidence": "LeadSquared lead tags"
+    },
+    {
+     "key": "gender",
+     "label": "Gender",
+     "type": "select",
+     "options": [
+      "Female",
+      "Male",
+      "Other"
+     ],
+     "group": "Patient",
+     "evidence": "[I]"
+    },
+    {
+     "key": "payment_mode",
+     "label": "Payment",
+     "type": "select",
+     "options": [
+      "Cash / UPI",
+      "Insurance / TPA",
+      "EMI",
+      "Corporate"
+     ],
+     "group": "Patient",
+     "evidence": "LeadSquared TPA"
+    },
+    {
+     "key": "tpa",
+     "label": "Insurance / TPA name",
+     "type": "text",
+     "group": "Patient",
+     "subtypes": [
+      "hospital"
+     ],
+     "evidence": "LeadSquared TPA pre-authorisation"
+    },
+    {
+     "key": "referring_doctor",
+     "label": "Referring doctor",
+     "type": "text",
+     "group": "Source",
+     "evidence": "LeadSquared referral tracking; Bigin Patient Referral"
+    },
+    {
+     "key": "years_trying",
+     "label": "Years trying to conceive",
+     "type": "number",
+     "group": "Fertility",
+     "subtypes": [
+      "ivf"
+     ],
+     "sensitive": true,
+     "evidence": "TeleCRM IVF blog [I]"
+    },
+    {
+     "key": "previous_cycles",
+     "label": "Previous IVF / IUI cycles",
+     "type": "number",
+     "group": "Fertility",
+     "subtypes": [
+      "ivf"
+     ],
+     "sensitive": true,
+     "evidence": "[I]"
+    },
+    {
+     "key": "home_collection",
+     "label": "Home collection",
+     "type": "yes_no",
+     "group": "Need",
+     "subtypes": [
+      "diagnostics"
+     ],
+     "evidence": "TeleCRM diagnostics"
+    }
+   ],
+   "sources": [
+    "Google Business Profile",
+    "Meta / Google ads",
+    "Practo",
+    "Walk-in",
+    "Doctor referral",
+    "Corporate / camp"
+   ],
+   "features": [
+    "Appointment reminders and no-show tracking (core meetings + IP-08)",
+    "Department / doctor routing (core routing on pack fields)",
+    "Referring-doctor attribution report",
+    "Health fields marked sensitive: hidden from exports by default and never sent to ad platforms (IP-03)"
+   ],
+   "call_facts": [
+    "treatment interest",
+    "urgency",
+    "payment_mode",
+    "preferred date"
+   ],
+   "evidence": "SX stage profile 'clinic' exists; LeadSquared healthcare (CK Birla case, doctor mapping, TPA); Bigin Patient Management + Patient Referral templates; Kylas; TeleCRM IVF."
+  },
+  {
+   "id": "b2b_services",
+   "name": "B2B services",
+   "icon": "briefcase",
+   "subtypes": [
+    {
+     "id": "services",
+     "name": "Agencies, IT and consulting",
+     "note": "Discovery, proposal, retainer."
+    },
+    {
+     "id": "trade",
+     "name": "Manufacturing / trading / distribution",
+     "note": "Quotation with GST, IndiaMART leads, dealers."
+    }
+   ],
+   "stage_profile": "b2b_services",
+   "words": {
+    "lead": "Lead",
+    "leads": "Leads",
+    "appointment": "Meeting / demo",
+    "appointment_done": "Meeting done",
+    "won": "Won",
+    "value": "Deal value",
+    "product": "Service"
+   },
+   "stages": {
+    "services": [
+     "New lead",
+     "Discovery call",
+     "Qualified",
+     "Meeting booked",
+     "Proposal sent",
+     "Negotiation",
+     "Won",
+     "Lost",
+     "Junk"
+    ],
+    "trade": [
+     "New enquiry",
+     "Contacted",
+     "Requirement captured",
+     "Quotation sent",
+     "Negotiation",
+     "Order received",
+     "Lost",
+     "Junk"
+    ]
+   },
+   "lost_reasons": [
+    "Price",
+    "No budget",
+    "Chose competitor",
+    "No decision",
+    "Not a fit",
+    "Not responding"
+   ],
+   "fields": [
+    {
+     "key": "company",
+     "label": "Company",
+     "type": "text",
+     "group": "Company",
+     "evidence": "SX prospect company profile already has name/industry/city/size"
+    },
+    {
+     "key": "role",
+     "label": "Role / designation",
+     "type": "text",
+     "group": "Company",
+     "evidence": "SX prospect fields"
+    },
+    {
+     "key": "industry",
+     "label": "Their industry",
+     "type": "text",
+     "group": "Company",
+     "evidence": "SX prospect fields; TeleCRM B2B"
+    },
+    {
+     "key": "company_size",
+     "label": "Company size",
+     "type": "select",
+     "options": [
+      "1-10",
+      "11-50",
+      "51-200",
+      "201-1000",
+      "1000+"
+     ],
+     "group": "Company",
+     "evidence": "SX prospect team_size"
+    },
+    {
+     "key": "service",
+     "label": "Service / product of interest",
+     "type": "select_dynamic",
+     "group": "Need",
+     "evidence": "TeleCRM 'service pitched'"
+    },
+    {
+     "key": "expected_close",
+     "label": "Expected close date",
+     "type": "date",
+     "group": "Need",
+     "evidence": "Bigin Closing Date; TeleCRM expected closure"
+    },
+    {
+     "key": "decision_maker",
+     "label": "Talking to the decision maker",
+     "type": "yes_no",
+     "group": "Need",
+     "evidence": "SX call facts (decision)"
+    },
+    {
+     "key": "gstin",
+     "label": "GSTIN",
+     "type": "text",
+     "group": "Company",
+     "evidence": "Lending guide dedupe keys; Indian B2B practice [I]"
+    }
+   ],
+   "sources": [
+    "IndiaMART",
+    "TradeIndia",
+    "JustDial",
+    "LinkedIn",
+    "Website",
+    "Referral",
+    "Events"
+   ],
+   "features": [
+    "Uses SX's existing company profile and BANT-style call facts",
+    "Quotation with GST (later pack feature)",
+    "IndiaMART / TradeIndia intake via the existing webhook source (named connectors later)"
+   ],
+   "call_facts": [
+    "(existing SX taxonomy: company, need, decision, money, market)"
+   ],
+   "evidence": "SX stage profiles 'b2b_services' and 'inside_sales_demos' exist; Bigin Software Consulting template; Kylas manufacturing; TeleCRM B2B."
+  },
+  {
+   "id": "other",
+   "name": "Other / any business",
+   "icon": "spark",
+   "subtypes": [],
+   "stage_profile": "recommended",
+   "words": {
+    "lead": "Lead",
+    "leads": "Leads",
+    "appointment": "Meeting",
+    "appointment_done": "Meeting done",
+    "won": "Won",
+    "value": "Deal value",
+    "product": "Product"
+   },
+   "stages": {
+    "default": [
+     "New Lead",
+     "Open Leads",
+     "Not Connected",
+     "Interested",
+     "Meeting Scheduled",
+     "Meeting Done",
+     "Won",
+     "Closed / Lost",
+     "Junk Lead"
+    ]
+   },
+   "lost_reasons": [
+    "(SX LOST_REASONS as today)"
+   ],
+   "fields": [],
+   "sources": [],
+   "features": [
+    "Base fields only; the workspace adds its own custom fields (IP-03)"
+   ],
+   "call_facts": [
+    "(existing SX taxonomy)"
+   ],
+   "evidence": "SX 'Recommended' nine stages (owner-approved, Dipak handoff 31 Oct). TeleCRM, Privyr, Kylas ship only custom fields + editable stages for this case."
+  }
+ ],
+ "p1_0_rows": [
+  {
+   "id": "IP-01",
+   "name": "Business type at workspace level, with sub-type",
+   "sx_status": "partial",
+   "effort": "M",
+   "what": "Sign-up asks 'What do you sell?' (one screen, 8 tiles + sub-type chips; real estate: builder, broker / channel partner, mandate firm, marketing agency). Settings > Workspace shows and changes it. Stored on the organisation; each pipeline still keeps its own kind of business. A workspace with no type picked stays exactly as today (owner rule): one dismissible admin card, no automatic switch.",
+   "sx_today": "SX has a 'kind of business' per pipeline (journey version industry; journey-view.tsx BusinessCard, owner 22 Oct) and report settings resolve an org's industry from its newest stages. No workspace-level type, no sub-types.",
+   "market": "Neeti demo form (5 business types); Bigin per-industry templates; LeadSquared verticals."
+  },
+  {
+   "id": "IP-02",
+   "name": "Pack registry in code",
+   "sx_status": "missing",
+   "effort": "M",
+   "what": "One versioned registry like call_data/taxonomy.py: pack id, sub-types, stage profile ids per sub-type, words, field set, lost reasons, starter tags, sources, features switched on, call-fact types, Ask AI suggestions. matrix/industry-packs.json is the first content. Pack version stored on the org; old versions keep reading.",
+   "sx_today": "journey/templates.py already holds stage profiles per kind of business (real_estate, education, insurance, clinic, b2b_services, automotive, loans, home_services + recommended, simple, inside_sales_demos). Nothing else is per industry.",
+   "market": "Bigin renames records, contacts and products per template (Admission/Students/Parents/Courses …)."
+  },
+  {
+   "id": "IP-03",
+   "name": "Custom lead fields engine (pack fields + workspace's own)",
+   "sx_status": "missing",
+   "effort": "L",
+   "what": "Typed fields: text, number, money in lakh/crore, percent, select, multi-select, tags, date, datetime, yes/no, phone, link to project, dynamic select (admin list). Grouped into cards. Shown on the lead page, Add lead, the phone, list columns, filters, smart views, import/export mapping, form/webhook/Meta field mapping, the API and Ask AI. Per-field visibility by role and a 'sensitive' flag (hidden from exports and never sent to ad platforms). P1-1's buyer profile is the real-estate field group on this engine.",
+   "sx_today": "No lead custom fields in SX today (git grep of lead_desk for custom_field / field_definitions finds only Meta form keys). Call facts are a fixed generic taxonomy.",
+   "market": "Privyr custom client fields (text/number/date/dropdown); Kylas/TeleCRM custom fields; Neeti fixed buyer profile."
+  },
+  {
+   "id": "IP-04",
+   "name": "Pack words across the app",
+   "sx_status": "missing",
+   "effort": "M",
+   "what": "Lead / appointment / won / value / product words from the pack drive page titles, buttons, KPI tiles, queue tabs, smart views, Home cards, reports and notifications (e.g. Buyer / Site visit / Booked; Student / Demo class / Enrolled; Patient / Appointment / Treatment started). English first; Hindi and Marathi with the UI language work.",
+   "sx_today": "Stage labels already come from the profile; every other word is fixed ('Lead', 'Meeting').",
+   "market": "Bigin renames the whole object model; Neeti uses buyer / site visit / booking throughout."
+  },
+  {
+   "id": "IP-05",
+   "name": "Feature switches by pack",
+   "sx_status": "missing",
+   "effort": "S",
+   "what": "Each pack lists the features it switches on (real estate: buyer profile + score, projects, site visits, portals, RE call AI, project performance). Other packs hide them; an admin can switch any of them on by hand. Real-estate rows tagged pack=real-estate in the matrix are the first switch list.",
+   "sx_today": "Plan-based flags exist; nothing keyed to industry.",
+   "market": "LeadSquared and Bigin ship vertical features only to that vertical."
+  },
+  {
+   "id": "IP-06",
+   "name": "Pack call-AI facts written to pack fields",
+   "sx_status": "partial",
+   "effort": "M",
+   "what": "Add pack.<industry>.* types to the call taxonomy (the module already reserves this prefix). Each pack field marked call_fact is extracted and offered back to the lead with accept / edit / reject (the existing facts flow). Report settings already default per industry.",
+   "sx_today": "call_data/taxonomy.py: 'Industry packs (later) add types under their own pack.<industry>. prefix'. Generic facts (budget, timeline, decision, needs, objections) already write back with review.",
+   "market": "Neeti RE call AI (BHK/budget from calls); LeadSquared offer engines."
+  },
+  {
+   "id": "IP-07",
+   "name": "Starter content per pack and sub-type",
+   "sx_status": "partial",
+   "effort": "M",
+   "what": "On choosing a type: stages for the sub-type (new stage profiles where the table below differs from today's), lost reasons, starter tags, sources list, smart views, quick-message and WhatsApp template starters, Ask AI suggestions, trial demo data. Nothing is applied to a workspace that already has leads without the admin's confirm (existing template map flow).",
+   "sx_today": "Stage profiles and report defaults exist; no per-industry tags, lost reasons, views or templates.",
+   "market": "Neeti starter real-estate tags; Bigin deal tags per template."
+  },
+  {
+   "id": "IP-08",
+   "name": "Reminders from date fields",
+   "sx_status": "missing",
+   "effort": "M",
+   "what": "Any date field can drive reminders and tasks N days before or after it: policy renewal (T-30/15/7), CP registration validity, intake deadline, AMC visit, follow-up consultation. Uses the existing task and alert plumbing.",
+   "sx_today": "Task and meeting reminders exist; nothing reads a lead field date.",
+   "market": "LeadSquared T-15 renewals; Privyr date fields trigger sequences; Sell.Do tag validity alert at <48 h."
+  },
+  {
+   "id": "IP-09",
+   "name": "Change business type safely",
+   "sx_status": "partial",
+   "effort": "S",
+   "what": "Changing type or sub-type keeps all field values (hidden, never deleted), moves stages through the existing template map, re-offers starter content, and writes an audit entry.",
+   "sx_today": "Stage change via template map exists ('Change starts again from a kind of business; your leads stay where they are').",
+   "market": "–"
+  }
+ ],
+ "existing_workspace_rule": "Owner rule: a workspace with no business type picked stays exactly as today (gate-checked); admins get one dismissible card to pick a type; nothing switches automatically."
+}

@@ -39,6 +39,7 @@ vi.mock("./use-pipelines", () => ({
   forgetPipelines: () => undefined,
 }));
 
+import { announceWorkspaceChange } from "../workspace-change";
 import { resetBackCloseForTests } from "../ui/back-close";
 import { fileSize, ImportFlow, OVER_LIMIT, sheetLine } from "./import-flow";
 
@@ -82,18 +83,13 @@ const LEADS = {
   sheet: "Leads",
 };
 
-async function mount() {
+async function mount(onClose = () => undefined) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () =>
     root.render(
-      <ImportFlow
-        open
-        canManage
-        onClose={() => undefined}
-        onDone={() => undefined}
-      />,
+      <ImportFlow open canManage onClose={onClose} onDone={() => undefined} />,
     ),
   );
   await settle();
@@ -231,4 +227,16 @@ it("says sizes and sheets as people read them", () => {
   expect(sheetLine({ rows: 0, columns: 0 })).toBe("no leads");
   expect(sheetLine({ rows: 1, columns: 11 })).toBe("1 row · 11 columns");
   expect(sheetLine({ rows: 2400, columns: 3 })).toBe("2,400 rows · 3 columns");
+});
+
+it("clears the uploaded draft and closes when the selected workspace changes", async () => {
+  previewImport.mockResolvedValueOnce({ ...LEADS, sheets: [], sheet: null });
+  const onClose = vi.fn();
+  const dialog = await mount(onClose);
+  await choose(dialog, new File(["csv"], "private-fictional.csv"));
+  expect(dialog.textContent).toContain("Customer Name");
+  await act(async () => announceWorkspaceChange("arrived"));
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(dialog.textContent).not.toContain("Customer Name");
+  expect(current(dialog)).toBe("1File");
 });

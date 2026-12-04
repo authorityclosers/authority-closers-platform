@@ -1,0 +1,110 @@
+.stack {
+  padding: 16px;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.group {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.group legend {
+  font-weight: 600;
+  margin-block-end: 12px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.field {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+.field input,
+.field select,
+.field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-sm);
+  padding: 8px 12px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+}
+.field select[multiple] {
+  min-height: 7rem;
+}
+.field small,
+.hint {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  margin: 0;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.values {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+.values div {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.values dt {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+}
+.values dd {
+  margin: 0;
+}
+.error {
+  color: var(--sx-bad);
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 12px;
+}
+.choice {
+  min-height: 3.5rem;
+  text-align: start;
+  padding: 12px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-sm);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.choice[aria-pressed="true"] {
+  border-color: var(--sx-accent);
+  background: var(--sx-accent-soft);
+}
+.choice:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: start;
+}
+.check input {
+  margin-block-start: 0.2em;
+}

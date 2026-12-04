@@ -203,6 +203,9 @@ async def _selection(desk: LeadDesk, command: BulkJobCommand) -> list[UUID]:
         stage=chosen.stage,
         search=chosen.search,
         tag=chosen.tag,
+        field_filter=(chosen.field, chosen.field_op or "eq", chosen.field_value)
+        if chosen.field is not None
+        else None,
         offset=0,
         test_only=chosen.test,
         older_only=chosen.older,

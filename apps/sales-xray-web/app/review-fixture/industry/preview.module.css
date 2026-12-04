@@ -1,0 +1,9 @@
+.page {
+  max-width: 76rem;
+  margin-inline: auto;
+  padding: 24px 16px;
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+  color: var(--sx-ink);
+}

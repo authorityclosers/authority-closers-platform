@@ -1792,6 +1792,10 @@ class NewLead(Command):
     # keeps its own.
     side: Literal["live", "cold"] = "live"
 
+    field_tenant_id: UUID | None = None
+    custom_fields: dict[str, Any] | None = Field(default=None, max_length=150)
+    catalog_token: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+
 
 class Disposition(Command):
     """'Was the call connected?' and what follows (NeoDove's dispose screen)."""
@@ -1962,6 +1966,14 @@ class LeadFilter(Command):
     shelf: Literal["archived", "bin"] | None = None
     # The leads carrying this tag (migration 0165, tags.py).
     tag: UUID | None = None
+
+    field: str | None = Field(default=None, max_length=100, exclude_if=lambda value: value is None)
+    field_op: Literal["eq", "gte", "lte", "contains", "is_set", "is_empty"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    field_value: str | None = Field(
+        default=None, max_length=2000, exclude_if=lambda value: value is None
+    )
 
 
 class BulkJobCommand(Command):
@@ -2257,6 +2269,7 @@ class ImportShare(Command):
 
 
 class ImportCommand(Command):
+    field_tenant_id: UUID | None = None
     command_id: UUID
     file_name: str = Field(min_length=1, max_length=200)
     mapping: dict[str, str]

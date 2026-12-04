@@ -1,5 +1,7 @@
 "use client";
 
+import { LeadPackFields } from "../industry/pack-fields";
+
 /**
  * One lead, made for calling from a phone: a big Call button, then "How did
  * the call go?" the moment the seller is back from the dialer, then the
@@ -5434,6 +5436,14 @@ export function LeadCard({
         leadId={lead.lead_id}
         canSend={detail.can_edit}
         shared={{ chat: conversations.social }}
+      />
+
+      <LeadPackFields
+        key={lead.lead_id}
+        leadId={lead.lead_id}
+        onChanged={() =>
+          void readLead(lead.lead_id).then(onChanged, () => undefined)
+        }
       />
 
       <section ref={detailsPanel} className={styles.panel} aria-label="Details">

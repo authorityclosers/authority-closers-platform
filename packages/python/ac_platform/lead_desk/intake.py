@@ -486,6 +486,22 @@ class Intake:
         (or None), in order: what the API's import jobs tell their caller row by row."""
         if command.refs and len(command.refs) != len(command.rows):
             raise DeskError(422, "Send one id per row, or none.")
+        custom_mapping = {
+            key: header
+            for key, header in command.mapping.items()
+            if key.startswith(("pack.", "custom.")) and header
+        }
+        if custom_mapping and command.field_tenant_id != self.tenant_id:
+            raise DeskError(
+                409, "The workspace changed. Reopen the import before mapping its fields."
+            )
+        if set(custom_mapping.values()) & {
+            header for name, header in command.mapping.items() if name in FIELDS
+        }:
+            raise DeskError(
+                422, "Map each contact column once; use separate columns for custom fields."
+            )
+        custom_headers = set(custom_mapping.values())
         mapping = {
             name: header for name, header in command.mapping.items() if name in FIELDS and header
         }
@@ -558,7 +574,16 @@ class Intake:
             else f"File: {command.file_name}"
         )[:120]
         for index, row in enumerate(command.rows):
-            record = {str(k)[:120]: str(v)[:1000] for k, v in row.items() if v not in (None, "")}
+            field_values = {
+                key: row.get(header)
+                for key, header in custom_mapping.items()
+                if row.get(header) not in (None, "")
+            }
+            record = {
+                str(k)[:120]: str(v)[:1000]
+                for k, v in row.items()
+                if v not in (None, "") and k not in custom_headers
+            }
             found = extract(record, mapping, default_country=config["default_country"])
             if unreadable_number(found):
                 outcomes.append("skipped")
@@ -590,9 +615,13 @@ class Intake:
                     source_ref=(
                         f"ref:{command.refs[index]}"
                         if command.refs and command.refs[index]
+                        else content_ref({**record, "_mapped_fields": field_values})
+                        if field_values
                         else content_ref(record)
                     ),
                     mapping=mapping,
+                    field_values=field_values or None,
+                    field_policy=command.duplicates,
                     assign=way,
                     person_id=person,
                     actor=self.desk.viewer.person_id,
@@ -1194,10 +1223,15 @@ class Intake:
         reps = await self.desk._reps()
         outcomes: list[str] = []
         leads: list[Lead | None] = []
+        from ac_platform.lead_desk.packs.source_mapping import mapped_record
+
         for row in sheet.rows:
+            record, mapped_values = mapped_record(row, source.config or {})
             try:
                 lead, outcome = await self.desk.ingest(
-                    row,
+                    record,
+                    field_values=mapped_values or None,
+                    mapped_fields=True,
                     source="sheet",
                     source_label=f"Sheet: {source.label}"[:120],
                     source_ref=content_ref(row),
@@ -1308,6 +1342,9 @@ class Intake:
             ),
             None,
         )
+        from ac_platform.lead_desk.packs.source_mapping import mapped_record
+
+        record, mapped_values = mapped_record(record, source.config or {})
         try:
             lead, outcome = await desk.ingest(
                 record,
@@ -1318,6 +1355,8 @@ class Intake:
                 test_data=test_data,
                 kind=kind,
                 received_at=received_at,
+                field_values=mapped_values,
+                mapped_fields=bool(mapped_values),
             )
         except CaptureError as error:
             raise DeskError(422, str(error)) from None

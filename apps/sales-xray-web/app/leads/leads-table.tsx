@@ -35,6 +35,9 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { displayFieldValue } from "../industry/pack-client";
+import { FieldExport } from "../industry/field-export";
+import { useFieldRows } from "../industry/use-field-rows";
 import { LeadSignals } from "./lead-signals";
 import { displayName } from "../display-name";
 import { Avatar } from "../ui/kit";
@@ -84,7 +87,7 @@ export function useWideScreen(): boolean {
   );
 }
 
-type Column =
+type CoreColumn =
   | "name"
   | "phone"
   | "stage"
@@ -98,7 +101,9 @@ type Column =
   | "reason"
   | "created";
 
-const LABELS: Record<Column, string> = {
+type Column = CoreColumn | `field:${string}`;
+
+const LABELS: Readonly<Record<string, string>> = {
   name: "Name",
   phone: "Phone",
   stage: "Stage",
@@ -149,8 +154,10 @@ function readShown(): ReadonlySet<Column> {
     const list = raw ? (JSON.parse(raw) as unknown) : null;
     if (Array.isArray(list))
       return new Set(
-        list.filter((item): item is Column =>
-          OPTIONAL.includes(item as Column),
+        list.filter(
+          (item): item is Column =>
+            typeof item === "string" &&
+            (OPTIONAL.includes(item as Column) || item.startsWith("field:")),
         ),
       );
   } catch {
@@ -305,7 +312,7 @@ export function fitColumns<C extends string>(
 // Widths are the text measured on dev plus the cells' 10 px padding each side:
 // 164 px of name at 22 letters beside its 44 px avatar.
 const NAME_FULL = 228;
-const WIDE_WIDTH: Record<Exclude<Column, "name">, number> = {
+const WIDE_WIDTH: Record<Exclude<CoreColumn, "name">, number> = {
   // "•• 0332" whole (it read "•• 10…" at 72; v1.93).
   phone: 80,
   // "Meeting Scheduled" (130 px at 14 px, 150 at the table's 15) after its
@@ -348,7 +355,10 @@ const DROP_FIRST: Column[] = [
 /** A wide column's width in px, its padding included. */
 export function wideWidth(column: Column, fullPhone: boolean): number | null {
   if (column === "name") return null;
-  return column === "phone" && fullPhone ? WIDE_PHONE_FULL : WIDE_WIDTH[column];
+  if (column.startsWith("field:")) return 160;
+  return column === "phone" && fullPhone
+    ? WIDE_PHONE_FULL
+    : WIDE_WIDTH[column as Exclude<CoreColumn, "name">];
 }
 
 /** The columns a computer's pane holds beside a whole name, lowest-value
@@ -368,7 +378,10 @@ export function wideColumns<C extends Column>(
       (sum, column) => sum + (wideWidth(column, fullPhone) ?? 0),
       0,
     );
-  for (const column of DROP_FIRST) {
+  for (const column of [
+    ...DROP_FIRST,
+    ...columns.filter((c) => c.startsWith("field:")),
+  ]) {
     if (used() <= width) break;
     kept.delete(column as C);
   }
@@ -457,6 +470,8 @@ function sortKey(row: LeadRow, by: Column): string | number {
       return (row.outcome_reason_label ?? "~").toLowerCase();
     case "created":
       return new Date(row.created_at).getTime();
+    default:
+      return "";
   }
 }
 
@@ -519,6 +534,23 @@ export function LeadsTable({
     onSort: (sort: ListSort, order: "asc" | "desc") => void;
   } | null;
 }) {
+  const {
+    catalog: fieldCatalog,
+    rows: fieldRows,
+    error: fieldError,
+  } = useFieldRows(rows.map((row) => row.lead_id));
+  const fieldColumns = (fieldCatalog?.fields ?? []).map(
+    (item) => `field:${item.definition.key}` as Column,
+  );
+  const labels: Readonly<Record<string, string>> = {
+    ...LABELS,
+    ...Object.fromEntries(
+      (fieldCatalog?.fields ?? []).map((item) => [
+        `field:${item.definition.key}`,
+        item.definition.label,
+      ]),
+    ),
+  };
   const [sort, setSort] = useState<{ by: Column; down: boolean } | null>(null);
   const grid = useRef<HTMLTableElement>(null);
   const pane = useRef<HTMLDivElement | null>(null);
@@ -571,6 +603,7 @@ export function LeadsTable({
     ...(
       ["source", "next", "last", "age", "contact", "reason", "created"] as const
     ).filter((column) => visible.has(column)),
+    ...fieldColumns.filter((column) => visible.has(column)),
   ];
   const fit = phone
     ? null
@@ -685,7 +718,7 @@ export function LeadsTable({
     };
 
   const editor = (row: LeadRow, column: EditColumn) => {
-    const label = `${LABELS[column]} of ${displayName(row.name)}`;
+    const label = `${labels[column]} of ${displayName(row.name)}`;
     if (column === "name" || column === "phone")
       return (
         <TextEditor
@@ -740,6 +773,15 @@ export function LeadsTable({
   };
 
   const cell = (row: LeadRow, column: Column) => {
+    if (column.startsWith("field:")) {
+      const key = column.slice(6);
+      const value = fieldRows[row.lead_id]?.[key];
+      const definition = fieldCatalog?.fields.find(
+        (field) => field.definition.key === key,
+      )?.definition;
+      const text = definition ? displayFieldValue(definition, value) : "";
+      return <span>{text || (fieldError ? "Couldn’t load" : "—")}</span>;
+    }
     switch (column) {
       case "name":
         return (
@@ -941,7 +983,7 @@ export function LeadsTable({
       >
         {cell(row, column)}
         <span className={styles.srOnly}>
-          {`, change ${LABELS[column].toLowerCase()}`}
+          {`, change ${labels[column].toLowerCase()}`}
         </span>
       </button>
     ) : (
@@ -982,22 +1024,26 @@ export function LeadsTable({
         <Columns3 size={16} aria-hidden="true" />
         Columns
       </button>
+      <FieldExport
+        ids={rows.map((row) => row.lead_id)}
+        catalog={fieldCatalog}
+      />
       {picking ? (
         <fieldset className={styles.columnsMenu}>
           <legend className={styles.srOnly}>Columns to show</legend>
           {fit ? (
             <p className={styles.columnsHint}>
-              {`${rowColumns.map((column) => LABELS[column]).join(", ")} fit in each row. The rest open from the row's arrow.`}
+              {`${rowColumns.map((column) => labels[column]).join(", ")} fit in each row. The rest open from the row's arrow.`}
             </p>
           ) : null}
-          {OPTIONAL.map((column) => (
+          {[...OPTIONAL, ...fieldColumns].map((column) => (
             <label key={column}>
               <input
                 type="checkbox"
                 checked={visible.has(column)}
                 onChange={() => toggleColumn(column)}
               />
-              {LABELS[column]}
+              {labels[column]}
             </label>
           ))}
         </fieldset>
@@ -1097,39 +1143,43 @@ export function LeadsTable({
                     sorted ? (down ? "descending" : "ascending") : "none"
                   }
                 >
-                  <button
-                    type="button"
-                    className={styles.sort}
-                    onClick={() => {
-                      if (server && serverSort) {
-                        // The whole list, by the server: a second tap turns it round.
-                        setSort(null);
-                        serverSort.onSort(
-                          server,
-                          sorted ? (down ? "asc" : "desc") : "asc",
+                  {column.startsWith("field:") ? (
+                    labels[column]
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.sort}
+                      onClick={() => {
+                        if (server && serverSort) {
+                          // The whole list, by the server: a second tap turns it round.
+                          setSort(null);
+                          serverSort.onSort(
+                            server,
+                            sorted ? (down ? "asc" : "desc") : "asc",
+                          );
+                          return;
+                        }
+                        setSort((current) =>
+                          current?.by === column
+                            ? current.down
+                              ? null
+                              : { by: column, down: true }
+                            : { by: column, down: false },
                         );
-                        return;
-                      }
-                      setSort((current) =>
-                        current?.by === column
-                          ? current.down
-                            ? null
-                            : { by: column, down: true }
-                          : { by: column, down: false },
-                      );
-                    }}
-                  >
-                    {column === "stage" && nextWithStage
-                      ? "Stage · next"
-                      : LABELS[column]}
-                    {sorted ? (
-                      down ? (
-                        <ArrowDown size={13} aria-hidden="true" />
-                      ) : (
-                        <ArrowUp size={13} aria-hidden="true" />
-                      )
-                    ) : null}
-                  </button>
+                      }}
+                    >
+                      {column === "stage" && nextWithStage
+                        ? "Stage · next"
+                        : labels[column]}
+                      {sorted ? (
+                        down ? (
+                          <ArrowDown size={13} aria-hidden="true" />
+                        ) : (
+                          <ArrowUp size={13} aria-hidden="true" />
+                        )
+                      ) : null}
+                    </button>
+                  )}
                 </th>
               );
             })}
@@ -1229,7 +1279,7 @@ export function LeadsTable({
                             data-column={column}
                             data-editing={editing(row, column) ? "" : undefined}
                           >
-                            <dt>{LABELS[column]}</dt>
+                            <dt>{labels[column]}</dt>
                             <dd>{body(row, column)}</dd>
                           </div>
                         ))}

@@ -1,4 +1,5 @@
 "use client";
+import { SourceFields } from "../industry/source-fields";
 
 /**
  * Lead sources, as simple as signing in (owner, 16 Oct): Facebook &
@@ -1025,6 +1026,7 @@ export function SourcesView({
           status={<StatusPill>Coming soon</StatusPill>}
         />
       </section>
+      <SourceFields />
       <OtherWays
         sandbox={sandbox}
         onChanged={onChanged}

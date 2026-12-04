@@ -13,7 +13,7 @@ import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import parse_qsl, unquote
 from uuid import UUID
 
@@ -198,6 +198,9 @@ from ac_platform.lead_desk.contracts import (
 )
 from ac_platform.lead_desk.imports import ImportBook
 from ac_platform.lead_desk.intake import MAX_FILE_BYTES, Intake
+from ac_platform.lead_desk.packs import service as pack_fields
+from ac_platform.lead_desk.packs import source_mapping as pack_sources
+from ac_platform.lead_desk.packs.registry import registry as industry_registry
 from ac_platform.lead_desk.sides import Side, SideNumbers, side_numbers
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.lead_desk.vocabulary import STAGES
@@ -351,12 +354,18 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         until: date | None = None,
         shelf: Literal["archived", "bin"] | None = None,
         tag: UUID | None = None,
+        field: str | None = Query(default=None, max_length=100),
+        field_op: str = Query(default="eq", max_length=16),
+        field_value: str | None = Query(default=None, max_length=2000),
     ) -> LeadPage:
         no_query(
             request,
             frozenset(
                 {
                     "tag",
+                    "field",
+                    "field_op",
+                    "field_value",
                     "shelf",
                     "scope",
                     "stage",
@@ -415,6 +424,7 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                 until=until,
                 shelf=shelf,
                 tag=tag,
+                field_filter=(field, field_op, field_value) if field is not None else None,
             )
 
     @router.get("/sides", response_model=SideNumbers, response_model_by_alias=True)
@@ -1539,6 +1549,117 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         async with desk_for(request, response) as lead_desk:
             return await lead_desk.me()
 
+    @router.get("/industry-pack", response_model=pack_fields.WorkspaceView)
+    async def industry_pack_read(request: Request, response: Response) -> pack_fields.WorkspaceView:
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return await pack_fields.Fields(lead_desk).workspace()
+
+    @router.put("/industry-pack", response_model=pack_fields.WorkspaceView)
+    async def industry_pack_save(
+        command: pack_fields.ChoiceCommand, request: Request, response: Response
+    ) -> pack_fields.WorkspaceView:
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return await pack_fields.Fields(lead_desk).choose(command)
+
+    @router.get("/industry-packs")
+    async def industry_packs(request: Request, response: Response) -> dict[str, Any]:
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            pack_fields.Fields(lead_desk).require_admin()
+            return {
+                "version": 1,
+                "packs": [
+                    {
+                        "id": p.id,
+                        "version": p.version,
+                        "name": p.name,
+                        "icon": p.icon,
+                        "subtypes": [v.model_dump() for v in p.subtypes],
+                        "words": p.words.model_dump(),
+                        "stage_profiles": dict(p.stage_profiles),
+                        "features": list(p.feature_notes),
+                    }
+                    for p in industry_registry().values()
+                ],
+            }
+
+    @router.get("/field-catalog", response_model=pack_fields.Catalog)
+    async def field_catalog(request: Request, response: Response) -> pack_fields.Catalog:
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return await pack_fields.Fields(lead_desk).catalog()
+
+    @router.get("/field-definitions", response_model=pack_fields.Catalog)
+    async def field_definitions_read(request: Request, response: Response) -> pack_fields.Catalog:
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            fields = pack_fields.Fields(lead_desk)
+            fields.require_admin()
+            return await fields.catalog(include_archived=True)
+
+    @router.put("/field-definitions", response_model=pack_fields.Catalog)
+    async def field_definition_save(
+        command: pack_fields.DefinitionCommand, request: Request, response: Response
+    ) -> pack_fields.Catalog:
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return await pack_fields.Fields(lead_desk).define(command)
+
+    @router.get("/lead-fields", response_model=pack_fields.FieldRows)
+    async def lead_fields_rows(
+        request: Request,
+        response: Response,
+        lead: Annotated[list[UUID] | None, Query(max_length=200)] = None,
+    ) -> pack_fields.FieldRows:
+        no_query(request, frozenset({"lead"}))
+        async with desk_for(request, response) as lead_desk:
+            return await pack_fields.Fields(lead_desk).rows(tuple(lead or ()))
+
+    @router.post("/lead-fields/export")
+    async def lead_fields_csv(
+        command: pack_fields.ExportFields, request: Request, response: Response
+    ) -> Response:
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            text = await pack_fields.Fields(lead_desk).export_rows(command)
+            return Response(
+                content=text.encode("utf-8-sig"),
+                media_type="text/csv",
+                headers={
+                    **PRIVATE,
+                    "Content-Disposition": 'attachment; filename="lead-fields.csv"',
+                },
+            )
+
+    @router.get("/leads/{lead_id}/fields", response_model=pack_fields.LeadFields)
+    async def lead_fields_read(
+        lead_id: UUID, request: Request, response: Response
+    ) -> pack_fields.LeadFields:
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return await pack_fields.Fields(lead_desk).read(lead_id)
+
+    @router.put("/leads/{lead_id}/fields", response_model=pack_fields.LeadFields)
+    async def lead_fields_save(
+        lead_id: UUID, command: pack_fields.ValuesCommand, request: Request, response: Response
+    ) -> pack_fields.LeadFields:
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return await pack_fields.Fields(lead_desk).save(lead_id, command)
+
+    @router.post("/leads/{lead_id}/fields/export")
+    async def lead_fields_export(
+        lead_id: UUID, request: Request, response: Response
+    ) -> dict[str, Any]:
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            fields = pack_fields.Fields(lead_desk)
+            exported = await fields.export(lead_id)
+            await fields.audit("fields_exported", "lead", lead_id, {"fields": sorted(exported)})
+            return {"fields": exported}
+
     @router.get("/availability", response_model=leave.AvailabilityList)
     async def availability(request: Request, response: Response) -> leave.AvailabilityList:
         no_query(request)
@@ -1669,6 +1790,28 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         no_query(request)
         async with desk_for(request, response, write=True) as lead_desk:
             return await Intake(lead_desk, app_url=app_url()).add_source(command)
+
+    @router.get("/field-mapping-sources", response_model=pack_sources.MappingSources)
+    async def mapping_sources(request: Request, response: Response) -> pack_sources.MappingSources:
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return await pack_sources.list_sources(pack_fields.Fields(lead_desk))
+
+    @router.get("/sources/{source_id}/fields", response_model=pack_sources.MappingView)
+    async def source_fields_read(
+        source_id: UUID, request: Request, response: Response
+    ) -> pack_sources.MappingView:
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return (await pack_sources.read(pack_fields.Fields(lead_desk), source_id))[1]
+
+    @router.put("/sources/{source_id}/fields", response_model=pack_sources.MappingView)
+    async def source_fields_save(
+        source_id: UUID, command: pack_sources.MappingCommand, request: Request, response: Response
+    ) -> pack_sources.MappingView:
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return await pack_sources.save(pack_fields.Fields(lead_desk), source_id, command)
 
     @router.post("/sources/{source_id}/rotate", response_model=SourceView)
     async def rotate(source_id: UUID, request: Request, response: Response) -> SourceView:

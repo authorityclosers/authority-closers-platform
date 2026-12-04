@@ -107,6 +107,9 @@ export function filterOf(ask: {
   put("since", more.since);
   put("until", more.until);
   put("tag", more.tag);
+  put("field", more.field);
+  put("field_op", more.field ? more.field_op : null);
+  put("field_value", more.field ? more.field_value : null);
   put("owner", ask.owner);
   put("pipeline", ask.pipeline);
   put("stage", ask.stage);

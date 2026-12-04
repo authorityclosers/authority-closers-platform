@@ -30,6 +30,8 @@ import {
   type RefObject,
 } from "react";
 
+import { announceWorkspaceChange } from "../workspace-change";
+import { BusinessSettings } from "../industry/business-settings";
 import { readAccountProfile } from "../account-profile-client";
 import {
   applyTemplate,
@@ -166,6 +168,8 @@ export type SetupPreview = Readonly<{
   path: SetupPath;
   person: Person;
   templates?: TemplateView[];
+  /** Preview the business choice, or the subsequent stage choice. */
+  chooseBusiness?: boolean;
   orgName?: string;
   applied?: string;
   invited?: string[];
@@ -193,6 +197,7 @@ async function selectWorkspace(tenantId: string) {
     body: JSON.stringify({ tenant_id: tenantId }),
   });
   if (!response.ok) throw new Error("workspace_selection_rejected");
+  announceWorkspaceChange("arrived");
 }
 
 async function readPerson(
@@ -292,6 +297,9 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
     preview?.templates ?? null,
   );
   const [version, setVersion] = useState(0);
+  const [businessChosen, setBusinessChosen] = useState(
+    Boolean(preview && !preview.chooseBusiness),
+  );
   const [picked, setPicked] = useState<string | null>(null);
   const [applied, setApplied] = useState<string | null>(
     preview?.applied ?? null,
@@ -758,6 +766,24 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
             </button>
           </footer>
         </form>
+      ) : step === "business" && !businessChosen ? (
+        <section className={styles.body} key="business-choice">
+          <p className={styles.eyebrow}>{business || "Your business"}</p>
+          <h1 id={titleId} ref={headingRef} tabIndex={-1}>
+            What do you sell?
+          </h1>
+          <p className={styles.lead}>
+            Choose your lead fields and features. You can change this in
+            Settings.
+          </p>
+          <BusinessSettings
+            force
+            onDone={(stageProfile) => {
+              setPicked(stageProfile);
+              setBusinessChosen(true);
+            }}
+          />
+        </section>
       ) : step === "business" ? (
         <section className={styles.body} key="business">
           <p className={styles.eyebrow}>{business || "Your business"}</p>

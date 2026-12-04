@@ -1169,9 +1169,12 @@ async def file_lead(
         else:
             mapping.pop(name, None)
     label = site.label if site is not None else visit.host[:120]
+    from ac_platform.lead_desk.packs.source_mapping import mapped_record
+
+    mapped, mapped_values = mapped_record(record, source.config or {})
     try:
         lead, outcome = await desk.ingest(
-            record,
+            mapped,
             source="webhook",
             source_label=f"{SOURCE_LABEL} · {label}"[:120],
             source_ref=resend_ref(
@@ -1181,6 +1184,8 @@ async def file_lead(
             actor=None,
             test_data=is_test_host(visit.host),
             kind="website",
+            field_values=mapped_values,
+            mapped_fields=bool(mapped_values),
         )
     except CaptureError as error:
         raise WebsiteError(422, str(error)) from None
