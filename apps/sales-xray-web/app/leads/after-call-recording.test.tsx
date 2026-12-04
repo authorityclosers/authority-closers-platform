@@ -6,6 +6,9 @@ import type { AutoCaptureItem, NativeCall } from "./native-phone";
 const phone = vi.hoisted(() => ({
   inApp: true,
   listeners: new Set<(call: NativeCall) => void>(),
+  status:
+    vi.fn<() => Promise<import("./native-phone").AutoCaptureStatus | null>>(),
+  readFile: vi.fn<() => Promise<File>>(),
   account: { tenantId: "tenant", personId: "person", sessionId: "session" },
   read: vi.fn<() => Promise<AutoCaptureItem[] | null>>(),
   decline: vi.fn<() => Promise<boolean | null>>(),
@@ -19,6 +22,8 @@ vi.mock("./native-phone", async (load) => ({
   afterCallCaptureStates: phone.read,
   autoCaptureDecline: phone.decline,
   readLastCall: async () => null,
+  autoCaptureStatus: phone.status,
+  readPhoneRecording: phone.readFile,
   onPhoneCall: (listener: (call: NativeCall) => void) => {
     phone.listeners.add(listener);
     return () => phone.listeners.delete(listener);
@@ -28,7 +33,7 @@ vi.mock("./native-phone", async (load) => ({
 import { AfterCallRecording, recordingForCall } from "./after-call-recording";
 import { reportRows, WrapUpFrame } from "./wrap-up";
 import { trackFor } from "./auto-capture-state";
-import { LeadSheet } from "./lead-sheet";
+import { LeadCard, LeadSheet } from "./lead-sheet";
 import type { LeadDetail } from "./leads-client";
 
 (
@@ -70,6 +75,10 @@ beforeEach(() => {
   vi.useFakeTimers();
   phone.inApp = true;
   phone.listeners.clear();
+  phone.status.mockReset().mockResolvedValue(null);
+  phone.readFile
+    .mockReset()
+    .mockRejectedValue(new Error("synthetic file must stay local"));
   phone.account = {
     tenantId: "tenant",
     personId: "person",
@@ -317,6 +326,99 @@ describe("the after-call recording choice", () => {
     );
     expect(request.mock.calls.length).toBe(requestsBeforeDecline);
   });
+  it.each([null, false, true])(
+    "never lets the web auto-upload a phone file when native status is %s",
+    async (on) => {
+      Element.prototype.scrollIntoView = () => undefined;
+      phone.status.mockResolvedValue(
+        on === null
+          ? null
+          : {
+              supported: true,
+              on,
+              wifiOnly: true,
+              unanswered: true,
+            },
+      );
+      const found = {
+        source: "tree:synthetic",
+        name: "test-call.m4a",
+        size: 100,
+        durationMs: 72000,
+        ext: "m4a",
+        mime: "audio/mp4",
+        supported: true,
+      };
+      const detail = {
+        lead: {
+          lead_id: call.leadId,
+          revision: 1,
+          name: "Ravi Kulkarni",
+          stage: "new",
+          stage_label: "New",
+          source: "manual",
+          source_label: "Added by hand",
+          calls: 1,
+          attempts: 1,
+          why: "",
+          why_kind: "open",
+          test_data: true,
+        },
+        fields: [],
+        source_fields: [],
+        events: [],
+        can_edit: true,
+        can_assign: false,
+        reps: [],
+        call_mode: "phone",
+      } as unknown as LeadDetail;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) =>
+          url.includes("/call-ai/auto-analysis")
+            ? Response.json({
+                schema: "sales-xray-auto-analysis/1",
+                state: "on",
+                can_start: true,
+              })
+            : Response.json({ detail: "Not Found" }, { status: 404 }),
+        ),
+      );
+      await act(async () =>
+        root.render(
+          <LeadCard
+            detail={detail}
+            me={{
+              person_id: "person",
+              name: "Test",
+              role: "member",
+              can_manage: false,
+            }}
+            onChanged={() => undefined}
+            outcome={null}
+            phoneCall={{ ...call, recording: found }}
+          />,
+        ),
+      );
+      for (let i = 0; i < 12; i++)
+        await act(async () => {
+          await Promise.resolve();
+        });
+      expect(phone.status).toHaveBeenCalled();
+      expect(phone.readFile).not.toHaveBeenCalled();
+      expect(host.textContent).not.toContain("Analysis started automatically.");
+      if (on === true) {
+        expect(host.textContent).toContain("Automatic upload on");
+      } else {
+        const manual = [...host.querySelectorAll("button")].find((item) =>
+          item.textContent?.includes("Analyse this call's recording"),
+        );
+        expect(manual).toBeDefined();
+        await act(async () => manual!.click());
+        expect(phone.readFile).toHaveBeenCalledExactlyOnceWith(found);
+      }
+    },
+  );
   it("renders inside the wrap-up frame across outcome steps, and omits controls once saved", async () => {
     await act(async () =>
       root.render(

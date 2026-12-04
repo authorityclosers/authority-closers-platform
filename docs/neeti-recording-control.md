@@ -16,6 +16,8 @@ The lead sheet passes `after?.heard` into `WrapUpFrame.call`, so both app-pinned
 
 PR #706 originally owned lead-sheet.tsx. Its merge at main 8ed7e14b released the file; this branch integrated that main and then applied the call binding. The external one-line patch remains historical evidence and must not be reapplied. No other open PR owns the integrated paths.
 
+Only the native queue may automatically read/upload dialler files. A native status of off or unavailable leaves the manual picker available; the web must never fall back to standing-consent upload of a phone file, because that would bypass durable decline, native network policy and retry identity. Company-number recordings keep their existing server-backed automatic path. A regression mounts the real LeadCard with standing consent enabled and checks zero phone-file reads for native status on, off and unavailable.
+
 ## Validation
 
 Focused web tests cover matched duration, native-only decline, acknowledged/too-late/failed/double actions, persisted cancellation, upload states, ambiguity/manual guidance, wrong/repeated calls, offline refresh, old apps, stale responses, session/account boundaries, and the wrap-up frame across both steps/Saved. Native instrumentation covers local metadata privacy/scope, ambiguity expiry/supersession and decline followed by zero mocked uploads. Repository CI is the Android execution authority; no local JDK/SDK.
