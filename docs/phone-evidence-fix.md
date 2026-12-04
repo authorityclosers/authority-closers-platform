@@ -1,6 +1,6 @@
 # P0-1 phone failures: provider ownership and evidence projections
 
-Urgent driver order (NEETI-ANDROID.md, 4 Dec): fix BUG-P0-1-003/004 before P0-2/P0-5. Platform issue #715 / existing draft #714; native apps #51 `dc52ee6`. The unfinished OEM work is preserved at local checkpoint/neeti-p0-2-oem-setup-3fa2bbaa and its retained binary patch. History-preserving reverts remove it from this PR's final diff; OEM issue #713 stays open. No PR/branch was closed/deleted, no reset/stash, no gate change. The existing sx-report branch name is retained to reuse the one open draft PR under the 2 Dec lane amendment.
+Urgent driver order (SX-PARITY-ANDROID.md, 4 Dec): fix BUG-P0-1-003/004 before P0-2/P0-5. Platform issue #715 / existing draft #714; native apps #51 `dc52ee6`. The unfinished OEM work is preserved at local checkpoint/sx-p0-2-oem-setup-3fa2bbaa and its retained binary patch. History-preserving reverts remove it from this PR's final diff; OEM issue #713 stays open. No PR/branch was closed/deleted, no reset/stash, no gate change. The existing sx-report branch name is retained to reuse the one open draft PR under the 2 Dec lane amendment.
 
 ## Separate calls
 

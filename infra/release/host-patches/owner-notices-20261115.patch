@@ -67,7 +67,7 @@
 +        # Posts are still written and wait for this product's own bot (setup + flush); no fallback to his ops chat.
 +        "owner_fallback": False,
          "ops_env": "/etc/ac-notify/telegram.env",
-         "backlog_match": r"sales ?x-?ray|authority|\bAC\b|neeti|dipak",
+         "backlog_match": r"sales ?x-?ray|authority|\bAC\b|dipak",
          "db": False,
 @@ -631,7 +634,7 @@
              targets.append(("owner", token, ch["owner"]))
