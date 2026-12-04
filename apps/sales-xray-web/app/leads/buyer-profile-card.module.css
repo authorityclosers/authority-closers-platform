@@ -1,0 +1,57 @@
+.body {
+  padding: 1rem;
+}
+.form {
+  display: grid;
+  gap: 1rem;
+}
+.bhk {
+  border: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.bhk legend {
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+.bhk label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  justify-content: flex-end;
+}
+.details {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+}
+.details > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 0.75rem;
+}
+.details dt,
+.hint {
+  color: var(--sx-ink-2);
+}
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.hint {
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-24);
+}
+@media (max-width: 380px) {
+  .details > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.2rem;
+  }
+}

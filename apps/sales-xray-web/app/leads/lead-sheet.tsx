@@ -8,6 +8,7 @@
  */
 
 import { appOrigin } from "../app-origin";
+import { BuyerProfileCard } from "./buyer-profile-card";
 import { AutoCaptureState } from "./auto-capture-state";
 import {
   ChevronDown,
@@ -5434,6 +5435,15 @@ export function LeadCard({
         leadId={lead.lead_id}
         canSend={detail.can_edit}
         shared={{ chat: conversations.social }}
+      />
+
+      <BuyerProfileCard
+        key={lead.lead_id}
+        leadId={lead.lead_id}
+        revision={lead.revision}
+        onChanged={() => {
+          void readLead(lead.lead_id).then(onChanged, () => undefined);
+        }}
       />
 
       <section ref={detailsPanel} className={styles.panel} aria-label="Details">

@@ -1,7 +1,8 @@
 # P1-1 buyer profile foundation
 
-Local implementation checkpoint for issue #712, based on P0-7 fd04ae20. This is
-not a complete slice, runtime activation or release approval.
+Local implementation checkpoint for issue #712, integrated with main a0da0c13.
+This remains an incomplete slice awaiting reviewed call integration, approved
+scoring, staging and real-phone proof. It is not release approval.
 
 `lead_desk.buyer_profile` defines BHK choices, whole-INR budget bounds, timeline,
 finance, persona, purpose, preferred/current location and occupation. The choices
@@ -24,6 +25,39 @@ requiring a person to review. It never writes a lead or assigns a score. The
 shared extraction deduplicator now uses the caller-selected type registry, as its
 existing public validation API already permits, rather than the global default.
 
+## Profile decisions and API
+
+`lead_desk.buyer_profiles` stores complete validated profile snapshots as new
+`edited` rows in the existing lead event ledger. No new table, migration or
+mutable cache is introduced. Existing tenant/lead foreign keys, unique command
+keys and the ledger's backup/restore row-count contracts cover this history.
+The lead row lock serializes concurrent decisions; its revision is the optimistic
+write precondition. The current profile is selected by saved lead revision, not
+request start time, which can run backwards while requests wait for the lock.
+
+`GET/PATCH /v1/lead-desk/leads/:id/buyer-profile` and
+`POST .../buyer-profile/undo` use the normal host, session, tenant, role, safe
+origin and query guards. An exact retry requires the same actor, operation,
+lead and normalized payload; access is checked again before replay. Writes are
+limited to the assigned seller or managers on an active, unmerged lead. Viewers
+read only; Finance cannot read this endpoint. Every decision appends an audit
+entry with field names and revision rather than buyer values.
+
+Manual edits preserve omitted fields and explicitly clear null/empty choices.
+Undo appends the previous snapshot only while the named manual decision remains
+the latest profile decision; later profile work wins. Form ingestion fills only
+fields never explicitly set or cleared. Original form payloads stay intact;
+profile history records source question lineage. Project matching remains
+explicitly deferred to P1-2. Invalid capture budgets cannot break normal intake.
+
+The lead detail uses the existing card, sheet, fields, buttons and load-failure
+pattern. It shows budget bounds as lakh/crore with whole-rupee accuracy and
+supports partial edits, clears and undo. Editors freeze their opening revision,
+retain drafts after failures, reuse retry ids for unchanged edits and offer an
+explicit close-and-reload action for conflicts. An older read cannot replace a
+newer successful save. The local development-only buyer fixture is for recorded
+visual checks; every API request is intercepted with fictional data.
+
 ## Source boundary
 
 P1-1 brief and matrix rows F-024/F-033/F-115/F-126/F-179/F-180/F-181/F-182,
@@ -37,13 +71,12 @@ external processing of real calls was introduced.
 
 ## Remaining in this same slice
 
-- Integrate current main after #711 (capture health), preserving both behaviours.
-- Add append-only profile decisions with tenant/lead constraints, retry keys,
-  revision checks and audit; expose permission/origin-protected read/write APIs.
-  Register every new migration/table in exact inventory and backup/restore
-  parity contracts before PR verification.
-- Wire create/edit/detail/list cards, form ingestion and reviewed call write-back
-  with provenance and undo. Check EN/hi/mr, light/dark and phone layouts.
+- Wire buyer fields during lead creation and list summaries; connect reviewed
+  saved-call requirements with provenance and undo. Default extraction remains
+  unchanged until that integration is complete. Check the app's supported
+  languages and light/dark phone layouts.
+- If later work needs a new migration/table, register it in the exact inventory
+  and backup/restore parity contracts before PR verification.
 - Obtain an authoritative buyer-score policy, implement its versioned formula
   and labelled per-call intent provenance, then wire threshold/settings, smart
   views and Home/queue counts. Preserve unknown scores as unknown.

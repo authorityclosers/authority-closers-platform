@@ -1,0 +1,7 @@
+.page {
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 1rem;
+  display: grid;
+  gap: 1rem;
+}

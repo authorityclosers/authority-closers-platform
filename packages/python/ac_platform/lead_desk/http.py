@@ -34,6 +34,7 @@ from ac_platform.integrations.ai_writes import IN_APP, AiWrites, AiWritesSetting
 from ac_platform.kernel.errors import DomainError
 from ac_platform.lead_desk import (
     bulk_jobs,
+    buyer_profiles,
     capture_guard,
     choices,
     digest_push,
@@ -919,6 +920,30 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         no_query(request)
         async with desk_for(request, response, write=True) as lead_desk:
             return await lead_desk.edit(lead_id, command)
+
+    @router.get("/leads/{lead_id}/buyer-profile", response_model=buyer_profiles.ProfileView)
+    async def buyer_profile(
+        lead_id: UUID, request: Request, response: Response
+    ) -> buyer_profiles.ProfileView:
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return await buyer_profiles.read(lead_desk, lead_id)
+
+    @router.patch("/leads/{lead_id}/buyer-profile", response_model=buyer_profiles.ProfileView)
+    async def edit_buyer_profile(
+        lead_id: UUID, command: buyer_profiles.ProfileEdit, request: Request, response: Response
+    ) -> buyer_profiles.ProfileView:
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return await buyer_profiles.save(lead_desk, lead_id, command)
+
+    @router.post("/leads/{lead_id}/buyer-profile/undo", response_model=buyer_profiles.ProfileView)
+    async def undo_buyer_profile(
+        lead_id: UUID, command: buyer_profiles.ProfileUndo, request: Request, response: Response
+    ) -> buyer_profiles.ProfileView:
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return await buyer_profiles.undo(lead_desk, lead_id, command)
 
     # ----- targets (team engine) ------------------------------------------------------
 

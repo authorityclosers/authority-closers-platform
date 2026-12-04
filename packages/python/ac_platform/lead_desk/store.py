@@ -3236,6 +3236,8 @@ class LeadDesk:
         import's Skip, Fill blanks and Replace; intake.commit decides). ``side``: a new
         lead's side from the start (0146), so its owner and the lead rules see it as it is:
         an old lead kept as history is never routed and never a "your lead now" line."""
+        from ac_platform.lead_desk.buyer_profiles import capture_form
+
         _, config = await self.settings()
         found = extract(record, mapping, default_country=config["default_country"])
         if not (found.name or found.phone or found.email):
@@ -3276,6 +3278,7 @@ class LeadDesk:
             await self._repeat(
                 existing, found, payload, source, source_label, actor, reps, command_id
             )
+            await capture_form(self, existing, payload, actor=actor, source=source)
             return existing, "repeat"
 
         route = (
@@ -3332,6 +3335,7 @@ class LeadDesk:
             if clash is None:
                 raise
             await self._repeat(clash, found, payload, source, source_label, actor, reps, command_id)
+            await capture_form(self, clash, payload, actor=actor, source=source)
             return clash, "repeat"
         self._event(
             lead,
@@ -3372,6 +3376,7 @@ class LeadDesk:
             and arrived > self.now - NEW_LEAD_FRESH
         ):
             await self._tell_new_lead(lead, config)
+        await capture_form(self, lead, payload, actor=actor, source=source)
         return lead, "created"
 
     async def _tell_new_lead(self, lead: Lead, config: Mapping[str, Any]) -> None:

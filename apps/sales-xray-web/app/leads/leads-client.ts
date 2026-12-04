@@ -635,6 +635,7 @@ export const STAGE_FILTERS: { key: string; label: string }[] = [
 ];
 
 export const FIELD_LABELS: Record<string, string> = {
+  buyer_profile: "Buyer profile",
   name: "Name",
   phone: "Phone",
   email: "Email",
