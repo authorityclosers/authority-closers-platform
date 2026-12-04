@@ -13,3 +13,18 @@ Validation: `tests/database/test_lead_call_tracking_postgresql.py` covers native
 Release order: platform review/merge and staging first; build a staging APK pinned to that exact deployed platform SHA, then all seven P0-1 scenarios on OnePlus, Redmi and Samsung. CI compilation and local PostgreSQL proof do not replace the phone bench. The worker cannot merge/release. No staging or real-phone pass is claimed here.
 
 The recorded driver amendment (2 Dec 18:05 UTC; restated in SX-PARITY-ANDROID.md) authorizes this one sx-report branch from current main without ac_task.py start because historical branches make its BUSY report stale. Every unchanged PR gate remains required. Pro research chat/artifacts are unavailable in this server session; this bounded integration uses the supplied parity brief and atlas, source review and executable regression tests.
+
+## BUG-P0-1-007: provider start versus intent time
+
+Measured phone evidence retains `started_at` from the matched call-log row. Read
+projections use it for call rows, lead history, activity and the call Touches time.
+The original event timestamp/data and delivery ledger remain immutable. Missing
+or invalid provider time keeps the existing audit time; unconfirmed/manual rows
+cannot move it. Provider ownership and native dial-window checks remain in force.
+The phone computes ringing from provider DATE to a live observed end minus talk,
+never from the tap or from reopening the app.
+
+The APK 214 regression covers a 21-second pre-dial pause followed by 25 seconds
+ringing, idempotent replay, every projected call surface and unchanged raw audit.
+`test_measured_provider_start_replaces_tap_only_in_the_projection` also checks
+stale missing-log/different-provider evidence and malformed/naive timestamps.

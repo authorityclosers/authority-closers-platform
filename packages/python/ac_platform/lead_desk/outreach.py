@@ -1362,7 +1362,7 @@ async def expire_reservations(db: AsyncSession, now: datetime, *, limit: int = 1
 async def views(desk: LeadDesk, touches: Sequence[LeadTouch]) -> list[TouchView]:
     if not touches:
         return []
-    from .call_evidence import project_events
+    from .call_evidence import call_started_at, project_events
     from .store import call_answered, call_seconds, outcome_known
 
     event_ids = [touch.event_id for touch in touches if touch.channel == "call" and touch.event_id]
@@ -1477,7 +1477,9 @@ async def views(desk: LeadDesk, touches: Sequence[LeadTouch]) -> list[TouchView]
                 attachment=touch.attachment,
                 status=touch.status,
                 status_at=touch.status_at,
-                sent_at=touch.sent_at,
+                sent_at=call_started_at(calls.get(touch.event_id, {}), touch.sent_at)
+                if touch.event_id is not None
+                else touch.sent_at,
                 counted=touch.counted,
                 verdict=str((touch.guard or {}).get("verdict") or "ok"),
                 after_block=bool((touch.guard or {}).get("after_block")),
