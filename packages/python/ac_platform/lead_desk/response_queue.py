@@ -43,6 +43,8 @@ async def view(desk: LeadDesk) -> View:
             select(Lead)
             .where(
                 desk._visible(),
+                # Match Home and the desk work views, including the sandbox exception.
+                *await desk._counted_leads(),
                 Lead.owner_person_id == desk.viewer.person_id,
                 on_side("inbound"),
                 Lead.stage.in_(OPEN_STAGES),

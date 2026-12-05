@@ -6,6 +6,7 @@ import {
   readWorkQueue,
   type WorkQueue as Queue,
   type LeadRow,
+  type TaskView,
 } from "../leads/leads-client";
 vi.mock("../leads/leads-client", () => ({
   readWorkQueue: vi.fn(),
@@ -82,6 +83,38 @@ it("does not show an empty queue while it is loading", async () => {
   await act(async () => root.render(<WorkQueue />));
   expect(host.textContent).not.toContain("Nothing urgent right now");
   expect(host.textContent).toContain("Work queue");
+});
+
+it("puts overdue work before today's tasks and uncontacted hand-added leads", async () => {
+  const task = (id: string, title: string) =>
+    ({ task_id: id, title, starts_at: "2026-12-04T06:00:00Z" }) as TaskView;
+  vi.mocked(readWorkQueue).mockResolvedValue({
+    ...queue,
+    fresh: [{ ...lead, source_label: "Added by hand" }],
+    stale: [],
+    visits: [],
+    overdue: [task("late", "Call back from yesterday")],
+    due: [task("today", "Send the details today")],
+    counts: { ...queue.counts, overdue: 1, due: 1, visits: 0 },
+  });
+  await act(async () => root.render(<WorkQueue />));
+  const rows = [...host.querySelectorAll('[role="tabpanel"] li')];
+  expect(rows.map((row) => row.querySelector("strong")?.textContent)).toEqual([
+    "Call back from yesterday",
+    "Send the details today",
+    "Fictional buyer",
+  ]);
+  // A hand-added lead remains legitimate work; its source/name is no test flag.
+  expect(rows[2].textContent).toContain("Added by hand");
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>("#queue-tab-fresh")!.click(),
+  );
+  expect(host.querySelector('[role="tabpanel"]')?.textContent).toContain(
+    "Fictional buyer",
+  );
+  expect(host.querySelector('[role="tabpanel"]')?.textContent).not.toContain(
+    "Call back from yesterday",
+  );
 });
 
 it.each(["priority", "visits", "hot"])(
