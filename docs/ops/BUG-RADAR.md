@@ -206,3 +206,33 @@ the last step:
 
 See side notes `bug-radar-20261026/device-coverage.md`: Firebase Test Lab Robo on the Android app, and the Play
 pre-launch report.
+
+
+## Failed CI before the radar starts (4 Dec 2026)
+
+The installed radar has no dependency on retired Paperclip, port 54329, or `~/.paperclip`.
+Its card route is `ac-pulse-tasks` over restricted SSH to the shared Pulse on ea; the repository's forced
+command runs the fixed Pulse task operations against `ea-postgres`, database `pulse`. This is a separate
+system. Do not retire the timer on the basis of the old Paperclip shutdown.
+
+The 3 Dec nightly run started at 22:35 UTC and exited at 22:37, about two minutes later.
+[GitHub run 47218969690](https://github.com/authorityclosers/authority-closers-platform/actions/runs/47218969690)
+failed in `ci-prerequisites`; radar, speed, and their report jobs were skipped. Admission refused duplicate
+publication because fresh artifact `15592794996` already existed. Its request copied an older bootstrap pin
+(`14922239368` for identity `df10b24d…`) from the workbench instead of main's reviewed `15592794996` pin.
+`wb-ci` overlays current CI files from the workbench HEAD even when asked to test another source commit.
+A failed run must be diagnosed by that URL before attempting to download artifacts or ingest findings.
+
+Operator recovery: synchronize the workbench's tracked `scripts/ci/ci-prerequisite-bootstrap.json` with the
+reviewed source revision, preserving other builders' changes. Install the reviewed radar script, then run
+one nightly sweep and require successful CI, radar/speed artifacts and ingestion. Do not delete existing
+artifacts, relax provenance checks, or infer trust from a sibling producer to make admission pass.
+Bootstrap references have a bounded lifetime; if a newer reviewed pin is needed at installation time, use
+the documented CI bootstrap review/recovery process. A fresh duplicate should be reused through its reviewed
+pin; when a pin has aged out, the existing bounded publication recovery applies.
+
+The diagnostic patch reports a nonzero `wb-ci` result with no listed radar report and its URL before downloading.
+A failed unrelated job does not discard an already-published radar report. It does not
+update the installed workbench's pin by itself. No timer disablement is recommended from these findings,
+and operators retain the decision to pause scheduling while repairing CI. This investigation did not run
+the nightly sweep or create, update, or message any Pulse cards.

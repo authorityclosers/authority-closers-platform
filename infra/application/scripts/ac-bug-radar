@@ -682,6 +682,15 @@ def run_radar(sha: str, checks: tuple[str, ...] = ("--radar",)) -> tuple[str, st
         found = re.search(r"wb-ci: run (https://github\.com/\S+/actions/runs/(\d+))", done.stdout)
         cancelled = re.search(r"^result: cancelled$", done.stdout, re.M)
         if found and not cancelled:
+            report = re.search(r"^\s+artifact wb-radar \(", done.stdout, re.M)
+            if done.returncode and not report:
+                # Setup failures produce no radar artifact. A red run can still have
+                # a usable report when another job fails; keep ingesting that report.
+                # Child diagnostics can contain credentials; never echo their text.
+                raise RuntimeError(
+                    f"radar CI failed (exit {done.returncode}): {found.group(1)}; "
+                    "inspect failed CI jobs before retrying; no report ingested"
+                )
             return found.group(2), found.group(1)
         why = (done.stderr or done.stdout).strip()[-300:]
         if cancelled or done.returncode == 75 or "slots busy" in why:
