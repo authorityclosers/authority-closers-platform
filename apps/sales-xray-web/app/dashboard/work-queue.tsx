@@ -237,9 +237,7 @@ export function WorkQueue() {
           </p>
         ) : null}
         <ul className={styles.rows}>
-          {leads.map((lead) => (
-            <QueueLead key={lead.lead_id} lead={lead} />
-          ))}
+          {/* Promised work stays visible before the uncontacted backlog. */}
           {tasks.map((task) => (
             <li key={task.task_id} className={styles.row}>
               <Link
@@ -254,6 +252,9 @@ export function WorkQueue() {
                 </small>
               </Link>
             </li>
+          ))}
+          {leads.map((lead) => (
+            <QueueLead key={lead.lead_id} lead={lead} />
           ))}
           {visits.map((visit) => (
             <QueueLead

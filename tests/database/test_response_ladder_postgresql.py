@@ -9,9 +9,15 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import Engine, func, select, update
 
+from ac_platform.conversation_intelligence.synthetic_import_models import (
+    ConversationSandboxOrganisation,
+)
 from ac_platform.lead_desk import response_ladder as ladder
+from ac_platform.lead_desk.contracts import TaskCommand
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent, LeadRep, LeadTask
+from ac_platform.lead_desk.response_queue import view as work_queue
 from ac_platform.lead_desk.store import LeadDesk, Viewer
+from ac_platform.lead_desk.tasks import TaskBook
 from ac_platform.product_updates.models import Notification
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run, seed
@@ -457,5 +463,78 @@ def test_appended_native_call_evidence_controls_ladder_without_rewriting_history
             async with here.setup.sessions() as db:
                 stored = await db.scalar(select(LeadEvent).where(LeadEvent.command_id == pin))
                 assert stored.data["confirmation"] == "not_confirmed"
+
+    run(exercise())
+
+
+@pytest.mark.parametrize("sandbox", [False, True])
+def test_home_queue_excludes_test_work_except_in_a_sandbox(
+    postgres_harness: Any, tmp_path: Path, sandbox: bool
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            # 05:17 India: no calls today, three open tasks from yesterday.
+            now = datetime(2026, 12, 4, 23, 47, tzinfo=UTC)
+            seller = Viewer(
+                person_id=here.seller.person_id,
+                tenant_id=here.tenant_id,
+                role="member",
+                name="Fictional seller",
+            )
+            ids: list[UUID] = []
+            async with here.setup.sessions() as db, db.begin():
+                if sandbox:
+                    db.add(
+                        ConversationSandboxOrganisation(
+                            tenant_id=here.tenant_id,
+                            approved_by_person_id=here.setup.state.person_id,
+                            approval_reference="test: fictional Home queue sandbox",
+                            created_at=now,
+                        )
+                    )
+                for n, test_data in enumerate((False, False, True, True)):
+                    at = now - (timedelta(hours=12) if n % 2 == 0 else timedelta(days=2))
+                    lead, _ = await LeadDesk(db, admin(here), now=at).ingest(
+                        {
+                            "name": "Fictional testing buyer" if n == 1 else "Fictional buyer",
+                            "phone": f"+91980000908{n}",
+                        },
+                        source="manual",
+                        assign="person",
+                        person_id=here.seller.person_id,
+                        test_data=test_data,
+                    )
+                    assert lead is not None
+                    ids.append(lead.id)
+                book = TaskBook(LeadDesk(db, seller, now=now - timedelta(hours=10)))
+                for n in (0, 2, 3):
+                    await book.create(
+                        ids[n],
+                        TaskCommand(
+                            command_id=uuid4(),
+                            kind="whatsapp",
+                            title="Fictional overdue work",
+                            starts_at=now - timedelta(hours=8),
+                        ),
+                    )
+            async with here.setup.sessions() as db:
+                desk = LeadDesk(db, seller, now=now)
+                queue = await work_queue(desk)
+                assert {row.lead_id for row in queue.fresh} == set(ids[::2] if sandbox else ids[:1])
+                assert {row.lead_id for row in queue.stale} == set(
+                    ids[1::2] if sandbox else ids[1:2]
+                )
+                assert queue.counts["fresh"] == (4 if sandbox else 2)
+                assert queue.counts["overdue"] == (3 if sandbox else 1)
+                assert {task.lead_id for task in queue.overdue} == set(
+                    (ids[0], ids[2], ids[3]) if sandbox else (ids[0],)
+                )
+                assert queue.counts["due"] == 0
+                # Hand-added leads and names containing "testing" are valid work unless flagged.
+                assert ids[1] in {row.lead_id for row in queue.stale}
+                # Completed follow-ups / talk today differ from open overdue tasks.
+                day = await desk.desk()
+                assert day.numbers.follow_ups_done == 0
+                assert day.numbers.talk_seconds == 0
 
     run(exercise())
