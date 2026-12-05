@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from pydantic import AnyHttpUrl
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -276,6 +277,37 @@ async def test_person_who_does_not_exist_can_sign_up_then_accept_and_mail_contai
         await resolve_organisation_invitation_message(
             HttpDatabase(db), state.settings, job, provider_key="fictional-provider-key"
         )
+
+
+@pytest.mark.parametrize(
+    "app_origin",
+    ["https://app.salesxray.in", "https://app-staging.salesxray.in"],
+)
+async def test_invitation_mail_uses_sales_xray_host_and_existing_invites_route(state, app_origin):
+    # The mail worker receives this setting from the release profile, just like the API.
+    # Keep the learner origin different so a fallback cannot pass this regression.
+    state.settings.sales_xray_app_url = AnyHttpUrl(app_origin)
+    response = await invite(state, email="invited@example.test")
+    assert response.status_code == 200, response.text
+    invite_id = UUID(response.json()["invite_id"])
+    with Session(state.engine) as db:
+        message = await resolve_organisation_invitation_message(
+            HttpDatabase(db),
+            state.settings,
+            Job(
+                kind=ORGANISATION_INVITATION_JOB,
+                tenant_id=state.tenant,
+                dedupe_key="fictional-invite-link",
+                payload={"invite_id": str(invite_id)},
+            ),
+            provider_key="fictional-provider-key",
+        )
+    expected = f"{app_origin}/organisation/invites?invite_id={invite_id}"
+    assert message.variables["action_link"] == expected
+    rendered = render_email(message)
+    assert expected in rendered.text
+    assert expected in rendered.html
+    assert "learner.authorityclosers" not in rendered.text
 
 
 async def test_expiry_is_sealed_and_reissue_supersedes_the_old_invitation(state, monkeypatch):

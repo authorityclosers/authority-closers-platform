@@ -343,6 +343,15 @@ validate_practice_pilot_references
     )
 
 
+def test_mail_worker_receives_the_profile_sales_xray_origin() -> None:
+    # A missing worker setting silently falls back to the learner host. API-only
+    # configuration cannot fix invitation, ownership or sign-in-method mail.
+    worker = COMPOSE.split("\n  worker:\n", 1)[1].split("\n  learner-web:", 1)[0]
+    expected = "AC_SALES_XRAY_APP_URL: ${AC_SALES_XRAY_APP_URL:-}"
+    assert expected in worker
+    assert expected in COMPOSE.split("\n  api:\n", 1)[1].split("\n  worker:", 1)[0]
+
+
 def test_local_database_urls_match_the_ipv4_only_compose_publish_contract() -> None:
     database_lines = tuple(
         line
