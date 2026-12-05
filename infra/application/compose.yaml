@@ -298,6 +298,8 @@ services:
     command: ["python", "-m", "ac_platform.worker"]
     environment:
       <<: *application-environment
+      # Mail links must use the same app host as the API, including invitations.
+      AC_SALES_XRAY_APP_URL: ${AC_SALES_XRAY_APP_URL:-}
       AC_EMAIL_PROVIDER: ${AC_EMAIL_PROVIDER:-fake}
       AC_RESEND_API_KEY: ${AC_RESEND_API_KEY:-}
       AC_RESEND_FROM: ${AC_RESEND_FROM:-}
