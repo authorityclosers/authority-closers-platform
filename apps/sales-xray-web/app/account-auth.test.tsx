@@ -800,6 +800,82 @@ it("manual Google recovery waits for the exact callback and the matching receipt
   expect(onAuthenticated).toHaveBeenCalledOnce();
 });
 
+it.each(["popup", "redirect"] as const)(
+  "starts Google once for rapid clicks through StrictMode and rerenders (%s)",
+  async (mode) => {
+    window.sessionStorage.clear();
+    let releaseConfig!: (response: Response) => void;
+    let configReads = 0;
+    const fetcher = vi.fn((url: string) => {
+      if (!url.includes("/config"))
+        throw new Error(`Unexpected authentication request ${url}`);
+      configReads += 1;
+      // StrictMode repeats the initial config effect. Hold the click's fresh
+      // policy read so both clicks happen before any async continuation.
+      if (configReads <= 2) return Promise.resolve(Response.json(config));
+      return new Promise<Response>((resolve) => {
+        releaseConfig = resolve;
+      });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const child = {
+      closed: false,
+      close: vi.fn(),
+      location: { href: "about:blank", assign: vi.fn() },
+    };
+    const open = vi.fn().mockReturnValue(mode === "popup" ? child : null);
+    vi.stubGlobal("open", open);
+    const navigate = vi
+      .spyOn(window.location, "assign")
+      .mockImplementation(() => {});
+    const render = () => (
+      <StrictMode>
+        <AccountAuth onAuthenticated={vi.fn()} />
+      </StrictMode>
+    );
+    await act(async () => root.render(render()));
+    await flush();
+    expect(open).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    await act(async () =>
+      host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(),
+    );
+    const google = Array.from(host.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Continue with Google"),
+    )!;
+    await act(async () => {
+      google.click();
+      google.click();
+    });
+    expect(open).toHaveBeenCalledOnce();
+    expect(configReads).toBe(3);
+    expect(child.location.assign).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    await act(async () => root.render(render()));
+    await act(async () => releaseConfig(Response.json(config)));
+    await flush();
+    const starts = mode === "popup" ? child.location.assign : navigate;
+    expect(starts).toHaveBeenCalledOnce();
+    const url = new URL(
+      starts.mock.calls[0][0] as string,
+      window.location.origin,
+    );
+    expect(url.pathname).toBe("/v1/auth/google/start");
+    expect(url.searchParams.get("surface")).toBe("sales_xray");
+    expect(url.searchParams.get("consent_version")).toBe("terms-v1");
+    expect(
+      mode === "popup" ? navigate : child.location.assign,
+    ).not.toHaveBeenCalled();
+    await act(async () => root.render(render()));
+    await flush();
+    expect(starts).toHaveBeenCalledOnce();
+    // Sign-in starts by navigation only; no effect/prefetch makes a second GET.
+    expect(fetcher.mock.calls.every(([url]) => url.includes("/config"))).toBe(
+      true,
+    );
+  },
+);
+
 describe("when the sign-in window is blocked", () => {
   beforeEach(() => window.sessionStorage.clear());
 
