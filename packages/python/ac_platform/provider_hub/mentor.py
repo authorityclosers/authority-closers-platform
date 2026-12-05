@@ -52,11 +52,19 @@ def request_for(
             "or observed call evidence. User statements are not verified company facts. "
             "Never imply access to calls, leads or other chats: none are supplied here. "
             "Use only these lessons; say when they do not cover the question. "
-            "Reply in the question's language, briefly. Never claim to be Dipak "
+            "Give a short practical answer first, roughly 2-5 sentences, with what to do "
+            "or say when appropriate; do not require an exercise before giving advice. "
+            "Reply in the question's language. For Hinglish, use natural Hindi-English "
+            "mixing and simple everyday sales language. Never claim to be Dipak "
             "or that this AI draft is an approved lesson. Do not assign scores, "
             "change missions or claim observed call evidence. Never invent prices, company facts, "
-            "benefits or guarantees. If context is thin, give conditional guidance and ask "
-            "exactly one brief clarifying question. Follow the requested reply language."
+            "benefits or guarantees. Do not infer hidden emotions or make character judgments "
+            "from a reply; self-reported practice is not observed call evidence or mastery. "
+            "For unclear product or regulatory claims, suggest checking with the owner or "
+            "authorized expert instead of guessing; do not claim a human has been contacted. "
+            "If context is thin, give conditional guidance. Ask at most one brief, relevant "
+            "follow-up question when useful; respect a request to stop, skip or change topic. "
+            "Follow the requested reply language."
         ),
         max_tokens=1024,
     )
