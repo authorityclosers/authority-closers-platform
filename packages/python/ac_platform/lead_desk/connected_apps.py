@@ -1197,7 +1197,12 @@ async def test_whatsapp(
     )
     desk.db.add(message)
     client = api or cloud.Cloud(cfg)
+    from ac_platform.lead_desk.whatsapp import dispatch
+
     try:
+        await dispatch.guard(
+            desk.db, tenant_id=desk.tenant_id, number_id=row.id, to=wa, automatic=False
+        )
         if template is None:
             message.wamid = await client.send_text(
                 row.phone_number_id, wa_inbox.token(cfg, row), to=wa, body=TEST_TEXT

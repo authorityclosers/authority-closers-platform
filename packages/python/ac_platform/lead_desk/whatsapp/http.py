@@ -42,7 +42,7 @@ from ac_platform.lead_desk.models import LeadDeskSettings, LeadWhatsAppNumber, L
 from ac_platform.lead_desk.social import inbox as social_inbox
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.lead_desk.whatsapp import campaigns as wa_campaigns
-from ac_platform.lead_desk.whatsapp import cloud, inbox, runner
+from ac_platform.lead_desk.whatsapp import cloud, dispatch, inbox, runner
 from ac_platform.lead_desk.whatsapp import media as wa_media
 from ac_platform.tenancy.models import Membership, Organisation
 
@@ -110,6 +110,16 @@ class AutoReplies(_Command):
     out_of_hours: OutOfHours = Field(default_factory=OutOfHours, alias="outOfHours")
 
 
+class DispatchCommand(_Command):
+    mode: Literal["MANUAL_ONLY", "DRY_RUN", "ALLOWLIST_ONLY", "LIVE"]
+    allowlist: list[str] = Field(default_factory=list, max_length=100)
+    paused: bool = True
+    revision: int = Field(ge=0)
+    command_id: UUID = Field(alias="commandId")
+    reason: Literal["test", "rollout", "incident", "review"]
+    confirm_live: bool = Field(default=False, alias="confirmLive")
+
+
 class NumberView(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     id: UUID
@@ -117,6 +127,7 @@ class NumberView(BaseModel):
     verified_name: str | None = Field(default=None, alias="verifiedName")
     quality: str | None = None
     auto_replies: AutoReplies = Field(alias="autoReplies")
+    dispatch_policy: dict[str, Any] = Field(default_factory=dict, alias="dispatchPolicy")
 
 
 class TemplateView(BaseModel):
@@ -555,13 +566,19 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             file=cloud.media_header(template.components or []),
         )
 
-    def number_view(row: LeadWhatsAppNumber) -> NumberView:
+    def number_view(row: LeadWhatsAppNumber, *, manager: bool = False) -> NumberView:
         rules = inbox.number_config(row)
         return NumberView(
             id=row.id,
             display_number=row.display_number,
             verified_name=row.verified_name,
             quality=row.quality,
+            dispatch_policy={
+                **dispatch.policy(row.config),
+                "allowlist": dispatch.policy(row.config)["allowlist"] if manager else [],
+                "enforced": dispatch.enabled(),
+                "globalStop": dispatch.stopped(),
+            },
             auto_replies=AutoReplies(
                 first_reply=FirstReply(
                     on=rules["first_reply"]["on"],
@@ -611,7 +628,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             app_id=cfg.app_id if cfg else None,
             config_id=cfg.config_id if cfg else None,
             graph_version=cfg.graph_version if cfg else None,
-            numbers=[number_view(row) for row in rows],
+            numbers=[number_view(row, manager=desk.viewer.can_manage) for row in rows],
             templates=[template_view(t) for t in unique.values()],
         )
 
@@ -808,6 +825,18 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             return await status_view(desk)
 
     @router.put(
+        "/whatsapp/numbers/{number_id}/dispatch-policy",
+        response_model=WhatsAppStatus,
+        response_model_by_alias=True,
+    )
+    async def whatsapp_dispatch_policy(
+        number_id: UUID, command: DispatchCommand, request: Request, response: Response
+    ) -> WhatsAppStatus:
+        async with desk_for(request, response, write=True) as desk:
+            await dispatch.change(desk, number_id, **command.model_dump())
+            return await status_view(desk)
+
+    @router.put(
         "/whatsapp/numbers/{number_id}/auto-replies",
         response_model=WhatsAppStatus,
         response_model_by_alias=True,
@@ -817,7 +846,18 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
     ) -> WhatsAppStatus:
         async with desk_for(request, response, write=True) as desk:
             desk._require_manager()
-            row = await inbox.number(desk.db, desk.tenant_id, number_id)
+            row = await desk.db.scalar(
+                select(LeadWhatsAppNumber)
+                .where(
+                    LeadWhatsAppNumber.id == number_id,
+                    LeadWhatsAppNumber.tenant_id == desk.tenant_id,
+                    LeadWhatsAppNumber.status == "active",
+                )
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            if row is None:
+                raise DeskError(404, "That WhatsApp number isn't connected here.")
             templates = await inbox.approved_templates(desk.db, row)
             approved = {(t.name, t.language) for t in templates}
             inbox.save_auto_replies(
@@ -907,7 +947,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         return ConversationView(
             configured=cloud.config() is not None,
             connected=bool(chat.numbers),
-            numbers=[number_view(row) for row in chat.numbers],
+            numbers=[number_view(row, manager=desk.viewer.can_manage) for row in chat.numbers],
             messages=[
                 MessageView(
                     id=m.id,
