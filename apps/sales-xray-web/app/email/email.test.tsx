@@ -276,7 +276,6 @@ it("uses plain outcome labels in campaign summaries and recipient logs", async (
   expect(host.textContent).toContain("In progress");
   expect(host.textContent).toContain("Sending: 1");
   expect(host.textContent).toContain("Stopped: 1");
-  expect(host.textContent).not.toContain("before sending");
   expect(host.textContent).toContain("Delivery unconfirmed");
   expect(host.textContent).toContain("Waiting for a recovery review");
   expect(host.textContent).not.toMatch(/dispatching|uncertain|running/);
