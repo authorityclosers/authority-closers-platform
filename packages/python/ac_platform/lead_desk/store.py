@@ -5318,7 +5318,7 @@ class LeadDesk:
             ]
             if any(value is None for value in normalized):
                 raise DeskError(422, "Enter each alternate number with its country code.")
-            if list(lead.payload.get("phone_numbers", [])) != normalized:
+            if lead.payload.get("phone_numbers") != normalized:
                 before["phone_numbers"] = lead.payload.get("phone_numbers", [])
                 after["phone_numbers"] = normalized
                 lead.payload = {**lead.payload, "phone_numbers": normalized}

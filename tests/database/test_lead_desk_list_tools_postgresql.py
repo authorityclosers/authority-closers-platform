@@ -402,3 +402,110 @@ def test_national_alternate_intake_and_edit_use_workspace_country(
             await matches_numbers(["+12025550123", "+12025550125", "+442079460958"])
 
     run(exercise())
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"phone_numbers": None},
+        {"phone_numbers": False},
+        {"phone_numbers": 123},
+        {"phone_numbers": "2025550124"},
+        {"phone_numbers": {"number": "2025550124"}},
+        {},
+        {"alternate_phone": "+12025550124"},
+    ],
+    ids=["null", "boolean", "integer", "string", "object", "missing", "legacy"],
+)
+def test_alternate_edit_replaces_or_clears_non_array_intake(
+    postgres_harness: Any, tmp_path: Path, payload: dict[str, Any]
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            lead_id = await here.add("Fictional Imported Numbers", "+12025550123")
+            for numbers in ([], ["+12025550125"]):
+                async with here.setup.sessions() as db, db.begin():
+                    await db.execute(
+                        update(Lead).where(Lead.id == UUID(lead_id)).values(payload=payload)
+                    )
+                revision = (await here.detail(lead_id))["lead"]["revision"]
+                command = {
+                    "command_id": str(uuid4()),
+                    "expected_revision": revision,
+                    "phone_numbers": numbers,
+                }
+                for _ in range(2):
+                    saved = await here.client.patch(
+                        f"{BASE}/leads/{lead_id}", headers=WRITE, json=command
+                    )
+                    assert saved.status_code == 200, saved.text
+                    assert saved.json()["phone_numbers"] == ["+12025550123", *numbers]
+                    assert saved.json()["lead"]["revision"] == revision + 1
+                assert (await here.stored(lead_id)).payload["phone_numbers"] == numbers
+
+    run(exercise())
+
+
+def test_saved_view_counts_apply_every_source_and_import_filter(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            lead_id = await here.add("Fictional Chosen Source", "+12025550123")
+            await here.add("Fictional Other Source", "+12025550124")
+            batch = str(uuid4())
+            values = {
+                "catalogue": "Evening course",
+                "campaign": "Spring",
+                "ad_set": "Course interests",
+                "ad": "Evening classes",
+                "form": "Request a call",
+                "page": "Course page",
+                "import_batch": batch,
+            }
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead)
+                    .where(Lead.id == UUID(lead_id))
+                    .values(
+                        payload={
+                            key: value for key, value in values.items() if key != "import_batch"
+                        }
+                    )
+                )
+                captured = await db.scalar(
+                    select(LeadEvent).where(
+                        LeadEvent.lead_id == UUID(lead_id), LeadEvent.kind == "captured"
+                    )
+                )
+                assert captured is not None
+                captured.data = {**captured.data, "import": batch}
+            here.as_admin()
+            expected = {}
+            for field, value in values.items():
+                query = {"scope": "team", field: value}
+                page = await here.client.get(f"{BASE}/leads", params=query)
+                assert page.status_code == 200, page.text
+                assert page.json()["total"] == 1
+                created = await here.client.post(
+                    f"{BASE}/views",
+                    headers=WRITE,
+                    json={
+                        "command_id": str(uuid4()),
+                        "name": f"Source {field}",
+                        "visibility": "team",
+                        "filter": query,
+                    },
+                )
+                assert created.status_code == 201, created.text
+                expected[created.json()["view_id"]] = page.json()["total"]
+            views = await here.client.get(f"{BASE}/views?counts=true")
+            assert views.status_code == 200, views.text
+            assert {view["view_id"]: view["count"] for view in views.json()["views"]} == expected
+            # A saved team filter still cannot reveal team counts to a seller.
+            here.as_seller()
+            denied = await here.client.get(f"{BASE}/views?counts=true")
+            assert denied.status_code == 200, denied.text
+            assert all(view["count"] is None for view in denied.json()["views"])
+
+    run(exercise())
