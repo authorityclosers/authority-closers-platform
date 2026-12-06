@@ -1,0 +1,26 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "e146e28fa306048779ed611d9f9da6bb1bc90c2a",
+  "full": false,
+  "checks": [
+    "web"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/capture-guard/capture-guard.test.tsx",
+    "apps/sales-xray-web/app/leads/auto-capture-state.tsx",
+    "apps/sales-xray-web/app/leads/capture-guard-client.ts",
+    "apps/sales-xray-web/app/leads/recording-nudge.test.tsx",
+    "apps/sales-xray-web/app/leads/wrap-up.tsx",
+    "apps/sales-xray-web/app/review-fixture/recording-nudge/page.tsx",
+    "apps/sales-xray-web/app/review-fixture/recording-nudge/preview.module.css",
+    "apps/sales-xray-web/app/review-fixture/recording-nudge/preview.tsx",
+    "evidence/L4-01/PROOF.md",
+    "packages/python/ac_platform/lead_desk/capture_guard.py",
+    "tests/database/test_capture_guard_postgresql.py"
+  ],
+  "routes": [],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
