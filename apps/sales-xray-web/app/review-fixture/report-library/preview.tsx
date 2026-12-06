@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo } from "react";
+import { Suspense, useLayoutEffect, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 import { ReportLibrary } from "../../report-library/report-library";
 import type { ReportRow } from "../../report-library/report-filter";
@@ -60,6 +60,30 @@ function untilReleased(signal?: AbortSignal): Promise<void> {
 }
 
 function Preview() {
+  useLayoutEffect(() => {
+    // The real list canonicalises filters to /analysis/calls. Keep its native
+    // history updates inside this development-only fixture, so AppSession
+    // never mistakes the fictional preview for a signed-in live route.
+    const replace = window.history.replaceState;
+    const isolated: typeof replace = function (data, unused, url) {
+      if (url != null) {
+        const target = new URL(String(url), window.location.href);
+        if (
+          target.origin === window.location.origin &&
+          target.pathname === "/analysis/calls"
+        ) {
+          target.pathname = "/review-fixture/report-library";
+          return replace.call(window.history, data, unused, target);
+        }
+      }
+      return replace.call(window.history, data, unused, url);
+    };
+    window.history.replaceState = isolated;
+    return () => {
+      if (window.history.replaceState === isolated)
+        window.history.replaceState = replace;
+    };
+  }, []);
   const params = useSearchParams();
   const state = params.get("state") ?? "failed";
   const read = useMemo<typeof readReports>(() => {

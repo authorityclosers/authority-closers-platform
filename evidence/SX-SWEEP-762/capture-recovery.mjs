@@ -58,96 +58,119 @@ export async function captureLibraryRecovery(origin, output) {
           });
           shots.push({ state, filename, rows: await rows.count(), overflow });
         };
-        await page.goto(
-          `${origin}/review-fixture/report-library?state=failed`,
-          { waitUntil: "networkidle" },
-        );
-        await page
-          .getByText(
-            "Some calls couldn't load. The calls shown are still available.",
-          )
-          .waitFor();
-        assert.equal(await rows.count(), 4);
-        await shot("failed");
-        const footer = page.getByText(
-          "Some calls couldn't load. The calls shown are still available.",
-        );
-        await footer.scrollIntoViewIfNeeded();
-        await shot("failed-footer");
-        await page.waitForTimeout(1300);
-        await page.evaluate(() => document.dispatchEvent(new Event("scroll")));
-        const folded = page.getByRole("button", {
-          name: "Some calls didn't load",
-          exact: true,
-        });
-        await folded.waitFor();
-        assert.equal(await folded.getAttribute("aria-expanded"), "false");
-        await shot("folded");
-        // A standard library pill opens the card; then its real retry starts the read.
-        await folded.click();
-        await page
-          .getByRole("button", { name: "Try again", exact: true })
-          .click();
-        await page.getByText("Loading older calls…", { exact: true }).waitFor();
-        assert.equal(await rows.count(), 4);
-        await shot("retry-pending");
-        await page.evaluate(() =>
-          window.dispatchEvent(new Event("sx:fixture-library-release")),
-        );
-        await page.waitForFunction(
-          () => document.querySelectorAll("[data-report-card]").length === 6,
-        );
-        assert.equal(
-          await page.getByText("Loading older calls…", { exact: true }).count(),
-          0,
-        );
-        assert.equal(
-          await page
-            .getByRole("button", {
-              name: "Some calls didn't load",
-              exact: true,
-            })
-            .count(),
-          0,
-        );
-        await shot("recovered");
-        for (const state of ["initial", "loading", "empty"]) {
+        try {
           await page.goto(
-            `${origin}/review-fixture/report-library?state=${state}`,
+            `${origin}/review-fixture/report-library?state=failed`,
             { waitUntil: "networkidle" },
           );
-          if (state === "initial")
+          await page
+            .getByText(
+              "Some calls couldn't load. The calls shown are still available.",
+            )
+            .waitFor();
+          assert.equal(await rows.count(), 4);
+          await shot("failed");
+          const footer = page.getByText(
+            "Some calls couldn't load. The calls shown are still available.",
+          );
+          await footer.scrollIntoViewIfNeeded();
+          await shot("failed-footer");
+          await page.waitForTimeout(1300);
+          await page.evaluate(() =>
+            document.dispatchEvent(new Event("scroll")),
+          );
+          const folded = page.getByRole("button", {
+            name: "Some calls didn't load",
+            exact: true,
+          });
+          await folded.waitFor();
+          assert.equal(await folded.getAttribute("aria-expanded"), "false");
+          await shot("folded");
+          // A standard library pill opens the card; then its real retry starts the read.
+          await folded.click();
+          await page
+            .getByRole("button", { name: "Try again", exact: true })
+            .click();
+          await page
+            .getByText("Loading older calls…", { exact: true })
+            .waitFor();
+          assert.equal(await rows.count(), 4);
+          await shot("retry-pending");
+          await page.evaluate(() =>
+            window.dispatchEvent(new Event("sx:fixture-library-release")),
+          );
+          await page.waitForFunction(
+            () => document.querySelectorAll("[data-report-card]").length === 6,
+          );
+          assert.equal(
             await page
-              .getByRole("heading", { name: "Your calls didn't load" })
-              .waitFor();
-          if (state === "loading")
-            await page.getByLabel("Loading calls", { exact: true }).waitFor();
-          if (state === "empty")
+              .getByText("Loading older calls…", { exact: true })
+              .count(),
+            0,
+          );
+          assert.equal(
             await page
-              .getByText(
-                "No calls yet. Analyse a call and its report shows here.",
-                { exact: true },
-              )
-              .waitFor();
-          assert.equal(await rows.count(), 0);
-          await shot(state);
+              .getByRole("button", {
+                name: "Some calls didn't load",
+                exact: true,
+              })
+              .count(),
+            0,
+          );
+          await shot("recovered");
+          for (const state of ["initial", "loading", "empty"]) {
+            await page.goto(
+              `${origin}/review-fixture/report-library?state=${state}`,
+              { waitUntil: "networkidle" },
+            );
+            if (state === "initial")
+              await page
+                .getByRole("heading", { name: "Your calls didn't load" })
+                .waitFor();
+            if (state === "loading")
+              await page.getByLabel("Loading calls", { exact: true }).waitFor();
+            if (state === "empty")
+              await page
+                .getByText(
+                  "No calls yet. Analyse a call and its report shows here.",
+                  { exact: true },
+                )
+                .waitFor();
+            assert.equal(await rows.count(), 0);
+            await shot(state);
+          }
+          assert.deepEqual(exceptions, []);
+          assert.equal(
+            requests.filter((request) =>
+              request.path.startsWith(
+                "/v1/conversation/acquisition/submissions",
+              ),
+            ).length,
+            0,
+            "injected readers must not call the API",
+          );
+          // All other API requests from the real shell are blocked by the shared route guard.
+          receipts.push({
+            width,
+            scheme,
+            shots,
+            exceptions,
+            blocked_shell_requests: requests,
+          });
+        } catch (error) {
+          console.error("Library proof failed", {
+            path: new URL(page.url()).pathname,
+            rows: await rows.count(),
+            completed_states: shots.map((shot) => shot.state),
+          });
+          await page
+            .screenshot({
+              path: resolve(output, `${prefix}-failure.png`),
+              fullPage: true,
+            })
+            .catch(() => {});
+          throw error;
         }
-        assert.deepEqual(exceptions, []);
-        assert.equal(
-          requests.filter((request) =>
-            request.path.startsWith("/v1/conversation/acquisition/submissions"),
-          ).length,
-          0,
-          "injected readers must not call the API",
-        );
-        // All other API requests from the real shell are blocked by the shared route guard.
-        receipts.push({
-          width,
-          scheme,
-          shots,
-          exceptions,
-          blocked_shell_requests: requests,
-        });
         await context.close();
       }
     }
