@@ -1,0 +1,7 @@
+{
+  "commit": "67bc5d1c",
+  "files": {
+    "services/api/src/services/whatsapp-cloud-api-adapter.ts": "2a682958446702502b3cab3720c697fad1451b6987120f475f27e022d657159e",
+    "services/api/src/services/whatsapp-cloud-api-adapter.test.ts": "a1a732d9ab833e72fe6f7f076678fc3c68d3f9fb45018fcf74fb326534742107"
+  }
+}
