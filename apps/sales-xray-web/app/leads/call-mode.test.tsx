@@ -7,22 +7,9 @@ vi.mock("next/link", () => ({
   default: ({ children }: { children: unknown }) => children,
 }));
 vi.mock("../notice-center", () => ({ notify: () => undefined }));
-const phone = vi.hoisted(() => ({
-  inApp: false,
-  ask: vi.fn(async () => true),
-  start: vi.fn<(lead: unknown) => Promise<void>>(async () => undefined),
-}));
-vi.mock("./native-phone", async (load) => ({
-  ...(await load<typeof import("./native-phone")>()),
-  inPhoneApp: () => phone.inApp,
-  phoneStatus: async () => ({ callAccess: false }),
-  askCallAccess: phone.ask,
-  startPhoneCall: phone.start,
-  pendingRecordings: async () => null,
-}));
 
 import { resetBackCloseForTests } from "../ui/back-close";
-import { CallingLoop, LeadCard } from "./lead-sheet";
+import { CallingLoop } from "./lead-sheet";
 import type { LeadDetail } from "./leads-client";
 
 (
@@ -33,7 +20,6 @@ import type { LeadDetail } from "./leads-client";
 // next lead; every call still starts from a tap.
 const ONE = "11111111-1111-4111-8111-111111111111";
 const TWO = "22222222-2222-4222-8222-222222222222";
-const PERMISSION_LEAD = "33333333-3333-4333-8333-333333333333";
 
 function detail(leadId: string, name: string, phone: string): LeadDetail {
   return {
@@ -83,9 +69,6 @@ let nobodyAfter = false;
 const dialled: string[] = [];
 
 beforeEach(() => {
-  phone.inApp = false;
-  phone.ask.mockClear();
-  phone.start.mockReset().mockResolvedValue(undefined);
   saved = [];
   nobodyAfter = false;
   dialled.length = 0;
@@ -141,58 +124,6 @@ const button = (label: string) =>
   [...document.querySelectorAll("button")].find((item) =>
     item.textContent?.trim().startsWith(label),
   );
-
-async function chooseAlternate() {
-  phone.inApp = true;
-  const lead = detail(PERMISSION_LEAD, "Ravi Fictional", "+919876500001");
-  lead.phone_numbers = [lead.phone!, "+919876500002"];
-  await act(async () =>
-    root.render(
-      <LeadCard
-        detail={lead}
-        me={null}
-        outcome={null}
-        intent="call"
-        onChanged={() => undefined}
-      />,
-    ),
-  );
-  const alternate = [...document.querySelectorAll("button")].find(
-    (item) =>
-      item.textContent?.startsWith("Call") && item.textContent.includes("0002"),
-  );
-  expect(alternate).toBeDefined();
-  await act(async () => alternate!.click());
-  expect(document.body.textContent).toContain("Call from Sales X-Ray");
-  expect(phone.start).not.toHaveBeenCalled();
-}
-
-it.each(["Allow and call", "Just call"])(
-  "keeps the chosen alternate number through %s",
-  async (action) => {
-    await chooseAlternate();
-    await act(async () => button(action)!.click());
-    if (action === "Allow and call") {
-      expect(phone.ask).toHaveBeenCalledOnce();
-      expect(phone.start).toHaveBeenCalledWith({
-        leadId: PERMISSION_LEAD,
-        number: "+919876500002",
-        name: "Ravi Fictional",
-      });
-      expect(dialled).toEqual([]);
-    } else {
-      expect(dialled).toEqual(["tel:+919876500002"]);
-      expect(phone.start).not.toHaveBeenCalled();
-    }
-  },
-);
-
-it("keeps the alternate number when a granted native call needs browser fallback", async () => {
-  await chooseAlternate();
-  phone.start.mockRejectedValueOnce(new Error("synthetic bridge failure"));
-  await act(async () => button("Allow and call")!.click());
-  expect(dialled).toEqual(["tel:+919876500002"]);
-});
 
 async function openLoop(onClose = vi.fn()) {
   await act(async () =>

@@ -7,14 +7,6 @@
  * lead at a time, and the next one appears only after this one is saved.
  */
 
-import { AttributionCard, NumberChoice, RichNote } from "./list-tools";
-import {
-  StagePath,
-  TimelineFilters,
-  FILTERS,
-  shows,
-  type TimelineFilter,
-} from "./pipeline/timeline";
 import { appOrigin } from "../app-origin";
 import { usePhoneEvidenceRefresh } from "./use-phone-evidence-refresh";
 import { AutoCaptureState } from "./auto-capture-state";
@@ -2859,13 +2851,13 @@ export function historyDisc(event: LeadEvent): {
  * has no recording. Day headers come back past five events.
  */
 export function History({
-  events: allEvents,
+  events,
   onChanged,
   leadId,
-  chats: allChats = [],
+  chats = [],
   focusAt = null,
   label = "History",
-  upcoming: nextFollowUp = null,
+  upcoming = null,
   onGenerate,
   onTouches,
   shown,
@@ -2891,17 +2883,6 @@ export function History({
    *  more for all of them). The follow-up to come is pinned and not counted. */
   shown?: number;
 }) {
-  const [timelineFilter, setTimelineFilter] = useState<TimelineFilter>("all");
-  const timelineCounts = Object.fromEntries(
-    FILTERS.map(({ key }) => [
-      key,
-      allEvents.filter((event) => shows(key, event)).length +
-        (shows(key, "chat") ? allChats.length : 0),
-    ]),
-  );
-  const events = allEvents.filter((event) => shows(timelineFilter, event));
-  const chats = shows(timelineFilter, "chat") ? allChats : [];
-  const upcoming = timelineFilter === "all" ? nextFollowUp : null;
   const list = useRef<HTMLOListElement>(null);
   const [all, setAll] = useState(false);
   useEffect(() => {
@@ -2940,17 +2921,6 @@ export function History({
     days ? clockTime(at) : `${dayLabel(at)}, ${clockTime(at)}`;
   return (
     <>
-      <TimelineFilters
-        value={timelineFilter}
-        onChange={(next) => {
-          setTimelineFilter(next);
-          setAll(false);
-        }}
-        counts={timelineCounts}
-      />
-      {!items.length && timelineFilter !== "all" ? (
-        <p className={styles.hint}>No events of this kind yet.</p>
-      ) : null}
       <ol className={page.timeline} aria-label={label} ref={list}>
         {upcoming ? (
           <li className={page.tlRow} data-kind="upcoming">
@@ -3063,11 +3033,7 @@ export function History({
                     ) : null}
                   </span>
                   <span className={page.tlDetail}>
-                    {event.kind === "note" && event.note ? (
-                      <RichNote text={event.note} />
-                    ) : words ? (
-                      `${words} · `
-                    ) : null}
+                    {words ? `${words} · ` : null}
                     <time dateTime={event.at}>{stamp(event.at)}</time>
                   </span>
                   {event.touch ? (
@@ -3807,10 +3773,6 @@ function EditDetails({
     interest: detail.lead.interest ?? "",
   };
   const [form, setForm] = useState(start);
-  const initialNumbers = (detail.phone_numbers ?? [])
-    .filter((number) => number !== detail.phone)
-    .join(", ");
-  const [numbers, setNumbers] = useState(initialNumbers);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -3820,26 +3782,14 @@ function EditDetails({
         (key) => [key, form[key].trim()],
       ),
     );
-    if (!Object.keys(changed).length && numbers === initialNumbers) {
+    if (!Object.keys(changed).length) {
       onCancel();
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      onSaved(
-        await editLead(detail.lead, {
-          ...changed,
-          ...(numbers !== initialNumbers
-            ? {
-                phone_numbers: numbers
-                  .split(/[,\n]/)
-                  .map((number) => number.trim())
-                  .filter(Boolean),
-              }
-            : {}),
-        }),
-      );
+      onSaved(await editLead(detail.lead, changed));
     } catch (reason) {
       setError(
         reason instanceof LeadsError ? reason.message : "Not saved. Try again.",
@@ -3852,16 +3802,6 @@ function EditDetails({
   return (
     <div className={styles.editForm}>
       <div className={styles.formGrid}>
-        <Field label="Other phone numbers">
-          <input
-            type="tel"
-            aria-label="Other phone numbers"
-            value={numbers}
-            maxLength={240}
-            placeholder="Separate numbers with commas"
-            onChange={(event) => setNumbers(event.target.value)}
-          />
-        </Field>
         {EDITABLE.map((key) => (
           <Field key={key} label={FIELD_LABELS[key]}>
             <input
@@ -3926,7 +3866,6 @@ export function NoteBox({
     setNoteState(text);
     keepDraft(`note:${leadId}`, text);
   };
-  const [followUp, setFollowUp] = useState("");
   const [saving, setSaving] = useState(false);
   // A second tap before the next paint never adds the note twice (production 161).
   const busy = useRef(false);
@@ -3952,17 +3891,7 @@ export function NoteBox({
     setSaving(true);
     setError(null);
     try {
-      onSaved(
-        followUp
-          ? await addNote(
-              leadId,
-              note.trim(),
-              undefined,
-              new Date(followUp).toISOString(),
-            )
-          : await addNote(leadId, note.trim()),
-      );
-      setFollowUp("");
+      onSaved(await addNote(leadId, note.trim()));
       setNote("");
       setSaved((count) => count + 1);
       haptic("success");
@@ -3997,43 +3926,6 @@ export function NoteBox({
           }
         }}
       />
-      <div className={styles.noteTools} role="group" aria-label="Note format">
-        {[
-          { label: "Bold", mark: "**" },
-          { label: "Italic", mark: "*" },
-          { label: "List", mark: "- " },
-        ].map(({ label, mark }) => (
-          <button
-            type="button"
-            key={label}
-            onClick={() => {
-              const box = field.current;
-              const start = box?.selectionStart ?? note.length;
-              const end = box?.selectionEnd ?? start;
-              setNote(
-                note.slice(0, start) +
-                  mark +
-                  note.slice(start, end) +
-                  (label === "List" ? "" : mark) +
-                  note.slice(end),
-              );
-              box?.focus();
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <label className={styles.noteDate}>
-        Follow-up date{" "}
-        <input
-          aria-label="Note follow-up date"
-          type="datetime-local"
-          value={followUp}
-          onChange={(event) => setFollowUp(event.target.value)}
-        />
-      </label>
-      {note ? <RichNote text={note} /> : null}
       <div className={styles.noteFoot}>
         <span
           id={`lead-note-count-${leadId}`}
@@ -4104,7 +3996,7 @@ function NotesSection({
         <ul className={styles.noteList}>
           {notes.map((event, index) => (
             <li key={event.event_id ?? `${event.at}-${index}`}>
-              <RichNote text={event.note ?? ""} />
+              <p>{event.note}</p>
               <small className={styles.noteBy}>
                 {event.actor_name ? (
                   <PersonAvatar
@@ -4301,12 +4193,9 @@ export function LeadCard({
   round?: RoundPlace | null;
 }) {
   const { lead } = detail;
-  const [numberChoice, setNumberChoice] = useState(false);
   const setup = useContext(MessageSetup);
   const waitingRecording = usePendingRecording(lead.lead_id);
-  const [pendingCallNumber, setPendingCallNumber] = useState<string | null>(
-    null,
-  );
+  const [permits, setPermits] = useState(false);
   const [calling, setCalling] = useState(false);
   // Remind: a task on this lead (work-memory engine).
   const [reminding, setReminding] = useState(false);
@@ -4412,8 +4301,8 @@ export function LeadCard({
   );
   // Inside the phone app the call is placed and followed by the app.
   // Each step of the hand-off is counted (phone-call-steps.ts, 27 Oct 2026).
-  const callFromApp = async (askFirst: boolean, number = detail.phone) => {
-    if (!number) return;
+  const callFromApp = async (askFirst: boolean) => {
+    if (!detail.phone) return;
     setCalling(true);
     const began = performance.now();
     try {
@@ -4423,17 +4312,17 @@ export function LeadCard({
         callStep("status", { ms: performance.now() - began });
         if (status && !status.callAccess) {
           callAccess.current = false;
-          setPendingCallNumber(number);
+          setPermits(true);
           callStep("permits");
           return;
         }
         callAccess.current = status ? true : null;
       }
-      setPendingCallNumber(null);
+      setPermits(false);
       const sent = performance.now();
       await startPhoneCall({
         leadId: lead.lead_id,
-        number: number!,
+        number: detail.phone,
         name: lead.name,
       });
       callStep("bridge_ok", { ms: performance.now() - sent });
@@ -4447,29 +4336,25 @@ export function LeadCard({
             : "error",
       });
       callAccess.current = null;
-      setPendingCallNumber(null);
+      setPermits(false);
       rememberCall(lead.lead_id);
       callStep("fallback_tel", { mode: "browser" });
-      window.location.href = `tel:${dialPhone(number)}`;
+      window.location.href = `tel:${dialPhone(detail.phone)}`;
     } finally {
       setCalling(false);
     }
   };
-  const placeCall = (number = detail.phone, picked = false) => {
-    if (!number) return;
-    if (!picked && (detail.phone_numbers?.length ?? 0) > 1) {
-      setNumberChoice(true);
-      return;
-    }
-    if (company.ready && number === detail.phone) {
+  const placeCall = () => {
+    if (!detail.phone) return;
+    if (company.ready) {
       rememberCall(lead.lead_id);
       void company.start();
       return;
     }
-    if (inPhoneApp()) void callFromApp(false, number);
+    if (inPhoneApp()) void callFromApp(false);
     else {
       rememberCall(lead.lead_id);
-      window.location.href = `tel:${dialPhone(number)}`;
+      window.location.href = `tel:${dialPhone(detail.phone)}`;
     }
   };
   // A press on Call or the number (first-tap.ts): the app places it, a
@@ -4477,11 +4362,6 @@ export function LeadCard({
   // while the sheet still glides calls too (27 Oct 2026); a browser touch
   // dials itself, since its click may never come.
   const callHere = (event: FirstTapEvent<HTMLAnchorElement>) => {
-    if ((detail.phone_numbers?.length ?? 0) > 1) {
-      event.preventDefault();
-      setNumberChoice(true);
-      return;
-    }
     if (company.ready) {
       event.preventDefault();
       rememberCall(lead.lead_id);
@@ -4543,7 +4423,6 @@ export function LeadCard({
   // 1 Nov 2026, ph2-32: Cancel in Edit sat under it, and a tap dialled).
   const formOpen =
     editing ||
-    numberChoice ||
     noting ||
     reminding ||
     tasking ||
@@ -4616,32 +4495,9 @@ export function LeadCard({
             value: (
               // The number calls through the app too: a call from the dialler
               // is never seen (builder, 24 Oct 2026).
-              <span>
-                <CallLink phone={detail.phone} onCall={callHere}>
-                  {displayPhone(detail.phone)}
-                </CallLink>
-                <Button
-                  variant="ghost"
-                  onClick={() =>
-                    void navigator.clipboard.writeText(detail.phone!).then(
-                      () =>
-                        notify({
-                          id: "copy-phone",
-                          tone: "success",
-                          title: "Number copied",
-                        }),
-                      () =>
-                        notify({
-                          id: "copy-phone",
-                          tone: "error",
-                          title: "Could not copy the number",
-                        }),
-                    )
-                  }
-                >
-                  Copy
-                </Button>
-              </span>
+              <CallLink phone={detail.phone} onCall={callHere}>
+                {displayPhone(detail.phone)}
+              </CallLink>
             ),
           },
         ]
@@ -5426,7 +5282,7 @@ export function LeadCard({
           }}
         />
       ) : null}
-      {pendingCallNumber ? (
+      {permits ? (
         <section className={styles.permits} aria-label="Allow calling">
           <h3>Call from Sales X-Ray</h3>
           <p>Your phone asks you to allow three things, once:</p>
@@ -5449,17 +5305,14 @@ export function LeadCard({
           <div className={styles.row}>
             <Button
               onClick={() => {
-                setPendingCallNumber(null);
+                setPermits(false);
                 rememberCall(lead.lead_id);
-                window.location.href = `tel:${dialPhone(pendingCallNumber)}`;
+                window.location.href = `tel:${dialPhone(detail.phone)}`;
               }}
             >
               Just call
             </Button>
-            <Button
-              variant="primary"
-              onClick={() => void callFromApp(true, pendingCallNumber)}
-            >
+            <Button variant="primary" onClick={() => void callFromApp(true)}>
               Allow and call
             </Button>
           </div>
@@ -5516,20 +5369,6 @@ export function LeadCard({
           us follow, then the chats themselves, then about the lead, then the
           Timeline. The owner's review, 17 Nov 2026: Call history and Timeline
           stay two sections ("don vegallyaac gossttii"). */}
-      <NumberChoice
-        open={numberChoice}
-        numbers={detail.phone_numbers ?? []}
-        onClose={() => setNumberChoice(false)}
-        onPick={(number) => {
-          setNumberChoice(false);
-          placeCall(number, true);
-        }}
-      />
-      <AttributionCard detail={detail} />
-      <p className={page.cardMeta} data-stage-age>
-        Entered {lead.stage_label} {ago(lead.stage_at ?? lead.created_at)}
-      </p>
-      <StagePath events={detail.events} currentLabel={lead.stage_label} />
       <section className={page.card} aria-labelledby={historyId}>
         <div className={page.cardHead}>
           <h3 id={historyId} className={page.cardTitle}>
@@ -5561,9 +5400,7 @@ export function LeadCard({
           onClick={() => setNoting(true)}
         >
           <span className={page.cardTitle}>Latest note</span>
-          <span className={page.noteText}>
-            <RichNote text={latestNote.note ?? ""} />
-          </span>
+          <span className={page.noteText}>{latestNote.note}</span>
           <span className={page.noteBy}>
             {[latestNote.actor_name, ago(latestNote.at)]
               .filter(Boolean)

@@ -11,7 +11,7 @@ const receipt = [];
 try {
   for (const width of [360, 390, 1440])
     for (const theme of ["light", "dark"])
-      for (const state of ["empty-notes", "source-error", "impact-loading"]) {
+      for (const state of ["source-error", "impact-loading"]) {
         const page = await browser.newPage({
           viewport: { width, height: width === 1440 ? 900 : 844 },
           colorScheme: theme,
@@ -32,29 +32,20 @@ try {
           { waitUntil: "domcontentloaded", timeout: 120000 },
         );
         await page.locator("[data-list-tools-fixture]").waitFor();
-        if (state === "empty-notes") {
-          await page
-            .getByRole("button", { name: "Notes (0)", exact: true })
-            .click();
-          await page
-            .getByText("No events of this kind yet.", { exact: true })
-            .waitFor();
-        } else {
-          const action = state === "source-error" ? "Filters" : "Bin";
-          await page
-            .getByRole("navigation", { name: "Review tools" })
-            .getByRole("button", { name: action, exact: true })
-            .click();
-          await page.getByRole("dialog").waitFor();
-          await page
-            .getByText(
-              state === "source-error"
-                ? "Source choices did not load"
-                : "Checking calls, notes, tasks and meetings…",
-              { exact: true },
-            )
-            .waitFor();
-        }
+        const action = state === "source-error" ? "Filters" : "Bin";
+        await page
+          .getByRole("navigation", { name: "Review tools" })
+          .getByRole("button", { name: action, exact: true })
+          .click();
+        await page.getByRole("dialog").waitFor();
+        await page
+          .getByText(
+            state === "source-error"
+              ? "Source choices did not load"
+              : "Checking calls, notes, tasks and meetings…",
+            { exact: true },
+          )
+          .waitFor();
         const overflow = await page.evaluate(
           () =>
             document.documentElement.scrollWidth >
