@@ -43,8 +43,7 @@
 }
 .numbers dd {
   margin: 4px 0 0;
-  font-size: 24px;
-  font-weight: 700;
+  font: var(--sx-text-kpi);
   font-variant-numeric: tabular-nums;
 }
 .card p {
@@ -55,7 +54,7 @@
 .skeleton {
   display: block;
   width: 48px;
-  height: 29px;
+  height: var(--sx-leading-36);
   border-radius: var(--sx-radius-sm);
   background: var(--sx-line);
 }

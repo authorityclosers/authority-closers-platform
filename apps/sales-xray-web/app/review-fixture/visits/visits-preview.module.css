@@ -8,11 +8,11 @@
   color: var(--sx-ink);
 }
 .main h1 {
-  font-size: 24px;
+  font-size: var(--sx-text-xl);
   margin: 12px 0 4px;
 }
 .main h2 {
-  font-size: 18px;
+  font-size: var(--sx-text-md);
   margin: 0 0 8px;
 }
 .main > p {
