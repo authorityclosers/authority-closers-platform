@@ -21,6 +21,7 @@ from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
+import httpx
 from sqlalchemy import and_, func, select
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
@@ -31,6 +32,9 @@ from ac_platform.http.auth import ROLE_PERMISSIONS
 from ac_platform.identity.models import Person, PersonStatus
 from ac_platform.identity.models import Session as IdentitySession
 from ac_platform.kernel.authz import ActorContext
+from ac_platform.lead_desk.email import recovery as email_recovery
+from ac_platform.lead_desk.email import runner as email_runner
+from ac_platform.lead_desk.email.models import EmailMessage
 from ac_platform.outbox import (
     RecoveryStateRepository,
     mark_database_restore,
@@ -82,6 +86,7 @@ class ReconciliationSelection:
     actor_person_id: UUID
     tenant_id: UUID
     reason: str
+    email_message_ids: tuple[UUID, ...] = ()
 
 
 def validate_probe_target(raw_url: str | None, acknowledgement: str | None) -> ProbeTarget:
@@ -119,11 +124,16 @@ def validate_probe_target(raw_url: str | None, acknowledgement: str | None) -> P
 def _selection_from_args(args: argparse.Namespace) -> ReconciliationSelection:
     job_ids = tuple(args.job_id or ())
     event_ids = tuple(args.outbox_event_id or ())
-    if not job_ids and not event_ids:
+    email_ids = tuple(args.email_message_id or ())
+    if not job_ids and not event_ids and not email_ids:
         raise ProbeError("selected reconciliation requires at least one record")
-    if len(job_ids) + len(event_ids) > MAX_RELEASE_SET_SIZE:
+    if len(job_ids) + len(event_ids) + len(email_ids) > MAX_RELEASE_SET_SIZE:
         raise ProbeError("selected reconciliation exceeds the bounded set size")
-    if len(set(job_ids)) != len(job_ids) or len(set(event_ids)) != len(event_ids):
+    if (
+        len(set(job_ids)) != len(job_ids)
+        or len(set(event_ids)) != len(event_ids)
+        or len(set(email_ids)) != len(email_ids)
+    ):
         raise ProbeError("selected reconciliation contains duplicate IDs")
     if not args.acknowledge_selected_reconciliation:
         raise ProbeError("selected reconciliation acknowledgement is required")
@@ -133,6 +143,7 @@ def _selection_from_args(args: argparse.Namespace) -> ReconciliationSelection:
     return ReconciliationSelection(
         job_ids=job_ids,
         outbox_event_ids=event_ids,
+        email_message_ids=email_ids,
         actor_person_id=args.actor_person_id,
         tenant_id=args.tenant_id,
         reason=reason,
@@ -162,7 +173,9 @@ async def mark_and_prove(target: ProbeTarget, *, reason: str) -> dict[str, objec
             }
 
         worker_proof = await _prove_worker_hold(sessions)
+        email_proof = await _prove_email_hold(sessions)
         return {
+            **({"email_hold_proof": email_proof} if email_proof is not None else {}),
             "action": "mark-and-prove",
             "restore_marker": marker,
             "worker_hold_proof": worker_proof,
@@ -202,6 +215,46 @@ async def _prove_worker_hold(sessions: Any) -> dict[str, object]:
     }
 
 
+async def _prove_email_hold(sessions: Any) -> dict[str, int] | None:
+    async with sessions() as db:
+        if not await email_recovery.installed(db):
+            return None
+        counts = (
+            select(EmailMessage.status, func.count())
+            .where(EmailMessage.direction == "outbound")
+            .group_by(EmailMessage.status)
+        )
+        before = dict((await db.execute(counts)).all())
+    provider_calls = 0
+
+    def provider_must_not_be_called(_request: httpx.Request) -> httpx.Response:
+        nonlocal provider_calls
+        provider_calls += 1
+        raise ProbeError("lead email provider dispatch was attempted during restore hold")
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(provider_must_not_be_called)
+    ) as client:
+        processed = await email_runner.run_pass(
+            sessions,
+            client,
+            environment="test",
+            origin="https://app.salesxray.in",
+            external_side_effects_hold=False,
+        )
+    async with sessions() as db:
+        after = dict((await db.execute(counts)).all())
+    active = sum(after.get(status, 0) for status in {"queued", "dispatching", "uncertain"})
+    if before != after or active or processed or provider_calls:
+        raise ProbeError("lead email restore hold proof failed")
+    return {
+        "active": active,
+        "held": after.get("held", 0),
+        "processed": processed,
+        "provider_calls": provider_calls,
+    }
+
+
 async def prove_held(target: ProbeTarget) -> dict[str, object]:
     """Prove a pre-existing hold after a schema-only migration."""
 
@@ -214,7 +267,9 @@ async def prove_held(target: ProbeTarget) -> dict[str, object]:
                 "generation": state.generation,
                 "status": state.status,
             }
+        email_proof = await _prove_email_hold(sessions)
         return {
+            **({"email_hold_proof": email_proof} if email_proof is not None else {}),
             "action": "prove-held",
             "recovery_state": recovery_state,
             "worker_hold_proof": await _prove_worker_hold(sessions),
@@ -241,6 +296,7 @@ async def reconcile_selected(
                 session,
                 outbox_event_ids=selection.outbox_event_ids,
                 job_ids=selection.job_ids,
+                email_message_ids=selection.email_message_ids,
                 actor=actor,
                 reason=selection.reason,
                 operations_tenant_id=selection.tenant_id,
@@ -253,6 +309,12 @@ async def reconcile_selected(
             "action": "reconcile-selected",
             "job_ids": [str(job.id) for job in jobs],
             "outbox_event_ids": [str(event.id) for event in events],
+            # The host validates the exact legacy shape for job/outbox-only calls.
+            **(
+                {"email_message_ids": [str(value) for value in selection.email_message_ids]}
+                if selection.email_message_ids
+                else {}
+            ),
             "recovery_state": recovery,
         }
     finally:
@@ -331,6 +393,7 @@ def build_parser() -> argparse.ArgumentParser:
     reconcile = actions.add_parser("reconcile-selected")
     reconcile.add_argument("--job-id", action="append", type=UUID)
     reconcile.add_argument("--outbox-event-id", action="append", type=UUID)
+    reconcile.add_argument("--email-message-id", action="append", type=UUID)
     reconcile.add_argument("--actor-person-id", required=True, type=UUID)
     reconcile.add_argument("--tenant-id", required=True, type=UUID)
     reconcile.add_argument("--reason", required=True)

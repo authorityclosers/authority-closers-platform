@@ -953,7 +953,25 @@ ORGANISATION_TRIAL_PARITY_TABLES = ASK_DIPAK_CHAT_PARITY_TABLES + ("organisation
 LEAD_AVAILABILITY_PARITY_MIGRATION_HEAD = "20261203_0171"
 LEAD_AVAILABILITY_PARITY_CONTRACT = "ac-postgres-parity-v135-lead-availability"
 LEAD_AVAILABILITY_PARITY_TABLES = ORGANISATION_TRIAL_PARITY_TABLES + ("lead_desk_availability",)
+# 0172 adds durable email state; restore checks retain every mailbox and message row.
+LEAD_EMAIL_PARITY_MIGRATION_HEAD = "20261204_0172"
+LEAD_EMAIL_PARITY_CONTRACT = "ac-postgres-parity-v136-lead-email"
+LEAD_EMAIL_PARITY_NEW_TABLES = (
+    "lead_email_oauth",
+    "lead_email_mailboxes",
+    "lead_email_templates",
+    "lead_email_campaigns",
+    "lead_email_subscriptions",
+    "lead_email_messages",
+    "lead_email_transitions",
+    "lead_email_webhooks",
+)
+LEAD_EMAIL_PARITY_TABLES = LEAD_AVAILABILITY_PARITY_TABLES + LEAD_EMAIL_PARITY_NEW_TABLES
 VERSIONED_PARITY_CONTRACTS = {
+    LEAD_EMAIL_PARITY_MIGRATION_HEAD: (
+        LEAD_EMAIL_PARITY_CONTRACT,
+        LEAD_EMAIL_PARITY_TABLES,
+    ),
     LEAD_AVAILABILITY_PARITY_MIGRATION_HEAD: (
         LEAD_AVAILABILITY_PARITY_CONTRACT,
         LEAD_AVAILABILITY_PARITY_TABLES,

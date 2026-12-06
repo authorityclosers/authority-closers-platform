@@ -2414,3 +2414,19 @@ def test_staging_synthetic_sandbox_exclusion_requires_its_rows_to_restore_empty(
         restore_drill.DrillError, match="conversation_synthetic_records data must be empty"
     ):
         restore_drill._verify_excluded_table_data(None, metadata)
+
+
+def test_lead_email_restore_hold_proof_is_required_and_rejects_active_work() -> None:
+    with pytest.raises(restore_drill.DrillError, match="email restore hold proof is required"):
+        restore_drill._validate_email_hold_proof({}, required=True)
+    assert restore_drill._validate_email_hold_proof({}, required=False) is None
+    proof = {"active": 0, "held": 3, "processed": 0, "provider_calls": 0}
+    assert (
+        restore_drill._validate_email_hold_proof({"email_hold_proof": proof}, required=True)
+        == proof
+    )
+    for field in ["active", "processed", "provider_calls"]:
+        with pytest.raises(restore_drill.DrillError, match="email restore hold proof failed"):
+            restore_drill._validate_email_hold_proof(
+                {"email_hold_proof": {**proof, field: 1}}, required=True
+            )

@@ -228,6 +228,7 @@ it("gives a seller recording on, who they are, short rows, Look and Sign out", a
   // A seller still reaches the team, the company and analysis time; no billing.
   expect(rows("For everyone")).toEqual([
     "/settings/team",
+    "/settings/email",
     "/settings/organisation",
     "/settings/analysis-time",
   ]);

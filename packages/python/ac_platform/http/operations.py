@@ -196,6 +196,7 @@ class ReconcileRecoveryRequest(BaseModel):
         default_factory=list,
         max_length=MAX_RELEASE_SET_SIZE,
     )
+    email_message_ids: list[UUID] = Field(default_factory=list, max_length=MAX_RELEASE_SET_SIZE)
     reason: str = Field(min_length=1, max_length=500)
 
     @model_validator(mode="after")
@@ -204,6 +205,13 @@ class ReconcileRecoveryRequest(BaseModel):
             raise ValueError("job_ids must not contain duplicates")
         if len(set(self.outbox_event_ids)) != len(self.outbox_event_ids):
             raise ValueError("outbox_event_ids must not contain duplicates")
+        if len(set(self.email_message_ids)) != len(self.email_message_ids):
+            raise ValueError("email_message_ids must not contain duplicates")
+        if (
+            len(self.job_ids) + len(self.outbox_event_ids) + len(self.email_message_ids)
+            > MAX_RELEASE_SET_SIZE
+        ):
+            raise ValueError("reconciliation exceeds the bounded set size")
         return self
 
 
@@ -223,6 +231,7 @@ class RecoveryReconcileResponse(BaseModel):
 
     job_ids: list[UUID]
     outbox_event_ids: list[UUID]
+    email_message_ids: list[UUID] = Field(default_factory=list)
     recovery_generation: int
     recovery_status: str
     replayed: bool
@@ -452,6 +461,7 @@ def _reconcile_replay_response(
             {
                 "job_ids": payload["job_ids"],
                 "outbox_event_ids": payload["outbox_event_ids"],
+                "email_message_ids": payload.get("email_message_ids", []),
                 "recovery_generation": payload["recovery_generation"],
                 "recovery_status": payload["recovery_status"],
                 "replayed": True,
@@ -619,9 +629,15 @@ def _reconcile_digest(
     job_ids: tuple[UUID, ...],
     outbox_event_ids: tuple[UUID, ...],
     reason: str,
+    email_message_ids: tuple[UUID, ...] = (),
 ) -> str:
     return _request_digest(
         {
+            **(
+                {"email_message_ids": [str(value) for value in email_message_ids]}
+                if email_message_ids
+                else {}
+            ),
             "operation": "recovery_reconcile",
             "job_ids": [str(value) for value in job_ids],
             "outbox_event_ids": [str(value) for value in outbox_event_ids],
@@ -1073,6 +1089,8 @@ def install_operations_http(
     @router.post(
         "/admin/recovery/reconcile",
         response_model=RecoveryReconcileResponse,
+        # Existing admin clients validate the legacy no-email response strictly.
+        response_model_exclude_defaults=True,
     )
     async def reconcile_recovery(
         request: Request,
@@ -1091,9 +1109,11 @@ def install_operations_http(
         reason = _normalize_reason(body.reason)
         job_ids = tuple(sorted(body.job_ids, key=str))
         outbox_event_ids = tuple(sorted(body.outbox_event_ids, key=str))
+        email_message_ids = tuple(sorted(body.email_message_ids, key=str))
         digest = _reconcile_digest(
             job_ids=job_ids,
             outbox_event_ids=outbox_event_ids,
+            email_message_ids=email_message_ids,
             reason=reason,
         )
         tenant_id = actor.tenant_id
@@ -1117,6 +1137,7 @@ def install_operations_http(
                 auth.database,
                 outbox_event_ids=outbox_event_ids,
                 job_ids=job_ids,
+                email_message_ids=email_message_ids,
                 actor=actor,
                 reason=reason,
                 operations_tenant_id=settings.operations_tenant_id,
@@ -1136,6 +1157,7 @@ def install_operations_http(
                 result={
                     "job_ids": [str(job.id) for job in jobs],
                     "outbox_event_ids": [str(event.id) for event in events],
+                    "email_message_ids": [str(value) for value in email_message_ids],
                     "recovery_generation": recovery_state.generation,
                     "recovery_status": recovery_state.status,
                 },
@@ -1173,6 +1195,7 @@ def install_operations_http(
         result = RecoveryReconcileResponse(
             job_ids=[job.id for job in jobs],
             outbox_event_ids=[event.id for event in events],
+            email_message_ids=list(email_message_ids),
             recovery_generation=recovery_state.generation,
             recovery_status=recovery_state.status,
             replayed=False,

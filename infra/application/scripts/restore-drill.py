@@ -974,7 +974,25 @@ ORGANISATION_TRIAL_PARITY_TABLES = ASK_DIPAK_CHAT_PARITY_TABLES + ("organisation
 LEAD_AVAILABILITY_PARITY_MIGRATION_HEAD = "20261203_0171"
 LEAD_AVAILABILITY_PARITY_CONTRACT = "ac-postgres-parity-v135-lead-availability"
 LEAD_AVAILABILITY_PARITY_TABLES = ORGANISATION_TRIAL_PARITY_TABLES + ("lead_desk_availability",)
+# 0172 adds durable email state; restore checks retain every mailbox and message row.
+LEAD_EMAIL_PARITY_MIGRATION_HEAD = "20261204_0172"
+LEAD_EMAIL_PARITY_CONTRACT = "ac-postgres-parity-v136-lead-email"
+LEAD_EMAIL_PARITY_NEW_TABLES = (
+    "lead_email_oauth",
+    "lead_email_mailboxes",
+    "lead_email_templates",
+    "lead_email_campaigns",
+    "lead_email_subscriptions",
+    "lead_email_messages",
+    "lead_email_transitions",
+    "lead_email_webhooks",
+)
+LEAD_EMAIL_PARITY_TABLES = LEAD_AVAILABILITY_PARITY_TABLES + LEAD_EMAIL_PARITY_NEW_TABLES
 VERSIONED_PARITY_CONTRACTS = {
+    LEAD_EMAIL_PARITY_MIGRATION_HEAD: (
+        LEAD_EMAIL_PARITY_CONTRACT,
+        LEAD_EMAIL_PARITY_TABLES,
+    ),
     LEAD_AVAILABILITY_PARITY_MIGRATION_HEAD: (
         LEAD_AVAILABILITY_PARITY_CONTRACT,
         LEAD_AVAILABILITY_PARITY_TABLES,
@@ -3459,10 +3477,30 @@ def _nonnegative_int(value: Any, label: str, *, positive: bool = False) -> int:
     return value
 
 
-def _validate_mark_probe(payload: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+def _validate_email_hold_proof(
+    payload: Mapping[str, Any], *, required: bool
+) -> dict[str, int] | None:
+    proof = payload.get("email_hold_proof")
+    if proof is None and not required:
+        return None
+    if not isinstance(proof, Mapping):
+        raise DrillError("lead email restore hold proof is required")
+    _require_exact_keys(
+        proof, {"active", "held", "processed", "provider_calls"}, "email hold proof"
+    )
+    result = {key: _nonnegative_int(value, "email hold count") for key, value in proof.items()}
+    if result["active"] or result["processed"] or result["provider_calls"]:
+        raise DrillError("lead email restore hold proof failed")
+    return result
+
+
+def _validate_mark_probe(
+    payload: Mapping[str, Any], *, require_email: bool = False
+) -> tuple[dict[str, Any], dict[str, Any]]:
     _require_exact_keys(
         payload,
-        {"action", "restore_marker", "worker_hold_proof"},
+        {"action", "restore_marker", "worker_hold_proof"}
+        | ({"email_hold_proof"} if "email_hold_proof" in payload else set()),
         "mark-and-prove probe",
     )
     if payload["action"] != "mark-and-prove":
@@ -3504,6 +3542,9 @@ def _validate_mark_probe(payload: Mapping[str, Any]) -> tuple[dict[str, Any], di
         "provider_calls": 0,
     }:
         raise DrillError("worker no-provider-call proof failed")
+    email_proof = _validate_email_hold_proof(payload, required=require_email)
+    if email_proof is not None:
+        proof["lead_email"] = email_proof
     return marker, proof
 
 
@@ -3511,10 +3552,12 @@ def _validate_held_probe(
     payload: Mapping[str, Any],
     *,
     expected_generation: int,
+    require_email: bool = False,
 ) -> dict[str, Any]:
     _require_exact_keys(
         payload,
-        {"action", "recovery_state", "worker_hold_proof"},
+        {"action", "recovery_state", "worker_hold_proof"}
+        | ({"email_hold_proof"} if "email_hold_proof" in payload else set()),
         "held-state probe",
     )
     if payload["action"] != "prove-held":
@@ -3542,6 +3585,9 @@ def _validate_held_probe(
         "provider_calls": 0,
     }:
         raise DrillError("post-migration worker no-provider-call proof failed")
+    email_proof = _validate_email_hold_proof(payload, required=require_email)
+    if email_proof is not None:
+        proof = {**proof, "lead_email": email_proof}
     return {
         "recovery_state": {"generation": generation, "status": "held"},
         "worker_hold_proof": dict(proof),
@@ -4033,7 +4079,9 @@ def _execute_migration_rehearsal(
         ),
         "run sanctioned source restore marker and worker hold proof",
     )
-    marker, worker_proof = _validate_mark_probe(marker_payload)
+    marker, worker_proof = _validate_mark_probe(
+        marker_payload, require_email="lead_email_messages" in parity_tables_for_head(source_head)
+    )
     evidence["restore_marker"] = marker
     evidence["worker_hold_proof"] = worker_proof
     after_hold = _side_effect_counts(target)
@@ -4079,6 +4127,8 @@ def _execute_migration_rehearsal(
     post_migration_worker_proof = _validate_held_probe(
         post_migration_probe,
         expected_generation=marker["generation"],
+        require_email="lead_email_messages"
+        in parity_tables_for_head(config.expected_migration_head),
     )
 
     evidence["migration"] = {
@@ -4194,7 +4244,11 @@ def _execute(config: DrillConfig) -> tuple[dict[str, Any], Path]:
                     ),
                     "run sanctioned restore marker and worker hold proof",
                 )
-                marker, worker_proof = _validate_mark_probe(probe_payload)
+                marker, worker_proof = _validate_mark_probe(
+                    probe_payload,
+                    require_email="lead_email_messages"
+                    in parity_tables_for_head(config.expected_migration_head),
+                )
                 evidence["restore_marker"] = marker
                 evidence["worker_hold_proof"] = worker_proof
                 after_hold = _side_effect_counts(target)

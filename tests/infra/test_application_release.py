@@ -434,11 +434,9 @@ def test_installer_requires_canonical_prepared_filesystem_roots() -> None:
 
 def test_edge_and_application_logs_redact_oauth_and_media_credentials() -> None:
     assert '"--no-access-log"' in PYTHON_DOCKERFILE
-    assert "request>uri query" in CADDYFILE
-    assert CADDYFILE.count("import credential_query_redaction") == 2
+    assert "request>uri regexp" in CADDYFILE
+    assert CADDYFILE.count("import credential_uri_redaction") == 2
     assert "log default {" in CADDYFILE.split("(base_security_headers)", maxsplit=1)[0]
-    for field in LOG_CREDENTIAL_QUERY_KEYS:
-        assert f"replace {field} REDACTED" in CADDYFILE
     assert "wrap json" in CADDYFILE
 
 
@@ -534,13 +532,21 @@ def _require_credential_filter(logger: dict) -> None:
     encoder = logger["encoder"]
     assert encoder["format"] == "filter"
     assert encoder["wrap"]["format"] == "json"
-    query = encoder["fields"]["request>uri"]
-    assert query["filter"] == "query"
-    assert len(query["actions"]) == len(LOG_CREDENTIAL_QUERY_KEYS)
-    assert {action["parameter"] for action in query["actions"]} == LOG_CREDENTIAL_QUERY_KEYS
-    assert all(
-        action["type"] == "replace" and action["value"] == "REDACTED" for action in query["actions"]
-    )
+    uri = encoder["fields"]["request>uri"]
+    assert uri["filter"] == "regexp" and uri["value"] == "${1}REDACTED"
+    pattern = re.compile(uri["regexp"])
+    capability = "fictional-sensitive-value"
+    for key in LOG_CREDENTIAL_QUERY_KEYS:
+        encoded = "".join(f"%{ord(char):02X}" for char in key)
+        for parameter in [key, encoded]:
+            value = f"/oauth/callback?{parameter}={capability}&safe=keep"
+            redacted = pattern.sub(lambda match: match[1] + "REDACTED", value)
+            assert capability not in redacted and "safe=keep" in redacted
+    for route in ["/v1/lead-desk/email/unsubscribe/", "/%761/lead-desk/email/%75nsubscribe/"]:
+        assert (
+            pattern.sub(lambda match: match[1] + "REDACTED", route + capability)
+            == route + "REDACTED"
+        )
 
 
 def _require_all_caddy_request_logs_redacted(config: dict) -> None:
@@ -582,8 +588,8 @@ def test_adapted_log_assertions_reject_incomplete_redaction(
         del logs["default"]["encoder"]
     elif mutation == "access-token-missing":
         access = next(log for name, log in logs.items() if name != "default")
-        actions = access["encoder"]["fields"]["request>uri"]["actions"]
-        actions[:] = [action for action in actions if action["parameter"] != "token"]
+        uri = access["encoder"]["fields"]["request>uri"]
+        uri["regexp"] = "only-an-unrelated-field"
     else:
         logs["default"]["exclude"].append("http.log.error")
     with pytest.raises((AssertionError, KeyError)):
@@ -1812,3 +1818,143 @@ def test_infisical_runner_accepts_only_named_environment_and_safe_path() -> None
     assert 'secret_path="${AC_INFISICAL_PATH:-/}"' in INFISICAL_RUNNER
     assert '--env="$secret_environment"' in INFISICAL_RUNNER
     assert '--path="$secret_path"' in INFISICAL_RUNNER
+
+
+@pytest.mark.parametrize(
+    "route",
+    [
+        "/v1/lead-desk/email/unsubscribe/",
+        "/%761/lead-desk/email/%75nsubscribe/",
+        "/v1/lead-desk/email%2funsubscribe%2f",
+        "/oauth/callback?%74oken=",
+    ],
+)
+def test_real_unsubscribe_request_redacts_both_log_destinations(
+    adapted_foundation_caddy_config: dict, tmp_path: Path, route: str
+) -> None:
+    """A loopback-only synthetic request fails at a closed loopback upstream.
+
+    Uses the actual two checked-in encoder stacks, without production routes,
+    credentials, providers, mounts, or a deployed Caddy reload.
+    """
+    import socket
+    import time
+    import urllib.error
+    import urllib.request
+
+    with socket.socket() as port_socket:
+        port_socket.bind(("127.0.0.1", 0))
+        port = port_socket.getsockname()[1]
+    logs = copy.deepcopy(adapted_foundation_caddy_config["logging"])
+    access_name = next(name for name in logs["logs"] if name != "default")
+    config = {
+        "admin": {"disabled": True},
+        "logging": logs,
+        "apps": {
+            "http": {
+                "servers": {
+                    "synthetic": {
+                        "listen": [f"127.0.0.1:{port}"],
+                        "routes": [
+                            {
+                                "handle": [
+                                    {
+                                        "handler": "reverse_proxy",
+                                        "upstreams": [{"dial": "127.0.0.1:1"}],
+                                    }
+                                ]
+                            }
+                        ],
+                        "logs": {"default_logger_name": access_name},
+                    }
+                }
+            }
+        },
+    }
+    caddy = shutil.which("caddy")
+    if caddy:
+        command = [caddy, "run", "--config", "-"]
+    else:
+        docker = shutil.which("docker")
+        assert docker, "CI requires Caddy or Docker for the real log proof"
+        images = (ROOT / "infra/vps-foundation/config/release/foundation-images.env").read_text()
+        image = re.search(r"^CADDY_IMAGE=(caddy@sha256:[0-9a-f]{64})$", images, re.MULTILINE)
+        assert image
+        command = [
+            docker,
+            "run",
+            "--rm",
+            "--interactive",
+            "--network",
+            "host",
+            "--read-only",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges:true",
+            "--user",
+            "65534:65534",
+            "--memory",
+            "128m",
+            "--cpus",
+            "0.5",
+            "--pids-limit",
+            "64",
+            "--log-driver",
+            "none",
+            "--tmpfs",
+            "/tmp:rw,nosuid,nodev,exec,size=64m,mode=0700,uid=65534,gid=65534",  # noqa: S108 - isolated tmpfs inside disposable container
+            image[1],
+            "/bin/sh",
+            "-c",
+            "cp /usr/bin/caddy /tmp/caddy; chmod 0500 /tmp/caddy; exec /tmp/caddy run --config -",
+        ]
+    token, query = "fictional-capability-" + "a" * 32, "fictional-query-capability"
+    access_path, error_path = tmp_path / "access.jsonl", tmp_path / "error.jsonl"
+    with access_path.open("w") as access_file, error_path.open("w") as error_file:
+        process = subprocess.Popen(  # noqa: S603 - fixed isolated synthetic Caddy configuration
+            command,
+            stdin=subprocess.PIPE,
+            stdout=access_file,
+            stderr=error_file,
+            text=True,
+        )
+        try:
+            assert process.stdin is not None
+            process.stdin.write(json.dumps(config))
+            process.stdin.close()
+            deadline = time.monotonic() + 15
+            while True:
+                assert process.poll() is None, "synthetic Caddy exited before log proof"
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=0.1):
+                        break
+                except OSError:
+                    assert time.monotonic() < deadline, "synthetic Caddy did not start"
+                    time.sleep(0.05)
+            separator = "&" if "?" in route else "?"
+            with pytest.raises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(  # noqa: S310 - exact loopback-only synthetic endpoint
+                    f"http://127.0.0.1:{port}{route}{token}{separator}token={query}",
+                    timeout=5,
+                )
+            assert caught.value.code == 502
+            while True:
+                access, errors = access_path.read_text(), error_path.read_text()
+                if "REDACTED" in access and "REDACTED" in errors:
+                    break
+                assert time.monotonic() < deadline, (
+                    "both destinations must retain safe route evidence"
+                )
+                time.sleep(0.05)
+            for output in [access, errors]:
+                assert token not in output and query not in output
+                assert "REDACTED" in output
+            assert '"status":502' in access
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
