@@ -11,6 +11,7 @@ from sqlalchemy import Engine, func, select, update
 
 from ac_platform.audit.models import AuditEvent
 from ac_platform.lead_desk.capture import read_file
+from ac_platform.lead_desk.list_tools import number_candidates
 from ac_platform.lead_desk.models import Lead, LeadEvent, LeadTask
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
@@ -298,5 +299,35 @@ def test_alternate_number_tracks_pins_recordings_history_and_outcomes(
                 },
             )
             assert denied.status_code == 200 and denied.json()["skipped"] == 1, denied.text
+
+    run(exercise())
+
+
+def test_number_candidates_execute_for_json_arrays_and_legacy_payloads(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            lead_id = UUID(await here.add("Fictional Number Lookup", "+919876549001"))
+            alternate = "+919123456780"
+            cases: list[tuple[dict[str, Any], bool]] = [
+                ({"phone_numbers": ["91234 56780"]}, True),
+                ({"phone_numbers": "9123456780"}, False),
+                ({"phone_numbers": None}, False),
+                ({"phone_numbers": {"value": "9123456780"}}, False),
+                ({}, False),
+                ({"alternate_phone": "91234 56780"}, True),
+            ]
+            async with here.setup.sessions() as db, db.begin():
+                for payload, expected in cases:
+                    await db.execute(update(Lead).where(Lead.id == lead_id).values(payload=payload))
+                    found = await db.scalar(
+                        select(Lead.id).where(
+                            Lead.tenant_id == here.tenant_id,
+                            Lead.id == lead_id,
+                            number_candidates({alternate}),
+                        )
+                    )
+                    assert (found == lead_id) is expected, payload
 
     run(exercise())

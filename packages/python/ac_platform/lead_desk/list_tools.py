@@ -126,7 +126,9 @@ def number_candidates(phones: set[str], *, default_country: str = "91") -> Any:
                 variants.update((local, "0" + local))
             elif default_country == "91" and len(local) == 11 and local.startswith("1"):
                 variants.add(local)
-    field = Lead.payload["phone_numbers"]
+    # Lead.payload uses JSON in disposable ORM-created schemas as well as JSONB
+    # in migrated schemas. Give both the same PostgreSQL function signature.
+    field = cast(Lead.payload["phone_numbers"], JSONB)
     array = case((func.jsonb_typeof(field) == "array", field), else_=literal([], type_=JSONB))
     numbers = func.jsonb_array_elements_text(array).table_valued("value")
 
