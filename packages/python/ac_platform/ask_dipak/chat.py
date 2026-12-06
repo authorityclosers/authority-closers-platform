@@ -101,6 +101,88 @@ def fallback_reply(
     return result
 
 
+def unquoted_intent(text: str, *, refusal: bool = False) -> str:
+    """Discard supplied examples before punctuation and quote marks are normalized."""
+    # Include Markdown's lazy blockquote continuation up to the next blank line.
+    text = re.sub(r"(?m)^ {0,3}>[^\n]*(?:\n(?![ \t]*$)[^\n]+)*", "\n", text)
+    text = re.sub(
+        r"(?ms)^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[ \t]*(?:\n|$)|\Z)",
+        "\n",
+        text,
+    )
+
+    # Straight apostrophes in don't/let's and curly apostrophes in let's are
+    # word characters' neighbours, not quotation boundaries. Unclosed quoted
+    # examples conservatively consume the remainder rather than invite a role.
+    def replace_quote(match: re.Match[str]) -> str:
+        if refusal:
+            # A negating command outside the quote can govern a quoted role or
+            # action fragment. Whole quoted trainer commands stay examples.
+            before = " ".join(normalize(unquoted_intent(text[: match.start()])).split())
+            after = " ".join(normalize(unquoted_intent(text[match.end() :])).split())
+            if re.search(
+                r"\b(?:don t|do not|never)(?: (?:play|act as|be)"
+                r"(?: (?:a|the))?(?: fictional)?)?$",
+                before,
+            ) or re.match(r"(?:मत बन|न बन|बनू नका|mat ban|nahi ban)", after):
+                quoted = match.group()
+                closing = {'"': '"', "'": "'", "“": "”", "‘": "’", "«": "»", "`": "`"}
+                fragment = quoted[1:]
+                if fragment.endswith(closing[quoted[0]]):
+                    fragment = fragment[:-1]
+                return " " + fragment + " "
+        return " "
+
+    return re.sub(
+        r'"[^"]*(?:"|$)|“[^”]*(?:”|$)|«[^»]*(?:»|$)|'
+        r"(?<!\w)'(?:(?!'(?!\w)).)*(?:'(?!\w)|$)|"
+        r"‘(?:(?!’(?!\w)).)*(?:’(?!\w)|$)|`[^`]*(?:`|$)",
+        replace_quote,
+        text,
+        flags=re.DOTALL,
+    )
+
+
+def declines_buyer_role(text: str) -> bool:
+    return bool(
+        re.search(
+            r"\b(don t|do not|never) (?:play|act as|be) "
+            r"(?:a |the )?(?:fictional )?(?:buyer|customer)\b|"
+            r"\b(don t|do not|never) (?:practi[cs]e|roleplay)\b|"
+            r"(?:खरीदार|ग्राहक|buyer|customer) "
+            r"(?:मत बन|न बन|बनू नका|mat ban|nahi ban)|"
+            r"(?:खरीदार|ग्राहक) बनकर (?:(?:जवाब|उत्तर|बात) )?"
+            r"मत (?:दीजिए|दीजिये|दो|दें|बोलिए|कीजिए|करो)|"
+            r"ग्राहक बनून (?:(?:उत्तर|जवाब) )?(?:देऊ |बोलू )?नका|"
+            r"\b(?:buyer|customer) ban kar (?:(?:jawab|reply|answer) )?"
+            r"(?:mat|nahi) (?:do|dena|bolo)\b",
+            " ".join(normalize(unquoted_intent(text, refusal=True)).split()),
+        )
+    )
+
+
+def practice_requested(text: str) -> bool:
+    """A fictional practice context is not an invitation to play the buyer."""
+    if declines_buyer_role(text):
+        return False
+    patterns = (
+        r"^(?:please |can you |could you )?(?:play|act as|be) "
+        r"(?:a |the )?(?:clearly labelled )?(?:fictional )?(?:buyer|customer)\b",
+        r"^(?:please )?(?:practi[cs]e|roleplay)\b.{0,60}\bwith me\b",
+        r"^(?:let s|let us) (?:practi[cs]e|roleplay)\b",
+        r"^(?:कृपया )?(?:आप |तुम )?(?:खरीदार|ग्राहक) (?:बनो|बनें|बनकर)",
+        r"^(?:कृपया )?(?:तुम्ही |तू )?ग्राहक (?:बना|बनून|व्हा)",
+        r"^(?:please )?(?:tum |aap )?(?:buyer|customer) (?:bano|ban kar)\b",
+        r"^(?:please )?mere saath (?:practi[cs]e|roleplay)\b",
+        r"^(?:कृपया )?(?:मेरे साथ प्रैक्टिस|माझ्यासोबत सराव)",
+    )
+    return any(
+        re.search(pattern, " ".join(normalize(clause).split()))
+        for clause in re.split(r"[.!?।\n]+", unquoted_intent(text))
+        for pattern in patterns
+    )
+
+
 def plan(
     text: str,
     served: library.Served,
@@ -111,11 +193,13 @@ def plan(
 ) -> dict[str, Any]:
     previous = next((m for m in reversed(history) if m.get("role") == "assistant"), {})
     normalized = normalize(text)
-    ending_practice = bool(
+    ending_practice = declines_buyer_role(text) or bool(
         re.search(
             r"\b(stop|end|finish|quit|exit)\b.*\b(practi[cs]e|roleplay)\b|"
             r"^(stop|end|finish|quit|exit)( for now)?$|"
-            r"(प्रैक्टिस|सराव).*(बंद|समाप्त|थांब)",
+            r"(प्रैक्टिस|सराव).*(बंद|समाप्त|थांब)|"
+            r"\b(back|return|switch) to (?:seller )?(?:guidance|advice)\b|"
+            r"मार्गदर्शन पर (?:वापस|लौट)|पुन्हा मार्गदर्शन",
             normalized,
         )
     )
@@ -167,10 +251,7 @@ def plan(
     if code and not practising:
         return lesson_reply(code, language, served, answered)
     # Exact approved titles (including lessons about practice) stay stored-first.
-    practising = practising or (
-        not ending_practice
-        and bool(re.search(r"\b(practi[cs]e|roleplay)\b|प्रैक्टिस|सराव", normalized))
-    )
+    practising = practising or (not ending_practice and practice_requested(text))
     price = re.search(
         r"price|expensive|costly|meh[ae]ng|mah[ae]ng|किंमत|मह[ँं]?ग|कीमत|महाग|प्राइस", normalized
     )
