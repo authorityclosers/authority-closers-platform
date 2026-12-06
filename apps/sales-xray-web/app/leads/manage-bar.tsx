@@ -107,6 +107,13 @@ export function filterOf(ask: {
   put("since", more.since);
   put("until", more.until);
   put("tag", more.tag);
+  put("catalogue", more.catalogue);
+  put("campaign", more.campaign);
+  put("ad_set", more.ad_set);
+  put("ad", more.ad);
+  put("form", more.form);
+  put("page", more.page);
+  put("import_batch", more.import_batch);
   put("owner", ask.owner);
   put("pipeline", ask.pipeline);
   put("stage", ask.stage);

@@ -1,6 +1,7 @@
 """Scoped lead exports, audit evidence, source filters and note follow-ups."""
 
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -10,7 +11,7 @@ from sqlalchemy import Engine, func, select, update
 
 from ac_platform.audit.models import AuditEvent
 from ac_platform.lead_desk.capture import read_file
-from ac_platform.lead_desk.models import Lead, LeadTask
+from ac_platform.lead_desk.models import Lead, LeadEvent, LeadTask
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE, later, world
@@ -87,6 +88,15 @@ def test_filters_export_audit_and_note_task_are_scoped_and_idempotent(
                 assert all(
                     event.payload["count"] == 1 and "phone" not in event.payload for event in audits
                 )
+            details = await here.client.post(
+                f"{BASE}/leads/export",
+                headers=WRITE,
+                json={"filter": {"scope": "team", "campaign": "Spring"}, "preset": "details"},
+            )
+            assert details.status_code == 200, details.text
+            details_row = read_file("leads.csv", details.content).rows[0]
+            assert details_row["source"] == "manual"
+            assert details_row["source_label"] == "Added by hand"
             here.as_seller()
             denied = await here.client.post(
                 f"{BASE}/leads/export", headers=WRITE, json={"filter": {"scope": "team"}}
@@ -99,7 +109,7 @@ def test_filters_export_audit_and_note_task_are_scoped_and_idempotent(
             command = {
                 "command_id": str(uuid4()),
                 "note": "**Call tomorrow**",
-                "follow_up_at": later(1),
+                "follow_up_at": later(hours=1),
             }
             for _ in range(2):
                 note = await here.client.post(
@@ -154,5 +164,139 @@ def test_filters_export_audit_and_note_task_are_scoped_and_idempotent(
                     "pack": "services",
                     "version": 1,
                 }
+
+    run(exercise())
+
+
+def test_alternate_number_tracks_pins_recordings_history_and_outcomes(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            lead = await here.add("Fictional Several Numbers", "+12025550123")
+            now = datetime.now(UTC)
+            alternate = "+12025550124"
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead)
+                    .where(Lead.id == UUID(lead))
+                    .values(
+                        created_at=now - timedelta(days=2),
+                        payload={"phone_numbers": ["+1 (202) 555-0124"]},
+                    )
+                )
+            book = await here.client.get(f"{BASE}/phone-book")
+            assert book.status_code == 200, book.text
+            assert {"+12025550123", alternate} <= set(book.json()["numbers"])
+
+            # Native pin: exact lead/number binding and stable retries.
+            pinned = {
+                "log_id": "alt-pin",
+                "number": alternate,
+                "started_at": (now - timedelta(hours=1)).isoformat(),
+                "duration_seconds": 22,
+                "direction": "outgoing",
+                "in_app": True,
+                "app_call_id": str(uuid4()),
+                "lead_id": lead,
+            }
+            body = {"device_id": str(uuid4()), "calls": [pinned]}
+            first = await here.client.post(f"{BASE}/phone-log", headers=WRITE, json=body)
+            assert first.status_code == 200, first.text
+            assert first.json()["logged"] == 1 and first.json()["calls"][0]["lead_id"] == lead
+            replay = await here.client.post(f"{BASE}/phone-log", headers=WRITE, json=body)
+            assert replay.status_code == 200 and replay.json()["already"] == 1
+
+            # Legacy history and recording-only capture use the same number set.
+            history = {
+                **pinned,
+                "log_id": "alt-history",
+                "in_app": False,
+                "app_call_id": None,
+                "lead_id": None,
+                "started_at": (now - timedelta(minutes=30)).isoformat(),
+            }
+            logged = await here.client.post(
+                f"{BASE}/phone-log", headers=WRITE, json={**body, "calls": [history]}
+            )
+            assert logged.status_code == 200 and logged.json()["logged"] == 1, logged.text
+            recording = {
+                "command_id": str(uuid4()),
+                "number": alternate,
+                "started_at": (now - timedelta(minutes=15)).isoformat(),
+                "duration_seconds": 35,
+            }
+            captured = await here.client.post(
+                f"{BASE}/recording-call", headers=WRITE, json=recording
+            )
+            assert captured.status_code == 200 and captured.json()["lead_id"] == lead, captured.text
+
+            dial_command = uuid4()
+            dialled = await here.client.post(
+                f"{BASE}/leads/{lead}/calls/phone",
+                headers=WRITE,
+                json={"command_id": str(dial_command)},
+            )
+            assert dialled.status_code == 200, dialled.text
+            async with here.setup.sessions() as db:
+                dial = await db.scalar(
+                    select(LeadEvent.id).where(
+                        LeadEvent.tenant_id == here.tenant_id, LeadEvent.command_id == dial_command
+                    )
+                )
+            assert dial is not None
+            at = now - timedelta(minutes=5)
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(LeadEvent).where(LeadEvent.id == dial).values(created_at=at)
+                )
+            outcome = {
+                "device_id": str(uuid4()),
+                "source": "recording",
+                "calls": [
+                    {
+                        "key": "alt-outcome",
+                        "number": alternate,
+                        "started_at": at.isoformat(),
+                        "duration_seconds": 44,
+                    }
+                ],
+            }
+            filled = await here.client.post(f"{BASE}/call-outcomes", headers=WRITE, json=outcome)
+            assert filled.status_code == 200 and filled.json()["filled"] == 1, filled.text
+            assert filled.json()["calls"][0]["event_id"] == str(dial)
+
+            # A shared number cannot silently pick one lead for unpinned evidence.
+            other = await here.add("Fictional Shared Number", alternate)
+            here.as_admin()
+            ambiguous = await here.client.post(
+                f"{BASE}/recording-call",
+                headers=WRITE,
+                json={**recording, "command_id": str(uuid4())},
+            )
+            assert ambiguous.status_code == 409
+            skipped = await here.client.post(
+                f"{BASE}/phone-log",
+                headers=WRITE,
+                json={"device_id": str(uuid4()), "calls": [history]},
+            )
+            assert skipped.status_code == 200 and skipped.json()["skipped"] == 1, skipped.text
+            # A lead on another seller's desk cannot accept the native pin.
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead)
+                    .where(Lead.id.in_([UUID(lead), UUID(other)]))
+                    .values(owner_person_id=here.setup.state.person_id)
+                )
+            here.as_seller()
+            denied = await here.client.post(
+                f"{BASE}/phone-log",
+                headers=WRITE,
+                json={
+                    **body,
+                    "calls": [{**pinned, "log_id": "moved", "app_call_id": str(uuid4())}],
+                },
+            )
+            assert denied.status_code == 200 and denied.json()["skipped"] == 1, denied.text
 
     run(exercise())

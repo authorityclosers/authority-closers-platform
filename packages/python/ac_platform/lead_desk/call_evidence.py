@@ -170,6 +170,7 @@ async def project_events(
 async def ingest(desk: LeadDesk, device: UUID, call: PhoneLogCall) -> tuple[PhoneLogged, bool]:
     from .capture import normalise_phone
     from .errors import DeskError
+    from .list_tools import contact_numbers
 
     if call.app_call_id is None or call.lead_id is None or not call.in_app:
         raise DeskError(422, "A tracked call needs its native pin and lead.")
@@ -183,7 +184,9 @@ async def ingest(desk: LeadDesk, device: UUID, call: PhoneLogCall) -> tuple[Phon
         raise DeskError(403, "Only the lead's owner or a manager can log this call.")
     _, config = await desk.settings()
     phone = normalise_phone(call.number, default_country=str(config.get("default_country") or "91"))
-    if phone is None or phone != lead.phone:
+    if phone is None or phone not in contact_numbers(
+        lead.phone, lead.payload, default_country=str(config.get("default_country") or "91")
+    ):
         raise DeskError(409, "This number no longer belongs to that lead.")
     event = await desk._command_seen(call.app_call_id)
     created = event is None

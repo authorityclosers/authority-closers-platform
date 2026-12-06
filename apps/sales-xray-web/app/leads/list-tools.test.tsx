@@ -75,5 +75,6 @@ it("mounts timeline count chips and narrows events to notes", async () => {
   expect(note).toBeDefined();
   await act(async () => note!.click());
   expect(note!.getAttribute("aria-pressed")).toBe("true");
+  expect(host.textContent).toContain("No events of this kind yet.");
   expect(host.querySelectorAll('li[data-kind="call"]')).toHaveLength(0);
 });

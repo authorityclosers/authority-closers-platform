@@ -35,8 +35,16 @@ export function ListToolsPreview() {
   );
   useEffect(() => {
     const original = window.fetch;
+    const preview = new URLSearchParams(window.location.search);
     window.fetch = async (input, init) => {
       const path = String(input);
+      if (path.includes("/source-options") && preview.has("failure"))
+        return Response.json(
+          { detail: "The source choices are offline." },
+          { status: 503 },
+        );
+      if (path.includes("/removal-impact") && preview.has("loading"))
+        return new Promise<Response>(() => undefined);
       if (path.includes("/source-options"))
         return Response.json({
           catalogue: [{ value: "Evening course", label: "Evening course" }],

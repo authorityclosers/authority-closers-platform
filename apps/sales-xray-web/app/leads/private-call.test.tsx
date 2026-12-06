@@ -93,11 +93,15 @@ it("marks a private call, and offers to show it again", async () => {
   expect(host.textContent).toContain("Show to my team");
 });
 
-it("offers nothing on someone else's call", async () => {
+it("offers no privacy actions on someone else's call", async () => {
   await act(async () =>
     root.render(
       <History events={[call({ can_hide: false })]} onChanged={() => {}} />,
     ),
   );
-  expect(host.querySelector("button")).toBeNull();
+  const actions = [...host.querySelectorAll("button")].map(
+    (item) => item.textContent,
+  );
+  expect(actions).not.toContain("Make private");
+  expect(actions).not.toContain("Show to my team");
 });

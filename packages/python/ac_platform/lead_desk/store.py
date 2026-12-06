@@ -168,7 +168,12 @@ from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.journey import pipelines, signals, transitions
 from ac_platform.lead_desk.journey.engine import not_undone
 from ac_platform.lead_desk.journey.templates import MILESTONE_WORDS
-from ac_platform.lead_desk.list_tools import attribution, contact_numbers
+from ac_platform.lead_desk.list_tools import (
+    attribution,
+    contact_numbers,
+    number_candidates,
+    unique_number_leads,
+)
 from ac_platform.lead_desk.models import (
     Lead,
     LeadConversion,
@@ -6082,6 +6087,7 @@ class LeadDesk:
         phone = normalise_phone(
             command.number, default_country=str(config.get("default_country") or "91")
         )
+        country = str(config.get("default_country") or "91")
         start = command.started_at
         if phone is None or not self.now - timedelta(days=3) <= start <= self.now:
             raise DeskError(422, "This recording's number or time cannot be matched.")
@@ -6094,15 +6100,20 @@ class LeadDesk:
                 select(Lead)
                 .where(
                     self._visible(),
-                    Lead.phone == phone,
+                    number_candidates({phone}, default_country=country),
                     true()
                     if self.viewer.can_manage
                     else Lead.owner_person_id == self.viewer.person_id,
                 )
-                .limit(2)
+                .order_by(Lead.id)
                 .with_for_update()
             )
         ).all()
+        found = [
+            lead
+            for lead in found
+            if phone in contact_numbers(lead.phone, lead.payload, default_country=country)
+        ]
         if len(found) != 1:
             raise DeskError(409, "This number must match exactly one of your leads.")
         # Its own words: the phone tells the seller this one (simulation lab, 2 Nov 2026).
@@ -6187,14 +6198,20 @@ class LeadDesk:
 
     async def phone_book(self) -> PhoneBook:
         """The numbers of the leads I can see, newest first: my phone logs calls with these only."""
-        numbers = (
-            await self.db.scalars(
-                select(Lead.phone)
-                .where(self._visible(), Lead.phone.is_not(None))
+        leads = (
+            await self.db.execute(
+                select(Lead.phone, Lead.payload)
+                .where(self._visible())
                 .order_by(Lead.updated_at.desc())
                 .limit(PHONE_BOOK_LIMIT)
             )
         ).all()
+        country = str((await self.settings())[1].get("default_country") or "91")
+        numbers = [
+            number
+            for lead in leads
+            for number in contact_numbers(lead.phone, lead.payload, default_country=country)
+        ]
         # No hours for the phone's call-history filter: every installed app sends its lead calls
         # at any hour (25 Nov 2026, SX-AUTOUPLOAD); the team's hours only keep non-lead calls out
         # of "Save as lead?" (offer_hours).
@@ -6204,7 +6221,7 @@ class LeadDesk:
             person_id=self.viewer.person_id,
             tenant_id=self.tenant_id,
             organisation_workspace=True,
-            numbers=tuple(dict.fromkeys(number for number in numbers if number)),
+            numbers=tuple(dict.fromkeys(numbers))[:PHONE_BOOK_LIMIT],
             generated_at=self.now,
         )
 
@@ -6323,12 +6340,12 @@ class LeadDesk:
             found = (
                 await self.db.scalars(
                     select(Lead)
-                    .where(self._visible(), Lead.phone.in_(phones))
+                    .where(self._visible(), number_candidates(phones, default_country=country))
                     .order_by(Lead.id)
                     .with_for_update()
                 )
             ).all()
-            leads = {lead.phone: lead for lead in found if lead.phone}
+            leads = unique_number_leads(found, phones, default_country=country)
         in_app: dict[UUID, list[tuple[datetime, UUID, dict[str, Any]]]] = {}
         if leads:
             starts = [call.started_at for _, call, _ in fresh]
@@ -6573,9 +6590,13 @@ class LeadDesk:
         phones = {phone for _, phone in wanted.values()}
         if phones:
             found = (
-                await self.db.scalars(select(Lead).where(self._visible(), Lead.phone.in_(phones)))
+                await self.db.scalars(
+                    select(Lead).where(
+                        self._visible(), number_candidates(phones, default_country=country)
+                    )
+                )
             ).all()
-            leads = {lead.phone: lead for lead in found if lead.phone}
+            leads = unique_number_leads(found, phones, default_country=country)
         dials: dict[UUID, list[tuple[datetime, UUID, dict[str, Any]]]] = {}
         if leads and wanted:
             starts = [call.started_at for call, _ in wanted.values()]

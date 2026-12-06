@@ -13,10 +13,27 @@ from ac_platform.lead_desk.list_tools import (
     attribution,
     contact_numbers,
     encode_file,
+    export_source_fields,
+    number_candidates,
     safe_cell,
     source_clauses,
+    unique_number_leads,
 )
 from ac_platform.lead_desk.models import Lead
+
+
+def test_export_groups_webhook_sources_but_preserves_the_technical_kind() -> None:
+    # Port of Growth OS lead-export-source-fields.test.ts @67bc5d1c.
+    assert export_source_fields("webhook") == {"source_label": "Website form", "source": "webhook"}
+
+
+def test_export_unknown_source_never_leaks_an_invalid_display_label() -> None:
+    # SX keeps unknown origins explicit instead of guessing website traffic.
+    assert export_source_fields(" LEGACY_FORM ") == {
+        "source_label": "Other source",
+        "source": "LEGACY_FORM",
+    }
+    assert export_source_fields(None) == {"source_label": "Other source", "source": ""}
 
 
 @pytest.mark.parametrize("format", ["csv", "xlsx"])
@@ -66,6 +83,34 @@ def test_numbers_are_normalized_deduplicated_and_bounded() -> None:
     ) == (
         "+919876543210",
         "+919123456780",
+    )
+    assert contact_numbers(None, {"phone_numbers": [["9123456780"], {"9123456780": 0}, True]}) == ()
+
+
+def test_ambiguous_number_never_picks_one_lead_over_another() -> None:
+    first = Lead(id=uuid4(), phone="+919876543210", payload={"phone_numbers": ["91234 56780"]})
+    second = Lead(id=uuid4(), phone="+919123456780", payload={})
+    wanted = {"+919876543210", "+919123456780"}
+    assert unique_number_leads([first], wanted) == {number: first for number in wanted}
+    assert unique_number_leads([first, second], wanted) == {"+919876543210": first}
+    # Retired aliases and malformed payloads cannot create a false exact match.
+    first.payload = {"phone_numbers": [], "alternate_phone": "+919123456780"}
+    assert unique_number_leads([first], wanted) == {"+919876543210": first}
+    first.payload = {"phone_numbers": {"bad": True}, "alternate_phone": "91234 56780"}
+    assert unique_number_leads([first], wanted)["+919123456780"] is first
+
+
+def test_number_lookup_uses_bound_values_and_handles_non_array_payloads() -> None:
+    query = select(Lead).where(Lead.tenant_id == uuid4(), number_candidates({"+919123456780"}))
+    compiled = query.compile(dialect=postgresql.dialect())
+    sql = str(compiled)
+    assert "jsonb_array_elements_text(CASE WHEN" in sql
+    assert "lead_desk_leads.tenant_id =" in sql
+    assert "+919123456780" not in sql
+    assert any(
+        "09123456780" in value
+        for value in compiled.params.values()
+        if isinstance(value, (set, list, tuple))
     )
 
 

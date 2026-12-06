@@ -2947,6 +2947,9 @@ export function History({
         }}
         counts={timelineCounts}
       />
+      {!items.length && timelineFilter !== "all" ? (
+        <p className={styles.hint}>No events of this kind yet.</p>
+      ) : null}
       <ol className={page.timeline} aria-label={label} ref={list}>
         {upcoming ? (
           <li className={page.tlRow} data-kind="upcoming">

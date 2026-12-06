@@ -21,7 +21,7 @@
 .form p,
 .card p {
   color: var(--sx-muted);
-  line-height: 1.5;
+  line-height: var(--sx-leading-24);
 }
 .number {
   display: flex;
@@ -38,7 +38,7 @@
 }
 .card h3 {
   margin: 0 0 8px;
-  font-size: 16px;
+  font: var(--sx-text-headline);
 }
 .card summary {
   padding-block: 12px;
