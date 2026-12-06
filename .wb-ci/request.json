@@ -1,0 +1,18 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "ecd7003d0c2b4d019ea921b0e8466273b5267701",
+  "full": false,
+  "checks": [
+    "web"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/report-library/report-library.test.tsx",
+    "apps/sales-xray-web/app/report-library/report-library.tsx",
+    "evidence/SX-SWEEP-762/PROOF.md"
+  ],
+  "routes": [],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "acdev@SX-SWEEP"
+}
