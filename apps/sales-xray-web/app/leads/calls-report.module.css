@@ -38,15 +38,15 @@
 
 .seller strong {
   font-size: var(--sx-text-sm);
-  line-height: 20px;
-  min-height: 20px;
+  line-height: var(--sx-leading-20);
+  min-height: calc(var(--sx-text-sm) * 20 / 14);
 }
 
 .seller > span {
   color: var(--sx-ink-2);
   font-size: var(--sx-text-xs);
-  line-height: 18px;
-  min-height: 18px;
+  line-height: var(--sx-leading-16);
+  min-height: calc(var(--sx-text-xs) * 16 / 12);
   font-variant-numeric: tabular-nums;
 }
 
@@ -60,7 +60,7 @@
 
 @media (max-width: 760px) {
   .results {
-    min-height: 66px;
+    min-height: 64px;
   }
 
   .sellers {
