@@ -50,6 +50,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { AcquisitionError } from "../acquisition-client";
 import { AcquisitionShell } from "../acquisition-shell";
 import { CALLS_PATH, NEW_ANALYSIS_PATH, callPath } from "../analysis-routes";
 import { callDate } from "../call-status";
@@ -60,7 +61,7 @@ import { RecordingLine } from "../capture-setup/recording-check";
 import { RecordingHealthCard } from "../capture-guard/recording-health-card";
 import { useDisplayDates } from "../display-clock";
 import type { DisplayDates } from "../display-dates";
-import { notify } from "../notice-center";
+import { dismissNotice, notify } from "../notice-center";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
 import { useTabAgain } from "../shell/tab-again";
 import { OVERLAY_DEPTH_KEY } from "../ui/back-close";
@@ -240,6 +241,10 @@ function useReports(identity: string, viewerId: string): [Load, () => void] {
   );
   const [round, setRound] = useState(0);
   const timeZone = dates.timeZone;
+  const retry = useCallback(() => {
+    setStatus(shelvedReports(identity) ? "ready" : "loading");
+    setRound((value) => value + 1);
+  }, [identity]);
   useEffect(() => {
     const controller = new AbortController();
     readReports({ timeZone }, viewerId, controller.signal, (rows, complete) => {
@@ -249,12 +254,34 @@ function useReports(identity: string, viewerId: string): [Load, () => void] {
       if (complete || !known || rows.length >= known.rows.length)
         shelveReports(identity, { rows, complete });
       setStatus("ready");
-    }).catch(() => {
-      if (!controller.signal.aborted)
-        setStatus((current) => (current === "ready" ? current : "error"));
+      dismissNotice("reports-library-read");
+    }).catch((error: unknown) => {
+      if (controller.signal.aborted) return;
+      setStatus("error");
+      const signedOut =
+        error instanceof AcquisitionError && error.status === 401;
+      notify({
+        id: "reports-library-read",
+        tone: "error",
+        title: "Some calls didn't load",
+        message: signedOut
+          ? "Sign in again to see your calls."
+          : "The calls already shown are still available. Check your connection and try again.",
+        action: signedOut
+          ? {
+              label: "Sign in",
+              href: `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`,
+              run: () => undefined,
+              icon: "open",
+            }
+          : { label: "Try again", run: retry },
+      });
     });
-    return () => controller.abort();
-  }, [identity, viewerId, timeZone, round]);
+    return () => {
+      controller.abort();
+      dismissNotice("reports-library-read");
+    };
+  }, [identity, viewerId, timeZone, round, retry]);
   const rows = shelf?.rows ?? [];
   const active = rows.some((row) => row.active);
   useEffect(() => {
@@ -273,14 +300,10 @@ function useReports(identity: string, viewerId: string): [Load, () => void] {
     document.addEventListener("visibilitychange", again);
     return () => document.removeEventListener("visibilitychange", again);
   }, []);
-  const retry = useCallback(() => {
-    setStatus("loading");
-    setRound((value) => value + 1);
-  }, []);
   return [
     {
       rows,
-      status: shelf ? "ready" : status,
+      status: status === "error" ? "error" : shelf ? "ready" : status,
       complete: shelf?.complete ?? false,
     },
     retry,
@@ -557,6 +580,11 @@ function LibraryBody({
           onOpen={open}
           onSave={save}
         />
+        {load.status === "error" && load.rows.length > 0 ? (
+          <p className={styles.more} role="status">
+            Some calls couldn't load. The calls shown are still available.
+          </p>
+        ) : null}
         {load.status === "ready" && !load.complete ? (
           <p className={styles.more} role="status">
             Loading older calls…

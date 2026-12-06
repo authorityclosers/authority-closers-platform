@@ -84,7 +84,10 @@ vi.mock("../display-clock", () => ({
     today: "2026-11-13",
   }),
 }));
-vi.mock("../notice-center", () => ({ notify: vi.fn() }));
+vi.mock("../notice-center", () => ({
+  notify: vi.fn(),
+  dismissNotice: vi.fn(),
+}));
 vi.mock("../acquisition-client", async (original) => ({
   ...(await original<typeof import("../acquisition-client")>()),
   acquisition: api.acquisition,
@@ -94,6 +97,8 @@ vi.mock("./upload-handoff", async (original) => ({
   handOverRecording: (file: File) => handOff.files.push(file),
 }));
 
+import { notify } from "../notice-center";
+import { AcquisitionError } from "../acquisition-client";
 import { ReportLibrary } from "./report-library";
 import { forgetReports } from "./report-rows";
 
@@ -207,6 +212,7 @@ let root: Root;
 let host: HTMLDivElement;
 
 beforeEach(() => {
+  vi.mocked(notify).mockClear();
   forgetReports();
   access.kind = "organisation";
   handOff.files = [];
@@ -716,5 +722,77 @@ describe("Analyse a call", () => {
     expect(
       router.back.mock.calls.length + router.replace.mock.calls.length,
     ).toBe(1);
+  });
+});
+
+describe("library read failures", () => {
+  it("keeps a successful page visible, ends older-call loading and retries from the corner", async () => {
+    let fail!: (error: Error) => void;
+    api.acquisition.mockReset();
+    api.acquisition.mockResolvedValueOnce({
+      submissions: FIXTURES.slice(0, 4).map(submission),
+      next_cursor: id(4),
+    });
+    api.acquisition.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+    );
+    await open();
+    expect(cards()).toHaveLength(4);
+    expect(host.textContent).toContain("Loading older calls");
+    await act(async () => fail(new TypeError("Failed to fetch")));
+    expect(cards()).toHaveLength(4);
+    expect(host.textContent).not.toContain("Loading older calls");
+    expect(host.textContent).toContain("Some calls couldn't load");
+    const action = vi.mocked(notify).mock.calls.at(-1)![0].action!;
+    expect(action.label).toBe("Try again");
+    let finish!: (value: unknown) => void;
+    api.acquisition.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await act(async () => action.run());
+    expect(cards()).toHaveLength(4);
+    expect(host.querySelector('[aria-label="Loading calls"]')).toBeNull();
+    await act(async () =>
+      finish({ submissions: FIXTURES.map(submission), next_cursor: null }),
+    );
+    await flush();
+    expect(cards()).toHaveLength(6);
+    expect(host.textContent).not.toContain("couldn't load");
+  });
+
+  it("makes a failed warm refresh visible and offers sign-in for an expired session", async () => {
+    await open();
+    expect(cards()).toHaveLength(6);
+    api.acquisition.mockRejectedValueOnce(new AcquisitionError(401));
+    await act(async () =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+    await flush();
+    expect(cards()).toHaveLength(6);
+    expect(host.textContent).toContain("Some calls couldn't load");
+    expect(vi.mocked(notify).mock.calls.at(-1)![0].action).toMatchObject({
+      label: "Sign in",
+      href: "/login?next=%2Fanalysis%2Fcalls",
+    });
+  });
+
+  it("does not raise a late failure notice after the page is unmounted", async () => {
+    let fail!: (error: Error) => void;
+    api.acquisition.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+    );
+    await open();
+    await act(async () => root.render(null));
+    await act(async () => fail(new TypeError("Failed to fetch")));
+    expect(notify).not.toHaveBeenCalled();
   });
 });
