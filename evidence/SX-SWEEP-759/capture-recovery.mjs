@@ -52,7 +52,7 @@ export async function captureReportRecovery(origin, output) {
             ),
             panelHeight:
               document
-                .querySelector('section[aria-label="Calls by seller"]')
+                .querySelector("section[data-panel]")
                 ?.getBoundingClientRect().height ?? null,
             rowHeight:
               document
@@ -104,7 +104,15 @@ export async function captureReportRecovery(origin, output) {
         );
         await shot("calls-ready");
         const ready = await measure();
+        assert.ok(
+          loading.panelHeight > 0 && ready.panelHeight > 0,
+          "panel must be measured",
+        );
         if (width < 760) {
+          assert.ok(
+            loading.rowHeight > 0 && ready.rowHeight > 0,
+            "phone row must be measured",
+          );
           assert.ok(
             Math.abs(loading.panelHeight - ready.panelHeight) <= 1,
             "phone panel must stay stable",
