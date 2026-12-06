@@ -1896,7 +1896,7 @@ def test_real_unsubscribe_request_redacts_both_log_destinations(
             "--log-driver",
             "none",
             "--tmpfs",
-            "/tmp:rw,nosuid,nodev,exec,size=64m,mode=0700,uid=65534,gid=65534",
+            "/tmp:rw,nosuid,nodev,exec,size=64m,mode=0700,uid=65534,gid=65534",  # noqa: S108 - isolated tmpfs inside disposable container
             image[1],
             "/bin/sh",
             "-c",
