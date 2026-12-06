@@ -75,10 +75,6 @@
   color: var(--sx-muted);
   font-size: var(--sx-text-sm);
 }
-.error {
-  border-left: 3px solid var(--sx-accent);
-  padding: 8px 12px;
-}
 .list {
   display: grid;
   gap: 12px;

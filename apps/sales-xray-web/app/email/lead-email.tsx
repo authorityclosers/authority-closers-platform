@@ -6,7 +6,7 @@ import {
   emailCall,
   EmailError,
   editorText,
-  statusWords,
+  messageStatus,
   textBody,
   type EmailMessage,
   type EmailSettings,
@@ -14,6 +14,7 @@ import {
   type Send,
   type Template,
 } from "./email-client";
+import { notify } from "../notice-center";
 import styles from "./email.module.css";
 
 export function LeadEmail({ leadId }: { leadId: string }) {
@@ -24,7 +25,17 @@ export function LeadEmail({ leadId }: { leadId: string }) {
   const [mailbox, setMailbox] = useState("");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
-  const [error, setError] = useState("");
+  const [error, updateError] = useState("");
+  function reportError(message: string) {
+    updateError(message);
+    if (message)
+      notify({
+        id: `lead-email-${leadId}`,
+        tone: "error",
+        title: "Email needs attention",
+        message,
+      });
+  }
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(false);
@@ -58,11 +69,11 @@ export function LeadEmail({ leadId }: { leadId: string }) {
         setMailbox(
           next.mailboxes.find((item) => item.status === "connected")?.id ?? "",
         );
-        setError("");
+        reportError("");
       })
       .catch((reason) => {
         if (!abort.signal.aborted)
-          setError(
+          reportError(
             reason instanceof Error
               ? reason.message
               : "Email could not be loaded.",
@@ -72,11 +83,11 @@ export function LeadEmail({ leadId }: { leadId: string }) {
   }, [open, path]);
 
   async function refresh() {
-    setError("");
+    reportError("");
     try {
       setHistory(await emailCall<History>(path));
     } catch (reason) {
-      setError(
+      reportError(
         reason instanceof Error ? reason.message : "Email could not be loaded.",
       );
     }
@@ -91,7 +102,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
     };
     frozen.current = command;
     setBusy(true);
-    setError("");
+    reportError("");
     setNotice("");
     try {
       const saved = await emailCall<EmailMessage>(
@@ -99,7 +110,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
         "POST",
         command,
       );
-      setNotice(statusWords[saved.status] ?? saved.status);
+      setNotice(messageStatus(saved.status));
       frozen.current = null;
       setRetry(false);
       setBody("");
@@ -118,7 +129,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
       } else {
         setRetry(true);
       }
-      setError(
+      reportError(
         reason instanceof Error
           ? reason.message
           : "Could not confirm that the email was queued. Retry to check the same request.",
@@ -135,11 +146,6 @@ export function LeadEmail({ leadId }: { leadId: string }) {
       <summary>Email in Sales X-Ray</summary>
       {open ? (
         <div className={styles.stack}>
-          {error ? (
-            <p role="alert" className={styles.error}>
-              {error}
-            </p>
-          ) : null}
           {notice ? <p role="status">{notice}</p> : null}
           {!settings && !error ? <p role="status">Loading email…</p> : null}
           {settings && !connected.length ? (
@@ -232,7 +238,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                   type="button"
                   disabled={busy || retry || !subject.trim() || !body.trim()}
                   onClick={() => {
-                    setError("");
+                    reportError("");
                     void emailCall<{ subject: string; text: string }>(
                       `${path}/preview`,
                       "POST",
@@ -245,7 +251,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                     )
                       .then(setPreview)
                       .catch((reason) =>
-                        setError(
+                        reportError(
                           reason instanceof Error
                             ? reason.message
                             : "Preview unavailable.",
@@ -289,22 +295,22 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                 event.preventDefault();
                 if (busy) return;
                 setBusy(true);
-                setError("");
+                reportError("");
                 void emailCall(`${path}/consent`, "POST", {
                   command_id: crypto.randomUUID(),
                   agreed: true,
                   evidence,
                 })
                   .then(async () => {
-                    setNotice("Email consent recorded.");
+                    setNotice("The lead’s email agreement is saved.");
                     setEvidence("");
                     await refresh();
                   })
                   .catch((reason) =>
-                    setError(
+                    reportError(
                       reason instanceof Error
                         ? reason.message
-                        : "Consent was not recorded.",
+                        : "Could not save the lead’s agreement.",
                     ),
                   )
                   .finally(() => setBusy(false));
@@ -312,8 +318,8 @@ export function LeadEmail({ leadId }: { leadId: string }) {
             >
               <p>
                 {history.email_opt_in
-                  ? "Email consent is recorded."
-                  : "Automated email needs the lead's explicit consent."}
+                  ? "The lead agreed to receive email."
+                  : "The lead must agree before getting automatic emails."}
               </p>
               <label>
                 How and when did the lead agree?
@@ -329,7 +335,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                 disabled={busy || !evidence.trim()}
                 type="submit"
               >
-                Record email consent
+                Save email agreement
               </button>
               <button
                 className={styles.button}
@@ -337,7 +343,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                 type="button"
                 onClick={() => {
                   setBusy(true);
-                  setError("");
+                  reportError("");
                   void emailCall(`${path}/consent`, "POST", {
                     command_id: crypto.randomUUID(),
                     agreed: false,
@@ -348,7 +354,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                       await refresh();
                     })
                     .catch((reason) =>
-                      setError(
+                      reportError(
                         reason instanceof Error
                           ? reason.message
                           : "Could not record the request.",
@@ -386,9 +392,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                           ? message.from
                           : message.to}
                       </p>
-                      <p role="status">
-                        {statusWords[message.status] ?? message.status}
-                      </p>
+                      <p role="status">{messageStatus(message.status)}</p>
                       <time dateTime={message.at}>
                         {new Date(message.at).toLocaleString("en-IN")}
                       </time>
@@ -407,7 +411,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                             )
                               .then(refresh)
                               .catch((reason) =>
-                                setError(
+                                reportError(
                                   reason instanceof Error
                                     ? reason.message
                                     : "Could not check the Sent folder.",
@@ -429,7 +433,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                             )
                               .then(refresh)
                               .catch((reason) =>
-                                setError(
+                                reportError(
                                   reason instanceof Error
                                     ? reason.message
                                     : "Could not cancel.",
@@ -460,7 +464,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                             messages: [...history.messages, ...older.messages],
                           }),
                         )
-                        .catch((reason) => setError(String(reason)));
+                        .catch((reason) => reportError(String(reason)));
                   }}
                 >
                   Older email

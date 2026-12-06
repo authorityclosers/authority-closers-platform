@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { readLeads, type LeadRow } from "../leads/leads-client";
 import {
   emailCall,
+  messageStatus,
+  campaignStatus,
   EmailError,
   editorText,
   textBody,
@@ -12,6 +14,7 @@ import {
   type EmailMessage,
   type Template,
 } from "./email-client";
+import { notify } from "../notice-center";
 import styles from "./email.module.css";
 
 type PendingScope = "template" | "campaign";
@@ -56,7 +59,17 @@ export function EmailSettingsPanel() {
   const [logs, setLogs] = useState<
     Record<string, { messages: EmailMessage[]; more: boolean }>
   >({});
-  const [error, setError] = useState("");
+  const [error, updateError] = useState("");
+  function reportError(message: string) {
+    updateError(message);
+    if (message)
+      notify({
+        id: "email-settings",
+        tone: "error",
+        title: "Email needs attention",
+        message,
+      });
+  }
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Template | null>(null);
@@ -121,7 +134,7 @@ export function EmailSettingsPanel() {
       })
       .catch((reason) => {
         if (!abort.signal.aborted)
-          setError(
+          reportError(
             reason instanceof Error
               ? reason.message
               : "Email could not be loaded.",
@@ -132,12 +145,12 @@ export function EmailSettingsPanel() {
   async function action(work: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
-    setError("");
+    reportError("");
     setNotice("");
     try {
       await work();
     } catch (reason) {
-      setError(
+      reportError(
         reason instanceof Error
           ? reason.message
           : "That did not work. Try again.",
@@ -148,7 +161,7 @@ export function EmailSettingsPanel() {
   }
   function edit(template: Template | null) {
     if (pending.current.template) {
-      setError("Confirm the previous template save before editing another.");
+      reportError("Confirm the previous template save before editing another.");
       return;
     }
     setEditing(template);
@@ -183,12 +196,12 @@ export function EmailSettingsPanel() {
   }
   async function find() {
     setSearching(true);
-    setError("");
+    reportError("");
     try {
       const found = await readLeads({ scope: "team", search });
       setLeads(found.leads);
     } catch (reason) {
-      setError(
+      reportError(
         reason instanceof Error ? reason.message : "Leads could not be loaded.",
       );
     } finally {
@@ -197,11 +210,6 @@ export function EmailSettingsPanel() {
   }
   return (
     <div className={styles.stack}>
-      {error ? (
-        <p role="alert" className={styles.error}>
-          {error}
-        </p>
-      ) : null}
       {notice ? <p role="status">{notice}</p> : null}
       {!settings && !error ? (
         <p role="status">Loading email settings…</p>
@@ -281,7 +289,7 @@ export function EmailSettingsPanel() {
                                 );
                                 await reload();
                                 setNotice(
-                                  "Mailbox disconnected. Remove Sales X-Ray access in your provider's account permissions to revoke consent there too.",
+                                  "Mailbox disconnected. Remove access in your email account too.",
                                 );
                               })
                             }
@@ -501,8 +509,8 @@ export function EmailSettingsPanel() {
                       await reload();
                       setNotice(
                         kind === "bulk"
-                          ? "Campaign queued. The selected audience is fixed."
-                          : "Welcome rule saved for future opted-in leads.",
+                          ? "Campaign queued. Only the leads you chose will get this email."
+                          : "Welcome email saved. New leads must agree first.",
                       );
                     });
                   }}
@@ -608,15 +616,14 @@ export function EmailSettingsPanel() {
                           ))}
                         </div>
                         <p>
-                          {chosen.size} leads selected. Every selected lead
-                          needs recorded email consent.
+                          {chosen.size} leads selected. Every selected lead must
+                          agree to receive email first.
                         </p>
                       </>
                     ) : (
                       <p>
-                        Only future new leads with recorded email consent
-                        receive the welcome template. Imported lists and earlier
-                        leads are excluded.
+                        New leads who agree will get this welcome email. Leads
+                        already here and imported lists will not get it.
                       </p>
                     )}
                   </fieldset>
@@ -662,7 +669,7 @@ export function EmailSettingsPanel() {
                           <ul>
                             {logs[campaign.id].messages.map((message) => (
                               <li key={message.id}>
-                                {message.to}: {message.status}
+                                {message.to}: {messageStatus(message.status)}
                               </li>
                             ))}
                           </ul>
@@ -702,9 +709,12 @@ export function EmailSettingsPanel() {
                       ) : null}
 
                       <p>
-                        {campaign.status} ·{" "}
+                        {campaignStatus(campaign.status)} ·{" "}
                         {Object.entries(campaign.counts)
-                          .map(([status, count]) => `${status}: ${count}`)
+                          .map(
+                            ([status, count]) =>
+                              `${messageStatus(status)}: ${count}`,
+                          )
                           .join(" · ") || "No messages yet"}
                       </p>
                       {["running", "paused"].includes(campaign.status) ? (

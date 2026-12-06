@@ -5,7 +5,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EmailSettingsPanel } from "./email-settings";
 import { LeadEmail } from "./lead-email";
 
-const api = vi.hoisted(() => ({ call: vi.fn(), leads: vi.fn() }));
+const api = vi.hoisted(() => ({
+  call: vi.fn(),
+  leads: vi.fn(),
+  notify: vi.fn(),
+}));
+vi.mock("../notice-center", () => ({ notify: api.notify }));
 vi.mock("./email-client", async (original) => ({
   ...(await original<object>()),
   emailCall: api.call,
@@ -37,6 +42,7 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   api.call.mockReset();
+  api.notify.mockReset();
   api.leads.mockReset();
 });
 afterEach(async () => {
@@ -78,9 +84,13 @@ it("shows setup truthfully and disables unconfigured providers and bulk sending"
 it("retains a load error and never claims a mailbox is connected", async () => {
   api.call.mockRejectedValue(new Error("Sign in to this workspace."));
   await render(<EmailSettingsPanel />);
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
-    "Sign in",
+  expect(api.notify).toHaveBeenCalledWith(
+    expect.objectContaining({
+      tone: "error",
+      message: "Sign in to this workspace.",
+    }),
   );
+  expect(host.querySelector('[role="alert"]')).toBeNull();
   expect(host.textContent).not.toContain("Connected:");
 });
 
@@ -238,4 +248,52 @@ it("reuses the same frozen welcome campaign after an interrupted response", asyn
   const writes = api.call.mock.calls.filter((call) => call[1] === "POST");
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
+});
+
+it("uses plain outcome labels in campaign summaries and recipient logs", async () => {
+  api.call.mockImplementation(async (path: string) => {
+    if (path === "/settings") return settings;
+    if (path === "/campaigns")
+      return [
+        {
+          id: "fictional",
+          name: "Welcome",
+          status: "running",
+          counts: { dispatching: 1, uncertain: 2, held: 1 },
+        },
+      ];
+    if (path.includes("/messages"))
+      return {
+        more: false,
+        messages: [
+          { id: "message", to: "buyer@example.test", status: "uncertain" },
+        ],
+      };
+    return [];
+  });
+  await render(<EmailSettingsPanel />);
+  await click("Recipient log");
+  expect(host.textContent).toContain("In progress");
+  expect(host.textContent).toContain("Sending: 1");
+  expect(host.textContent).toContain("Delivery unconfirmed");
+  expect(host.textContent).toContain("Waiting for a recovery review");
+  expect(host.textContent).not.toMatch(/dispatching|uncertain|running/);
+});
+
+it("shows lead load failures through the corner notification pattern", async () => {
+  api.call.mockRejectedValue(new Error("Email could not be loaded."));
+  await render(<LeadEmail leadId="fictional-lead" />);
+  const details = host.querySelector("details")!;
+  await act(async () => {
+    details.open = true;
+    details.dispatchEvent(new Event("toggle"));
+  });
+  expect(api.notify).toHaveBeenCalledWith(
+    expect.objectContaining({
+      tone: "error",
+      message: "Email could not be loaded.",
+    }),
+  );
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(host.textContent).not.toContain("Email could not be loaded.");
 });

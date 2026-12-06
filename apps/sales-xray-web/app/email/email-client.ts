@@ -115,4 +115,19 @@ export const statusWords: Record<string, string> = {
   delivered: "Delivered",
   bounced: "Not delivered",
   replied: "Replied",
+  held: "Waiting for a recovery review",
 };
+
+export function messageStatus(status: string): string {
+  return statusWords[status] ?? "Status unavailable";
+}
+
+const campaignStatusWords: Record<string, string> = {
+  running: "In progress",
+  paused: "Paused",
+  cancelled: "Stopped",
+  complete: "Finished",
+};
+export function campaignStatus(status: string): string {
+  return campaignStatusWords[status] ?? "Status unavailable";
+}
