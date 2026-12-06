@@ -1,0 +1,23 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "a8eb206d70856a1eeb40cdbda7ab6a8e26f49d9f",
+  "full": false,
+  "checks": [
+    "visual",
+    "web"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/leads/auto-capture-state.tsx",
+    "apps/sales-xray-web/app/leads/recording-nudge.test.tsx",
+    "apps/sales-xray-web/app/leads/wrap-up.tsx",
+    "apps/sales-xray-web/app/review-fixture/recording-nudge/preview.tsx",
+    "evidence/L4-01/PROOF.md"
+  ],
+  "routes": [
+    "/review-fixture/recording-nudge"
+  ],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
