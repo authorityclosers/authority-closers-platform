@@ -400,6 +400,9 @@ def bulk_app(env: Mapping[str, str] | None = None) -> BulkApp | None:
         return None
     if (
         not key
+        # Default-off pending the shared-account limiter and reviewed plan limits.
+        # This flag is an activation boundary, never a quota or spend allowance.
+        or env.get("AC_EMAIL_BULK_ENABLED") != "1"
         or webhook_key(env) is None
         or not REQUIRED_WEBHOOK_EVENTS.issubset(
             {event.strip() for event in env.get("AC_EMAIL_RESEND_WEBHOOK_EVENTS", "").split(",")}

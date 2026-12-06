@@ -55,6 +55,7 @@ def configured(monkeypatch: pytest.MonkeyPatch) -> providers.App:
     monkeypatch.setenv("AC_RESEND_API_KEY", "fictional-resend-secret")
     monkeypatch.setenv("AC_EMAIL_BULK_FROM", "hello@mail.salesxray.in")
     monkeypatch.setenv("AC_EMAIL_BULK_DOMAIN_VERIFIED", "1")
+    monkeypatch.setenv("AC_EMAIL_BULK_ENABLED", "1")
     monkeypatch.setenv(
         "AC_EMAIL_RESEND_WEBHOOK_SECRET", "whsec_" + base64.b64encode(b"s" * 32).decode()
     )
@@ -1415,6 +1416,74 @@ def test_bulk_setup_breakage_stops_creation_and_existing_dispatch(
                     )
                     == "failed"
                 )
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_bulk_activation_defaults_off_and_stops_already_queued_work(
+    postgres_harness: Any,
+    tmp_path: Path,
+    configured: providers.App,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def exercise() -> None:
+        setup, lead_id, _ = await setup_world(postgres_harness, tmp_path, configured)
+        try:
+            async with setup.sessions() as db, db.begin():
+                template_id = uuid4()
+                await service.save_template(
+                    desk(setup, db),
+                    template_id,
+                    service.TemplateCommand(
+                        command_id=uuid4(),
+                        expected_version=0,
+                        name="Welcome",
+                        subject="Hello",
+                        body="<p>Hello</p>",
+                    ),
+                )
+                command = service.CampaignCommand(
+                    command_id=uuid4(),
+                    name="Fictional list",
+                    template_id=template_id,
+                    template_version=1,
+                    lead_ids=[lead_id],
+                    reply_to="sender@example.test",
+                )
+                job = await service.create_campaign(desk(setup, db), command)
+                message_id = await db.scalar(
+                    select(EmailMessage.id).where(EmailMessage.campaign_id == job.id)
+                )
+            assert message_id is not None
+            monkeypatch.delenv("AC_EMAIL_BULK_ENABLED")
+            assert providers.bulk_app() is None
+            async with setup.sessions() as db, db.begin():
+                with pytest.raises(providers.ProviderError):
+                    await service.create_campaign(
+                        desk(setup, db), command.model_copy(update={"command_id": uuid4()})
+                    )
+
+            def provider(_request: httpx.Request) -> httpx.Response:
+                pytest.fail("default-off bulk must never dispatch")
+
+            async with httpx.AsyncClient(transport=httpx.MockTransport(provider)) as client:
+                await asyncio.gather(
+                    *[
+                        runner.run_pass(
+                            setup.sessions,
+                            client,
+                            environment="staging",
+                            origin=ORIGIN,
+                            external_side_effects_hold=False,
+                        )
+                        for _ in range(3)
+                    ]
+                )
+            async with setup.sessions() as db:
+                row = await db.get(EmailMessage, message_id)
+                assert row is not None and row.attempted_at is None and row.status == "cancelled"
         finally:
             await setup.engine.dispose()
 

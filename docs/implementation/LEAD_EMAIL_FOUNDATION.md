@@ -131,3 +131,23 @@ Primary contracts checked 4 December 2026:
 [Resend signature verification](https://resend.com/docs/webhooks/verify-webhooks-requests),
 [delivery payload](https://resend.com/docs/webhooks/emails/delivered) and
 [Svix signed-content protocol](https://www.svix.com/guides/receiving/receive-webhooks-with-javascript-express/).
+
+## Review activation boundary (PR #735, F4)
+
+Bulk email is explicitly disabled by default. `AC_EMAIL_BULK_ENABLED` must be
+exactly `1` for readiness, campaign creation, enrollment, and execution. Removing
+it stops existing queued work too. This change does **not** authorize activation.
+Keep it absent/off until a subsequent reviewed change implements and proves a
+durable shared-account limiter across processes and tenants, request pacing,
+operator-configured current-plan quotas, and definite-429 deferral using provider
+retry guidance. Ambiguous sends must never retry automatically. The workspace
+1,000/day ceiling is only an additional safety ceiling, not a provider allowance.
+No automatic plan increase, provider setup, or spend is authorized.
+
+Bulk additionally requires a valid `AC_EMAIL_RESEND_WEBHOOK_SECRET`,
+`AC_EMAIL_RESEND_WEBHOOK_EVENTS` including `email.bounced,email.complained`, and
+`AC_EMAIL_RESEND_WEBHOOK_SETUP_EVIDENCE` naming the reviewed subscription setup
+evidence. These are operator attestations; readiness does not claim account or
+DNS verification through a live API. Changes to these settings are outside this
+repair. The API-scoped deployment configuration still needs review before any
+activation; never place mailbox credentials in the transactional worker.
