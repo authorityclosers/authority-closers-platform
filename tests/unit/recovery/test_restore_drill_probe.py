@@ -374,3 +374,65 @@ def test_email_reconciliation_selection_uses_shared_control_command_guards(failu
         args.acknowledge_selected_reconciliation = False
     with pytest.raises(restore_drill_probe.ProbeError):
         restore_drill_probe._selection_from_args(args)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("with_email", [False, True])
+async def test_reconcile_command_preserves_legacy_host_shape_and_forwards_email_selection(
+    monkeypatch: pytest.MonkeyPatch, with_email: bool
+) -> None:
+    from uuid import uuid4
+
+    db = AsyncMock()
+    db.__aenter__.return_value = db
+    transaction = AsyncMock()
+    db.begin = lambda: transaction
+    engine = SimpleNamespace(dispose=AsyncMock())
+    actor = SimpleNamespace(person_id=uuid4())
+    job_id, email_id = uuid4(), uuid4()
+    selection = restore_drill_probe.ReconciliationSelection(
+        job_ids=(job_id,),
+        outbox_event_ids=(),
+        actor_person_id=actor.person_id,
+        tenant_id=uuid4(),
+        reason="investigated exact selection",
+        email_message_ids=(email_id,) if with_email else (),
+    )
+    resolver = AsyncMock(return_value=actor)
+    reconciler = AsyncMock(return_value=([], [SimpleNamespace(id=job_id)]))
+    monkeypatch.setattr(restore_drill_probe, "create_async_engine", lambda *_a, **_k: engine)
+    monkeypatch.setattr(restore_drill_probe, "async_sessionmaker", lambda *_a, **_k: lambda: db)
+    monkeypatch.setattr(restore_drill_probe, "_resolve_control_actor", resolver)
+    monkeypatch.setattr(restore_drill_probe, "reconcile_operations", reconciler)
+    monkeypatch.setattr(
+        restore_drill_probe,
+        "RecoveryStateRepository",
+        lambda _db: SimpleNamespace(
+            get=AsyncMock(return_value=SimpleNamespace(generation=3, status="held"))
+        ),
+    )
+    target = restore_drill_probe.validate_probe_target(
+        _url(),
+        restore_drill_probe.ACKNOWLEDGEMENT_VALUE,
+    )
+    result = await restore_drill_probe.reconcile_selected(target, selection)
+    expected = {
+        "action": "reconcile-selected",
+        "job_ids": [str(job_id)],
+        "outbox_event_ids": [],
+        "recovery_state": {"generation": 3, "status": "held"},
+    }
+    if with_email:
+        expected["email_message_ids"] = [str(email_id)]
+    assert result == expected
+    resolver.assert_awaited_once_with(db, selection)
+    reconciler.assert_awaited_once_with(
+        db,
+        outbox_event_ids=(),
+        job_ids=(job_id,),
+        email_message_ids=selection.email_message_ids,
+        actor=actor,
+        reason=selection.reason,
+        operations_tenant_id=selection.tenant_id,
+    )
+    engine.dispose.assert_awaited_once()

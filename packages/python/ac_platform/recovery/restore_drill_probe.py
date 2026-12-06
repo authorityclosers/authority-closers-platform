@@ -309,7 +309,12 @@ async def reconcile_selected(
             "action": "reconcile-selected",
             "job_ids": [str(job.id) for job in jobs],
             "outbox_event_ids": [str(event.id) for event in events],
-            "email_message_ids": [str(value) for value in selection.email_message_ids],
+            # The host validates the exact legacy shape for job/outbox-only calls.
+            **(
+                {"email_message_ids": [str(value) for value in selection.email_message_ids]}
+                if selection.email_message_ids
+                else {}
+            ),
             "recovery_state": recovery,
         }
     finally:
