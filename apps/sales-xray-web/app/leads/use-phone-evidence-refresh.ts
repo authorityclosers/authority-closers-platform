@@ -3,6 +3,11 @@
 import { useEffect, useRef } from "react";
 import { inPhoneApp, onPhoneSignal } from "./native-phone";
 
+/** Manual attachment changes are scoped to the open lead in browsers and the phone app. */
+export function notifyLeadEvidenceChanged(leadId: string) {
+  window.dispatchEvent(new CustomEvent("sx-lead-evidence", { detail: { leadId } }));
+}
+
 /** Native evidence can arrive after the browser's first call row; read it again when it does. */
 export function usePhoneEvidenceRefresh(
   leadId: string | null,
@@ -13,7 +18,7 @@ export function usePhoneEvidenceRefresh(
     latest.current = refresh;
   });
   useEffect(() => {
-    if (!leadId || !inPhoneApp()) return;
+    if (!leadId) return;
     let stopped = false;
     let controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -28,15 +33,24 @@ export function usePhoneEvidenceRefresh(
         }
       }, 150);
     };
-    const stop = onPhoneSignal((event) => {
-      if (event === "calls" || event === "resume") read();
-    });
-    document.addEventListener("visibilitychange", read);
+    const changed = (event: Event) => {
+      if ((event as CustomEvent<{ leadId?: string }>).detail?.leadId === leadId)
+        read();
+    };
+    window.addEventListener("sx-lead-evidence", changed);
+    const phone = inPhoneApp();
+    const stop = phone
+      ? onPhoneSignal((event) => {
+          if (event === "calls" || event === "resume") read();
+        })
+      : () => undefined;
+    if (phone) document.addEventListener("visibilitychange", read);
     return () => {
       stopped = true;
       controller.abort();
       clearTimeout(timer);
       stop();
+      window.removeEventListener("sx-lead-evidence", changed);
       document.removeEventListener("visibilitychange", read);
     };
   }, [leadId]);

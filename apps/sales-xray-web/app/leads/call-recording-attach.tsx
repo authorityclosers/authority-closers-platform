@@ -16,6 +16,7 @@ import {
   readUploadPolicy,
   runRecordingUpload,
 } from "./simulated-call";
+import { notifyLeadEvidenceChanged } from "./use-phone-evidence-refresh";
 import styles from "./call-recording-attach.module.css";
 
 type Target = { leadId: string; eventId: string };
@@ -173,6 +174,7 @@ function AttachForCall({
         tone: "success",
         title: "Recording attached",
       });
+      notifyLeadEvidenceChanged(target.leadId);
       window.dispatchEvent(
         new CustomEvent("sx-phone", { detail: { event: "recordings" } }),
       );
