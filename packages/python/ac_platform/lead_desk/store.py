@@ -2398,11 +2398,19 @@ class LeadDesk:
         if freeze is not None:
             # "All 522 matching", frozen now: the ids, or none past the cap.
             matching = int(await self.db.scalar(select(func.count()).where(*where)) or 0)
-            self.frozen_ids = (
-                list(await self.db.scalars(select(Lead.id).where(*where).order_by(Lead.id)))
+            ids = (
+                list(
+                    await self.db.scalars(
+                        select(Lead.id).where(*where).order_by(Lead.id).limit(freeze + 1)
+                    )
+                )
                 if matching <= freeze
                 else []
             )
+            # READ COMMITTED can see new matches after the count. One extra id
+            # detects overflow without loading the full selection or truncating it.
+            matching = max(matching, len(ids))
+            self.frozen_ids = ids if matching <= freeze else []
             return LeadPage(leads=(), total=matching, next_offset=None)
         owner_counts: dict[str, int] = {}
         if scope == "team":

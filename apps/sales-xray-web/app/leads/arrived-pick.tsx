@@ -42,12 +42,20 @@ export function dayWords(day: string): string {
   });
 }
 
-/** A date input's value for a day `back` days before today, on this phone. */
+/** A date input's day in the business timezone, shared with the desk API. */
 export function dayInput(back = 0, now: Date = new Date()): string {
-  const at = new Date(now);
-  at.setDate(at.getDate() - back);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const part = (type: string) => parts.find((p) => p.type === type)!.value;
+  const at = new Date(
+    `${part("year")}-${part("month")}-${part("day")}T00:00:00Z`,
+  );
+  at.setUTCDate(at.getUTCDate() - back);
+  return at.toISOString().slice(0, 10);
 }
 
 /** The range's words: "2 Nov – 9 Nov", or one day. */
@@ -68,6 +76,15 @@ export function rangeOf(more: ListMore, now: Date = new Date()) {
       since: more.since ?? more.until!,
       until: more.until ?? dayInput(0, now),
     };
+  const today = dayInput(0, now);
+  const first = `${today.slice(0, 7)}-01`;
+  if (more.created === "this_month") return { since: first, until: today };
+  if (more.created === "last_month") {
+    const end = new Date(`${first}T00:00:00Z`);
+    end.setUTCDate(0);
+    const until = end.toISOString().slice(0, 10);
+    return { since: `${until.slice(0, 7)}-01`, until };
+  }
   const back =
     more.created === "today"
       ? 0

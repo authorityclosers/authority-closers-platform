@@ -82,6 +82,9 @@ def source_columns(name: str) -> list[Any]:
         for key in SOURCE_FIELDS[name]
         for path in (key, ("meta", key), ("attribution", key))
     ]
+    if name == "catalogue":
+        # Intake normalizes import headers and form answers into this column.
+        columns.append(Lead.interest)
     if name == "page":
         columns.append(case((Lead.source == "meta", Lead.source_label), else_=None))
     return columns
@@ -306,12 +309,19 @@ async def export_file(desk: LeadDesk, command: ExportCommand) -> bytes:
         offset=0,
         freeze=MAX_EXPORT,
     )
-    if page.total > MAX_EXPORT:
-        raise DeskError(422, "Choose fewer leads. Export up to 2,000 at a time.")
     ids = desk.frozen_ids or []
+    if page.total > MAX_EXPORT or len(ids) > MAX_EXPORT:
+        raise DeskError(422, "Choose fewer leads. Export up to 2,000 at a time.")
     leads = (
-        await desk.db.scalars(select(Lead).where(desk._seen(), Lead.id.in_(ids)).order_by(Lead.id))
+        await desk.db.scalars(
+            select(Lead)
+            .where(desk._seen(), Lead.id.in_(ids))
+            .order_by(Lead.id)
+            .limit(MAX_EXPORT + 1)
+        )
     ).all()
+    if len(leads) > MAX_EXPORT:
+        raise DeskError(422, "Choose fewer leads. Export up to 2,000 at a time.")
     columns = ["name", "phone", "email", "company", "city", "language", "interest"]
     if command.preset == "details":
         columns += ["stage", "source", "source_label", "created_at", "next_action_at"]

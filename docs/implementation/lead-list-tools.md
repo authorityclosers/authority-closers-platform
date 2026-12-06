@@ -4,6 +4,8 @@ Sellers can narrow a lead list by catalogue item, campaign, ad set, ad, form, so
 
 The Leads menu downloads CSV or Excel. “Ready to import” includes contact fields; “Contact and work details” adds stage, a familiar source label, its original source kind and dates. Each file has at most 2,000 leads, matching the importer limit. CSV cells cannot run formulas, and Excel cells are text. A download writes an audit event with count, format and preset; contact data and search text stay out of the audit.
 
+Export selection reads at most 2,001 IDs. If intake adds matching leads after the count and takes the selection past 2,000, the request asks for fewer leads before reading contacts. It never cuts the download short to fit the cap. The final contact count is checked too. Catalogue choices and filters include normalized interest, covering title-case import headers and form answers alongside stored JSON aliases. “This month” charts run from the first through today; “Last month” charts cover the whole prior month. Date inputs and chart ranges use the API's India business timezone, including on phones set to another timezone.
+
 The removal sheet counts leads, calls, notes, tasks and meetings. Its action moves leads to the Bin and preserves history. The existing restore flow brings them back. Alternate-number API writes and number-choice components are prepared; the lead-sheet wiring is deferred until the email change merges. Native pins, recording matching, phone history and outcome fill accept the same numbers. Unpinned shared numbers stay unmatched; ownership and workspace checks still apply.
 
 Safe note-formatting components and an atomic note/follow-up API are prepared. A note with a follow-up time adds one call-back task in the same transaction, including when a request is retried. Lead-sheet wiring for these tools, number editing/picking/copy, stage age/path, source details, later enquiry answers and history count chips is deferred to a separate follow-up after the email PR merges. Optional starter tag labels are held in industry pack config. Stable creation commands preserve renamed tags on repeat installs; creation audits keep the starter pack and version.
@@ -12,8 +14,9 @@ Existing quick-add duplicate checks and right-call/left-message swipe and hold a
 
 ## Validation
 
-- `tests/unit/lead_desk/test_list_tools.py`: importer round trips and source-projection ports, including formula protection, alternate numbers, nested ad metadata, workspace correlation and business month boundaries.
-- `tests/database/test_lead_desk_list_tools_postgresql.py`: HTTP filter/export/re-import/audit, seller scope, note/task retries, impact counts, alternate-number tracking and shared-number rejection. Requires disposable PostgreSQL; run by normal CI.
+- `tests/unit/lead_desk/test_list_tools.py`: importer round trips and source-projection ports, including formula protection, alternate numbers, nested ad metadata, workspace correlation, business month boundaries and simulated count/ID-read interleavings at the export cap.
+- `tests/database/test_lead_desk_list_tools_postgresql.py`: HTTP filter/export/re-import/audit, title-case CSV and Meta form catalogue choices/results, seller scope, note/task retries, impact counts, alternate-number tracking and shared-number rejection. Requires disposable PostgreSQL; run by normal CI.
+- `app/leads/arrival.test.tsx`: calendar-month chart ranges, year boundaries, leap February, custom range precedence and a device timezone different from the business timezone.
 - `app/leads/list-tools.test.tsx`: safe note rendering and chosen number. Deferred lead-sheet integration cases are saved with the local follow-up commit.
 - Existing quick-add, delete/Bin, note and saved-view regression tests.
 - `scripts/leads/list-states-proof.mjs`: source retry card and pending impact counts in both themes at all three widths.

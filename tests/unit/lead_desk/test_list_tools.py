@@ -2,6 +2,10 @@
 
 import io
 import zipfile
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
@@ -9,10 +13,14 @@ from sqlalchemy import select
 from sqlalchemy.dialects import postgresql
 
 from ac_platform.lead_desk.capture import extract, read_file, suggest_mapping
+from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.list_tools import (
+    MAX_EXPORT,
+    ExportCommand,
     attribution,
     contact_numbers,
     encode_file,
+    export_file,
     export_source_fields,
     number_candidates,
     safe_cell,
@@ -20,6 +28,90 @@ from ac_platform.lead_desk.list_tools import (
     unique_number_leads,
 )
 from ac_platform.lead_desk.models import Lead
+from ac_platform.lead_desk.store import LeadDesk, Viewer
+
+
+@pytest.mark.parametrize("format", ["csv", "xlsx"])
+@pytest.mark.parametrize("actual", [MAX_EXPORT, MAX_EXPORT + 1, MAX_EXPORT * 4])
+async def test_export_rejects_growth_between_count_and_id_selection(
+    actual: int, format: str
+) -> None:
+    class Results(list[Any]):
+        def all(self) -> list[Any]:
+            return self
+
+    class InterleavedDB:
+        def __init__(self) -> None:
+            self.limits: list[int] = []
+
+        async def execute(self, statement: Any) -> Results:
+            return Results([("new", MAX_EXPORT)])
+
+        async def scalar(self, statement: Any) -> int:
+            # A concurrent intake commits after this count, before the id read.
+            return MAX_EXPORT
+
+        async def scalars(self, statement: Any) -> Results:
+            limit = statement._limit_clause
+            assert limit is not None, "Both selection and contact reads must be bounded"
+            self.limits.append(limit.value)
+            if len(self.limits) == 1:
+                return Results(uuid4() for _ in range(min(actual, limit.value)))
+            return Results(
+                SimpleNamespace(
+                    name="Fictional",
+                    phone=None,
+                    email=None,
+                    company=None,
+                    city=None,
+                    language=None,
+                    interest=None,
+                    source="manual",
+                )
+                for _ in range(min(actual, limit.value))
+            )
+
+    db = InterleavedDB()
+    desk = LeadDesk(db, Viewer(uuid4(), uuid4(), "owner", "Fictional"), now=datetime.now(UTC))
+    command = ExportCommand(filter={"scope": "team"}, format=format)
+    with patch(
+        "ac_platform.lead_desk.list_tools.AuditRepository.append", new_callable=AsyncMock
+    ) as audit:
+        if actual > MAX_EXPORT:
+            with pytest.raises(DeskError, match="Choose fewer leads") as refused:
+                await export_file(desk, command)
+            assert refused.value.status == 422
+            assert db.limits == [MAX_EXPORT + 1]  # No contacts fetched on overflow.
+            assert desk.frozen_ids == []
+            audit.assert_not_awaited()
+        else:
+            content = await export_file(desk, command)
+            assert len(read_file(f"leads.{format}", content).rows) == MAX_EXPORT
+            assert db.limits == [MAX_EXPORT + 1, MAX_EXPORT + 1]
+            assert audit.call_args.kwargs["payload"]["count"] == MAX_EXPORT
+
+
+@pytest.mark.parametrize("overflow_at", ["ids", "contacts"])
+async def test_export_checks_actual_selection_and_output_before_encoding(overflow_at: str) -> None:
+    desk = SimpleNamespace(
+        leads=AsyncMock(return_value=SimpleNamespace(total=MAX_EXPORT)),
+        frozen_ids=[uuid4() for _ in range(MAX_EXPORT + (overflow_at == "ids"))],
+        db=SimpleNamespace(
+            scalars=AsyncMock(return_value=SimpleNamespace(all=lambda: [None] * (MAX_EXPORT + 1)))
+        ),
+        _seen=lambda: Lead.tenant_id == uuid4(),
+    )
+    with (
+        patch("ac_platform.lead_desk.list_tools.encode_file") as encode,
+        patch(
+            "ac_platform.lead_desk.list_tools.AuditRepository.append", new_callable=AsyncMock
+        ) as audit,
+        pytest.raises(DeskError, match="Choose fewer leads"),
+    ):
+        await export_file(desk, ExportCommand(filter={"scope": "team"}))
+    assert desk.db.scalars.await_count == (overflow_at == "contacts")
+    encode.assert_not_called()
+    audit.assert_not_awaited()
 
 
 def test_export_groups_webhook_sources_but_preserves_the_technical_kind() -> None:

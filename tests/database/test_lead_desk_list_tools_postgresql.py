@@ -10,9 +10,10 @@ import pytest
 from sqlalchemy import Engine, func, select, update
 
 from ac_platform.audit.models import AuditEvent
-from ac_platform.lead_desk.capture import read_file
+from ac_platform.lead_desk.capture import read_file, suggest_mapping
 from ac_platform.lead_desk.list_tools import number_candidates
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent, LeadTask
+from ac_platform.lead_desk.store import LeadDesk, Viewer
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE, later, world
@@ -21,6 +22,72 @@ from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE,
 @pytest.fixture(scope="module")
 def postgres_harness() -> Iterator[Engine]:
     yield from conversation_harness(ROOT)
+
+
+@pytest.mark.parametrize("source", ["csv", "meta"])
+def test_catalogue_choices_and_results_include_normalized_intake_interest(
+    postgres_harness: Any, tmp_path: Path, source: str
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            here.as_admin()
+            if source == "csv":
+                file = read_file(
+                    "leads.csv",
+                    b"Full Name,Phone,Project\nFictional Course,+12025550125,Evening course\n",
+                )
+                imported = await here.client.post(
+                    f"{BASE}/imports",
+                    headers=WRITE,
+                    json={
+                        "command_id": str(uuid4()),
+                        "file_name": "leads.csv",
+                        "mapping": suggest_mapping(file.headers),
+                        "rows": list(file.rows),
+                        "assign": "none",
+                        "duplicates": "skip",
+                    },
+                )
+                assert imported.status_code == 200, imported.text
+                assert imported.json()["created"] == 1
+            else:
+                owner = Viewer(
+                    person_id=here.setup.state.person_id,
+                    tenant_id=here.tenant_id,
+                    role="owner",
+                    name="Fictional",
+                )
+                async with here.setup.sessions() as db, db.begin():
+                    lead, outcome = await LeadDesk(db, owner).ingest(
+                        {
+                            "field_data": [
+                                {"name": "full_name", "values": ["Fictional Course"]},
+                                {"name": "phone_number", "values": ["+12025550125"]},
+                                {"name": "project", "values": ["Evening course"]},
+                            ]
+                        },
+                        source="meta",
+                        assign="none",
+                    )
+                    assert outcome == "created" and lead is not None
+                    assert lead.interest == "Evening course"
+            choices = await here.client.get(f"{BASE}/leads/source-options")
+            assert choices.status_code == 200, choices.text
+            assert {"value": "Evening course", "label": "Evening course"} in choices.json()[
+                "catalogue"
+            ]
+            found = await here.client.get(
+                f"{BASE}/leads", params={"scope": "team", "catalogue": "Evening course"}
+            )
+            assert found.status_code == 200, found.text
+            assert found.json()["total"] == 1
+            assert found.json()["leads"][0]["name"] == "Fictional Course"
+            missing = await here.client.get(
+                f"{BASE}/leads", params={"scope": "team", "catalogue": "Other course"}
+            )
+            assert missing.status_code == 200 and missing.json()["total"] == 0
+
+    run(exercise())
 
 
 def test_filters_export_audit_and_note_task_are_scoped_and_idempotent(
