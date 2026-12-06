@@ -1,0 +1,19 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "017ebc1155937791930e74c591a9c2db0ac9f31c",
+  "full": false,
+  "checks": [
+    "web"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/leads/auto-capture-state.tsx",
+    "apps/sales-xray-web/app/leads/call-recording-attach.test.tsx",
+    "apps/sales-xray-web/app/leads/call-recording-attach.tsx",
+    "apps/sales-xray-web/app/leads/wrap-up.tsx"
+  ],
+  "routes": [],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
