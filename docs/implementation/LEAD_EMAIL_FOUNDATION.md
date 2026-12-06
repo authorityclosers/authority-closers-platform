@@ -151,3 +151,18 @@ evidence. These are operator attestations; readiness does not claim account or
 DNS verification through a live API. Changes to these settings are outside this
 repair. The API-scoped deployment configuration still needs review before any
 activation; never place mailbox credentials in the transactional worker.
+
+
+Operations recovery closure (review R1): `POST /v1/admin/recovery/reconcile`
+accepts `email_message_ids` alongside the existing job/outbox selection, at most
+100 records combined with no duplicates and a required investigation reason.
+Only an authenticated actor in the configured operations tenant with persisted
+`recovery_reconcile` and `global_recovery_reconcile` authority can close email
+holds. Customer tenants may stay suspended/deleted or without active managers.
+Each closure appends an audit event in the operations tenant naming the target
+workspace and message; attempt, provider and generation history is retained.
+The selected messages become cancelled, never rebound or replayed. Unselected
+holds keep global recovery held; closing the last hold permits audited release.
+The isolated restore-drill control command supports repeated
+`--email-message-id` selections with its existing persisted-owner and explicit
+acknowledgement guards. This does not expand its disposable-target restriction.

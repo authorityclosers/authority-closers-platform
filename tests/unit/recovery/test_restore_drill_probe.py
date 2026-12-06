@@ -101,6 +101,7 @@ def test_selected_reconciliation_is_bounded_unique_and_acknowledged() -> None:
     args = SimpleNamespace(
         job_id=[job_id],
         outbox_event_id=[],
+        email_message_id=[],
         actor_person_id=UUID("00000000-0000-0000-0000-000000000002"),
         tenant_id=UUID("00000000-0000-0000-0000-000000000003"),
         reason="reviewed exact row",
@@ -339,3 +340,37 @@ async def test_prove_held_reads_existing_hold_and_keeps_provider_calls_zero(
             "provider_calls": 0,
         },
     }
+
+
+@pytest.mark.parametrize("failure", ["duplicate", "size", "reason", "acknowledgement"])
+def test_email_reconciliation_selection_uses_shared_control_command_guards(failure: str) -> None:
+    from uuid import uuid4
+
+    parser = restore_drill_probe.build_parser()
+    args = parser.parse_args(
+        [
+            "reconcile-selected",
+            "--email-message-id",
+            str(uuid4()),
+            "--actor-person-id",
+            str(uuid4()),
+            "--tenant-id",
+            str(uuid4()),
+            "--reason",
+            "investigated; close without replay",
+            "--acknowledge-selected-reconciliation",
+        ]
+    )
+    selected = restore_drill_probe._selection_from_args(args)
+    assert selected.email_message_ids == tuple(args.email_message_id)
+    assert not selected.job_ids and not selected.outbox_event_ids
+    if failure == "duplicate":
+        args.email_message_id *= 2
+    elif failure == "size":
+        args.job_id = [uuid4() for _ in range(100)]
+    elif failure == "reason":
+        args.reason = " "
+    else:
+        args.acknowledge_selected_reconciliation = False
+    with pytest.raises(restore_drill_probe.ProbeError):
+        restore_drill_probe._selection_from_args(args)

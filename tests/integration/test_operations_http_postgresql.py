@@ -455,6 +455,7 @@ def test_operations_http_postgresql_authorization_replay_and_webhook_journey(
                 assert reconcile.json() == {
                     "job_ids": [str(seed.job_id)],
                     "outbox_event_ids": [str(seed.outbox_event_id)],
+                    "email_message_ids": [],
                     "recovery_generation": 1,
                     "recovery_status": RecoveryStatus.READY.value,
                     "replayed": False,

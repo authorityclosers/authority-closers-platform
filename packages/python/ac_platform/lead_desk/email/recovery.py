@@ -12,10 +12,17 @@ from uuid import UUID
 from sqlalchemy import func, inspect, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ac_platform.lead_desk.email.models import EmailCampaign, EmailMessage
+from ac_platform.audit.service import AuditRepository
+from ac_platform.kernel.authz import ActorContext
+from ac_platform.lead_desk.email.models import EmailCampaign, EmailMessage, EmailTransition
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.store import LeadDesk
-from ac_platform.outbox.policy import ReconciliationRequiredError
+from ac_platform.outbox.errors import JobStateError
+from ac_platform.outbox.policy import (
+    ReconciliationRequiredError,
+    SideEffectHoldPolicy,
+    recovery_hold_timestamp,
+)
 from ac_platform.outbox.repository import RecoveryStateRepository
 
 
@@ -103,3 +110,76 @@ async def close_held(desk: LeadDesk, message_id: UUID, *, reason: str) -> EmailM
         },
     )
     return row
+
+
+async def close_held_operations(
+    db: AsyncSession,
+    message_ids: tuple[UUID, ...],
+    *,
+    actor: ActorContext,
+    operations_tenant_id: UUID | None,
+    reason: str,
+    now: datetime | None = None,
+) -> None:
+    """Close investigated holds without depending on customer workspace access.
+
+    The authenticated operations adapter supplies persisted actor authority. This
+    policy boundary additionally requires the configured global control scope.
+    The caller owns the transaction, including the audit and global finalization.
+    """
+    from uuid import uuid4
+
+    actor.require_permission("recovery_reconcile")
+    actor.require_permission("global_recovery_reconcile")
+    if operations_tenant_id is None:
+        raise JobStateError("global operations require a configured control tenant")
+    actor.require_tenant(operations_tenant_id)
+    if not 1 <= len(message_ids) <= 100 or len(set(message_ids)) != len(message_ids):
+        raise ValueError("email reconciliation requires 1 to 100 unique explicit IDs")
+    normalized_reason = SideEffectHoldPolicy.normalize_reconciliation_reason(reason)
+    # Exclusive global fence precedes email rows, matching restore/finalization.
+    await RecoveryStateRepository(db).require_held(lock=True)
+    rows = list(
+        await db.scalars(
+            select(EmailMessage)
+            .where(EmailMessage.id.in_(message_ids))
+            .order_by(EmailMessage.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    )
+    if len(rows) != len(message_ids) or any(row.status != "held" for row in rows):
+        raise JobStateError("every selected email must exist and be held")
+    current_time = recovery_hold_timestamp(now)
+    audit = AuditRepository(db)
+    for row in rows:
+        await audit.append_for_actor(
+            actor,
+            action="lead_desk.email.operations_recovery_closed",
+            resource_type="lead_desk.email",
+            resource_id=str(row.id),
+            payload={
+                "target_tenant_id": str(row.tenant_id),
+                "recovery_generation": row.recovery_generation,
+                "attempted": row.attempted_at is not None,
+                "previous_error_code": row.error_code,
+            },
+            reason=normalized_reason,
+            now=current_time,
+        )
+        # Keep original attempt/generation/provider history. Never rebind/replay.
+        row.status = "cancelled"
+        row.error_code = "recovery_closed"
+        row.lease_id = None
+        row.updated_at = current_time
+        db.add(
+            EmailTransition(
+                id=uuid4(),
+                tenant_id=row.tenant_id,
+                message_id=row.id,
+                status="cancelled",
+                reason="recovery_closed",
+                at=current_time,
+            )
+        )
+    await db.flush()

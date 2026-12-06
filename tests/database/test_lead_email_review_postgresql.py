@@ -857,3 +857,201 @@ def test_delivery_rechecks_manager_authority_after_claim(
             await setup.engine.dispose()
 
     run(exercise())
+
+
+@pytest.mark.parametrize("workspace", ["suspended", "deleted", "no_managers"])
+def test_operations_closes_inactive_workspace_email_holds_without_replay(
+    postgres_harness: Any, tmp_path: Path, configured: providers.App, workspace: str
+) -> None:
+    from fastapi import FastAPI
+
+    from ac_platform.http.auth import install_identity_http
+    from ac_platform.http.operations import install_operations_http
+    from ac_platform.http.problem import register_problem_handlers
+    from ac_platform.lead_desk.email import recovery
+    from ac_platform.lead_desk.email.models import EmailTransition
+    from ac_platform.lead_desk.errors import DeskError
+    from ac_platform.outbox.models import OperationsRecoveryState
+    from ac_platform.outbox.repository import mark_database_restore
+    from ac_platform.tenancy.models import Membership, Tenant
+    from tests.database.test_conversation_account_library_postgresql import _session
+    from tests.database.test_conversation_postgresql import seed
+
+    async def exercise() -> None:
+        setup, lead_id, mailbox_id = await setup_world(postgres_harness, tmp_path, configured)
+        calls = []
+        try:
+            control = await seed(setup.engine, role="owner")
+            outsider = await seed(setup.engine, role="owner")
+            control_token = await _session(setup, control)
+            outsider_token = await _session(setup, outsider)
+            first = await queued(setup, lead_id, mailbox_id)
+            second = await queued(setup, lead_id, mailbox_id)
+            now = datetime.now(UTC)
+            lease = await runner.claim(
+                setup.sessions,
+                first,
+                now=now,
+                environment="staging",
+                external_side_effects_hold=False,
+            )
+            assert lease is not None
+            async with setup.sessions() as db, db.begin():
+                attempted = await db.get(EmailMessage, first)
+                assert attempted is not None and attempted.attempted_at is not None
+                attempted.status = "uncertain"
+                attempted.lease_id = None
+                attempted.provider_id = "fictional-unconfirmed-provider-id"
+                history = (
+                    attempted.attempted_at,
+                    attempted.recovery_generation,
+                    attempted.touch_id,
+                )
+                state, _, _ = await mark_database_restore(db, now=now)
+                generation = state.generation
+                tenant = await db.get(Tenant, setup.state.tenant_id)
+                member = await db.get(Membership, (setup.state.tenant_id, setup.state.person_id))
+                assert tenant is not None and member is not None
+                if workspace == "no_managers":
+                    member.status = "inactive"
+                    member.ended_at = now
+                else:
+                    tenant.status = workspace
+            async with setup.sessions() as db, db.begin():
+                with pytest.raises(DeskError) as denied:
+                    await recovery.close_held(desk(setup, db), first, reason="investigated")
+                assert denied.value.status == 403
+
+            settings = setup.settings.model_copy(update={"operations_tenant_id": control.tenant_id})
+            app = FastAPI()
+            register_problem_handlers(app)
+            require_actor = install_identity_http(app, settings=settings, sessions=setup.sessions)
+            install_operations_http(
+                app,
+                settings=settings,
+                sessions=setup.sessions,
+                require_actor=require_actor,
+            )
+            admin_origin = "https://admin.example.test"
+            reason = "Investigated fictional provider history; close without replay"
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app),
+                base_url=admin_origin,
+            ) as client:
+
+                async def close(ids: list[Any], key: str, why: str = reason) -> httpx.Response:
+                    return await client.post(
+                        "/v1/admin/recovery/reconcile",
+                        json={"email_message_ids": [str(value) for value in ids], "reason": why},
+                        headers={"Origin": admin_origin, "Idempotency-Key": key},
+                    )
+
+                # A real persisted owner in an ordinary workspace has no global scope.
+                client.cookies.set(settings.session_cookie_name, outsider_token)
+                assert (await close([first], "outsider")).status_code == 403
+                client.cookies.set(settings.session_cookie_name, control_token)
+                # The same persisted control session loses global authority as admin.
+                async with setup.sessions() as db, db.begin():
+                    control_member = await db.get(
+                        Membership, (control.tenant_id, control.person_id)
+                    )
+                    assert control_member is not None
+                    control_member.role = "admin"
+                assert (await close([first], "not-owner")).status_code == 403
+                async with setup.sessions() as db, db.begin():
+                    control_member = await db.get(
+                        Membership, (control.tenant_id, control.person_id)
+                    )
+                    assert control_member is not None
+                    control_member.role = "owner"
+                assert (await close([first], "blank", " ")).status_code == 422
+                assert (await close([first, first], "duplicates")).status_code == 422
+                assert (await close([uuid4() for _ in range(101)], "unbounded")).status_code == 422
+                # A mixed invalid selection must not close even the valid selected row.
+                assert (await close([first, uuid4()], "missing")).status_code == 409
+                async with setup.sessions() as db:
+                    row = await db.get(EmailMessage, first)
+                    assert row is not None and row.status == "held"
+                    assert not list(
+                        await db.scalars(
+                            select(AuditEvent).where(
+                                AuditEvent.action == "lead_desk.email.operations_recovery_closed"
+                            )
+                        )
+                    )
+                response = await close([first], "first")
+                assert response.status_code == 200, response.text
+                assert response.json()["email_message_ids"] == [str(first)]
+                assert response.json()["recovery_status"] == "held"
+                replay = await close([first], "first")
+                assert replay.status_code == 200 and replay.json()["replayed"] is True
+                assert (await close([second], "first")).status_code == 409
+                # Global finalization still cannot bypass unselected email holds.
+                pending = await close([], "pending")
+                assert pending.status_code == 200 and pending.json()["recovery_status"] == "held"
+                final = await close([second], "second")
+                assert final.status_code == 200, final.text
+                assert final.json()["recovery_status"] == "ready"
+
+            def forbidden_provider(request: httpx.Request) -> httpx.Response:
+                calls.append(request.url.path)
+                raise AssertionError("reconciliation must never send or replay email")
+
+            async with httpx.AsyncClient(
+                transport=httpx.MockTransport(forbidden_provider)
+            ) as client:
+                assert (
+                    await runner.run_pass(
+                        setup.sessions,
+                        client,
+                        environment="staging",
+                        origin=ORIGIN,
+                        external_side_effects_hold=False,
+                    )
+                    == 0
+                )
+            assert calls == []
+            async with setup.sessions() as db:
+                state = await db.get(OperationsRecoveryState, 1)
+                assert (
+                    state is not None and state.status == "ready" and state.generation == generation
+                )
+                row = await db.get(EmailMessage, first)
+                other = await db.get(EmailMessage, second)
+                assert row is not None and other is not None
+                assert row.status == other.status == "cancelled"
+                assert (row.attempted_at, row.recovery_generation, row.touch_id) == history
+                assert row.provider_id == "fictional-unconfirmed-provider-id"
+                assert row.lease_id is None and row.error_code == "recovery_closed"
+                tenant = await db.get(Tenant, setup.state.tenant_id)
+                member = await db.get(Membership, (setup.state.tenant_id, setup.state.person_id))
+                assert tenant is not None and member is not None
+                assert tenant.status == ("active" if workspace == "no_managers" else workspace)
+                assert member.status == ("inactive" if workspace == "no_managers" else "active")
+                audits = list(
+                    await db.scalars(
+                        select(AuditEvent).where(
+                            AuditEvent.action == "lead_desk.email.operations_recovery_closed"
+                        )
+                    )
+                )
+                assert len(audits) == 2
+                assert all(
+                    event.actor_person_id == control.person_id
+                    and event.session_id == control.session_id
+                    and event.tenant_id == control.tenant_id
+                    and event.reason == reason
+                    and event.payload["target_tenant_id"] == str(setup.state.tenant_id)
+                    for event in audits
+                )
+                transitions = list(
+                    await db.scalars(
+                        select(EmailTransition).where(EmailTransition.message_id == first)
+                    )
+                )
+                assert any(item.status == "dispatching" for item in transitions)
+                assert sum(item.reason == "recovery_closed" for item in transitions) == 1
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())

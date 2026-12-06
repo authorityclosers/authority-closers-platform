@@ -2429,16 +2429,29 @@ async def reconcile_operations(
     *,
     outbox_event_ids: Iterable[UUID] = (),
     job_ids: Iterable[UUID] = (),
+    email_message_ids: Iterable[UUID] = (),
     actor: ActorContext,
     reason: str,
     operations_tenant_id: UUID | None = None,
     now: datetime | None = None,
 ) -> tuple[list[OutboxEvent], list[Job]]:
-    """Reconcile explicit outbox and job holds in one caller-owned transaction."""
+    """Reconcile selected holds in one caller-owned transaction; never replay email."""
 
+    from ac_platform.lead_desk.email.recovery import close_held_operations, held_count
+
+    email_ids = tuple(email_message_ids)
+    if email_ids:
+        await close_held_operations(
+            session,
+            email_ids,
+            actor=actor,
+            operations_tenant_id=operations_tenant_id,
+            reason=reason,
+            now=now,
+        )
     event_ids = tuple(dict.fromkeys(outbox_event_ids))
     requested_job_ids = tuple(dict.fromkeys(job_ids))
-    if not event_ids and not requested_job_ids:
+    if not event_ids and not requested_job_ids and not email_ids:
         _require_tenant_or_global_scope(
             None,
             actor,
@@ -2486,6 +2499,7 @@ async def reconcile_operations(
     if (
         not int(held_outbox or 0)
         and not int(held_jobs or 0)
+        and not await held_count(session)
         and _is_operations_control_actor(
             actor,
             operations_tenant_id=operations_tenant_id,

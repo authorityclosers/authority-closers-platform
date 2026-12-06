@@ -86,6 +86,7 @@ class ReconciliationSelection:
     actor_person_id: UUID
     tenant_id: UUID
     reason: str
+    email_message_ids: tuple[UUID, ...] = ()
 
 
 def validate_probe_target(raw_url: str | None, acknowledgement: str | None) -> ProbeTarget:
@@ -123,11 +124,16 @@ def validate_probe_target(raw_url: str | None, acknowledgement: str | None) -> P
 def _selection_from_args(args: argparse.Namespace) -> ReconciliationSelection:
     job_ids = tuple(args.job_id or ())
     event_ids = tuple(args.outbox_event_id or ())
-    if not job_ids and not event_ids:
+    email_ids = tuple(args.email_message_id or ())
+    if not job_ids and not event_ids and not email_ids:
         raise ProbeError("selected reconciliation requires at least one record")
-    if len(job_ids) + len(event_ids) > MAX_RELEASE_SET_SIZE:
+    if len(job_ids) + len(event_ids) + len(email_ids) > MAX_RELEASE_SET_SIZE:
         raise ProbeError("selected reconciliation exceeds the bounded set size")
-    if len(set(job_ids)) != len(job_ids) or len(set(event_ids)) != len(event_ids):
+    if (
+        len(set(job_ids)) != len(job_ids)
+        or len(set(event_ids)) != len(event_ids)
+        or len(set(email_ids)) != len(email_ids)
+    ):
         raise ProbeError("selected reconciliation contains duplicate IDs")
     if not args.acknowledge_selected_reconciliation:
         raise ProbeError("selected reconciliation acknowledgement is required")
@@ -137,6 +143,7 @@ def _selection_from_args(args: argparse.Namespace) -> ReconciliationSelection:
     return ReconciliationSelection(
         job_ids=job_ids,
         outbox_event_ids=event_ids,
+        email_message_ids=email_ids,
         actor_person_id=args.actor_person_id,
         tenant_id=args.tenant_id,
         reason=reason,
@@ -289,6 +296,7 @@ async def reconcile_selected(
                 session,
                 outbox_event_ids=selection.outbox_event_ids,
                 job_ids=selection.job_ids,
+                email_message_ids=selection.email_message_ids,
                 actor=actor,
                 reason=selection.reason,
                 operations_tenant_id=selection.tenant_id,
@@ -301,6 +309,7 @@ async def reconcile_selected(
             "action": "reconcile-selected",
             "job_ids": [str(job.id) for job in jobs],
             "outbox_event_ids": [str(event.id) for event in events],
+            "email_message_ids": [str(value) for value in selection.email_message_ids],
             "recovery_state": recovery,
         }
     finally:
@@ -379,6 +388,7 @@ def build_parser() -> argparse.ArgumentParser:
     reconcile = actions.add_parser("reconcile-selected")
     reconcile.add_argument("--job-id", action="append", type=UUID)
     reconcile.add_argument("--outbox-event-id", action="append", type=UUID)
+    reconcile.add_argument("--email-message-id", action="append", type=UUID)
     reconcile.add_argument("--actor-person-id", required=True, type=UUID)
     reconcile.add_argument("--tenant-id", required=True, type=UUID)
     reconcile.add_argument("--reason", required=True)
