@@ -256,7 +256,7 @@ export function MentorComposer({
               aria-label={listening ? "Stop microphone" : "Speak question"}
               aria-pressed={listening}
               variant={
-                compact && !home && (!draft.trim() || listening)
+                compact && (!draft.trim() || listening)
                   ? "primary"
                   : "secondary"
               }
@@ -278,7 +278,7 @@ export function MentorComposer({
               Cancel
             </Button>
           )}
-          {(!compact || home || draft.trim()) && (
+          {(!compact || draft.trim()) && (
             <Button
               type="submit"
               variant="primary"
@@ -286,9 +286,7 @@ export function MentorComposer({
               icon={compact ? <ArrowUp size={20} /> : <Send size={18} />}
               disabled={busy || !draft.trim()}
             >
-              {home ? (
-                "Send"
-              ) : compact ? (
+              {compact ? (
                 <span className={css.srOnly}>Send</span>
               ) : (
                 "Send question"

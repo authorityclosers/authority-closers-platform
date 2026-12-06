@@ -1,5 +1,5 @@
 "use client";
-import { ChevronRight, BookOpen, Pencil } from "lucide-react";
+import { BookOpen, Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ChatMessage as Message, Suggestion } from "./chat-state";
 import type { Growth } from "./coaching-client";
@@ -166,16 +166,14 @@ export function ChatMessage({
           aria-label="Optional next questions"
         >
           <p className={css.suggestionLabel}>You could also ask · Optional</p>
-          {message.suggestions?.map((suggestion, index) => (
+          {message.suggestions?.map((suggestion) => (
             <button
               key={suggestion.id}
               type="button"
               disabled={busy}
               onClick={() => onSuggestion(suggestion)}
             >
-              <span className={css.letter}>{"ABC"[index]}</span>
-              <span>{suggestion.text}</span>
-              <ChevronRight size={18} aria-hidden="true" />
+              {suggestion.text}
             </button>
           ))}
           {message.other && (

@@ -14,6 +14,8 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "../ds";
+import { DsScope } from "../ds/scope";
 import { Sheet } from "../ui/sheet";
 import { notify } from "../notice-center";
 import { readGrowth, setActive, type Growth } from "./coaching-client";
@@ -234,11 +236,10 @@ export function ReplyActions({
         onClose={() => setOpen(false)}
         title="Reply actions"
         wide="center"
-        className={css.replySheet}
         footer={
-          <button
+          <Button
             type="button"
-            className={css.copyReply}
+            variant="secondary"
             aria-label={copied ? "Copied reply" : "Copy reply"}
             onClick={() => {
               void navigator.clipboard
@@ -254,34 +255,31 @@ export function ReplyActions({
           >
             <Copy size={18} aria-hidden="true" />
             {copied ? "Copied" : "Copy reply"}
-          </button>
+          </Button>
         }
       >
-        <div className={css.actionList}>
-          {REPLY_ACTIONS.map(([label, hint, Icon], index) => (
-            <button
-              key={label}
-              type="button"
-              disabled={
-                index === 6
-                  ? !onEnd
-                  : index === 1 || index === 3 || index === 5
-                    ? !lesson
-                    : !active || busy || !onAsk
-              }
-              onClick={() => select(index)}
-            >
-              <span className={css.actionIcon}>
-                <Icon size={22} aria-hidden="true" />
-              </span>
-              <span>
-                <strong>{label}</strong>
-                <small>{hint}</small>
-              </span>
-              <ChevronRight size={18} aria-hidden="true" />
-            </button>
-          ))}
-        </div>
+        <DsScope>
+          <div className={css.drawerNav} aria-label="Reply actions">
+            {REPLY_ACTIONS.map(([label, , Icon], index) => (
+              <button
+                key={label}
+                type="button"
+                disabled={
+                  index === 6
+                    ? !onEnd
+                    : index === 1 || index === 3 || index === 5
+                      ? !lesson
+                      : !active || busy || !onAsk
+                }
+                onClick={() => select(index)}
+              >
+                <Icon size={20} aria-hidden="true" />
+                {label}
+                <ChevronRight size={18} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </DsScope>
       </Sheet>
     </>
   );
