@@ -1,0 +1,33 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "45be362f3f03c07c124fc0ac60e3eb39c05f9d23",
+  "full": false,
+  "checks": [
+    "web",
+    "visual"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/leads/calls-report.module.css",
+    "apps/sales-xray-web/app/leads/calls-report.test.tsx",
+    "apps/sales-xray-web/app/leads/calls-report.tsx",
+    "apps/sales-xray-web/app/reports/report-read.test.ts",
+    "apps/sales-xray-web/app/reports/report-read.ts",
+    "apps/sales-xray-web/app/reports/reports-hub.tsx",
+    "apps/sales-xray-web/app/reports/reports-load.test.tsx",
+    "apps/sales-xray-web/app/review-fixture/reports/reports-preview.tsx",
+    "evidence/SX-SWEEP-759/PROOF.md"
+  ],
+  "routes": [
+    "/review-fixture/reports?failed=1",
+    "/review-fixture/reports?quiet=1",
+    "/review-fixture/reports?loading=1",
+    "/review-fixture/reports?calls=1",
+    "/review-fixture/reports?calls=1&failed=1",
+    "/review-fixture/reports?calls=1&quiet=1",
+    "/review-fixture/reports?calls=1&loading=1"
+  ],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "acdev@SX-SWEEP"
+}
