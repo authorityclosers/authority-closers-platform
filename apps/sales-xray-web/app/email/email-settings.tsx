@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { readLeads, type LeadRow } from "../leads/leads-client";
 import {
   emailCall,
@@ -60,7 +60,7 @@ export function EmailSettingsPanel() {
     Record<string, { messages: EmailMessage[]; more: boolean }>
   >({});
   const [error, updateError] = useState("");
-  function reportError(message: string) {
+  const reportError = useCallback((message: string) => {
     updateError(message);
     if (message)
       notify({
@@ -69,7 +69,7 @@ export function EmailSettingsPanel() {
         title: "Email needs attention",
         message,
       });
-  }
+  }, []);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Template | null>(null);
@@ -141,7 +141,7 @@ export function EmailSettingsPanel() {
           );
       });
     return () => abort.abort();
-  }, []);
+  }, [reportError]);
   async function action(work: () => Promise<void>) {
     if (busy) return;
     setBusy(true);

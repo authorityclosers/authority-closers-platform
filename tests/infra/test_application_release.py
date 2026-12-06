@@ -434,11 +434,9 @@ def test_installer_requires_canonical_prepared_filesystem_roots() -> None:
 
 def test_edge_and_application_logs_redact_oauth_and_media_credentials() -> None:
     assert '"--no-access-log"' in PYTHON_DOCKERFILE
-    assert "request>uri query" in CADDYFILE
-    assert CADDYFILE.count("import credential_query_redaction") == 2
+    assert "request>uri regexp" in CADDYFILE
+    assert CADDYFILE.count("import credential_uri_redaction") == 2
     assert "log default {" in CADDYFILE.split("(base_security_headers)", maxsplit=1)[0]
-    for field in LOG_CREDENTIAL_QUERY_KEYS:
-        assert f"replace {field} REDACTED" in CADDYFILE
     assert "wrap json" in CADDYFILE
 
 
@@ -533,22 +531,22 @@ def adapted_foundation_caddy_config() -> dict:
 def _require_credential_filter(logger: dict) -> None:
     encoder = logger["encoder"]
     assert encoder["format"] == "filter"
-    path_filter = encoder["wrap"]
-    assert path_filter["format"] == "filter"
-    assert path_filter["wrap"]["format"] == "json"
-    path = path_filter["fields"]["request>uri"]
-    assert path == {
-        "filter": "regexp",
-        "regexp": r"^(/v1/lead-desk/email/unsubscribe/)[^?]*(.*)$",
-        "value": "${1}REDACTED${2}",
-    }
-    query = encoder["fields"]["request>uri"]
-    assert query["filter"] == "query"
-    assert len(query["actions"]) == len(LOG_CREDENTIAL_QUERY_KEYS)
-    assert {action["parameter"] for action in query["actions"]} == LOG_CREDENTIAL_QUERY_KEYS
-    assert all(
-        action["type"] == "replace" and action["value"] == "REDACTED" for action in query["actions"]
-    )
+    assert encoder["wrap"]["format"] == "json"
+    uri = encoder["fields"]["request>uri"]
+    assert uri["filter"] == "regexp" and uri["value"] == "${1}REDACTED"
+    pattern = re.compile(uri["regexp"])
+    capability = "fictional-sensitive-value"
+    for key in LOG_CREDENTIAL_QUERY_KEYS:
+        encoded = "".join(f"%{ord(char):02X}" for char in key)
+        for parameter in [key, encoded]:
+            value = f"/oauth/callback?{parameter}={capability}&safe=keep"
+            redacted = pattern.sub(lambda match: match[1] + "REDACTED", value)
+            assert capability not in redacted and "safe=keep" in redacted
+    for route in ["/v1/lead-desk/email/unsubscribe/", "/%761/lead-desk/email/%75nsubscribe/"]:
+        assert (
+            pattern.sub(lambda match: match[1] + "REDACTED", route + capability)
+            == route + "REDACTED"
+        )
 
 
 def _require_all_caddy_request_logs_redacted(config: dict) -> None:
@@ -590,8 +588,8 @@ def test_adapted_log_assertions_reject_incomplete_redaction(
         del logs["default"]["encoder"]
     elif mutation == "access-token-missing":
         access = next(log for name, log in logs.items() if name != "default")
-        actions = access["encoder"]["fields"]["request>uri"]["actions"]
-        actions[:] = [action for action in actions if action["parameter"] != "token"]
+        uri = access["encoder"]["fields"]["request>uri"]
+        uri["regexp"] = "only-an-unrelated-field"
     else:
         logs["default"]["exclude"].append("http.log.error")
     with pytest.raises((AssertionError, KeyError)):
@@ -1822,8 +1820,17 @@ def test_infisical_runner_accepts_only_named_environment_and_safe_path() -> None
     assert '--path="$secret_path"' in INFISICAL_RUNNER
 
 
+@pytest.mark.parametrize(
+    "route",
+    [
+        "/v1/lead-desk/email/unsubscribe/",
+        "/%761/lead-desk/email/%75nsubscribe/",
+        "/v1/lead-desk/email%2funsubscribe%2f",
+        "/oauth/callback?%74oken=",
+    ],
+)
 def test_real_unsubscribe_request_redacts_both_log_destinations(
-    adapted_foundation_caddy_config: dict, tmp_path: Path
+    adapted_foundation_caddy_config: dict, tmp_path: Path, route: str
 ) -> None:
     """A loopback-only synthetic request fails at a closed loopback upstream.
 
@@ -1925,15 +1932,16 @@ def test_real_unsubscribe_request_redacts_both_log_destinations(
                 except OSError:
                     assert time.monotonic() < deadline, "synthetic Caddy did not start"
                     time.sleep(0.05)
+            separator = "&" if "?" in route else "?"
             with pytest.raises(urllib.error.HTTPError) as caught:
                 urllib.request.urlopen(  # noqa: S310 - exact loopback-only synthetic endpoint
-                    f"http://127.0.0.1:{port}/v1/lead-desk/email/unsubscribe/{token}?token={query}",
+                    f"http://127.0.0.1:{port}{route}{token}{separator}token={query}",
                     timeout=5,
                 )
             assert caught.value.code == 502
             while True:
                 access, errors = access_path.read_text(), error_path.read_text()
-                if "unsubscribe/REDACTED" in access and "unsubscribe/REDACTED" in errors:
+                if "REDACTED" in access and "REDACTED" in errors:
                     break
                 assert time.monotonic() < deadline, (
                     "both destinations must retain safe route evidence"
@@ -1941,7 +1949,7 @@ def test_real_unsubscribe_request_redacts_both_log_destinations(
                 time.sleep(0.05)
             for output in [access, errors]:
                 assert token not in output and query not in output
-                assert "token=REDACTED" in output
+                assert "REDACTED" in output
             assert '"status":502' in access
         finally:
             process.terminate()

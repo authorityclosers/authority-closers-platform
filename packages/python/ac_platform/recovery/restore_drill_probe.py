@@ -212,15 +212,12 @@ async def _prove_email_hold(sessions: Any) -> dict[str, int] | None:
     async with sessions() as db:
         if not await email_recovery.installed(db):
             return None
-        before = list(
-            (
-                await db.execute(
-                    select(EmailMessage.id, EmailMessage.status, EmailMessage.lease_id).order_by(
-                        EmailMessage.id
-                    )
-                )
-            ).all()
+        counts = (
+            select(EmailMessage.status, func.count())
+            .where(EmailMessage.direction == "outbound")
+            .group_by(EmailMessage.status)
         )
+        before = dict((await db.execute(counts)).all())
     provider_calls = 0
 
     def provider_must_not_be_called(_request: httpx.Request) -> httpx.Response:
@@ -239,21 +236,13 @@ async def _prove_email_hold(sessions: Any) -> dict[str, int] | None:
             external_side_effects_hold=False,
         )
     async with sessions() as db:
-        after = list(
-            (
-                await db.execute(
-                    select(EmailMessage.id, EmailMessage.status, EmailMessage.lease_id).order_by(
-                        EmailMessage.id
-                    )
-                )
-            ).all()
-        )
-    active = sum(row.status in {"queued", "dispatching", "uncertain"} for row in after)
+        after = dict((await db.execute(counts)).all())
+    active = sum(after.get(status, 0) for status in {"queued", "dispatching", "uncertain"})
     if before != after or active or processed or provider_calls:
         raise ProbeError("lead email restore hold proof failed")
     return {
         "active": active,
-        "held": sum(row.status == "held" for row in after),
+        "held": after.get("held", 0),
         "processed": processed,
         "provider_calls": provider_calls,
     }

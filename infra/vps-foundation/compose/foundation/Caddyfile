@@ -1,13 +1,8 @@
-(credential_query_redaction) {
-	request>uri query {
-		replace code REDACTED
-		replace state REDACTED
-		replace access_token REDACTED
-		replace refresh_token REDACTED
-		replace id_token REDACTED
-		replace client_secret REDACTED
-		replace token REDACTED
-	}
+(credential_uri_redaction) {
+	# One URI filter covers unsubscribe path capabilities and sensitive query
+	# values, including percent-encoded route/key bytes. Multiple filters on
+	# one field do not compose. Retain route prefixes, never capabilities.
+	request>uri regexp `(?i)(^(?:/|%2f)(?:v|%76)(?:1|%31)(?:/|%2f)(?:l|%6c)(?:e|%65)(?:a|%61)(?:d|%64)(?:\-|%2d)(?:d|%64)(?:e|%65)(?:s|%73)(?:k|%6b)(?:/|%2f)(?:e|%65)(?:m|%6d)(?:a|%61)(?:i|%69)(?:l|%6c)(?:/|%2f)(?:u|%75)(?:n|%6e)(?:s|%73)(?:u|%75)(?:b|%62)(?:s|%73)(?:c|%63)(?:r|%72)(?:i|%69)(?:b|%62)(?:e|%65)(?:/|%2f)|[?&](?:(?:c|%63)(?:o|%6f)(?:d|%64)(?:e|%65)|(?:s|%73)(?:t|%74)(?:a|%61)(?:t|%74)(?:e|%65)|(?:a|%61)(?:c|%63)(?:c|%63)(?:e|%65)(?:s|%73)(?:s|%73)(?:_|%5f)(?:t|%74)(?:o|%6f)(?:k|%6b)(?:e|%65)(?:n|%6e)|(?:r|%72)(?:e|%65)(?:f|%66)(?:r|%72)(?:e|%65)(?:s|%73)(?:h|%68)(?:_|%5f)(?:t|%74)(?:o|%6f)(?:k|%6b)(?:e|%65)(?:n|%6e)|(?:i|%69)(?:d|%64)(?:_|%5f)(?:t|%74)(?:o|%6f)(?:k|%6b)(?:e|%65)(?:n|%6e)|(?:c|%63)(?:l|%6c)(?:i|%69)(?:e|%65)(?:n|%6e)(?:t|%74)(?:_|%5f)(?:s|%73)(?:e|%65)(?:c|%63)(?:r|%72)(?:e|%65)(?:t|%74)|(?:t|%74)(?:o|%6f)(?:k|%6b)(?:e|%65)(?:n|%6e))=)[^&]*` `${1}REDACTED`
 }
 
 {
@@ -21,12 +16,8 @@
 	# access logger below is a separate destination and cannot redact these.
 	log default {
 		format filter {
-			import credential_query_redaction
-			# Chain field filters: one field cannot have two filters in a map.
-			wrap filter {
-				request>uri regexp `^(/v1/lead-desk/email/unsubscribe/)[^?]*(.*)$` `${1}REDACTED${2}`
-				wrap json
-			}
+			import credential_uri_redaction
+			wrap json
 		}
 	}
 }
@@ -69,12 +60,8 @@
 	log {
 		output stdout
 		format filter {
-			import credential_query_redaction
-			# Chain field filters: one field cannot have two filters in a map.
-			wrap filter {
-				request>uri regexp `^(/v1/lead-desk/email/unsubscribe/)[^?]*(.*)$` `${1}REDACTED${2}`
-				wrap json
-			}
+			import credential_uri_redaction
+			wrap json
 		}
 	}
 }

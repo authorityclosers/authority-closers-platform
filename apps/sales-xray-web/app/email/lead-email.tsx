@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   emailCall,
   EmailError,
@@ -26,16 +26,19 @@ export function LeadEmail({ leadId }: { leadId: string }) {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [error, updateError] = useState("");
-  function reportError(message: string) {
-    updateError(message);
-    if (message)
-      notify({
-        id: `lead-email-${leadId}`,
-        tone: "error",
-        title: "Email needs attention",
-        message,
-      });
-  }
+  const reportError = useCallback(
+    (message: string) => {
+      updateError(message);
+      if (message)
+        notify({
+          id: `lead-email-${leadId}`,
+          tone: "error",
+          title: "Email needs attention",
+          message,
+        });
+    },
+    [leadId],
+  );
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(false);
@@ -80,7 +83,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
           );
       });
     return () => abort.abort();
-  }, [open, path]);
+  }, [open, path, reportError]);
 
   async function refresh() {
     reportError("");

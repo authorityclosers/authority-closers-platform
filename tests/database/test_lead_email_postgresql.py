@@ -923,8 +923,13 @@ def test_email_model_metadata_matches_frozen_migration(postgres_harness: Any) ->
         assert compare_metadata(context, model_metadata()) == []
 
 
+@pytest.mark.parametrize("with_credentials", [True, False])
 def test_real_read_auth_concurrent_email_reads_dispatch_and_disconnect(
-    postgres_harness: Any, tmp_path: Path, configured: providers.App
+    postgres_harness: Any,
+    tmp_path: Path,
+    configured: providers.App,
+    monkeypatch: pytest.MonkeyPatch,
+    with_credentials: bool,
 ) -> None:
     """Three authenticated readers retain shared identity locks at the same time.
 
@@ -939,6 +944,8 @@ def test_real_read_auth_concurrent_email_reads_dispatch_and_disconnect(
         setup, lead_id, mailbox_id = await setup_world(postgres_harness, tmp_path, configured)
         try:
             message_id = await queued(setup, lead_id, mailbox_id)
+            if not with_credentials:
+                monkeypatch.delenv("AC_EMAIL_MICROSOFT_CLIENT_SECRET")
             barrier = asyncio.Barrier(3)
             readers_authenticated = asyncio.Event()
             original_read = setup.require_actor.read_only
