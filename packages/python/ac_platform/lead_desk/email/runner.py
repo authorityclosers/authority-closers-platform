@@ -107,7 +107,7 @@ async def validate(
             raise DeskError(409, "The mailbox connection changed. Compose a new email.")
         if providers.app(cast(providers.Provider, mb.provider)) is None:
             raise providers.ProviderError("unavailable")
-    elif providers.bulk_app() is None:
+    if row.campaign_id is not None and providers.bulk_app() is None:
         raise providers.ProviderError("unavailable")
     return lead, mb
 

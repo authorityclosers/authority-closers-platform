@@ -11,7 +11,6 @@ import base64
 import hashlib
 import hmac
 import json
-import os
 import re
 from contextlib import suppress
 from datetime import datetime
@@ -22,7 +21,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ac_platform.lead_desk.email import service
+from ac_platform.lead_desk.email import providers, service
 from ac_platform.lead_desk.email.content import ContentError, address, message_id
 from ac_platform.lead_desk.email.models import EmailMessage, EmailWebhook
 from ac_platform.lead_desk.models import Lead, LeadTouch
@@ -34,12 +33,12 @@ class InvalidWebhook(ValueError):
 
 
 def verify(raw: bytes, headers: Any, *, now: datetime) -> tuple[str, dict[str, Any]]:
-    secret = os.environ.get("AC_EMAIL_RESEND_WEBHOOK_SECRET", "")
+    key = providers.webhook_key()
     sid, timestamp, signature = (
         headers.get(name, "") for name in ("svix-id", "svix-timestamp", "svix-signature")
     )
     if (
-        not secret.startswith("whsec_")
+        key is None
         or not re.fullmatch(r"[A-Za-z0-9_-]{1,200}", sid)
         or not re.fullmatch(r"[0-9]{1,12}", timestamp)
         or len(signature) > 4096
@@ -49,9 +48,6 @@ def verify(raw: bytes, headers: Any, *, now: datetime) -> tuple[str, dict[str, A
     if abs(int(timestamp) - now.timestamp()) > 300:
         raise InvalidWebhook("Invalid email webhook.")
     try:
-        key = base64.b64decode(secret[6:], validate=True)
-        if len(key) < 16:
-            raise ValueError
         expected = base64.b64encode(
             hmac.new(
                 key, sid.encode() + b"." + timestamp.encode() + b"." + raw, hashlib.sha256

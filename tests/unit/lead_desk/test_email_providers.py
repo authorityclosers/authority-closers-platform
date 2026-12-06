@@ -342,6 +342,9 @@ def test_bulk_config_never_reuses_transactional_from_identity() -> None:
         "AC_RESEND_API_KEY": "fictional-resend",
         "AC_EMAIL_BULK_FROM": "sales@mail.salesxray.in",
         "AC_EMAIL_BULK_DOMAIN_VERIFIED": "1",
+        "AC_EMAIL_RESEND_WEBHOOK_SECRET": "whsec_" + base64.b64encode(b"s" * 32).decode(),
+        "AC_EMAIL_RESEND_WEBHOOK_EVENTS": "email.bounced,email.complained",
+        "AC_EMAIL_RESEND_WEBHOOK_SETUP_EVIDENCE": "fictional-setup-review",
     }
     cfg = bulk_app(env)
     assert cfg is not None and "fictional-resend" not in repr(cfg)
@@ -440,3 +443,16 @@ def test_reply_matching_requires_verified_lineage_and_refuses_ambiguity() -> Non
         assert match(changed, [sent]) is None
     assert match(reply, [sent, replace(sent, lead_id=uuid4())]) is None
     assert match(reply, [sent, replace(sent, tenant_id=uuid4(), lead_id=uuid4())]) == lead
+
+
+@pytest.mark.parametrize("secret", ["", "invalid", "whsec_%%%", "whsec_eA==", "whsec_" + "s" * 600])
+def test_bulk_readiness_requires_the_same_valid_key_as_signature_verification(secret: str) -> None:
+    env = {
+        "AC_RESEND_API_KEY": "fictional-resend",
+        "AC_EMAIL_BULK_FROM": "sales@mail.salesxray.in",
+        "AC_EMAIL_BULK_DOMAIN_VERIFIED": "1",
+        "AC_EMAIL_RESEND_WEBHOOK_SECRET": secret,
+        "AC_EMAIL_RESEND_WEBHOOK_EVENTS": "email.bounced,email.complained",
+        "AC_EMAIL_RESEND_WEBHOOK_SETUP_EVIDENCE": "fictional-setup-review",
+    }
+    assert bulk_app(env) is None

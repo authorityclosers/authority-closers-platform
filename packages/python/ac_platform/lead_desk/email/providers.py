@@ -373,6 +373,21 @@ class BulkApp:
     sender: str
 
 
+REQUIRED_WEBHOOK_EVENTS = frozenset({"email.bounced", "email.complained"})
+
+
+def webhook_key(env: Mapping[str, str] | None = None) -> bytes | None:
+    env = os.environ if env is None else env
+    secret = env.get("AC_EMAIL_RESEND_WEBHOOK_SECRET", "")
+    if not secret.startswith("whsec_") or len(secret) > 512:
+        return None
+    try:
+        key = base64.b64decode(secret[6:], validate=True)
+    except ValueError:
+        return None
+    return key if len(key) >= 16 else None
+
+
 def bulk_app(env: Mapping[str, str] | None = None) -> BulkApp | None:
     env = os.environ if env is None else env
     key, sender = (
@@ -385,6 +400,11 @@ def bulk_app(env: Mapping[str, str] | None = None) -> BulkApp | None:
         return None
     if (
         not key
+        or webhook_key(env) is None
+        or not REQUIRED_WEBHOOK_EVENTS.issubset(
+            {event.strip() for event in env.get("AC_EMAIL_RESEND_WEBHOOK_EVENTS", "").split(",")}
+        )
+        or not 1 <= len(env.get("AC_EMAIL_RESEND_WEBHOOK_SETUP_EVIDENCE", "").strip()) <= 512
         or sender.rsplit("@", 1)[1] != "mail.salesxray.in"
         or env.get("AC_EMAIL_BULK_DOMAIN_VERIFIED") != "1"
     ):

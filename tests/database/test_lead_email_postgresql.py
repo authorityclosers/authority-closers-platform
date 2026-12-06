@@ -55,6 +55,11 @@ def configured(monkeypatch: pytest.MonkeyPatch) -> providers.App:
     monkeypatch.setenv("AC_RESEND_API_KEY", "fictional-resend-secret")
     monkeypatch.setenv("AC_EMAIL_BULK_FROM", "hello@mail.salesxray.in")
     monkeypatch.setenv("AC_EMAIL_BULK_DOMAIN_VERIFIED", "1")
+    monkeypatch.setenv(
+        "AC_EMAIL_RESEND_WEBHOOK_SECRET", "whsec_" + base64.b64encode(b"s" * 32).decode()
+    )
+    monkeypatch.setenv("AC_EMAIL_RESEND_WEBHOOK_EVENTS", "email.bounced,email.complained")
+    monkeypatch.setenv("AC_EMAIL_RESEND_WEBHOOK_SETUP_EVIDENCE", "fictional-setup-review")
     cfg = providers.app("microsoft")
     assert cfg is not None
     return cfg
@@ -1233,6 +1238,182 @@ def test_restore_marker_waits_for_provider_call_then_fences_acknowledgement(
                         external_side_effects_hold=False,
                     )
                     is None
+                )
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+@pytest.mark.parametrize("event_kind", ["email.bounced", "email.complained"])
+def test_signed_suppression_event_blocks_the_next_queued_recipient(
+    postgres_harness: Any, tmp_path: Path, configured: providers.App, event_kind: str
+) -> None:
+    import hashlib
+    import hmac
+    import json
+
+    from ac_platform.lead_desk.email import webhook
+
+    async def exercise() -> None:
+        setup, lead_id, mailbox_id = await setup_world(postgres_harness, tmp_path, configured)
+        calls = []
+        try:
+            async with setup.sessions() as db, db.begin():
+                template_id = uuid4()
+                await service.save_template(
+                    desk(setup, db),
+                    template_id,
+                    service.TemplateCommand(
+                        command_id=uuid4(),
+                        expected_version=0,
+                        name="Welcome",
+                        subject="Hello",
+                        body="<p>Hello</p>",
+                    ),
+                )
+                job = await service.create_campaign(
+                    desk(setup, db),
+                    service.CampaignCommand(
+                        command_id=uuid4(),
+                        name="Fictional list",
+                        template_id=template_id,
+                        template_version=1,
+                        lead_ids=[lead_id],
+                        reply_to="sender@example.test",
+                    ),
+                )
+                first_id = await db.scalar(
+                    select(EmailMessage.id).where(EmailMessage.campaign_id == job.id)
+                )
+            assert first_id is not None
+            next_id = await queued(setup, lead_id, mailbox_id)
+            now = datetime.now(UTC)
+            async with setup.sessions() as db, db.begin():
+                row = await db.get(EmailMessage, first_id)
+                assert row is not None
+                row.status, row.provider_id = "accepted", "fictional-resend-id"
+                row.attempted_at = now
+            raw = json.dumps(
+                {
+                    "type": event_kind,
+                    "data": {
+                        "email_id": "fictional-resend-id",
+                        "from": "hello@mail.salesxray.in",
+                        "to": ["buyer@example.test"],
+                        "tags": {
+                            "sx_email_id": str(first_id),
+                            "sx_tenant_id": str(setup.state.tenant_id),
+                        },
+                    },
+                }
+            ).encode()
+            sid, timestamp = "fictional-suppression", str(int(now.timestamp()))
+            signature = base64.b64encode(
+                hmac.new(
+                    b"s" * 32, sid.encode() + b"." + timestamp.encode() + b"." + raw, hashlib.sha256
+                ).digest()
+            ).decode()
+            event_id, body = webhook.verify(
+                raw,
+                {"svix-id": sid, "svix-timestamp": timestamp, "svix-signature": "v1," + signature},
+                now=now,
+            )
+            assert await webhook.apply(setup.sessions, event_id, body, now=now)
+            assert (
+                await runner.claim(
+                    setup.sessions,
+                    next_id,
+                    now=now,
+                    environment="staging",
+                    external_side_effects_hold=False,
+                )
+                is None
+            )
+            async with setup.sessions() as db:
+                row = await db.get(EmailMessage, next_id)
+                assert row is not None and row.status == "cancelled"
+            assert not calls
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+@pytest.mark.parametrize("broken", ["key", "events", "evidence"])
+def test_bulk_setup_breakage_stops_creation_and_existing_dispatch(
+    postgres_harness: Any,
+    tmp_path: Path,
+    configured: providers.App,
+    monkeypatch: pytest.MonkeyPatch,
+    broken: str,
+) -> None:
+
+    async def exercise() -> None:
+        setup, lead_id, _ = await setup_world(postgres_harness, tmp_path, configured)
+        try:
+            template_id = uuid4()
+            async with setup.sessions() as db, db.begin():
+                await service.save_template(
+                    desk(setup, db),
+                    template_id,
+                    service.TemplateCommand(
+                        command_id=uuid4(),
+                        expected_version=0,
+                        name="Welcome",
+                        subject="Hello",
+                        body="<p>Hello</p>",
+                    ),
+                )
+                command = service.CampaignCommand(
+                    command_id=uuid4(),
+                    name="Fictional list",
+                    template_id=template_id,
+                    template_version=1,
+                    lead_ids=[lead_id],
+                    reply_to="sender@example.test",
+                )
+                job = await service.create_campaign(desk(setup, db), command)
+                message_id = await db.scalar(
+                    select(EmailMessage.id).where(EmailMessage.campaign_id == job.id)
+                )
+            assert message_id is not None
+            lease = await runner.claim(
+                setup.sessions,
+                message_id,
+                now=datetime.now(UTC),
+                environment="staging",
+                external_side_effects_hold=False,
+            )
+            assert lease is not None
+            variable = {
+                "key": "AC_EMAIL_RESEND_WEBHOOK_SECRET",
+                "events": "AC_EMAIL_RESEND_WEBHOOK_EVENTS",
+                "evidence": "AC_EMAIL_RESEND_WEBHOOK_SETUP_EVIDENCE",
+            }[broken]
+            monkeypatch.setenv(variable, "invalid" if broken == "key" else "")
+            async with setup.sessions() as db, db.begin():
+                with pytest.raises(providers.ProviderError):
+                    await service.create_campaign(
+                        desk(setup, db), command.model_copy(update={"command_id": uuid4()})
+                    )
+
+            def provider(_request: httpx.Request) -> httpx.Response:
+                pytest.fail("incomplete webhook setup must stop existing bulk dispatch")
+
+            async with httpx.AsyncClient(transport=httpx.MockTransport(provider)) as client:
+                assert (
+                    await runner.deliver(
+                        setup.sessions,
+                        message_id,
+                        lease,
+                        client,
+                        now=datetime.now(UTC),
+                        environment="staging",
+                        origin=ORIGIN,
+                        external_side_effects_hold=False,
+                    )
+                    == "failed"
                 )
         finally:
             await setup.engine.dispose()
