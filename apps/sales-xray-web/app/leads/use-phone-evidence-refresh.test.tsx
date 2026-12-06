@@ -118,3 +118,20 @@ it.each([true, false])(
     expect(refresh).toHaveBeenCalledOnce();
   },
 );
+
+it("defers a hidden browser attachment refresh until visible without refreshing unrelated resumes", async () => {
+  phone.app = false;
+  const refresh = vi.fn();
+  await mount("lead-a", refresh);
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  await tick();
+  expect(refresh).not.toHaveBeenCalled();
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  await act(async () => notifyLeadEvidenceChanged("lead-a"));
+  await tick();
+  expect(refresh).not.toHaveBeenCalled();
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  await tick();
+  expect(refresh).toHaveBeenCalledOnce();
+});

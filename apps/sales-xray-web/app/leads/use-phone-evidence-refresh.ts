@@ -22,10 +22,15 @@ export function usePhoneEvidenceRefresh(
   useEffect(() => {
     if (!leadId) return;
     let stopped = false;
+    let pending = false;
     let controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const read = () => {
-      if (document.visibilityState === "hidden") return;
+      if (document.visibilityState === "hidden") {
+        pending = true;
+        return;
+      }
+      pending = false;
       clearTimeout(timer);
       timer = setTimeout(() => {
         if (!stopped) {
@@ -46,14 +51,17 @@ export function usePhoneEvidenceRefresh(
           if (event === "calls" || event === "resume") read();
         })
       : () => undefined;
-    if (phone) document.addEventListener("visibilitychange", read);
+    const visible = () => {
+      if (phone || pending) read();
+    };
+    document.addEventListener("visibilitychange", visible);
     return () => {
       stopped = true;
       controller.abort();
       clearTimeout(timer);
       stop();
       window.removeEventListener("sx-lead-evidence", changed);
-      document.removeEventListener("visibilitychange", read);
+      document.removeEventListener("visibilitychange", visible);
     };
   }, [leadId]);
 }
