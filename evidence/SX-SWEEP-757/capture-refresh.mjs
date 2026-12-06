@@ -5,7 +5,8 @@ import { chromium } from "playwright";
 import { routeFixtureRequest } from "../../scripts/ci/sales_xray_visual.mjs";
 
 export async function capturePolicyRefresh(origin, output) {
-  const routes = new Set(["/review-fixture/whatsapp-dispatch?state=refresh"]);
+  const base = "/review-fixture/whatsapp-dispatch?state=refresh";
+  const routes = new Set([base, `${base}&theme=light`, `${base}&theme=dark`]);
   const browser = await chromium.launch();
   const receipts = [];
   try {
