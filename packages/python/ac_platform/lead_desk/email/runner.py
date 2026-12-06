@@ -198,8 +198,15 @@ async def claim(
         if initial is None:
             return None
         # Identity fences always precede tenant serialization, as in HTTP auth.
+        authorized = True
         try:
             desk = await desk_for(db, initial, now)
+        except DeskError:
+            authorized = False
+            desk = LeadDesk(
+                db, Viewer(initial.actor_id, initial.tenant_id, "", "Email hold"), now=now
+            )
+        try:
             await recovery.generation(db, expected=initial.recovery_generation or 0)
         except DeskError:
             return None
@@ -211,6 +218,9 @@ async def claim(
             .execution_options(populate_existing=True)
         )
         if row is None or row.status != "queued":
+            return None
+        if not authorized:
+            service.transition(desk, row, "cancelled", "execution_not_allowed")
             return None
         try:
             # All per-tenant commands follow the same ordering, preventing quota races.
@@ -341,8 +351,15 @@ async def deliver(
         if initial is None:
             return None
         # Identity fences always precede tenant serialization, as in HTTP auth.
+        authorized = True
         try:
             desk = await desk_for(db, initial, now)
+        except DeskError:
+            authorized = False
+            desk = LeadDesk(
+                db, Viewer(initial.actor_id, initial.tenant_id, "", "Email hold"), now=now
+            )
+        try:
             await recovery.generation(db, expected=initial.recovery_generation or 0)
         except DeskError:
             return None
@@ -355,6 +372,10 @@ async def deliver(
         )
         if row is None or row.status != "dispatching" or row.lease_id != lease_id:
             return None
+        if not authorized:
+            service.transition(desk, row, "cancelled", "execution_not_allowed")
+            await _touch(desk, row, sent=False)
+            return row.status
         desk = LeadDesk(db, Viewer(row.actor_id, row.tenant_id, "", "Email sender"), now=now)
         started = False
         mb = None
