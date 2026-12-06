@@ -13,6 +13,8 @@ export type CaptureCall = {
   state: CaptureState;
   submission_id: string | null;
   attention: boolean;
+  /** False only for a measured call-log result with no talk. Older APIs omit it. */
+  recording_expected?: boolean | null;
 };
 export type CaptureRate = {
   person_id: string;

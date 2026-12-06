@@ -1,0 +1,71 @@
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sx-accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.trigger:disabled {
+  color: var(--sx-muted);
+  cursor: default;
+}
+.body {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.body h2,
+.body p {
+  margin: 0;
+}
+.body h2 {
+  padding-inline-end: 44px;
+}
+.picker {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.picker input {
+  min-height: 48px;
+  max-width: 100%;
+  font: inherit;
+}
+.consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 48px;
+  cursor: pointer;
+}
+.consent input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--sx-accent);
+}
+.body summary {
+  min-height: 44px;
+  cursor: pointer;
+}
+.footer {
+  padding: 16px;
+  display: grid;
+}
+.loading {
+  display: grid;
+  gap: 16px;
+  padding-top: 16px;
+}
+.loading span {
+  height: 48px;
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-sunken);
+}

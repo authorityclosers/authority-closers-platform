@@ -35,6 +35,7 @@ vi.mock("../leads/native-phone", async (original) => ({
   autoCaptureStatus: vi.fn(async () => null),
   autoCaptureSetup: vi.fn(),
   setupStatus: vi.fn(async () => null),
+  recordingHealth: vi.fn(async () => null),
   recorderOpen: vi.fn(async () => true),
   openDialer: vi.fn(),
   pickRecordingsFolder: vi.fn(async () => null),
@@ -97,29 +98,31 @@ it("brings the recording check into view when a link asks for it", async () => {
   expect(scrolled).toHaveBeenCalledWith({ block: "start" });
   window.history.replaceState(null, "", "/");
 });
-it("server missing and report receipts outrank a stale native queue", async () => {
+it("keeps a matched phone recording over a missing deadline, then shows its report", async () => {
   vi.mocked(autoCaptureStates).mockResolvedValue([
     { eventId: "event", state: "waiting" },
   ]);
-  vi.mocked(readCaptureGuard).mockResolvedValue({
+  const guard = {
     generated_at: "2026-10-29",
     rates: [],
-    calls: [
-      {
-        event_id: "event",
-        lead_id: "lead",
-        person_id: "person",
-        at: "2026-10-29",
-        state: "missing",
-        submission_id: null,
-        attention: false,
-      },
-    ],
-  });
+    calls: [serverCall({ at: "2026-10-29", state: "missing" })],
+  };
+  vi.mocked(readCaptureGuard).mockResolvedValue(guard);
   await render(<AutoCaptureState eventId="event" />);
-  // Competitor teardown, item 7: the row says where the recording is, then its fix.
-  expect(host.textContent).toContain("Recording: not found");
-  expect(host.textContent).toContain("Fix recording");
+  // A native waiting job already has a matched file; a server deadline cannot undo it.
+  expect(host.textContent).toContain("Recording: arrived · Waiting to upload");
+  expect(host.textContent).not.toContain("Fix recording");
+  vi.mocked(readCaptureGuard).mockResolvedValue({
+    ...guard,
+    calls: [serverCall({ state: "report_ready" })],
+  });
+  await act(async () => {
+    window.dispatchEvent(
+      new CustomEvent("sx-phone", { detail: { event: "recordings" } }),
+    );
+  });
+  expect(host.textContent).toContain("Recording: arrived · Report ready");
+  expect(host.textContent).not.toContain("Waiting to upload");
 });
 it("keeps an older app's native state when server evidence is unavailable", async () => {
   vi.mocked(autoCaptureStates).mockResolvedValue([
@@ -650,7 +653,7 @@ it("names the fix 3 minutes after a folder phone's call with no recording", () =
   expect(autoRecord).toMatchObject({
     label: "No recording yet",
     stuck: false,
-    fix: { label: "Turn on Auto record in your Phone app" },
+    fix: { label: "Check recording", sheet: true },
   });
   expect(
     trackFor(
@@ -708,7 +711,7 @@ it("picks the folder only when none of the known folders is on the phone", () =>
   ).toBeNull();
   expect(folderRecorder(null)).toBeNull();
 });
-it("opens the Phone app's call recording setting from a waiting row", async () => {
+it("opens a recording check when a missing file has no fresh health evidence", async () => {
   vi.mocked(setupStatus).mockResolvedValueOnce(
     parseSetup({
       checks: {},
@@ -735,10 +738,11 @@ it("opens the Phone app's call recording setting from a waiting row", async () =
   await act(async () => {});
   expect(host.textContent).toContain("No recording yet");
   const fix = [...host.querySelectorAll("button")].find(
-    (button) => button.textContent === "Turn on Auto record in your Phone app",
+    (button) => button.textContent === "Check recording",
   );
   await act(async () => fix?.click());
-  expect(recorderOpen).toHaveBeenCalledWith("settings");
+  expect(fix).toBeDefined();
+  expect(recorderOpen).not.toHaveBeenCalled();
   expect(pickRecordingsFolder).not.toHaveBeenCalled();
 });
 
