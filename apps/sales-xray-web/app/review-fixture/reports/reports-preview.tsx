@@ -3,17 +3,62 @@
 /**
  * Reports with fictional numbers, for the visual matrix: an owner (default),
  * `?role=seller` (no team reports), `?quiet=1` (a new account: nothing stands
- * out, plain lines), `?loading=1` (every line still loading).
+ * out, plain lines), `?loading=1` (every line still loading), `?failed=1` (one failed
+ * category that succeeds through the real corner Try again action).
  */
 
 import { Suspense, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 
-import { ReportsHub } from "../../reports/reports-hub";
+import {
+  ReportsHub,
+  useReportsData,
+  type ReportsReaders,
+} from "../../reports/reports-hub";
 import { REPORTS_FIXTURE } from "../../reports/reports-fixture";
 import { CallsReport } from "../../leads/calls-report";
 import type { CallReport } from "../../leads/leads-client";
 import { NoticeCenter } from "../../notice-center";
+
+/** Only injected fictional readers: the same loader/notices as the live route. */
+function ResultsFixture({
+  manager,
+  failed,
+  loading,
+  quiet,
+}: {
+  manager: boolean;
+  failed: boolean;
+  loading: boolean;
+  quiet: boolean;
+}) {
+  const readers = useMemo<ReportsReaders>(() => {
+    let callsAttempts = 0;
+    return {
+      calls: () => {
+        if (loading) return new Promise(() => undefined);
+        // Both bounded attempts fail; the next user retry resolves normally.
+        if (failed && ++callsAttempts <= 2)
+          return Promise.reject(new TypeError("Fictional network failure"));
+        return Promise.resolve(quiet ? null : REPORTS_FIXTURE.calls);
+      },
+      pipeline: () =>
+        loading
+          ? new Promise(() => undefined)
+          : Promise.resolve(quiet ? null : REPORTS_FIXTURE.pipeline),
+      performance: () =>
+        loading
+          ? new Promise(() => undefined)
+          : Promise.resolve(quiet ? null : REPORTS_FIXTURE.performance),
+      sla: () =>
+        loading
+          ? new Promise(() => undefined)
+          : Promise.resolve(quiet ? null : REPORTS_FIXTURE.sla),
+    };
+  }, [failed, loading, quiet]);
+  const data = useReportsData(manager, readers);
+  return <ReportsHub manager={manager} data={data} />;
+}
 
 function Preview() {
   const params = useSearchParams();
@@ -56,30 +101,19 @@ function Preview() {
       },
     [failed, loading, quiet],
   );
-  const data = loading
-    ? {}
-    : failed
-      ? {
-          ...REPORTS_FIXTURE,
-          calls: null,
-          errors: {
-            calls: {
-              status: 0,
-              message:
-                "The report couldn't load. Check your connection and try again.",
-            },
-          },
-        }
-      : quiet
-        ? { calls: null, pipeline: null, performance: null, sla: null }
-        : REPORTS_FIXTURE;
   return (
     <main style={{ padding: 16, maxWidth: 960, margin: "0 auto" }}>
       <h1 style={{ margin: "0 0 16px" }}>Reports</h1>
       {calls ? (
         <CallsReport read={readCalls} />
       ) : (
-        <ReportsHub manager={manager} data={data} />
+        <ResultsFixture
+          key={`${manager}-${failed}-${loading}-${quiet}`}
+          manager={manager}
+          failed={failed}
+          loading={loading}
+          quiet={quiet}
+        />
       )}
       <NoticeCenter />
     </main>

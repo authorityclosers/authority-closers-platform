@@ -13,3 +13,11 @@ Review fixtures (fictional, development only): /review-fixture/reports?failed=1;
 Main Application validation green: run 47658231980. Pre-implementation open PR file lists do not overlap #754–#757. pr-check and exact-head CI are recorded in the external SWEEP.md as they complete.
 
 Production investigation remains read-only. Worker logs contain no lines, so absence of failures cannot be inferred. Known account sessions expired, but old-host requests cannot be attributed to people from available logs. Short-call report holds are intentional policy. This patch does not claim to fix a pre-boot HTTP/2 connection failure or prove a physical Android journey.
+
+## Review follow-up — 6 December
+
+Addressed both P3 items in REVIEW-761.md on the same task branch. Results fixtures now run the actual useReportsData hook with fictional injected readers and the actual NoticeCenter. The calls category fails both bounded attempts, and succeeds when the user taps Try again. A focused StrictMode integration test clicks the folded notice and verifies successful facts, notice removal and no network reads.
+
+Calls now has seller-row outlines using the same 20/18 px line boxes, padding and gaps as ready rows. A persistent phone results container reserves one 66 px row initially; later reads use the last successful active-seller count, without keeping stale names or totals visible. The desktop 140 px loading outline remains. Unknown initial seller counts and wrapped long rows cannot be predicted; the matched one-seller phone captures are the bounded layout proof.
+
+64 focused tests pass across six files; application typecheck and pr-check pass locally. Local runs are serial under nice/ionice as the worker brief requests. Runner proof helper capture-recovery.mjs exercises before/folded/after recovery and matched loading/ready at 390/360/1440 light/dark against an isolated fixture server. Source/request adaptation and exact remote outcomes are retained externally; no production or staging deployment is implied. Full UI and v1.107.0 production holds remain pending.

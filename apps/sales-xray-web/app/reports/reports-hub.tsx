@@ -296,6 +296,17 @@ function useKind(): [ReportKind, (next: ReportKind) => void] {
   ];
 }
 
+export type ReportsReaders = {
+  [K in ReportKey]: (signal: AbortSignal) => Promise<ReportsValues[K]>;
+};
+
+const REPORTS_READERS: ReportsReaders = {
+  calls: readCallSummary,
+  pipeline: (signal) => readPipelineReport({ days: 30 }, signal),
+  performance: (signal) => readPerformance(7, signal),
+  sla: (signal) => waCall<SlaReport>("/reports/sla", { signal }),
+};
+
 type ReportsLoad = { manager: boolean; version: number; data: ReportsData };
 
 function currentReports(
@@ -315,7 +326,10 @@ function currentReports(
 }
 
 /** Independent bounded reads: failures stay distinct from an empty report. */
-export function useReportsData(manager: boolean): ReportsData {
+export function useReportsData(
+  manager: boolean,
+  readers: ReportsReaders = REPORTS_READERS,
+): ReportsData {
   const [loaded, setLoaded] = useState<ReportsLoad>({
     manager,
     version: 0,
@@ -368,14 +382,14 @@ export function useReportsData(manager: boolean): ReportsData {
         },
       );
     };
-    load("calls", readCallSummary);
-    load("pipeline", (signal) => readPipelineReport({ days: 30 }, signal));
+    load("calls", readers.calls);
+    load("pipeline", readers.pipeline);
     if (manager) {
-      load("performance", (signal) => readPerformance(7, signal));
-      load("sla", (signal) => waCall<SlaReport>("/reports/sla", { signal }));
+      load("performance", readers.performance);
+      load("sla", readers.sla);
     }
     return () => controller.abort();
-  }, [manager, version]);
+  }, [manager, version, readers]);
   useEffect(() => {
     const errors = Object.values(data.errors ?? {});
     if (!errors.length) return;

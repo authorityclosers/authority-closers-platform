@@ -38,15 +38,31 @@
 
 .seller strong {
   font-size: var(--sx-text-sm);
+  line-height: 20px;
+  min-height: 20px;
 }
 
-.seller span {
+.seller > span {
   color: var(--sx-ink-2);
   font-size: var(--sx-text-xs);
+  line-height: 18px;
+  min-height: 18px;
   font-variant-numeric: tabular-nums;
 }
 
+/* The outline uses the same two line boxes and padding as a seller row. */
+.seller strong,
+.seller > span {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
 @media (max-width: 760px) {
+  .results {
+    min-height: 66px;
+  }
+
   .sellers {
     display: grid;
   }
