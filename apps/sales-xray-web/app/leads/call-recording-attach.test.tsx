@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   policy: vi.fn(),
   upload: vi.fn(),
   notify: vi.fn(),
+  attempt: vi.fn(async (_key: string) => "own-attempt-submission"),
 }));
 vi.mock("../workspace-access", () => ({
   useWorkspaceAccess: () => ({
@@ -25,6 +26,7 @@ vi.mock("../workspace-access", () => ({
 }));
 vi.mock("./leads-client", () => ({ readLead: mocks.read }));
 vi.mock("./simulated-call", () => ({
+  attemptId: mocks.attempt,
   readUploadPolicy: mocks.policy,
   runRecordingUpload: mocks.upload,
 }));
@@ -146,6 +148,43 @@ it("reuses the same attempt after a failed upload and keeps call identity", asyn
     callEventId: "call-target",
   });
 });
+
+it.each([true, false])(
+  "resumes only its own attachment after analysis fails (own: %s)",
+  async (own) => {
+    mocks.upload.mockImplementationOnce(async () => {
+      mocks.read.mockResolvedValue({
+        ...lead,
+        events: [
+          {
+            kind: "call",
+            event_id: "call-target",
+            recording: true,
+            submission_id: own
+              ? "own-attempt-submission"
+              : "unrelated-submission",
+          },
+        ],
+      });
+      throw new Error("Synthetic failure after attachment");
+    });
+    await open();
+    await choose();
+    await act(async () => consent().click());
+    await act(async () => send().click());
+    const first = mocks.upload.mock.calls[0][0];
+    expect(mocks.attempt).toHaveBeenLastCalledWith(
+      `lead-recording:lead-target:${first.attempt}`,
+    );
+    await act(async () => send().click());
+    expect(mocks.upload).toHaveBeenCalledTimes(own ? 2 : 1);
+    if (own)
+      expect(mocks.upload.mock.calls[1][0]).toMatchObject({
+        attempt: first.attempt,
+        callEventId: "call-target",
+      });
+  },
+);
 
 it.each([
   { ...lead, can_edit: false },
