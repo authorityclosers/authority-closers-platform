@@ -203,3 +203,73 @@ def test_all_stale_translation_hashes_fall_back_without_claiming_translation(lan
         assert reply["translated"] is False
         assert reply["translation_reviewed"] is None
         assert reply["text"].startswith("A newly approved revision.")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Our competitor is 5 lakh cheaper. What should I say?",
+        "My insurance buyer wants a guaranteed return",
+        "Write a two line follow-up about the budget",
+        "हमारे प्रोजेक्ट की कीमत 5 लाख ज्यादा है, क्या बोलूँ?",
+        "आमच्या software ची किंमत जास्त आहे. नेमकं काय बोलू?",
+        "Practise closing with me",
+        "Customer says price is high because payment is delayed",
+        "Buyer says the budget is approved only next quarter",
+        "ग्राहक बजट अगले महीने मिलेगा कह रहा है",
+        "ग्राहक म्हणतो बजेट पुढच्या महिन्यात मंजूर होईल",
+    ],
+)
+def test_short_specific_questions_need_grounded_adaptation(text):
+    served = library.bundled()
+    before = deepcopy(served.lessons)
+    result = chat.plan(text, served, [])
+    assert result["needs_ai"] is True
+    assert result["source"] == "fallback"
+    assert result["lesson_id"] in result["retrieved"]
+    assert 1 <= len(result["retrieved"]) <= 3
+    assert all(code in served.lessons for code in result["retrieved"])
+    assert served.lessons == before
+
+
+def test_contextual_follow_up_keeps_prior_grounding_instead_of_generic_lesson():
+    served = library.bundled()
+    first = chat.plan("PB03", served, [])
+    answer = chat.plan(
+        "What exactly should I say to them?", served, [{"role": "assistant", **first}]
+    )
+    assert answer["needs_ai"] is True
+    assert answer["retrieved"][0] == "PB03"
+
+
+@pytest.mark.parametrize(
+    "question,code",
+    [("competitor cheaper", "PB03"), ("budget issue", "PB04"), ("confidence", "CF01")],
+)
+def test_close_generic_match_still_uses_approved_text(question, code):
+    answer = chat.plan(question, library.bundled(), [])
+    assert answer["source"] == "approved"
+    assert answer["lesson_id"] == code
+    assert "needs_ai" not in answer
+
+
+def test_practice_state_survives_keyword_replies_and_exact_titles_until_ended():
+    served = library.bundled()
+    prior = {"role": "assistant", **chat.lesson_reply("PB03", "en", served, set())}
+    first = chat.plan(
+        "Practise this with me. Play a fictional buyer, one turn at a time.", served, [prior]
+    )
+    assert first["practice"] is True
+    assert first["retrieved"][0] == "PB03"
+    # The persisted marker is sufficient even when older context has been lost.
+    for text in ["I can offer a discount", "PB05", "budget issue", "Yes", "customer price is high"]:
+        reply = chat.plan(text, served, [{"role": "assistant", **first, "source": "ai"}])
+        assert reply["needs_ai"] is True
+        assert reply["practice"] is True
+        assert reply["retrieved"][0] == "PB03"
+        assert reply["suggestions"] == []
+    ended = chat.plan("End practice", served, [{"role": "assistant", **first}])
+    assert not ended.get("practice")
+    answer = chat.plan("I can offer a discount", served, [{"role": "assistant", **ended}])
+    assert answer["source"] == "approved" and answer["lesson_id"] == "PB05"
+    assert not answer.get("needs_ai")

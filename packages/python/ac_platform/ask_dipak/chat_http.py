@@ -10,7 +10,8 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import cast, select
+from sqlalchemy.dialects.postgresql import JSONB
 
 from ac_platform.ask_dipak import chat, library
 from ac_platform.ask_dipak.chat_language import Choice
@@ -29,6 +30,11 @@ class Send(BaseModel):
     language: Choice = "auto"
     suggestion_id: str | None = Field(default=None, max_length=32)
     after: str | None = Field(default=None, max_length=40)
+
+
+class SaveAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    saved: bool
 
 
 class Rename(BaseModel):
@@ -53,6 +59,7 @@ def public(row: Conversation, *, messages: bool = True) -> dict[str, Any]:
         "title": row.title,
         "created_at": row.created_at.isoformat(),
         "updated_at": row.updated_at.isoformat(),
+        "saved_answers": sum(bool(m.get("saved")) for m in row.messages),
     }
     if messages:
         visible_messages = rendered(row.messages)
@@ -123,6 +130,23 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
         )
         return {"conversations": [public(row, messages=False) for row in rows]}
 
+    @router.get("/saved")
+    async def saved_history(
+        request: Request, response: Response, auth: AuthenticatedTransaction = read
+    ) -> dict[str, Any]:
+        tenant, person = scope(request, response, auth)
+        rows = await auth.database.scalars(
+            select(Conversation)
+            .where(
+                Conversation.tenant_id == tenant,
+                Conversation.person_id == person,
+                cast(Conversation.messages, JSONB).contains([{"role": "assistant", "saved": True}]),
+            )
+            .order_by(Conversation.updated_at.desc(), Conversation.id.desc())
+            .limit(100)
+        )
+        return {"conversations": [public(row, messages=False) for row in rows]}
+
     @router.get("/{thread}")
     async def resume(
         thread: UUID, request: Request, response: Response, auth: AuthenticatedTransaction = read
@@ -138,6 +162,30 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
         )
         if row is None:
             raise HTTPException(404, "No such conversation.", headers=PRIVATE)
+        return public(row)
+
+    @router.put("/{thread}/messages/{message}/saved")
+    async def save_answer(
+        thread: UUID,
+        message: UUID,
+        command: SaveAnswer,
+        request: Request,
+        response: Response,
+        auth: AuthenticatedTransaction = write,
+    ) -> dict[str, Any]:
+        tenant, person = scope(request, response, auth, writing=True)
+        await auth.database.scalar(select(Person.id).where(Person.id == person).with_for_update())
+        row = await owned(auth, thread, tenant, person)
+        # A timed-out turn may have been recovered for display by GET. Persist that
+        # same fallback before saving it, without dispatching the provider again.
+        row.messages = rendered(row.messages)
+        if not any(m["id"] == str(message) and m["role"] == "assistant" for m in row.messages):
+            raise HTTPException(404, "No such answer.", headers=PRIVATE)
+        # Keep the exact rendered answer and its provenance. Never regenerate on Save.
+        row.messages = [
+            {**m, "saved": command.saved} if m["id"] == str(message) else m for m in row.messages
+        ]
+        await auth.database.flush()
         return public(row)
 
     @router.post("/{thread}/messages")
@@ -215,6 +263,13 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             **answer,
             "created_at": now.isoformat(),
         }
+        question = f"Reply in {answer['language']}. {command.text}"
+        if answer.get("practice"):
+            question = (
+                f"Reply in {answer['language']}. Continue practice as a clearly labelled "
+                "fictional buyer, one turn at a time. The seller's latest message is: "
+                + command.text
+            )
         runtime, prepared = None, None
         if needs_ai:
             from ac_platform.provider_hub import features, mentor
@@ -234,7 +289,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                                 db,
                                 tenant=tenant,
                                 person=person,
-                                question=f"Reply in {answer['language']}. {command.text}",
+                                question=question,
                                 lessons={code: served.lessons[code] for code in ids},
                                 version=served.version,
                                 history=history,
@@ -299,7 +354,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                 runtime,
                 tenant=tenant,
                 person=person,
-                question=f"Reply in {answer['language']}. {command.text}",
+                question=question,
                 lessons={code: served.lessons[code] for code in ids},
                 version=served.version,
                 history=history,

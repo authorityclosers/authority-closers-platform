@@ -14,8 +14,9 @@ import {
   type Conversation,
 } from "./chat-state";
 
-const { accessMock, callsMock } = vi.hoisted(() => ({
+const { accessMock, callsMock, growthMock } = vi.hoisted(() => ({
   accessMock: vi.fn(),
+  growthMock: vi.fn(),
   callsMock: vi.fn(),
 }));
 vi.mock("../workspace-access", () => ({ useWorkspaceAccess: accessMock }));
@@ -25,7 +26,7 @@ vi.mock("../calls-cache", () => ({
 }));
 vi.mock("../notice-center", () => ({ notify: vi.fn() }));
 vi.mock("./coaching-client", () => ({
-  readGrowth: async () => ({ active: ["PB03"] }),
+  readGrowth: growthMock,
 }));
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -61,6 +62,7 @@ const json = (body: unknown) =>
     headers: { "content-type": "application/json" },
   });
 beforeEach(() => {
+  growthMock.mockReset().mockResolvedValue({ active: ["PB03"] });
   accessMock.mockReturnValue(null);
   callsMock.mockResolvedValue({ submissions: [] });
   sessionStorage.clear();
@@ -81,6 +83,12 @@ beforeEach(() => {
     vi.fn(async (input: string, init?: RequestInit) => {
       const path = input.replace("/v1/sales-xray/ask-dipak/conversations", "");
       if (!path) return json({ conversations: [...threads.values()] });
+      if (path === "/saved")
+        return json({
+          conversations: [...threads.values()].filter((t) =>
+            t.messages.some((m) => m.saved),
+          ),
+        });
       const id = path.split("/")[1];
       if (init?.method === "POST") {
         const command = JSON.parse(String(init.body));
@@ -329,6 +337,11 @@ it("retains the translation label and exact stored better-thinking wording", asy
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>('[aria-label="More answer actions"]')!
+      .click(),
+  );
+  await act(async () =>
     host.querySelector<HTMLButtonElement>('[aria-label="Copy reply"]')!.click(),
   );
   expect(writeText).toHaveBeenCalledWith(message.text);
@@ -351,13 +364,22 @@ it.each([false, true])(
       ),
     );
     const starters = host.querySelector('[aria-label="Start a conversation"]')!;
-    expect(starters.querySelectorAll("button, a")).toHaveLength(3);
-    expect(starters.textContent).toContain("Price objection");
-    expect(starters.textContent).toContain("First call");
+    expect(
+      starters.querySelectorAll(":scope > button, :scope > a"),
+    ).toHaveLength(3);
+    expect(starters.querySelector("textarea")?.placeholder).toBe(
+      "Type your own…",
+    );
+    expect(starters.textContent).toContain("Customer says price is high");
+    expect(starters.textContent).toContain("Practise closing with me");
     expect(starters.querySelector("a")?.getAttribute("href") ?? null).toBe(
       report ? "/analysis/calls/accessible-report" : null,
     );
-    expect(starters.textContent?.includes("Follow-up")).toBe(!report);
+    expect(
+      starters.textContent?.includes(
+        "How can I ask better discovery questions?",
+      ),
+    ).toBe(!report);
   },
 );
 
@@ -554,7 +576,7 @@ function pendingServer() {
     "fetch",
     vi.fn(async (input: string, init?: RequestInit) => {
       const path = input.replace("/v1/sales-xray/ask-dipak/conversations", "");
-      if (!path) return json({ conversations: [] });
+      if (!path || path === "/saved") return json({ conversations: [] });
       if (init?.method === "POST") {
         const command = JSON.parse(String(init.body));
         commands.push(command);
@@ -871,4 +893,234 @@ it("does not confuse an older answer with completion, or carry a retry into anot
   expect(switched.pending).toBeUndefined();
   expect(switched.active).toBe("other-history-thread");
   expect(switched.draft).toBe("Keep my unsent draft");
+});
+
+it("returns home in one tap, preserves a draft, and resumes the same saved chat", async () => {
+  await mount();
+  expect(
+    host.querySelector('details[class*="learning"]')?.hasAttribute("open"),
+  ).toBe(false);
+  await type("A buyer-specific question");
+  await click("Send");
+  await click("Show full reply");
+  await type("Keep my next question");
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Back to Ask Dipak home"]',
+      )!
+      .click(),
+  );
+  expect(host.querySelector('[aria-label="Ask Dipak home"]')).not.toBeNull();
+  expect(host.querySelector("textarea")!.value).toBe("Keep my next question");
+  expect(posts).toHaveLength(1);
+  await act(async () => {
+    host.querySelector<HTMLDetailsElement>('details[class*="learning"]')!.open =
+      true;
+  });
+  await act(async () =>
+    buttons()
+      .find((b) => b.textContent?.includes("Continue learning"))!
+      .click(),
+  );
+  expect(host.querySelector('[aria-label="Ask Dipak chat"]')).not.toBeNull();
+  expect(host.textContent).toContain(firstReply.text);
+  expect(posts).toHaveLength(1);
+  await act(async () =>
+    window.dispatchEvent(new CustomEvent("sx:tab-again", { detail: "ask" })),
+  );
+  expect(host.querySelector('[aria-label="Ask Dipak home"]')).not.toBeNull();
+  expect(readState(storageKey("chat-test", "workspace")).screen).toBe("home");
+});
+
+it("opens all seven answer actions and asks for a dialogue in the same thread", async () => {
+  await mount();
+  await type("price question");
+  await click("Send");
+  await click("Show full reply");
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>('[aria-label="More answer actions"]')!
+      .click(),
+  );
+  const sheet = host.querySelector<HTMLDialogElement>(
+    'dialog[open]:not([aria-label="Conversation history"])',
+  )!;
+  for (const label of [
+    "Explain simply",
+    "More detail",
+    "Give me a dialogue",
+    "Test me",
+    "Practise with me",
+    "Open related sample lesson",
+    "End for now",
+  ])
+    expect(sheet.textContent).toContain(label);
+  await act(async () =>
+    [...sheet.querySelectorAll("button")]
+      .find((b) => b.textContent?.includes("Give me a dialogue"))!
+      .click(),
+  );
+  expect(posts).toEqual(["price question", "Give me a dialogue"]);
+  expect(threads.size).toBe(1);
+});
+
+it("saves the exact rendered answer without sending a new question", async () => {
+  await mount();
+  await type("price question");
+  await click("Send");
+  await click("Show full reply");
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (init?.method === "PUT" && String(input).endsWith("/saved")) {
+      const id = String(input).split("/conversations/")[1].split("/")[0];
+      const thread = threads.get(id)!;
+      const saved = {
+        ...thread,
+        saved_answers: 1,
+        messages: thread.messages.map((m) =>
+          m.id === firstReply.id ? { ...m, saved: true } : m,
+        ),
+      };
+      threads.set(id, saved);
+      return json(saved);
+    }
+    return original(input, init);
+  });
+  await click("Save");
+  expect(button("Saved").getAttribute("aria-pressed")).toBe("true");
+  expect(threads.values().next().value!.messages.at(-1)!.text).toBe(
+    firstReply.text,
+  );
+  expect(posts).toHaveLength(1);
+});
+
+it("keeps home visible when an earlier resume request finishes after the home tap", async () => {
+  await mount();
+  await type("price question");
+  await click("Send");
+  await click("Show full reply");
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Back to Ask Dipak home"]',
+      )!
+      .click(),
+  );
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  let finish!: (response: Response) => void;
+  vi.mocked(fetch).mockImplementation((input, init) =>
+    String(input).includes("/conversations/") && !init?.method
+      ? new Promise<Response>((resolve) => {
+          finish = resolve;
+        })
+      : original(input, init),
+  );
+  await act(async () =>
+    buttons()
+      .find((b) => b.textContent?.includes("Continue learning"))!
+      .click(),
+  );
+  await act(async () =>
+    window.dispatchEvent(new CustomEvent("sx:tab-again", { detail: "ask" })),
+  );
+  await act(async () => finish(json([...threads.values()][0])));
+  expect(host.querySelector('[aria-label="Ask Dipak home"]')).not.toBeNull();
+  expect(readState(storageKey("chat-test", "workspace")).screen).toBe("home");
+  expect(posts).toHaveLength(1);
+});
+
+it("does not reopen an old chat when Save finishes after New chat", async () => {
+  await mount();
+  await type("price question");
+  await click("Send");
+  await click("Show full reply");
+  const previous = [...threads.values()][0];
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  let finish!: (response: Response) => void;
+  vi.mocked(fetch).mockImplementation((input, init) =>
+    init?.method === "PUT" && String(input).endsWith("/saved")
+      ? new Promise<Response>((resolve) => {
+          finish = resolve;
+        })
+      : original(input, init),
+  );
+  await act(async () => button("Save").click());
+  await click("New chat");
+  await act(async () =>
+    finish(
+      json({
+        ...previous,
+        messages: previous.messages.map((m) => ({ ...m, saved: true })),
+      }),
+    ),
+  );
+  expect(host.querySelector('[aria-label="Ask Dipak reply"]')).toBeNull();
+  expect(readState(storageKey("chat-test", "workspace")).active).toBeNull();
+  expect(posts).toHaveLength(1);
+});
+
+it("reads growth once when resuming 100 answers and shares pinned missions", async () => {
+  const id = "long-thread";
+  threads.set(id, {
+    id,
+    title: "Long practice",
+    created_at: "2026-12-02T20:00:00Z",
+    updated_at: "2026-12-02T20:00:00Z",
+    messages: Array.from({ length: 100 }, (_, index) => ({
+      ...firstReply,
+      id: `reply-${index}`,
+      text: "Approved answer",
+    })),
+  });
+  saveState(storageKey("chat-test", "workspace"), {
+    ...EMPTY_CHAT_STATE,
+    active: id,
+    screen: "chat",
+  });
+  await mount();
+  expect(host.querySelectorAll('[aria-label="Answer actions"]')).toHaveLength(
+    100,
+  );
+  expect(growthMock).toHaveBeenCalledOnce();
+  expect(
+    buttons().filter((b) => b.textContent?.trim() === "Pinned"),
+  ).toHaveLength(100);
+});
+
+it("shows saved answers from the dedicated list even outside recent history", async () => {
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation((input, init) =>
+    String(input).endsWith("/conversations/saved")
+      ? Promise.resolve(
+          json({
+            conversations: [
+              {
+                id: "old-saved-thread",
+                title: "Older saved answer",
+                created_at: "2025-01-01T00:00:00Z",
+                updated_at: "2025-01-01T00:00:00Z",
+                saved_answers: 1,
+              },
+            ],
+          }),
+        )
+      : original(input, init),
+  );
+  await mount();
+  await click("History");
+  expect(host.textContent).not.toContain("Older saved answer");
+  await click("Saved answers");
+  expect(host.textContent).toContain("Older saved answer");
+});
+
+it("keeps chat usable when the optional growth response has no active list", async () => {
+  growthMock.mockResolvedValue({});
+  await mount();
+  expect(host.querySelector('[aria-label="Ask Dipak home"]')).not.toBeNull();
+  await type("price question");
+  await click("Send");
+  await click("Show full reply");
+  expect(host.textContent).toContain(firstReply.text);
+  expect(button("Pin mission").disabled).toBe(false);
 });

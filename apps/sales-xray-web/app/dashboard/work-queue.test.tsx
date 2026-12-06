@@ -85,6 +85,31 @@ it("does not show an empty queue while it is loading", async () => {
   expect(host.textContent).toContain("Work queue");
 });
 
+it("reveals a restored filter within its strip after the queue loads", async () => {
+  window.history.replaceState(null, "", "/dashboard?queue=upcoming");
+  const bounds = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      // The queue can be below the fold; only its horizontal strip should move.
+      return new DOMRect(
+        this.id === "queue-tab-upcoming" ? 480 : 100,
+        1200,
+        this.getAttribute("role") === "tablist" ? 300 : 120,
+        44,
+      );
+    });
+  try {
+    await act(async () => root.render(<WorkQueue />));
+    const strip = host.querySelector<HTMLElement>('[role="tablist"]')!;
+    expect(strip.scrollLeft).toBe(200);
+    expect(host.querySelector('[aria-selected="true"]')?.id).toBe(
+      "queue-tab-upcoming",
+    );
+  } finally {
+    bounds.mockRestore();
+  }
+});
+
 it("puts overdue work before today's tasks and uncontacted hand-added leads", async () => {
   const task = (id: string, title: string) =>
     ({ task_id: id, title, starts_at: "2026-12-04T06:00:00Z" }) as TaskView;

@@ -42,6 +42,7 @@ export function MentorComposer({
   onChange,
   voiceLanguage,
   compact = false,
+  home = false,
 }: {
   onSend: (text: string) => void;
   busy?: boolean;
@@ -49,6 +50,7 @@ export function MentorComposer({
   onChange?: (text: string) => void;
   voiceLanguage?: string;
   compact?: boolean;
+  home?: boolean;
 }) {
   const [localDraft, setLocalDraft] = useState("");
   const draft = value ?? localDraft;
@@ -238,21 +240,23 @@ export function MentorComposer({
             value={draft}
             maxLength={2000}
             placeholder={
-              compact
-                ? "Ask in English, हिंदी or मराठी"
-                : "आज किस चीज़ में मदद चाहिए?"
+              home
+                ? "Type your own…"
+                : compact
+                  ? "Ask in English, हिंदी or मराठी"
+                  : "आज किस चीज़ में मदद चाहिए?"
             }
             onChange={(event) => setDraft(event.target.value)}
           />
         </label>
         <div className={css.actions}>
-          {(!compact || supported) && (
+          {(!compact || supported || home) && (
             <Button
               type="button"
               aria-label={listening ? "Stop microphone" : "Speak question"}
               aria-pressed={listening}
               variant={
-                compact && (!draft.trim() || listening)
+                compact && !home && (!draft.trim() || listening)
                   ? "primary"
                   : "secondary"
               }
@@ -274,7 +278,7 @@ export function MentorComposer({
               Cancel
             </Button>
           )}
-          {(!compact || draft.trim()) && (
+          {(!compact || home || draft.trim()) && (
             <Button
               type="submit"
               variant="primary"
@@ -282,7 +286,9 @@ export function MentorComposer({
               icon={compact ? <ArrowUp size={20} /> : <Send size={18} />}
               disabled={busy || !draft.trim()}
             >
-              {compact ? (
+              {home ? (
+                "Send"
+              ) : compact ? (
                 <span className={css.srOnly}>Send</span>
               ) : (
                 "Send question"

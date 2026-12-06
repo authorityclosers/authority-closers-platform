@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useBackClose } from "../ui/back-close";
 import { go } from "./nav";
 import type { Summary } from "./chat-state";
 import css from "./chat.module.css";
@@ -41,8 +42,12 @@ export function ChatHistory({
   missions,
   children,
   error,
+  savedOnly = false,
+  onSavedOnly,
 }: {
   error?: string;
+  savedOnly?: boolean;
+  onSavedOnly?: (saved: boolean) => void;
   open: boolean;
   onClose: () => void;
   history: readonly Summary[];
@@ -58,6 +63,7 @@ export function ChatHistory({
   missions: number | null;
   children: ReactNode;
 }) {
+  useBackClose(open, onClose);
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
@@ -121,13 +127,27 @@ export function ChatHistory({
             Search lessons
           </button>
         </nav>
+        {onSavedOnly && (
+          <button
+            type="button"
+            className={css.savedFilter}
+            aria-pressed={savedOnly}
+            onClick={() => onSavedOnly(!savedOnly)}
+          >
+            <Bookmark size={18} aria-hidden="true" />
+            {savedOnly ? "Show all conversations" : "Saved answers"}
+          </button>
+        )}
+        {savedOnly && <h2 className={css.savedTitle}>Saved answers</h2>}
         <section className={css.history} aria-label="Past conversations">
           <h2 className={css.srOnly}>History</h2>
           {!items.length && (
             <p className={css.hint}>
               {query
                 ? "No matching conversations."
-                : "No conversations yet. Start with a sales question."}
+                : savedOnly
+                  ? "No saved answers yet. Use Save below any answer."
+                  : "No conversations yet. Start with a sales question."}
             </p>
           )}
           {items.map((item, index) => {

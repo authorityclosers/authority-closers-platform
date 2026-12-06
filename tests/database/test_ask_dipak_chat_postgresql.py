@@ -107,6 +107,23 @@ def test_chat_history_retry_private_scope_and_no_key_fallback(postgres_harness, 
                 assert len(body["messages"]) == 4
                 assert body["messages"][-1]["lesson_id"] == "PB04"
                 assert (await client.get(f"{BASE}/{thread}")).json() == body
+                # Saving keeps the exact rendered text; no send/provider call is involved.
+                message = body["messages"][-1]
+                save_path = f"{BASE}/{thread}/messages/{message['id']}/saved"
+                assert (
+                    await other.put(save_path, json={"saved": True}, headers=WRITE)
+                ).status_code == 404
+                assert (await client.put(save_path, json={"saved": True})).status_code == 403
+                saved = await client.put(save_path, json={"saved": True}, headers=WRITE)
+                assert saved.status_code == 200
+                assert saved.json()["messages"][-1] == {**message, "saved": True}
+                assert saved.json()["saved_answers"] == 1
+                again = await client.put(save_path, json={"saved": True}, headers=WRITE)
+                assert again.json() == saved.json()
+                assert (await client.get(BASE)).json()["conversations"][0]["saved_answers"] == 1
+                restored = await client.put(save_path, json={"saved": False}, headers=WRITE)
+                assert restored.json()["messages"][-1]["text"] == message["text"]
+                assert restored.json()["saved_answers"] == 0
                 stale = await client.post(
                     path, json={**followup, "request_id": str(uuid4())}, headers=WRITE
                 )
@@ -195,7 +212,7 @@ def test_generated_guidance_uses_existing_hub_and_is_labelled_and_saved(
                 thread = str(uuid4())
                 request = {
                     "request_id": str(uuid4()),
-                    "text": "A novel situation selling handmade orbital exports",
+                    "text": "Our competitor is 5 lakh cheaper. What should I say?",
                 }
                 response = await client.post(
                     f"{BASE}/{thread}/messages", json=request, headers=WRITE
@@ -203,10 +220,7 @@ def test_generated_guidance_uses_existing_hub_and_is_labelled_and_saved(
                 assert response.status_code == 200, response.text
                 answer = response.json()["messages"][-1]
                 assert answer["source"] == "ai"
-                assert (
-                    answer["label"]
-                    == "AI guidance based on Dipak's material, not reviewed by Dipak"
-                )
+                assert answer["label"] == "Dipak (AI) · Sample guidance"
                 assert len(calls) == 1
                 assert calls[0]["tenant"] == setup.state.tenant_id
                 assert calls[0]["person"] == setup.state.person_id
@@ -487,10 +501,202 @@ def test_interrupted_pending_turn_recovers_stored_fallback_after_240s_without_re
                 assert recovered["messages"][0]["request_id"] == command["request_id"]
                 assert recovered["messages"][1]["source"] == "fallback"
                 assert "_pending" not in str(recovered)
+                saved = await client.put(
+                    path + f"/messages/{recovered['messages'][1]['id']}/saved",
+                    json={"saved": True},
+                    headers=WRITE,
+                )
+                assert saved.status_code == 200
+                assert saved.json()["messages"][1] == {
+                    **recovered["messages"][1],
+                    "saved": True,
+                }
+                assert saved.json()["saved_answers"] == 1
+                recovered = saved.json()
                 assert (
                     await client.post(path + "/messages", json=command, headers=WRITE)
                 ).json() == recovered
                 assert len(calls) == 1
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_saved_history_filters_before_limit_and_preserves_owner_scope(postgres_harness, tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    from ac_platform.ask_dipak.models import AskDipakConversation
+
+    async def exercise():
+        setup = await _setup(postgres_harness, tmp_path)
+        setup.settings.external_side_effects_hold = False
+        install_ask_dipak_chat_http(
+            setup.app, RouteContext(setup.settings, setup.require_actor, setup.sessions)
+        )
+        try:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+                # Save an answer in a thread older than all 101 recent threads.
+                thread = str(uuid4())
+                response = await client.post(
+                    f"{BASE}/{thread}/messages",
+                    json={"request_id": str(uuid4()), "text": "PB03"},
+                    headers=WRITE,
+                )
+                assert response.status_code == 200
+                original = response.json()
+                message = original["messages"][-1]
+                async with setup.sessions() as db, db.begin():
+                    now = datetime.now(UTC) + timedelta(days=1)
+                    db.add_all(
+                        [
+                            AskDipakConversation(
+                                id=uuid4(),
+                                tenant_id=setup.state.tenant_id,
+                                person_id=setup.state.person_id,
+                                title=f"Recent question {index}",
+                                messages=[],
+                                created_at=now,
+                                updated_at=now,
+                            )
+                            for index in range(101)
+                        ]
+                    )
+                recent = (await client.get(BASE)).json()["conversations"]
+                assert len(recent) == 100 and thread not in {item["id"] for item in recent}
+                assert (await client.get(f"{BASE}/saved")).json() == {"conversations": []}
+                path = f"{BASE}/{thread}/messages/{message['id']}/saved"
+                saved = await client.put(path, json={"saved": True}, headers=WRITE)
+                assert saved.status_code == 200
+                listed = await client.get(f"{BASE}/saved")
+                assert listed.status_code == 200
+                assert listed.headers["cache-control"] == "private, no-store"
+                assert [item["id"] for item in listed.json()["conversations"]] == [thread]
+                assert "messages" not in listed.json()["conversations"][0]
+                assert saved.json()["messages"][-1] == {**message, "saved": True}
+                assert saved.json()["updated_at"] == original["updated_at"]
+                # Privacy and unknown-query rejection match the regular history API.
+                (tmp_path / "stranger").mkdir()
+                stranger = await _setup(postgres_harness, tmp_path / "stranger")
+                try:
+                    install_ask_dipak_chat_http(
+                        stranger.app,
+                        RouteContext(stranger.settings, stranger.require_actor, stranger.sessions),
+                    )
+                    async with httpx.AsyncClient(
+                        transport=httpx.ASGITransport(app=stranger.app), base_url=ORIGIN
+                    ) as other:
+                        other.cookies.set(stranger.settings.session_cookie_name, stranger.token)
+                        assert (await other.get(f"{BASE}/saved")).json() == {"conversations": []}
+                finally:
+                    await stranger.engine.dispose()
+                assert (await client.get(f"{BASE}/saved?unknown=1")).status_code == 404
+                await client.put(path, json={"saved": False}, headers=WRITE)
+                assert (await client.get(f"{BASE}/saved")).json() == {"conversations": []}
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_practice_routes_resumed_seller_keyword_replies_to_provider(
+    postgres_harness, tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from ac_platform.provider_hub import features, mentor
+
+    calls = []
+    monkeypatch.setattr(features, "latest", lambda *args: SimpleNamespace(targets=["fake-route"]))
+    monkeypatch.setattr(features, "from_settings", lambda settings: object())
+    monkeypatch.setattr(
+        mentor, "prepare", lambda *args, **kwargs: ((object(), lambda *a: None), object())
+    )
+
+    def fake_reply(runtime, **kwargs):
+        calls.append(kwargs)
+        return {"answer": "Fictional buyer: Why would a discount solve my concern?", "draft": True}
+
+    monkeypatch.setattr(mentor, "reply", fake_reply)
+
+    async def exercise():
+        setup = await _setup(postgres_harness, tmp_path)
+        setup.settings.external_side_effects_hold = False
+        install_ask_dipak_chat_http(
+            setup.app, RouteContext(setup.settings, setup.require_actor, setup.sessions)
+        )
+        try:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+                thread = str(uuid4())
+                path = f"{BASE}/{thread}/messages"
+                first = await client.post(
+                    path, json={"request_id": str(uuid4()), "text": "PB03"}, headers=WRITE
+                )
+                assert first.status_code == 200
+                practice = await client.post(
+                    path,
+                    json={
+                        "request_id": str(uuid4()),
+                        "text": (
+                            "Practise this with me. Play a fictional buyer, one turn at a time."
+                        ),
+                        "after": first.json()["messages"][-1]["id"],
+                    },
+                    headers=WRITE,
+                )
+                assert practice.status_code == 200, practice.text
+                assert len(calls) == 1
+                assert practice.json()["messages"][-1]["practice"] is True
+                # Resume from the DB rather than keeping planner state in memory.
+                resumed = (await client.get(f"{BASE}/{thread}")).json()
+                followup = {
+                    "request_id": str(uuid4()),
+                    "text": "I can offer a discount",
+                    "after": resumed["messages"][-1]["id"],
+                }
+                response = await client.post(path, json=followup, headers=WRITE)
+                assert response.status_code == 200, response.text
+                answer = response.json()["messages"][-1]
+                assert len(calls) == 2 and answer["source"] == "ai"
+                assert answer["practice"] is True and answer["lesson_id"] == "PB03"
+                assert "fictional buyer" in calls[-1]["question"]
+                assert "I can offer a discount" in calls[-1]["question"]
+                assert calls[-1]["history"] == resumed["messages"]
+                assert "PB03" in calls[-1]["lessons"]
+                assert (
+                    await client.post(path, json=followup, headers=WRITE)
+                ).json() == response.json()
+                assert len(calls) == 2
+                stopped = await client.post(
+                    path,
+                    json={
+                        "request_id": str(uuid4()),
+                        "text": "End practice",
+                        "after": answer["id"],
+                    },
+                    headers=WRITE,
+                )
+                assert stopped.status_code == 200
+                assert not stopped.json()["messages"][-1].get("practice")
+                call_count = len(calls)
+                ordinary = await client.post(
+                    path,
+                    json={
+                        "request_id": str(uuid4()),
+                        "text": "I can offer a discount",
+                        "after": stopped.json()["messages"][-1]["id"],
+                    },
+                    headers=WRITE,
+                )
+                assert ordinary.status_code == 200
+                assert ordinary.json()["messages"][-1]["lesson_id"] == "PB05"
+                assert len(calls) == call_count
         finally:
             await setup.engine.dispose()
 

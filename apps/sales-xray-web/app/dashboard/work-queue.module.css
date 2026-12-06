@@ -56,3 +56,55 @@
   align-items: center;
   text-decoration: none;
 }
+
+/* One deliberate filter strip; large text never turns it into three rows. */
+.tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  padding: 2px 2px 8px;
+  min-width: 0;
+  scrollbar-width: thin;
+}
+.tabs button {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-size: var(--sx-text-sm);
+  padding: 6px 12px;
+}
+.tabs button[aria-selected="true"] {
+  color: var(--sx-accent);
+  background: var(--sx-accent-soft);
+  border-color: var(--sx-accent);
+  box-shadow: none;
+}
+.rows {
+  min-width: 0;
+}
+.row {
+  scroll-margin-block: 12px 92px;
+}
+.action {
+  flex-shrink: 0;
+  font-size: var(--sx-text-sm);
+  border-radius: 999px;
+  justify-content: center;
+}
+.main strong,
+.main small {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 899px) {
+  /* Keep every row action clear of the phone's floating call control. */
+  .rows {
+    padding-inline-end: 56px;
+    padding-bottom: 16px;
+  }
+  .row {
+    align-items: flex-start;
+  }
+  .action {
+    align-self: center;
+  }
+}

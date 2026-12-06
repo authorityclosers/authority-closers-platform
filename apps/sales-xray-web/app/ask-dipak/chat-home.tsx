@@ -7,13 +7,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Menu, SquarePen, Target, ChevronRight, Languages } from "lucide-react";
+import { Menu, SquarePen, ArrowLeft, Languages } from "lucide-react";
 import { BrandMark } from "../shell/brand-lockup";
+import { useBackClose } from "../ui/back-close";
+import { useTabAgain } from "../shell/tab-again";
+import { LearningHome } from "./learning-home";
 import { ChatHistory } from "./chat-history";
 import { DsScope } from "../ds/scope";
 import { useWorkspaceAccess } from "../workspace-access";
 import { identityOf, readCallsList } from "../calls-cache";
-import { readGrowth } from "./coaching-client";
+import { readGrowth, type Growth } from "./coaching-client";
 import { MentorComposer } from "./mentor-composer";
 import { ChatMessage } from "./chat-message";
 import {
@@ -60,6 +63,9 @@ export function ChatHome({
   );
   const [thread, setThread] = useState<Conversation | null>(null);
   const [history, setHistory] = useState<readonly Summary[]>([]);
+  const [savedHistory, setSavedHistory] = useState<readonly Summary[]>([]);
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [chatMode, setChatMode] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(showHistory);
   const [historyRoute, setHistoryRoute] = useState(showHistory);
   if (historyRoute !== showHistory) {
@@ -68,12 +74,14 @@ export function ChatHome({
   }
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
+  const viewEpoch = useRef(0);
   const alive = useRef(true);
   const writeController = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [revealing, setRevealing] = useState<string | null>(null);
-  const [missions, setMissions] = useState<number | null>(null);
+  const [growth, setGrowth] = useState<Growth | null>(null);
+  const missions = growth?.active?.length ?? null;
   const [report, setReport] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const root = useRef<HTMLElement>(null);
@@ -106,7 +114,13 @@ export function ChatHome({
     const restored = readState(key);
     stateRef.current = restored;
     queueMicrotask(() => {
-      if (alive.current) setState(restored);
+      if (alive.current) {
+        setState(restored);
+        setChatMode(
+          restored.screen === "chat" ||
+            (!restored.screen && Boolean(restored.active)),
+        );
+      }
     });
     const controller = new AbortController();
     let disposed = false;
@@ -116,6 +130,11 @@ export function ChatHome({
         signal: controller.signal,
       }).then((body) => {
         if (!controller.signal.aborted) setHistory(body.conversations);
+      }),
+      chatRequest<{ conversations: Summary[] }>("/saved", {
+        signal: controller.signal,
+      }).then((body) => {
+        if (!controller.signal.aborted) setSavedHistory(body.conversations);
       }),
       restored.active
         ? chatRequest<Conversation>(`/${restored.active}`, {
@@ -150,7 +169,7 @@ export function ChatHome({
       });
     void readGrowth()
       .then((body) => {
-        if (!controller.signal.aborted) setMissions(body.active.length);
+        if (!controller.signal.aborted) setGrowth(body);
       })
       .catch(() => {});
     return () => {
@@ -301,11 +320,18 @@ export function ChatHome({
     return () => observer.disconnect();
   }, [thread]);
   const refreshHistory = async () => {
-    const body = await chatRequest<{ conversations: Summary[] }>();
-    if (alive.current) setHistory(body.conversations);
+    const [body, saved] = await Promise.all([
+      chatRequest<{ conversations: Summary[] }>(),
+      chatRequest<{ conversations: Summary[] }>("/saved"),
+    ]);
+    if (alive.current) {
+      setHistory(body.conversations);
+      setSavedHistory(saved.conversations);
+    }
   };
   const resume = async (id: string) => {
     if (sending.current) return;
+    const epoch = ++viewEpoch.current;
     setError("");
     setBusy(true);
     const controller = new AbortController();
@@ -315,13 +341,20 @@ export function ChatHome({
       const body = await chatRequest<Conversation>(`/${id}`, {
         signal: controller.signal,
       });
-      if (!alive.current || controller.signal.aborted) return;
+      if (
+        !alive.current ||
+        controller.signal.aborted ||
+        epoch !== viewEpoch.current
+      )
+        return;
       accept(body);
+      update({ screen: "chat" });
+      setChatMode(true);
       setHistoryOpen(false);
       setRevealing(null);
       atBottom.current = true;
     } catch (e) {
-      if (!alive.current) return;
+      if (!alive.current || epoch !== viewEpoch.current) return;
       if (e instanceof ChatRequestError && e.status === 404) {
         update({ active: null, pending: undefined });
         setThread(null);
@@ -335,7 +368,12 @@ export function ChatHome({
       }
     }
   };
-  const send = async (text: string, suggestion?: Suggestion, retry = false) => {
+  const send = async (
+    text: string,
+    suggestion?: Suggestion,
+    retry = false,
+    actionLanguage?: Language,
+  ) => {
     if (!retry && (stateRef.current.pending || thread?.pending)) return;
     if (sending.current || !loaded || !text.trim()) return;
     if (retry && stateRef.current.pending?.accepted) {
@@ -343,6 +381,7 @@ export function ChatHome({
       return;
     }
     sending.current = true;
+    ++viewEpoch.current;
     setBusy(true);
     setError("");
     setHistoryOpen(false);
@@ -352,13 +391,23 @@ export function ChatHome({
         ? current.pending
         : {
             id: crypto.randomUUID(),
-            thread: thread?.id ?? crypto.randomUUID(),
+            thread: (chatMode ? thread?.id : null) ?? crypto.randomUUID(),
             text,
-            after: thread?.messages.at(-1)?.id ?? null,
+            after: chatMode ? (thread?.messages.at(-1)?.id ?? null) : null,
             ...(suggestion ? { suggestion_id: suggestion.id } : {}),
-            language: current.language,
+            language:
+              current.language === "auto"
+                ? (actionLanguage ?? "auto")
+                : current.language,
           };
-    update({ pending, active: pending.thread, introduced: true });
+    if (!chatMode) setThread(null);
+    setChatMode(true);
+    update({
+      pending,
+      active: pending.thread,
+      introduced: true,
+      screen: "chat",
+    });
     setMore(false);
     atBottom.current = true;
     const controller = new AbortController();
@@ -421,7 +470,9 @@ export function ChatHome({
   };
   const newChat = () => {
     if (sending.current) return;
-    update({ active: null, pending: undefined });
+    ++viewEpoch.current;
+    update({ active: null, pending: undefined, screen: "chat" });
+    setChatMode(true);
     setThread(null);
     setRevealing(null);
     setHistoryOpen(false);
@@ -451,31 +502,79 @@ export function ChatHome({
       setBusy(false);
     }
   };
+  const home = () => {
+    ++viewEpoch.current;
+    update({ screen: "home" });
+    setChatMode(false);
+    setHistoryOpen(false);
+    setRevealing(null);
+    void readGrowth()
+      .then((body) => {
+        if (alive.current) setGrowth(body);
+      })
+      .catch(() => {});
+  };
+  // The Android host routes its Back callback through WebView.goBack().
+  // Keep chat beneath its sheets in the same shared history stack.
+  useBackClose(chatMode, home);
+  useTabAgain("ask", home);
+  const saveAnswer = async (id: string, saved: boolean) => {
+    if (!thread) return;
+    const epoch = viewEpoch.current;
+    const body = await chatRequest<Conversation>(
+      `/${thread.id}/messages/${id}/saved`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ saved }),
+      },
+    );
+    if (!alive.current) return;
+    if (epoch === viewEpoch.current) accept(body);
+    await refreshHistory().catch(() => {});
+  };
   const waiting = Boolean(state.pending || thread?.pending);
   const messages = thread?.messages ?? [];
   const latest = messages.at(-1);
   return (
     <DsScope>
-      <section ref={root} className={css.chat} aria-label="Ask Dipak chat">
+      <section
+        ref={root}
+        className={css.chat}
+        data-chat-mode={chatMode || undefined}
+        aria-label={chatMode ? "Ask Dipak chat" : "Ask Dipak home"}
+      >
         <header className={css.header}>
-          <button
-            type="button"
-            aria-label="History"
-            aria-haspopup="dialog"
-            aria-expanded={historyOpen}
-            onClick={() => {
-              setHistoryOpen(true);
-              void refreshHistory().catch((e) => setError(e.message));
-            }}
-            disabled={busy}
-          >
-            <Menu size={24} aria-hidden="true" />
-            <span className={css.srOnly}>History</span>
-          </button>
+          {chatMode ? (
+            <button
+              type="button"
+              className={css.homeBack}
+              onClick={home}
+              aria-label="Back to Ask Dipak home"
+            >
+              <ArrowLeft size={20} aria-hidden="true" />
+              <span>Ask Dipak</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-label="History"
+              aria-haspopup="dialog"
+              aria-expanded={historyOpen}
+              onClick={() => {
+                setSavedOnly(false);
+                setHistoryOpen(true);
+                void refreshHistory().catch((e) => setError(e.message));
+              }}
+              disabled={busy}
+            >
+              <Menu size={24} aria-hidden="true" />
+              <span className={css.srOnly}>History</span>
+            </button>
+          )}
           <div className={css.identity}>
             <BrandMark markOnly />
             <div>
-              <strong>Ask Dipak</strong>
+              <strong>{chatMode ? "Conversation" : "Ask Dipak"}</strong>
               <span
                 className={css.identityNote}
                 title="AI mentor based on Dipak’s approved material"
@@ -497,8 +596,10 @@ export function ChatHome({
         </header>
         <ChatHistory
           open={historyOpen}
+          savedOnly={savedOnly}
+          onSavedOnly={setSavedOnly}
           onClose={() => setHistoryOpen(false)}
-          history={history}
+          history={savedOnly ? savedHistory : history}
           active={thread?.id}
           busy={busy || !loaded}
           onResume={(id) => void resume(id)}
@@ -551,7 +652,36 @@ export function ChatHome({
               panel.scrollHeight - panel.scrollTop - panel.clientHeight < 72;
           }}
         >
-          {messages.length ? (
+          {!chatMode ? (
+            <LearningHome
+              busy={busy || !loaded || waiting}
+              missions={missions}
+              report={report}
+              recent={history[0]}
+              onResume={(id) => void resume(id)}
+              onAsk={(text) => void send(text)}
+              challenge={state.challengeDismissed !== today}
+              onDismissChallenge={() => update({ challengeDismissed: today })}
+              onSaved={() => {
+                setSavedOnly(true);
+                setHistoryOpen(true);
+                void refreshHistory().catch(() => {});
+              }}
+              composer={
+                <div className={`${css.composer} ${css.homeComposer}`}>
+                  <MentorComposer
+                    compact
+                    home
+                    value={state.draft}
+                    onChange={(draft) => update({ draft })}
+                    voiceLanguage={speechLanguage(state.language)}
+                    onSend={(text) => void send(text)}
+                    busy={busy || !loaded || waiting}
+                  />
+                </div>
+              }
+            />
+          ) : messages.length ? (
             <>
               {messages.map((message) => (
                 <ChatMessage
@@ -564,6 +694,13 @@ export function ChatHome({
                     void send(suggestion.text, suggestion)
                   }
                   onRevealed={() => setRevealing(null)}
+                  onAsk={(text) =>
+                    void send(text, undefined, false, message.language)
+                  }
+                  onEnd={home}
+                  onSave={(saved) => saveAnswer(message.id, saved)}
+                  activeLessons={growth?.active}
+                  onGrowthChange={setGrowth}
                   onOther={() => {
                     scroll.current?.parentElement
                       ?.querySelector("textarea")
@@ -573,68 +710,22 @@ export function ChatHome({
               ))}
             </>
           ) : (
-            <div className={css.welcome}>
+            <div className={css.emptyChat}>
+              <h2>What would you like to ask?</h2>
+              <p>Type or speak your sales question below.</p>
               <button
-                className={css.missionPill}
                 type="button"
-                onClick={() => go({ kind: "missions" })}
+                onClick={() => {
+                  setSavedOnly(false);
+                  setHistoryOpen(true);
+                }}
               >
-                <Target size={18} aria-hidden="true" />
-                <span>My missions</span>
-                <span className={css.missionCount}>
-                  {missions === null ? "" : `· ${missions} active`}
-                </span>
-                <ChevronRight size={16} aria-hidden="true" />
+                History
               </button>
-              <div className={css.hero}>
-                <h2>Hey! Dipak this side.</h2>
-                <p lang="hi">आज किस चीज़ में मदद चाहिए?</p>
-                <p className={css.hint}>
-                  AI mentor based on Dipak’s approved material
-                </p>
-                {history[0] && (
-                  <button
-                    className={css.continue}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void resume(history[0].id)}
-                  >
-                    Continue · {history[0].title}
-                    <ChevronRight size={16} aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-              <div className={css.starters} aria-label="Start a conversation">
-                {[
-                  ["Price objection", "ग्राहक कह रहा है कीमत ज़्यादा है", "hi"],
-                  [
-                    "First call",
-                    "पहिल्या कॉलमध्ये विश्वास कसा जिंकायचा?",
-                    "mr",
-                  ],
-                  ["Follow-up", "Reply nahi aa raha, ab kya karun?", "hi-Latn"],
-                ]
-                  .slice(0, report ? 2 : 3)
-                  .map(([label, text, lang]) => (
-                    <button
-                      key={label}
-                      type="button"
-                      disabled={busy || !loaded}
-                      onClick={() => void send(text)}
-                    >
-                      <strong>{label}</strong>
-                      <span lang={lang}>{text}</span>
-                    </button>
-                  ))}
-                {report && (
-                  <a href={`/analysis/calls/${encodeURIComponent(report)}`}>
-                    What should I improve from my last call?
-                  </a>
-                )}
-              </div>
             </div>
           )}
-          {state.pending &&
+          {chatMode &&
+            state.pending &&
             !messages.some(
               (message) => message.request_id === state.pending!.id,
             ) && (
@@ -642,7 +733,7 @@ export function ChatHome({
                 {state.pending.text}
               </p>
             )}
-          {waiting && !error && <p role="status">{copy.waiting}</p>}
+          {chatMode && waiting && !error && <p role="status">{copy.waiting}</p>}
           {!loaded && <p role="status">Opening your conversations…</p>}
           {error && (
             <div className={css.error} role="alert">
@@ -693,34 +784,36 @@ export function ChatHome({
             </button>
           )}
         </div>
-        <div className={css.composer} data-notice-bar="">
-          <label className={css.language}>
-            <Languages size={20} aria-hidden="true" />
-            <span className={css.srOnly}>Reply language</span>
-            <select
-              id="chat-language"
-              aria-label="Reply language"
-              value={state.language}
-              onChange={(event) =>
-                update({ language: event.target.value as Language })
-              }
-            >
-              <option value="auto">Auto</option>
-              <option value="en">EN</option>
-              <option value="hi">हि</option>
-              <option value="mr">म</option>
-              <option value="hinglish">Hinglish</option>
-            </select>
-          </label>
-          <MentorComposer
-            compact
-            value={state.draft}
-            onChange={(draft) => update({ draft })}
-            voiceLanguage={speechLanguage(state.language, latest?.language)}
-            onSend={(text) => void send(text)}
-            busy={busy || !loaded || waiting}
-          />
-        </div>
+        {chatMode && (
+          <div className={css.composer} data-notice-bar="">
+            <label className={css.language}>
+              <Languages size={20} aria-hidden="true" />
+              <span className={css.srOnly}>Reply language</span>
+              <select
+                id="chat-language"
+                aria-label="Reply language"
+                value={state.language}
+                onChange={(event) =>
+                  update({ language: event.target.value as Language })
+                }
+              >
+                <option value="auto">Auto</option>
+                <option value="en">EN</option>
+                <option value="hi">हि</option>
+                <option value="mr">म</option>
+                <option value="hinglish">Hinglish</option>
+              </select>
+            </label>
+            <MentorComposer
+              compact
+              value={state.draft}
+              onChange={(draft) => update({ draft })}
+              voiceLanguage={speechLanguage(state.language, latest?.language)}
+              onSend={(text) => void send(text)}
+              busy={busy || !loaded || waiting}
+            />
+          </div>
+        )}
       </section>
     </DsScope>
   );

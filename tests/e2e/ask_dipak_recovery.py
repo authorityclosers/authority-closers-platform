@@ -32,7 +32,7 @@ async def prove_chat_recovery(browser: Any, origin: str) -> dict[str, Any]:
     async def chat_api(route: Any) -> None:
         nonlocal reads, body
         path = route.request.url.split(origin)[-1]
-        if path == prefix:
+        if path in {prefix, prefix + "/saved"}:
             await route.fulfill(json={"conversations": []})
         elif route.request.method == "POST":
             command = route.request.post_data_json

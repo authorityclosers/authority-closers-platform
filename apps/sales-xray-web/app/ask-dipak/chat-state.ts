@@ -8,12 +8,14 @@ export type ChatMessage = Readonly<{
   language?: Exclude<Language, "auto">;
   source?: "approved" | "diagnosis" | "fallback" | "ai";
   lesson_id?: string;
+  related_lesson_id?: string;
   version?: string;
   translated?: boolean;
   translation_unavailable?: boolean;
   suggestions?: readonly Suggestion[];
   other?: string;
   label?: string;
+  saved?: boolean;
 }>;
 export type Conversation = Readonly<{
   id: string;
@@ -23,9 +25,12 @@ export type Conversation = Readonly<{
   messages: readonly ChatMessage[];
   pending?: boolean;
 }>;
-export type Summary = Omit<Conversation, "messages">;
+export type Summary = Omit<Conversation, "messages"> & {
+  saved_answers?: number;
+};
 export type ChatState = {
   active: string | null;
+  screen?: "home" | "chat";
   draft: string;
   language: Language;
   introduced: boolean;
@@ -142,7 +147,7 @@ export async function chatRequest<T>(
         : "Couldn’t load your chat. Your draft is kept. Try again.",
       response.status,
     );
-  const isList = path === "";
+  const isList = path === "" || path === "/saved";
   const valid = isList
     ? Array.isArray(data.conversations)
     : init.method === "DELETE"
