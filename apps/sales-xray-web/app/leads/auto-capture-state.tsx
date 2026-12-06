@@ -122,6 +122,8 @@ export const TRACK_STEPS = [
   "Report ready",
 ] as const;
 export type Track = {
+  /** Stable call ownership keeps an active attachment alive through status refreshes. */
+  target?: { leadId: string; eventId: string };
   /** The last step done (0 = dialled); the next one is where the call is, or is stuck. */
   done: number;
   label: string;
@@ -312,6 +314,27 @@ export function trackFor(
   folder: FolderRecorder | null = null,
   now = Date.now(),
 ): Track | null {
+  const track = captureTrack(
+    native,
+    server,
+    unavailable,
+    recorder,
+    folder,
+    now,
+  );
+  return track && server?.lead_id
+    ? { ...track, target: { leadId: server.lead_id, eventId: server.event_id } }
+    : track;
+}
+
+function captureTrack(
+  native: AutoCaptureItem | null,
+  server: CaptureCall | null,
+  unavailable: boolean,
+  recorder: PrivateRecorder | null,
+  folder: FolderRecorder | null,
+  now: number,
+): Track | null {
   const arrived = "arrived" as const;
   if (server?.state === "report_ready")
     return {
@@ -477,24 +500,35 @@ export function CallTrack({
             `Recording: ${track.recording}`
           : `${track.recording ? "Recording: arrived · " : ""}${track.stuck ? "Stuck · " : ""}${track.label}`}
       </small>
-      {links && track.fix ? <CaptureRepair fix={track.fix} /> : null}
+      {links ? <CaptureRepair fix={track.fix} target={track.target} /> : null}
     </span>
   );
 }
 
 /** The same repair in a call row and the saved-call report card. */
-export function CaptureRepair({ fix }: { fix: NonNullable<Track["fix"]> }) {
-  return fix.attach ? (
-    <CallRecordingAttach {...fix.attach} />
-  ) : fix.sheet ? (
+export function CaptureRepair({
+  fix,
+  target,
+}: {
+  fix?: Track["fix"];
+  target?: Track["target"];
+}) {
+  const call = target ?? fix?.attach;
+  const repair = fix?.attach ? null : fix?.sheet ? (
     <RecordingFix label={fix.label} />
-  ) : fix.run ? (
+  ) : fix?.run ? (
     <PhoneFix label={fix.label} run={fix.run} />
-  ) : fix.href ? (
+  ) : fix?.href ? (
     <Link className={styles.fix} href={fix.href}>
       {fix.label}
     </Link>
   ) : null;
+  return (
+    <>
+      {call ? <CallRecordingAttach {...call} visible={!!fix?.attach} /> : null}
+      {repair}
+    </>
+  );
 }
 
 /** A phone screen from a call row, which may itself be a link: the screen, not the row. */
