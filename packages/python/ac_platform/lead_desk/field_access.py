@@ -83,6 +83,10 @@ class LeadFacts:
     owner_person_id: UUID | None
     created_by_person_id: UUID | None
     binned: bool = False
+    # Existing duplicate-merge history exception: the adapter must verify the
+    # current lineage/time-bounded worked_before query for this actor and lead.
+    # It is a direct read only, never a list, export, contact or write grant.
+    worked_before_person_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -235,15 +239,17 @@ def decide(actor: ActorFacts, lead: LeadFacts, purpose: str = Purpose.VIEW) -> D
     worker = can(role, "leads.work")
     own = lead.owner_person_id == actor.person_id
     own_unassigned = lead.owner_person_id is None and lead.created_by_person_id == actor.person_id
-    if lead.binned or not (team or own or own_unassigned):
+    normal_scope = team or own or own_unassigned
+    historical_read = not normal_scope and lead.worked_before_person_id == actor.person_id
+    if lead.binned or not (normal_scope or historical_read):
         return _denied(Denial.RECORD_DENIED)
 
     actions = {Action.VIEW}
     if actor.pii_permitted:
         actions.add(Action.VIEW_PII)
-    if can(role, "leads.manage"):
+    if not historical_read and can(role, "leads.manage"):
         actions.add(Action.ASSIGN)
-    if worker:
+    if worker and not historical_read:
         if actor.pii_permitted:
             actions.update({Action.CALL, Action.MESSAGE})
         # Match the existing LeadDetail.can_edit rule. Read access to a self-created,
@@ -253,9 +259,9 @@ def decide(actor: ActorFacts, lead: LeadFacts, purpose: str = Purpose.VIEW) -> D
         actions.add(Action.EXPORT_BASIC)
     # Full exports are an explicit privileged purpose. Viewing a record does not
     # imply permission to export its PII; read-only seats cannot export at all.
-    if can(role, "org.manage") and actor.pii_permitted:
+    if not historical_read and can(role, "org.manage") and actor.pii_permitted:
         actions.add(Action.EXPORT_FULL)
-    if _purpose_denied(actor, purpose):
+    if _purpose_denied(actor, purpose) or (historical_read and purpose != Purpose.VIEW):
         return _denied(Denial.PURPOSE_DENIED)
     return Decision(_allowed_fields(actor, purpose), frozenset(actions))
 
