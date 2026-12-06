@@ -7,12 +7,16 @@ import {
   openDialer,
   pickRecordingsFolder,
   recorderOpen,
+  recordingHealth,
   setupStatus,
   type AutoCaptureItem,
   type RecorderProfile,
+  type RecordingHealth,
   type SetupStatus,
 } from "./native-phone";
 import { readCaptureGuard, type CaptureCall } from "./capture-guard-client";
+import { useWorkspaceAccess } from "../workspace-access";
+import { CallRecordingAttach } from "./call-recording-attach";
 import { PLAY_LISTING } from "../app-compatibility-provider";
 import { RecordingFix } from "../capture-guard/recording-fix";
 import styles from "../capture-guard/capture-guard.module.css";
@@ -118,6 +122,8 @@ export const TRACK_STEPS = [
   "Report ready",
 ] as const;
 export type Track = {
+  /** Stable call ownership keeps an active attachment alive through status refreshes. */
+  target?: { leadId: string; eventId: string };
   /** The last step done (0 = dialled); the next one is where the call is, or is stuck. */
   done: number;
   label: string;
@@ -127,11 +133,19 @@ export type Track = {
   /** The recording stays local, or needs an explicit file pick. */
   cancelled?: boolean;
   manualPick?: boolean;
+  /** No recorder is available; this is not an ambiguous file match. */
+  noRecorder?: boolean;
   /**
    * sheet: the recording check opens over the call (Back returns to it); run:
    * a phone screen opens; else a link.
    */
-  fix?: { label: string; href?: string; sheet?: boolean; run?: () => void };
+  fix?: {
+    label: string;
+    href?: string;
+    sheet?: boolean;
+    run?: () => void;
+    attach?: { leadId: string; eventId: string };
+  };
   /** Where the recording is (competitor teardown #7): said first on the row. */
   recording?: "arrived" | "waiting" | "not found";
 };
@@ -187,6 +201,8 @@ function privateTrack(recorder: PrivateRecorder): Track {
 export type FolderRecorder = Readonly<{
   /** None of the known folders is on this phone and none is picked: pick it (the picker opens there). */
   pick: boolean;
+  /** Account-scoped native evidence; never infer recorder-off from missing files. */
+  health?: RecordingHealth | null;
 }>;
 export const NO_FILE_AFTER_MS = 3 * 60_000;
 export function folderRecorder(
@@ -199,7 +215,76 @@ export function folderRecorder(
       status.recorder.folders.every((folder) => folder.state === "missing"),
   };
 }
-function folderTrack(folder: FolderRecorder): Track {
+export const HEALTH_MAX_AGE_MS = 2 * 60_000;
+function folderTrack(
+  folder: FolderRecorder,
+  now: number,
+  call: CaptureCall,
+): Track {
+  const snapshot = folder.health;
+  const health =
+    snapshot &&
+    Number.isFinite(snapshot.checkedAt) &&
+    snapshot.checkedAt > 0 &&
+    snapshot.checkedAt <= now &&
+    now - snapshot.checkedAt <= HEALTH_MAX_AGE_MS
+      ? snapshot
+      : null;
+  const base = { done: 0, label: "No recording yet", stuck: false };
+  if (health?.state === "no_recorder")
+    return {
+      ...base,
+      label: "This phone has no call recorder",
+      noRecorder: true,
+      fix: call.lead_id
+        ? {
+            label: "Attach a recording",
+            attach: { leadId: call.lead_id, eventId: call.event_id },
+          }
+        : undefined,
+    };
+  // Folder/permission repair leads; only an explicit fresh off reading can name Auto record.
+  if (health?.fix === "folder")
+    return {
+      ...base,
+      label:
+        health.state === "permission_lost"
+          ? "Recordings folder access lost"
+          : "Check your recordings folder",
+      fix: { label: "Choose folder", run: () => void pickRecordingsFolder() },
+    };
+  if (health?.state === "permission_lost")
+    return {
+      ...base,
+      label: "Call history access lost",
+      fix: { ...setupFix, label: "Check phone access" },
+    };
+  if (health?.state === "third_party_dialer")
+    return {
+      ...base,
+      label: "This Phone app cannot save call recordings",
+      fix: {
+        label: "Switch Phone app",
+        run: () => void recorderOpen("defaultDialer"),
+      },
+    };
+  if (health?.state === "off")
+    return {
+      ...base,
+      label: "Automatic uploads are off",
+      fix: { label: "Check uploads", href: "/settings/call-uploads" },
+    };
+  if (health?.state === "not_recording" && health.cause === "recorder_off")
+    return {
+      ...base,
+      label: "No recording yet · Auto record is off",
+      fix: {
+        label: "Turn on Auto record",
+        run: () => void recorderOpen("settings"),
+      },
+    };
+  // Even a readable empty folder says nothing about the recorder setting.
+
   return {
     done: 0,
     label: "No recording yet",
@@ -210,8 +295,8 @@ function folderTrack(folder: FolderRecorder): Track {
           run: () => void pickRecordingsFolder(),
         }
       : {
-          label: "Turn on Auto record in your Phone app",
-          run: () => void recorderOpen("settings"),
+          ...setupFix,
+          label: "Check recording",
         },
   };
 }
@@ -228,6 +313,27 @@ export function trackFor(
   recorder: PrivateRecorder | null = null,
   folder: FolderRecorder | null = null,
   now = Date.now(),
+): Track | null {
+  const track = captureTrack(
+    native,
+    server,
+    unavailable,
+    recorder,
+    folder,
+    now,
+  );
+  return track && server?.lead_id
+    ? { ...track, target: { leadId: server.lead_id, eventId: server.event_id } }
+    : track;
+}
+
+function captureTrack(
+  native: AutoCaptureItem | null,
+  server: CaptureCall | null,
+  unavailable: boolean,
+  recorder: PrivateRecorder | null,
+  folder: FolderRecorder | null,
+  now: number,
 ): Track | null {
   const arrived = "arrived" as const;
   if (server?.state === "report_ready")
@@ -293,30 +399,6 @@ export function trackFor(
       manualPick: true,
       recording: "waiting",
     };
-  if (
-    recorder &&
-    !native &&
-    (server?.state === "missing" || server?.state === "waiting")
-  )
-    return privateTrack(recorder);
-  if (
-    folder &&
-    !native &&
-    (server?.state === "missing" || server?.state === "waiting") &&
-    now - Date.parse(server.at) >= NO_FILE_AFTER_MS
-  )
-    return folderTrack(folder);
-  // No recording 30 minutes on: a call that ended without one, said calmly with its way to
-  // add it, never "Stuck" in red (persona QA, 31 Oct 2026: it shouted two days later).
-  if (server?.state === "missing")
-    return {
-      done: 0,
-      label: labels.missing,
-      stuck: false,
-      ended: true,
-      fix: setupFix,
-      recording: "not found",
-    };
   if (native?.state === "report_ready")
     return { done: 6, label: "Report ready", stuck: false, recording: arrived };
   if (native?.state === "analysing")
@@ -329,6 +411,41 @@ export function trackFor(
       label: "Waiting to upload",
       stuck: false,
       recording: arrived,
+    };
+  if (server?.recording_expected === false) return null;
+  const health = folder?.health;
+  if (
+    folder &&
+    health?.state === "no_recorder" &&
+    health.checkedAt > 0 &&
+    health.checkedAt <= now &&
+    now - health.checkedAt <= HEALTH_MAX_AGE_MS &&
+    (server?.state === "missing" || server?.state === "waiting")
+  )
+    return folderTrack(folder, now, server);
+  if (
+    recorder &&
+    !native &&
+    (server?.state === "missing" || server?.state === "waiting")
+  )
+    return privateTrack(recorder);
+  if (
+    folder &&
+    !native &&
+    (server?.state === "missing" || server?.state === "waiting") &&
+    now - Date.parse(server.at) >= NO_FILE_AFTER_MS
+  )
+    return folderTrack(folder, now, server);
+  // No recording 30 minutes on: a call that ended without one, said calmly with its way to
+  // add it, never "Stuck" in red (persona QA, 31 Oct 2026: it shouted two days later).
+  if (server?.state === "missing")
+    return {
+      done: 0,
+      label: labels.missing,
+      stuck: false,
+      ended: true,
+      fix: setupFix,
+      recording: "not found",
     };
   if (server?.state === "waiting")
     return {
@@ -383,16 +500,34 @@ export function CallTrack({
             `Recording: ${track.recording}`
           : `${track.recording ? "Recording: arrived · " : ""}${track.stuck ? "Stuck · " : ""}${track.label}`}
       </small>
-      {links && track.fix ? (
-        track.fix.sheet ? (
-          <RecordingFix label={track.fix.label} />
-        ) : track.fix.run ? (
-          <PhoneFix label={track.fix.label} run={track.fix.run} />
-        ) : track.fix.href ? (
-          <Link href={track.fix.href}>{track.fix.label}</Link>
-        ) : null
-      ) : null}
+      {links ? <CaptureRepair fix={track.fix} target={track.target} /> : null}
     </span>
+  );
+}
+
+/** The same repair in a call row and the saved-call report card. */
+export function CaptureRepair({
+  fix,
+  target,
+}: {
+  fix?: Track["fix"];
+  target?: Track["target"];
+}) {
+  const call = target ?? fix?.attach;
+  const repair = fix?.attach ? null : fix?.sheet ? (
+    <RecordingFix label={fix.label} />
+  ) : fix?.run ? (
+    <PhoneFix label={fix.label} run={fix.run} />
+  ) : fix?.href ? (
+    <Link className={styles.fix} href={fix.href}>
+      {fix.label}
+    </Link>
+  ) : null;
+  return (
+    <>
+      {call ? <CallRecordingAttach {...call} visible={!!fix?.attach} /> : null}
+      {repair}
+    </>
   );
 }
 
@@ -427,33 +562,60 @@ type PhoneRecorder = {
 // The Phone app this phone records with, read once and again at each return to the app (the
 // seller may have switched it), not every 30 s: the phone counts its recordings to answer.
 let recorderRead: Promise<PhoneRecorder> | null = null;
+let recorderReadAt = 0;
+let recorderRevision = 0;
 function readRecorder(): Promise<PhoneRecorder> {
-  recorderRead ??= setupStatus()
-    .then((status) => ({
-      recorder: privateRecorder(status?.recorder ?? null),
-      folder: folderRecorder(status),
-    }))
-    .catch(() => ({ recorder: null, folder: null }));
+  if (Date.now() - recorderReadAt > HEALTH_MAX_AGE_MS) recorderRead = null;
+  if (!recorderRead) {
+    recorderReadAt = Date.now();
+    recorderRead = setupStatus()
+      .then((status) => ({
+        recorder: privateRecorder(status?.recorder ?? null),
+        folder: folderRecorder(status),
+      }))
+      .catch(() => ({ recorder: null, folder: null }));
+  }
   return recorderRead;
 }
-/** Read the Phone app again next time (a return to the app; tests). */
+/** Re-read after setup changes, return to the app, or the last observer leaves. */
 export function forgetRecorder(): void {
+  recorderRevision++;
   recorderRead = null;
 }
-// One read for every call on screen, every 30 s and on the phone's signals, not one per row.
-const watchers = new Map<string, Set<(evidence: Evidence) => void>>();
+type Watch = {
+  eventId: string;
+  identity: string | null;
+  listeners: Set<(evidence: Evidence) => void>;
+};
+// Snapshot subscriptions, not just ids: a late read cannot reach a new account or remount.
+const watchers = new Map<string, Watch>();
 let reading: Promise<void> | null = null;
 let again = false;
 let timer: ReturnType<typeof setInterval> | null = null;
 let stopSignal: (() => void) | null = null;
 async function readAll(): Promise<void> {
-  const ids = [...watchers.keys()];
+  const revision = recorderRevision;
+  const subscriptions = [...watchers.entries()];
+  const ids = [...new Set(subscriptions.map(([, watch]) => watch.eventId))];
   if (!ids.length) return;
-  const [items, recent, phone] = await Promise.all([
+  const identities = [
+    ...new Set(subscriptions.map(([, watch]) => watch.identity)),
+  ];
+  const [items, recent, phone, healthReads] = await Promise.all([
     autoCaptureStates(),
     readCaptureGuard(),
     readRecorder(),
+    Promise.all(
+      identities.map(
+        async (identity) =>
+          [
+            identity,
+            identity ? await recordingHealth(identity) : null,
+          ] as const,
+      ),
+    ),
   ]);
+  const healthByAccount = new Map(healthReads);
   // An older call than the guard's week is read on its own.
   const older = recent
     ? ids.filter((id) => !recent.calls.some((call) => call.event_id === id))
@@ -463,14 +625,24 @@ async function readAll(): Promise<void> {
     ...(recent?.calls ?? []),
     ...extra.flatMap((read) => read?.calls ?? []),
   ];
-  for (const id of ids) {
+  if (revision !== recorderRevision) {
+    again = true;
+    return;
+  }
+  for (const [key, watch] of subscriptions) {
+    if (watchers.get(key) !== watch) continue;
+    const id = watch.eventId;
+    const health = healthByAccount.get(watch.identity);
     const evidence: Evidence = {
       native: items.find((item) => item.eventId === id) ?? null,
       server: calls.find((call) => call.event_id === id) ?? null,
       unavailable: recent === null,
       ...phone,
+      folder: health
+        ? { pick: phone.folder?.pick ?? false, health }
+        : phone.folder,
     };
-    watchers.get(id)?.forEach((tell) => tell(evidence));
+    watch.listeners.forEach((tell) => tell(evidence));
   }
 }
 function look(): void {
@@ -491,26 +663,36 @@ function look(): void {
 export function watchCapture(
   eventId: string,
   tell: (evidence: Evidence) => void,
+  identity: string | null = null,
 ): () => void {
-  const set = watchers.get(eventId) ?? new Set();
+  const key = JSON.stringify([identity, eventId]);
+  const watch: Watch = watchers.get(key) ?? {
+    eventId,
+    identity,
+    listeners: new Set(),
+  };
+  const set = watch.listeners;
   set.add(tell);
-  watchers.set(eventId, set);
+  watchers.set(key, watch);
   if (!timer) {
     timer = setInterval(look, 30_000);
     stopSignal = onPhoneSignal((signal) => {
-      if (signal === "resume") forgetRecorder();
-      if (signal === "recordings" || signal === "resume") look();
+      if (["recordings", "resume", "folder", "setup"].includes(signal)) {
+        forgetRecorder();
+        look();
+      }
     });
   }
   look();
   return () => {
     set.delete(tell);
-    if (!set.size) watchers.delete(eventId);
+    if (!set.size) watchers.delete(key);
     if (!watchers.size && timer) {
       clearInterval(timer);
       timer = null;
       stopSignal?.();
       stopSignal = null;
+      forgetRecorder();
     }
   };
 }
@@ -527,27 +709,40 @@ export function AutoCaptureState({
   connected?: boolean | null;
   confirmation?: string | null;
 }) {
+  const access = useWorkspaceAccess();
+  const identity =
+    access?.status === "ready" && access.authenticated && access.context
+      ? `${access.context.tenantId}:${access.context.personId}`
+      : null;
   const noRecording = confirmation === "call_log" && connected === false;
   const [shown, setShown] = useState<{
     id: string;
+    identity: string | null;
     track: Track | null;
   } | null>(null);
   useEffect(() => {
     if (!eventId || noRecording) return;
-    return watchCapture(eventId, (evidence) =>
-      setShown({
-        id: eventId,
-        track: trackFor(
-          evidence.native,
-          evidence.server,
-          evidence.unavailable,
-          evidence.recorder,
-          evidence.folder,
-        ),
-      }),
+    return watchCapture(
+      eventId,
+      (evidence) =>
+        setShown({
+          id: eventId,
+          identity,
+          track: trackFor(
+            evidence.native,
+            evidence.server,
+            evidence.unavailable,
+            evidence.recorder,
+            evidence.folder,
+          ),
+        }),
+      identity,
     );
-  }, [eventId, noRecording]);
-  const track = shown && eventId && shown.id === eventId ? shown.track : null;
+  }, [eventId, noRecording, identity]);
+  const track =
+    shown && eventId && shown.id === eventId && shown.identity === identity
+      ? shown.track
+      : null;
   // In a list, a call with no evidence says nothing (an older app, or no capture here).
   if (noRecording || !track || (!links && track.done < 0)) return null;
   return <CallTrack track={track} links={links} />;

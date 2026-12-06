@@ -1,7 +1,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-import { usePhoneEvidenceRefresh } from "./use-phone-evidence-refresh";
+import {
+  notifyLeadEvidenceChanged,
+  usePhoneEvidenceRefresh,
+} from "./use-phone-evidence-refresh";
 const phone = vi.hoisted(() => ({
   app: true,
   signal: null as null | ((event: string) => void),
@@ -95,4 +98,40 @@ it("does not subscribe in a browser or without a lead", async () => {
   phone.app = true;
   await mount(null, refresh);
   expect(phone.signal).toBeNull();
+});
+
+it.each([true, false])(
+  "scopes manual refreshes and cancels them on lead change (phone=%s)",
+  async (app) => {
+    phone.app = app;
+    const refresh = vi.fn();
+    await mount("lead-a", refresh);
+    await act(async () => notifyLeadEvidenceChanged("lead-b"));
+    await tick();
+    expect(refresh).not.toHaveBeenCalled();
+    await act(async () => notifyLeadEvidenceChanged("lead-a"));
+    await mount("lead-b", refresh);
+    await tick();
+    expect(refresh).not.toHaveBeenCalled();
+    await act(async () => notifyLeadEvidenceChanged("lead-b"));
+    await tick();
+    expect(refresh).toHaveBeenCalledOnce();
+  },
+);
+
+it("defers a hidden browser attachment refresh until visible without refreshing unrelated resumes", async () => {
+  phone.app = false;
+  const refresh = vi.fn();
+  await mount("lead-a", refresh);
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  await tick();
+  expect(refresh).not.toHaveBeenCalled();
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  await act(async () => notifyLeadEvidenceChanged("lead-a"));
+  await tick();
+  expect(refresh).not.toHaveBeenCalled();
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  await tick();
+  expect(refresh).toHaveBeenCalledOnce();
 });

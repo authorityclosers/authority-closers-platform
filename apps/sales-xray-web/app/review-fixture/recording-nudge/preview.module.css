@@ -1,0 +1,17 @@
+.main {
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  color: var(--sx-ink);
+  min-width: 0;
+}
+.main h1,
+.main p {
+  margin: 0;
+}
+.row {
+  padding: 16px;
+  min-width: 0;
+}
