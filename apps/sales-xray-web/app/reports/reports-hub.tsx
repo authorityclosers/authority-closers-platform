@@ -296,26 +296,37 @@ function useKind(): [ReportKind, (next: ReportKind) => void] {
   ];
 }
 
+type ReportsLoad = { manager: boolean; version: number; data: ReportsData };
+
+function currentReports(
+  loaded: ReportsLoad,
+  manager: boolean,
+  version: number,
+): ReportsData {
+  if (loaded.manager !== manager) return {};
+  if (loaded.version === version) return loaded.data;
+  // Retrying preserves successful categories and restores only failed ones to
+  // loading immediately, without an extra reset render from an effect.
+  const next = { ...loaded.data };
+  for (const key of Object.keys(next.errors ?? {}) as ReportKey[])
+    delete next[key];
+  delete next.errors;
+  return next;
+}
+
 /** Independent bounded reads: failures stay distinct from an empty report. */
 export function useReportsData(manager: boolean): ReportsData {
-  const [loaded, setLoaded] = useState<{ manager: boolean; data: ReportsData }>(
-    { manager, data: {} },
-  );
+  const [loaded, setLoaded] = useState<ReportsLoad>({
+    manager,
+    version: 0,
+    data: {},
+  });
   const [version, setVersion] = useState(0);
   const retry = useCallback(() => setVersion((value) => value + 1), []);
-  const data = loaded.manager === manager ? loaded.data : {};
+  const data = currentReports(loaded, manager, version);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    setLoaded((now) => {
-      const next = now.manager === manager ? { ...now.data } : {};
-      // A manual retry keeps successful categories visible and restores only
-      // failed ones to their loading outline.
-      for (const key of Object.keys(next.errors ?? {}) as ReportKey[])
-        delete next[key];
-      next.errors = {};
-      return { manager, data: next };
-    });
     const load = <K extends ReportKey>(
       key: K,
       read: (signal: AbortSignal) => Promise<ReportsValues[K]>,
@@ -324,27 +335,36 @@ export function useReportsData(manager: boolean): ReportsData {
         (value) => {
           if (signal.aborted) return;
           setLoaded((now) => {
-            const errors = { ...now.data.errors };
+            const data = currentReports(now, manager, version);
+            const errors = { ...data.errors };
             delete errors[key];
-            return { manager, data: { ...now.data, [key]: value, errors } };
+            return {
+              manager,
+              version,
+              data: { ...data, [key]: value, errors },
+            };
           });
         },
         (error: unknown) => {
           if (signal.aborted) return;
-          setLoaded((now) => ({
-            manager,
-            data: {
-              ...now.data,
-              [key]: null,
-              errors: {
-                ...now.data.errors,
-                [key]: {
-                  message: reportReadMessage(error),
-                  status: reportStatus(error),
+          setLoaded((now) => {
+            const data = currentReports(now, manager, version);
+            return {
+              manager,
+              version,
+              data: {
+                ...data,
+                [key]: null,
+                errors: {
+                  ...data.errors,
+                  [key]: {
+                    message: reportReadMessage(error),
+                    status: reportStatus(error),
+                  },
                 },
               },
-            },
-          }));
+            };
+          });
         },
       );
     };

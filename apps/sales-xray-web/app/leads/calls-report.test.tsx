@@ -178,6 +178,21 @@ it("ignores a late response from a superseded date range", async () => {
   expect(csvButton().disabled).toBe(false);
 });
 
+it("keeps export disabled when returning to an earlier range that is being refreshed", async () => {
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce(REPORT)
+    .mockImplementation(() => new Promise(() => undefined));
+  await act(async () => root.render(<CallsReport read={read} />));
+  const original = (
+    host.querySelector('input[type="date"]') as HTMLInputElement
+  ).value;
+  await act(async () => changeStart("2026-09-01"));
+  await act(async () => changeStart(original));
+  expect(csvButton().disabled).toBe(true);
+  expect(host.textContent).not.toContain("Asha");
+});
+
 it("offers sign-in rather than retrying an expired session", async () => {
   const fetchMock = vi
     .fn<typeof fetch>()
@@ -209,11 +224,11 @@ it("downloads the successfully selected range with its own filename and rows", a
     },
   );
   let filename = "";
-  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(
-    function () {
-      filename = this.download;
-    },
-  );
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    filename = this.download;
+  });
   await act(async () => root.render(<CallsReport read={read} />));
   await act(async () => changeStart("2026-09-01"));
   await act(async () => csvButton().click());

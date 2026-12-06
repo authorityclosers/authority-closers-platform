@@ -103,19 +103,22 @@ export function CallsReport({
   const [loaded, setLoaded] = useState<{
     start: string;
     end: string;
+    version: number;
     report?: CallReport;
     error?: string;
   } | null>(null);
   const [version, setVersion] = useState(0);
   // Bind the answer to the inputs before effects run: old rows and CSV never
   // appear under a newly selected date range, even for a single render.
-  const current = loaded?.start === start && loaded.end === end ? loaded : null;
+  const current =
+    loaded?.start === start && loaded.end === end && loaded.version === version
+      ? loaded
+      : null;
   const report = current?.report;
   const error = current?.error;
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoaded(null);
     dismissNotice("calls-report-read");
     readReport((signal) => read(start, end, signal), controller.signal)
       .then((next) => {
@@ -123,6 +126,7 @@ export function CallsReport({
         setLoaded({
           start,
           end,
+          version,
           report: {
             ...next,
             sellers: Array.isArray(next?.sellers)
@@ -142,7 +146,7 @@ export function CallsReport({
             : reason instanceof LeadsError && reason.status === 422
               ? reason.message
               : reportReadMessage(reason);
-        setLoaded({ start, end, error: message });
+        setLoaded({ start, end, version, error: message });
         notify({
           id: "calls-report-read",
           tone: "error",
@@ -196,7 +200,10 @@ export function CallsReport({
               type="date"
               value={start}
               max={end}
-              onChange={(event) => setStart(event.target.value)}
+              onChange={(event) => {
+                setStart(event.target.value);
+                setVersion((value) => value + 1);
+              }}
             />
           </Field>
           <Field label="To">
@@ -204,7 +211,10 @@ export function CallsReport({
               type="date"
               value={end}
               min={start}
-              onChange={(event) => setEnd(event.target.value)}
+              onChange={(event) => {
+                setEnd(event.target.value);
+                setVersion((value) => value + 1);
+              }}
             />
           </Field>
         </div>

@@ -6,7 +6,7 @@ Changing report dates used to leave old rows and CSV export active while the new
 
 The repair binds call data/export to its requested range, ignores cancelled answers, reuses csvRows, and preserves report categories independently. Failed categories show recovery copy and a corner notice with Try again; expired sessions offer Sign in. GET readers have a 15-second deadline and one transient retry. Auth, permission, validation and rate-limit failures are not automatically retried. No writes or paid AI operations are retried.
 
-62 focused tests pass in five files, serial under nice -n 19 ionice -c3. Coverage includes selected-range CSV filename/blob, formula/control/full-width/CRLF escaping, stale loading/error, late answers, partial success/recovery, 401/403, role changes, deadlines, abort and timer cleanup. No full local build or suite. Exact receipt: /home/acdev/orch/out/sx-sweep/FIX-TESTS.txt.
+63 focused tests pass in five files, serial under nice -n 19 ionice -c3. Coverage includes selected-range CSV filename/blob, formula/control/full-width/CRLF escaping, stale loading/error, late answers, partial success/recovery, 401/403, role changes, deadlines, abort and timer cleanup. No full local build or suite. Exact receipt: /home/acdev/orch/out/sx-sweep/FIX-TESTS.txt.
 
 Review fixtures (fictional, development only): /review-fixture/reports?failed=1; /review-fixture/reports?calls=1 plus failed=1, loading=1 or quiet=1. Calls fixture injects a local reader and never contacts an API. Screenshot/rubric results require the actual remote artifact; no visual pass is claimed before capture. No layout/overlay redesign.
 
