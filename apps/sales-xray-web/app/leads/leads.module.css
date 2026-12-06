@@ -9162,3 +9162,52 @@ fieldset.form {
     display: block;
   }
 }
+
+.sourceField {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.sourceField select {
+  min-height: 48px;
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--sx-line);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+}
+
+.noteTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.noteTools button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--sx-line);
+  border-radius: 12px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+}
+.noteDate {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+  min-width: 0;
+}
+.noteDate input {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 48px;
+  font: inherit;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  border: 1px solid var(--sx-line);
+  border-radius: 12px;
+  padding: 8px;
+}

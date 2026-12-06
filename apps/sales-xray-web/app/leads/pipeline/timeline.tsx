@@ -126,6 +126,7 @@ export function StagePath({
 }) {
   const steps = stagePath(events, currentLabel);
   if (steps.length < 2) return null;
+
   // The last few stages fit a phone; the whole path is in the history below.
   const shown = steps.slice(-5);
   return (
@@ -148,7 +149,9 @@ export function StagePath({
 export function TimelineFilters({
   value,
   onChange,
+  counts,
 }: {
+  counts?: Partial<Record<TimelineFilter, number>>;
   value: TimelineFilter;
   onChange: (next: TimelineFilter) => void;
 }) {
@@ -167,6 +170,7 @@ export function TimelineFilters({
           onClick={() => onChange(item.key)}
         >
           {item.label}
+          {counts ? ` (${counts[item.key] ?? 0})` : ""}
         </button>
       ))}
     </div>

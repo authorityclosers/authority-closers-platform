@@ -1,0 +1,73 @@
+.form {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.form label {
+  display: grid;
+  gap: 8px;
+}
+.form select,
+.form input {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px;
+  border: 1px solid var(--sx-line);
+  border-radius: 12px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+}
+.form p,
+.card p {
+  color: var(--sx-muted);
+  line-height: 1.5;
+}
+.number {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.card {
+  border: 1px solid var(--sx-line);
+  border-radius: 16px;
+  padding: 16px;
+  margin-block: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.card h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.card summary {
+  padding-block: 12px;
+  cursor: pointer;
+}
+.card dl {
+  margin: 0;
+  display: grid;
+  gap: 12px;
+}
+.card dt {
+  color: var(--sx-muted);
+}
+.card dd {
+  margin: 4px 0 0;
+}
+.note {
+  overflow-wrap: anywhere;
+}
+.noteLine {
+  display: block;
+  margin: 4px 0;
+  white-space: pre-wrap;
+}
+
+.primary {
+  min-height: 48px;
+  width: 100%;
+}
+.number button {
+  min-height: 48px;
+}

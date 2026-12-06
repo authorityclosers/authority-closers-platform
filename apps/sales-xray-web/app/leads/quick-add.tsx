@@ -29,6 +29,8 @@ import styles from "./leads-table.module.css";
 type QuickAdd = {
   name: string;
   phone: string;
+  catalogue: string;
+  setCatalogue: (value: string) => void;
   setName: (value: string) => void;
   setPhone: (value: string) => void;
   busy: boolean;
@@ -54,6 +56,7 @@ function useQuickAdd(
   // 1 Nov 2026: 5fc635af, 2ccf3f9f).
   const [name, setName] = useDraft("quick-add:name");
   const [phone, setPhone] = useDraft("quick-add:phone");
+  const [catalogue, setCatalogue] = useDraft("quick-add:catalogue");
   const [busy, setBusy] = useState(false);
   const [match, setMatch] = useState<{
     phone: string;
@@ -103,6 +106,7 @@ function useQuickAdd(
     addLead({
       source: "manual",
       name: name.trim(),
+      catalogue: catalogue.trim() || undefined,
       phone: phone.trim() || undefined,
       assign: "rules",
       ...(pipeline ? { pipeline } : {}),
@@ -110,6 +114,7 @@ function useQuickAdd(
       .then(
         () => {
           flow.done({ step: "save" });
+          setCatalogue("");
           setName("");
           setPhone("");
           setMatch(null);
@@ -153,6 +158,8 @@ function useQuickAdd(
     {
       name,
       phone,
+      catalogue,
+      setCatalogue,
       setName,
       setPhone,
       busy,
@@ -186,7 +193,8 @@ function NameBox({
         add.takesRows ? "New lead's name, or paste rows" : "New lead's name"
       }
       aria-label="New lead's name"
-      autoComplete="off"
+      autoComplete="name"
+      autoCapitalize="words"
       maxLength={200}
     />
   );
@@ -280,6 +288,16 @@ export function QuickAddBar({
     <div className={styles.quickAdd} role="group" aria-label="Add a lead">
       <NameBox add={add} inputRef={nameRef} />
       <PhoneBox add={add} />
+      <input
+        className={styles.quickInput}
+        style={{ gridColumn: "1 / -1", gridRow: 2 }}
+        aria-label="Catalogue item"
+        placeholder="Catalogue item (optional)"
+        maxLength={200}
+        value={add.catalogue}
+        onChange={(event) => add.setCatalogue(event.target.value)}
+        onKeyDown={add.onKeyDown}
+      />
       <AddButton add={add} />
       {add.hint ? (
         <small className={styles.quickHint} role="status">
