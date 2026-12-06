@@ -30,6 +30,8 @@ export const ARRIVED_WORDS: Record<Exclude<ListMade, "history">, string> = {
   yesterday: "Yesterday",
   week: "7 days",
   month: "30 days",
+  this_month: "This month",
+  last_month: "Last month",
 };
 
 /** "2026-11-16" as the business reads it: "16 Nov". */

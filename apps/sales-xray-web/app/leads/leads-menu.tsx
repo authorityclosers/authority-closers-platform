@@ -7,6 +7,7 @@
  */
 
 import {
+  Download,
   Archive,
   ChartNoAxesCombined,
   FlaskConical,
@@ -34,6 +35,7 @@ export type LeadsMenuItem = {
 };
 
 const ICONS: Record<string, ReactNode> = {
+  export: <Download size={20} />,
   team: <UsersRound size={20} />,
   share: <Split size={20} />,
   numbers: <ChartNoAxesCombined size={20} />,
@@ -47,7 +49,7 @@ const ICONS: Record<string, ReactNode> = {
 };
 
 const GROUPS = [
-  { label: "Your work", keys: ["notes"] },
+  { label: "Your work", keys: ["notes", "export"] },
   { label: "Set up leads", keys: ["sources", "stages", "team"] },
   {
     label: "Manage leads",

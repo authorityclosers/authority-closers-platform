@@ -11,9 +11,11 @@
 import { ChevronDown, Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { TAG_PACKS } from "../industry-packs/tag-packs";
 import { notify } from "../notice-center";
 import { Sheet } from "../ui/sheet";
 import {
+  createTag,
   deleteTag,
   editTag,
   LeadsError,
@@ -53,6 +55,7 @@ export function ManageTagsSheet({
   open: boolean;
   onClose: () => void;
 }) {
+  const [pack, setPack] = useState<keyof typeof TAG_PACKS>("general");
   const [tags, setTags] = useState<TagView[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [round, setRound] = useState(0);
@@ -169,6 +172,43 @@ export function ManageTagsSheet({
       wide="center"
       className={styles.sheet}
     >
+      <div className={styles.editor}>
+        <label className={styles.field}>
+          Starter tags
+          <select
+            aria-label="Starter tags"
+            value={pack}
+            onChange={(event) => setPack(event.target.value as typeof pack)}
+          >
+            {Object.entries(TAG_PACKS).map(([key, item]) => (
+              <option value={key} key={key}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          className={styles.row}
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            void (async () => {
+              setBusy(true);
+              try {
+                for (const tag of TAG_PACKS[pack].tags) await createTag(tag);
+                sayTagsChanged();
+                setRound((value) => value + 1);
+              } catch (error) {
+                stale(error, "Starter tags were not added");
+              } finally {
+                setBusy(false);
+              }
+            })()
+          }
+        >
+          Add starter tags
+        </button>
+      </div>
       {failed ? (
         <p className={styles.note}>{failed}</p>
       ) : !tags ? (

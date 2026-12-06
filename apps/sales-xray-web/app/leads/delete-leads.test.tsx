@@ -90,13 +90,17 @@ const button = (text: string) =>
     (item) => item.textContent?.trim() === text,
   );
 
-it("names the leads, says it can't be undone, and deletes on one confirm", async () => {
+it("previews impact, keeps history and moves leads to the Bin with a retry", async () => {
   const fetchMock = vi
     .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      json({ leads: 7, calls: 3, notes: 2, tasks: 1, meetings: 0 }),
+    )
     .mockResolvedValueOnce(json({ detail: "Sales Xray is busy." }, 503))
     .mockResolvedValueOnce(
       json({
-        deleted: 7,
+        changed: 7,
+        action: "bin",
         lead_ids: doomed.map((x) => x.lead_id),
         not_found: 0,
       }),
@@ -114,17 +118,15 @@ it("names the leads, says it can't be undone, and deletes on one confirm", async
     ),
   );
   const text = document.body.textContent ?? "";
-  expect(text).toContain("Delete 7 leads?");
-  expect(text).toContain("This can't be undone.");
+  expect(text).toContain("Move 7 leads to the Bin?");
+  expect(text).toContain("You can restore these leads from the Bin.");
   for (const name of NAMES.slice(0, 5)) expect(text).toContain(name);
   expect(text).not.toContain("Test Lead One");
   expect(text).toContain("and 2 more");
-  expect(text).toContain(
-    `Calls recorded with them stay in ${CALLS_PAGE_NAME}.`,
-  );
+  expect(text).toContain(`Recorded calls stay in ${CALLS_PAGE_NAME}.`);
 
   // A problem is a corner card; the sheet stays, and Delete again sends the same command.
-  await act(async () => button("Delete 7 leads")!.click());
+  await act(async () => button("Move to Bin")!.click());
   expect(onDeleted).not.toHaveBeenCalled();
   expect(notify).toHaveBeenLastCalledWith(
     expect.objectContaining({
@@ -133,24 +135,24 @@ it("names the leads, says it can't be undone, and deletes on one confirm", async
       message: "Sales Xray is busy.",
     }),
   );
-  await act(async () => button("Delete 7 leads")!.click());
-  expect(fetchMock).toHaveBeenCalledTimes(2);
-  const [url, init] = fetchMock.mock.calls[0];
-  expect(String(url)).toBe("/v1/lead-desk/leads/delete");
+  await act(async () => button("Move to Bin")!.click());
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  const [url, init] = fetchMock.mock.calls[1];
+  expect(String(url)).toBe("/v1/lead-desk/leads/bin");
   const first = JSON.parse(init?.body as string);
-  const second = JSON.parse(fetchMock.mock.calls[1][1]?.body as string);
+  const second = JSON.parse(fetchMock.mock.calls[2][1]?.body as string);
   expect(first.lead_ids).toEqual(doomed.map((x) => x.lead_id));
   expect(second.command_id).toBe(first.command_id);
   expect(onDeleted).toHaveBeenCalledWith(
     expect.objectContaining({ deleted: 7 }),
   );
   expect(notify).toHaveBeenLastCalledWith(
-    expect.objectContaining({ tone: "success", title: "7 leads deleted." }),
+    expect.objectContaining({ tone: "success", title: "Moved to the Bin" }),
   );
 });
 
 it("speaks of one lead by name", () => {
-  expect(deleteTitle([doomed[0]])).toBe("Delete Asha Fictional?");
+  expect(deleteTitle([doomed[0]])).toBe("Move Asha Fictional to the Bin?");
   expect(
     deletedWords({ deleted: 1, lead_ids: [id(0)], not_found: 0 }, [doomed[0]]),
   ).toBe("Asha Fictional deleted.");
@@ -167,9 +169,16 @@ it("lets an owner pick test leads and delete them", async () => {
     next_offset: null,
   };
   const fetchMock = vi.fn<typeof fetch>(async (input) =>
-    String(input).includes("/leads/delete")
-      ? json({ deleted: 2, lead_ids: [id(5), id(6)], not_found: 0 })
-      : json(page),
+    String(input).includes("/leads/bin")
+      ? json({
+          changed: 2,
+          action: "bin",
+          lead_ids: [id(5), id(6)],
+          not_found: 0,
+        })
+      : String(input).includes("/leads/removal-impact")
+        ? json({ leads: 2, calls: 0, notes: 0, tasks: 0, meetings: 0 })
+        : json(page),
   );
   vi.stubGlobal("fetch", fetchMock);
   const onChanged = vi.fn();
@@ -203,12 +212,12 @@ it("lets an owner pick test leads and delete them", async () => {
   expect(host.textContent).toContain("2 selected");
 
   await act(async () => button("Delete")!.click());
-  expect(document.body.textContent).toContain("Delete 2 leads?");
-  await act(async () => button("Delete 2 leads")!.click());
+  expect(document.body.textContent).toContain("Move 2 leads to the Bin?");
+  await act(async () => button("Move to Bin")!.click());
   const [url, init] = fetchMock.mock.calls.find(([input]) =>
-    String(input).includes("/leads/delete"),
+    String(input).includes("/leads/bin"),
   )!;
-  expect(String(url)).toBe("/v1/lead-desk/leads/delete");
+  expect(String(url)).toBe("/v1/lead-desk/leads/bin");
   expect(JSON.parse(init?.body as string).lead_ids).toEqual([id(5), id(6)]);
   expect(onChanged).toHaveBeenCalledTimes(1);
   expect(host.querySelectorAll('[role="checkbox"]')).toHaveLength(0);

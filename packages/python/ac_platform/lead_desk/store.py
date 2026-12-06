@@ -168,6 +168,7 @@ from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.journey import pipelines, signals, transitions
 from ac_platform.lead_desk.journey.engine import not_undone
 from ac_platform.lead_desk.journey.templates import MILESTONE_WORDS
+from ac_platform.lead_desk.list_tools import attribution, contact_numbers
 from ac_platform.lead_desk.models import (
     Lead,
     LeadConversion,
@@ -2177,6 +2178,13 @@ class LeadDesk:
         until: date | None = None,
         shelf: Literal["archived", "bin"] | None = None,
         tag: UUID | None = None,
+        catalogue: str | None = None,
+        campaign: str | None = None,
+        ad_set: str | None = None,
+        ad: str | None = None,
+        form: str | None = None,
+        page: str | None = None,
+        import_batch: UUID | None = None,
         freeze: int | None = None,
     ) -> LeadPage:
         """One page of leads. ``freeze``: a bulk change's selection instead (bulk_jobs.py):
@@ -2298,6 +2306,21 @@ class LeadDesk:
                 created=created,
                 since=since,
                 until=until,
+            )
+        )
+        from ac_platform.lead_desk.list_tools import source_clauses
+
+        where.extend(
+            source_clauses(
+                {
+                    "catalogue": catalogue,
+                    "campaign": campaign,
+                    "ad_set": ad_set,
+                    "ad": ad,
+                    "form": form,
+                    "page": page,
+                    "import_batch": import_batch,
+                }
             )
         )
         # Each of the owner's stages' count for the same filters, before the stage pick:
@@ -2487,6 +2510,11 @@ class LeadDesk:
         if created == "yesterday":
             # The day before today, by when it came in (owner, 16 Nov 2026).
             where.append(and_(day - timedelta(days=1) <= ARRIVED, day > ARRIVED))
+        elif created in ("this_month", "last_month"):
+            first = self.now.astimezone(IST).date().replace(day=1)
+            start = (first - timedelta(days=1)).replace(day=1) if created == "last_month" else first
+            end = first if created == "last_month" else (first + timedelta(days=32)).replace(day=1)
+            where.append(and_(business_day(start) <= ARRIVED, business_day(end) > ARRIVED))
         elif created is not None:
             # When it came in, as the person sent it: an older enquiry brought in today
             # came in on its own day, not today (owner, 2 Nov 2026).
@@ -2901,6 +2929,8 @@ class LeadDesk:
             next_action_note=lead.next_action_note,
             fields=fields,
             source_fields=self._source_fields(lead.payload),
+            phone_numbers=contact_numbers(lead.phone, lead.payload),
+            attribution=attribution(lead.payload),
             events=tuple(
                 self._event_view(
                     event,
@@ -3201,6 +3231,10 @@ class LeadDesk:
             change_id=change_id,
             can_undo=can_undo,
             answer_undone=event.kind == "result" and str(event.id) in answers_undone,
+            source_answers=self._source_fields(data.get("payload", {}))
+            if event.kind == "repeat"
+            else (),
+            attribution=attribution(data.get("payload", {})) if event.kind == "repeat" else {},
             to_inbound=event.kind == "repeat" and data.get("to_inbound") is True,
             touch=touch,
         )
@@ -4865,6 +4899,8 @@ class LeadDesk:
                 "city": command.city,
                 "language": command.language,
                 "interest": command.interest,
+                "catalogue": command.catalogue,
+                "phone_numbers": list(command.phone_numbers),
                 "referred_by": command.referred_by,
                 "note": command.note,
             }.items()
@@ -5263,6 +5299,18 @@ class LeadDesk:
         changed: list[str] = []
         before: dict[str, Any] = {}
         after: dict[str, Any] = {}
+        extra_numbers = updates.pop("phone_numbers", None)
+        if extra_numbers is not None:
+            from ac_platform.lead_desk.capture import normalise_phone
+
+            normalized = [normalise_phone(raw) for raw in extra_numbers]
+            if any(value is None for value in normalized):
+                raise DeskError(422, "Enter each alternate number with its country code.")
+            if list(lead.payload.get("phone_numbers", [])) != normalized:
+                before["phone_numbers"] = lead.payload.get("phone_numbers", [])
+                after["phone_numbers"] = normalized
+                lead.payload = {**lead.payload, "phone_numbers": normalized}
+                changed.append("phone_numbers")
         for name, value in updates.items():
             value = value.strip() or None if isinstance(value, str) else value
             if name == "email" and value:
@@ -5295,6 +5343,22 @@ class LeadDesk:
         lead = await self._lead(lead_id, lock=True)
         if not (self.viewer.can_manage or lead.owner_person_id == self.viewer.person_id):
             raise DeskError(403, "Only the lead's owner or a manager can add notes.")
+        if command.follow_up_at is not None:
+            from uuid import uuid5
+
+            from ac_platform.lead_desk.contracts import TaskCommand
+            from ac_platform.lead_desk.tasks import TaskBook
+
+            await TaskBook(self).create(
+                lead.id,
+                TaskCommand(
+                    command_id=uuid5(command.command_id, "note-follow-up"),
+                    kind="call_back",
+                    starts_at=command.follow_up_at,
+                    note=command.note,
+                    title="Follow up on note",
+                ),
+            )
         lead.updated_at = self.now
         if by_app is None and lead.owner_person_id == self.viewer.person_id:
             # The owner working it: first contact, and auto-reassign stops (reassign_guard).

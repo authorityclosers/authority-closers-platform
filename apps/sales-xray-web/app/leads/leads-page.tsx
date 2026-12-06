@@ -85,6 +85,7 @@ import {
 import type { LeadIntent } from "./lead-sheet";
 import { publishBadge } from "./leads-badge";
 import { useImportAsked } from "./import-asked";
+import { ExportLeadsSheet } from "./export-leads";
 import { LeadsMenu, type LeadsMenuItem } from "./leads-menu";
 import { ArrivedPick, LeadsPerDaySheet } from "./arrived-pick";
 import { TagPick } from "./tag-pick";
@@ -313,7 +314,15 @@ function viewHref(
 
 const DUE = new Set(["late", "today", "week", "none"]);
 const SINCE = new Set(["today", "week", "month", "never"]);
-const MADE = new Set(["today", "yesterday", "week", "month", "history"]);
+const MADE = new Set([
+  "today",
+  "yesterday",
+  "week",
+  "month",
+  "this_month",
+  "last_month",
+  "history",
+]);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // A tag's id (migration 0165).
 const TAG_ID = /^[0-9a-f-]{36}$/i;
@@ -335,6 +344,17 @@ function moreFrom(params: { get: (key: string) => string | null }): ListMore {
   const order = params.get("order");
   const step = params.get("step");
   return {
+    ...Object.fromEntries(
+      [
+        "catalogue",
+        "campaign",
+        "ad_set",
+        "ad",
+        "form",
+        "page",
+        "import_batch",
+      ].map((key) => [key, params.get(key)?.slice(0, 200) || null]),
+    ),
     side: pick("side", SIDE_KEYS) as LeadSide | null,
     view: pick("view", VIEW_KEYS) as WorkView | null,
     step: step && /^[a-z0-9_]{1,40}$/.test(step) ? step : null,
@@ -593,6 +613,7 @@ export function LeadsRoute({
   const [pastedRows, setPastedRows] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   // Leads per day (owners and managers); leaving Leads ends the visit New
   // marks count from.
   const [perDay, setPerDay] = useState(false);
@@ -1786,6 +1807,16 @@ export function LeadsRoute({
   };
 
   const menuItems: LeadsMenuItem[] = [
+    {
+      key: "export",
+      label: "Export leads",
+      note: "Download this list as Excel or CSV",
+      onPick: () => {
+        setSettingsOpen(false);
+        leavingOverlay();
+        setExportOpen(true);
+      },
+    },
     // Off the Leads strip (owner and Dipak, 30 Oct 2026): every note on your
     // leads, to search.
     {
@@ -2651,6 +2682,19 @@ export function LeadsRoute({
             sellers={stageView && view !== TEST ? sellersToPick : []}
           />
         ) : null}
+        <ExportLeadsSheet
+          open={exportOpen}
+          onClose={() => setExportOpen(false)}
+          filter={{
+            ...more,
+            scope,
+            stage: view === TEST || view === OPENING_STAGE ? null : view,
+            pipeline,
+            owner: sellerOwner,
+            search: query || null,
+            test: view === TEST,
+          }}
+        />
         <LeadsMenu
           open={settingsOpen}
           onClose={() => setSettingsOpen(false)}
