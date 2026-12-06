@@ -797,7 +797,6 @@ def test_reconcile_replay_is_returned_without_releasing_again(
     assert response.json() == {
         "job_ids": [str(job_id)],
         "outbox_event_ids": [],
-        "email_message_ids": [],
         "recovery_generation": 3,
         "recovery_status": "ready",
         "replayed": True,
@@ -842,7 +841,6 @@ def test_reconcile_releases_only_the_named_set_and_returns_recovery_state(
     assert response.json() == {
         "job_ids": [str(job_id)],
         "outbox_event_ids": [str(outbox_event_id)],
-        "email_message_ids": [],
         "recovery_generation": 3,
         "recovery_status": "held",
         "replayed": False,

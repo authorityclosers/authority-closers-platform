@@ -1089,6 +1089,8 @@ def install_operations_http(
     @router.post(
         "/admin/recovery/reconcile",
         response_model=RecoveryReconcileResponse,
+        # Existing admin clients validate the legacy no-email response strictly.
+        response_model_exclude_defaults=True,
     )
     async def reconcile_recovery(
         request: Request,
