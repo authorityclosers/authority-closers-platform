@@ -1,8 +1,7 @@
 "use client";
 
 /**
- * Calls by seller by day (build list row 18; Salestrail's manager dashboard,
- * NeoDove's user report): for a date range, each seller's calls, connected
+ * Calls by seller by day: for a date range, each seller's calls, connected
  * calls, talk time and missed calls, counted the way My day counts them. Up to
  * two weeks show a column per day; any range up to 92 days downloads as a CSV
  * with one row per seller per day.
@@ -11,6 +10,13 @@
 import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { csvRows } from "../csv-export";
+import { dismissNotice, notify } from "../notice-center";
+import {
+  readReport,
+  reportReadMessage,
+  reportStatus,
+} from "../reports/report-read";
 import { Button, Field, Panel, Skeleton } from "../ui/kit";
 import {
   LeadsError,
@@ -19,6 +25,7 @@ import {
   type CallReport,
 } from "./leads-client";
 import styles from "./leads.module.css";
+import layout from "./calls-report.module.css";
 
 const DAY_COLUMNS = 14;
 const IDLE_NAMES = 6;
@@ -58,25 +65,22 @@ function dayLabel(day: string): string {
   });
 }
 
-const cell = (value: string) =>
-  /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
-
 /** One row per seller per day, for a spreadsheet. */
 export function callsCsv(report: CallReport): string {
-  const lines = ["Seller,Date,Calls,Connected,Talk minutes,Missed calls"];
+  const rows: (string | number)[][] = [
+    ["Seller", "Date", "Calls", "Connected", "Talk minutes", "Missed calls"],
+  ];
   for (const seller of report.sellers)
     for (const day of seller.days)
-      lines.push(
-        [
-          cell(seller.name),
-          day.day,
-          day.calls,
-          day.connected,
-          Math.round(day.talk_seconds / 60),
-          day.missed,
-        ].join(","),
-      );
-  return `${lines.join("\n")}\n`;
+      rows.push([
+        seller.name,
+        day.day,
+        day.calls,
+        day.connected,
+        Math.round(day.talk_seconds / 60),
+        day.missed,
+      ]);
+  return `${csvRows(rows)}\n`;
 }
 
 function download(report: CallReport) {
@@ -88,41 +92,92 @@ function download(report: CallReport) {
   URL.revokeObjectURL(link.href);
 }
 
-export function CallsReport() {
+export function CallsReport({
+  read = readCallReport,
+}: { read?: typeof readCallReport } = {}) {
   const [end, setEnd] = useState(() => dayValue(new Date()));
   const [start, setStart] = useState(() => {
     const week = new Date();
     week.setDate(week.getDate() - 6);
     return dayValue(week);
   });
-  const [report, setReport] = useState<CallReport | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<{
+    start: string;
+    end: string;
+    version: number;
+    report?: CallReport;
+    error?: string;
+  } | null>(null);
+  const [version, setVersion] = useState(0);
+  const [loadingRows, setLoadingRows] = useState(1);
+  // Bind the answer to the inputs before effects run: old rows and CSV never
+  // appear under a newly selected date range, even for a single render.
+  const current =
+    loaded?.start === start && loaded.end === end && loaded.version === version
+      ? loaded
+      : null;
+  const report = current?.report;
+  const error = current?.error;
 
   useEffect(() => {
     const controller = new AbortController();
-    readCallReport(start, end, controller.signal)
+    dismissNotice("calls-report-read");
+    readReport((signal) => read(start, end, signal), controller.signal)
       .then((next) => {
-        setReport({
-          ...next,
-          sellers: Array.isArray(next?.sellers)
-            ? next.sellers.map((seller) => ({
-                ...seller,
-                days: Array.isArray(seller.days) ? seller.days : [],
-              }))
-            : [],
+        if (controller.signal.aborted) return;
+        const sellers = Array.isArray(next?.sellers) ? next.sellers : [];
+        setLoadingRows(
+          Math.max(1, splitIdle({ ...next, sellers }).active.length),
+        );
+        setLoaded({
+          start,
+          end,
+          version,
+          report: {
+            ...next,
+            sellers: Array.isArray(next?.sellers)
+              ? next.sellers.map((seller) => ({
+                  ...seller,
+                  days: Array.isArray(seller.days) ? seller.days : [],
+                }))
+              : [],
+          },
         });
-        setError(null);
       })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
-        setError(
-          reason instanceof LeadsError
-            ? reason.message
-            : "The calls didn't load.",
-        );
+        const message =
+          reportStatus(reason) === 401 || reportStatus(reason) === 403
+            ? reportReadMessage(reason)
+            : reason instanceof LeadsError && reason.status === 422
+              ? reason.message
+              : reportReadMessage(reason);
+        setLoaded({ start, end, version, error: message });
+        notify({
+          id: "calls-report-read",
+          tone: "error",
+          title: "Calls report didn't load",
+          pillAction: true,
+          message,
+          action:
+            reportStatus(reason) === 401
+              ? {
+                  label: "Sign in",
+                  href: `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`,
+                  run: () => undefined,
+                  icon: "open",
+                }
+              : {
+                  label: "Try again",
+                  run: () => setVersion((value) => value + 1),
+                },
+        });
       });
-    return () => controller.abort();
-  }, [start, end]);
+    return () => {
+      controller.abort();
+      dismissNotice("calls-report-read");
+    };
+  }, [start, end, version, read]);
 
   const days = report?.sellers[0]?.days.map((day) => day.day) ?? [];
   const perDay = days.length <= DAY_COLUMNS;
@@ -146,13 +201,16 @@ export function CallsReport() {
       }
     >
       <div className={`${styles.form} ${styles.reportForm}`}>
-        <div className={styles.row}>
+        <div className={layout.range}>
           <Field label="From">
             <input
               type="date"
               value={start}
               max={end}
-              onChange={(event) => setStart(event.target.value)}
+              onChange={(event) => {
+                setStart(event.target.value);
+                setVersion((value) => value + 1);
+              }}
             />
           </Field>
           <Field label="To">
@@ -160,76 +218,117 @@ export function CallsReport() {
               type="date"
               value={end}
               min={start}
-              onChange={(event) => setEnd(event.target.value)}
+              onChange={(event) => {
+                setEnd(event.target.value);
+                setVersion((value) => value + 1);
+              }}
             />
           </Field>
         </div>
-        {error ? (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        ) : !report ? (
-          <Skeleton height={140} />
-        ) : !active.length ? (
-          <p className={styles.hint}>No calls in these days.</p>
-        ) : (
-          <div className={styles.tableWrap}>
-            <table className={styles.table} aria-label="Calls by seller">
-              <thead>
-                <tr>
-                  <th>Seller</th>
-                  {perDay
-                    ? days.map((day) => (
-                        <th key={day} data-num>
-                          {dayLabel(day)}
-                        </th>
-                      ))
-                    : null}
-                  <th data-num>Calls</th>
-                  <th data-num>Connected</th>
-                  <th data-num>Talk</th>
-                  <th data-num>Missed</th>
-                </tr>
-              </thead>
-              <tbody>
-                {active.map((seller) => (
-                  <tr key={seller.person_id}>
-                    <th scope="row">{seller.name}</th>
-                    {perDay
-                      ? seller.days.map((day) => (
-                          <td
-                            key={day.day}
-                            data-num
-                            title={`${day.connected} connected`}
-                          >
-                            {day.calls || "–"}
-                          </td>
-                        ))
-                      : null}
-                    <td data-num>{seller.calls}</td>
-                    <td data-num>{seller.connected}</td>
-                    <td data-num>
-                      {seller.talk_seconds
-                        ? minutesLabel(seller.talk_seconds)
-                        : "–"}
-                    </td>
-                    <td data-num>{seller.missed || "–"}</td>
-                  </tr>
+        <div className={layout.results} aria-busy={!report && !error}>
+          {error ? (
+            <p className={styles.hint} role="status">
+              {error}
+            </p>
+          ) : !report ? (
+            <>
+              <ul
+                className={layout.sellers}
+                aria-label="Loading calls by seller"
+              >
+                {Array.from({ length: loadingRows }, (_, index) => (
+                  <li key={index} className={layout.seller} aria-hidden="true">
+                    <strong>
+                      <Skeleton width="45%" height={14} />
+                    </strong>
+                    <span>
+                      <Skeleton width="90%" height={12} />
+                    </span>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {report && idle.length ? (
-          <p className={styles.hint}>
-            No calls: {idleLine(idle.map((seller) => seller.name))}.
-          </p>
-        ) : null}
-        {report && active.length && !perDay ? (
-          <p className={styles.hint}>
-            Over two weeks, the CSV has each day; the table shows the totals.
-          </p>
-        ) : null}
+              </ul>
+              <div className={layout.desktop}>
+                <Skeleton height={140} />
+              </div>
+            </>
+          ) : !active.length ? (
+            <p className={styles.hint}>No calls in these days.</p>
+          ) : (
+            <>
+              <ul
+                className={layout.sellers}
+                aria-label="Calls by seller totals"
+              >
+                {active.map((seller) => (
+                  <li key={seller.person_id} className={layout.seller}>
+                    <strong>{seller.name}</strong>
+                    <span>
+                      {seller.calls} calls · {seller.connected} connected ·{" "}
+                      {minutesLabel(seller.talk_seconds)} · {seller.missed}{" "}
+                      missed
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className={`${styles.tableWrap} ${layout.desktop}`}>
+                <table className={styles.table} aria-label="Calls by seller">
+                  <thead>
+                    <tr>
+                      <th>Seller</th>
+                      {perDay
+                        ? days.map((day) => (
+                            <th key={day} data-num>
+                              {dayLabel(day)}
+                            </th>
+                          ))
+                        : null}
+                      <th data-num>Calls</th>
+                      <th data-num>Connected</th>
+                      <th data-num>Talk</th>
+                      <th data-num>Missed</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {active.map((seller) => (
+                      <tr key={seller.person_id}>
+                        <th scope="row">{seller.name}</th>
+                        {perDay
+                          ? seller.days.map((day) => (
+                              <td
+                                key={day.day}
+                                data-num
+                                title={`${day.connected} connected`}
+                              >
+                                {day.calls || "–"}
+                              </td>
+                            ))
+                          : null}
+                        <td data-num>{seller.calls}</td>
+                        <td data-num>{seller.connected}</td>
+                        <td data-num>
+                          {seller.talk_seconds
+                            ? minutesLabel(seller.talk_seconds)
+                            : "–"}
+                        </td>
+                        <td data-num>{seller.missed || "–"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+          {report && idle.length ? (
+            <p className={styles.hint}>
+              No calls: {idleLine(idle.map((seller) => seller.name))}.
+            </p>
+          ) : null}
+          {report && active.length && !perDay ? (
+            <p className={styles.hint}>
+              Over two weeks, the CSV has each day; the table shows the totals.
+            </p>
+          ) : null}
+        </div>
       </div>
     </Panel>
   );

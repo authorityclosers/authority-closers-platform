@@ -21,7 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import { CALLS_PATH } from "../analysis-routes";
 import { readCallSummary, type CallSummary } from "../dashboard/dashboard-data";
@@ -31,7 +31,9 @@ import {
   type PipelineReport,
 } from "../leads/pipeline/pipeline-client";
 import { waCall, type SlaReport } from "../leads/whatsapp-client";
+import { dismissNotice, notify } from "../notice-center";
 import { Skeleton } from "../ui/kit";
+import { readReport, reportReadMessage, reportStatus } from "./report-read";
 import styles from "./reports.module.css";
 
 export type ReportKind = "all" | "calls" | "leads" | "team";
@@ -43,11 +45,17 @@ const KINDS: { key: ReportKind; label: string }[] = [
   { key: "team", label: "Team" },
 ];
 
-export type ReportsData = {
+type ReportsValues = {
   calls?: CallSummary | null;
   pipeline?: PipelineReport | null;
   performance?: Performance | null;
   sla?: SlaReport | null;
+};
+
+type ReportKey = keyof ReportsValues;
+type ReportFailure = { message: string; status: number | null };
+export type ReportsData = ReportsValues & {
+  errors?: Partial<Record<ReportKey, ReportFailure>>;
 };
 
 type Loaded<T> = T | null | undefined;
@@ -184,7 +192,7 @@ function cards(data: ReportsData): Card[] {
       icon: AudioLines,
       tone: "teal",
       title: "Call reports",
-      line: callsLine(data.calls),
+      line: data.errors?.calls?.message ?? callsLine(data.calls),
       href: CALLS_PATH,
     },
     {
@@ -204,7 +212,7 @@ function cards(data: ReportsData): Card[] {
       icon: LineChart,
       tone: "blue",
       title: "Analytics",
-      line: pipelineLine(data.pipeline),
+      line: data.errors?.pipeline?.message ?? pipelineLine(data.pipeline),
       href: "/leads?tab=numbers",
     },
     {
@@ -213,7 +221,7 @@ function cards(data: ReportsData): Card[] {
       icon: TrendingUp,
       tone: "green",
       title: "How sales are going",
-      line: salesLine(data.performance),
+      line: data.errors?.performance?.message ?? salesLine(data.performance),
       href: "/dashboard?period=7",
       team: true,
     },
@@ -223,7 +231,7 @@ function cards(data: ReportsData): Card[] {
       icon: Timer,
       tone: "amber",
       title: "First response",
-      line: firstResponseLine(data.sla),
+      line: data.errors?.sla?.message ?? firstResponseLine(data.sla),
       href: "/dashboard",
       team: true,
     },
@@ -288,35 +296,123 @@ function useKind(): [ReportKind, (next: ReportKind) => void] {
   ];
 }
 
-/** Each report's numbers, read side by side; one that fails shows its plain line. */
-export function useReportsData(manager: boolean): ReportsData {
-  const [data, setData] = useState<ReportsData>({});
+export type ReportsReaders = {
+  [K in ReportKey]: (signal: AbortSignal) => Promise<ReportsValues[K]>;
+};
+
+const REPORTS_READERS: ReportsReaders = {
+  calls: readCallSummary,
+  pipeline: (signal) => readPipelineReport({ days: 30 }, signal),
+  performance: (signal) => readPerformance(7, signal),
+  sla: (signal) => waCall<SlaReport>("/reports/sla", { signal }),
+};
+
+type ReportsLoad = { manager: boolean; version: number; data: ReportsData };
+
+function currentReports(
+  loaded: ReportsLoad,
+  manager: boolean,
+  version: number,
+): ReportsData {
+  if (loaded.manager !== manager) return {};
+  if (loaded.version === version) return loaded.data;
+  // Retrying preserves successful categories and restores only failed ones to
+  // loading immediately, without an extra reset render from an effect.
+  const next = { ...loaded.data };
+  for (const key of Object.keys(next.errors ?? {}) as ReportKey[])
+    delete next[key];
+  delete next.errors;
+  return next;
+}
+
+/** Independent bounded reads: failures stay distinct from an empty report. */
+export function useReportsData(
+  manager: boolean,
+  readers: ReportsReaders = REPORTS_READERS,
+): ReportsData {
+  const [loaded, setLoaded] = useState<ReportsLoad>({
+    manager,
+    version: 0,
+    data: {},
+  });
+  const [version, setVersion] = useState(0);
+  const retry = useCallback(() => setVersion((value) => value + 1), []);
+  const data = currentReports(loaded, manager, version);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    const put =
-      <K extends keyof ReportsData>(key: K) =>
-      (value: ReportsData[K]) => {
-        if (!signal.aborted) setData((now) => ({ ...now, [key]: value }));
-      };
-    const none =
-      <K extends keyof ReportsData>(key: K) =>
-      () =>
-        put(key)(null);
-    readCallSummary(signal).then(put("calls"), none("calls"));
-    readPipelineReport({ days: 30 }, signal).then(
-      put("pipeline"),
-      none("pipeline"),
-    );
-    if (manager) {
-      readPerformance(7, signal).then(put("performance"), none("performance"));
-      waCall<SlaReport>("/reports/sla", { signal }).then(
-        put("sla"),
-        none("sla"),
+    const load = <K extends ReportKey>(
+      key: K,
+      read: (signal: AbortSignal) => Promise<ReportsValues[K]>,
+    ) => {
+      readReport(read, signal).then(
+        (value) => {
+          if (signal.aborted) return;
+          setLoaded((now) => {
+            const data = currentReports(now, manager, version);
+            const errors = { ...data.errors };
+            delete errors[key];
+            return {
+              manager,
+              version,
+              data: { ...data, [key]: value, errors },
+            };
+          });
+        },
+        (error: unknown) => {
+          if (signal.aborted) return;
+          setLoaded((now) => {
+            const data = currentReports(now, manager, version);
+            return {
+              manager,
+              version,
+              data: {
+                ...data,
+                [key]: null,
+                errors: {
+                  ...data.errors,
+                  [key]: {
+                    message: reportReadMessage(error),
+                    status: reportStatus(error),
+                  },
+                },
+              },
+            };
+          });
+        },
       );
+    };
+    load("calls", readers.calls);
+    load("pipeline", readers.pipeline);
+    if (manager) {
+      load("performance", readers.performance);
+      load("sla", readers.sla);
     }
     return () => controller.abort();
-  }, [manager]);
+  }, [manager, version, readers]);
+  useEffect(() => {
+    const errors = Object.values(data.errors ?? {});
+    if (!errors.length) return;
+    const signedOut = errors.some((error) => error.status === 401);
+    notify({
+      id: "reports-read",
+      tone: "error",
+      title: "Some reports didn't load",
+      pillAction: true,
+      message: signedOut
+        ? "Sign in again to see your reports."
+        : "Your other reports are still available. Check your connection and try again.",
+      action: signedOut
+        ? {
+            label: "Sign in",
+            href: "/login?next=%2Freports",
+            run: () => undefined,
+            icon: "open",
+          }
+        : { label: "Try again", run: retry },
+    });
+    return () => dismissNotice("reports-read");
+  }, [data.errors, retry]);
   return data;
 }
 
@@ -338,6 +434,7 @@ export function ReportsHub({
     data.pipeline !== undefined &&
     (!manager || (data.performance !== undefined && data.sla !== undefined));
   const facts = standouts(data);
+  const failed = Object.keys(data.errors ?? {}).length > 0;
   return (
     <div className={styles.hub}>
       <div className={styles.kinds} role="tablist" aria-label="Kind of report">
@@ -384,7 +481,9 @@ export function ReportsHub({
             </ul>
           ) : (
             <p className={styles.calm}>
-              Nothing needs you right now. Your reports are below.
+              {failed
+                ? "Some reports are unavailable. Your other reports are below."
+                : "Nothing needs you right now. Your reports are below."}
             </p>
           )}
         </section>
