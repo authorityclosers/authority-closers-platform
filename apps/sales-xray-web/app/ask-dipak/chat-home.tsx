@@ -81,7 +81,7 @@ export function ChatHome({
   const [loaded, setLoaded] = useState(false);
   const [revealing, setRevealing] = useState<string | null>(null);
   const [growth, setGrowth] = useState<Growth | null>(null);
-  const missions = growth?.active.length ?? null;
+  const missions = growth?.active?.length ?? null;
   const [report, setReport] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const root = useRef<HTMLElement>(null);

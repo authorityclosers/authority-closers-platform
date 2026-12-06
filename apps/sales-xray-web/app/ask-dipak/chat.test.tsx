@@ -1113,3 +1113,14 @@ it("shows saved answers from the dedicated list even outside recent history", as
   await click("Saved answers");
   expect(host.textContent).toContain("Older saved answer");
 });
+
+it("keeps chat usable when the optional growth response has no active list", async () => {
+  growthMock.mockResolvedValue({});
+  await mount();
+  expect(host.querySelector('[aria-label="Ask Dipak home"]')).not.toBeNull();
+  await type("price question");
+  await click("Send");
+  await click("Show full reply");
+  expect(host.textContent).toContain(firstReply.text);
+  expect(button("Pin mission").disabled).toBe(false);
+});

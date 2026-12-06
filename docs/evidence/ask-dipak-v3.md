@@ -102,7 +102,7 @@ The PostgreSQL regression resumes the persisted chat, sends “I can offer a
 discount”, checks provider history/grounding, verifies retry idempotence, then
 ends practice and checks ordinary KB routing. Providers in these tests are fakes.
 
-Local review checks: 46 focused frontend and 46 routing/prompt tests, frontend
+Local review checks: all 368 Ask Dipak frontend and 46 routing/prompt tests, frontend
 types, touched ESLint/Ruff, backend mypy and HTTP import. New real PostgreSQL
 cases require normal CI; no disposable PostgreSQL is available on this worker.
 These are behavior/data changes; the existing four-round visual evidence
@@ -112,3 +112,8 @@ The compiled reconnect browser fixture also treats `/conversations/saved` as a
 list read, separately from its two pending-answer polls. Normal CI caught this
 mock contract mismatch on the first review head. Its exact retry, two-poll and
 no-duplicate-answer assertions are retained; no gate was weakened.
+
+The full frontend gate also exposed an incomplete optional growth response in an
+existing lesson-view fixture. A missing active list now leaves the mission count
+unknown instead of crashing chat during render. A new chat regression checks
+this path; all 19 Ask Dipak frontend test files (368 tests) pass locally.
