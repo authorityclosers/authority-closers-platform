@@ -9,3 +9,11 @@ The Calls library previously kept ready status after a later page or warm refres
 No pagination cap, filtering, sorting, save semantics, API, styling, dependency or schema change. The existing 2,000-call cap and a fetch that never settles still need a separate bounded pagination design. This repair handles rejected requests; no speculative transport policy or paid AI was changed. No production sign-in/write, send, merge or deployment.
 
 Exact-head remote CI and pr-check are recorded in external SWEEP.md. No visual pass is claimed for an uncaptured state; this change retains the existing list and notice components.
+
+## Review follow-up — 6 December
+
+REVIEW-763.md asks for changed-state visual proof, not a further policy/logic repair. The new development-only /review-fixture/report-library route renders the actual ReportLibrary, full AcquisitionShell and root NoticeCenter under a fictional workspace provider. Its injected reader reports four retained rows, rejects a later page and resolves all six after the real retry action starts another read. A fixture-only event releases that pending fake reader. No submission API, write, real identity or paid operation is used. Empty, initial failure and loading variants use the same loader. The production default reader and identity-keyed remount remain unchanged.
+
+The source-owned runner helper records retained-row failure/footer, folded notice, retry pending, recovery, initial failure, empty and loading at 390/360/1440 light/dark. It exercises the real standard folded pill (open, then Try again) and asserts four rows remain pending and six arrive after recovery. Route guards deny all live API traffic; no local build/browser is used. Screenshot/rubric results are pending the same-head runner artifact.
+
+43 focused library/row tests pass locally in serial under nice/ionice; typecheck/lint/pr-check and exact-head CI receipts are retained externally. Hold for v1.107.0 production and UI review; no merge/deploy from this worker.

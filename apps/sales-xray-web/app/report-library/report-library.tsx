@@ -187,7 +187,9 @@ function useIdentity() {
   };
 }
 
-export function ReportLibrary() {
+export function ReportLibrary({
+  read = readReports,
+}: { read?: typeof readReports } = {}) {
   const { access, context, identity, organisation } = useIdentity();
   if (!context || !identity) {
     const loading =
@@ -217,6 +219,7 @@ export function ReportLibrary() {
         identity={identity}
         viewerId={context.personId}
         organisation={organisation}
+        read={read}
       />
     </AcquisitionShell>
   );
@@ -229,7 +232,11 @@ type Load = {
 };
 
 /** Every report of this identity: the shelf at once, then a fresh read. */
-function useReports(identity: string, viewerId: string): [Load, () => void] {
+function useReports(
+  identity: string,
+  viewerId: string,
+  read: typeof readReports,
+): [Load, () => void] {
   const dates = useDisplayDates();
   const shelf = useSyncExternalStore(
     watchShelves,
@@ -247,7 +254,7 @@ function useReports(identity: string, viewerId: string): [Load, () => void] {
   }, [identity]);
   useEffect(() => {
     const controller = new AbortController();
-    readReports({ timeZone }, viewerId, controller.signal, (rows, complete) => {
+    read({ timeZone }, viewerId, controller.signal, (rows, complete) => {
       if (controller.signal.aborted) return;
       // A partial read never hides rows the shelf already shows.
       const known = shelvedReports(identity);
@@ -281,7 +288,7 @@ function useReports(identity: string, viewerId: string): [Load, () => void] {
       controller.abort();
       dismissNotice("reports-library-read");
     };
-  }, [identity, viewerId, timeZone, round, retry]);
+  }, [identity, viewerId, timeZone, round, retry, read]);
   const rows = shelf?.rows ?? [];
   const active = rows.some((row) => row.active);
   useEffect(() => {
@@ -314,10 +321,12 @@ function LibraryBody({
   identity,
   viewerId,
   organisation,
+  read,
 }: {
   identity: string;
   viewerId: string;
   organisation: boolean;
+  read: typeof readReports;
 }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -330,7 +339,7 @@ function LibraryBody({
     filtersFromAddress(params),
   );
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [load, retry] = useReports(identity, viewerId);
+  const [load, retry] = useReports(identity, viewerId, read);
   const top = useRef<HTMLDivElement>(null);
   // The Calls tab tapped while Calls is open: every call, at the top.
   useTabAgain("reports", () => {
