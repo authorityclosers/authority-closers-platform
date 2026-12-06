@@ -3,6 +3,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { resetBackCloseForTests } from "../ui/back-close";
 import { CallRecordingAttach } from "./call-recording-attach";
+import { CallTrack, type Track } from "./auto-capture-state";
+import { CallReportProgress } from "./wrap-up";
 import type { LeadDetail } from "./leads-client";
 
 const mocks = vi.hoisted(() => ({
@@ -255,6 +257,55 @@ it("aborts an upload on account change and suppresses its late success", async (
     expect.objectContaining({ tone: "success" }),
   );
 });
+
+it.each(["row", "saved"])(
+  "keeps an active attachment through a received-file refresh in the %s presenter",
+  async (presenter) => {
+    let finish!: (value: LeadDetail) => void;
+    mocks.upload.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const target = { leadId: "lead-target", eventId: "call-target" };
+    const draw = async (arrived: boolean) => {
+      const track: Track = {
+        target,
+        done: arrived ? 4 : 0,
+        label: arrived ? "Uploaded" : "This phone has no call recorder",
+        stuck: false,
+        noRecorder: !arrived,
+        ...(arrived
+          ? { recording: "arrived" as const }
+          : { fix: { label: "Attach a recording", attach: target } }),
+      };
+      await act(async () =>
+        root.render(
+          presenter === "row" ? (
+            <CallTrack track={track} />
+          ) : (
+            <CallReportProgress track={track} first="Taylor" />
+          ),
+        ),
+      );
+    };
+    await draw(false);
+    await act(async () => trigger().click());
+    await choose();
+    await act(async () => consent().click());
+    await act(async () => send().click());
+    const signal = mocks.upload.mock.calls[0][0].signal as AbortSignal;
+    await draw(true);
+    expect(trigger()).toBeUndefined();
+    expect(document.querySelector("dialog[open]")).not.toBeNull();
+    expect(signal.aborted).toBe(false);
+    await act(async () => finish(lead));
+    expect(mocks.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ tone: "success" }),
+    );
+  },
+);
 
 it("closes on a browser dialog cancel without sending", async () => {
   await open();

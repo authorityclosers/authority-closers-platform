@@ -335,9 +335,10 @@ export function CallReportProgress({
           </ul>
         ) : null}
         {said.line ? <small>{said.line}</small> : null}
-        {track?.noRecorder && track.fix ? (
-          <CaptureRepair fix={track.fix} />
-        ) : null}
+        <CaptureRepair
+          fix={track?.noRecorder ? track.fix : undefined}
+          target={track?.target}
+        />
       </span>
     </div>
   );

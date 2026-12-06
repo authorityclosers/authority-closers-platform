@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   MAX_ACQUISITION_FILE_BYTES,
   type UploadPolicy,
@@ -21,7 +22,10 @@ type Target = { leadId: string; eventId: string };
 type Ready = { lead: LeadDetail; policy: UploadPolicy };
 
 /** A manual recording must join this call, never a separate analysis. */
-export function CallRecordingAttach(target: Target) {
+export function CallRecordingAttach({
+  visible = true,
+  ...target
+}: Target & { visible?: boolean }) {
   const access = useWorkspaceAccess();
   const identity =
     access?.status === "ready" && access.authenticated && access.context
@@ -37,6 +41,7 @@ export function CallRecordingAttach(target: Target) {
       key={JSON.stringify([identity, target.leadId, target.eventId])}
       {...target}
       identity={identity}
+      visible={visible}
     />
   );
 }
@@ -57,8 +62,9 @@ function ownsCall(lead: LeadDetail, target: Target, ownSubmission?: string) {
 
 function AttachForCall({
   identity,
+  visible,
   ...target
-}: Target & { identity: string | null }) {
+}: Target & { identity: string | null; visible: boolean }) {
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState<Ready | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -180,29 +186,36 @@ function AttachForCall({
   };
   return (
     <>
-      <button
-        type="button"
-        className={styles.trigger}
-        disabled={!identity}
-        onClick={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          void start();
-        }}
-      >
-        Attach a recording
-      </button>
-      <CallAttachmentSheet
-        open={open}
-        policy={ready?.policy ?? null}
-        selected={!!file}
-        agreed={agreed}
-        busy={busy}
-        onClose={close}
-        onChoose={choose}
-        onAgree={setAgreed}
-        onSend={() => void send()}
-      />
+      {visible ? (
+        <button
+          type="button"
+          className={styles.trigger}
+          disabled={!identity}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            void start();
+          }}
+        >
+          Attach a recording
+        </button>
+      ) : null}
+      {open
+        ? createPortal(
+            <CallAttachmentSheet
+              open={open}
+              policy={ready?.policy ?? null}
+              selected={!!file}
+              agreed={agreed}
+              busy={busy}
+              onClose={close}
+              onChoose={choose}
+              onAgree={setAgreed}
+              onSend={() => void send()}
+            />,
+            document.body,
+          )
+        : null}
     </>
   );
 }
