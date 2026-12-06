@@ -6,7 +6,7 @@ The Leads menu downloads CSV or Excel. “Ready to import” includes contact fi
 
 The removal sheet counts leads, calls, notes, tasks and meetings. Its action moves leads to the Bin and preserves history. The existing restore flow brings them back. Alternate numbers can be edited in Details; calling from the lead, list or swipe asks “Which number?” and uses the existing tracked phone bridge. Numbers can also be copied.
 
-Notes support bold, italic and lists as safe text. A note with a follow-up time adds one call-back task in the same transaction, including when a request is retried. History chips show counts and narrow calls, chats, meetings, notes and stages. The lead shows when it entered its stage, its stage path, source details and answers to later enquiries. Optional starter tag labels are held in industry pack config.
+Notes support bold, italic and lists as safe text. A note with a follow-up time adds one call-back task in the same transaction, including when a request is retried. History chips show counts and narrow calls, chats, meetings, notes and stages. The lead shows when it entered its stage, its stage path, source details and answers to later enquiries. Optional starter tag labels are held in industry pack config. Stable creation commands preserve renamed tags on repeat installs; creation audits keep the starter pack and version.
 
 Existing quick-add duplicate checks and right-call/left-message swipe and hold actions are reused.
 

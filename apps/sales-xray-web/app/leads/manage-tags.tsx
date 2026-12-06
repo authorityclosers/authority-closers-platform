@@ -11,7 +11,11 @@
 import { ChevronDown, Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { TAG_PACKS } from "../industry-packs/tag-packs";
+import {
+  TAG_PACKS,
+  STARTER_TAG_VERSION,
+  STARTER_TAG_COMMANDS,
+} from "../industry-packs/tag-packs";
 import { notify } from "../notice-center";
 import { Sheet } from "../ui/sheet";
 import {
@@ -195,7 +199,13 @@ export function ManageTagsSheet({
             void (async () => {
               setBusy(true);
               try {
-                for (const tag of TAG_PACKS[pack].tags) await createTag(tag);
+                for (const tag of TAG_PACKS[pack].tags)
+                  await createTag(
+                    tag,
+                    undefined,
+                    STARTER_TAG_COMMANDS[pack][tag],
+                    { pack, version: STARTER_TAG_VERSION },
+                  );
                 sayTagsChanged();
                 setRound((value) => value + 1);
               } catch (error) {

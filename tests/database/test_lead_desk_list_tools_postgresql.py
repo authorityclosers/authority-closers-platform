@@ -124,5 +124,35 @@ def test_filters_export_audit_and_note_task_are_scoped_and_idempotent(
             )
             assert preview.status_code == 200
             assert preview.json()["notes"] == 1 and preview.json()["tasks"] == 1
+            starter = {
+                "command_id": str(uuid4()),
+                "name": "Starter follow-up",
+                "starter_pack": "services",
+                "starter_version": 1,
+            }
+            tag = await here.client.post(f"{BASE}/tags", headers=WRITE, json=starter)
+            assert tag.status_code == 201, tag.text
+            tag_id = tag.json()["tag_id"]
+            renamed = await here.client.put(
+                f"{BASE}/tags/{tag_id}",
+                headers=WRITE,
+                json={"expected_revision": tag.json()["revision"], "name": "My follow-up"},
+            )
+            assert renamed.status_code == 200, renamed.text
+            again = await here.client.post(f"{BASE}/tags", headers=WRITE, json=starter)
+            assert again.status_code == 201 and again.json()["name"] == "My follow-up"
+            async with here.setup.sessions() as db:
+                recorded = await db.scalar(
+                    select(AuditEvent).where(
+                        AuditEvent.tenant_id == here.tenant_id,
+                        AuditEvent.resource_id == tag_id,
+                        AuditEvent.action == "lead_desk.tag.created",
+                    )
+                )
+                assert recorded is not None and recorded.payload["origin"] == {
+                    "kind": "starter_tags",
+                    "pack": "services",
+                    "version": 1,
+                }
 
     run(exercise())

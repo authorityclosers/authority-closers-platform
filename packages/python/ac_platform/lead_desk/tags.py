@@ -211,7 +211,14 @@ async def _by_command(desk: LeadDesk, command_id: UUID) -> LeadTag | None:
     return tag
 
 
-async def _make(desk: LeadDesk, command_id: UUID, name: str, colour: str | None) -> LeadTag:
+async def _make(
+    desk: LeadDesk,
+    command_id: UUID,
+    name: str,
+    colour: str | None,
+    *,
+    origin: dict[str, Any] | None = None,
+) -> LeadTag:
     done = await _by_command(desk, command_id)
     if done is not None:
         return done
@@ -255,7 +262,7 @@ async def _make(desk: LeadDesk, command_id: UUID, name: str, colour: str | None)
         desk,
         "lead_desk.tag.created",
         tag.id,
-        {"colour": tag.colour, "position": tag.position},
+        {"colour": tag.colour, "position": tag.position, **({"origin": origin} if origin else {})},
         "Tag made in Leads",
     )
     return tag
@@ -263,7 +270,14 @@ async def _make(desk: LeadDesk, command_id: UUID, name: str, colour: str | None)
 
 async def create(desk: LeadDesk, command: TagCommand) -> TagView:
     # A name already here answers with that tag, its leads counted.
-    return await _counted(desk, await _make(desk, command.command_id, command.name, command.colour))
+    origin = (
+        {"kind": "starter_tags", "pack": command.starter_pack, "version": command.starter_version}
+        if command.starter_pack is not None and command.starter_version is not None
+        else None
+    )
+    return await _counted(
+        desk, await _make(desk, command.command_id, command.name, command.colour, origin=origin)
+    )
 
 
 def _may_change(desk: LeadDesk) -> None:
