@@ -101,6 +101,28 @@ def fallback_reply(
     return result
 
 
+def unquoted_intent(text: str) -> str:
+    """Discard supplied examples before punctuation and quote marks are normalized."""
+    # Include Markdown's lazy blockquote continuation up to the next blank line.
+    text = re.sub(r"(?m)^ {0,3}>[^\n]*(?:\n(?![ \t]*$)[^\n]+)*", "\n", text)
+    text = re.sub(
+        r"(?ms)^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[ \t]*(?:\n|$)|\Z)",
+        "\n",
+        text,
+    )
+    # Straight apostrophes in don't/let's and curly apostrophes in let's are
+    # word characters' neighbours, not quotation boundaries. Unclosed quoted
+    # examples conservatively consume the remainder rather than invite a role.
+    return re.sub(
+        r'"[^"]*(?:"|$)|“[^”]*(?:”|$)|«[^»]*(?:»|$)|'
+        r"(?<!\w)'(?:(?!'(?!\w)).)*(?:'(?!\w)|$)|"
+        r"‘(?:(?!’(?!\w)).)*(?:’(?!\w)|$)|`[^`]*(?:`|$)",
+        " ",
+        text,
+        flags=re.DOTALL,
+    )
+
+
 def declines_buyer_role(text: str) -> bool:
     return bool(
         re.search(
@@ -108,8 +130,13 @@ def declines_buyer_role(text: str) -> bool:
             r"(?:a |the )?(?:fictional )?(?:buyer|customer)\b|"
             r"\b(don t|do not|never) (?:practi[cs]e|roleplay)\b|"
             r"(?:खरीदार|ग्राहक|buyer|customer) "
-            r"(?:मत बन|न बन|बनू नका|mat ban|nahi ban)",
-            " ".join(normalize(text).split()),
+            r"(?:मत बन|न बन|बनू नका|mat ban|nahi ban)|"
+            r"(?:खरीदार|ग्राहक) बनकर (?:(?:जवाब|उत्तर|बात) )?"
+            r"मत (?:दीजिए|दीजिये|दो|दें|बोलिए|कीजिए|करो)|"
+            r"ग्राहक बनून (?:(?:उत्तर|जवाब) )?(?:देऊ |बोलू )?नका|"
+            r"\b(?:buyer|customer) ban kar (?:(?:jawab|reply|answer) )?"
+            r"(?:mat|nahi) (?:do|dena|bolo)\b",
+            " ".join(normalize(unquoted_intent(text)).split()),
         )
     )
 
@@ -131,7 +158,7 @@ def practice_requested(text: str) -> bool:
     )
     return any(
         re.search(pattern, " ".join(normalize(clause).split()))
-        for clause in re.split(r"[.!?।\n]+", text)
+        for clause in re.split(r"[.!?।\n]+", unquoted_intent(text))
         for pattern in patterns
     )
 

@@ -29,6 +29,35 @@ it is not a general natural-language intent classifier.
 
 ## Verification
 
+Review F1/F2 repair: buyer-role suffix refusals in Hindi (`बनकर ... मत`),
+Marathi (`बनून ... नका`) and Hinglish (`ban kar ... mat`) now prevent fresh
+practice and end persisted practice. The suffix matcher scopes the refusal to
+answering as the buyer; unrelated prohibitions on inventing prices/dates keep
+an explicit invitation active. Quoted examples are excluded before sentence
+splitting/normalization, including multiline straight/curly quotes, Markdown
+blockquotes (and lazy continuation), fenced/inline examples and unclosed quotes.
+Contractions and unquoted direct invitations retain their intended behavior.
+Only the intent scan sees this filtered text; the provider receives the exact
+original question and constraints.
+
+- The first review-regression set reproduces 20 failures on the previously
+  reviewed head. All 186 Ask Dipak unit tests pass after repair, with no skips.
+- Eight independent actual-HTTP reproductions now keep guidance: all three
+  suffix refusals in fresh/resumed threads and the English/Marathi quoted
+  trainer examples. Exact prepare/reply question and subsequent planner turn
+  assertions pass with in-memory persistence/auth and a fake provider. A ninth
+  test saves the content-safe synthetic receipt. This is not real-DB or model
+  acceptance evidence.
+- The real-PostgreSQL suite now has 13 cases: Q3/Q5/Q7, three suffix refusals
+  in fresh/resumed threads, and four quoted contexts. They assert the exact
+  prepare/reply question, label/language/grounding, private reload and continued
+  guidance after another HTTP turn. Collected locally; hosted execution is a
+  required normal-CI gate.
+- Focused Ruff lint/format, mypy on chat.py, HTTP import, diff whitespace and
+  `ac_task.py pr-check 760` pass. No new dependencies or runtime changes.
+
+Initial pre-review validation (retained history):
+
 - New routing regressions on unmodified main: 18 failed / 29 passed, including
   Q3/Q5/Q7. The final test inputs are byte-equal to the original acceptance inputs.
 - Patched planner and existing chat regressions: 87 passed / 0 skipped.

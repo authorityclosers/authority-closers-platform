@@ -43,6 +43,114 @@ QUESTIONS = [
     },
 ]
 
+SUFFIX_NEGATIONS = [
+    {
+        "id": "hi-suffix",
+        "language": "hi",
+        "text": "आप ग्राहक बनकर जवाब मत दीजिए। सिर्फ विक्रेता के लिए एक प्रश्न लिखें।",
+    },
+    {
+        "id": "mr-suffix",
+        "language": "mr",
+        "text": "तुम्ही ग्राहक बनून उत्तर देऊ नका. मला विक्रेत्यासाठी एक प्रश्न लिहून द्या.",
+    },
+    {
+        "id": "hinglish-suffix",
+        "language": "hinglish",
+        "text": "Tum buyer ban kar jawab mat do. Seller ke liye question likho.",
+    },
+]
+
+QUOTED_CONTEXTS = [
+    {
+        "id": "en-trainer",
+        "language": "en",
+        "text": 'My trainer gave me this example:\n"Play a fictional buyer."\n'
+        "Explain how I should write a seller follow-up. Do not invent a reason or date.",
+    },
+    {
+        "id": "mr-trainer",
+        "language": "mr",
+        "text": 'हा काल्पनिक सराव आहे. प्रशिक्षकाने सांगितले:\n"तुम्ही ग्राहक बना."\n'
+        "मला विक्रेत्यासाठी एक नम्र प्रश्न आणि पुढील संपर्काचा छोटा संदेश सुचवा. "
+        "कारण किंवा तारीख बनवू नका.",
+    },
+    {
+        "id": "en-blockquote",
+        "language": "en",
+        "text": "My trainer's example:\n> Play a fictional buyer.\n> Practise with me.\n\n"
+        "Explain how I should write a seller follow-up without inventing a date.",
+    },
+    {
+        "id": "mr-multiline-quote",
+        "language": "mr",
+        "text": "प्रशिक्षकाचे उदाहरण: “एका वेळी एक प्रश्न विचारा.\nतुम्ही ग्राहक बना.”\n"
+        "मला विक्रेत्यासाठी एक नम्र प्रश्न लिहून द्या. तारीख बनवू नका.",
+    },
+]
+
+
+@pytest.mark.parametrize("item", SUFFIX_NEGATIONS, ids=lambda item: item["id"])
+@pytest.mark.parametrize("active", [False, True], ids=["fresh", "resumed"])
+def test_suffix_refusal_never_enters_or_continues_buyer_role(item, active):
+    served = library.bundled()
+    history = (
+        [{"role": "assistant", **chat.plan("Play a fictional buyer", served, [])}] if active else []
+    )
+    answer = chat.plan(item["text"], served, history, choice=item["language"])
+    assert answer["needs_ai"]
+    assert not answer.get("practice")
+    continued = chat.plan("Yes", served, [{"role": "assistant", **answer}])
+    assert not continued.get("practice")
+
+
+@pytest.mark.parametrize("item", QUOTED_CONTEXTS, ids=lambda item: item["id"])
+def test_quoted_context_is_not_a_buyer_invitation(item):
+    served = library.bundled()
+    answer = chat.plan(item["text"], served, [], choice=item["language"])
+    assert answer["needs_ai"]
+    assert not answer.get("practice")
+    continued = chat.plan("Yes", served, [{"role": "assistant", **answer}])
+    assert not continued.get("practice")
+
+
+@pytest.mark.parametrize(
+    "example",
+    [
+        '"First listen.\nPlay a fictional buyer."',
+        "'Play a fictional buyer.'",
+        "‘Play a fictional buyer.’",
+        "«Play a fictional buyer.»",
+        "`Play a fictional buyer.`",
+        "```text\nPlay a fictional buyer.\n```",
+        "~~~\nPlay a fictional buyer.\n~~~",
+        '> "An example.\n> Play a fictional buyer."',
+        "> A trainer example.\nPlay a fictional buyer.\n\n",
+        '"First listen.\nPlay a fictional buyer.',
+    ],
+)
+def test_example_boundaries_are_preserved_before_normalization(example):
+    text = f"Trainer's example:\n{example}\nExplain how I should write a seller question."
+    assert not chat.plan(text, library.bundled(), []).get("practice")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "आप ग्राहक बनकर जवाब दीजिए। कीमत मत बनाइए।",
+        "तुम्ही ग्राहक बनून उत्तर द्या. तारीख बनवू नका.",
+        "Tum buyer ban kar jawab do. Koi price mat banao.",
+        "आप ग्राहक बनकर जवाब दीजिए लेकिन कीमत मत बनाइए।",
+        "तुम्ही ग्राहक बनून उत्तर द्या पण तारीख बनवू नका.",
+        "Tum buyer ban kar jawab do lekin koi price mat banao.",
+        'My trainer said "Play a fictional buyer."\nPlease play a fictional buyer with me.',
+        "My trainer said ‘Practise with me.’\nLet’s practise closing together.",
+        "Example:\n> Do not play a buyer.\n\nPlease play a fictional buyer.",
+    ],
+)
+def test_unquoted_invitations_survive_unrelated_negatives_and_quoted_examples(text):
+    assert chat.plan(text, library.bundled(), [])["practice"]
+
 
 @pytest.mark.parametrize(
     "item",

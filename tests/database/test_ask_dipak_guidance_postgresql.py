@@ -13,7 +13,11 @@ from tests.database.test_ask_dipak_chat_postgresql import BASE, WRITE
 from tests.database.test_ask_dipak_chat_postgresql import postgres_harness as _postgres_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_conversation_submission_http_postgresql import ORIGIN, _setup
-from tests.unit.ask_dipak.test_chat_guidance_intent import QUESTIONS
+from tests.unit.ask_dipak.test_chat_guidance_intent import (
+    QUESTIONS,
+    QUOTED_CONTEXTS,
+    SUFFIX_NEGATIONS,
+)
 
 
 @pytest.fixture
@@ -21,9 +25,17 @@ def postgres_harness() -> Any:
     yield from cast(Any, _postgres_harness).__wrapped__()
 
 
-@pytest.mark.parametrize("item", QUESTIONS, ids=lambda item: item["id"])
+@pytest.mark.parametrize(
+    "item,active",
+    [pytest.param(item, False, id=item["id"]) for item in QUESTIONS + QUOTED_CONTEXTS]
+    + [
+        pytest.param(item, active, id=f"{item['id']}-{'resumed' if active else 'fresh'}")
+        for item in SUFFIX_NEGATIONS
+        for active in (False, True)
+    ],
+)
 def test_guidance_preserves_exact_question_through_provider_and_private_reload(
-    postgres_harness, tmp_path, monkeypatch, item
+    postgres_harness, tmp_path, monkeypatch, item, active
 ):
     from ac_platform.provider_hub import features, mentor
 
@@ -57,12 +69,23 @@ def test_guidance_preserves_exact_question_through_provider_and_private_reload(
             ) as client:
                 client.cookies.set(setup.settings.session_cookie_name, setup.token)
                 thread = str(uuid4())
+                after = None
+                if active:
+                    first = await client.post(
+                        f"{BASE}/{thread}/messages",
+                        json={"request_id": str(uuid4()), "text": "Play a fictional buyer"},
+                        headers=WRITE,
+                    )
+                    assert first.status_code == 200, first.text
+                    assert first.json()["messages"][-1]["practice"]
+                    after = first.json()["messages"][-1]["id"]
                 response = await client.post(
                     f"{BASE}/{thread}/messages",
                     json={
                         "request_id": str(uuid4()),
                         "text": item["text"],
                         "language": item["language"],
+                        "after": after,
                     },
                     headers=WRITE,
                 )
@@ -73,16 +96,33 @@ def test_guidance_preserves_exact_question_through_provider_and_private_reload(
                 assert answer["label"] == "Dipak (AI) · Sample guidance"
                 assert answer["language"] == item["language"]
                 assert not answer.get("practice")
-                assert len(prepared) == len(replied) == 1
-                for call in (prepared[0], replied[0]):
+                assert len(prepared) == len(replied) == (2 if active else 1)
+                for call in (prepared[-1], replied[-1]):
                     assert call["question"] == f"Reply in {item['language']}. {item['text']}"
                     assert call["tenant"] == setup.state.tenant_id
                     assert call["person"] == setup.state.person_id
-                    assert call["history"] == []
+                    assert len(call["history"]) == (2 if active else 0)
                     assert set(call["lessons"]) == set(answer["lesson_ids"])
                 resumed = await client.get(f"{BASE}/{thread}")
                 assert resumed.status_code == 200 and resumed.json() == body
                 assert not resumed.json()["messages"][-1].get("practice")
+                # A private reload must not make the incorrect buyer marker sticky.
+                followup = "Write one more neutral seller follow-up without inventing facts."
+                continued = await client.post(
+                    f"{BASE}/{thread}/messages",
+                    json={
+                        "request_id": str(uuid4()),
+                        "text": followup,
+                        "language": item["language"],
+                        "after": answer["id"],
+                    },
+                    headers=WRITE,
+                )
+                assert continued.status_code == 200, continued.text
+                assert not continued.json()["messages"][-1].get("practice")
+                assert len(prepared) == len(replied) == (3 if active else 2)
+                for call in (prepared[-1], replied[-1]):
+                    assert call["question"] == f"Reply in {item['language']}. {followup}"
         finally:
             await setup.engine.dispose()
 
