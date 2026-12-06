@@ -1,0 +1,22 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "61719b40af15ab9e5f65ae1ad12e4706e74deda1",
+  "full": false,
+  "checks": [
+    "web"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/leads/auto-capture-state.tsx",
+    "apps/sales-xray-web/app/leads/call-recording-attach.module.css",
+    "apps/sales-xray-web/app/leads/call-recording-attach.test.tsx",
+    "apps/sales-xray-web/app/leads/call-recording-attach.tsx",
+    "apps/sales-xray-web/app/leads/recording-nudge.test.tsx",
+    "apps/sales-xray-web/app/review-fixture/recording-nudge/preview.tsx",
+    "evidence/L4-01/PROOF.md"
+  ],
+  "routes": [],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
