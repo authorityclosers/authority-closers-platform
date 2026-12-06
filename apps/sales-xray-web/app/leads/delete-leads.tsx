@@ -12,14 +12,16 @@
 
 import { CALLS_PAGE_NAME } from "../calls-page-name";
 import { Check, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { notify } from "../notice-center";
 import { Avatar, Button } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
 import {
   commandId,
-  deleteLeads,
+  binLeads,
+  readRemovalImpact,
+  type RemovalImpact,
   DELETE_LIMIT,
   LeadsError,
   type LeadRow,
@@ -40,8 +42,8 @@ const plural = (count: number, one: string, many: string) =>
 
 export function deleteTitle(leads: Doomed[]): string {
   return leads.length === 1
-    ? `Delete ${leads[0].name}?`
-    : `Delete ${plural(leads.length, "lead", "leads")}?`;
+    ? `Move ${leads[0].name} to the Bin?`
+    : `Move ${plural(leads.length, "lead", "leads")} to the Bin?`;
 }
 
 export function deletedWords(result: LeadsDeleted, leads: Doomed[]): string {
@@ -71,6 +73,29 @@ export function DeleteLeadsSheet({
 }) {
   const [command] = useState(commandId);
   const [busy, setBusy] = useState(false);
+  const [impact, setImpact] = useState<RemovalImpact | null>(null);
+  const leadKey = leads.map((lead) => lead.lead_id).join(",");
+  useEffect(() => {
+    if (!open || !leadKey) return;
+    let live = true;
+    readRemovalImpact(leadKey.split(",")).then(
+      (value) => {
+        if (live) setImpact(value);
+      },
+      () => {
+        if (live)
+          notify({
+            id: "removal-preview",
+            tone: "error",
+            title: "The preview did not load",
+            message: "Close this sheet and try again.",
+          });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [open, leadKey]);
   const one = leads.length === 1;
   const shown = leads.slice(0, NAMES_SHOWN);
   const more = leads.length - shown.length;
@@ -78,14 +103,19 @@ export function DeleteLeadsSheet({
     if (busy || !leads.length) return;
     setBusy(true);
     try {
-      const result = await deleteLeads(
+      const moved = await binLeads(
         leads.map((lead) => lead.lead_id),
         command,
       );
+      const result: LeadsDeleted = {
+        deleted: moved.changed,
+        lead_ids: moved.lead_ids,
+        not_found: moved.not_found,
+      };
       notify({
         id: "lead-delete",
         tone: "success",
-        title: deletedWords(result, leads),
+        title: "Moved to the Bin",
         timeout: 5000,
       });
       onDeleted(result);
@@ -110,13 +140,13 @@ export function DeleteLeadsSheet({
         if (!busy) onClose();
       }}
       title={deleteTitle(leads)}
-      description="This can't be undone."
+      description="You can restore these leads from the Bin."
       lead={
         <span className={styles.mark} aria-hidden="true">
           <Trash2 size={18} />
         </span>
       }
-      closeButton={false}
+      closeButton
       wide="center"
       className={styles.sheet}
       footer={
@@ -127,15 +157,11 @@ export function DeleteLeadsSheet({
           <button
             type="button"
             className={styles.danger}
-            disabled={busy || !leads.length}
+            disabled={busy || !leads.length || !impact}
             onClick={() => void confirm()}
           >
             <Trash2 size={15} aria-hidden="true" />
-            {busy
-              ? "Deleting…"
-              : one
-                ? "Delete lead"
-                : `Delete ${plural(leads.length, "lead", "leads")}`}
+            {busy ? "Moving…" : one ? "Move to Bin" : `Move to Bin`}
           </button>
         </div>
       }
@@ -149,13 +175,14 @@ export function DeleteLeadsSheet({
         ))}
         {more > 0 ? <li className={styles.more}>and {more} more</li> : null}
       </ul>
-      <p className={styles.text}>
-        {one ? "It leaves" : "They leave"} Leads for good, with{" "}
-        {one ? "its" : "their"} history, notes, follow-ups and chat messages.
+      <p className={styles.text} role="status">
+        {impact
+          ? `${plural(impact.leads, "lead", "leads")}, ${plural(impact.calls, "call", "calls")}, ${plural(impact.notes, "note", "notes")}, ${plural(impact.tasks, "task", "tasks")} and ${plural(impact.meetings, "meeting", "meetings")} will leave your work lists. Their history stays saved.`
+          : "Checking calls, notes, tasks and meetings…"}
       </p>
       <p className={styles.keep}>
-        Calls recorded with {one ? "this lead" : "them"} stay in{" "}
-        {CALLS_PAGE_NAME}.
+        Recorded calls stay in {CALLS_PAGE_NAME}. Restore from the Bin to bring
+        the leads back.
       </p>
     </Sheet>
   );

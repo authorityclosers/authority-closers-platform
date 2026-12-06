@@ -194,6 +194,89 @@ it("turns the date choice into the days Leads per day reads", () => {
   expect(rangeWords("2026-11-01", "2026-11-09")).toBe("1 Nov – 9 Nov");
 });
 
+it.each([
+  [
+    "2026-12-06T12:00:00Z",
+    "2026-12-01",
+    "2026-12-06",
+    "2026-11-01",
+    "2026-11-30",
+  ],
+  [
+    "2026-12-31T20:00:00Z",
+    "2027-01-01",
+    "2027-01-01",
+    "2026-12-01",
+    "2026-12-31",
+  ],
+  [
+    "2024-03-01T00:00:00Z",
+    "2024-03-01",
+    "2024-03-01",
+    "2024-02-01",
+    "2024-02-29",
+  ],
+  [
+    "2025-03-01T00:00:00Z",
+    "2025-03-01",
+    "2025-03-01",
+    "2025-02-01",
+    "2025-02-28",
+  ],
+])(
+  "uses calendar months for Leads per day at %s",
+  (at, first, today, lastFirst, lastEnd) => {
+    const now = new Date(at);
+    expect(rangeOf({ created: "this_month" }, now)).toEqual({
+      since: first,
+      until: today,
+    });
+    expect(rangeOf({ created: "last_month" }, now)).toEqual({
+      since: lastFirst,
+      until: lastEnd,
+    });
+  },
+);
+
+it("keeps business date ranges when the device is in another timezone", () => {
+  const previous = process.env.TZ;
+  try {
+    process.env.TZ = "America/Los_Angeles";
+    const now = new Date("2026-12-31T20:00:00Z");
+    expect(now.getDate()).toBe(31);
+    expect(dayInput(0, now)).toBe("2027-01-01");
+    expect(rangeOf({ created: "this_month" }, now)).toEqual({
+      since: "2027-01-01",
+      until: "2027-01-01",
+    });
+    expect(rangeOf({ created: "last_month" }, now)).toEqual({
+      since: "2026-12-01",
+      until: "2026-12-31",
+    });
+    expect(rangeOf({ created: "yesterday" }, now)).toEqual({
+      since: "2026-12-31",
+      until: "2026-12-31",
+    });
+    expect(rangeOf({ created: "week" }, now)).toEqual({
+      since: "2026-12-26",
+      until: "2027-01-01",
+    });
+    expect(rangeOf({ since: "2026-12-28" }, now)).toEqual({
+      since: "2026-12-28",
+      until: "2027-01-01",
+    });
+    expect(
+      rangeOf(
+        { since: "2026-12-28", until: "2026-12-30", created: "last_month" },
+        now,
+      ),
+    ).toEqual({ since: "2026-12-28", until: "2026-12-30" });
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
+});
+
 it("offers Leads per day on the date chip only to those who may see it", async () => {
   const onPerDay = vi.fn();
   const onChange = vi.fn();

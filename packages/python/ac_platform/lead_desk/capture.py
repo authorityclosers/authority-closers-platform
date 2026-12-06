@@ -270,6 +270,10 @@ def normalise_phone(raw: object, *, default_country: str = "91") -> str | None:
     text = clean(raw, 64)
     if text is None:
         return None
+    # CSV/Excel uses an apostrophe to keep an explicit international number as
+    # text. Preserve that plus before national-number rules choose a country.
+    if text.startswith("'+"):
+        text = text[1:]
     if re.search(r"[A-Za-z]", text):
         return None
     plus = text.lstrip().startswith("+")

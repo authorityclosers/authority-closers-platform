@@ -14,8 +14,16 @@
  */
 
 import { SlidersHorizontal, X } from "lucide-react";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { readSourceOptions } from "./leads-client";
+import {
+  useEffect,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
+import { dismissNotice, notify } from "../notice-center";
 import { Button } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
 import type {
@@ -30,6 +38,16 @@ import type { Scope } from "./list-view";
 import { Picker } from "../ui/picker";
 import styles from "./leads.module.css";
 import { rangeWords } from "./arrived-pick";
+
+export const SOURCE_FILTERS = {
+  catalogue: "Catalogue item",
+  campaign: "Campaign",
+  ad_set: "Ad set",
+  ad: "Ad",
+  form: "Form",
+  page: "Social page",
+  import_batch: "Import file",
+} as const;
 
 export type LeadFilters = {
   who: Scope;
@@ -70,7 +88,9 @@ export const MADE_WORDS: Record<ListMade, string> = {
   today: "Came in today",
   yesterday: "Came in yesterday",
   week: "Came in this week",
-  month: "Came in this month",
+  month: "Came in the last 30 days",
+  this_month: "Came in this month",
+  last_month: "Came in last month",
   // Old leads brought in as history: in no other list (owner, 2 Nov 2026).
   history: "Old leads",
 };
@@ -175,6 +195,8 @@ export function filtersOn(filters: LeadFilters, defaultWho: Scope): number {
     (filters.who !== defaultWho ? 1 : 0) +
     (filters.owner && filters.who === "team" ? 1 : 0) +
     (filters.pipeline ? 1 : 0) +
+    Object.keys(SOURCE_FILTERS).filter((key) => more[key as keyof ListMore])
+      .length +
     (more.source ? 1 : 0) +
     (more.due ? 1 : 0) +
     (more.when && more.view !== "follow_ups" ? 1 : 0) +
@@ -187,6 +209,9 @@ export function filtersOn(filters: LeadFilters, defaultWho: Scope): number {
 export function moreWords(more: ListMore | undefined): string[] {
   if (!more) return [];
   return [
+    ...Object.entries(SOURCE_FILTERS)
+      .filter(([key]) => more[key as keyof ListMore])
+      .map(([, label]) => label),
     more.due ? DUE_WORDS[more.due] : null,
     more.contact ? SINCE_WORDS[more.contact] : null,
     more.created ? MADE_WORDS[more.created] : null,
@@ -309,6 +334,10 @@ function filterChips(
       label: sortLabel(more),
       clear: without("sort"),
     });
+  for (const [key, label] of Object.entries(SOURCE_FILTERS)) {
+    if (more[key as keyof ListMore])
+      chips.push({ key, label, clear: without(key as keyof ListMore) });
+  }
   return chips;
 }
 
@@ -467,6 +496,36 @@ export function FilterSheet({
 }) {
   // A fresh sheet each opening starts from the filters on now.
   const [draft, setDraft] = useState(filters);
+  const [sourceOptions, setSourceOptions] = useState<
+    Record<string, { value: string; label: string }[]>
+  >({});
+  const [sourceRetry, setSourceRetry] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    readSourceOptions(controller.signal).then(
+      (next) => {
+        if (!controller.signal.aborted) {
+          setSourceOptions(next);
+          dismissNotice("lead-source-choices");
+        }
+      },
+      () => {
+        if (!controller.signal.aborted)
+          notify({
+            id: "lead-source-choices",
+            tone: "error",
+            title: "Source choices did not load",
+            message: "Check your connection and try again.",
+            action: {
+              label: "Retry",
+              run: () => setSourceRetry((value) => value + 1),
+            },
+          });
+      },
+    );
+    return () => controller.abort();
+  }, [open, sourceRetry]);
   const more = draft.more ?? {};
   // Every choice applies as it is made (Leads part 03): the list and its counts
   // follow at once, and the sheet's button only goes back to the list.
@@ -612,6 +671,33 @@ export function FilterSheet({
           any="Every source"
           onChange={(source) => setMore({ source })}
         />
+        {Object.entries(SOURCE_FILTERS).map(([key, label]) => (
+          <label key={key} className={styles.sourceField}>
+            <span>{label}</span>
+            <select
+              aria-label={label}
+              value={more[key as keyof ListMore] ?? ""}
+              onChange={(event) =>
+                setMore({ [key]: event.target.value || null })
+              }
+            >
+              <option value="">All</option>
+              {more[key as keyof ListMore] &&
+              !(sourceOptions[key] ?? []).some(
+                (item) => item.value === more[key as keyof ListMore],
+              ) ? (
+                <option value={more[key as keyof ListMore] ?? ""}>
+                  Selected {label.toLowerCase()}
+                </option>
+              ) : null}
+              {(sourceOptions[key] ?? []).map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
         <Choices
           label="Date"
           words={MADE_WORDS}

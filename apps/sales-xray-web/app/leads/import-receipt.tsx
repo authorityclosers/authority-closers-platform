@@ -58,6 +58,13 @@ export function ImportReceipt({
           From {from} · just now · in {into}
         </p>
       </div>
+      {result.import_id ? (
+        <a
+          href={`/leads?view=all&side=${result.side === "cold" ? "cold" : "inbound"}&import_batch=${encodeURIComponent(result.import_id)}${history ? "&created=history" : ""}`}
+        >
+          View leads from this file
+        </a>
+      ) : null}
       <ul className={styles.card} aria-label="Who got them">
         {result.given?.map((item) => (
           <li key={item.person_id}>

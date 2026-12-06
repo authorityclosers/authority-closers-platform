@@ -6,7 +6,7 @@ from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ac_platform.lead_desk.vocabulary import Channel, ConnectedStage, Reason
 
@@ -409,7 +409,7 @@ LeadSince = Literal["today", "week", "month", "never"]
 # "history": old leads brought in as history, which no other filter lists (2 Nov 2026).
 # "yesterday": the business's day before today (owner, 16 Nov 2026: a date filter beside the
 # stages, by when each lead came in).
-LeadMade = Literal["today", "yesterday", "week", "month", "history"]
+LeadMade = Literal["today", "yesterday", "week", "month", "this_month", "last_month", "history"]
 WorkDay = Literal["today", "yesterday", "week", "recent"]
 
 
@@ -617,6 +617,8 @@ class LeadEventView(Model):
     previous_owner_name: str | None = None
     allocation_reason: str | None = None
     source_label: str | None = None
+    source_answers: tuple[FieldValue, ...] = ()
+    attribution: dict[str, str] = Field(default_factory=dict)
     submission_id: UUID | None = None
     simulated: bool | None = None
     recording: bool | None = None
@@ -1250,6 +1252,8 @@ class LeadDetail(Model):
     next_action_note: str | None
     fields: tuple[FieldValue, ...]
     source_fields: tuple[FieldValue, ...]
+    phone_numbers: tuple[str, ...] = ()
+    attribution: dict[str, str] = Field(default_factory=dict)
     events: tuple[LeadEventView, ...]
     can_edit: bool
     can_assign: bool
@@ -1778,6 +1782,8 @@ class MeetingClosed(Command):
 
 
 class NewLead(Command):
+    catalogue: str | None = Field(default=None, max_length=200)
+    phone_numbers: tuple[str, ...] = Field(default=(), max_length=5)
     command_id: UUID
     source: Literal["manual", "referral"] = "manual"
     name: str = Field(min_length=1, max_length=200)
@@ -1831,6 +1837,8 @@ class Disposition(Command):
 
 class LeadEdit(Command):
     """Correct a lead's details: a field left out stays; an empty one is cleared (not the name)."""
+
+    phone_numbers: tuple[str, ...] | None = Field(default=None, max_length=5)
 
     command_id: UUID
     expected_revision: int = Field(ge=1)
@@ -1887,6 +1895,7 @@ class TaskChange(TaskAction):
 class NoteCommand(Command):
     command_id: UUID
     note: str = Field(min_length=1, max_length=1000)
+    follow_up_at: AwareDatetime | None = None
 
 
 class FollowUp(Command):
@@ -1967,6 +1976,14 @@ class LeadFilter(Command):
     shelf: Literal["archived", "bin"] | None = None
     # The leads carrying this tag (migration 0165, tags.py).
     tag: UUID | None = None
+
+    catalogue: str | None = Field(default=None, max_length=200)
+    campaign: str | None = Field(default=None, max_length=200)
+    ad_set: str | None = Field(default=None, max_length=200)
+    ad: str | None = Field(default=None, max_length=200)
+    form: str | None = Field(default=None, max_length=200)
+    page: str | None = Field(default=None, max_length=200)
+    import_batch: UUID | None = None
 
 
 class BulkJobCommand(Command):
@@ -2059,6 +2076,14 @@ class TagCommand(Command):
     command_id: UUID
     name: str = Field(min_length=1, max_length=32)
     colour: TagColour | None = None
+    starter_pack: str | None = Field(default=None, max_length=40, pattern=r"^[a-z][a-z0-9_]*$")
+    starter_version: Literal[1] | None = None
+
+    @model_validator(mode="after")
+    def _starter_origin(self) -> TagCommand:
+        if (self.starter_pack is None) != (self.starter_version is None):
+            raise ValueError("Choose a starter pack and its version together.")
+        return self
 
 
 class TagEdit(Command):

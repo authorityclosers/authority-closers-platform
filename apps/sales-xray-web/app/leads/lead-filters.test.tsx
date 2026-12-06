@@ -3,6 +3,17 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+vi.mock("./leads-client", async (original) => ({
+  ...(await original<typeof import("./leads-client")>()),
+  readSourceOptions: vi.fn(async () => ({})),
+}));
+vi.mock("../notice-center", () => ({
+  notify: vi.fn(),
+  dismissNotice: vi.fn(),
+}));
+
+import { notify, dismissNotice } from "../notice-center";
+import { readSourceOptions } from "./leads-client";
 import { resetBackCloseForTests } from "../ui/back-close";
 import {
   ActiveFilters,
@@ -28,6 +39,7 @@ const PIPES = [
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  vi.mocked(readSourceOptions).mockResolvedValue({});
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -36,6 +48,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   resetBackCloseForTests();
+  vi.clearAllMocks();
 });
 
 const openChoices = (label: string) =>
@@ -58,6 +71,40 @@ const button = (label: string) =>
   [...document.querySelectorAll("button")].find(
     (item) => item.textContent?.trim() === label,
   )!;
+
+it("retries source choices from a corner card and clears it after recovery", async () => {
+  vi.mocked(readSourceOptions)
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({
+      campaign: [{ value: "Spring", label: "Spring" }],
+    });
+  await act(async () =>
+    root.render(
+      <FilterSheet
+        open
+        onClose={() => undefined}
+        filters={NONE}
+        defaultWho="team"
+        canPickWho
+        pipes={[]}
+        onApply={() => undefined}
+      />,
+    ),
+  );
+  expect(notify).toHaveBeenCalledWith(
+    expect.objectContaining({
+      title: "Source choices did not load",
+      action: expect.objectContaining({ label: "Retry" }),
+    }),
+  );
+  const notice = vi.mocked(notify).mock.calls[0][0];
+  await act(async () => notice.action!.run());
+  expect(readSourceOptions).toHaveBeenCalledTimes(2);
+  expect(dismissNotice).toHaveBeenCalledWith("lead-source-choices");
+  expect(
+    document.querySelector('select[aria-label="Campaign"]')?.textContent,
+  ).toContain("Spring");
+});
 
 it("counts only the filters that narrow the list", () => {
   expect(filtersOn(NONE, "team")).toBe(0);
@@ -89,7 +136,7 @@ it("names the filters that narrow the list, in their chips' words", () => {
   ).toEqual([
     "Mine",
     "Follow-up upcoming",
-    "Came in this month",
+    "Came in the last 30 days",
     "Added by hand",
   ]);
   expect(
@@ -347,11 +394,20 @@ it("asks for the pipeline first, then Assigned to, then source, date and follow-
   );
   expect(fields[0]).toContain("Pipeline");
   expect(fields[1]).toContain("Assigned to");
-  expect(fields).toHaveLength(6);
+  expect(fields).toHaveLength(13);
   expect(fields[2]).toContain("Lead source");
-  expect(fields[3]).toContain("Date");
-  expect(fields[4]).toContain("Follow-up");
-  expect(fields[5]).toContain("Sort by");
+  [
+    "Catalogue item",
+    "Campaign",
+    "Ad set",
+    "Ad",
+    "Form",
+    "Social page",
+    "Import file",
+  ].forEach((label, index) => expect(fields[index + 3]).toContain(label));
+  expect(fields[10]).toContain("Date");
+  expect(fields[11]).toContain("Follow-up");
+  expect(fields[12]).toContain("Sort by");
 });
 
 // Redmi QA F1 (10 Nov 2026): "Sort: Next due" at the top and "Sort by Any" at
