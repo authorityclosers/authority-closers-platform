@@ -10,7 +10,8 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import cast, select
+from sqlalchemy.dialects.postgresql import JSONB
 
 from ac_platform.ask_dipak import chat, library
 from ac_platform.ask_dipak.chat_language import Choice
@@ -124,6 +125,23 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
         rows = await auth.database.scalars(
             select(Conversation)
             .where(Conversation.tenant_id == tenant, Conversation.person_id == person)
+            .order_by(Conversation.updated_at.desc(), Conversation.id.desc())
+            .limit(100)
+        )
+        return {"conversations": [public(row, messages=False) for row in rows]}
+
+    @router.get("/saved")
+    async def saved_history(
+        request: Request, response: Response, auth: AuthenticatedTransaction = read
+    ) -> dict[str, Any]:
+        tenant, person = scope(request, response, auth)
+        rows = await auth.database.scalars(
+            select(Conversation)
+            .where(
+                Conversation.tenant_id == tenant,
+                Conversation.person_id == person,
+                cast(Conversation.messages, JSONB).contains([{"role": "assistant", "saved": True}]),
+            )
             .order_by(Conversation.updated_at.desc(), Conversation.id.desc())
             .limit(100)
         )
@@ -245,6 +263,13 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             **answer,
             "created_at": now.isoformat(),
         }
+        question = f"Reply in {answer['language']}. {command.text}"
+        if answer.get("practice"):
+            question = (
+                f"Reply in {answer['language']}. Continue practice as a clearly labelled "
+                "fictional buyer, one turn at a time. The seller's latest message is: "
+                + command.text
+            )
         runtime, prepared = None, None
         if needs_ai:
             from ac_platform.provider_hub import features, mentor
@@ -264,7 +289,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                                 db,
                                 tenant=tenant,
                                 person=person,
-                                question=f"Reply in {answer['language']}. {command.text}",
+                                question=question,
                                 lessons={code: served.lessons[code] for code in ids},
                                 version=served.version,
                                 history=history,
@@ -329,7 +354,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                 runtime,
                 tenant=tenant,
                 person=person,
-                question=f"Reply in {answer['language']}. {command.text}",
+                question=question,
                 lessons={code: served.lessons[code] for code in ids},
                 version=served.version,
                 history=history,

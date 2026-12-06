@@ -100,6 +100,14 @@ async def main(args):
                                 for t in threads.values()
                             ]
                         }
+                    elif path == base + "/saved":
+                        body = {
+                            "conversations": [
+                                {k: v for k, v in t.items() if k != "messages"}
+                                for t in threads.values()
+                                if any(m.get("saved") for m in t["messages"])
+                            ]
+                        }
                     elif path.startswith(base + "/"):
                         tid = parts[0]
                         if route.request.method == "POST":

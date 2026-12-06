@@ -14,8 +14,9 @@ import {
   type Conversation,
 } from "./chat-state";
 
-const { accessMock, callsMock } = vi.hoisted(() => ({
+const { accessMock, callsMock, growthMock } = vi.hoisted(() => ({
   accessMock: vi.fn(),
+  growthMock: vi.fn(),
   callsMock: vi.fn(),
 }));
 vi.mock("../workspace-access", () => ({ useWorkspaceAccess: accessMock }));
@@ -25,7 +26,7 @@ vi.mock("../calls-cache", () => ({
 }));
 vi.mock("../notice-center", () => ({ notify: vi.fn() }));
 vi.mock("./coaching-client", () => ({
-  readGrowth: async () => ({ active: ["PB03"] }),
+  readGrowth: growthMock,
 }));
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -61,6 +62,7 @@ const json = (body: unknown) =>
     headers: { "content-type": "application/json" },
   });
 beforeEach(() => {
+  growthMock.mockReset().mockResolvedValue({ active: ["PB03"] });
   accessMock.mockReturnValue(null);
   callsMock.mockResolvedValue({ submissions: [] });
   sessionStorage.clear();
@@ -81,6 +83,12 @@ beforeEach(() => {
     vi.fn(async (input: string, init?: RequestInit) => {
       const path = input.replace("/v1/sales-xray/ask-dipak/conversations", "");
       if (!path) return json({ conversations: [...threads.values()] });
+      if (path === "/saved")
+        return json({
+          conversations: [...threads.values()].filter((t) =>
+            t.messages.some((m) => m.saved),
+          ),
+        });
       const id = path.split("/")[1];
       if (init?.method === "POST") {
         const command = JSON.parse(String(init.body));
@@ -568,7 +576,7 @@ function pendingServer() {
     "fetch",
     vi.fn(async (input: string, init?: RequestInit) => {
       const path = input.replace("/v1/sales-xray/ask-dipak/conversations", "");
-      if (!path) return json({ conversations: [] });
+      if (!path || path === "/saved") return json({ conversations: [] });
       if (init?.method === "POST") {
         const command = JSON.parse(String(init.body));
         commands.push(command);
@@ -964,7 +972,7 @@ it("saves the exact rendered answer without sending a new question", async () =>
   await click("Show full reply");
   const original = vi.mocked(fetch).getMockImplementation()!;
   vi.mocked(fetch).mockImplementation(async (input, init) => {
-    if (String(input).endsWith("/saved")) {
+    if (init?.method === "PUT" && String(input).endsWith("/saved")) {
       const id = String(input).split("/conversations/")[1].split("/")[0];
       const thread = threads.get(id)!;
       const saved = {
@@ -1031,7 +1039,7 @@ it("does not reopen an old chat when Save finishes after New chat", async () => 
   const original = vi.mocked(fetch).getMockImplementation()!;
   let finish!: (response: Response) => void;
   vi.mocked(fetch).mockImplementation((input, init) =>
-    String(input).endsWith("/saved")
+    init?.method === "PUT" && String(input).endsWith("/saved")
       ? new Promise<Response>((resolve) => {
           finish = resolve;
         })
@@ -1050,4 +1058,58 @@ it("does not reopen an old chat when Save finishes after New chat", async () => 
   expect(host.querySelector('[aria-label="Ask Dipak reply"]')).toBeNull();
   expect(readState(storageKey("chat-test", "workspace")).active).toBeNull();
   expect(posts).toHaveLength(1);
+});
+
+it("reads growth once when resuming 100 answers and shares pinned missions", async () => {
+  const id = "long-thread";
+  threads.set(id, {
+    id,
+    title: "Long practice",
+    created_at: "2026-12-02T20:00:00Z",
+    updated_at: "2026-12-02T20:00:00Z",
+    messages: Array.from({ length: 100 }, (_, index) => ({
+      ...firstReply,
+      id: `reply-${index}`,
+      text: "Approved answer",
+    })),
+  });
+  saveState(storageKey("chat-test", "workspace"), {
+    ...EMPTY_CHAT_STATE,
+    active: id,
+    screen: "chat",
+  });
+  await mount();
+  expect(host.querySelectorAll('[aria-label="Answer actions"]')).toHaveLength(
+    100,
+  );
+  expect(growthMock).toHaveBeenCalledOnce();
+  expect(
+    buttons().filter((b) => b.textContent?.trim() === "Pinned"),
+  ).toHaveLength(100);
+});
+
+it("shows saved answers from the dedicated list even outside recent history", async () => {
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation((input, init) =>
+    String(input).endsWith("/conversations/saved")
+      ? Promise.resolve(
+          json({
+            conversations: [
+              {
+                id: "old-saved-thread",
+                title: "Older saved answer",
+                created_at: "2025-01-01T00:00:00Z",
+                updated_at: "2025-01-01T00:00:00Z",
+                saved_answers: 1,
+              },
+            ],
+          }),
+        )
+      : original(input, init),
+  );
+  await mount();
+  await click("History");
+  expect(host.textContent).not.toContain("Older saved answer");
+  await click("Saved answers");
+  expect(host.textContent).toContain("Older saved answer");
 });

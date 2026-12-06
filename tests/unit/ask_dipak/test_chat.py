@@ -251,3 +251,25 @@ def test_close_generic_match_still_uses_approved_text(question, code):
     assert answer["source"] == "approved"
     assert answer["lesson_id"] == code
     assert "needs_ai" not in answer
+
+
+def test_practice_state_survives_keyword_replies_and_exact_titles_until_ended():
+    served = library.bundled()
+    prior = {"role": "assistant", **chat.lesson_reply("PB03", "en", served, set())}
+    first = chat.plan(
+        "Practise this with me. Play a fictional buyer, one turn at a time.", served, [prior]
+    )
+    assert first["practice"] is True
+    assert first["retrieved"][0] == "PB03"
+    # The persisted marker is sufficient even when older context has been lost.
+    for text in ["I can offer a discount", "PB05", "budget issue", "Yes", "customer price is high"]:
+        reply = chat.plan(text, served, [{"role": "assistant", **first, "source": "ai"}])
+        assert reply["needs_ai"] is True
+        assert reply["practice"] is True
+        assert reply["retrieved"][0] == "PB03"
+        assert reply["suggestions"] == []
+    ended = chat.plan("End practice", served, [{"role": "assistant", **first}])
+    assert not ended.get("practice")
+    answer = chat.plan("I can offer a discount", served, [{"role": "assistant", **ended}])
+    assert answer["source"] == "approved" and answer["lesson_id"] == "PB05"
+    assert not answer.get("needs_ai")

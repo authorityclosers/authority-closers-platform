@@ -110,6 +110,16 @@ def plan(
     suggestion_id: str | None = None,
 ) -> dict[str, Any]:
     previous = next((m for m in reversed(history) if m.get("role") == "assistant"), {})
+    normalized = normalize(text)
+    ending_practice = bool(
+        re.search(
+            r"\b(stop|end|finish|quit|exit)\b.*\b(practi[cs]e|roleplay)\b|"
+            r"^(stop|end|finish|quit|exit)( for now)?$|"
+            r"(प्रैक्टिस|सराव).*(बंद|समाप्त|थांब)",
+            normalized,
+        )
+    )
+    practising = not ending_practice and bool(previous.get("practice"))
     language = detect(text, previous.get("language", "en"), choice)
     answered = {m["lesson_id"] for m in history if m.get("lesson_id")}
     offered = {s["id"]: s for s in previous.get("suggestions", [])}
@@ -128,8 +138,7 @@ def plan(
             ]
         else:
             code = suggestion_id
-    normalized = normalize(text)
-    if not code:
+    if not code and not practising:
         code = next(
             (
                 key
@@ -138,7 +147,7 @@ def plan(
             ),
             None,
         )
-    if not suggestion_id:
+    if not suggestion_id and not practising:
         # Exact source-pinned titles are stronger language evidence than the
         # small general recognizer (Hindi and Marathi share the same script).
         title_matches = [
@@ -155,8 +164,13 @@ def plan(
             title_languages = [lang for key, lang in title_matches if key == code]
             if choice == "auto" and language not in title_languages:
                 language = cast(Language, title_languages[0])
-    if code:
+    if code and not practising:
         return lesson_reply(code, language, served, answered)
+    # Exact approved titles (including lessons about practice) stay stored-first.
+    practising = practising or (
+        not ending_practice
+        and bool(re.search(r"\b(practi[cs]e|roleplay)\b|प्रैक्टिस|सराव", normalized))
+    )
     price = re.search(
         r"price|expensive|costly|meh[ae]ng|mah[ae]ng|किंमत|मह[ँं]?ग|कीमत|महाग|प्राइस", normalized
     )
@@ -164,7 +178,7 @@ def plan(
         r"competitor|compare|comparison|budget|afford|value|प्रतिस्पर्ध|तुलना|परवड|बजट|बजेट|फायदा|स्वस्त|cheaper|सस्त",
         normalized,
     )
-    adapt = needs_adaptation(text, previous=bool(previous))
+    adapt = practising or needs_adaptation(text, previous=bool(previous))
     if price and not specific and not adapt:
         return {
             "text": COPY[language]["diagnose"],
@@ -236,4 +250,13 @@ def plan(
         candidates = [prior, *served.lessons[prior]["next"][:2]]
     if not candidates:
         candidates = ["OB02", "PG01", "CF01"]
+    if practising:
+        # Keep the original practice lesson first even when a seller's line
+        # happens to match another lesson. This state survives reloads and the
+        # provider's bounded history window in the stored assistant message.
+        if isinstance(prior, str) and prior in served.lessons:
+            candidates = list(dict.fromkeys([prior, *candidates]))[:3]
+        result = fallback_reply(candidates, language, served, answered)
+        result.update(practice=True, suggestions=[])
+        return result
     return fallback_reply(candidates, language, served, answered)

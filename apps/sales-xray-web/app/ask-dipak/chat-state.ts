@@ -147,7 +147,7 @@ export async function chatRequest<T>(
         : "Couldn’t load your chat. Your draft is kept. Try again.",
       response.status,
     );
-  const isList = path === "";
+  const isList = path === "" || path === "/saved";
   const valid = isList
     ? Array.isArray(data.conversations)
     : init.method === "DELETE"

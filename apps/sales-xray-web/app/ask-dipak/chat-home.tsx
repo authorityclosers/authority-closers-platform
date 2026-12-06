@@ -16,7 +16,7 @@ import { ChatHistory } from "./chat-history";
 import { DsScope } from "../ds/scope";
 import { useWorkspaceAccess } from "../workspace-access";
 import { identityOf, readCallsList } from "../calls-cache";
-import { readGrowth } from "./coaching-client";
+import { readGrowth, type Growth } from "./coaching-client";
 import { MentorComposer } from "./mentor-composer";
 import { ChatMessage } from "./chat-message";
 import {
@@ -63,6 +63,7 @@ export function ChatHome({
   );
   const [thread, setThread] = useState<Conversation | null>(null);
   const [history, setHistory] = useState<readonly Summary[]>([]);
+  const [savedHistory, setSavedHistory] = useState<readonly Summary[]>([]);
   const [savedOnly, setSavedOnly] = useState(false);
   const [chatMode, setChatMode] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(showHistory);
@@ -79,7 +80,8 @@ export function ChatHome({
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [revealing, setRevealing] = useState<string | null>(null);
-  const [missions, setMissions] = useState<number | null>(null);
+  const [growth, setGrowth] = useState<Growth | null>(null);
+  const missions = growth?.active.length ?? null;
   const [report, setReport] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const root = useRef<HTMLElement>(null);
@@ -129,6 +131,11 @@ export function ChatHome({
       }).then((body) => {
         if (!controller.signal.aborted) setHistory(body.conversations);
       }),
+      chatRequest<{ conversations: Summary[] }>("/saved", {
+        signal: controller.signal,
+      }).then((body) => {
+        if (!controller.signal.aborted) setSavedHistory(body.conversations);
+      }),
       restored.active
         ? chatRequest<Conversation>(`/${restored.active}`, {
             signal: controller.signal,
@@ -162,7 +169,7 @@ export function ChatHome({
       });
     void readGrowth()
       .then((body) => {
-        if (!controller.signal.aborted) setMissions(body.active.length);
+        if (!controller.signal.aborted) setGrowth(body);
       })
       .catch(() => {});
     return () => {
@@ -313,8 +320,14 @@ export function ChatHome({
     return () => observer.disconnect();
   }, [thread]);
   const refreshHistory = async () => {
-    const body = await chatRequest<{ conversations: Summary[] }>();
-    if (alive.current) setHistory(body.conversations);
+    const [body, saved] = await Promise.all([
+      chatRequest<{ conversations: Summary[] }>(),
+      chatRequest<{ conversations: Summary[] }>("/saved"),
+    ]);
+    if (alive.current) {
+      setHistory(body.conversations);
+      setSavedHistory(saved.conversations);
+    }
   };
   const resume = async (id: string) => {
     if (sending.current) return;
@@ -497,7 +510,7 @@ export function ChatHome({
     setRevealing(null);
     void readGrowth()
       .then((body) => {
-        if (alive.current) setMissions(body.active.length);
+        if (alive.current) setGrowth(body);
       })
       .catch(() => {});
   };
@@ -586,11 +599,7 @@ export function ChatHome({
           savedOnly={savedOnly}
           onSavedOnly={setSavedOnly}
           onClose={() => setHistoryOpen(false)}
-          history={
-            savedOnly
-              ? history.filter((item) => (item.saved_answers ?? 0) > 0)
-              : history
-          }
+          history={savedOnly ? savedHistory : history}
           active={thread?.id}
           busy={busy || !loaded}
           onResume={(id) => void resume(id)}
@@ -690,6 +699,8 @@ export function ChatHome({
                   }
                   onEnd={home}
                   onSave={(saved) => saveAnswer(message.id, saved)}
+                  activeLessons={growth?.active}
+                  onGrowthChange={setGrowth}
                   onOther={() => {
                     scroll.current?.parentElement
                       ?.querySelector("textarea")

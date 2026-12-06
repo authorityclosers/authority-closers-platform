@@ -150,3 +150,35 @@ it("never autoplays and labels browser speech honestly", async () => {
   await act(async () => button("Stop").click());
   expect(cancel).toHaveBeenCalledOnce();
 });
+
+it("uses shared growth on mount and updates every reply after pinning", async () => {
+  const changed = vi.fn();
+  await act(async () =>
+    root.render(
+      <ReplyActions
+        message={message}
+        active
+        busy={false}
+        activeLessons={[]}
+        onGrowthChange={changed}
+      />,
+    ),
+  );
+  expect(growth).not.toHaveBeenCalled();
+  await act(async () => button("Pin mission").click());
+  expect(growth).toHaveBeenCalledOnce();
+  expect(changed).toHaveBeenLastCalledWith({ active: ["PB03"] });
+  await act(async () =>
+    root.render(
+      <ReplyActions
+        message={{ ...message, id: "other-answer" }}
+        active
+        busy={false}
+        activeLessons={["PB03"]}
+        onGrowthChange={changed}
+      />,
+    ),
+  );
+  expect(button("Pinned").disabled).toBe(true);
+  expect(growth).toHaveBeenCalledOnce();
+});

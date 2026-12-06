@@ -2,6 +2,7 @@
 import { ChevronRight, BookOpen, Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ChatMessage as Message, Suggestion } from "./chat-state";
+import type { Growth } from "./coaching-client";
 import { ReplyActions } from "./reply-actions";
 import css from "./chat.module.css";
 
@@ -39,6 +40,8 @@ export function ChatMessage({
   onAsk,
   onEnd,
   onSave,
+  activeLessons,
+  onGrowthChange,
 }: {
   message: Message;
   active: boolean;
@@ -50,6 +53,8 @@ export function ChatMessage({
   onAsk?: (text: string) => void;
   onEnd?: () => void;
   onSave?: (saved: boolean) => Promise<void>;
+  activeLessons?: readonly string[];
+  onGrowthChange?: (growth: Growth) => void;
 }) {
   const copy = COPY[message.language ?? "en"];
   const words = message.text.match(/\S+\s*/g) ?? [];
@@ -150,6 +155,8 @@ export function ChatMessage({
           onAsk={onAsk}
           onEnd={onEnd}
           onSave={onSave}
+          activeLessons={activeLessons}
+          onGrowthChange={onGrowthChange}
         />
       )}
       {complete && active && (

@@ -78,3 +78,32 @@ answer reveal remains; this is not a new streaming protocol.
 PC orch must review the PR, merge after normal CI, install staging, run the normal
 gate and release web/signed phone bundles. No merge, deployment, provider
 activation or Play upload was performed by this worker.
+
+## PR #746 review corrections
+
+Saved answers now uses a dedicated private `/conversations/saved` read. The
+server filters for saved assistant messages before the 100-result limit, so an
+answer saved in an older thread is available immediately without changing the
+thread's timestamp. The UI refreshes this list after Save and history mutations.
+A PostgreSQL regression creates 101 newer threads, saves the older answer,
+checks private access, and verifies that Unsave removes it from this list.
+
+The chat parent reads growth once and shares active missions with every answer
+control. Pin checks freshness on a user tap and shares the returned focus state.
+A 100-answer resumed conversation regression verifies one growth read and all
+100 pinned states. No reply control reads growth on mount.
+
+Practice mode is stored in assistant message metadata, including fallback and
+pending recovery answers. Its follow-ups request grounded provider adaptation
+even for lesson keywords or exact titles, retain the original practice lesson,
+and explicitly ask for one fictional buyer turn. Explicitly ending practice
+clears the state; exact approved titles outside practice remain stored-first.
+The PostgreSQL regression resumes the persisted chat, sends “I can offer a
+discount”, checks provider history/grounding, verifies retry idempotence, then
+ends practice and checks ordinary KB routing. Providers in these tests are fakes.
+
+Local review checks: 46 focused frontend and 46 routing/prompt tests, frontend
+types, touched ESLint/Ruff, backend mypy and HTTP import. New real PostgreSQL
+cases require normal CI; no disposable PostgreSQL is available on this worker.
+These are behavior/data changes; the existing four-round visual evidence
+predates the review corrections and does not certify database/provider behavior.

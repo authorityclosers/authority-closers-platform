@@ -16,7 +16,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Sheet } from "../ui/sheet";
 import { notify } from "../notice-center";
-import { readGrowth, setActive } from "./coaching-client";
+import { readGrowth, setActive, type Growth } from "./coaching-client";
 import { setItem } from "./progress";
 import type { ChatMessage } from "./chat-state";
 import { go } from "./nav";
@@ -41,6 +41,8 @@ export function ReplyActions({
   onAsk,
   onEnd,
   onSave,
+  activeLessons,
+  onGrowthChange,
 }: {
   message: ChatMessage;
   active: boolean;
@@ -48,18 +50,26 @@ export function ReplyActions({
   onAsk?: (text: string) => void;
   onEnd?: () => void;
   onSave?: (saved: boolean) => Promise<void>;
+  activeLessons?: readonly string[];
+  onGrowthChange?: (growth: Growth) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [pinning, setPinning] = useState(false);
-  const [pinned, setPinned] = useState(false);
+  const [pinnedLesson, setPinnedLesson] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const speech = useRef<SpeechSynthesisUtterance | null>(null);
   const mounted = useRef(true);
   const lock = useRef(false);
   const saveLock = useRef(false);
   const lesson = message.lesson_id ?? message.related_lesson_id;
+  const pinned = Boolean(
+    lesson &&
+      (activeLessons
+        ? activeLessons.includes(lesson)
+        : pinnedLesson === lesson),
+  );
   const stopSpeaking = useCallback(function stopCurrentVoice() {
     const active = speech.current;
     if (!active) return;
@@ -76,18 +86,6 @@ export function ReplyActions({
       stopSpeaking();
     };
   }, [stopSpeaking]);
-  useEffect(() => {
-    if (!lesson) return;
-    let live = true;
-    void readGrowth()
-      .then((growth) => {
-        if (live) setPinned(growth.active.includes(lesson));
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [lesson]);
   const failed = (title: string, message: string) =>
     notify({ id: "ask-dipak-action", tone: "error", title, message });
   const pin = async () => {
@@ -96,15 +94,17 @@ export function ReplyActions({
     setPinning(true);
     try {
       const growth = await readGrowth();
+      onGrowthChange?.(growth);
       if (growth.active.includes(lesson)) {
-        if (mounted.current) setPinned(true);
+        if (mounted.current) setPinnedLesson(lesson);
         return;
       }
       // Await the saved mission before focus; the server enforces its active cap.
       if (!(await setItem(lesson, "mission", true)))
         throw new Error("Couldn’t save this mission. Try again.");
-      await setActive(lesson, true);
-      if (mounted.current) setPinned(true);
+      const updated = await setActive(lesson, true);
+      onGrowthChange?.(updated);
+      if (mounted.current) setPinnedLesson(lesson);
       notify({
         id: "ask-dipak-pin",
         tone: "info",
