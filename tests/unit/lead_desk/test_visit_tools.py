@@ -46,3 +46,26 @@ def test_calendar_months_follow_india_and_year_boundary() -> None:
     assert start == datetime(2026, 11, 30, 18, 30, tzinfo=UTC)
     assert end == datetime(2026, 12, 31, 18, 30, tzinfo=UTC)
     assert (now - window(now, "7")[0]).days == 7
+
+
+def test_outcome_label_preserves_all_accepted_feedback() -> None:
+    from types import SimpleNamespace
+    from typing import Any, cast
+
+    from ac_platform.lead_desk.meetings import close
+    from ac_platform.lead_desk.models import Lead
+    from ac_platform.lead_desk.store import LeadDesk
+
+    events: list[dict[str, Any]] = []
+    now = datetime(2026, 12, 6, tzinfo=UTC)
+    desk = SimpleNamespace(
+        now=now,
+        viewer=SimpleNamespace(person_id=uuid4()),
+        _event=lambda lead, kind, data, **kwargs: events.append(data),
+    )
+    row = LeadMeeting(id=uuid4(), revision=1, mode="in_person", starts_at=now)
+    feedback = "F" * 1000
+    close(cast(LeadDesk, desk), Lead(id=uuid4()), row, "done", note=feedback, outcome="needs_time")
+    assert row.outcome_note == "Needs time: " + feedback
+    assert events[0]["note"] == row.outcome_note
+    assert events[0]["outcome"] == "needs_time"

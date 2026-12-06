@@ -224,10 +224,11 @@ def close(
         "other": "Other",
     }
     label = labels.get(cancel_reason or outcome or "")
-    note = ": ".join(part for part in (label, (note or "").strip()) if part) or None
+    feedback = (note or "").strip()[:1000]
+    note = ": ".join(part for part in (label, feedback) if part) or None
     row.status = status
     row.closed_at = desk.now
-    row.outcome_note = (note or "").strip()[:1000] or row.outcome_note
+    row.outcome_note = note or row.outcome_note
     row.revision += 1
     row.updated_at = desk.now
     desk._event(
@@ -238,7 +239,7 @@ def close(
             "action": status,
             "starts_at": _iso(row.starts_at),
             "mode": row.mode,
-            "note": (note or "").strip()[:1000] or None,
+            "note": note,
             **({"outcome": outcome} if outcome else {}),
             **({"cancel_reason": cancel_reason} if cancel_reason else {}),
         },
