@@ -110,7 +110,7 @@ export const statusWords: Record<string, string> = {
   uncertain:
     "Delivery unconfirmed. Check your Sent folder before sending again.",
   failed: "The provider did not accept this email",
-  cancelled: "Cancelled before sending",
+  cancelled: "Stopped",
   received: "Reply received",
   delivered: "Delivered",
   bounced: "Not delivered",

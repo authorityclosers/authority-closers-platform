@@ -259,7 +259,7 @@ it("uses plain outcome labels in campaign summaries and recipient logs", async (
           id: "fictional",
           name: "Welcome",
           status: "running",
-          counts: { dispatching: 1, uncertain: 2, held: 1 },
+          counts: { dispatching: 1, uncertain: 2, held: 1, cancelled: 1 },
         },
       ];
     if (path.includes("/messages"))
@@ -275,6 +275,8 @@ it("uses plain outcome labels in campaign summaries and recipient logs", async (
   await click("Recipient log");
   expect(host.textContent).toContain("In progress");
   expect(host.textContent).toContain("Sending: 1");
+  expect(host.textContent).toContain("Stopped: 1");
+  expect(host.textContent).not.toContain("before sending");
   expect(host.textContent).toContain("Delivery unconfirmed");
   expect(host.textContent).toContain("Waiting for a recovery review");
   expect(host.textContent).not.toMatch(/dispatching|uncertain|running/);
