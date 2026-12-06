@@ -21,7 +21,10 @@ export async function capturePolicyRefresh(origin, output) {
         const requests = [];
         await context.route("**/*", (route) => {
           if (new URL(route.request().url()).pathname.startsWith("/v1/"))
-            requests.push(route.request().method());
+            requests.push({
+              method: route.request().method(),
+              path: new URL(route.request().url()).pathname,
+            });
           return routeFixtureRequest(route, origin, routes);
         });
         const page = await context.newPage();
@@ -92,8 +95,21 @@ export async function capturePolicyRefresh(origin, output) {
           assert.equal(await save.count(), 0);
           await shot("latest-loaded");
           assert.deepEqual(exceptions, []);
-          assert.deepEqual(requests, []);
-          receipts.push({ width, scheme, shots, exceptions, requests });
+          assert.deepEqual(
+            requests.filter(
+              (request) =>
+                request.method !== "GET" || request.path !== "/v1/app/config",
+            ),
+            [],
+            "only the root compatibility provider may attempt its blocked config read",
+          );
+          receipts.push({
+            width,
+            scheme,
+            shots,
+            exceptions,
+            blocked_shell_requests: requests,
+          });
         } finally {
           await context.close();
         }
