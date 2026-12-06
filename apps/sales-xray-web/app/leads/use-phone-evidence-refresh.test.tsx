@@ -1,7 +1,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-import { notifyLeadEvidenceChanged, usePhoneEvidenceRefresh } from "./use-phone-evidence-refresh";
+import {
+  notifyLeadEvidenceChanged,
+  usePhoneEvidenceRefresh,
+} from "./use-phone-evidence-refresh";
 const phone = vi.hoisted(() => ({
   app: true,
   signal: null as null | ((event: string) => void),
@@ -97,18 +100,21 @@ it("does not subscribe in a browser or without a lead", async () => {
   expect(phone.signal).toBeNull();
 });
 
-it.each([true, false])("scopes manual refreshes and cancels them on lead change (phone=%s)", async (app) => {
-  phone.app = app;
-  const refresh = vi.fn();
-  await mount("lead-a", refresh);
-  await act(async () => notifyLeadEvidenceChanged("lead-b"));
-  await tick();
-  expect(refresh).not.toHaveBeenCalled();
-  await act(async () => notifyLeadEvidenceChanged("lead-a"));
-  await mount("lead-b", refresh);
-  await tick();
-  expect(refresh).not.toHaveBeenCalled();
-  await act(async () => notifyLeadEvidenceChanged("lead-b"));
-  await tick();
-  expect(refresh).toHaveBeenCalledOnce();
-});
+it.each([true, false])(
+  "scopes manual refreshes and cancels them on lead change (phone=%s)",
+  async (app) => {
+    phone.app = app;
+    const refresh = vi.fn();
+    await mount("lead-a", refresh);
+    await act(async () => notifyLeadEvidenceChanged("lead-b"));
+    await tick();
+    expect(refresh).not.toHaveBeenCalled();
+    await act(async () => notifyLeadEvidenceChanged("lead-a"));
+    await mount("lead-b", refresh);
+    await tick();
+    expect(refresh).not.toHaveBeenCalled();
+    await act(async () => notifyLeadEvidenceChanged("lead-b"));
+    await tick();
+    expect(refresh).toHaveBeenCalledOnce();
+  },
+);

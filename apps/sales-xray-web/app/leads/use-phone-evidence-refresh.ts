@@ -5,7 +5,9 @@ import { inPhoneApp, onPhoneSignal } from "./native-phone";
 
 /** Manual attachment changes are scoped to the open lead in browsers and the phone app. */
 export function notifyLeadEvidenceChanged(leadId: string) {
-  window.dispatchEvent(new CustomEvent("sx-lead-evidence", { detail: { leadId } }));
+  window.dispatchEvent(
+    new CustomEvent("sx-lead-evidence", { detail: { leadId } }),
+  );
 }
 
 /** Native evidence can arrive after the browser's first call row; read it again when it does. */
