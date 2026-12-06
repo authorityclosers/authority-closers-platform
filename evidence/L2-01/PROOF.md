@@ -30,11 +30,11 @@ Owner/admin job: choose who one number can message. Primary action: Save control
 
 Synthetic review fixture: `/review-fixture/whatsapp-dispatch/`, development only. The fixture refuses writes and browser proof blocks all external/API requests. Screenshots at 360/390/1440, light and dark, cover saved/test-phone, global-stop, rollout-off, missing-policy and live-confirmation states. Each batch closes its browser before the next. Local preview required temporary webpack compatibility settings for the available dependencies; those are excluded from the product diff. These are component review shots, not staging or physical-phone proof.
 
-Source adaptation and test mapping: `THIRD_PARTY/GROWTH-OS.md`, pin `67bc5d1c`. Apple/design-library skills and authorized Pro research access were unavailable; existing SX kit and local UX references were used. No messages were sent.
+Source adaptation and test mapping: `THIRD_PARTY/growth-os/L2.md`, pin `67bc5d1c`. Apple/design-library skills and authorized Pro research access were unavailable; existing SX kit and local UX references were used. No messages were sent.
 
 ## Remaining release gates
 
-Exact-head CI, no unresolved review threads, current-main rebase and shared provenance append; staging screenshot/control smoke with a mocked provider; release-owner rollout approval and shared stop-path setup. Meta review and number/template readiness remain separate activation gates. L2-02 and L2-03 depend on this guard landing and are separate slices.
+Exact-head CI, no unresolved review threads, current-main rebase and lane-specific provenance; staging screenshot/control smoke with a mocked provider; release-owner rollout approval and shared stop-path setup. Meta review and number/template readiness remain separate activation gates. L2-02 and L2-03 depend on this guard landing and are separate slices.
 
 ## Screenshot rubric
 
