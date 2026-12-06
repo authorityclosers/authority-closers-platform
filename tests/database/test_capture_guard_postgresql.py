@@ -298,3 +298,68 @@ def test_capture_guard_leaves_out_a_dial_never_placed(postgres_harness: Any, tmp
             assert alone.json()["calls"] == []
 
     run(exercise())
+
+
+def test_capture_guard_projects_measured_outcome_without_changing_rates(
+    postgres_harness: Any, tmp_path: Path
+):
+    async def exercise():
+        async with world(postgres_harness, tmp_path) as here:
+            lead = UUID(await here.add("Taylor Example", "+12025550124"))
+            unknown, missed, connected = [uuid4() for _ in range(3)]
+            now = datetime.now(UTC)
+            async with here.setup.sessions() as db, db.begin():
+                for eid, data in [
+                    (unknown, {"via": "phone", "confirmation": "not_confirmed"}),
+                    (missed, {"via": "phone", "confirmation": "not_confirmed"}),
+                    (
+                        connected,
+                        {
+                            "via": "phone",
+                            "confirmation": "call_log",
+                            "connected": True,
+                            "duration_seconds": 45,
+                        },
+                    ),
+                ]:
+                    db.add(
+                        LeadEvent(
+                            id=eid,
+                            tenant_id=here.tenant_id,
+                            lead_id=lead,
+                            kind="call",
+                            actor_person_id=here.seller.person_id,
+                            command_id=uuid4(),
+                            data=data,
+                            created_at=now - timedelta(minutes=10),
+                        )
+                    )
+                # Late immutable evidence, rather than a rewrite of the original intent.
+                db.add(
+                    LeadEvent(
+                        id=uuid4(),
+                        tenant_id=here.tenant_id,
+                        lead_id=lead,
+                        kind="edited",
+                        actor_person_id=here.seller.person_id,
+                        command_id=uuid4(),
+                        created_at=now,
+                        data={
+                            "phone_evidence_for": str(missed),
+                            "confirmation": "call_log",
+                            "connected": False,
+                            "duration_seconds": 0,
+                        },
+                    )
+                )
+            here.as_seller()
+            result = await here.client.get(f"{BASE}/capture-guard")
+            assert result.status_code == 200
+            rows = {row["event_id"]: row for row in result.json()["calls"]}
+            assert rows[str(unknown)]["recording_expected"] is None
+            assert rows[str(missed)]["recording_expected"] is False
+            assert rows[str(connected)]["recording_expected"] is True
+            assert sum(row["calls"] for row in result.json()["rates"]) == 3
+            assert sum(row["received"] for row in result.json()["rates"]) == 0
+
+    run(exercise())
