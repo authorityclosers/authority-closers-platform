@@ -103,6 +103,15 @@ def test_visit_completion_stage_calendar_scope_and_counted_tiles(
                 complete, lead, outcome="interested", step="won", next_action_at=later(days=2)
             )
             assert refused.status_code == 422
+            still_booked = await here.post(
+                complete,
+                lead,
+                outcome="interested",
+                step="meeting_scheduled",
+                next_action_at=later(days=2),
+            )
+            assert still_booked.status_code in (409, 422)
+            assert (await here.detail(lead))["meeting"] is not None
             command = {
                 "command_id": str(uuid4()),
                 "expected_revision": (await here.detail(lead))["lead"]["revision"],

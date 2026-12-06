@@ -3972,7 +3972,8 @@ class LeadDesk:
                 held.key,
                 transitions.Given(next_action=command.next_action_at is not None),
             )
-            if held is not None and (current is None or current.key != held.key)
+            if held is not None
+            and (command.step is not None or current is None or current.key != held.key)
             else None
         )
         meeting_rows.close(
