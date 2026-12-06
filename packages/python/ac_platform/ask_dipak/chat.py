@@ -101,7 +101,7 @@ def fallback_reply(
     return result
 
 
-def unquoted_intent(text: str) -> str:
+def unquoted_intent(text: str, *, refusal: bool = False) -> str:
     """Discard supplied examples before punctuation and quote marks are normalized."""
     # Include Markdown's lazy blockquote continuation up to the next blank line.
     text = re.sub(r"(?m)^ {0,3}>[^\n]*(?:\n(?![ \t]*$)[^\n]+)*", "\n", text)
@@ -110,14 +110,34 @@ def unquoted_intent(text: str) -> str:
         "\n",
         text,
     )
+
     # Straight apostrophes in don't/let's and curly apostrophes in let's are
     # word characters' neighbours, not quotation boundaries. Unclosed quoted
     # examples conservatively consume the remainder rather than invite a role.
+    def replace_quote(match: re.Match[str]) -> str:
+        if refusal:
+            # A negating command outside the quote can govern a quoted role or
+            # action fragment. Whole quoted trainer commands stay examples.
+            before = " ".join(normalize(unquoted_intent(text[: match.start()])).split())
+            after = " ".join(normalize(unquoted_intent(text[match.end() :])).split())
+            if re.search(
+                r"\b(?:don t|do not|never)(?: (?:play|act as|be)"
+                r"(?: (?:a|the))?(?: fictional)?)?$",
+                before,
+            ) or re.match(r"(?:मत बन|न बन|बनू नका|mat ban|nahi ban)", after):
+                quoted = match.group()
+                closing = {'"': '"', "'": "'", "“": "”", "‘": "’", "«": "»", "`": "`"}
+                fragment = quoted[1:]
+                if fragment.endswith(closing[quoted[0]]):
+                    fragment = fragment[:-1]
+                return " " + fragment + " "
+        return " "
+
     return re.sub(
         r'"[^"]*(?:"|$)|“[^”]*(?:”|$)|«[^»]*(?:»|$)|'
         r"(?<!\w)'(?:(?!'(?!\w)).)*(?:'(?!\w)|$)|"
         r"‘(?:(?!’(?!\w)).)*(?:’(?!\w)|$)|`[^`]*(?:`|$)",
-        " ",
+        replace_quote,
         text,
         flags=re.DOTALL,
     )
@@ -136,7 +156,7 @@ def declines_buyer_role(text: str) -> bool:
             r"ग्राहक बनून (?:(?:उत्तर|जवाब) )?(?:देऊ |बोलू )?नका|"
             r"\b(?:buyer|customer) ban kar (?:(?:jawab|reply|answer) )?"
             r"(?:mat|nahi) (?:do|dena|bolo)\b",
-            " ".join(normalize(unquoted_intent(text)).split()),
+            " ".join(normalize(unquoted_intent(text, refusal=True)).split()),
         )
     )
 

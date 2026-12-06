@@ -27,7 +27,27 @@ continues until explicitly ended; start fresh acceptance threads or return to
 guidance. Intent matching deliberately favours guidance for unrecognised wording;
 it is not a general natural-language intent classifier.
 
-## Verification
+## Review r2: quoted-role refusals
+
+R2-F1 reproduced all five resumed-thread failures on head `933757cb2`.
+The refusal scan now retains a quoted role/action fragment when an unquoted
+negating command governs it, including English prefix and Hindi/Hinglish suffix
+refusals. Invitation scanning still excludes quotations. Self-contained negative
+trainer quotations, blockquotes and fenced/inline examples remain excluded from
+refusal inference, so they cannot cancel a separate direct invitation. The
+provider question and canonical content are unchanged.
+
+All five reviewer inputs have fresh/resumed planner and PostgreSQL HTTP cases.
+They assert the exact ordinary provider question, no practice marker after GET
+reload, and a following actual HTTP `Yes` turn that stays on guidance. Seven
+additional quoted-negative controls retain explicit invitations. All 203 local
+Ask Dipak unit tests pass. The corrected independent HTTP harness covers the
+five fresh/resumed inputs and original F1/F2 cases (18 cases plus a receipt),
+with in-memory persistence/auth and a fake provider. The PostgreSQL suite now
+collects 23 cases; actual execution belongs to normal hosted CI. These checks
+prove routing, not generated-answer acceptance. Keep the draft and AI hold.
+
+## Verification (prior repair history)
 
 Review F1/F2 repair: buyer-role suffix refusals in Hindi (`बनकर ... मत`),
 Marathi (`बनून ... नका`) and Hinglish (`ban kar ... mat`) now prevent fresh

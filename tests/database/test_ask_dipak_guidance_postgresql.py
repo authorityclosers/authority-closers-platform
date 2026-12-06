@@ -16,6 +16,7 @@ from tests.database.test_conversation_submission_http_postgresql import ORIGIN, 
 from tests.unit.ask_dipak.test_chat_guidance_intent import (
     QUESTIONS,
     QUOTED_CONTEXTS,
+    QUOTED_REFUSALS,
     SUFFIX_NEGATIONS,
 )
 
@@ -30,7 +31,7 @@ def postgres_harness() -> Any:
     [pytest.param(item, False, id=item["id"]) for item in QUESTIONS + QUOTED_CONTEXTS]
     + [
         pytest.param(item, active, id=f"{item['id']}-{'resumed' if active else 'fresh'}")
-        for item in SUFFIX_NEGATIONS
+        for item in SUFFIX_NEGATIONS + QUOTED_REFUSALS
         for active in (False, True)
     ],
 )
@@ -107,7 +108,7 @@ def test_guidance_preserves_exact_question_through_provider_and_private_reload(
                 assert resumed.status_code == 200 and resumed.json() == body
                 assert not resumed.json()["messages"][-1].get("practice")
                 # A private reload must not make the incorrect buyer marker sticky.
-                followup = "Write one more neutral seller follow-up without inventing facts."
+                followup = "Yes"
                 continued = await client.post(
                     f"{BASE}/{thread}/messages",
                     json={

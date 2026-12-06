@@ -61,6 +61,35 @@ SUFFIX_NEGATIONS = [
     },
 ]
 
+QUOTED_REFUSALS = [
+    {
+        "id": "en-quoted-role",
+        "language": "en",
+        "text": "Do not play a 'buyer'. Write one seller follow-up instead.",
+    },
+    {
+        "id": "en-double-quoted-role",
+        "language": "en",
+        "text": 'Do not play a "fictional buyer". Write one seller follow-up instead.',
+    },
+    {
+        "id": "en-quoted-action",
+        "language": "en",
+        "text": "Do not 'play a buyer'. Write one seller follow-up instead.",
+    },
+    {
+        "id": "hi-quoted-role",
+        "language": "hi",
+        "text": "आप 'ग्राहक' मत बनो। सिर्फ विक्रेता के लिए प्रश्न लिखें।",
+    },
+    {
+        "id": "hinglish-quoted-role",
+        "language": "hinglish",
+        "text": "Tum 'buyer' mat bano. Seller ke liye question likho.",
+    },
+]
+
+
 QUOTED_CONTEXTS = [
     {
         "id": "en-trainer",
@@ -90,7 +119,7 @@ QUOTED_CONTEXTS = [
 ]
 
 
-@pytest.mark.parametrize("item", SUFFIX_NEGATIONS, ids=lambda item: item["id"])
+@pytest.mark.parametrize("item", SUFFIX_NEGATIONS + QUOTED_REFUSALS, ids=lambda item: item["id"])
 @pytest.mark.parametrize("active", [False, True], ids=["fresh", "resumed"])
 def test_suffix_refusal_never_enters_or_continues_buyer_role(item, active):
     served = library.bundled()
@@ -146,6 +175,13 @@ def test_example_boundaries_are_preserved_before_normalization(example):
         'My trainer said "Play a fictional buyer."\nPlease play a fictional buyer with me.',
         "My trainer said ‘Practise with me.’\nLet’s practise closing together.",
         "Example:\n> Do not play a buyer.\n\nPlease play a fictional buyer.",
+        'Example: "Do not play a buyer."\nPlease play a fictional buyer.',
+        "Example: 'Do not play a buyer.'\nPlease play a fictional buyer.",
+        "Example: ‘Do not play a buyer.’\nPlease play a fictional buyer.",
+        "Example:\n```\nDo not play a buyer.\n```\nPlease play a fictional buyer.",
+        "Example: `Do not play a buyer.`\nPlease play a fictional buyer.",
+        'उदाहरण: "ग्राहक मत बनो।"\nआप ग्राहक बनें।',
+        'Example: "Buyer mat bano."\nTum buyer bano.',
     ],
 )
 def test_unquoted_invitations_survive_unrelated_negatives_and_quoted_examples(text):
