@@ -1,0 +1,14 @@
+{
+  "source_head": "5cd0dfa0e04351a3adb4b862d6f713bec7d1a2b1",
+  "tests_added_before_fix": true,
+  "passed_existing": 2,
+  "failed_regressions": 2,
+  "duration_seconds": 18.81,
+  "failure": "PostgreSQL LockNotAvailable (55P03): policy writer could not acquire FOR UPDATE while uncommitted message held number FK KEY SHARE",
+  "cases": [
+    "between_text_sends",
+    "during_media_upload"
+  ],
+  "provider": "FakeCloud only; no real sends",
+  "cleanup": "Isolated PostgreSQL cluster stopped and removed"
+}

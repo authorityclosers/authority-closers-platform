@@ -30,6 +30,7 @@ import {
 } from "./app-card";
 import { useAppConnect } from "./app-connect";
 import { LeadsError } from "./leads-client";
+import { WhatsAppDispatchPolicy } from "./whatsapp-dispatch-policy";
 import {
   START_URL,
   waCall,
@@ -603,6 +604,7 @@ export function WhatsAppSettings() {
               </button>
             }
           >
+            <WhatsAppDispatchPolicy number={number} onSaved={setStatus} />
             <AutoRepliesForm
               number={number}
               approved={approved}
