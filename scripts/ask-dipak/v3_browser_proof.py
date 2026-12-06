@@ -54,6 +54,9 @@ PROBE = r"""() => {
 }"""
 
 
+# Shared Sheet guards pointer input during its opening motion (SHEET_SETTLE_MS=350).
+SHEET_INPUT_WAIT_MS = 380
+
 PROOF_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 
@@ -222,7 +225,9 @@ async def main(args):
             await page.locator("textarea").fill(chat.label("PB03", "en", served.lessons))
             await page.get_by_role("button", name="Send", exact=True).click()
             await page.get_by_role("article", name="Ask Dipak reply").wait_for()
-            await page.get_by_role("button", name="More answer actions").wait_for()
+            await page.get_by_role(
+                "button", name="More answer actions" if mode == "mentor" else "Copy reply"
+            ).wait_for()
             await capture("answer")
             last_suggestion = page.get_by_label("Optional next questions").locator("button").last
             await last_suggestion.scroll_into_view_if_needed()
@@ -241,34 +246,64 @@ async def main(args):
                     "el => el.getBoundingClientRect().bottom <= innerHeight"
                 )
                 await page.set_viewport_size({"width": 390, "height": 844})
-            await page.get_by_role("button", name="Save", exact=True).click()
-            await page.get_by_role("button", name="Saved", exact=True).wait_for()
-            assert len(posts) == 1
-            await page.get_by_role("button", name="More answer actions").click()
-            sheet = page.get_by_role("dialog").filter(
-                has=page.get_by_role("heading", name="Reply actions")
-            )
-            await sheet.wait_for()
-            assert await sheet.locator('[aria-label="Reply actions"] button').count() == 7
-            await capture("more")
-            await sheet.get_by_role(
-                "button", name="End for now", exact=False
-            ).scroll_into_view_if_needed()
-            await capture("more-end")
-            await page.go_back()
-            await sheet.wait_for(state="hidden")
-            assert await page.get_by_label("Ask Dipak chat", exact=True).count() == 1
-            await page.go_back()
-            await page.get_by_label("Ask Dipak home", exact=True).wait_for()
-            assert len(posts) == 1
+            if mode == "mentor":
+                await page.get_by_role("button", name="Save", exact=True).click()
+                await page.get_by_role("button", name="Saved", exact=True).wait_for()
+                assert len(posts) == 1
+                await page.get_by_role("button", name="More answer actions").click()
+                sheet = page.get_by_role("dialog").filter(
+                    has=page.get_by_role("heading", name="Reply actions")
+                )
+                await sheet.wait_for()
+                await page.wait_for_timeout(SHEET_INPUT_WAIT_MS)
+                assert await sheet.locator('[aria-label="Reply actions"] button').count() == 7
+                await capture("more")
+                await sheet.get_by_role(
+                    "button", name="End for now", exact=False
+                ).scroll_into_view_if_needed()
+                await capture("more-end")
+                await page.go_back()
+                await sheet.wait_for(state="hidden")
+                assert await page.get_by_label("Ask Dipak chat", exact=True).count() == 1
+                await page.go_back()
+                await page.get_by_label("Ask Dipak home", exact=True).wait_for()
+                assert len(posts) == 1
+            else:
+                assert await page.get_by_role("button", name="More answer actions").count() == 0
+                assert (
+                    await page.get_by_role(
+                        "button", name="See full lesson · optional practice", exact=True
+                    ).count()
+                    == 1
+                )
+                await page.get_by_role("button", name="Back to Ask Dipak home").click()
+                await page.get_by_label("Ask Dipak home", exact=True).wait_for()
+                await page.wait_for_function("!history.state?.sxOverlayDepth")
             if mode == "mentor":
                 await page.get_by_text("More ways to learn", exact=True).click()
+                await page.get_by_role("dialog", name="More ways to learn").wait_for()
+                await page.wait_for_timeout(SHEET_INPUT_WAIT_MS)
                 await capture("learning")
-                await page.get_by_role("button", name="All practice formats", exact=True).click()
+                formats_toggle = page.get_by_role("button", name="All practice formats", exact=True)
+                await formats_toggle.click()
+                assert await formats_toggle.get_attribute("aria-expanded") == "true"
+                formats = page.get_by_label("Practice formats", exact=True)
+                assert await formats.locator("button").count() == 15
+                await formats.locator("button").first.wait_for(state="visible")
                 await capture("formats")
-                await page.get_by_text("Suggested from sample call", exact=True).click()
+                await formats.locator("button").last.scroll_into_view_if_needed()
+                await capture("formats-end")
+                sample = page.locator("details").filter(
+                    has=page.get_by_text("Suggested from sample call", exact=True)
+                )
+                await sample.locator("summary").click()
+                assert await sample.evaluate("el => el.open")
+                await sample.locator("p").wait_for(state="visible")
+                assert await sample.locator("p").is_visible()
+                await sample.get_by_role(
+                    "button", name="Practise", exact=True
+                ).scroll_into_view_if_needed()
                 await capture("sample-call")
-                await page.wait_for_timeout(380)
                 await page.get_by_role("button", name="Continue learning").click()
                 await page.get_by_label("Ask Dipak chat", exact=True).wait_for()
                 assert len(posts) == 1
@@ -276,7 +311,7 @@ async def main(args):
                 await page.get_by_role("button", name="Back to Ask Dipak home").click()
                 await page.get_by_label("Ask Dipak home", exact=True).wait_for()
                 await page.get_by_text("More ways to learn", exact=True).click()
-                await page.wait_for_timeout(380)
+                await page.wait_for_timeout(SHEET_INPUT_WAIT_MS)
                 await page.get_by_role("button", name="Continue learning").click()
                 await page.evaluate(
                     "window.dispatchEvent(new CustomEvent('sx:tab-again',{detail:'ask'}))"

@@ -1,9 +1,10 @@
 "use client";
-import { BookOpen, Pencil } from "lucide-react";
+import { Copy, Check, ArrowUpRight, BookOpen, Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ChatMessage as Message, Suggestion } from "./chat-state";
 import type { Growth } from "./coaching-client";
 import { ReplyActions } from "./reply-actions";
+import { go } from "./nav";
 import css from "./chat.module.css";
 
 const WORDS_PER_FRAME = 8;
@@ -31,6 +32,7 @@ const COPY = {
 };
 export function ChatMessage({
   message,
+  mode = "mentor",
   active,
   reveal,
   busy,
@@ -44,6 +46,7 @@ export function ChatMessage({
   onGrowthChange,
 }: {
   message: Message;
+  mode?: "chat" | "mentor";
   active: boolean;
   reveal: boolean;
   busy: boolean;
@@ -57,6 +60,7 @@ export function ChatMessage({
   onGrowthChange?: (growth: Growth) => void;
 }) {
   const copy = COPY[message.language ?? "en"];
+  const [copied, setCopied] = useState(false);
   const words = message.text.match(/\S+\s*/g) ?? [];
   const [shown, setShown] = useState(() =>
     reveal ? Math.min(WORDS_PER_FRAME, words.length) : words.length,
@@ -94,6 +98,7 @@ export function ChatMessage({
   return (
     <article
       className={css.reply}
+      data-mode={mode}
       data-latest={active || undefined}
       aria-label="Ask Dipak reply"
       lang={message.language === "hinglish" ? "hi-Latn" : message.language}
@@ -147,7 +152,7 @@ export function ChatMessage({
           language is not available yet.
         </p>
       )}
-      {complete && (
+      {complete && mode === "mentor" && (
         <ReplyActions
           message={message}
           active={active}
@@ -159,21 +164,68 @@ export function ChatMessage({
           onGrowthChange={onGrowthChange}
         />
       )}
+      {complete && mode === "chat" && message.lesson_id && (
+        <div className={css.replyActions}>
+          <button
+            type="button"
+            aria-label={copied ? "Copied reply" : "Copy reply"}
+            onClick={() => {
+              void navigator.clipboard
+                ?.writeText(message.text)
+                .then(() => setCopied(true))
+                .catch(() => setCopied(false));
+            }}
+          >
+            {copied ? (
+              <Check size={18} aria-hidden="true" />
+            ) : (
+              <Copy size={18} aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => go({ kind: "lesson", id: message.lesson_id! })}
+          >
+            See full lesson · optional practice
+          </button>
+        </div>
+      )}
       {complete && active && (
         <div
           className={css.suggestions}
           data-diagnosis={message.source === "diagnosis" || undefined}
           aria-label="Optional next questions"
         >
-          <p className={css.suggestionLabel}>You could also ask · Optional</p>
-          {message.suggestions?.map((suggestion) => (
+          {mode === "mentor" && (
+            <p className={css.suggestionLabel}>You could also ask · Optional</p>
+          )}
+          {message.suggestions?.map((suggestion, index) => (
             <button
               key={suggestion.id}
               type="button"
               disabled={busy}
               onClick={() => onSuggestion(suggestion)}
             >
-              {suggestion.text}
+              {mode === "chat" ? (
+                <>
+                  <span
+                    className={
+                      message.source === "diagnosis"
+                        ? css.letter
+                        : css.nextGlyph
+                    }
+                  >
+                    {message.source === "diagnosis" ? (
+                      "ABC"[index]
+                    ) : (
+                      <ArrowUpRight size={18} aria-hidden="true" />
+                    )}
+                  </span>
+                  <span>{suggestion.text}</span>
+                </>
+              ) : (
+                suggestion.text
+              )}
             </button>
           ))}
           {message.other && (

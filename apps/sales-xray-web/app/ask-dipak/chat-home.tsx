@@ -53,6 +53,7 @@ export function ChatHome({
 }) {
   const key = storageKey(personId, tenantId);
   const [state, setState] = useState<ChatState>({ ...EMPTY_CHAT_STATE });
+  const [restoredKey, setRestoredKey] = useState<string | null>(null);
   const stateRef = useRef(state);
   const update = useCallback(
     (change: Partial<ChatState>) => {
@@ -111,6 +112,7 @@ export function ChatHome({
     [],
   );
 
+  // Keep SSR/hydration neutral until the local mode and private session are restored.
   useEffect(() => {
     alive.current = true;
     const restored = readState(key);
@@ -122,6 +124,7 @@ export function ChatHome({
           restored.screen === "chat" ||
             (!restored.screen && Boolean(restored.active)),
         );
+        setRestoredKey(key);
       }
     });
     const controller = new AbortController();
@@ -294,7 +297,7 @@ export function ChatHome({
       window.visualViewport?.removeEventListener("resize", fit);
       window.visualViewport?.removeEventListener("scroll", fit);
     };
-  }, []);
+  }, [restoredKey]);
   useLayoutEffect(() => {
     const panel = scroll.current;
     if (!panel || !atBottom.current) return;
@@ -320,7 +323,7 @@ export function ChatHome({
     });
     Array.from(panel.children).forEach((child) => observer.observe(child));
     return () => observer.disconnect();
-  }, [thread]);
+  }, [thread, restoredKey]);
   const refreshHistory = async () => {
     const [body, saved] = await Promise.all([
       chatRequest<{ conversations: Summary[] }>(),
@@ -538,6 +541,12 @@ export function ChatHome({
   const messages = thread?.messages ?? [];
   const latest = messages.at(-1);
   const mentor = state.mode !== "chat";
+  if (restoredKey !== key)
+    return (
+      <DsScope>
+        <section className={css.chat} aria-label="Ask Dipak" aria-busy="true" />
+      </DsScope>
+    );
   return (
     <DsScope>
       <section
@@ -719,6 +728,7 @@ export function ChatHome({
                 <ChatMessage
                   key={message.id}
                   message={message}
+                  mode={mentor ? "mentor" : "chat"}
                   active={latest?.id === message.id && !waiting}
                   reveal={revealing === message.id}
                   busy={busy}

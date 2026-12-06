@@ -1,4 +1,5 @@
-import { act } from "react";
+import { act, Profiler } from "react";
+import { renderToString } from "react-dom/server";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ChatHome } from "./chat-home";
@@ -1254,3 +1255,114 @@ it("offers all fifteen practice formats and starts roleplay in the shared answer
   });
   expect(host.querySelector('[aria-label="Learning options"]')).toBeNull();
 });
+
+it("keeps live Chat answer controls and Mentor actions on the same conversation", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText },
+  });
+  await mount();
+  await click("Chat");
+  await type("Customer says price is high");
+  await click("Send");
+  if (button("Show full reply")) await click("Show full reply");
+  expect(button("See full lesson · optional practice")).toBeDefined();
+  expect(host.querySelector('[aria-label="More answer actions"]')).toBeNull();
+  expect(button("Save")).toBeUndefined();
+  expect(button("Listen")).toBeUndefined();
+  expect(host.textContent).not.toContain("You could also ask");
+  expect(
+    host.querySelectorAll('[aria-label="Optional next questions"] svg'),
+  ).toHaveLength(2);
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="Copy reply"]')!.click(),
+  );
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(firstReply.text);
+  expect(host.querySelector('[aria-label="Copied reply"]')).not.toBeNull();
+  await click("See full lesson · optional practice");
+  expect(window.location.search).toBe("?lesson=PB03");
+  const id = readState(storageKey("chat-test", "workspace")).active;
+  await click("Mentor");
+  expect(
+    host.querySelector('[aria-label="More answer actions"]'),
+  ).not.toBeNull();
+  expect(button("Save")).toBeDefined();
+  expect(button("See full lesson · optional practice")).toBeUndefined();
+  expect(host.textContent).toContain("You could also ask");
+  expect(readState(storageKey("chat-test", "workspace")).active).toBe(id);
+  expect(posts).toHaveLength(1);
+});
+
+it("preserves live Chat diagnosis letters and follow-up taps", async () => {
+  const onSuggestion = vi.fn();
+  await act(async () =>
+    root.render(
+      <ChatMessage
+        mode="chat"
+        message={{ ...firstReply, source: "diagnosis", lesson_id: undefined }}
+        active
+        reveal={false}
+        busy={false}
+        onSuggestion={onSuggestion}
+        onOther={() => {}}
+      />,
+    ),
+  );
+  const choices = [
+    ...host.querySelectorAll('[aria-label="Optional next questions"] button'),
+  ];
+  expect(choices.map((b) => b.firstElementChild?.textContent)).toEqual([
+    "A",
+    "B",
+  ]);
+  await act(async () => (choices[1] as HTMLButtonElement).click());
+  expect(onSuggestion).toHaveBeenCalledWith(firstReply.suggestions![1]);
+  expect(host.querySelector('[aria-label="Copy reply"]')).toBeNull();
+  expect(host.querySelector('[aria-label="More answer actions"]')).toBeNull();
+});
+
+it.each(["chat", "mentor"] as const)(
+  "never commits the wrong mode before restoring %s preferences",
+  async (mode) => {
+    const person = `first-commit-${mode}`;
+    // Only local preferences: no private session draft or in-memory state for this user.
+    if (mode === "chat")
+      localStorage.setItem(
+        `${storageKey(person, "workspace")}:preferences`,
+        JSON.stringify({ mode }),
+      );
+    const view = <ChatHome personId={person} tenantId="workspace" />;
+    const server = renderToString(view);
+    expect(server).toContain('aria-busy="true"');
+    expect(server).not.toContain("aria-pressed");
+    expect(server).not.toContain("Start a conversation");
+    const commits: (string | null)[] = [];
+    await act(async () =>
+      root.render(
+        <Profiler
+          id="mode"
+          onRender={() =>
+            commits.push(
+              host.querySelector(
+                '[aria-label="Ask Dipak mode"] [aria-pressed="true"]',
+              )?.textContent ?? null,
+            )
+          }
+        >
+          {view}
+        </Profiler>,
+      ),
+    );
+    expect(commits[0]).toBeNull();
+    expect(
+      commits.filter((selection) => selection !== null).length,
+    ).toBeGreaterThan(0);
+    expect(new Set(commits.filter((selection) => selection !== null))).toEqual(
+      new Set([mode === "chat" ? "Chat" : "Mentor"]),
+    );
+    expect(
+      button(mode === "chat" ? "Chat" : "Mentor").getAttribute("aria-pressed"),
+    ).toBe("true");
+  },
+);

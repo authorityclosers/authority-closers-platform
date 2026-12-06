@@ -178,13 +178,14 @@
 }
 .chat .starters button,
 .starters a,
-.chat .suggestions button {
+.chat .reply[data-mode="mentor"] .suggestions button {
   display: flex;
   flex-direction: column;
   text-align: start;
   align-items: flex-start;
   gap: 0;
   width: 100%;
+  min-height: 44px;
   line-height: var(--sx-leading-20);
   padding: 10px 16px;
   border: 1px solid var(--sx-line);
@@ -301,13 +302,42 @@
   text-align: start;
 }
 .suggestions {
-  display: grid;
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--sx-line);
   margin-top: 14px;
 }
-.suggestions button > svg {
-  flex-shrink: 0;
-  color: var(--sx-muted);
+.chat .suggestions button {
+  display: flex;
+  text-align: start;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  line-height: var(--sx-leading-24);
+  padding: 11px 2px;
+  min-height: 48px;
+  white-space: normal;
+  border-bottom: 1px solid var(--sx-line);
+  border-radius: 0;
+}
+.reply[data-mode="chat"] .suggestions[data-diagnosis] {
+  border: 1px solid var(--sx-line);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.chat .reply[data-mode="chat"] .suggestions[data-diagnosis] button {
+  padding: 10px 14px;
+  align-items: center;
+  min-height: 52px;
+}
+.reply[data-mode="chat"] .suggestions button:last-child {
+  border-bottom: 0;
+}
+/* Mentor follow-ups use the live suggestion-card surfaces. */
+.reply[data-mode="mentor"] .suggestions {
+  display: grid;
+  gap: 8px;
+  border: 0;
 }
 .letter {
   display: grid;
@@ -597,14 +627,14 @@
   font-size: var(--sx-text-xl);
   color: var(--sx-ink);
 }
-/* V3 actions use the live reply toolbar and suggestion cards. */
-.replyActions {
+/* Mentor actions use the live reply toolbar and suggestion cards. */
+.reply[data-mode="mentor"] .replyActions {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
   margin-bottom: 8px;
 }
-.replyActions button {
+.reply[data-mode="mentor"] .replyActions button {
   gap: 5px;
 }
 .suggestionLabel {
