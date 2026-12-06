@@ -1,0 +1,31 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "6fdf55cc2187f65169b40d4ff678f37575f1452c",
+  "full": false,
+  "checks": [
+    "visual",
+    "web"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/leads/auto-capture-state.tsx",
+    "apps/sales-xray-web/app/leads/recording-nudge.test.tsx",
+    "apps/sales-xray-web/app/leads/wrap-up.tsx",
+    "apps/sales-xray-web/app/review-fixture/recording-nudge/page.tsx",
+    "apps/sales-xray-web/app/review-fixture/recording-nudge/preview.tsx",
+    "evidence/L4-01/PROOF.md"
+  ],
+  "routes": [
+    "/review-fixture/recording-nudge?state=missing",
+    "/review-fixture/recording-nudge?state=folder",
+    "/review-fixture/recording-nudge?state=off",
+    "/review-fixture/recording-nudge?state=stale",
+    "/review-fixture/recording-nudge?state=none",
+    "/review-fixture/recording-nudge?state=unsupported",
+    "/review-fixture/recording-nudge?state=arrived",
+    "/review-fixture/recording-nudge?state=saved"
+  ],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
