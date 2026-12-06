@@ -34,6 +34,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 import type { LibrarySubmission } from "../acquisition-client";
 import { can } from "../organisation/roles";
+import { VisitMetricsCard } from "./visit-metrics";
 import { WorkQueue } from "./work-queue";
 import { FirstRun } from "./first-run";
 import { MyTasks, SellerBlocks, useSidesAccess } from "./seller-home";
@@ -521,6 +522,7 @@ export function SalesHome({
           <SellerHome state={desk} onDrawn={onDrawn} />
         )}
       </div>
+      <VisitMetricsCard />
       {shown === "mine" ? <WorkQueue /> : null}
     </div>
   );

@@ -51,7 +51,7 @@ from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
 from ac_platform.lead_desk import meetings as meeting_rows
-from ac_platform.lead_desk import routing_rules
+from ac_platform.lead_desk import routing_rules, visit_tools
 from ac_platform.lead_desk.contracts import (
     DEAL_AMOUNT_MAX,
     Board,
@@ -78,7 +78,7 @@ from ac_platform.lead_desk.journey.templates import (
     TEMPLATES,
     guess_milestone,
 )
-from ac_platform.lead_desk.models import LeadDeskSettings, LeadJourneyVersion
+from ac_platform.lead_desk.models import LeadDeskSettings, LeadJourneyVersion, LeadMeeting
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, owner_names, person_name
 from ac_platform.lead_desk.vocabulary import Reason
 from ac_platform.tenancy.models import Membership, Organisation
@@ -1017,6 +1017,30 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
         async with desk_for(request, response, write=True) as desk:
             lead = await desk.schedule_meeting(lead_id, command)
             return await desk.detail(lead.id)
+
+    @router.get("/meetings/{meeting_id}/calendar")
+    async def meeting_calendar(
+        meeting_id: UUID, request: Request, response: Response
+    ) -> dict[str, str]:
+        async with desk_for(request, response) as desk:
+            row = await desk.db.scalar(
+                select(LeadMeeting).where(
+                    LeadMeeting.tenant_id == desk.tenant_id, LeadMeeting.id == meeting_id
+                )
+            )
+            if row is None:
+                raise DeskError(404, "This meeting isn't on your desk.")
+            lead = await desk._lead(row.lead_id)
+            return visit_tools.calendar(row, lead.name, desk.now)
+
+    @router.get("/reports/visits")
+    async def visit_metrics(
+        request: Request,
+        response: Response,
+        period: Literal["7", "30", "this_month", "last_month"] = "this_month",
+    ) -> dict[str, int | str]:
+        async with desk_for(request, response) as desk:
+            return await visit_tools.metrics(desk, period)
 
     @router.post(
         "/meetings/{meeting_id}/done", response_model=LeadDetail, response_model_by_alias=True

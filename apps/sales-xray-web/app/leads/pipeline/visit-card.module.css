@@ -1,0 +1,55 @@
+.urgency {
+  margin: 0;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  color: var(--sx-ink-2);
+}
+.urgency[data-tone="late"],
+.urgency[data-tone="soon"] {
+  color: var(--sx-ink);
+}
+.more,
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.more {
+  justify-self: start;
+}
+.tools {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.tools p,
+.hint {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  margin: 0;
+}
+.action:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.card,
+.panel {
+  --sx-control-h: 44px;
+}
+
+.panel button {
+  min-width: 44px;
+  min-height: 44px;
+}

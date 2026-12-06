@@ -1758,6 +1758,8 @@ class MeetingDone(Command):
     expected_revision: int = Field(ge=1)
     note: str | None = Field(default=None, max_length=1000)
     next_action_at: AwareDatetime | None = None
+    outcome: Literal["interested", "needs_time", "not_interested", "other"] | None = None
+    step: str | None = Field(default=None, max_length=40)
 
 
 class MeetingClosed(Command):
@@ -1770,6 +1772,9 @@ class MeetingClosed(Command):
     nc_reason: Reason | None = None
     next_action_at: AwareDatetime | None = None
     note: str | None = Field(default=None, max_length=1000)
+    cancel_reason: (
+        Literal["buyer_unavailable", "seller_unavailable", "plans_changed", "other"] | None
+    ) = None
 
 
 class NewLead(Command):
