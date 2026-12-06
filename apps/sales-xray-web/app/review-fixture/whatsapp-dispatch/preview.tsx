@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
-import { AppCard, AppLogo, SubCard } from "../../leads/app-card";
+import { AppCard, AppLogo, SubCard, cardStyles } from "../../leads/app-card";
 import { WhatsAppDispatchPolicy } from "../../leads/whatsapp-dispatch-policy";
 import type { WaNumber, WaStatus } from "../../leads/whatsapp-client";
 import { applyTheme } from "../../lightbox/theme";
@@ -75,11 +75,28 @@ export function Preview() {
       >
         <SubCard title="Business number" meta={number.displayNumber}>
           <WhatsAppDispatchPolicy
-            key={number.dispatchPolicy?.mode ?? "missing"}
             number={number}
             onSaved={(status: WaStatus) => setNumber(status.numbers[0])}
           />
         </SubCard>
+        {params.get("state") === "refresh" ? (
+          <button
+            type="button"
+            className={cardStyles.secondary}
+            onClick={() =>
+              setNumber((previous) => ({
+                ...previous,
+                dispatchPolicy: {
+                  ...previous.dispatchPolicy!,
+                  revision: previous.dispatchPolicy!.revision + 1,
+                  paused: true,
+                },
+              }))
+            }
+          >
+            Review: refresh controls
+          </button>
+        ) : null}
       </AppCard>
     </main>
   );

@@ -18,6 +18,18 @@ const MODES = [
   ["LIVE", "Live sends"],
 ] as const;
 
+function policyKey(id: string, policy: WaDispatchPolicy | undefined) {
+  return JSON.stringify([
+    id,
+    policy?.revision,
+    policy?.mode,
+    policy?.allowlist,
+    policy?.paused,
+    policy?.enforced,
+    policy?.globalStop,
+  ]);
+}
+
 /** Owners/admins set one number's send limit; primary action: Save controls. */
 export function WhatsAppDispatchPolicy({
   number,
@@ -29,7 +41,7 @@ export function WhatsAppDispatchPolicy({
   const current = number.dispatchPolicy;
   const errorId = useId();
   const sending = useRef(false);
-  const [revision, setRevision] = useState(current?.revision ?? 0);
+  const [checked, setChecked] = useState({ id: number.id, policy: current });
   const [mode, setMode] = useState<WaDispatchPolicy["mode"]>(
     current?.mode ?? "DRY_RUN",
   );
@@ -41,18 +53,32 @@ export function WhatsAppDispatchPolicy({
   const [saved, setSaved] = useState(false);
   const [invalid, setInvalid] = useState("");
   const dirty =
-    mode !== current?.mode ||
-    phones !== (current?.allowlist.join("\n") ?? "") ||
-    paused !== current?.paused;
+    mode !== (checked.policy?.mode ?? "DRY_RUN") ||
+    phones !== (checked.policy?.allowlist.join("\n") ?? "") ||
+    paused !== (checked.policy?.paused ?? true);
+  const changed =
+    policyKey(checked.id, checked.policy) !== policyKey(number.id, current);
+  function loadLatest() {
+    setChecked({ id: number.id, policy: current });
+    setMode(current?.mode ?? "DRY_RUN");
+    setPhones(current?.allowlist.join("\n") ?? "");
+    setPaused(current?.paused ?? true);
+    setReason("review");
+    setConfirmed(false);
+    setSaved(false);
+    setInvalid("");
+  }
+  // Reconcile before rendering controls; an edited draft requires explicit discard.
+  if (changed && !dirty && !busy) loadLatest();
   async function save() {
-    if (sending.current) return;
+    if (sending.current || changed) return;
     const allowlist =
       mode === "ALLOWLIST_ONLY"
         ? phones
             .split(/[\n,]/)
             .map((s) => s.trim())
             .filter(Boolean)
-        : (current?.allowlist ?? []);
+        : (checked.policy?.allowlist ?? []);
     if (
       allowlist.some((s) => !/^\+[1-9][0-9]{7,14}$/.test(s)) ||
       (mode === "ALLOWLIST_ONLY" && !allowlist.length)
@@ -73,7 +99,7 @@ export function WhatsAppDispatchPolicy({
             allowlist,
             paused,
             reason,
-            revision,
+            revision: checked.policy?.revision ?? 0,
             commandId: crypto.randomUUID(),
             confirmLive: confirmed,
           }),
@@ -83,7 +109,7 @@ export function WhatsAppDispatchPolicy({
         (item) => item.id === number.id,
       )?.dispatchPolicy;
       if (mine) {
-        setRevision(mine.revision);
+        setChecked({ id: number.id, policy: mine });
         setMode(mine.mode);
         setPhones(mine.allowlist.join("\n"));
         setPaused(mine.paused);
@@ -124,7 +150,7 @@ export function WhatsAppDispatchPolicy({
         Consent and WhatsApp rules still apply.
       </p>
       <fieldset
-        disabled={busy}
+        disabled={busy || changed}
         style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
       >
         <div className={cardStyles.fields}>
@@ -218,6 +244,23 @@ export function WhatsAppDispatchPolicy({
           ) : null}
         </div>
       </fieldset>
+      {changed && dirty ? (
+        <div className={cardStyles.saveBar}>
+          <span role="status">
+            These controls changed. Your edits are kept. Load the latest
+            controls to discard your edits before saving.
+          </span>
+          <button
+            type="button"
+            className={cardStyles.secondary}
+            style={{ minHeight: 48 }}
+            disabled={busy}
+            onClick={loadLatest}
+          >
+            Load latest controls
+          </button>
+        </div>
+      ) : null}
       {dirty || saved ? (
         <div
           className={cardStyles.saveBar}
@@ -233,7 +276,9 @@ export function WhatsAppDispatchPolicy({
               type="button"
               className={cardStyles.primary}
               style={{ minHeight: 48 }}
-              disabled={busy || (mode === "LIVE" && !paused && !confirmed)}
+              disabled={
+                busy || changed || (mode === "LIVE" && !paused && !confirmed)
+              }
               aria-busy={busy}
               onClick={() => void save()}
             >
