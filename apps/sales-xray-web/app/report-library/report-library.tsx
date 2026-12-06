@@ -582,7 +582,7 @@ function LibraryBody({
         />
         {load.status === "error" && load.rows.length > 0 ? (
           <p className={styles.more} role="status">
-            Some calls couldn't load. The calls shown are still available.
+            Some calls couldn&apos;t load. The calls shown are still available.
           </p>
         ) : null}
         {load.status === "ready" && !load.complete ? (
