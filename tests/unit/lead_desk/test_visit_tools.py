@@ -66,6 +66,6 @@ def test_outcome_label_preserves_all_accepted_feedback() -> None:
     row = LeadMeeting(id=uuid4(), revision=1, mode="in_person", starts_at=now)
     feedback = "F" * 1000
     close(cast(LeadDesk, desk), Lead(id=uuid4()), row, "done", note=feedback, outcome="needs_time")
-    assert row.outcome_note == "Needs time: " + feedback
-    assert events[0]["note"] == row.outcome_note
+    assert row.outcome_note == feedback
+    assert events[0]["note"] == "Needs time: " + feedback
     assert events[0]["outcome"] == "needs_time"

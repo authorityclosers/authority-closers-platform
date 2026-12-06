@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import Engine, update
 
-from ac_platform.lead_desk.models import Lead
+from ac_platform.lead_desk.models import Lead, LeadMeeting
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE, later, world
@@ -117,7 +117,7 @@ def test_visit_completion_stage_calendar_scope_and_counted_tiles(
                 "expected_revision": (await here.detail(lead))["lead"]["revision"],
                 "outcome": "needs_time",
                 "step": "interested",
-                "note": "Buyer will discuss at home",
+                "note": "F" * 1000,
                 "next_action_at": later(days=2),
             }
             done = await here.client.post(f"{BASE}{complete}", json=command, headers=WRITE)
@@ -133,6 +133,10 @@ def test_visit_completion_stage_calendar_scope_and_counted_tiles(
                 if event.kind == "meeting" and event.data["action"] == "done"
             ]
             assert len(events) == 1 and events[0].data["outcome"] == "needs_time"
+            assert events[0].data["note"] == "Needs time: " + command["note"]
+            async with here.setup.sessions() as db:
+                stored_meeting = await db.get(LeadMeeting, UUID(meeting))
+                assert stored_meeting is not None and stored_meeting.outcome_note == command["note"]
             assert (await here.client.get(f"{BASE}/reports/visits?period=7")).json()[
                 "visits_done"
             ] == 1

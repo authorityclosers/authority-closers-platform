@@ -228,7 +228,7 @@ def close(
     note = ": ".join(part for part in (label, feedback) if part) or None
     row.status = status
     row.closed_at = desk.now
-    row.outcome_note = note or row.outcome_note
+    row.outcome_note = feedback or label or row.outcome_note
     row.revision += 1
     row.updated_at = desk.now
     desk._event(
