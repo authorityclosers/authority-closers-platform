@@ -33,7 +33,12 @@ import {
 import { createPortal } from "react-dom";
 import { Avatar } from "../ui/kit";
 import { CombinedCheckin } from "../ask-dipak/combined-checkin";
-import { trackFor, watchCapture, type Track } from "./auto-capture-state";
+import {
+  CaptureRepair,
+  trackFor,
+  watchCapture,
+  type Track,
+} from "./auto-capture-state";
 import { when, type LeadDetail } from "./leads-client";
 import styles from "./wrap-up.module.css";
 import { useWorkspaceAccess } from "../workspace-access";
@@ -179,6 +184,12 @@ export function reportRows(
       rows: [],
       line: "This recording won't be uploaded, so there is no report for this call.",
     };
+  if (track?.noRecorder)
+    return {
+      title: "This phone has no call recorder",
+      rows: [],
+      line: "Attach a recording to get a report for this call.",
+    };
   if (track?.manualPick)
     return {
       title: "Choose the recording for this call",
@@ -288,6 +299,17 @@ function ReportOnItsWay({
     shown?.eventId === eventId && shown?.identity === identity
       ? shown.track
       : null;
+  return <CallReportProgress track={track} first={first} />;
+}
+
+/** Read-only presenter, also used by synthetic review fixtures. */
+export function CallReportProgress({
+  track,
+  first,
+}: {
+  track: Track | null;
+  first: string;
+}) {
   const said = reportRows(track, first);
   return (
     <div className={styles.report} role="status">
@@ -313,6 +335,9 @@ function ReportOnItsWay({
           </ul>
         ) : null}
         {said.line ? <small>{said.line}</small> : null}
+        {track?.noRecorder && track.fix ? (
+          <CaptureRepair fix={track.fix} />
+        ) : null}
       </span>
     </div>
   );
