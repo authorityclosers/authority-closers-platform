@@ -1,0 +1,32 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "43c608b7ce2a8ec8fb6dea9b2b8f9be7809f74ea",
+  "full": false,
+  "checks": [
+    "visual"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/capture-guard/capture-guard.test.tsx",
+    "apps/sales-xray-web/app/leads/auto-capture-state.tsx",
+    "apps/sales-xray-web/app/leads/call-recording-attach.module.css",
+    "apps/sales-xray-web/app/leads/call-recording-attach.test.tsx",
+    "apps/sales-xray-web/app/leads/call-recording-attach.tsx",
+    "apps/sales-xray-web/app/leads/capture-guard-client.ts",
+    "apps/sales-xray-web/app/leads/recording-nudge.test.tsx",
+    "apps/sales-xray-web/app/leads/wrap-up.tsx",
+    "apps/sales-xray-web/app/review-fixture/recording-nudge/page.tsx",
+    "apps/sales-xray-web/app/review-fixture/recording-nudge/preview.module.css",
+    "apps/sales-xray-web/app/review-fixture/recording-nudge/preview.tsx",
+    "evidence/L4-01/PROOF.md",
+    "packages/python/ac_platform/lead_desk/capture_guard.py",
+    "tests/database/test_capture_guard_postgresql.py"
+  ],
+  "routes": [
+    "/review-fixture/recording-nudge?state=attach",
+    "/review-fixture/recording-nudge?state=attach-loading"
+  ],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
