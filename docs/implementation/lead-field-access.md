@@ -18,6 +18,9 @@ permission default to false. Never accept these facts from a request, local
 storage, a cached role or an export/reveal token. The trusted adapter must verify
 session expiry/revocation, person status, membership status/end time and the
 workspace itself before creating the facts. This helper does not query the DB.
+Before any identity comparison or capability lookup, it requires UUID objects for person, session, selected tenant, membership
+person and membership tenant. Missing, empty, malformed and string IDs deny;
+trusted adapters must resolve them to canonical UUIDs first.
 
 `LeadFacts` comes from a tenant-scoped canonical record query. All roles,
 including owners, require the same tenant and active membership. Working members
@@ -47,7 +50,10 @@ later authorize individual fields; it must never turn this boolean on globally.
 `project` copies only named built-in scalar fields. Unknown fields, raw source
 payloads, upstream source references, history bodies and typed/nested fields are
 absent. A missing/mismatched canonical lead ID refuses the entire projection;
-canonical ownership overrides presentation data. Output fields are immutable.
+the canonical lead ID and tenant must be UUID objects. The presentation must
+explicitly contain a UUID lead ID equal to the canonical record. Nullable
+ownership stays valid and never matches an invalid actor. Canonical ownership
+overrides presentation data. Output fields are immutable.
 Actions are returned separately and cannot be injected by raw input data.
 
 Basic exports omit contact identifiers, free text and staff identifiers. Full
@@ -70,8 +76,9 @@ owned or self-created unassigned record. `require_fields` adds an exact-record
 check for detail/record operations.
 It returns one safe error without field names, values, record IDs or internal
 reasons. `project_page` rejects a mixed-scope page as a whole; it never silently
-filters rows and exposes a partial count. Even an empty page must pass actor
-and purpose checks. The adapter must apply scope and field restrictions to SQL
+filters rows and exposes a partial count. Every page row must satisfy ordinary
+team/owner/self-created-unassigned scope, even when verified history would
+permit a direct read. Even an empty page must pass actor and purpose checks. The adapter must apply scope and field restrictions to SQL
 predicates, facets, searches and totals **before** querying; projection does
 not authorize an otherwise unrestricted count. Internal `Denial` codes are for
 value-free audit/metrics, not customer HTTP error bodies.
@@ -115,5 +122,8 @@ changes, self-created unassigned reads, verified duplicate-history read-only
 access without contact/export/query expansion, read-only direct commands, PII masking,
 full/basic export separation, pre-query tenant/ownership/field plans without
 preloaded records, unknown fields/actions/purposes, mixed pages,
-empty-page denial, immutable outputs and uniform errors. These are policy unit
+empty-page denial, malformed/paired-missing actor and canonical record IDs at
+every boundary, complete field sets for each PII/purpose combination, explicit
+recording/recording URL refusal (including owner/admin), denied money fields,
+immutable outputs and uniform errors. These are policy unit
 tests, not endpoint, database, staging, installed-phone or production proof.

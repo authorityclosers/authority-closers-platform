@@ -154,11 +154,18 @@ def _denied(reason: Denial) -> Decision:
 
 
 def _actor_denial(actor: ActorFacts) -> Denial | None:
-    if not (actor.person_active and actor.session_active and actor.session_id is not None):
+    if not (
+        isinstance(actor.person_id, UUID)
+        and isinstance(actor.session_id, UUID)
+        and actor.person_active
+        and actor.session_active
+    ):
         return Denial.ACTOR_INACTIVE
     if not (
-        actor.membership_active
-        and actor.tenant_id is not None
+        isinstance(actor.tenant_id, UUID)
+        and isinstance(actor.membership_person_id, UUID)
+        and isinstance(actor.membership_tenant_id, UUID)
+        and actor.membership_active
         and actor.membership_tenant_id == actor.tenant_id
         and actor.membership_person_id == actor.person_id
     ):
@@ -223,6 +230,15 @@ def require_query_fields(
     )
 
 
+def _normal_scope(actor: ActorFacts, lead: LeadFacts) -> bool:
+    """Ordinary record scope; call only after actor identity validation."""
+    return (
+        can(actor.membership_role, "team.view")
+        or lead.owner_person_id == actor.person_id
+        or (lead.owner_person_id is None and lead.created_by_person_id == actor.person_id)
+    )
+
+
 def decide(actor: ActorFacts, lead: LeadFacts, purpose: str = Purpose.VIEW) -> Decision:
     """Evaluate one exact record and purpose against current facts.
 
@@ -232,14 +248,14 @@ def decide(actor: ActorFacts, lead: LeadFacts, purpose: str = Purpose.VIEW) -> D
     denial = _actor_denial(actor)
     if denial is not None:
         return _denied(denial)
-    if lead.tenant_id != actor.tenant_id:
+    if not isinstance(lead.lead_id, UUID):
+        return _denied(Denial.RECORD_DENIED)
+    if not isinstance(lead.tenant_id, UUID) or lead.tenant_id != actor.tenant_id:
         return _denied(Denial.TENANT_MISMATCH)
     role = actor.membership_role
-    team = can(role, "team.view")
     worker = can(role, "leads.work")
     own = lead.owner_person_id == actor.person_id
-    own_unassigned = lead.owner_person_id is None and lead.created_by_person_id == actor.person_id
-    normal_scope = team or own or own_unassigned
+    normal_scope = _normal_scope(actor, lead)
     historical_read = not normal_scope and lead.worked_before_person_id == actor.person_id
     if lead.binned or not (normal_scope or historical_read):
         return _denied(Denial.RECORD_DENIED)
@@ -304,7 +320,12 @@ def project(
     Contact formatting/masking remains with the existing trusted serializer.
     """
     decision = decide(actor, lead, purpose)
-    if not decision.permitted or values.get("lead_id") != lead.lead_id:
+    if (
+        not decision.permitted
+        or "lead_id" not in values
+        or not isinstance(values["lead_id"], UUID)
+        or values["lead_id"] != lead.lead_id
+    ):
         raise LeadAccessDenied()
     fields: dict[str, Scalar] = {}
     for name in sorted(decision.allowed_fields):
@@ -331,6 +352,10 @@ def project_page(
     predicate and allowed fields. This function does not authorize a SQL count.
     """
     if _actor_denial(actor) is not None or _purpose_denied(actor, purpose):
+        raise LeadAccessDenied()
+    # Historical access belongs only to exact-record reads. Validate the whole
+    # page against the ordinary query predicate before projecting any row.
+    if any(not _normal_scope(actor, lead) for lead, _ in rows):
         raise LeadAccessDenied()
     return tuple(project(actor, lead, values, purpose=purpose) for lead, values in rows)
 

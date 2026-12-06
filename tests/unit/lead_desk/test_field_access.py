@@ -1,12 +1,13 @@
 """Synthetic, independent role/scope/purpose acceptance for the policy contract."""
 
-from dataclasses import replace
+from dataclasses import FrozenInstanceError, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
 import pytest
 
+from ac_platform.lead_desk import field_access as policy
 from ac_platform.lead_desk.field_access import (
     POLICY_VERSION,
     Action,
@@ -41,6 +42,39 @@ ACTOR = ActorFacts(
     pii_permitted=True,
 )
 LEAD = LeadFacts(LEAD_ID, TENANT, PERSON, OTHER_PERSON)
+PUBLIC_FIELDS = frozenset(
+    {
+        "lead_id",
+        "revision",
+        "stage",
+        "step",
+        "pipeline",
+        "source",
+        "next_action_at",
+        "created_at",
+        "received_at",
+        "updated_at",
+        "assigned_at",
+        "won_amount",
+    }
+)
+PERSONAL_FIELDS = frozenset(
+    {
+        "name",
+        "phone",
+        "phone_last4",
+        "email",
+        "company",
+        "city",
+        "language",
+        "interest",
+        "source_label",
+        "owner_person_id",
+        "owner_name",
+        "owner_reason",
+        "next_action_note",
+    }
+)
 VALUES: dict[str, object] = {
     "lead_id": LEAD_ID,
     "revision": 2,
@@ -404,3 +438,222 @@ def test_duplicate_history_evidence_must_match_actor_tenant_and_live_record() ->
             project(ACTOR, denied_lead, VALUES)
     with pytest.raises(LeadAccessDenied):
         project(replace(ACTOR, membership_active=False), lead, VALUES)
+
+
+# All independently supplied review cases, adapted to the existing synthetic fixture.
+def test_missing_person_must_not_match_an_unassigned_owner() -> None:
+    actor = replace(ACTOR, person_id=None, membership_person_id=None)
+    lead = replace(LEAD, owner_person_id=None, created_by_person_id=None)
+    assert not policy.decide(actor, lead).permitted
+
+
+def test_missing_person_must_not_generate_a_query_scope() -> None:
+    actor = replace(ACTOR, person_id=None, membership_person_id=None)
+    with pytest.raises(policy.LeadAccessDenied):
+        policy.require_query_fields(actor, ["phone"])
+
+
+@pytest.mark.parametrize("field", ["session_id", "tenant_ids"])
+def test_empty_security_ids_must_deny(field: str) -> None:
+    if field == "session_id":
+        actor, lead = replace(ACTOR, session_id=""), LEAD
+    else:
+        actor = replace(ACTOR, tenant_id="", membership_tenant_id="")
+        lead = replace(LEAD, tenant_id="")
+    assert not policy.decide(actor, lead).permitted
+
+
+@pytest.mark.parametrize("lead_id", [None, ""])
+def test_invalid_canonical_lead_id_must_deny_actions(lead_id: object) -> None:
+    lead = replace(LEAD, lead_id=lead_id)
+    with pytest.raises(policy.LeadAccessDenied):
+        policy.require_action(ACTOR, lead, "edit")
+
+
+@pytest.mark.parametrize("values", [{}, {"lead_id": None}, {"lead_id": ""}])
+def test_missing_or_empty_canonical_and_presented_ids_must_deny_projection(
+    values: dict[str, object],
+) -> None:
+    lead = replace(LEAD, lead_id=values.get("lead_id"))
+    with pytest.raises(policy.LeadAccessDenied):
+        policy.project(ACTOR, lead, {**values, "phone": "SYNTHETIC-PHONE"})
+
+
+def test_direct_read_history_exception_must_not_expand_page_scope() -> None:
+    historical = replace(
+        LEAD, owner_person_id=UUID(int=202), worked_before_person_id=ACTOR.person_id
+    )
+    assert policy.project(ACTOR, historical, VALUES).fields["phone"] == VALUES["phone"]
+    with pytest.raises(policy.LeadAccessDenied):
+        policy.project_page(ACTOR, [(LEAD, VALUES), (historical, VALUES)])
+
+
+@pytest.mark.parametrize("role", [None, "", "OWNER", " owner", "owner ", "support", "finance"])
+def test_unknown_or_non_lead_roles_deny(role: str | None) -> None:
+    assert not policy.decide(replace(ACTOR, membership_role=role), LEAD).permitted
+
+
+@pytest.mark.parametrize("purpose", [None, "", "VIEW", "view ", "*", "unknown"])
+def test_invalid_purpose_denies_even_empty_pages(purpose: str) -> None:
+    with pytest.raises(policy.LeadAccessDenied):
+        policy.project_page(ACTOR, [], purpose=purpose)
+
+
+@pytest.mark.parametrize("field", ["phone", "email", "owner_reason", "next_action_note"])
+def test_personal_fields_refused_without_pii_permission(field: str) -> None:
+    actor = replace(ACTOR, pii_permitted=False)
+    assert field not in policy.project(actor, LEAD, {**VALUES, field: "SYNTHETIC"}).fields
+    with pytest.raises(policy.LeadAccessDenied):
+        policy.require_fields(actor, LEAD, [field])
+
+
+@pytest.mark.parametrize("field", ["recording", "recording_url", "recordings"])
+def test_recording_fields_are_never_projected_or_queryable(field: str) -> None:
+    actor = replace(ACTOR, membership_role="owner")
+    for purpose in policy.Purpose:
+        assert (
+            field
+            not in policy.project(
+                actor, LEAD, {**VALUES, field: "SYNTHETIC"}, purpose=purpose
+            ).fields
+        )
+        with pytest.raises(policy.LeadAccessDenied):
+            policy.require_query_fields(actor, [field], purpose=purpose)
+
+
+def test_money_is_not_exposed_to_finance_or_foreign_tenant() -> None:
+    for actor, lead in [
+        (replace(ACTOR, membership_role="finance"), LEAD),
+        (ACTOR, replace(LEAD, tenant_id=UUID(int=102))),
+    ]:
+        with pytest.raises(policy.LeadAccessDenied):
+            policy.project(actor, lead, {**VALUES, "won_amount": 123})
+        with pytest.raises(policy.LeadAccessDenied):
+            policy.require_fields(actor, lead, ["won_amount"])
+
+
+def test_policy_rules_and_results_are_immutable_and_stable() -> None:
+    with pytest.raises(TypeError):
+        policy._BUILT_INS["recording_url"] = policy.FieldRule()
+    with pytest.raises(FrozenInstanceError):
+        policy._BUILT_INS["phone"].personal = False
+    result = policy.project(ACTOR, LEAD, VALUES)
+    assert result == policy.project(ACTOR, LEAD, dict(reversed(list(VALUES.items()))))
+    assert tuple(result.fields) == tuple(sorted(result.fields))
+    assert result.allowed_actions == tuple(sorted(result.allowed_actions))
+
+
+@pytest.mark.parametrize("role", ["owner", "admin", "manager", "member", "viewer"])
+@pytest.mark.parametrize(
+    "field",
+    [
+        "person_id",
+        "session_id",
+        "tenant_id",
+        "membership_person_id",
+        "membership_tenant_id",
+    ],
+)
+@pytest.mark.parametrize("invalid", [None, "", "malformed", str(PERSON), 0])
+def test_malformed_actor_ids_deny_every_boundary(role: str, field: str, invalid: object) -> None:
+    actor = replace(ACTOR, membership_role=role, **{field: invalid})
+    assert not decide(actor, LEAD).permitted
+    for guard in (
+        lambda: require_action(actor, LEAD, "edit"),
+        lambda: require_fields(actor, LEAD, []),
+        lambda: require_query_fields(actor, []),
+        lambda: project(actor, LEAD, VALUES),
+        lambda: project_page(actor, []),
+    ):
+        with pytest.raises(LeadAccessDenied, match=r"^This lead is unavailable\.$"):
+            guard()
+
+
+@pytest.mark.parametrize("invalid", [None, "", "malformed", str(LEAD_ID), 0])
+def test_invalid_canonical_id_denies_exact_record_fields_and_pages(invalid: object) -> None:
+    lead = replace(LEAD, lead_id=invalid)
+    assert not decide(ACTOR, lead).permitted
+    for action in Action:
+        with pytest.raises(LeadAccessDenied):
+            require_action(ACTOR, lead, action)
+    for values in ({}, {"lead_id": invalid}, VALUES):
+        with pytest.raises(LeadAccessDenied):
+            project(ACTOR, lead, values)
+        with pytest.raises(LeadAccessDenied):
+            project_page(ACTOR, [(lead, values)])
+    with pytest.raises(LeadAccessDenied):
+        require_fields(ACTOR, lead, [])
+
+
+@pytest.mark.parametrize("pii", [False, True])
+@pytest.mark.parametrize("purpose", list(Purpose))
+def test_complete_field_schema_and_recordings_for_privileged_roles(pii: bool, purpose: str) -> None:
+    for role in ("owner", "admin"):
+        actor = replace(ACTOR, membership_role=role, pii_permitted=pii)
+        complete = {key: VALUES.get(key, "SYNTHETIC") for key in PUBLIC_FIELDS | PERSONAL_FIELDS}
+        complete.update({"recording": "SYNTHETIC", "recording_url": "SYNTHETIC"})
+        if purpose == Purpose.EXPORT_FULL and not pii:
+            with pytest.raises(LeadAccessDenied):
+                project(actor, LEAD, complete, purpose=purpose)
+            continue
+        expected = PUBLIC_FIELDS | (
+            PERSONAL_FIELDS if pii and purpose != Purpose.EXPORT_BASIC else frozenset()
+        )
+        result = project(actor, LEAD, complete, purpose=purpose)
+        assert set(result.fields) == expected
+        assert decide(actor, LEAD, purpose).allowed_fields == expected
+        assert require_query_fields(actor, [], purpose=purpose).allowed_fields == expected
+        for field in ("recording", "recording_url", "recordings"):
+            with pytest.raises(LeadAccessDenied):
+                require_fields(actor, LEAD, [field], purpose=purpose)
+            with pytest.raises(LeadAccessDenied):
+                require_query_fields(actor, [field], purpose=purpose)
+
+
+@pytest.mark.parametrize("rows", ["history", "mixed", "reversed"])
+def test_history_only_and_mixed_pages_deny_without_widening_direct_read(rows: str) -> None:
+    historical = replace(
+        LEAD, lead_id=UUID(int=302), owner_person_id=OTHER_PERSON, worked_before_person_id=PERSON
+    )
+    history_values = {**VALUES, "lead_id": historical.lead_id}
+    assert project(ACTOR, historical, history_values).fields["phone"] == VALUES["phone"]
+    page = [(historical, history_values)]
+    if rows == "mixed":
+        page.insert(0, (LEAD, VALUES))
+    elif rows == "reversed":
+        page.append((LEAD, VALUES))
+    with pytest.raises(LeadAccessDenied):
+        project_page(ACTOR, page)
+    assert not require_query_fields(ACTOR, []).team_visible
+    # Team access and self-created unassigned rows still satisfy ordinary scope.
+    assert len(project_page(replace(ACTOR, membership_role="viewer"), page)) == len(page)
+    unassigned = replace(LEAD, owner_person_id=None, created_by_person_id=PERSON)
+    assert len(project_page(ACTOR, [(unassigned, VALUES)])) == 1
+
+
+@pytest.mark.parametrize("kind", ["person", "tenant"])
+@pytest.mark.parametrize("invalid", [None, "", "malformed", str(PERSON)])
+def test_matching_invalid_identities_never_authorize_any_boundary(
+    kind: str, invalid: object
+) -> None:
+    if kind == "person":
+        actor = replace(ACTOR, person_id=invalid, membership_person_id=invalid)
+        lead = replace(
+            LEAD,
+            owner_person_id=invalid,
+            created_by_person_id=invalid,
+            worked_before_person_id=invalid,
+        )
+    else:
+        actor = replace(ACTOR, tenant_id=invalid, membership_tenant_id=invalid)
+        lead = replace(LEAD, tenant_id=invalid)
+    assert not decide(actor, lead).permitted
+    for guard in (
+        lambda: require_action(actor, lead, "edit"),
+        lambda: require_fields(actor, lead, []),
+        lambda: require_query_fields(actor, []),
+        lambda: project(actor, lead, VALUES),
+        lambda: project_page(actor, []),
+    ):
+        with pytest.raises(LeadAccessDenied):
+            guard()
