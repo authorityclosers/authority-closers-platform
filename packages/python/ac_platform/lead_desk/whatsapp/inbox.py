@@ -39,7 +39,7 @@ from ac_platform.lead_desk.models import (
     LeadWhatsAppTemplate,
 )
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, owner_names
-from ac_platform.lead_desk.whatsapp import cloud
+from ac_platform.lead_desk.whatsapp import cloud, dispatch
 from ac_platform.partner_events.lead_events import consent_granted
 
 log = logging.getLogger(__name__)
@@ -303,6 +303,7 @@ def save_auto_replies(
         raise DeskError(422, "Write the reply for messages that arrive after hours.")
     late["text"] = text_value[:1000] or None
     row.config = {
+        **(row.config or {}),
         "first_reply": {
             "on": bool(first.get("on")),
             "template": first.get("template") or None,
@@ -848,7 +849,14 @@ async def send(
                 created_at=desk.now,
             )
         )
+
+    async def dispatch_guard() -> None:
+        await dispatch.guard(
+            desk.db, tenant_id=desk.tenant_id, number_id=row.id, to=wa, automatic=bool(auto)
+        )
+
     try:
+        await dispatch_guard()
         uploaded: str | None = None
         if attached is not None:
             if store is None or not getattr(store, "available", False):
@@ -857,6 +865,7 @@ async def send(
                 desk.db, cfg, api, store, attached, row, token=token(cfg, row), now=desk.now
             )
         if template is None and attached is not None and uploaded is not None:
+            await dispatch_guard()
             wamid = await api.send_media(
                 row.phone_number_id,
                 token(cfg, row),
@@ -867,10 +876,12 @@ async def send(
                 caption=shown,
             )
         elif template is None:
+            await dispatch_guard()
             wamid = await api.send_text(
                 row.phone_number_id, token(cfg, row), to=wa, body=shown or ""
             )
         elif attached is not None and uploaded is not None and header_kind is not None:
+            await dispatch_guard()
             wamid = await api.send_template(
                 row.phone_number_id,
                 token(cfg, row),
@@ -881,6 +892,7 @@ async def send(
                 header={"kind": header_kind, "id": uploaded, "filename": attached.filename},
             )
         else:
+            await dispatch_guard()
             wamid = await api.send_template(
                 row.phone_number_id,
                 token(cfg, row),

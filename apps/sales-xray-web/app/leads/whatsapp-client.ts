@@ -21,12 +21,21 @@ export type AutoReplies = {
   };
   outOfHours: { on: boolean; text?: string | null };
 };
+export type WaDispatchPolicy = {
+  mode: "MANUAL_ONLY" | "DRY_RUN" | "ALLOWLIST_ONLY" | "LIVE" | null;
+  allowlist: string[];
+  paused: boolean;
+  revision: number;
+  enforced: boolean;
+  globalStop: boolean;
+};
 export type WaNumber = {
   id: string;
   displayNumber: string;
   verifiedName?: string | null;
   quality?: string | null;
   autoReplies: AutoReplies;
+  dispatchPolicy?: WaDispatchPolicy;
 };
 export type WaTemplate = {
   name: string;

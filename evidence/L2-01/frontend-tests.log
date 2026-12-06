@@ -1,0 +1,8 @@
+
+ RUN  v4.1.11 /home/acdev/workers/SX-LANE2/repo/apps/sales-xray-web
+
+
+ Test Files  2 passed (2)
+      Tests  14 passed (14)
+   Start at  13:03:17
+   Duration  1.84s (transform 828ms, setup 0ms, import 1.39s, tests 206ms, environment 1.47s)
