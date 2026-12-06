@@ -22,7 +22,11 @@
 	log default {
 		format filter {
 			import credential_query_redaction
-			wrap json
+			# Chain field filters: one field cannot have two filters in a map.
+			wrap filter {
+				request>uri regexp `^(/v1/lead-desk/email/unsubscribe/)[^?]*(.*)$` `${1}REDACTED${2}`
+				wrap json
+			}
 		}
 	}
 }
@@ -66,7 +70,11 @@
 		output stdout
 		format filter {
 			import credential_query_redaction
-			wrap json
+			# Chain field filters: one field cannot have two filters in a map.
+			wrap filter {
+				request>uri regexp `^(/v1/lead-desk/email/unsubscribe/)[^?]*(.*)$` `${1}REDACTED${2}`
+				wrap json
+			}
 		}
 	}
 }
