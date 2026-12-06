@@ -16,7 +16,7 @@ import {
 } from "./native-phone";
 import { readCaptureGuard, type CaptureCall } from "./capture-guard-client";
 import { useWorkspaceAccess } from "../workspace-access";
-import { newCallHref } from "../new-call-navigation";
+import { CallRecordingAttach } from "./call-recording-attach";
 import { PLAY_LISTING } from "../app-compatibility-provider";
 import { RecordingFix } from "../capture-guard/recording-fix";
 import styles from "../capture-guard/capture-guard.module.css";
@@ -137,7 +137,13 @@ export type Track = {
    * sheet: the recording check opens over the call (Back returns to it); run:
    * a phone screen opens; else a link.
    */
-  fix?: { label: string; href?: string; sheet?: boolean; run?: () => void };
+  fix?: {
+    label: string;
+    href?: string;
+    sheet?: boolean;
+    run?: () => void;
+    attach?: { leadId: string; eventId: string };
+  };
   /** Where the recording is (competitor teardown #7): said first on the row. */
   recording?: "arrived" | "waiting" | "not found";
 };
@@ -208,7 +214,11 @@ export function folderRecorder(
   };
 }
 export const HEALTH_MAX_AGE_MS = 2 * 60_000;
-function folderTrack(folder: FolderRecorder, now: number): Track {
+function folderTrack(
+  folder: FolderRecorder,
+  now: number,
+  call: CaptureCall,
+): Track {
   const snapshot = folder.health;
   const health =
     snapshot &&
@@ -224,7 +234,12 @@ function folderTrack(folder: FolderRecorder, now: number): Track {
       ...base,
       label: "This phone has no call recorder",
       noRecorder: true,
-      fix: { label: "Attach a recording", href: newCallHref() },
+      fix: call.lead_id
+        ? {
+            label: "Attach a recording",
+            attach: { leadId: call.lead_id, eventId: call.event_id },
+          }
+        : undefined,
     };
   // Folder/permission repair leads; only an explicit fresh off reading can name Auto record.
   if (health?.fix === "folder")
@@ -384,7 +399,7 @@ export function trackFor(
     now - health.checkedAt <= HEALTH_MAX_AGE_MS &&
     (server?.state === "missing" || server?.state === "waiting")
   )
-    return folderTrack(folder, now);
+    return folderTrack(folder, now, server);
   if (
     recorder &&
     !native &&
@@ -397,7 +412,7 @@ export function trackFor(
     (server?.state === "missing" || server?.state === "waiting") &&
     now - Date.parse(server.at) >= NO_FILE_AFTER_MS
   )
-    return folderTrack(folder, now);
+    return folderTrack(folder, now, server);
   // No recording 30 minutes on: a call that ended without one, said calmly with its way to
   // add it, never "Stuck" in red (persona QA, 31 Oct 2026: it shouted two days later).
   if (server?.state === "missing")
@@ -469,7 +484,9 @@ export function CallTrack({
 
 /** The same repair in a call row and the saved-call report card. */
 export function CaptureRepair({ fix }: { fix: NonNullable<Track["fix"]> }) {
-  return fix.sheet ? (
+  return fix.attach ? (
+    <CallRecordingAttach {...fix.attach} />
+  ) : fix.sheet ? (
     <RecordingFix label={fix.label} />
   ) : fix.run ? (
     <PhoneFix label={fix.label} run={fix.run} />

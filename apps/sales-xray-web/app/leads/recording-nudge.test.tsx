@@ -171,9 +171,13 @@ it("keeps no-recorder wrap-up guidance separate from ambiguous file matches", as
     );
     expect(host.textContent).not.toContain("More than one file");
     expect(host.textContent).not.toContain("on its way");
-    const repair = host.querySelector("a");
+    const repair = host.querySelector("button");
     expect(repair?.textContent).toBe("Attach a recording");
-    expect(repair?.getAttribute("href")).toBe("/analysis/new");
+    expect(noRecorder.fix?.attach).toEqual({
+      leadId: call.lead_id,
+      eventId: call.event_id,
+    });
+    expect(host.querySelector("a")).toBeNull();
     expect(host.querySelectorAll("a,button")).toHaveLength(1);
   } finally {
     await act(async () => root.unmount());
