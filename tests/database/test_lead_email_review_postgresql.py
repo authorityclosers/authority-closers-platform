@@ -674,6 +674,9 @@ def test_inbox_honors_local_and_database_holds_without_provider_reads(
 def test_manager_delivery_retains_authorized_role_for_peer_owned_lead(
     postgres_harness: Any, tmp_path: Path, configured: providers.App, kind: str
 ) -> None:
+    from datetime import timedelta
+
+    from ac_platform.lead_desk.email import automation
     from ac_platform.lead_desk.models import Lead
     from tests.database.test_conversation_postgresql import seed
 
@@ -686,6 +689,7 @@ def test_manager_delivery_retains_authorized_role_for_peer_owned_lead(
                 lead = await db.get(Lead, lead_id)
                 assert lead is not None
                 lead.owner_person_id = peer.person_id
+            dispatch_at = None
             if kind == "mailbox":
                 message_id = await queued(setup, lead_id, mailbox_id)
             else:
@@ -710,15 +714,55 @@ def test_manager_delivery_retains_authorized_role_for_peer_owned_lead(
                             kind=kind,
                             template_id=template_id,
                             template_version=1,
-                            lead_ids=[lead_id],
+                            lead_ids=[] if kind == "welcome" else [lead_id],
                             reply_to="sender@example.test",
                         ),
                     )
+                    job_id, rule_created_at = job.id, job.created_at
+                if kind == "welcome":
+                    # Welcome rules accept only future leads. Exercise actual
+                    # enrollment with a new peer-owned lead and retained consent.
+                    lead_id = uuid4()
+                    created_at = rule_created_at + timedelta(seconds=1)
+                    async with setup.sessions() as db, db.begin():
+                        lead = Lead(
+                            id=lead_id,
+                            tenant_id=setup.state.tenant_id,
+                            revision=1,
+                            source="webhook",
+                            payload={"email_opt_in": True},
+                            name="Fictional future peer-owned buyer",
+                            email="future-buyer@example.test",
+                            stage="new",
+                            owner_person_id=peer.person_id,
+                            assigned_at=created_at,
+                            owner_reason="Fictional peer assignment",
+                            attempts=0,
+                            calls=0,
+                            repeats=0,
+                            test_data=False,
+                            created_by_person_id=setup.state.person_id,
+                            created_at=created_at,
+                            updated_at=created_at,
+                        )
+                        db.add(lead)
+                        await db.flush()
+                        desk(setup, db, now=created_at)._event(
+                            lead,
+                            "edited",
+                            {"email_opt_in": True, "evidence": "Fictional future consent"},
+                            actor=setup.state.person_id,
+                        )
+                    enrolled_at = created_at + timedelta(seconds=1)
+                    assert await automation.enroll(setup.sessions, now=enrolled_at) == 1
+                    assert await automation.enroll(setup.sessions, now=enrolled_at) == 0
+                    dispatch_at = enrolled_at + timedelta(seconds=1)
+                async with setup.sessions() as db:
                     message_id = await db.scalar(
-                        select(EmailMessage.id).where(EmailMessage.campaign_id == job.id)
+                        select(EmailMessage.id).where(EmailMessage.campaign_id == job_id)
                     )
             assert message_id is not None
-            now = datetime.now(UTC)
+            now = dispatch_at or datetime.now(UTC)
             lease = await runner.claim(
                 setup.sessions,
                 message_id,
@@ -768,6 +812,9 @@ def test_manager_delivery_retains_authorized_role_for_peer_owned_lead(
             async with setup.sessions() as db:
                 row = await db.get(EmailMessage, message_id)
                 assert row is not None and row.status == "accepted" and row.attempted_at
+                assert row.lead_id == lead_id and row.actor_id == setup.state.person_id
+                lead = await db.get(Lead, lead_id)
+                assert lead is not None and lead.owner_person_id == peer.person_id
         finally:
             await setup.engine.dispose()
 
