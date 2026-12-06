@@ -24,7 +24,9 @@ and close generic matches still use approved text. Generated answers use
 No provider settings, keys, budget, activation or canonical KB text changed.
 
 The Home queue uses a horizontal filter strip, wrapped text and a reserved mobile
-Call gutter. Keyboard selection brings the chosen filter into view.
+Call gutter. Keyboard and restored selections reveal the chosen filter by
+scrolling only its strip, without moving the surrounding Home page. A regression
+covers restoring a filter after the queue finishes loading.
 
 ## Verification
 

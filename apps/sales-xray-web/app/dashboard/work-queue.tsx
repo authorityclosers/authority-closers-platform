@@ -82,6 +82,7 @@ export function WorkQueue() {
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState(false);
   const sequence = useRef(0);
+  const tabStrip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const controller = new AbortController();
     let fetched = 0;
@@ -129,10 +130,20 @@ export function WorkQueue() {
     };
   }, [attempt]);
   useEffect(() => {
-    document
-      .getElementById(`queue-tab-${requestedTab}`)
-      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [requestedTab]);
+    const strip = tabStrip.current;
+    const selected = strip?.querySelector<HTMLElement>(
+      '[aria-selected="true"]',
+    );
+    if (!selected || !strip) return;
+    const chip = selected.getBoundingClientRect();
+    const viewport = strip.getBoundingClientRect();
+    // Scroll only the strip, including a restored selection after data loads.
+    // scrollIntoView would also move the surrounding Home page.
+    if (chip.left < viewport.left)
+      strip.scrollLeft += chip.left - viewport.left;
+    else if (chip.right > viewport.right)
+      strip.scrollLeft += chip.right - viewport.right;
+  }, [requestedTab, queue]);
   const logo = <AppLogo icon={ListChecks} />;
   const refresh = () => {
     setBusy(true);
@@ -198,7 +209,12 @@ export function WorkQueue() {
         <RefreshCw size={16} aria-hidden="true" />
         {busy ? "Refreshing…" : "Refresh"}
       </button>
-      <div role="tablist" aria-label="Work queue" className={styles.tabs}>
+      <div
+        ref={tabStrip}
+        role="tablist"
+        aria-label="Work queue"
+        className={styles.tabs}
+      >
         {tabs.map(([key, label], index) => (
           <button
             key={key}
