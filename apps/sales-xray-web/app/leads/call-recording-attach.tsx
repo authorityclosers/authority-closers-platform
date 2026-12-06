@@ -10,7 +10,11 @@ import { Button } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
 import { readLead, type LeadDetail } from "./leads-client";
 import { Sheet } from "./sheet-frame";
-import { readUploadPolicy, runRecordingUpload } from "./simulated-call";
+import {
+  attemptId,
+  readUploadPolicy,
+  runRecordingUpload,
+} from "./simulated-call";
 import styles from "./call-recording-attach.module.css";
 
 type Target = { leadId: string; eventId: string };
@@ -37,7 +41,7 @@ export function CallRecordingAttach(target: Target) {
   );
 }
 
-function ownsCall(lead: LeadDetail, target: Target) {
+function ownsCall(lead: LeadDetail, target: Target, ownSubmission?: string) {
   return (
     lead.can_edit &&
     lead.lead.lead_id === target.leadId &&
@@ -45,7 +49,8 @@ function ownsCall(lead: LeadDetail, target: Target) {
       (event) =>
         event.kind === "call" &&
         event.event_id === target.eventId &&
-        !event.recording,
+        (!event.recording ||
+          (!!ownSubmission && event.submission_id === ownSubmission)),
     )
   );
 }
@@ -78,7 +83,7 @@ function AttachForCall({
     notify({
       id: "call-recording-attach",
       tone: "error",
-      title: "Recording not attached",
+      title: "Recording needs another try",
       message: "Open this call again and try once more.",
     });
   const start = async () => {
@@ -136,9 +141,16 @@ function AttachForCall({
     sending.current = true;
     setBusy(true);
     try {
+      // Same submission identity as runRecordingUpload: a failure after attachment
+      // can resume this attempt, but can never replace another recording.
+      const ownSubmission = await attemptId(
+        `lead-recording:${target.leadId}:${attempt.current}`,
+      );
+      if (controller.signal.aborted) return;
       const lead = await readLead(target.leadId, controller.signal, true);
       if (controller.signal.aborted) return;
-      if (!ownsCall(lead, target)) throw new Error("Call unavailable");
+      if (!ownsCall(lead, target, ownSubmission))
+        throw new Error("Call unavailable");
       await runRecordingUpload({
         lead,
         file,
