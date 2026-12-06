@@ -376,7 +376,6 @@ async def deliver(
             service.transition(desk, row, "cancelled", "execution_not_allowed")
             await _touch(desk, row, sent=False)
             return row.status
-        desk = LeadDesk(db, Viewer(row.actor_id, row.tenant_id, "", "Email sender"), now=now)
         started = False
         mb = None
         try:

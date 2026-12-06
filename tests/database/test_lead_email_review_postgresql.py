@@ -668,3 +668,192 @@ def test_inbox_honors_local_and_database_holds_without_provider_reads(
             await setup.engine.dispose()
 
     run(exercise())
+
+
+@pytest.mark.parametrize("kind", ["mailbox", "bulk", "welcome"])
+def test_manager_delivery_retains_authorized_role_for_peer_owned_lead(
+    postgres_harness: Any, tmp_path: Path, configured: providers.App, kind: str
+) -> None:
+    from ac_platform.lead_desk.models import Lead
+    from tests.database.test_conversation_postgresql import seed
+
+    async def exercise() -> None:
+        setup, lead_id, mailbox_id = await setup_world(postgres_harness, tmp_path, configured)
+        calls = []
+        try:
+            peer = await seed(setup.engine, tenant_id=setup.state.tenant_id, role="member")
+            async with setup.sessions() as db, db.begin():
+                lead = await db.get(Lead, lead_id)
+                assert lead is not None
+                lead.owner_person_id = peer.person_id
+            if kind == "mailbox":
+                message_id = await queued(setup, lead_id, mailbox_id)
+            else:
+                async with setup.sessions() as db, db.begin():
+                    template_id = uuid4()
+                    await service.save_template(
+                        desk(setup, db),
+                        template_id,
+                        service.TemplateCommand(
+                            command_id=uuid4(),
+                            expected_version=0,
+                            name="Fictional welcome",
+                            subject="Hello",
+                            body="<p>Welcome</p>",
+                        ),
+                    )
+                    job = await service.create_campaign(
+                        desk(setup, db),
+                        service.CampaignCommand(
+                            command_id=uuid4(),
+                            name="Peer-owned audience",
+                            kind=kind,
+                            template_id=template_id,
+                            template_version=1,
+                            lead_ids=[lead_id],
+                            reply_to="sender@example.test",
+                        ),
+                    )
+                    message_id = await db.scalar(
+                        select(EmailMessage.id).where(EmailMessage.campaign_id == job.id)
+                    )
+            assert message_id is not None
+            now = datetime.now(UTC)
+            lease = await runner.claim(
+                setup.sessions,
+                message_id,
+                now=now,
+                environment="staging",
+                external_side_effects_hold=False,
+            )
+            assert lease is not None
+
+            def provider(request: httpx.Request) -> httpx.Response:
+                calls.append(request.url.path)
+                return (
+                    httpx.Response(202)
+                    if kind == "mailbox"
+                    else httpx.Response(200, json={"id": "fictional-peer-owned-accepted"})
+                )
+
+            async with httpx.AsyncClient(transport=httpx.MockTransport(provider)) as client:
+                assert (
+                    await runner.deliver(
+                        setup.sessions,
+                        message_id,
+                        lease,
+                        client,
+                        now=now,
+                        environment="staging",
+                        origin=ORIGIN,
+                        external_side_effects_hold=False,
+                    )
+                    == "accepted"
+                )
+                # Reusing the acknowledged lease cannot repeat the provider effect.
+                assert (
+                    await runner.deliver(
+                        setup.sessions,
+                        message_id,
+                        lease,
+                        client,
+                        now=now,
+                        environment="staging",
+                        origin=ORIGIN,
+                        external_side_effects_hold=False,
+                    )
+                    is None
+                )
+            assert len(calls) == 1
+            async with setup.sessions() as db:
+                row = await db.get(EmailMessage, message_id)
+                assert row is not None and row.status == "accepted" and row.attempted_at
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+@pytest.mark.parametrize("revocation", ["inactive", "downgraded"])
+def test_delivery_rechecks_manager_authority_after_claim(
+    postgres_harness: Any, tmp_path: Path, configured: providers.App, revocation: str
+) -> None:
+    from ac_platform.lead_desk.errors import DeskError
+    from ac_platform.lead_desk.models import Lead
+    from ac_platform.lead_desk.store import LeadDesk, Viewer
+    from ac_platform.tenancy.models import Membership
+    from tests.database.test_conversation_postgresql import seed
+
+    async def exercise() -> None:
+        setup, lead_id, mailbox_id = await setup_world(postgres_harness, tmp_path, configured)
+        try:
+            peer = await seed(setup.engine, tenant_id=setup.state.tenant_id, role="member")
+            foreign = await seed(setup.engine, role="owner")
+            async with setup.sessions() as db, db.begin():
+                foreign_desk = LeadDesk(
+                    db,
+                    Viewer(
+                        foreign.person_id,
+                        foreign.tenant_id,
+                        "owner",
+                        "Foreign owner",
+                        foreign.session_id,
+                    ),
+                )
+                with pytest.raises(DeskError) as denied:
+                    await service.queue(
+                        foreign_desk,
+                        lead_id,
+                        service.Send(
+                            command_id=uuid4(),
+                            mailbox_id=mailbox_id,
+                            subject="Hello",
+                            body="<p>Hello</p>",
+                        ),
+                    )
+                assert denied.value.status == 404
+            async with setup.sessions() as db, db.begin():
+                lead = await db.get(Lead, lead_id)
+                assert lead is not None
+                lead.owner_person_id = peer.person_id
+            message_id = await queued(setup, lead_id, mailbox_id)
+            now = datetime.now(UTC)
+            lease = await runner.claim(
+                setup.sessions,
+                message_id,
+                now=now,
+                environment="staging",
+                external_side_effects_hold=False,
+            )
+            assert lease is not None
+            async with setup.sessions() as db, db.begin():
+                member = await db.get(Membership, (setup.state.tenant_id, setup.state.person_id))
+                assert member is not None
+                if revocation == "inactive":
+                    member.status, member.ended_at = "inactive", now
+                else:
+                    member.role = "member"
+
+            def forbidden_provider(_request: httpx.Request) -> httpx.Response:
+                raise AssertionError("revoked peer-lead authority must prevent provider calls")
+
+            async with httpx.AsyncClient(
+                transport=httpx.MockTransport(forbidden_provider)
+            ) as client:
+                assert (
+                    await runner.deliver(
+                        setup.sessions,
+                        message_id,
+                        lease,
+                        client,
+                        now=now,
+                        environment="staging",
+                        origin=ORIGIN,
+                        external_side_effects_hold=False,
+                    )
+                    == "cancelled"
+                )
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
