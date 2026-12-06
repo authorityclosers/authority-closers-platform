@@ -1,0 +1,17 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "e931fabcd12c0c09b707be6e28eae35b0851d9fd",
+  "full": false,
+  "checks": [
+    "web"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/leads/call-recording-attach.test.tsx",
+    "apps/sales-xray-web/app/leads/call-recording-attach.tsx"
+  ],
+  "routes": [],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "acdev@ac-kvm4-prod"
+}
