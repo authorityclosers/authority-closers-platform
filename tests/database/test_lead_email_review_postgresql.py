@@ -745,7 +745,7 @@ def test_manager_delivery_retains_authorized_role_for_peer_owned_lead(
                         client,
                         now=now,
                         environment="staging",
-                        origin=ORIGIN,
+                        origin="https://app.salesxray.in",
                         external_side_effects_hold=False,
                     )
                     == "accepted"
@@ -759,7 +759,7 @@ def test_manager_delivery_retains_authorized_role_for_peer_owned_lead(
                         client,
                         now=now,
                         environment="staging",
-                        origin=ORIGIN,
+                        origin="https://app.salesxray.in",
                         external_side_effects_hold=False,
                     )
                     is None
