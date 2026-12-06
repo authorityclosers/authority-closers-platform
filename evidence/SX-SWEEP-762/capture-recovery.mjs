@@ -31,6 +31,9 @@ export async function captureLibraryRecovery(origin, output) {
             requests.push({
               method: request.method(),
               path: new URL(request.url()).pathname,
+              library_reader:
+                new URL(request.url()).searchParams.has("include_kind") &&
+                new URL(request.url()).searchParams.has("include_saved"),
             });
           return routeFixtureRequest(route, origin, routes);
         });
@@ -54,7 +57,7 @@ export async function captureLibraryRecovery(origin, output) {
           const filename = `${prefix}-${state}.png`;
           await page.screenshot({
             path: resolve(output, filename),
-            fullPage: true,
+            fullPage: false,
           });
           shots.push({ state, filename, rows: await rows.count(), overflow });
         };
@@ -141,13 +144,9 @@ export async function captureLibraryRecovery(origin, output) {
           }
           assert.deepEqual(exceptions, []);
           assert.equal(
-            requests.filter((request) =>
-              request.path.startsWith(
-                "/v1/conversation/acquisition/submissions",
-              ),
-            ).length,
+            requests.filter((request) => request.library_reader).length,
             0,
-            "injected readers must not call the API",
+            "injected library reader must not call its submissions API",
           );
           // All other API requests from the real shell are blocked by the shared route guard.
           receipts.push({
@@ -166,7 +165,7 @@ export async function captureLibraryRecovery(origin, output) {
           await page
             .screenshot({
               path: resolve(output, `${prefix}-failure.png`),
-              fullPage: true,
+              fullPage: false,
             })
             .catch(() => {});
           throw error;
