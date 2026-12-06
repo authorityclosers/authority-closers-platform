@@ -1,0 +1,23 @@
+{
+  "status": "passed",
+  "tests": 2,
+  "failures": 0,
+  "database": "PostgreSQL 16.15, isolated unprivileged loopback cluster, dedicated synthetic scratch database",
+  "source": "PR #757 fixture correction rebased onto merged #735/#748; WhatsApp application implementation unchanged from a947c2f6e0",
+  "command": "AC_ENVIRONMENT=test AC_EXTERNAL_SIDE_EFFECTS_HOLD=true AC_EMAIL_PROVIDER=fake AC_CONVERSATION_POSTGRES_TEST_URL=<explicit disposable loopback URL> nice -n 15 ionice -c 3 uv run pytest -q tests/database/test_whatsapp_dispatch_policy_postgresql.py",
+  "cases": [
+    {
+      "test": "tests.database.test_whatsapp_dispatch_policy_postgresql::test_policy_commands_and_all_send_origins",
+      "seconds": 11.832,
+      "passed": true
+    },
+    {
+      "test": "tests.database.test_whatsapp_dispatch_policy_postgresql::test_live_mode_preserves_existing_consent_window_and_template_guards",
+      "seconds": 1.989,
+      "passed": true
+    }
+  ],
+  "provider": "FakeCloud; no real provider requests",
+  "cleanup": "Temporary PostgreSQL server stopped and worker-owned extracted package/cluster files removed after successful run",
+  "base_main": "50e28453c6b6e21b18a8dac67fb8584e6d6aa5bc"
+}

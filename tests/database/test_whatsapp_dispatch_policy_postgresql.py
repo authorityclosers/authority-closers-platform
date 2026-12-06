@@ -186,10 +186,10 @@ def test_policy_commands_and_all_send_origins(
                     # with an automation origin. Each must be refused by MANUAL_ONLY.
                     for origin in (
                         "broadcast",
-                        "sequence",
+                        "drip",  # sequence campaign
                         "first_reply",
                         "out_of_hours",
-                        "concierge",
+                        "ai_reply",  # concierge
                     ):
                         message = await inbox.send(
                             desk,
