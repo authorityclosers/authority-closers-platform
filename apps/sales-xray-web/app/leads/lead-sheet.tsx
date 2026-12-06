@@ -4303,7 +4303,9 @@ export function LeadCard({
   const [numberChoice, setNumberChoice] = useState(false);
   const setup = useContext(MessageSetup);
   const waitingRecording = usePendingRecording(lead.lead_id);
-  const [permits, setPermits] = useState(false);
+  const [pendingCallNumber, setPendingCallNumber] = useState<string | null>(
+    null,
+  );
   const [calling, setCalling] = useState(false);
   // Remind: a task on this lead (work-memory engine).
   const [reminding, setReminding] = useState(false);
@@ -4410,7 +4412,7 @@ export function LeadCard({
   // Inside the phone app the call is placed and followed by the app.
   // Each step of the hand-off is counted (phone-call-steps.ts, 27 Oct 2026).
   const callFromApp = async (askFirst: boolean, number = detail.phone) => {
-    if (!detail.phone) return;
+    if (!number) return;
     setCalling(true);
     const began = performance.now();
     try {
@@ -4420,13 +4422,13 @@ export function LeadCard({
         callStep("status", { ms: performance.now() - began });
         if (status && !status.callAccess) {
           callAccess.current = false;
-          setPermits(true);
+          setPendingCallNumber(number);
           callStep("permits");
           return;
         }
         callAccess.current = status ? true : null;
       }
-      setPermits(false);
+      setPendingCallNumber(null);
       const sent = performance.now();
       await startPhoneCall({
         leadId: lead.lead_id,
@@ -4444,7 +4446,7 @@ export function LeadCard({
             : "error",
       });
       callAccess.current = null;
-      setPermits(false);
+      setPendingCallNumber(null);
       rememberCall(lead.lead_id);
       callStep("fallback_tel", { mode: "browser" });
       window.location.href = `tel:${dialPhone(number)}`;
@@ -5420,7 +5422,7 @@ export function LeadCard({
           }}
         />
       ) : null}
-      {permits ? (
+      {pendingCallNumber ? (
         <section className={styles.permits} aria-label="Allow calling">
           <h3>Call from Sales X-Ray</h3>
           <p>Your phone asks you to allow three things, once:</p>
@@ -5443,14 +5445,17 @@ export function LeadCard({
           <div className={styles.row}>
             <Button
               onClick={() => {
-                setPermits(false);
+                setPendingCallNumber(null);
                 rememberCall(lead.lead_id);
-                window.location.href = `tel:${dialPhone(detail.phone)}`;
+                window.location.href = `tel:${dialPhone(pendingCallNumber)}`;
               }}
             >
               Just call
             </Button>
-            <Button variant="primary" onClick={() => void callFromApp(true)}>
+            <Button
+              variant="primary"
+              onClick={() => void callFromApp(true, pendingCallNumber)}
+            >
               Allow and call
             </Button>
           </div>

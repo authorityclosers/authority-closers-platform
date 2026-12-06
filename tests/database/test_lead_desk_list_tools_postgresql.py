@@ -27,7 +27,7 @@ def test_filters_export_audit_and_note_task_are_scoped_and_idempotent(
 ) -> None:
     async def exercise() -> None:
         async with world(postgres_harness, tmp_path) as here:
-            lead_id = await here.add("Fictional Export", "9876543210")
+            lead_id = await here.add("Fictional Export", "+12025550123")
             async with here.setup.sessions() as db, db.begin():
                 await db.execute(
                     update(Lead)
