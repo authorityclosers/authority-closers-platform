@@ -36,6 +36,7 @@ import { CombinedCheckin } from "../ask-dipak/combined-checkin";
 import { trackFor, watchCapture, type Track } from "./auto-capture-state";
 import { when, type LeadDetail } from "./leads-client";
 import styles from "./wrap-up.module.css";
+import { useWorkspaceAccess } from "../workspace-access";
 import { AfterCallRecording } from "./after-call-recording";
 import type { NativeCall } from "./native-phone";
 
@@ -254,21 +255,39 @@ function ReportOnItsWay({
   eventId: string | null;
   first: string;
 }) {
-  const [track, setTrack] = useState<Track | null>(null);
+  const access = useWorkspaceAccess();
+  const identity =
+    access?.status === "ready" && access.authenticated && access.context
+      ? `${access.context.tenantId}:${access.context.personId}`
+      : null;
+  const [shown, setShown] = useState<{
+    eventId: string;
+    identity: string | null;
+    track: Track | null;
+  } | null>(null);
   useEffect(() => {
     if (!eventId) return;
-    return watchCapture(eventId, (evidence) =>
-      setTrack(
-        trackFor(
-          evidence.native,
-          evidence.server,
-          evidence.unavailable,
-          evidence.recorder,
-          evidence.folder,
-        ),
-      ),
+    return watchCapture(
+      eventId,
+      (evidence) =>
+        setShown({
+          eventId,
+          identity,
+          track: trackFor(
+            evidence.native,
+            evidence.server,
+            evidence.unavailable,
+            evidence.recorder,
+            evidence.folder,
+          ),
+        }),
+      identity,
     );
-  }, [eventId]);
+  }, [eventId, identity]);
+  const track =
+    shown?.eventId === eventId && shown?.identity === identity
+      ? shown.track
+      : null;
   const said = reportRows(track, first);
   return (
     <div className={styles.report} role="status">

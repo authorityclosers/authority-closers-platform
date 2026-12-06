@@ -1,0 +1,20 @@
+# L4-01 — recording nudge with a real cause
+
+Base: platform main `0d686fc765e819e0ed84ff0e49f62a4a4c252d21`.
+Coordinator 6 Dec 22:55 IST authorizes this isolated branch despite stale retained branches; single-track/file-overlap remains required. Apps #56 and platform #749 held paths are untouched.
+
+The row now names Auto record only from a fresh (at most two minutes old), non-future native `not_recording/recorder_off` reading. A missing file, empty folder, unknown setting or stale/null reading offers Check recording. Folder loss, permission loss, no recorder, unsupported Phone app and paused uploads have cause-specific actions. Server receipts and native found/uploaded evidence outrank a missing deadline or old setup reading. A measured no-talk result suppresses missing-recording nudges through an additive capture-guard read projection; rates and capture counters are unchanged.
+
+Health reads are shared by account per refresh. Subscription snapshots reject old-account/remount replies; existing bridge generation checks remain in force. Setup is re-read on recordings/resume/folder/setup signals and expires after two minutes. No notifications, capture mutations, automatic uploads, provider sends or native changes were added.
+
+## Validation
+
+Pending CI: changed-area TypeScript lint/typecheck/tests, capture-guard PostgreSQL regression, and screenshots of `/review-fixture/recording-nudge` at 360/390/1440 light/dark. Independent fixed-time tests cover stale/null/future health, unsupported/no-recorder/folder loss, arrived evidence, no-talk projection, signal refresh and account switch-away/back. No local heavy suites or Gradle builds.
+
+Screenshots and rubric are recorded after rendering; no visual pass claimed yet. Fixture invokes the production presenter with synthetic data and no API requests. Apple-design/design-md-library and Pro research access are unavailable in this session; the existing kit and Sales X-Ray UX skill/references were used.
+
+## Release and phone gate
+
+This is code proof, not installed-device proof. The release owner must pin the installed candidate and test: answered call creates recording and clears the row; revoke folder access and see Choose folder; restore access without restart; true measured off vs unknown; empty folder; private Phone app sharing; explicit no-recorder manual attach; zero-talk result; upload/report evidence wins; switch accounts during a pending read. Preserve queue/capture counters, pending work and uploader behavior. No Play upload. F-105 stays partial until installed answered-call/folder-loss proof and release.
+
+No matching Growth OS capture/phone-health feature appears in the supplied source guides. No code or tests were copied; no provenance append is needed for this slice.

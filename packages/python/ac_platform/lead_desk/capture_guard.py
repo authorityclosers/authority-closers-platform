@@ -45,6 +45,7 @@ class CaptureCall(BaseModel):
     state: CaptureState
     submission_id: UUID | None = None
     attention: bool = False
+    recording_expected: bool | None = None
 
 
 class CaptureRate(BaseModel):
@@ -281,8 +282,12 @@ async def read(desk: LeadDesk, *, days: int = 7, event_id: UUID | None = None) -
                 submission,
                 (recording_state == "ready", run_state, report_id is not None, bool(held_short)),
             )
+    from .call_evidence import project_events
+
+    outcomes = await project_events(desk.db, desk.tenant_id, events)
     calls = []
     for event in events:
+        outcome = outcomes.get(event.id, {})
         matched = linked.get(str(event.id))
         submission = desk._uuid(matched.data.get("submission_id")) if matched else None
         nothing = (False, None, False, False)
@@ -311,6 +316,10 @@ async def read(desk: LeadDesk, *, days: int = 7, event_id: UUID | None = None) -
                     short=held_short,
                 ),
                 attention=received and run in {"failed", "cancelled"},
+                recording_expected=outcome.get("connected")
+                if outcome.get("confirmation") == "call_log"
+                and isinstance(outcome.get("connected"), bool)
+                else None,
             )
         )
     people = {call.person_id for call in calls if call.person_id is not None}

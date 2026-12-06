@@ -35,6 +35,7 @@ vi.mock("../leads/native-phone", async (original) => ({
   autoCaptureStatus: vi.fn(async () => null),
   autoCaptureSetup: vi.fn(),
   setupStatus: vi.fn(async () => null),
+  recordingHealth: vi.fn(async () => null),
   recorderOpen: vi.fn(async () => true),
   openDialer: vi.fn(),
   pickRecordingsFolder: vi.fn(async () => null),
@@ -650,7 +651,7 @@ it("names the fix 3 minutes after a folder phone's call with no recording", () =
   expect(autoRecord).toMatchObject({
     label: "No recording yet",
     stuck: false,
-    fix: { label: "Turn on Auto record in your Phone app" },
+    fix: { label: "Check recording", sheet: true },
   });
   expect(
     trackFor(
@@ -708,7 +709,7 @@ it("picks the folder only when none of the known folders is on the phone", () =>
   ).toBeNull();
   expect(folderRecorder(null)).toBeNull();
 });
-it("opens the Phone app's call recording setting from a waiting row", async () => {
+it("opens a recording check when a missing file has no fresh health evidence", async () => {
   vi.mocked(setupStatus).mockResolvedValueOnce(
     parseSetup({
       checks: {},
@@ -735,10 +736,11 @@ it("opens the Phone app's call recording setting from a waiting row", async () =
   await act(async () => {});
   expect(host.textContent).toContain("No recording yet");
   const fix = [...host.querySelectorAll("button")].find(
-    (button) => button.textContent === "Turn on Auto record in your Phone app",
+    (button) => button.textContent === "Check recording",
   );
   await act(async () => fix?.click());
-  expect(recorderOpen).toHaveBeenCalledWith("settings");
+  expect(fix).toBeDefined();
+  expect(recorderOpen).not.toHaveBeenCalled();
   expect(pickRecordingsFolder).not.toHaveBeenCalled();
 });
 
