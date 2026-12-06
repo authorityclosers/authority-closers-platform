@@ -12,7 +12,7 @@ from sqlalchemy import Engine, func, select, update
 from ac_platform.audit.models import AuditEvent
 from ac_platform.lead_desk.capture import read_file
 from ac_platform.lead_desk.list_tools import number_candidates
-from ac_platform.lead_desk.models import Lead, LeadEvent, LeadTask
+from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent, LeadTask
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE, later, world
@@ -329,5 +329,76 @@ def test_number_candidates_execute_for_json_arrays_and_legacy_payloads(
                         )
                     )
                     assert (found == lead_id) is expected, payload
+
+    run(exercise())
+
+
+def test_national_alternate_intake_and_edit_use_workspace_country(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            async with here.setup.sessions() as db, db.begin():
+                settings = await db.get(LeadDeskSettings, here.tenant_id)
+                if settings is None:
+                    db.add(
+                        LeadDeskSettings(
+                            tenant_id=here.tenant_id,
+                            revision=1,
+                            config={"default_country": "1"},
+                            updated_at=datetime.now(UTC),
+                        )
+                    )
+                else:
+                    settings.config = {**settings.config, "default_country": "1"}
+            here.as_admin()
+            added = await here.client.post(
+                f"{BASE}/leads",
+                headers=WRITE,
+                json={
+                    "command_id": str(uuid4()),
+                    "name": "Fictional Workspace Country",
+                    "phone": "2025550123",
+                    "phone_numbers": ["(202) 555-0124"],
+                    "assign": "me",
+                },
+            )
+            assert added.status_code == 201, added.text
+            lead_id = added.json()["lead"]["lead_id"]
+            assert added.json()["phone_numbers"] == ["+12025550123", "+12025550124"]
+
+            async def matches_numbers(expected: list[str]) -> None:
+                detail = await here.detail(lead_id)
+                assert detail["phone_numbers"] == expected
+                book = await here.client.get(f"{BASE}/phone-book")
+                assert book.status_code == 200, book.text
+                assert set(book.json()["numbers"]) == set(expected)
+                matched = await here.client.post(
+                    f"{BASE}/recording-call",
+                    headers=WRITE,
+                    json={
+                        "command_id": str(uuid4()),
+                        "number": expected[1],
+                        "started_at": datetime.now(UTC).isoformat(),
+                        "duration_seconds": 15,
+                    },
+                )
+                assert matched.status_code == 200, matched.text
+                assert matched.json()["lead_id"] == lead_id
+
+            await matches_numbers(["+12025550123", "+12025550124"])
+            revision = (await here.detail(lead_id))["lead"]["revision"]
+            edit = {
+                "command_id": str(uuid4()),
+                "expected_revision": revision,
+                "phone_numbers": ["202 555 0125", "+44 20 7946 0958"],
+            }
+            for _ in range(2):
+                saved = await here.client.patch(f"{BASE}/leads/{lead_id}", headers=WRITE, json=edit)
+                assert saved.status_code == 200, saved.text
+                assert saved.json()["lead"]["revision"] == revision + 1
+            stored = await here.stored(lead_id)
+            assert stored.payload["phone_numbers"] == ["+12025550125", "+442079460958"]
+            await matches_numbers(["+12025550123", "+12025550125", "+442079460958"])
 
     run(exercise())

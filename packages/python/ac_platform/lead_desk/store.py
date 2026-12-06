@@ -2820,6 +2820,7 @@ class LeadDesk:
 
     async def detail(self, lead_id: UUID) -> LeadDetail:
         lead, worked_before = await self._readable(lead_id)
+        _, config = await self.settings()
         journey = await self._labels(journeys.pipeline_of(lead))
         suggestion = await signals.lead_suggestion(
             self.db, self.tenant_id, lead.id, lead.stage, lead.step, journey
@@ -2934,7 +2935,9 @@ class LeadDesk:
             next_action_note=lead.next_action_note,
             fields=fields,
             source_fields=self._source_fields(lead.payload),
-            phone_numbers=contact_numbers(lead.phone, lead.payload),
+            phone_numbers=contact_numbers(
+                lead.phone, lead.payload, default_country=str(config["default_country"])
+            ),
             attribution=attribution(lead.payload),
             events=tuple(
                 self._event_view(
@@ -5308,7 +5311,11 @@ class LeadDesk:
         if extra_numbers is not None:
             from ac_platform.lead_desk.capture import normalise_phone
 
-            normalized = [normalise_phone(raw) for raw in extra_numbers]
+            _, config = await self.settings()
+            normalized = [
+                normalise_phone(raw, default_country=str(config["default_country"]))
+                for raw in extra_numbers
+            ]
             if any(value is None for value in normalized):
                 raise DeskError(422, "Enter each alternate number with its country code.")
             if list(lead.payload.get("phone_numbers", [])) != normalized:
