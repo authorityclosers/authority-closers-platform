@@ -1,6 +1,7 @@
 "use client";
 
 import { CallTrack, trackFor } from "../../leads/auto-capture-state";
+import { CallReportProgress } from "../../leads/wrap-up";
 import type { CaptureCall } from "../../leads/capture-guard-client";
 import type { RecordingHealth } from "../../leads/native-phone";
 import { Panel } from "../../ui/kit";
@@ -94,6 +95,28 @@ export function RecordingNudgePreview() {
       <Panel title="Recording arrived">
         <div className={styles.row}>
           <CallTrack track={uploaded} />
+        </div>
+      </Panel>
+      <Panel title="Saved call without a recorder">
+        <div className={styles.row}>
+          <CallReportProgress
+            first="Taylor"
+            track={trackFor(
+              null,
+              call,
+              false,
+              null,
+              {
+                pick: false,
+                health: health({
+                  state: "no_recorder",
+                  cause: "no_recorder",
+                  fix: "manual",
+                }),
+              },
+              now,
+            )}
+          />
         </div>
       </Panel>
     </main>

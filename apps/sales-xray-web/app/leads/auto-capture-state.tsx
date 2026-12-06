@@ -131,6 +131,8 @@ export type Track = {
   /** The recording stays local, or needs an explicit file pick. */
   cancelled?: boolean;
   manualPick?: boolean;
+  /** No recorder is available; this is not an ambiguous file match. */
+  noRecorder?: boolean;
   /**
    * sheet: the recording check opens over the call (Back returns to it); run:
    * a phone screen opens; else a link.
@@ -221,7 +223,7 @@ function folderTrack(folder: FolderRecorder, now: number): Track {
     return {
       ...base,
       label: "This phone has no call recorder",
-      manualPick: true,
+      noRecorder: true,
       fix: { label: "Attach a recording", href: newCallHref() },
     };
   // Folder/permission repair leads; only an explicit fresh off reading can name Auto record.
@@ -460,17 +462,22 @@ export function CallTrack({
             `Recording: ${track.recording}`
           : `${track.recording ? "Recording: arrived · " : ""}${track.stuck ? "Stuck · " : ""}${track.label}`}
       </small>
-      {links && track.fix ? (
-        track.fix.sheet ? (
-          <RecordingFix label={track.fix.label} />
-        ) : track.fix.run ? (
-          <PhoneFix label={track.fix.label} run={track.fix.run} />
-        ) : track.fix.href ? (
-          <Link href={track.fix.href}>{track.fix.label}</Link>
-        ) : null
-      ) : null}
+      {links && track.fix ? <CaptureRepair fix={track.fix} /> : null}
     </span>
   );
+}
+
+/** The same repair in a call row and the saved-call report card. */
+export function CaptureRepair({ fix }: { fix: NonNullable<Track["fix"]> }) {
+  return fix.sheet ? (
+    <RecordingFix label={fix.label} />
+  ) : fix.run ? (
+    <PhoneFix label={fix.label} run={fix.run} />
+  ) : fix.href ? (
+    <Link className={styles.fix} href={fix.href}>
+      {fix.label}
+    </Link>
+  ) : null;
 }
 
 /** A phone screen from a call row, which may itself be a link: the screen, not the row. */

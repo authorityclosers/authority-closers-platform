@@ -15,6 +15,7 @@ import {
   type RecordingHealth,
 } from "./native-phone";
 import { readCaptureGuard, type CaptureCall } from "./capture-guard-client";
+import { CallReportProgress, reportRows } from "./wrap-up";
 
 vi.mock("./native-phone", async (original) => ({
   ...(await original<typeof import("./native-phone")>()),
@@ -140,8 +141,44 @@ it("gives folder loss, no recorder, unsupported dialer and paused uploads their 
       { switchTo: null, share: true },
       { pick: false, health: cases[2][0] },
       now,
-    )?.manualPick,
+    )?.noRecorder,
   ).toBe(true);
+});
+
+it("keeps no-recorder wrap-up guidance separate from ambiguous file matches", async () => {
+  const noRecorder = track(
+    health({ state: "no_recorder", cause: "no_recorder", fix: "manual" }),
+  )!;
+  expect(noRecorder.manualPick).not.toBe(true);
+  expect(reportRows(noRecorder, "Taylor")).toMatchObject({
+    title: "This phone has no call recorder",
+    rows: [],
+    line: "Attach a recording to get a report for this call.",
+  });
+  const ambiguous = trackFor(
+    { eventId: call.event_id, state: "ambiguous" },
+    call,
+  );
+  expect(reportRows(ambiguous, "Taylor").line).toContain(
+    "More than one file matched",
+  );
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(<CallReportProgress track={noRecorder} first="Taylor" />),
+    );
+    expect(host.textContent).not.toContain("More than one file");
+    expect(host.textContent).not.toContain("on its way");
+    const repair = host.querySelector("a");
+    expect(repair?.textContent).toBe("Attach a recording");
+    expect(repair?.getAttribute("href")).toBe("/analysis/new");
+    expect(host.querySelectorAll("a,button")).toHaveLength(1);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
 });
 
 it("keeps found/uploaded evidence over health and the server missing deadline", () => {

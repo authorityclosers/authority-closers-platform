@@ -9,6 +9,8 @@ Health reads are shared by account per refresh. Subscription snapshots reject ol
 
 ## Validation
 
+Review follow-up: a distinct no-recorder state now reaches the saved-call report card, with its actual cause and one Attach a recording action. It no longer reuses the ambiguous-file flag or says that multiple files matched. The fixture includes this production report card, and a regression checks both the no-recorder render and the separate true ambiguous-match message. Fresh frontend CI and screenshots are required for this follow-up.
+
 Pending CI: changed-area TypeScript lint/typecheck/tests, capture-guard PostgreSQL regression, and screenshots of `/review-fixture/recording-nudge` at 360/390/1440 light/dark. Independent fixed-time tests cover stale/null/future health, unsupported/no-recorder/folder loss, arrived evidence, no-talk projection, signal refresh and account switch-away/back. No local heavy suites or Gradle builds.
 
 The first source head (`e146e28f`) passed CI lint and typecheck. Related frontend tests passed 1,109 of 1,110 assertions; the remaining old assertion treated a native matched-file queue as missing. Native `AutoCapture.java` creates `waiting` jobs only after matching a recording (or receiving a shared file), so that assertion now preserves the recording and checks the later report receipt. The amended tests require a fresh CI result. Exact-head receipts and source review are saved under `/home/acdev/orch/out/sx-lanes/L4/`.
