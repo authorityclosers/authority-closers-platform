@@ -11,13 +11,15 @@ from uuid import UUID
 from xml.sax.saxutils import escape
 
 from pydantic import BaseModel, Field
-from sqlalchemy import case, func, select
+from sqlalchemy import Text, case, cast, func, literal, or_, select
+from sqlalchemy.dialects.postgresql import JSONB
 
 from ac_platform.audit.service import AuditRepository
 from ac_platform.lead_desk.capture import flatten, normalise_phone
 from ac_platform.lead_desk.contracts import LeadFilter
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.models import Lead, LeadEvent, LeadMeeting, LeadTask
+from ac_platform.lead_desk.vocabulary import SOURCE_LABELS
 
 if TYPE_CHECKING:
     from ac_platform.lead_desk.store import LeadDesk
@@ -85,7 +87,9 @@ def source_columns(name: str) -> list[Any]:
     return columns
 
 
-def contact_numbers(phone: str | None, payload: Mapping[str, Any]) -> tuple[str, ...]:
+def contact_numbers(
+    phone: str | None, payload: Mapping[str, Any], *, default_country: str = "91"
+) -> tuple[str, ...]:
     """Main number first, then valid alternate numbers; never show arbitrary payload text."""
     values: list[Any] = [phone]
     canonical = payload.get("phone_numbers")
@@ -98,10 +102,57 @@ def contact_numbers(phone: str | None, payload: Mapping[str, Any]) -> tuple[str,
         )
     numbers = []
     for raw in values:
-        number = normalise_phone(str(raw)) if raw else None
+        if not isinstance(raw, (str, int)) or isinstance(raw, bool):
+            continue
+        number = normalise_phone(str(raw), default_country=default_country) if raw else None
         if number and number not in numbers:
             numbers.append(number)
     return tuple(numbers[:6])
+
+
+def number_candidates(phones: set[str], *, default_country: str = "91") -> Any:
+    """Bound the database lookup before exact Python normalisation/ambiguity checks.
+
+    Existing imports can contain formatted national numbers. Digits only is a
+    candidate filter, never the final identity decision. Callers retain their
+    workspace and ownership predicates.
+    """
+    digits = {number.lstrip("+") for number in phones}
+    variants = digits | {"00" + number for number in digits}
+    for number in digits:
+        if number.startswith(default_country):
+            local = number[len(default_country) :]
+            if len(local) == 10:
+                variants.update((local, "0" + local))
+            elif default_country == "91" and len(local) == 11 and local.startswith("1"):
+                variants.add(local)
+    field = Lead.payload["phone_numbers"]
+    array = case((func.jsonb_typeof(field) == "array", field), else_=literal([], type_=JSONB))
+    numbers = func.jsonb_array_elements_text(array).table_valued("value")
+
+    def matching(value: Any) -> Any:
+        return func.regexp_replace(cast(value, Text), "[^0-9]", "", "g").in_(variants)
+
+    return or_(
+        Lead.phone.in_(phones),
+        select(1).select_from(numbers).where(matching(numbers.c.value)).correlate(Lead).exists(),
+        *(
+            matching(Lead.payload[key].as_string())
+            for key in ("alternate_phone", "secondary_phone", "phone_2", "mobile_2")
+        ),
+    )
+
+
+def unique_number_leads(
+    leads: Sequence[Lead], phones: set[str], *, default_country: str = "91"
+) -> dict[str, Lead]:
+    """Unpinned evidence attaches only when a number has exactly one visible lead."""
+    matches: dict[str, list[Lead]] = {}
+    for lead in leads:
+        for number in contact_numbers(lead.phone, lead.payload, default_country=default_country):
+            if number in phones:
+                matches.setdefault(number, []).append(lead)
+    return {number: found[0] for number, found in matches.items() if len(found) == 1}
 
 
 def attribution(payload: Mapping[str, Any]) -> dict[str, str]:
@@ -170,6 +221,16 @@ def safe_cell(raw: Any) -> str:
     value = "" if raw is None else str(raw)
     value = "".join(ch for ch in value if ch in "\n\r\t" or ord(ch) >= 32)
     return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
+
+
+def export_source_fields(source: str | None) -> dict[str, str]:
+    """A familiar source label, with the original kind kept in a separate column.
+
+    Adapted from Growth OS lead-export-source-fields @67bc5d1c; see the port register.
+    Unknown kinds remain unknown rather than being classified as website traffic.
+    """
+    kind = source.strip() if source else ""
+    return {"source": kind, "source_label": SOURCE_LABELS.get(kind, "Other source")}
 
 
 def encode_file(rows: Sequence[Sequence[Any]], format: str) -> bytes:
@@ -251,14 +312,16 @@ async def export_file(desk: LeadDesk, command: ExportCommand) -> bytes:
     ).all()
     columns = ["name", "phone", "email", "company", "city", "language", "interest"]
     if command.preset == "details":
-        columns += ["stage", "source", "created_at", "next_action_at"]
+        columns += ["stage", "source", "source_label", "created_at", "next_action_at"]
     rows: list[list[Any]] = [columns]
     for lead in leads:
+        sources = export_source_fields(lead.source)
+        values: dict[str, Any] = {
+            key: sources[key] if key in sources else getattr(lead, key) for key in columns
+        }
         rows.append(
             [
-                getattr(lead, key).isoformat()
-                if hasattr(getattr(lead, key), "isoformat")
-                else getattr(lead, key)
+                values[key].isoformat() if hasattr(values[key], "isoformat") else values[key]
                 for key in columns
             ]
         )

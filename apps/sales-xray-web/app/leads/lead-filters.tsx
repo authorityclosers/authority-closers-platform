@@ -23,6 +23,7 @@ import {
   useState,
 } from "react";
 
+import { dismissNotice, notify } from "../notice-center";
 import { Button } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
 import type {
@@ -498,15 +499,33 @@ export function FilterSheet({
   const [sourceOptions, setSourceOptions] = useState<
     Record<string, { value: string; label: string }[]>
   >({});
+  const [sourceRetry, setSourceRetry] = useState(0);
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
     readSourceOptions(controller.signal).then(
-      setSourceOptions,
-      () => undefined,
+      (next) => {
+        if (!controller.signal.aborted) {
+          setSourceOptions(next);
+          dismissNotice("lead-source-choices");
+        }
+      },
+      () => {
+        if (!controller.signal.aborted)
+          notify({
+            id: "lead-source-choices",
+            tone: "error",
+            title: "Source choices did not load",
+            message: "Check your connection and try again.",
+            action: {
+              label: "Retry",
+              run: () => setSourceRetry((value) => value + 1),
+            },
+          });
+      },
     );
     return () => controller.abort();
-  }, [open]);
+  }, [open, sourceRetry]);
   const more = draft.more ?? {};
   // Every choice applies as it is made (Leads part 03): the list and its counts
   // follow at once, and the sheet's button only goes back to the list.

@@ -86,6 +86,7 @@ import type { LeadIntent } from "./lead-sheet";
 import { publishBadge } from "./leads-badge";
 import { useImportAsked } from "./import-asked";
 import { ExportLeadsSheet } from "./export-leads";
+import { filterOf } from "./manage-bar";
 import { LeadsMenu, type LeadsMenuItem } from "./leads-menu";
 import { ArrivedPick, LeadsPerDaySheet } from "./arrived-pick";
 import { TagPick } from "./tag-pick";
@@ -1178,6 +1179,10 @@ export function LeadsRoute({
     more.step && journey?.key === journeyKey
       ? resolveStep(journey.view.stages, more.step)
       : (more.step ?? null);
+  const shownMore =
+    listMore && stepShown !== (listMore.step ?? null)
+      ? { ...listMore, step: stepShown }
+      : listMore;
   useEffect(() => {
     if (!authenticated || !journeyFor) return;
     let live = true;
@@ -2551,11 +2556,7 @@ export function LeadsRoute({
                 onStepCounts={onStepCounts}
                 onViewCounts={onViewCounts}
                 pipeline={pipeline}
-                more={
-                  listMore && stepShown !== (listMore.step ?? null)
-                    ? { ...listMore, step: stepShown }
-                    : listMore
-                }
+                more={shownMore}
                 onSort={(sort, order) =>
                   applyFilters({
                     ...shownFilters,
@@ -2685,15 +2686,18 @@ export function LeadsRoute({
         <ExportLeadsSheet
           open={exportOpen}
           onClose={() => setExportOpen(false)}
-          filter={{
-            ...more,
-            scope,
+          filter={filterOf({
+            more: shownMore,
+            scope: view === TEST ? "team" : scope,
             stage: view === TEST || view === OPENING_STAGE ? null : view,
             pipeline,
-            owner: sellerOwner,
-            search: query || null,
+            owner:
+              view !== TEST && scope === "team"
+                ? (sellerOwner ?? undefined)
+                : undefined,
+            search: query,
             test: view === TEST,
-          }}
+          })}
         />
         <LeadsMenu
           open={settingsOpen}
