@@ -12,7 +12,7 @@ from typing import Any, cast
 from ac_platform.ask_dipak import catalogue, library
 from ac_platform.ask_dipak.chat_language import COPY, Choice, Language, detect
 
-AI_LABEL = "AI guidance based on Dipak's material, not reviewed by Dipak"
+AI_LABEL = "Dipak (AI) · Sample guidance"
 
 
 @cache
@@ -70,6 +70,32 @@ def lesson_reply(
 
 def normalize(text: str) -> str:
     return re.sub(r"[^\w\s\u0900-\u097f]", " ", text.casefold()).strip()
+
+
+def needs_adaptation(text: str, *, previous: bool = False) -> bool:
+    """A task or buyer-specific fact must not disappear behind one matching keyword."""
+    return bool(
+        re.search(
+            r"\d|\b(our|my buyer|my customer|insurance|policy|policies|saas|software|projects?|"
+            r"premiums?|two line|three questions|draft|write|dialogue|roleplay|practi[cs]e)\b|"
+            r"हमार|मेरे ग्राहक|आमच|माझ्या|प्रोजेक्ट|बीमा|पॉलिसी|सॉफ्टवेअर|सॉफ्टवेयर|"
+            r"क्या बोल|काय बोल|नेमक|लिख|लिह|प्रैक्टिस|सराव",
+            text.casefold(),
+        )
+        or len(text.split()) >= 30
+        or (previous and re.search(r"\b(it|that|they|them|this buyer|he|she)\b", text.casefold()))
+    )
+
+
+def fallback_reply(
+    candidates: list[str], language: Language, served: library.Served, answered: set[str]
+) -> dict[str, Any]:
+    result = lesson_reply(candidates[0], language, served, answered)
+    result.update({"source": "fallback", "needs_ai": True, "retrieved": candidates})
+    result["text"] = (
+        COPY[language]["unavailable"] + "\n\n" + result["text"] + "\n\n" + COPY[language]["clarify"]
+    )
+    return result
 
 
 def plan(
@@ -135,10 +161,12 @@ def plan(
         r"competitor|compare|comparison|budget|afford|value|प्रतिस्पर्ध|तुलना|परवड|बजट|बजेट|फायदा|स्वस्त|cheaper|सस्त",
         normalized,
     )
-    if price and not specific:
+    adapt = needs_adaptation(text, previous=bool(previous))
+    if price and not specific and not adapt:
         return {
             "text": COPY[language]["diagnose"],
             "source": "diagnosis",
+            "related_lesson_id": "PB03",
             "language": language,
             "version": served.version,
             "suggestions": [
@@ -164,7 +192,7 @@ def plan(
     for pattern, target in intents:
         if re.search(pattern, normalized):
             # Long personalised situations need conditional grounded adaptation.
-            if len(text.split()) < 30:
+            if not adapt:
                 return lesson_reply(target, language, served, answered)
             intent_target = target
             break
@@ -176,7 +204,7 @@ def plan(
         )
     )[:3]
     # An arbitrary token shared with a title is insufficient for an exact match.
-    if candidates and len(text.split()) < 12:
+    if candidates and not adapt and len(text.split()) < 12:
         first = served.lessons[candidates[0]]
         query_words = set(normalized.split()) - {
             "how",
@@ -200,11 +228,9 @@ def plan(
             and len(query_words & title_words) / max(len(query_words), 1) >= 0.6
         ):
             return lesson_reply(candidates[0], language, served, answered)
+    prior = previous.get("lesson_id") or previous.get("related_lesson_id")
+    if not candidates and isinstance(prior, str) and prior in served.lessons:
+        candidates = [prior, *served.lessons[prior]["next"][:2]]
     if not candidates:
         candidates = ["OB02", "PG01", "CF01"]
-    result = lesson_reply(candidates[0], language, served, answered)
-    result.update({"source": "fallback", "needs_ai": True, "retrieved": candidates})
-    result["text"] = (
-        COPY[language]["unavailable"] + "\n\n" + result["text"] + "\n\n" + COPY[language]["clarify"]
-    )
-    return result
+    return fallback_reply(candidates, language, served, answered)

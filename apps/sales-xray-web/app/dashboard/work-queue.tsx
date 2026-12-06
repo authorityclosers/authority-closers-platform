@@ -128,6 +128,11 @@ export function WorkQueue() {
       document.removeEventListener("visibilitychange", focus);
     };
   }, [attempt]);
+  useEffect(() => {
+    document
+      .getElementById(`queue-tab-${requestedTab}`)
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [requestedTab]);
   const logo = <AppLogo icon={ListChecks} />;
   const refresh = () => {
     setBusy(true);

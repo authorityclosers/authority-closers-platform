@@ -1,8 +1,8 @@
 "use client";
-import { Copy, Check, ArrowUpRight, BookOpen, Pencil } from "lucide-react";
+import { ChevronRight, BookOpen, Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
-import { go } from "./nav";
 import type { ChatMessage as Message, Suggestion } from "./chat-state";
+import { ReplyActions } from "./reply-actions";
 import css from "./chat.module.css";
 
 const WORDS_PER_FRAME = 8;
@@ -36,6 +36,9 @@ export function ChatMessage({
   onSuggestion,
   onOther,
   onRevealed,
+  onAsk,
+  onEnd,
+  onSave,
 }: {
   message: Message;
   active: boolean;
@@ -44,9 +47,11 @@ export function ChatMessage({
   onSuggestion: (suggestion: Suggestion) => void;
   onOther: () => void;
   onRevealed?: () => void;
+  onAsk?: (text: string) => void;
+  onEnd?: () => void;
+  onSave?: (saved: boolean) => Promise<void>;
 }) {
   const copy = COPY[message.language ?? "en"];
-  const [copied, setCopied] = useState(false);
   const words = message.text.match(/\S+\s*/g) ?? [];
   const [shown, setShown] = useState(() =>
     reveal ? Math.min(WORDS_PER_FRAME, words.length) : words.length,
@@ -90,8 +95,7 @@ export function ChatMessage({
     >
       <p className={css.source}>
         {message.source === "ai" ? (
-          (message.label ??
-          "AI guidance based on Dipak's material, not reviewed by Dipak")
+          (message.label ?? "Dipak (AI) · Sample guidance")
         ) : message.source === "diagnosis" ? (
           copy.diagnosis
         ) : (
@@ -138,31 +142,15 @@ export function ChatMessage({
           language is not available yet.
         </p>
       )}
-      {complete && message.lesson_id && (
-        <div className={css.replyActions}>
-          <button
-            type="button"
-            aria-label={copied ? "Copied reply" : "Copy reply"}
-            onClick={() => {
-              void navigator.clipboard
-                ?.writeText(message.text)
-                .then(() => setCopied(true))
-                .catch(() => setCopied(false));
-            }}
-          >
-            {copied ? (
-              <Check size={18} aria-hidden="true" />
-            ) : (
-              <Copy size={18} aria-hidden="true" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => go({ kind: "lesson", id: message.lesson_id! })}
-          >
-            See full lesson · optional practice
-          </button>
-        </div>
+      {complete && (
+        <ReplyActions
+          message={message}
+          active={active}
+          busy={busy}
+          onAsk={onAsk}
+          onEnd={onEnd}
+          onSave={onSave}
+        />
       )}
       {complete && active && (
         <div
@@ -170,6 +158,7 @@ export function ChatMessage({
           data-diagnosis={message.source === "diagnosis" || undefined}
           aria-label="Optional next questions"
         >
+          <p className={css.suggestionLabel}>You could also ask · Optional</p>
           {message.suggestions?.map((suggestion, index) => (
             <button
               key={suggestion.id}
@@ -177,18 +166,9 @@ export function ChatMessage({
               disabled={busy}
               onClick={() => onSuggestion(suggestion)}
             >
-              <span
-                className={
-                  message.source === "diagnosis" ? css.letter : css.nextGlyph
-                }
-              >
-                {message.source === "diagnosis" ? (
-                  "ABC"[index]
-                ) : (
-                  <ArrowUpRight size={18} aria-hidden="true" />
-                )}
-              </span>
+              <span className={css.letter}>{"ABC"[index]}</span>
               <span>{suggestion.text}</span>
+              <ChevronRight size={18} aria-hidden="true" />
             </button>
           ))}
           {message.other && (

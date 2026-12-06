@@ -1,0 +1,288 @@
+"use client";
+
+import {
+  BookOpen,
+  Bookmark,
+  Check,
+  Copy,
+  ChevronRight,
+  MessageCircle,
+  MoreHorizontal,
+  Pin,
+  UserRound,
+  Volume2,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Sheet } from "../ui/sheet";
+import { notify } from "../notice-center";
+import { readGrowth, setActive } from "./coaching-client";
+import { setItem } from "./progress";
+import type { ChatMessage } from "./chat-state";
+import { go } from "./nav";
+import css from "./chat.module.css";
+
+export const REPLY_ACTIONS = [
+  ["Explain simply", "Use a simpler explanation", MessageCircle],
+  ["More detail", "Go deeper into the lesson", BookOpen],
+  ["Give me a dialogue", "A line to try on your next call", MessageCircle],
+  ["Test me", "Try the lesson’s three choices", Check],
+  ["Practise with me", "Try a fictional buyer situation", UserRound],
+  ["Open related sample lesson", "Read the full approved lesson", BookOpen],
+  ["End for now", "Keep this chat and return home", X],
+] as const;
+
+let stopVoice: (() => void) | null = null;
+
+export function ReplyActions({
+  message,
+  active,
+  busy,
+  onAsk,
+  onEnd,
+  onSave,
+}: {
+  message: ChatMessage;
+  active: boolean;
+  busy: boolean;
+  onAsk?: (text: string) => void;
+  onEnd?: () => void;
+  onSave?: (saved: boolean) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [pinning, setPinning] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const speech = useRef<SpeechSynthesisUtterance | null>(null);
+  const mounted = useRef(true);
+  const lock = useRef(false);
+  const saveLock = useRef(false);
+  const lesson = message.lesson_id ?? message.related_lesson_id;
+  const stopSpeaking = useCallback(function stopCurrentVoice() {
+    const active = speech.current;
+    if (!active) return;
+    speech.current = null;
+    active.onend = active.onerror = null;
+    window.speechSynthesis?.cancel();
+    if (mounted.current) setSpeaking(false);
+    if (stopVoice === stopCurrentVoice) stopVoice = null;
+  }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      stopSpeaking();
+    };
+  }, [stopSpeaking]);
+  useEffect(() => {
+    if (!lesson) return;
+    let live = true;
+    void readGrowth()
+      .then((growth) => {
+        if (live) setPinned(growth.active.includes(lesson));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [lesson]);
+  const failed = (title: string, message: string) =>
+    notify({ id: "ask-dipak-action", tone: "error", title, message });
+  const pin = async () => {
+    if (!lesson || lock.current) return;
+    lock.current = true;
+    setPinning(true);
+    try {
+      const growth = await readGrowth();
+      if (growth.active.includes(lesson)) {
+        if (mounted.current) setPinned(true);
+        return;
+      }
+      // Await the saved mission before focus; the server enforces its active cap.
+      if (!(await setItem(lesson, "mission", true)))
+        throw new Error("Couldn’t save this mission. Try again.");
+      await setActive(lesson, true);
+      if (mounted.current) setPinned(true);
+      notify({
+        id: "ask-dipak-pin",
+        tone: "info",
+        title: "Mission pinned",
+        message: "The approved lesson’s action is in My Next-Call Missions.",
+      });
+    } catch (error) {
+      failed(
+        "Couldn’t pin this mission",
+        error instanceof Error ? error.message : "Try again from My missions.",
+      );
+    } finally {
+      lock.current = false;
+      if (mounted.current) setPinning(false);
+    }
+  };
+  const listen = () => {
+    if (speech.current) {
+      stopSpeaking();
+      return;
+    }
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+      notify({
+        id: "ask-dipak-listen",
+        tone: "info",
+        title: "Audio is unavailable here",
+        message: "You can read the full answer above.",
+      });
+      return;
+    }
+    stopVoice?.();
+    const utterance = new SpeechSynthesisUtterance(message.text);
+    utterance.lang = {
+      en: "en-IN",
+      hi: "hi-IN",
+      mr: "mr-IN",
+      hinglish: "hi-IN",
+    }[message.language ?? "en"];
+    utterance.onend = utterance.onerror = () => {
+      speech.current = null;
+      if (stopVoice === stopSpeaking) stopVoice = null;
+      if (mounted.current) setSpeaking(false);
+    };
+    speech.current = utterance;
+    stopVoice = stopSpeaking;
+    setSpeaking(true);
+    window.speechSynthesis.speak(utterance);
+  };
+  const select = (index: number) => {
+    setOpen(false);
+    if (index === 6) {
+      onEnd?.();
+      return;
+    }
+    if (index === 1 || index === 3 || index === 5) {
+      if (lesson) go({ kind: "lesson", id: lesson });
+      return;
+    }
+    onAsk?.(
+      index === 4
+        ? "Practise this with me. Play a fictional buyer, one turn at a time."
+        : REPLY_ACTIONS[index][0],
+    );
+  };
+  return (
+    <>
+      <div className={css.replyActions} aria-label="Answer actions">
+        <button type="button" onClick={listen} aria-pressed={speaking}>
+          <Volume2 size={17} aria-hidden="true" />
+          {speaking ? "Stop" : "Listen"}
+        </button>
+        <button
+          type="button"
+          disabled={saving || !onSave}
+          aria-pressed={Boolean(message.saved)}
+          onClick={async () => {
+            if (saveLock.current || !onSave) return;
+            saveLock.current = true;
+            setSaving(true);
+            try {
+              await onSave(!message.saved);
+            } catch {
+              failed(
+                "Couldn’t save this answer",
+                "Try Save again. Your chat is kept in History.",
+              );
+            } finally {
+              saveLock.current = false;
+              if (mounted.current) setSaving(false);
+            }
+          }}
+        >
+          <Bookmark size={17} aria-hidden="true" />
+          {message.saved ? "Saved" : "Save"}
+        </button>
+        <button
+          type="button"
+          disabled={!lesson || pinning || pinned}
+          onClick={() => void pin()}
+          title={
+            lesson
+              ? "Pin the approved lesson’s mission"
+              : "Open an approved lesson to choose a mission"
+          }
+        >
+          <Pin size={17} aria-hidden="true" />
+          {pinned ? "Pinned" : "Pin mission"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-label="More answer actions"
+        >
+          <MoreHorizontal size={17} aria-hidden="true" />
+          More
+        </button>
+      </div>
+      {speaking && (
+        <p className={css.hint} role="status">
+          Browser voice · not Dipak’s voice
+        </p>
+      )}
+      <Sheet
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Reply actions"
+        wide="center"
+        className={css.replySheet}
+        footer={
+          <button
+            type="button"
+            className={css.copyReply}
+            aria-label={copied ? "Copied reply" : "Copy reply"}
+            onClick={() => {
+              void navigator.clipboard
+                ?.writeText(message.text)
+                .then(() => setCopied(true))
+                .catch(() =>
+                  failed(
+                    "Couldn’t copy this answer",
+                    "Select the answer text to copy it.",
+                  ),
+                );
+            }}
+          >
+            <Copy size={18} aria-hidden="true" />
+            {copied ? "Copied" : "Copy reply"}
+          </button>
+        }
+      >
+        <div className={css.actionList}>
+          {REPLY_ACTIONS.map(([label, hint, Icon], index) => (
+            <button
+              key={label}
+              type="button"
+              disabled={
+                index === 6
+                  ? !onEnd
+                  : index === 1 || index === 3 || index === 5
+                    ? !lesson
+                    : !active || busy || !onAsk
+              }
+              onClick={() => select(index)}
+            >
+              <span className={css.actionIcon}>
+                <Icon size={22} aria-hidden="true" />
+              </span>
+              <span>
+                <strong>{label}</strong>
+                <small>{hint}</small>
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      </Sheet>
+    </>
+  );
+}

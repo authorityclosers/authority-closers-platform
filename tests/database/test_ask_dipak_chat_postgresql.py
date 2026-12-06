@@ -107,6 +107,23 @@ def test_chat_history_retry_private_scope_and_no_key_fallback(postgres_harness, 
                 assert len(body["messages"]) == 4
                 assert body["messages"][-1]["lesson_id"] == "PB04"
                 assert (await client.get(f"{BASE}/{thread}")).json() == body
+                # Saving keeps the exact rendered text; no send/provider call is involved.
+                message = body["messages"][-1]
+                save_path = f"{BASE}/{thread}/messages/{message['id']}/saved"
+                assert (
+                    await other.put(save_path, json={"saved": True}, headers=WRITE)
+                ).status_code == 404
+                assert (await client.put(save_path, json={"saved": True})).status_code == 403
+                saved = await client.put(save_path, json={"saved": True}, headers=WRITE)
+                assert saved.status_code == 200
+                assert saved.json()["messages"][-1] == {**message, "saved": True}
+                assert saved.json()["saved_answers"] == 1
+                again = await client.put(save_path, json={"saved": True}, headers=WRITE)
+                assert again.json() == saved.json()
+                assert (await client.get(BASE)).json()["conversations"][0]["saved_answers"] == 1
+                restored = await client.put(save_path, json={"saved": False}, headers=WRITE)
+                assert restored.json()["messages"][-1]["text"] == message["text"]
+                assert restored.json()["saved_answers"] == 0
                 stale = await client.post(
                     path, json={**followup, "request_id": str(uuid4())}, headers=WRITE
                 )
@@ -195,7 +212,7 @@ def test_generated_guidance_uses_existing_hub_and_is_labelled_and_saved(
                 thread = str(uuid4())
                 request = {
                     "request_id": str(uuid4()),
-                    "text": "A novel situation selling handmade orbital exports",
+                    "text": "Our competitor is 5 lakh cheaper. What should I say?",
                 }
                 response = await client.post(
                     f"{BASE}/{thread}/messages", json=request, headers=WRITE
@@ -203,10 +220,7 @@ def test_generated_guidance_uses_existing_hub_and_is_labelled_and_saved(
                 assert response.status_code == 200, response.text
                 answer = response.json()["messages"][-1]
                 assert answer["source"] == "ai"
-                assert (
-                    answer["label"]
-                    == "AI guidance based on Dipak's material, not reviewed by Dipak"
-                )
+                assert answer["label"] == "Dipak (AI) · Sample guidance"
                 assert len(calls) == 1
                 assert calls[0]["tenant"] == setup.state.tenant_id
                 assert calls[0]["person"] == setup.state.person_id
@@ -487,6 +501,18 @@ def test_interrupted_pending_turn_recovers_stored_fallback_after_240s_without_re
                 assert recovered["messages"][0]["request_id"] == command["request_id"]
                 assert recovered["messages"][1]["source"] == "fallback"
                 assert "_pending" not in str(recovered)
+                saved = await client.put(
+                    path + f"/messages/{recovered['messages'][1]['id']}/saved",
+                    json={"saved": True},
+                    headers=WRITE,
+                )
+                assert saved.status_code == 200
+                assert saved.json()["messages"][1] == {
+                    **recovered["messages"][1],
+                    "saved": True,
+                }
+                assert saved.json()["saved_answers"] == 1
+                recovered = saved.json()
                 assert (
                     await client.post(path + "/messages", json=command, headers=WRITE)
                 ).json() == recovered
