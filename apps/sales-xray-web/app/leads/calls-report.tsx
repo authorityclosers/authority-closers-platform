@@ -1,8 +1,7 @@
 "use client";
 
 /**
- * Calls by seller by day (build list row 18; Salestrail's manager dashboard,
- * NeoDove's user report): for a date range, each seller's calls, connected
+ * Calls by seller by day: for a date range, each seller's calls, connected
  * calls, talk time and missed calls, counted the way My day counts them. Up to
  * two weeks show a column per day; any range up to 92 days downloads as a CSV
  * with one row per seller per day.
@@ -11,6 +10,13 @@
 import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { csvRows } from "../csv-export";
+import { dismissNotice, notify } from "../notice-center";
+import {
+  readReport,
+  reportReadMessage,
+  reportStatus,
+} from "../reports/report-read";
 import { Button, Field, Panel, Skeleton } from "../ui/kit";
 import {
   LeadsError,
@@ -58,25 +64,22 @@ function dayLabel(day: string): string {
   });
 }
 
-const cell = (value: string) =>
-  /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
-
 /** One row per seller per day, for a spreadsheet. */
 export function callsCsv(report: CallReport): string {
-  const lines = ["Seller,Date,Calls,Connected,Talk minutes,Missed calls"];
+  const rows: (string | number)[][] = [
+    ["Seller", "Date", "Calls", "Connected", "Talk minutes", "Missed calls"],
+  ];
   for (const seller of report.sellers)
     for (const day of seller.days)
-      lines.push(
-        [
-          cell(seller.name),
-          day.day,
-          day.calls,
-          day.connected,
-          Math.round(day.talk_seconds / 60),
-          day.missed,
-        ].join(","),
-      );
-  return `${lines.join("\n")}\n`;
+      rows.push([
+        seller.name,
+        day.day,
+        day.calls,
+        day.connected,
+        Math.round(day.talk_seconds / 60),
+        day.missed,
+      ]);
+  return `${csvRows(rows)}\n`;
 }
 
 function download(report: CallReport) {
@@ -88,41 +91,82 @@ function download(report: CallReport) {
   URL.revokeObjectURL(link.href);
 }
 
-export function CallsReport() {
+export function CallsReport({
+  read = readCallReport,
+}: { read?: typeof readCallReport } = {}) {
   const [end, setEnd] = useState(() => dayValue(new Date()));
   const [start, setStart] = useState(() => {
     const week = new Date();
     week.setDate(week.getDate() - 6);
     return dayValue(week);
   });
-  const [report, setReport] = useState<CallReport | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<{
+    start: string;
+    end: string;
+    report?: CallReport;
+    error?: string;
+  } | null>(null);
+  const [version, setVersion] = useState(0);
+  // Bind the answer to the inputs before effects run: old rows and CSV never
+  // appear under a newly selected date range, even for a single render.
+  const current = loaded?.start === start && loaded.end === end ? loaded : null;
+  const report = current?.report;
+  const error = current?.error;
 
   useEffect(() => {
     const controller = new AbortController();
-    readCallReport(start, end, controller.signal)
+    setLoaded(null);
+    dismissNotice("calls-report-read");
+    readReport((signal) => read(start, end, signal), controller.signal)
       .then((next) => {
-        setReport({
-          ...next,
-          sellers: Array.isArray(next?.sellers)
-            ? next.sellers.map((seller) => ({
-                ...seller,
-                days: Array.isArray(seller.days) ? seller.days : [],
-              }))
-            : [],
+        if (controller.signal.aborted) return;
+        setLoaded({
+          start,
+          end,
+          report: {
+            ...next,
+            sellers: Array.isArray(next?.sellers)
+              ? next.sellers.map((seller) => ({
+                  ...seller,
+                  days: Array.isArray(seller.days) ? seller.days : [],
+                }))
+              : [],
+          },
         });
-        setError(null);
       })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
-        setError(
-          reason instanceof LeadsError
-            ? reason.message
-            : "The calls didn't load.",
-        );
+        const message =
+          reportStatus(reason) === 401 || reportStatus(reason) === 403
+            ? reportReadMessage(reason)
+            : reason instanceof LeadsError && reason.status === 422
+              ? reason.message
+              : reportReadMessage(reason);
+        setLoaded({ start, end, error: message });
+        notify({
+          id: "calls-report-read",
+          tone: "error",
+          title: "Calls report didn't load",
+          message,
+          action:
+            reportStatus(reason) === 401
+              ? {
+                  label: "Sign in",
+                  href: `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`,
+                  run: () => undefined,
+                  icon: "open",
+                }
+              : {
+                  label: "Try again",
+                  run: () => setVersion((value) => value + 1),
+                },
+        });
       });
-    return () => controller.abort();
-  }, [start, end]);
+    return () => {
+      controller.abort();
+      dismissNotice("calls-report-read");
+    };
+  }, [start, end, version, read]);
 
   const days = report?.sellers[0]?.days.map((day) => day.day) ?? [];
   const perDay = days.length <= DAY_COLUMNS;
@@ -165,7 +209,7 @@ export function CallsReport() {
           </Field>
         </div>
         {error ? (
-          <p className={styles.error} role="alert">
+          <p className={styles.hint} role="status">
             {error}
           </p>
         ) : !report ? (

@@ -1,0 +1,15 @@
+# Call CSV and report read recovery
+
+Tracked issue: #759. Base: 50e28453c6b6e21b18a8dac67fb8584e6d6aa5bc. Hold for v1.107.0 production; never merge from this worker.
+
+Changing report dates used to leave old rows and CSV export active while the new read was pending or failed. CSV also escaped quotes without neutralizing formulas. The Results hub turned read failures into normal empty-state copy.
+
+The repair binds call data/export to its requested range, ignores cancelled answers, reuses csvRows, and preserves report categories independently. Failed categories show recovery copy and a corner notice with Try again; expired sessions offer Sign in. GET readers have a 15-second deadline and one transient retry. Auth, permission, validation and rate-limit failures are not automatically retried. No writes or paid AI operations are retried.
+
+62 focused tests pass in five files, serial under nice -n 19 ionice -c3. Coverage includes selected-range CSV filename/blob, formula/control/full-width/CRLF escaping, stale loading/error, late answers, partial success/recovery, 401/403, role changes, deadlines, abort and timer cleanup. No full local build or suite. Exact receipt: /home/acdev/orch/out/sx-sweep/FIX-TESTS.txt.
+
+Review fixtures (fictional, development only): /review-fixture/reports?failed=1; /review-fixture/reports?calls=1 plus failed=1, loading=1 or quiet=1. Calls fixture injects a local reader and never contacts an API. Screenshot/rubric results require the actual remote artifact; no visual pass is claimed before capture. No layout/overlay redesign.
+
+Main Application validation green: run 47658231980. Pre-implementation open PR file lists do not overlap #754–#757. pr-check and exact-head CI are recorded in the external SWEEP.md as they complete.
+
+Production investigation remains read-only. Worker logs contain no lines, so absence of failures cannot be inferred. Known account sessions expired, but old-host requests cannot be attributed to people from available logs. Short-call report holds are intentional policy. This patch does not claim to fix a pre-boot HTTP/2 connection failure or prove a physical Android journey.
