@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   policy: vi.fn(),
   upload: vi.fn(),
   notify: vi.fn(),
-  attempt: vi.fn(async (_key: string) => "own-attempt-submission"),
+  attempt: vi.fn(async () => "own-attempt-submission"),
 }));
 vi.mock("../workspace-access", () => ({
   useWorkspaceAccess: () => ({
