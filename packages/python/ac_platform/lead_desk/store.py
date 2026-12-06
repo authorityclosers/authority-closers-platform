@@ -3955,7 +3955,15 @@ class LeadDesk:
             return found
         lead, row = found
         journey = await self._labels(journeys.pipeline_of(lead))
+        if command.next_action_at is None:
+            raise DeskError(422, "Pick when to follow up after the visit.")
         held = meeting_rows.held_stage(journey)
+        if command.outcome == "other" and not command.note:
+            raise DeskError(422, "Add feedback for Other.")
+        if command.step is not None:
+            held = next((s for s in journey.live if s.key == command.step), None)
+            if held is None or held.kind in CLOSED_STAGES:
+                raise DeskError(422, "Pick an open stage for the next follow-up.")
         current = journey.resolve(lead.stage, lead.step)
         move = (
             self._check(
@@ -3964,11 +3972,18 @@ class LeadDesk:
                 held.key,
                 transitions.Given(next_action=command.next_action_at is not None),
             )
-            if held is not None and (current is None or current.key != held.key)
+            if held is not None
+            and (command.step is not None or current is None or current.key != held.key)
             else None
         )
         meeting_rows.close(
-            self, lead, row, "done", note=command.note, command_id=command.command_id
+            self,
+            lead,
+            row,
+            "done",
+            note=command.note,
+            command_id=command.command_id,
+            outcome=command.outcome,
         )
         if move is not None:
             self._move(
@@ -3995,8 +4010,18 @@ class LeadDesk:
             return found
         lead, row = found
         journey = await self._labels(journeys.pipeline_of(lead))
+        if command.status == "cancelled" and command.cancel_reason is None:
+            raise DeskError(422, "Pick why the visit was cancelled.")
+        if command.cancel_reason == "other" and not command.note:
+            raise DeskError(422, "Add a short cancellation reason for Other.")
         meeting_rows.close(
-            self, lead, row, command.status, note=command.note, command_id=command.command_id
+            self,
+            lead,
+            row,
+            command.status,
+            note=command.note,
+            command_id=command.command_id,
+            cancel_reason=command.cancel_reason,
         )
         await self._apply_move(
             lead,

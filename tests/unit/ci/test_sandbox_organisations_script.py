@@ -233,3 +233,40 @@ def test_the_laptop_verifier_is_the_one_the_app_signs_in_with() -> None:
     assert verify_password("fictional-sandbox-login-1", made)
     assert not verify_password("another-password-entirely", made)
     assert change.spec_of(raw(password_hashes={"owner+ac.priya@example.test": made}))
+
+
+@pytest.mark.parametrize("status", ["cancelled", "missed"])
+async def test_generated_meeting_closures_supply_the_required_reason(
+    monkeypatch: pytest.MonkeyPatch, status: str
+) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    lead_id = uuid4()
+    held = SimpleNamespace(
+        phase="meet", owner=0, script=None, lead=SimpleNamespace(revision=1), task=None
+    )
+    desk = SimpleNamespace(meeting_not_held=AsyncMock())
+    simulation = SimpleNamespace(
+        by_id={lead_id: held},
+        db=None,
+        tenant_id=uuid4(),
+        rng=change.rng_for(SEED),
+        sellers=[object()],
+        desk=lambda *_: desk,
+        keys={"open": "open_leads", "int": "interested"},
+        key=lambda *_: uuid4(),
+        counter=Counter(),
+        task=AsyncMock(return_value=uuid4()),
+    )
+    monkeypatch.setattr(change, "pick", lambda *_: status)
+    monkeypatch.setattr(
+        change.meeting_rows, "open_meeting", AsyncMock(return_value=SimpleNamespace(id=uuid4()))
+    )
+    await change.Run.meeting(simulation, change.at(date(2026, 10, 30), time(14)), lead_id)
+    desk.meeting_not_held.assert_awaited_once()
+    command = desk.meeting_not_held.call_args.args[1]
+    assert command.status == status
+    assert command.cancel_reason == ("buyer_unavailable" if status == "cancelled" else None)
+    assert held.phase == ("open" if status == "cancelled" else "int")
+    assert simulation.counter[f"meetings_{status}"] == 1

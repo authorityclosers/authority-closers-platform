@@ -248,7 +248,12 @@ export function scheduleMeeting(
 export function meetingDone(
   lead: Pick<LeadRow, "revision">,
   meetingId: string,
-  input: { note?: string; next_action_at?: string },
+  input: {
+    note?: string;
+    next_action_at?: string;
+    outcome?: string;
+    step?: string;
+  },
   command = commandId(),
 ) {
   return deskRequest<LeadDetail>(
@@ -267,6 +272,7 @@ export function meetingNotHeld(
   meetingId: string,
   input: {
     status: "missed" | "cancelled";
+    cancel_reason?: string;
     step: string;
     nc_reason?: string;
     next_action_at?: string;
@@ -393,4 +399,11 @@ export function readPipelineReport(
 /** After a move, the lead as it stands (its new revision, history and moves). */
 export function readMoved(moved: Pick<Moved, "leadId">) {
   return readLead(moved.leadId);
+}
+
+/** Private calendar export; the server checks the lead's workspace and visibility. */
+export function meetingCalendar(meetingId: string) {
+  return deskRequest<{ ics: string; google_url: string }>(
+    `/meetings/${encodeURIComponent(meetingId)}/calendar`,
+  );
 }

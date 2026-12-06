@@ -1,0 +1,60 @@
+.card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-lg);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.head h2 {
+  font-size: var(--sx-text-md);
+  margin: 0;
+}
+.head select {
+  min-height: 44px;
+  max-width: 100%;
+  font: inherit;
+  color: var(--sx-ink);
+  background: var(--sx-surface);
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+  padding: 8px;
+}
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.numbers div {
+  min-width: 0;
+}
+.numbers dt {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  overflow-wrap: anywhere;
+}
+.numbers dd {
+  margin: 4px 0 0;
+  font: var(--sx-text-kpi);
+  font-variant-numeric: tabular-nums;
+}
+.card p {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+}
+.skeleton {
+  display: block;
+  width: 48px;
+  height: var(--sx-leading-36);
+  border-radius: var(--sx-radius-sm);
+  background: var(--sx-line);
+}

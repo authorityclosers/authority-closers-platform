@@ -208,12 +208,27 @@ def close(
     *,
     note: str | None,
     command_id: UUID | None = None,
+    outcome: str | None = None,
+    cancel_reason: str | None = None,
 ) -> None:
     """The meeting is over: it happened (done), they didn't come (missed) or it was called
     off (cancelled)."""
+    # Keep the plain reason/outcome visible in the existing timeline, alongside feedback.
+    labels = {
+        "buyer_unavailable": "Buyer unavailable",
+        "seller_unavailable": "Seller unavailable",
+        "plans_changed": "Plans changed",
+        "interested": "Interested",
+        "needs_time": "Needs time",
+        "not_interested": "Not interested",
+        "other": "Other",
+    }
+    label = labels.get(cancel_reason or outcome or "")
+    feedback = (note or "").strip()[:1000]
+    note = ": ".join(part for part in (label, feedback) if part) or None
     row.status = status
     row.closed_at = desk.now
-    row.outcome_note = (note or "").strip()[:1000] or row.outcome_note
+    row.outcome_note = feedback or label or row.outcome_note
     row.revision += 1
     row.updated_at = desk.now
     desk._event(
@@ -224,7 +239,9 @@ def close(
             "action": status,
             "starts_at": _iso(row.starts_at),
             "mode": row.mode,
-            "note": (note or "").strip()[:1000] or None,
+            "note": note,
+            **({"outcome": outcome} if outcome else {}),
+            **({"cancel_reason": cancel_reason} if cancel_reason else {}),
         },
         actor=desk.viewer.person_id,
         command_id=command_id,

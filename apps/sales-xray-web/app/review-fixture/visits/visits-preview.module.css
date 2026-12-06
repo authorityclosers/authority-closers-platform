@@ -1,0 +1,41 @@
+.main {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 720px;
+  min-width: 0;
+  margin: 0 auto;
+  padding: 20px;
+  color: var(--sx-ink);
+}
+.main h1 {
+  font-size: var(--sx-text-xl);
+  margin: 12px 0 4px;
+}
+.main h2 {
+  font-size: var(--sx-text-md);
+  margin: 0 0 8px;
+}
+.main > p {
+  margin: 0 0 16px;
+  color: var(--sx-ink-2);
+}
+.hint {
+  font-size: var(--sx-text-sm);
+}
+.metrics,
+.empty,
+.loading {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-lg);
+  background: var(--sx-surface);
+}
+.metrics p {
+  font-size: var(--sx-text-sm);
+  color: var(--sx-ink-2);
+}
+.loading {
+  min-height: 190px;
+  background: var(--sx-line);
+}
