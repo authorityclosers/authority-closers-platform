@@ -107,3 +107,8 @@ types, touched ESLint/Ruff, backend mypy and HTTP import. New real PostgreSQL
 cases require normal CI; no disposable PostgreSQL is available on this worker.
 These are behavior/data changes; the existing four-round visual evidence
 predates the review corrections and does not certify database/provider behavior.
+
+The compiled reconnect browser fixture also treats `/conversations/saved` as a
+list read, separately from its two pending-answer polls. Normal CI caught this
+mock contract mismatch on the first review head. Its exact retry, two-poll and
+no-duplicate-answer assertions are retained; no gate was weakened.
