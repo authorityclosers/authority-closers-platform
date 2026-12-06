@@ -1053,6 +1053,9 @@ def test_dispatch_fails_closed_for_every_recovery_fence(
                 assert row is not None
                 if fence == "durable":
                     state.status = "held"
+                    state.reconciled_at = None
+                    state.reconciled_by = None
+                    state.reconciliation_reason = None
                 elif fence == "missing":
                     await db.delete(state)
                 elif fence == "stale":
@@ -1133,6 +1136,11 @@ def test_restore_snapshot_cannot_replay_after_hold_release_and_requires_audited_
                 state = await db.get(OperationsRecoveryState, 1)
                 assert state is not None
                 state.status = "ready"
+                state.reconciled_at = now
+                state.reconciled_by = setup.state.person_id
+                state.reconciliation_reason = (
+                    "Fictional forced release without email reconciliation"
+                )
 
             def provider(request: httpx.Request) -> httpx.Response:
                 calls.append(request.url.path)
@@ -1246,7 +1254,12 @@ def test_restore_marker_waits_for_provider_call_then_fences_acknowledgement(
                     await asyncio.wait_for(marker, timeout=5)
                 finally:
                     release.set()
-                    await asyncio.gather(sending, marker, return_exceptions=True)
+                    for task in (sending, marker):
+                        if not task.done():
+                            task.cancel()
+                    await asyncio.wait_for(
+                        asyncio.gather(sending, marker, return_exceptions=True), timeout=5
+                    )
                 assert (
                     await runner.deliver(
                         setup.sessions,
@@ -1531,6 +1544,9 @@ def test_inbox_honors_local_and_database_holds_without_provider_reads(
                     state = await db.get(OperationsRecoveryState, 1)
                     assert state is not None
                     state.status = "held"
+                    state.reconciled_at = None
+                    state.reconciled_by = None
+                    state.reconciliation_reason = None
                 assert (
                     await inbox.sync_one(
                         setup.sessions,
