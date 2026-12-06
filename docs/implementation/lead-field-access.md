@@ -21,7 +21,11 @@ workspace itself before creating the facts. This helper does not query the DB.
 
 `LeadFacts` comes from a tenant-scoped canonical record query. All roles,
 including owners, require the same tenant and active membership. Working members
-read only their own or self-created unassigned leads. Team readers use the
+read their own or self-created unassigned leads. The existing duplicate-merge
+“worked before” exception is an explicit, actor-bound, direct read only: the
+adapter must verify the canonical lineage/time-bounded query before setting
+`worked_before_person_id`. It never permits contact, mutation, export or broader
+list/count queries; expired/unverified evidence is omitted and access denies. Team readers use the
 existing `team.view` capability. Normal reads deny leads in the Bin; bin/restore
 needs its own privileged adapter. Existing archive/sandbox rules stay with their
 existing query; the policy does not invent a new sandbox or archive permission.
@@ -107,7 +111,8 @@ cross-tenant lookup. Reserved migration 0175 remains unused.
 `tests/unit/lead_desk/test_field_access.py` has a synthetic role/purpose/scope
 matrix with independent explicit expected projections. It tests disabled actors,
 logout, membership-person/tenant binding, foreign-tenant owner denial, ownership
-changes, self-created unassigned reads, read-only direct commands, PII masking,
+changes, self-created unassigned reads, verified duplicate-history read-only
+access without contact/export/query expansion, read-only direct commands, PII masking,
 full/basic export separation, pre-query tenant/ownership/field plans without
 preloaded records, unknown fields/actions/purposes, mixed pages,
 empty-page denial, immutable outputs and uniform errors. These are policy unit

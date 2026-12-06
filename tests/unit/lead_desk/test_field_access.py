@@ -377,3 +377,30 @@ def test_denied_list_filters_and_counts_need_no_preloaded_record_to_refuse() -> 
         with pytest.raises(LeadAccessDenied) as caught:
             require_query_fields(actor, fields, purpose=purpose)
         assert str(caught.value) == "This lead is unavailable."
+
+
+def test_verified_duplicate_history_is_a_direct_read_only_exception() -> None:
+    lead = replace(LEAD, owner_person_id=OTHER_PERSON, worked_before_person_id=PERSON)
+    assert project(ACTOR, lead, VALUES).allowed_actions == ("view", "view_pii")
+    for action in (Action.CALL, Action.MESSAGE, Action.EDIT, Action.ASSIGN, Action.EXPORT_BASIC):
+        with pytest.raises(LeadAccessDenied):
+            require_action(ACTOR, lead, action)
+    for purpose in (Purpose.EXPORT_BASIC, Purpose.EXPORT_FULL):
+        with pytest.raises(LeadAccessDenied):
+            project(ACTOR, lead, VALUES, purpose=purpose)
+    # History does not widen ordinary list/count predicates.
+    assert not require_query_fields(ACTOR, []).team_visible
+
+
+def test_duplicate_history_evidence_must_match_actor_tenant_and_live_record() -> None:
+    lead = replace(LEAD, owner_person_id=OTHER_PERSON, worked_before_person_id=PERSON)
+    for denied_lead in (
+        replace(lead, worked_before_person_id=OTHER_PERSON),
+        replace(lead, tenant_id=OTHER_TENANT),
+        replace(lead, binned=True),
+        replace(lead, worked_before_person_id=None),
+    ):
+        with pytest.raises(LeadAccessDenied):
+            project(ACTOR, denied_lead, VALUES)
+    with pytest.raises(LeadAccessDenied):
+        project(replace(ACTOR, membership_active=False), lead, VALUES)
