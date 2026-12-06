@@ -195,6 +195,9 @@ def test_selected_reconciliation_requires_valid_configured_control_tenant(
 async def test_mark_and_prove_uses_sanctioned_boundary_and_zero_call_worker(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(restore_drill_probe, "_prove_email_hold", AsyncMock(return_value=None))
     calls = {"marker": 0, "disposed": 0, "worker": 0}
 
     class FakeTransaction:
@@ -268,6 +271,9 @@ def test_probe_parser_supports_read_only_prove_held_action() -> None:
 async def test_prove_held_reads_existing_hold_and_keeps_provider_calls_zero(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(restore_drill_probe, "_prove_email_hold", AsyncMock(return_value=None))
     calls = {"disposed": 0, "worker": 0}
 
     class FakeTransaction:

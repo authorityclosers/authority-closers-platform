@@ -865,9 +865,11 @@ class RecoveryStateRepository:
                 )
             ),
         )
-        if int(held_outbox or 0) or int(held_jobs or 0):
+        from ac_platform.lead_desk.email.recovery import held_count
+
+        if int(held_outbox or 0) or int(held_jobs or 0) or await held_count(self._session):
             raise ReconciliationRequiredError(
-                "all held outbox events and external jobs must be explicitly reconciled"
+                "all held outbox events, external jobs and emails must be explicitly reconciled"
             )
         normalized_reason = SideEffectHoldPolicy.normalize_reconciliation_reason(reason)
         current_time = recovery_hold_timestamp(now)
@@ -2511,6 +2513,9 @@ async def mark_database_restore(
     state = await RecoveryStateRepository(session).mark_restore(reason=reason, now=now)
     held_outbox = await OutboxRepository(session).hold_for_restore(reason=reason, now=now)
     held_jobs = await JobRepository(session).hold_for_restore(reason=reason, now=now)
+    from ac_platform.lead_desk.email.recovery import hold_for_restore
+
+    await hold_for_restore(session, now=state.marked_at)
     return state, held_outbox, held_jobs
 
 

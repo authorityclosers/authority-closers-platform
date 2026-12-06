@@ -17,7 +17,7 @@ from ac_platform.audit.service import AuditRepository
 from ac_platform.identity.models import Person
 from ac_platform.lead_desk import outreach
 from ac_platform.lead_desk.contracts import OutreachGuard
-from ac_platform.lead_desk.email import providers
+from ac_platform.lead_desk.email import providers, recovery
 from ac_platform.lead_desk.email.content import VARIABLES, Outgoing, address, render
 from ac_platform.lead_desk.email.models import (
     EmailCampaign,
@@ -402,6 +402,7 @@ async def eligible(desk: LeadDesk, lead: Lead, *, automated: bool) -> None:
 
 async def queue(desk: LeadDesk, lead_id: UUID, command: Send) -> EmailMessage:
     await allowed(desk)
+    generation = await recovery.generation(desk.db)
     await lock(desk)
     lead = await desk._lead(lead_id, lock=True)
     old = await desk.db.scalar(
@@ -430,6 +431,7 @@ async def queue(desk: LeadDesk, lead_id: UUID, command: Send) -> EmailMessage:
         actor_id=desk.viewer.person_id,
         command_id=command.command_id,
         request_hash=fingerprint(command),
+        recovery_generation=generation,
         mailbox_id=mb.id,
         mailbox_generation=mb.generation,
         direction="outbound",
@@ -524,6 +526,7 @@ async def subscription(desk: LeadDesk, recipient: str) -> EmailSubscription:
 
 async def create_campaign(desk: LeadDesk, command: CampaignCommand) -> EmailCampaign:
     await allowed(desk, manager=True)
+    generation = await recovery.generation(desk.db)
     await lock(desk)
     old = await desk.db.scalar(
         select(EmailCampaign).where(
@@ -602,6 +605,7 @@ async def create_campaign(desk: LeadDesk, command: CampaignCommand) -> EmailCamp
         actor_id=desk.viewer.person_id,
         command_id=command.command_id,
         request_hash=fingerprint(command),
+        recovery_generation=generation,
         name=command.name.strip(),
         status="running",
         kind=command.kind,
@@ -623,6 +627,7 @@ async def create_campaign(desk: LeadDesk, command: CampaignCommand) -> EmailCamp
             actor_id=desk.viewer.person_id,
             command_id=uuid4(),
             request_hash=row.request_hash,
+            recovery_generation=generation,
             campaign_id=row.id,
             consent_event_id=await consent_proof(desk, lead),
             mailbox_id=reply_mailbox.id,

@@ -59,6 +59,7 @@ def upgrade() -> None:
         sa.Column("actor_id", sa.Uuid(), nullable=False),
         sa.Column("command_id", sa.Uuid(), nullable=False),
         sa.Column("request_hash", sa.String(length=64), nullable=False),
+        sa.Column("recovery_generation", sa.Integer(), nullable=True),
         sa.Column("name", sa.String(length=120), nullable=False),
         sa.Column("status", sa.String(length=16), nullable=False),
         sa.Column("kind", sa.String(length=12), nullable=False),
@@ -151,6 +152,7 @@ def upgrade() -> None:
         sa.Column("actor_id", sa.Uuid(), nullable=False),
         sa.Column("command_id", sa.Uuid(), nullable=False),
         sa.Column("request_hash", sa.String(length=64), nullable=False),
+        sa.Column("recovery_generation", sa.Integer(), nullable=True),
         sa.Column("mailbox_id", sa.Uuid(), nullable=True),
         sa.Column("mailbox_generation", sa.Integer(), nullable=True),
         sa.Column("campaign_id", sa.Uuid(), nullable=True),
@@ -179,7 +181,7 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint(
             "status IN ('queued', 'dispatching', 'accepted', 'uncertain', 'failed', "
-            "'cancelled', 'received', 'delivered', 'bounced', 'replied')",
+            "'cancelled', 'received', 'delivered', 'bounced', 'replied', 'held')",
             name=op.f("ck_lead_email_messages_status"),
         ),
         sa.ForeignKeyConstraint(

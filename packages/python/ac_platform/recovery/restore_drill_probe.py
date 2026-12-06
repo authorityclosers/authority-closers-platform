@@ -21,6 +21,7 @@ from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
+import httpx
 from sqlalchemy import and_, func, select
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
@@ -31,6 +32,9 @@ from ac_platform.http.auth import ROLE_PERMISSIONS
 from ac_platform.identity.models import Person, PersonStatus
 from ac_platform.identity.models import Session as IdentitySession
 from ac_platform.kernel.authz import ActorContext
+from ac_platform.lead_desk.email import recovery as email_recovery
+from ac_platform.lead_desk.email import runner as email_runner
+from ac_platform.lead_desk.email.models import EmailMessage
 from ac_platform.outbox import (
     RecoveryStateRepository,
     mark_database_restore,
@@ -162,7 +166,9 @@ async def mark_and_prove(target: ProbeTarget, *, reason: str) -> dict[str, objec
             }
 
         worker_proof = await _prove_worker_hold(sessions)
+        email_proof = await _prove_email_hold(sessions)
         return {
+            **({"email_hold_proof": email_proof} if email_proof is not None else {}),
             "action": "mark-and-prove",
             "restore_marker": marker,
             "worker_hold_proof": worker_proof,
@@ -202,6 +208,57 @@ async def _prove_worker_hold(sessions: Any) -> dict[str, object]:
     }
 
 
+async def _prove_email_hold(sessions: Any) -> dict[str, int] | None:
+    async with sessions() as db:
+        if not await email_recovery.installed(db):
+            return None
+        before = list(
+            (
+                await db.execute(
+                    select(EmailMessage.id, EmailMessage.status, EmailMessage.lease_id).order_by(
+                        EmailMessage.id
+                    )
+                )
+            ).all()
+        )
+    provider_calls = 0
+
+    def provider_must_not_be_called(_request: httpx.Request) -> httpx.Response:
+        nonlocal provider_calls
+        provider_calls += 1
+        raise ProbeError("lead email provider dispatch was attempted during restore hold")
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(provider_must_not_be_called)
+    ) as client:
+        processed = await email_runner.run_pass(
+            sessions,
+            client,
+            environment="test",
+            origin="https://app.salesxray.in",
+            external_side_effects_hold=False,
+        )
+    async with sessions() as db:
+        after = list(
+            (
+                await db.execute(
+                    select(EmailMessage.id, EmailMessage.status, EmailMessage.lease_id).order_by(
+                        EmailMessage.id
+                    )
+                )
+            ).all()
+        )
+    active = sum(row.status in {"queued", "dispatching", "uncertain"} for row in after)
+    if before != after or active or processed or provider_calls:
+        raise ProbeError("lead email restore hold proof failed")
+    return {
+        "active": active,
+        "held": sum(row.status == "held" for row in after),
+        "processed": processed,
+        "provider_calls": provider_calls,
+    }
+
+
 async def prove_held(target: ProbeTarget) -> dict[str, object]:
     """Prove a pre-existing hold after a schema-only migration."""
 
@@ -214,7 +271,9 @@ async def prove_held(target: ProbeTarget) -> dict[str, object]:
                 "generation": state.generation,
                 "status": state.status,
             }
+        email_proof = await _prove_email_hold(sessions)
         return {
+            **({"email_hold_proof": email_proof} if email_proof is not None else {}),
             "action": "prove-held",
             "recovery_state": recovery_state,
             "worker_hold_proof": await _prove_worker_hold(sessions),

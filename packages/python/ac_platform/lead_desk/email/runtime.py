@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 
 
 def attach(app: FastAPI, ctx: RouteContext) -> None:
-    if ctx.settings.environment in {"local", "test"}:
+    if ctx.settings.environment in {"local", "test"} or ctx.settings.external_side_effects_hold:
         return
     original = app.router.lifespan_context
 
@@ -36,6 +36,7 @@ def attach(app: FastAPI, ctx: RouteContext) -> None:
                         ctx.sessions,
                         client,
                         environment=ctx.settings.environment,
+                        external_side_effects_hold=ctx.settings.external_side_effects_hold,
                         origin=str(ctx.settings.sales_xray_app_url or ""),
                     )
                     await automation.finish_bulk(ctx.sessions)

@@ -8,7 +8,7 @@ from uuid import uuid5
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ac_platform.lead_desk.email import providers, service
+from ac_platform.lead_desk.email import providers, recovery, service
 from ac_platform.lead_desk.email.content import ContentError, Outgoing, render
 from ac_platform.lead_desk.email.models import (
     EmailCampaign,
@@ -53,6 +53,7 @@ async def enroll(
             )
             try:
                 await service.allowed(desk, manager=True)
+                generation = await recovery.generation(db, expected=job.recovery_generation or 0)
             except DeskError:
                 job.scanned_at = now
                 continue
@@ -125,6 +126,7 @@ async def enroll(
                         actor_id=job.actor_id,
                         command_id=cancelled_id,
                         request_hash=job.request_hash,
+                        recovery_generation=generation,
                         mailbox_id=mb.id,
                         mailbox_generation=mb.generation,
                         campaign_id=job.id,
@@ -162,6 +164,7 @@ async def enroll(
                     actor_id=job.actor_id,
                     command_id=out.id,
                     request_hash=job.request_hash,
+                    recovery_generation=generation,
                     mailbox_id=mb.id,
                     mailbox_generation=mb.generation,
                     campaign_id=job.id,

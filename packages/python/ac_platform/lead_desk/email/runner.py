@@ -17,7 +17,7 @@ from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ac_platform.lead_desk import outreach
-from ac_platform.lead_desk.email import providers, service
+from ac_platform.lead_desk.email import providers, recovery, service
 from ac_platform.lead_desk.email.content import Outgoing, address, render
 from ac_platform.lead_desk.email.models import EmailCampaign, EmailMailbox, EmailMessage
 from ac_platform.lead_desk.errors import DeskError
@@ -184,8 +184,15 @@ async def recover(db: AsyncSession, now: datetime, *, limit: int = 100) -> int:
 
 
 async def claim(
-    sessions: async_sessionmaker[AsyncSession], message_id: UUID, *, now: datetime, environment: str
+    sessions: async_sessionmaker[AsyncSession],
+    message_id: UUID,
+    *,
+    now: datetime,
+    environment: str,
+    external_side_effects_hold: bool = True,
 ) -> UUID | None:
+    if external_side_effects_hold:
+        return None
     async with sessions() as db, db.begin():
         initial = await db.get(EmailMessage, message_id)
         if initial is None:
@@ -193,6 +200,7 @@ async def claim(
         # Identity fences always precede tenant serialization, as in HTTP auth.
         try:
             desk = await desk_for(db, initial, now)
+            await recovery.generation(db, expected=initial.recovery_generation or 0)
         except DeskError:
             return None
         await service.lock(desk)
@@ -323,8 +331,11 @@ async def deliver(
     now: datetime,
     environment: str,
     origin: str,
+    external_side_effects_hold: bool = True,
 ) -> str | None:
     """Acknowledge only the exact committed attempt. Never retry a send in this function."""
+    if external_side_effects_hold:
+        return None
     async with sessions() as db, db.begin():
         initial = await db.get(EmailMessage, message_id)
         if initial is None:
@@ -332,6 +343,7 @@ async def deliver(
         # Identity fences always precede tenant serialization, as in HTTP auth.
         try:
             desk = await desk_for(db, initial, now)
+            await recovery.generation(db, expected=initial.recovery_generation or 0)
         except DeskError:
             return None
         await service.lock(desk)
@@ -408,9 +420,16 @@ async def run_pass(
     environment: str,
     origin: str,
     limit: int = 20,
+    external_side_effects_hold: bool = True,
 ) -> int:
+    if external_side_effects_hold:
+        return 0
     now = datetime.now(UTC)
     async with sessions() as db, db.begin():
+        try:
+            await recovery.generation(db)
+        except DeskError:
+            return 0
         await recover(db, now)
         ids = list(
             await db.scalars(
@@ -432,7 +451,13 @@ async def run_pass(
         )
     count = 0
     for message_id in ids:
-        lease = await claim(sessions, message_id, now=datetime.now(UTC), environment=environment)
+        lease = await claim(
+            sessions,
+            message_id,
+            now=datetime.now(UTC),
+            environment=environment,
+            external_side_effects_hold=external_side_effects_hold,
+        )
         if lease is not None:
             await deliver(
                 sessions,
@@ -442,6 +467,7 @@ async def run_pass(
                 now=datetime.now(UTC),
                 environment=environment,
                 origin=origin,
+                external_side_effects_hold=external_side_effects_hold,
             )
             count += 1
     return count

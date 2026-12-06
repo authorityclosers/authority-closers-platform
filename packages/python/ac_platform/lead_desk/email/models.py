@@ -117,6 +117,7 @@ class EmailCampaign(Base):
     actor_id: Mapped[UUID] = mapped_column(Uuid)
     command_id: Mapped[UUID] = mapped_column(Uuid)
     request_hash: Mapped[str] = mapped_column(String(64))
+    recovery_generation: Mapped[int | None] = mapped_column(Integer)
     name: Mapped[str] = mapped_column(String(120))
     status: Mapped[str] = mapped_column(String(16))
     kind: Mapped[str] = mapped_column(String(12))
@@ -165,7 +166,7 @@ class EmailMessage(Base):
         CheckConstraint("direction IN ('outbound', 'inbound')", name="direction"),
         CheckConstraint(
             "status IN ('queued', 'dispatching', 'accepted', 'uncertain', 'failed', "
-            "'cancelled', 'received', 'delivered', 'bounced', 'replied')",
+            "'cancelled', 'received', 'delivered', 'bounced', 'replied', 'held')",
             name="status",
         ),
         CheckConstraint("(status = 'dispatching') = (lease_id IS NOT NULL)", name="lease"),
@@ -178,6 +179,7 @@ class EmailMessage(Base):
     actor_id: Mapped[UUID] = mapped_column(Uuid)
     command_id: Mapped[UUID] = mapped_column(Uuid)
     request_hash: Mapped[str] = mapped_column(String(64))
+    recovery_generation: Mapped[int | None] = mapped_column(Integer)
     mailbox_id: Mapped[UUID | None] = mapped_column(Uuid)
     mailbox_generation: Mapped[int | None] = mapped_column(Integer)
     campaign_id: Mapped[UUID | None] = mapped_column(Uuid)

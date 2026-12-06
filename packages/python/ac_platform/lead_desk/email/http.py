@@ -19,7 +19,7 @@ from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
 from ac_platform.lead_desk import outreach
-from ac_platform.lead_desk.email import inbox, providers, reconcile, service, webhook
+from ac_platform.lead_desk.email import inbox, providers, reconcile, recovery, service, webhook
 from ac_platform.lead_desk.email.content import VARIABLES, ContentError, render
 from ac_platform.lead_desk.email.models import (
     EmailCampaign,
@@ -30,6 +30,7 @@ from ac_platform.lead_desk.email.models import (
 )
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.store import LeadDesk, Viewer, person_name
+from ac_platform.outbox.repository import RecoveryStateRepository
 from ac_platform.tenancy.models import Membership, Organisation
 
 PRIVATE = {"Cache-Control": "private, no-store", "Vary": "Cookie", "Referrer-Policy": "no-referrer"}
@@ -39,6 +40,10 @@ class Consent(service.Command):
     command_id: UUID
     agreed: bool
     evidence: str = Field(min_length=1, max_length=200)
+
+
+class CloseHeld(service.Command):
+    reason: str = Field(min_length=1, max_length=500)
 
 
 class Change(service.Command):
@@ -489,6 +494,7 @@ def install(application: FastAPI, ctx: RouteContext) -> None:
     ) -> dict[str, str]:
         async with desk_for(request, response, write=True) as desk:
             await service.allowed(desk, manager=True)
+            await RecoveryStateRepository(desk.db).get(shared_lock=True)
             await service.lock(desk)
             row = await desk.db.scalar(
                 select(EmailCampaign)
@@ -499,9 +505,18 @@ def install(application: FastAPI, ctx: RouteContext) -> None:
                 raise DeskError(404, "This campaign isn't here.")
             if row.status in {"cancelled", "complete"}:
                 raise DeskError(409, "This campaign has ended.")
+            if command.status == "running":
+                await recovery.generation(desk.db, expected=row.recovery_generation or 0)
             row.status = command.status
             await service.audit(desk, "campaign_status", row.id, {"status": row.status})
             return {"id": str(row.id), "status": row.status}
+
+    @router.post("/messages/{message_id}/close-held")
+    async def close_held(
+        message_id: UUID, command: CloseHeld, request: Request, response: Response
+    ) -> dict[str, Any]:
+        async with desk_for(request, response, write=True) as desk:
+            return message_view(await recovery.close_held(desk, message_id, reason=command.reason))
 
     @router.post("/webhooks/resend")
     async def resend_webhook(request: Request) -> dict[str, bool]:
