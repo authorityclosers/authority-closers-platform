@@ -30,8 +30,9 @@ const health = (extra: Partial<RecordingHealth> = {}): RecordingHealth => ({
   ...extra,
 });
 const cases = [
-  { title: "Recording not found", value: null },
+  { id: "missing", title: "Recording not found", value: null },
   {
+    id: "folder",
     title: "Folder access lost",
     value: health({
       state: "permission_lost",
@@ -39,12 +40,14 @@ const cases = [
       fix: "folder",
     }),
   },
-  { title: "Auto record is off", value: health() },
+  { id: "off", title: "Auto record is off", value: health() },
   {
+    id: "stale",
     title: "Old phone status",
     value: health({ checkedAt: now - 10 * 60_000 }),
   },
   {
+    id: "none",
     title: "No call recorder",
     value: health({
       state: "no_recorder",
@@ -53,6 +56,7 @@ const cases = [
     }),
   },
   {
+    id: "unsupported",
     title: "Phone app cannot record",
     value: health({
       state: "third_party_dialer",
@@ -61,7 +65,8 @@ const cases = [
     }),
   },
 ];
-export function RecordingNudgePreview() {
+export function RecordingNudgePreview({ state = "all" }: { state?: string }) {
+  const show = (id: string) => state === "all" || state === id;
   const uploaded = trackFor(
     null,
     { ...call, state: "uploaded" },
@@ -74,51 +79,57 @@ export function RecordingNudgePreview() {
     <main className={styles.main} data-recording-nudge-fixture>
       <h1>Call recording</h1>
       <p>Find this call’s recording and check the next step.</p>
-      {cases.map(({ title, value }) => (
-        <Panel key={title} title={title}>
+      {cases
+        .filter(({ id }) => show(id))
+        .map(({ title, value }) => (
+          <Panel key={title} title={title}>
+            <div className={styles.row}>
+              <CallTrack
+                track={
+                  trackFor(
+                    null,
+                    call,
+                    false,
+                    null,
+                    { pick: false, health: value },
+                    now,
+                  )!
+                }
+              />
+            </div>
+          </Panel>
+        ))}
+      {show("arrived") ? (
+        <Panel title="Recording arrived">
           <div className={styles.row}>
-            <CallTrack
-              track={
-                trackFor(
-                  null,
-                  call,
-                  false,
-                  null,
-                  { pick: false, health: value },
-                  now,
-                )!
-              }
+            <CallTrack track={uploaded} />
+          </div>
+        </Panel>
+      ) : null}
+      {show("saved") ? (
+        <Panel title="Saved call without a recorder">
+          <div className={styles.row}>
+            <CallReportProgress
+              first="Taylor"
+              track={trackFor(
+                null,
+                call,
+                false,
+                null,
+                {
+                  pick: false,
+                  health: health({
+                    state: "no_recorder",
+                    cause: "no_recorder",
+                    fix: "manual",
+                  }),
+                },
+                now,
+              )}
             />
           </div>
         </Panel>
-      ))}
-      <Panel title="Recording arrived">
-        <div className={styles.row}>
-          <CallTrack track={uploaded} />
-        </div>
-      </Panel>
-      <Panel title="Saved call without a recorder">
-        <div className={styles.row}>
-          <CallReportProgress
-            first="Taylor"
-            track={trackFor(
-              null,
-              call,
-              false,
-              null,
-              {
-                pick: false,
-                health: health({
-                  state: "no_recorder",
-                  cause: "no_recorder",
-                  fix: "manual",
-                }),
-              },
-              now,
-            )}
-          />
-        </div>
-      </Panel>
+      ) : null}
     </main>
   );
 }
