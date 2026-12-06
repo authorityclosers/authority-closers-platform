@@ -862,3 +862,95 @@ def test_email_model_metadata_matches_frozen_migration(postgres_harness: Any) ->
             },
         )
         assert compare_metadata(context, model_metadata()) == []
+
+
+def test_real_read_auth_concurrent_email_reads_dispatch_and_disconnect(
+    postgres_harness: Any, tmp_path: Path, configured: providers.App
+) -> None:
+    """Three authenticated readers retain shared identity locks at the same time.
+
+    The old advisory -> membership upgrade deterministically deadlocks here.
+    Dispatch and disconnect also overlap those retained real authentication fences.
+    """
+    from contextlib import asynccontextmanager
+
+    from fastapi import FastAPI
+
+    async def exercise() -> None:
+        setup, lead_id, mailbox_id = await setup_world(postgres_harness, tmp_path, configured)
+        try:
+            message_id = await queued(setup, lead_id, mailbox_id)
+            barrier = asyncio.Barrier(3)
+            readers_authenticated = asyncio.Event()
+            original_read = setup.require_actor.read_only
+
+            async def read_actor(request: Any) -> Any:
+                async with asynccontextmanager(original_read)(request) as auth:
+                    await barrier.wait()
+                    readers_authenticated.set()
+                    yield auth
+
+            async def write_actor(request: Any) -> Any:
+                async for auth in setup.require_actor(request):
+                    yield auth
+
+            write_actor.read_only = read_actor  # type: ignore[attr-defined]
+            app = FastAPI()
+            settings = setup.settings.model_copy(
+                update={"public_learner_tenant_id": uuid4(), "operations_tenant_id": uuid4()}
+            )
+            email_http.install(app, RouteContext(settings, write_actor, setup.sessions))
+            calls = []
+
+            async def provider(request: httpx.Request) -> httpx.Response:
+                calls.append(request.url.path)
+                return httpx.Response(202)
+
+            async with (
+                httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=app),
+                    base_url=ORIGIN,
+                    cookies={setup.settings.session_cookie_name: setup.token},
+                ) as client,
+                httpx.AsyncClient(transport=httpx.MockTransport(provider)) as sender,
+            ):
+
+                async def dispatch() -> None:
+                    await readers_authenticated.wait()
+                    lease = await runner.claim(
+                        setup.sessions, message_id, now=datetime.now(UTC), environment="staging"
+                    )
+                    if lease is not None:
+                        await runner.deliver(
+                            setup.sessions,
+                            message_id,
+                            lease,
+                            sender,
+                            now=datetime.now(UTC),
+                            environment="staging",
+                            origin=ORIGIN,
+                        )
+
+                async def disconnect() -> httpx.Response:
+                    await readers_authenticated.wait()
+                    return await client.post(
+                        f"{BASE}/mailboxes/{mailbox_id}/disconnect", headers=WRITE
+                    )
+
+                results = await asyncio.wait_for(
+                    asyncio.gather(
+                        client.get(BASE + "/settings"),
+                        client.get(BASE + f"/leads/{lead_id}"),
+                        client.get(BASE + "/templates"),
+                        dispatch(),
+                        disconnect(),
+                    ),
+                    timeout=10,
+                )
+                assert [result.status_code for result in results[:3]] == [200, 200, 200]
+                assert results[4].status_code == 200
+                assert len(calls) <= 1
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())

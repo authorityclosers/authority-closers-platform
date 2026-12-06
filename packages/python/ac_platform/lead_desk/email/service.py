@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select, text
 
 from ac_platform.audit.service import AuditRepository
+from ac_platform.identity.models import Person
 from ac_platform.lead_desk import outreach
 from ac_platform.lead_desk.contracts import OutreachGuard
 from ac_platform.lead_desk.email import providers
@@ -31,7 +32,7 @@ from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.models import Lead, LeadEvent
 from ac_platform.lead_desk.store import SELLER_ROLES, LeadDesk
 from ac_platform.lead_desk.vocabulary import STAGE_LABELS
-from ac_platform.tenancy.models import Membership
+from ac_platform.tenancy.models import Membership, Tenant
 
 
 class Command(BaseModel):
@@ -95,7 +96,14 @@ async def audit(desk: LeadDesk, action: str, resource: UUID, payload: dict[str, 
 
 
 async def allowed(desk: LeadDesk, *, manager: bool = False) -> None:
-    await lock(desk)
+    # Match authentication's Person -> Tenant -> Membership order. Shared
+    # fences retain revocation protection without upgrading concurrent readers.
+    person = await desk.db.scalar(
+        select(Person).where(Person.id == desk.viewer.person_id).with_for_update(read=True)
+    )
+    tenant = await desk.db.scalar(
+        select(Tenant).where(Tenant.id == desk.tenant_id).with_for_update(read=True)
+    )
     role = await desk.db.scalar(
         select(Membership.role)
         .where(
@@ -104,10 +112,14 @@ async def allowed(desk: LeadDesk, *, manager: bool = False) -> None:
             Membership.status == "active",
             Membership.ended_at.is_(None),
         )
-        .with_for_update()
+        .with_for_update(read=True)
     )
     if (
-        role != desk.viewer.role
+        person is None
+        or person.status != "active"
+        or tenant is None
+        or tenant.status != "active"
+        or role != desk.viewer.role
         or role not in SELLER_ROLES
         or (manager and not desk.viewer.can_manage)
     ):

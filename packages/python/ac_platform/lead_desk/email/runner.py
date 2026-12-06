@@ -49,14 +49,12 @@ def recipient_allowed(recipient: str, environment: str) -> bool:
 
 async def desk_for(db: AsyncSession, row: EmailMessage, now: datetime) -> LeadDesk:
     role = await db.scalar(
-        select(Membership.role)
-        .where(
+        select(Membership.role).where(
             Membership.tenant_id == row.tenant_id,
             Membership.person_id == row.actor_id,
             Membership.status == "active",
             Membership.ended_at.is_(None),
         )
-        .with_for_update()
     )
     desk = LeadDesk(db, Viewer(row.actor_id, row.tenant_id, role or "", "Email sender"), now=now)
     await service.allowed(desk, manager=row.campaign_id is not None)
@@ -192,10 +190,12 @@ async def claim(
         initial = await db.get(EmailMessage, message_id)
         if initial is None:
             return None
-        locking = LeadDesk(
-            db, Viewer(initial.actor_id, initial.tenant_id, "", "Email lock"), now=now
-        )
-        await service.lock(locking)
+        # Identity fences always precede tenant serialization, as in HTTP auth.
+        try:
+            desk = await desk_for(db, initial, now)
+        except DeskError:
+            return None
+        await service.lock(desk)
         row = await db.scalar(
             select(EmailMessage)
             .where(EmailMessage.id == message_id)
@@ -205,7 +205,6 @@ async def claim(
         if row is None or row.status != "queued":
             return None
         try:
-            desk = await desk_for(db, row, now)
             # All per-tenant commands follow the same ordering, preventing quota races.
             await service.lock(desk)
             if row.campaign_id is not None:
@@ -330,10 +329,12 @@ async def deliver(
         initial = await db.get(EmailMessage, message_id)
         if initial is None:
             return None
-        locking = LeadDesk(
-            db, Viewer(initial.actor_id, initial.tenant_id, "", "Email lock"), now=now
-        )
-        await service.lock(locking)
+        # Identity fences always precede tenant serialization, as in HTTP auth.
+        try:
+            desk = await desk_for(db, initial, now)
+        except DeskError:
+            return None
+        await service.lock(desk)
         row = await db.scalar(
             select(EmailMessage)
             .where(EmailMessage.id == message_id)
@@ -346,7 +347,6 @@ async def deliver(
         started = False
         mb = None
         try:
-            desk = await desk_for(db, row, now)
             await service.lock(desk)
             if row.attempted_at is None or now >= row.attempted_at + ATTEMPT_TTL:
                 raise providers.DeliveryUncertain()
