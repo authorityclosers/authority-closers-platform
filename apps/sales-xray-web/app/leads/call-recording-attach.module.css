@@ -24,6 +24,9 @@
 .body p {
   margin: 0;
 }
+.body h2 {
+  padding-inline-end: 44px;
+}
 .picker {
   display: grid;
   gap: 8px;
