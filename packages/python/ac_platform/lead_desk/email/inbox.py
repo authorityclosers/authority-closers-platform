@@ -18,9 +18,10 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ac_platform.lead_desk.email import providers, runner, service, threading
+from ac_platform.lead_desk.email import providers, recovery, runner, service, threading
 from ac_platform.lead_desk.email.content import Rendered, address
 from ac_platform.lead_desk.email.models import EmailMailbox, EmailMessage
+from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.models import Lead, LeadTouch
 from ac_platform.lead_desk.store import LeadDesk, Viewer
 from ac_platform.tenancy.models import Membership
@@ -187,14 +188,14 @@ async def sync_one(
     client: httpx.AsyncClient,
     *,
     now: datetime,
+    external_side_effects_hold: bool = True,
 ) -> int:
+    if external_side_effects_hold:
+        return 0
     async with sessions() as db, db.begin():
         initial = await db.get(EmailMailbox, mailbox_id)
         if initial is None:
             return 0
-        await service.lock(
-            LeadDesk(db, Viewer(initial.person_id, initial.tenant_id, "", "Email sync"), now=now)
-        )
         role = await db.scalar(
             select(Membership.role).where(
                 Membership.tenant_id == initial.tenant_id,
@@ -207,6 +208,10 @@ async def sync_one(
             db, Viewer(initial.person_id, initial.tenant_id, role or "", "Email sync"), now=now
         )
         await service.allowed(desk)
+        try:
+            await recovery.generation(db)
+        except DeskError:
+            return 0
         await service.lock(desk)
         mb = await service.mailbox(desk, mailbox_id)
         cfg = providers.app(cast(providers.Provider, mb.provider))

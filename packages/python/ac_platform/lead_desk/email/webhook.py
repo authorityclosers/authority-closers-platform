@@ -132,7 +132,7 @@ async def apply(
         if bad:
             sub = await service.subscription(desk, row.recipient)
             sub.suppressed_at = sub.suppressed_at or now
-        if bad and row.status != "bounced":
+        if bad and row.status not in {"bounced", "held"}:
             service.transition(desk, row, "bounced", "provider_" + kind.partition(".")[2])
         elif not bad and row.status in {"accepted", "dispatching", "uncertain"}:
             service.transition(desk, row, "delivered" if kind == "email.delivered" else "accepted")

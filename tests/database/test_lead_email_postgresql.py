@@ -551,10 +551,23 @@ def test_reply_sync_authenticates_lineage_and_deduplicates(
                 )
 
             async with httpx.AsyncClient(transport=httpx.MockTransport(provider)) as client:
-                assert await inbox.sync_one(setup.sessions, mailbox_id, client, now=now) == 1
                 assert (
                     await inbox.sync_one(
-                        setup.sessions, mailbox_id, client, now=now + timedelta(seconds=1)
+                        setup.sessions,
+                        mailbox_id,
+                        client,
+                        now=now,
+                        external_side_effects_hold=False,
+                    )
+                    == 1
+                )
+                assert (
+                    await inbox.sync_one(
+                        setup.sessions,
+                        mailbox_id,
+                        client,
+                        now=now + timedelta(seconds=1),
+                        external_side_effects_hold=False,
                     )
                     == 0
                 )
@@ -1484,6 +1497,43 @@ def test_bulk_activation_defaults_off_and_stops_already_queued_work(
             async with setup.sessions() as db:
                 row = await db.get(EmailMessage, message_id)
                 assert row is not None and row.attempted_at is None and row.status == "cancelled"
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_inbox_honors_local_and_database_holds_without_provider_reads(
+    postgres_harness: Any, tmp_path: Path, configured: providers.App
+) -> None:
+    from ac_platform.outbox.models import OperationsRecoveryState
+
+    async def exercise() -> None:
+        setup, _, mailbox_id = await setup_world(postgres_harness, tmp_path, configured)
+        try:
+
+            def provider(_request: httpx.Request) -> httpx.Response:
+                pytest.fail("held email runtime must not call a mailbox provider")
+
+            async with httpx.AsyncClient(transport=httpx.MockTransport(provider)) as client:
+                assert (
+                    await inbox.sync_one(setup.sessions, mailbox_id, client, now=datetime.now(UTC))
+                    == 0
+                )
+                async with setup.sessions() as db, db.begin():
+                    state = await db.get(OperationsRecoveryState, 1)
+                    assert state is not None
+                    state.status = "held"
+                assert (
+                    await inbox.sync_one(
+                        setup.sessions,
+                        mailbox_id,
+                        client,
+                        now=datetime.now(UTC),
+                        external_side_effects_hold=False,
+                    )
+                    == 0
+                )
         finally:
             await setup.engine.dispose()
 

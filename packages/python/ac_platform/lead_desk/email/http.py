@@ -241,7 +241,13 @@ def install(application: FastAPI, ctx: RouteContext) -> None:
         async with desk_for(request, response, write=True) as desk:
             await service.mailbox(desk, mailbox_id)
         async with httpx.AsyncClient() as client:
-            added = await inbox.sync_one(ctx.sessions, mailbox_id, client, now=datetime.now(UTC))
+            added = await inbox.sync_one(
+                ctx.sessions,
+                mailbox_id,
+                client,
+                now=datetime.now(UTC),
+                external_side_effects_hold=ctx.settings.external_side_effects_hold,
+            )
         return {"added": added}
 
     @router.get("/leads/{lead_id}")

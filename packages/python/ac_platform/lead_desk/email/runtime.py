@@ -75,7 +75,11 @@ def attach(app: FastAPI, ctx: RouteContext) -> None:
                         with suppress(TimeoutError):
                             async with asyncio.timeout(50):
                                 await inbox.sync_one(
-                                    ctx.sessions, mailbox_id, client, now=datetime.now(UTC)
+                                    ctx.sessions,
+                                    mailbox_id,
+                                    client,
+                                    now=datetime.now(UTC),
+                                    external_side_effects_hold=ctx.settings.external_side_effects_hold,
                                 )
                 except Exception:  # noqa: BLE001 - bounded loop survives, attempts recover durably
                     log.warning("Lead email pass needs attention")
