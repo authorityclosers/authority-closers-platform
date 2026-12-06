@@ -853,7 +853,9 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                     LeadWhatsAppNumber.tenant_id == desk.tenant_id,
                     LeadWhatsAppNumber.status == "active",
                 )
-                .with_for_update()
+                # Match policy saves: serialize config writers without queuing
+                # behind message FK readers and delaying a later pause request.
+                .with_for_update(key_share=True)
                 .execution_options(populate_existing=True)
             )
             if row is None:

@@ -135,7 +135,9 @@ async def change(
             LeadWhatsAppNumber.tenant_id == desk.tenant_id,
             LeadWhatsAppNumber.status == "active",
         )
-        .with_for_update()
+        # NO KEY UPDATE serializes policy writers without waiting for the KEY
+        # SHARE lock held by a message's number FK during upload/bulk dispatch.
+        .with_for_update(key_share=True)
         .execution_options(populate_existing=True)
     )
     if row is None:
