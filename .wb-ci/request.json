@@ -1,0 +1,35 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "e8c692ea4c993f9b37019eb6cb5a64bfd069b106",
+  "full": false,
+  "checks": [
+    "web",
+    "visual"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/leads/calls-report.module.css",
+    "apps/sales-xray-web/app/leads/calls-report.test.tsx",
+    "apps/sales-xray-web/app/leads/calls-report.tsx",
+    "apps/sales-xray-web/app/reports/report-read.test.ts",
+    "apps/sales-xray-web/app/reports/report-read.ts",
+    "apps/sales-xray-web/app/reports/reports-hub.tsx",
+    "apps/sales-xray-web/app/reports/reports-load.test.tsx",
+    "apps/sales-xray-web/app/review-fixture/reports/reports-preview.test.tsx",
+    "apps/sales-xray-web/app/review-fixture/reports/reports-preview.tsx",
+    "evidence/SX-SWEEP-759/PROOF.md",
+    "evidence/SX-SWEEP-759/capture-recovery.mjs"
+  ],
+  "routes": [
+    "/review-fixture/reports?failed=1",
+    "/review-fixture/reports?quiet=1",
+    "/review-fixture/reports?loading=1",
+    "/review-fixture/reports?calls=1",
+    "/review-fixture/reports?calls=1&failed=1",
+    "/review-fixture/reports?calls=1&quiet=1",
+    "/review-fixture/reports?calls=1&loading=1"
+  ],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "acdev@SX-SWEEP"
+}
