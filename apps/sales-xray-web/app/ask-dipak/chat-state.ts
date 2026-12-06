@@ -31,6 +31,7 @@ export type Summary = Omit<Conversation, "messages"> & {
 export type ChatState = {
   active: string | null;
   screen?: "home" | "chat";
+  mode?: "chat" | "mentor";
   draft: string;
   language: Language;
   introduced: boolean;
@@ -80,6 +81,7 @@ export function readState(key: string): ChatState {
     if (preferences)
       return {
         ...EMPTY_CHAT_STATE,
+        mode: preferences.mode === "chat" ? "chat" : "mentor",
         introduced: preferences.introduced === true,
         challengeDismissed:
           typeof preferences.challengeDismissed === "string"
@@ -103,6 +105,7 @@ export function saveState(key: string, state: ChatState) {
     localStorage.setItem(
       `${key}:preferences`,
       JSON.stringify({
+        mode: state.mode === "chat" ? "chat" : "mentor",
         introduced: state.introduced,
         challengeDismissed: state.challengeDismissed,
         language: state.language,

@@ -7,18 +7,16 @@ import {
   ChevronRight,
   History,
   MessageCircle,
-  Sparkles,
   Target,
-  X,
   Zap,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
-import { COPY } from "./copy";
+import { useState } from "react";
+import { Sheet } from "../ui/sheet";
+import { DsScope } from "../ds/scope";
 import { go } from "./nav";
 import css from "./chat.module.css";
 
 export function LearningHome({
-  composer,
   busy,
   missions,
   report,
@@ -28,8 +26,9 @@ export function LearningHome({
   challenge,
   onDismissChallenge,
   onSaved,
+  onFocus,
+  onAbout,
 }: {
-  composer: ReactNode;
   busy: boolean;
   missions: number | null;
   report: string | null;
@@ -39,58 +38,49 @@ export function LearningHome({
   challenge: boolean;
   onDismissChallenge: () => void;
   onSaved: () => void;
+  onFocus: () => void;
+  onAbout: () => void;
 }) {
-  const [about, setAbout] = useState(false);
+  const [learning, setLearning] = useState(false);
+  const [formats, setFormats] = useState(false);
+  const select = (action: () => void) => {
+    setLearning(false);
+    action();
+  };
   return (
     <div className={css.welcome}>
+      <button
+        className={css.missionPill}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={learning}
+        onClick={() => setLearning(true)}
+      >
+        <Target size={18} aria-hidden="true" />
+        <span>More ways to learn</span>
+        <ChevronRight size={16} aria-hidden="true" />
+      </button>
       <div className={css.hero}>
-        <span className={css.mentorMark}>
-          <Sparkles size={28} aria-hidden="true" />
-        </span>
-        <div>
-          <p className={css.eyebrow}>Your AI sales mentor</p>
-          <h2>Hey! Dipak this side.</h2>
-          <p lang="hi">आज किस चीज़ में मदद चाहिए?</p>
-        </div>
-      </div>
-      <p className={css.homeIntro}>
-        Ask about a real sales situation. Get a practical answer, then practise
-        if you want.{" "}
-        <button
-          type="button"
-          aria-expanded={about}
-          onClick={() => setAbout(!about)}
-        >
-          {about ? "Read less" : "Read more"}
+        <h2>Hey! Dipak this side.</h2>
+        <p lang="hi">आज किस चीज़ में मदद चाहिए?</p>
+        <p className={css.hint}>AI mentor based on Dipak’s approved material</p>
+        <button type="button" className={css.readMore} onClick={onAbout}>
+          Read more
         </button>
-      </p>
-      {about && (
-        <div className={css.about}>
-          <p>
-            AI guidance based on Dipak’s approved lessons. Generated answers are
-            sample guidance.
-          </p>
-          {COPY.intro.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </div>
-      )}
-      <section className={css.starters} aria-label="Start a conversation">
-        <h3>Start a conversation</h3>
+      </div>
+      <div className={css.starters} aria-label="Start a conversation">
         <button
           type="button"
           disabled={busy}
           onClick={() => onAsk("Customer says price is high")}
         >
-          <span className={css.letter}>A</span>
-          <span>Customer says price is high</span>
-          <ChevronRight size={19} aria-hidden="true" />
+          <strong>Price objection</strong>
+          <span lang="hi">ग्राहक कह रहा है कीमत ज़्यादा है</span>
         </button>
         {report ? (
           <a href={`/analysis/calls/${encodeURIComponent(report)}`}>
-            <span className={css.letter}>B</span>
-            <span>What should I improve from my last call?</span>
-            <ChevronRight size={19} aria-hidden="true" />
+            <strong>Improve my last call</strong>
+            <span lang="hi">पिछली कॉल में क्या बेहतर कर सकता हूँ?</span>
           </a>
         ) : (
           <button
@@ -98,9 +88,8 @@ export function LearningHome({
             disabled={busy}
             onClick={() => onAsk("How can I ask better discovery questions?")}
           >
-            <span className={css.letter}>B</span>
-            <span>How can I ask better discovery questions?</span>
-            <ChevronRight size={19} aria-hidden="true" />
+            <strong>Ask better questions</strong>
+            <span lang="hi">ग्राहक की ज़रूरत कैसे समझूँ?</span>
           </button>
         )}
         <button
@@ -108,22 +97,31 @@ export function LearningHome({
           disabled={busy}
           onClick={() => onAsk("Practise closing with me")}
         >
-          <span className={css.letter}>C</span>
-          <span>Practise closing with me</span>
-          <ChevronRight size={19} aria-hidden="true" />
+          <strong>Practise closing</strong>
+          <span lang="hi">बात को डील तक कैसे ले जाऊँ?</span>
         </button>
-        {composer}
-      </section>
-      <details className={css.learning}>
-        <summary>
-          More ways to learn <ChevronRight size={18} aria-hidden="true" />
-        </summary>
-        <div className={css.learningBody}>
-          <h3>Build your skills</h3>
-          <div className={css.learningGrid}>
+        <button
+          type="button"
+          className={css.focusComposer}
+          onClick={onFocus}
+          disabled={busy}
+        >
+          <strong>Type your own…</strong>
+          <span>Ask about your next call</span>
+        </button>
+      </div>
+      <Sheet
+        open={learning}
+        onClose={() => setLearning(false)}
+        title="More ways to learn"
+        wide="center"
+      >
+        <DsScope>
+          <nav className={css.drawerNav} aria-label="Learning options">
+            <p className={css.suggestionLabel}>Build your skills</p>
             <button
               type="button"
-              onClick={() => go({ kind: "lesson", id: "PG01" })}
+              onClick={() => select(() => go({ kind: "lesson", id: "PG01" }))}
             >
               <BookOpen size={20} aria-hidden="true" />
               Start training
@@ -132,68 +130,63 @@ export function LearningHome({
               type="button"
               disabled={busy}
               onClick={() =>
-                onAsk("Practise a price objection with me as a fictional buyer")
+                select(() =>
+                  onAsk(
+                    "Practise a price objection with me as a fictional buyer",
+                  ),
+                )
               }
             >
               <MessageCircle size={20} aria-hidden="true" />
               Start roleplay
             </button>
-          </div>
-          <button type="button" onClick={() => go({ kind: "missions" })}>
-            <Target size={22} aria-hidden="true" />
-            <span>
-              <strong>My Next-Call Missions</strong>
-              <small>One practical action at a time</small>
-            </span>
-            {missions !== null && (
-              <span className={css.missionCount}>{missions} active</span>
-            )}
-          </button>
-          {recent && (
             <button
               type="button"
-              disabled={busy}
-              onClick={() => onResume(recent.id)}
+              onClick={() => select(() => go({ kind: "missions" }))}
             >
-              <History size={22} aria-hidden="true" />
-              <span>
-                <strong>Continue learning</strong>
-                <small>{recent.title}</small>
-              </span>
-              <ChevronRight size={18} aria-hidden="true" />
+              <Target size={20} aria-hidden="true" />
+              My Next-Call Missions
+              {missions !== null && <span>{missions} active</span>}
             </button>
-          )}
-          {challenge && (
-            <div className={css.dailyChallenge}>
+            {recent && (
               <button
                 type="button"
-                onClick={() => go({ kind: "lesson", id: "PB03" })}
+                disabled={busy}
+                onClick={() => select(() => onResume(recent.id))}
               >
-                <Zap size={22} aria-hidden="true" />
-                <span>
-                  <strong>Daily 2-minute challenge</strong>
-                  <small>One situation. One useful takeaway.</small>
-                </span>
+                <History size={20} aria-hidden="true" />
+                Continue learning
               </button>
+            )}
+            {challenge && (
               <button
                 type="button"
-                aria-label="Dismiss daily challenge"
-                onClick={onDismissChallenge}
+                onClick={() => select(() => go({ kind: "lesson", id: "PB03" }))}
               >
-                <X size={20} aria-hidden="true" />
+                <Zap size={20} aria-hidden="true" />
+                Daily 2-minute challenge
               </button>
-            </div>
-          )}
-          <div className={css.learningGrid}>
-            <button type="button" onClick={() => go({ kind: "topics" })}>
+            )}
+            {challenge && (
+              <button type="button" onClick={onDismissChallenge}>
+                Dismiss daily challenge
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => select(() => go({ kind: "topics" }))}
+            >
               <BookOpen size={20} aria-hidden="true" />
               Explore topics
             </button>
-            <button type="button" onClick={() => go({ kind: "saved" })}>
+            <button
+              type="button"
+              onClick={() => select(() => go({ kind: "saved" }))}
+            >
               <Bookmark size={20} aria-hidden="true" />
               Saved lessons
             </button>
-            <button type="button" onClick={onSaved}>
+            <button type="button" onClick={() => select(onSaved)}>
               <Bookmark size={20} aria-hidden="true" />
               Saved answers
             </button>
@@ -201,22 +194,140 @@ export function LearningHome({
               <ChartNoAxesColumn size={20} aria-hidden="true" />
               My growth
             </a>
-          </div>
-          <button type="button" onClick={() => go({ kind: "search" })}>
-            <BookOpen size={20} aria-hidden="true" />
-            Search all lessons
-          </button>
-          {report && (
-            <div className={css.callSuggestion}>
-              <h3>From your last call</h3>
-              <p>Open your report to see its learning tips.</p>
+            <button
+              type="button"
+              onClick={() => select(() => go({ kind: "search" }))}
+            >
+              <BookOpen size={20} aria-hidden="true" />
+              Search all lessons
+            </button>
+            <button
+              type="button"
+              aria-expanded={formats}
+              onClick={() => setFormats(!formats)}
+            >
+              <MessageCircle size={20} aria-hidden="true" />
+              All practice formats
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+            {formats && (
+              <div
+                className={css.practiceFormats}
+                aria-label="Practice formats"
+              >
+                {[
+                  [
+                    "Problem diagnosis",
+                    "Help me find the real reason for a price objection",
+                  ],
+                  [
+                    "Predict the response",
+                    "Help me practise predicting a buyer response without assuming their motive",
+                  ],
+                  [
+                    "Find the mistake",
+                    "Show me a fictional sales dialogue and ask what was missed",
+                  ],
+                  [
+                    "Complete the conversation",
+                    "Give me one fictional customer line so I can practise my reply",
+                  ],
+                  [
+                    "Customer roleplay",
+                    "Practise a price objection with me as a fictional buyer",
+                  ],
+                  [
+                    "Choose the better question",
+                    "Help me compare discovery questions in a fictional sales situation",
+                  ],
+                  [
+                    "Confidence check",
+                    "Help me decide what to practise before my next sales call",
+                  ],
+                  [
+                    "Challenge your thinking",
+                    "Help me reflect on old thinking versus better thinking about price objections",
+                  ],
+                  [
+                    "Personal experience",
+                    "Help me think through a sales experience I want to share",
+                  ],
+                  [
+                    "Compare two salespeople",
+                    "Compare two fictional replies to a price objection and ask me which helps more",
+                  ],
+                  [
+                    "Situation twist",
+                    "Help me practise a price objection where the buyer also needs a partner approval",
+                  ],
+                  [
+                    "Teach it back",
+                    "Help me explain price objections in my own words",
+                  ],
+                ].map(([label, question]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => select(() => onAsk(question))}
+                  >
+                    {label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() =>
+                    select(() => go({ kind: "lesson", id: "PB03" }))
+                  }
+                >
+                  Listen and identify · lesson text
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    select(() => go({ kind: "lesson", id: "PB03" }))
+                  }
+                >
+                  Scenario and three choices
+                </button>
+                <button
+                  type="button"
+                  onClick={() => select(() => go({ kind: "missions" }))}
+                >
+                  Real-call challenge
+                </button>
+              </div>
+            )}
+            <details className={css.sampleCall}>
+              <summary>Suggested from sample call</summary>
+              <p>
+                Fictional example: a buyer says the price is high. Try asking
+                what they are comparing before discussing a discount.
+              </p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  select(() =>
+                    onAsk(
+                      "Practise a price objection with me as a fictional buyer",
+                    ),
+                  )
+                }
+              >
+                Practise
+              </button>
+            </details>
+            {report && (
               <a href={`/analysis/calls/${encodeURIComponent(report)}`}>
-                Show the call <ChevronRight size={18} aria-hidden="true" />
+                <MessageCircle size={20} aria-hidden="true" />
+                Suggested from your last call
+                <ChevronRight size={18} aria-hidden="true" />
               </a>
-            </div>
-          )}
-        </div>
-      </details>
+            )}
+          </nav>
+        </DsScope>
+      </Sheet>
     </div>
   );
 }

@@ -86,7 +86,7 @@ it.each(REPLY_ACTIONS.map(([label], index) => [label, index] as const))(
     await more();
     await act(async () =>
       [...host.querySelectorAll("button")]
-        .find((b) => b.querySelector("strong")?.textContent === label)!
+        .find((b) => b.textContent?.trim() === label)!
         .click(),
     );
     if ([1, 3, 5].includes(index))

@@ -1,4 +1,5 @@
-import { act } from "react";
+import { act, Profiler } from "react";
+import { renderToString } from "react-dom/server";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ChatHome } from "./chat-home";
@@ -349,7 +350,7 @@ it("retains the translation label and exact stored better-thinking wording", asy
 });
 
 it.each([false, true])(
-  "keeps three starters when an accessible report exists: %s",
+  "keeps three Mentor starters plus composer focus when an accessible report exists: %s",
   async (report) => {
     accessMock.mockReturnValue({ status: "ready", context: {} });
     callsMock.mockResolvedValue({
@@ -366,20 +367,16 @@ it.each([false, true])(
     const starters = host.querySelector('[aria-label="Start a conversation"]')!;
     expect(
       starters.querySelectorAll(":scope > button, :scope > a"),
-    ).toHaveLength(3);
-    expect(starters.querySelector("textarea")?.placeholder).toBe(
-      "Type your own…",
-    );
-    expect(starters.textContent).toContain("Customer says price is high");
-    expect(starters.textContent).toContain("Practise closing with me");
+    ).toHaveLength(4);
+    expect(host.querySelector("textarea")?.placeholder).toBe("Type your own…");
+    expect(starters.textContent).toContain("Price objection");
+    expect(starters.textContent).toContain("Practise closing");
     expect(starters.querySelector("a")?.getAttribute("href") ?? null).toBe(
       report ? "/analysis/calls/accessible-report" : null,
     );
-    expect(
-      starters.textContent?.includes(
-        "How can I ask better discovery questions?",
-      ),
-    ).toBe(!report);
+    expect(starters.textContent?.includes("Ask better questions")).toBe(
+      !report,
+    );
   },
 );
 
@@ -897,9 +894,7 @@ it("does not confuse an older answer with completion, or carry a retry into anot
 
 it("returns home in one tap, preserves a draft, and resumes the same saved chat", async () => {
   await mount();
-  expect(
-    host.querySelector('details[class*="learning"]')?.hasAttribute("open"),
-  ).toBe(false);
+  expect(host.querySelector('[aria-label="Learning options"]')).toBeNull();
   await type("A buyer-specific question");
   await click("Send");
   await click("Show full reply");
@@ -914,10 +909,7 @@ it("returns home in one tap, preserves a draft, and resumes the same saved chat"
   expect(host.querySelector('[aria-label="Ask Dipak home"]')).not.toBeNull();
   expect(host.querySelector("textarea")!.value).toBe("Keep my next question");
   expect(posts).toHaveLength(1);
-  await act(async () => {
-    host.querySelector<HTMLDetailsElement>('details[class*="learning"]')!.open =
-      true;
-  });
+  await click("More ways to learn");
   await act(async () =>
     buttons()
       .find((b) => b.textContent?.includes("Continue learning"))!
@@ -1007,6 +999,7 @@ it("keeps home visible when an earlier resume request finishes after the home ta
       )!
       .click(),
   );
+  await click("More ways to learn");
   const original = vi.mocked(fetch).getMockImplementation()!;
   let finish!: (response: Response) => void;
   vi.mocked(fetch).mockImplementation((input, init) =>
@@ -1124,3 +1117,252 @@ it("keeps chat usable when the optional growth response has no active list", asy
   expect(host.textContent).toContain(firstReply.text);
   expect(button("Pin mission").disabled).toBe(false);
 });
+
+it("uses one floating composer on home and only offers Send for a written question", async () => {
+  await mount();
+  expect(host.querySelectorAll("textarea")).toHaveLength(1);
+  expect(
+    host.querySelector('[aria-label="Start a conversation"] textarea'),
+  ).toBeNull();
+  expect(host.querySelector("[data-notice-bar] textarea")).not.toBeNull();
+  expect(button("Send")).toBeUndefined();
+  expect(host.querySelector('[aria-label="Speak question"]')).not.toBeNull();
+  const picker = host.querySelector<HTMLSelectElement>(
+    '[aria-label="Reply language"]',
+  )!;
+  await act(async () => {
+    picker.value = "mr";
+    picker.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await type("A question about my next call");
+  expect(button("Send").disabled).toBe(false);
+  await click("Send");
+  expect(readState(storageKey("chat-test", "workspace")).language).toBe("mr");
+  const request = vi
+    .mocked(fetch)
+    .mock.calls.find(([, init]) => init?.method === "POST")!;
+  expect(JSON.parse(String(request[1]?.body)).language).toBe("mr");
+});
+
+it("opens learning in the shared sheet and closes it before opening saved history", async () => {
+  await mount();
+  const pill = button("More ways to learn");
+  expect(pill.getAttribute("aria-expanded")).toBe("false");
+  await click("More ways to learn");
+  expect(pill.getAttribute("aria-expanded")).toBe("true");
+  expect(host.querySelector('[aria-label="Learning options"]')).not.toBeNull();
+  await act(async () => {
+    [
+      ...host.querySelectorAll<HTMLButtonElement>(
+        '[aria-label="Learning options"] button',
+      ),
+    ]
+      .find((b) => b.textContent?.trim() === "Saved answers")!
+      .click();
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 350));
+  });
+  expect(host.querySelector('[aria-label="Learning options"]')).toBeNull();
+  expect(
+    host.querySelector<HTMLDialogElement>('[aria-label="Conversation history"]')
+      ?.open,
+  ).toBe(true);
+});
+
+it("defaults to Mentor, remembers the mode per user and keeps private drafts in session storage", async () => {
+  await mount();
+  expect(button("Mentor").getAttribute("aria-pressed")).toBe("true");
+  await type("Keep my private question");
+  await click("Chat");
+  expect(host.textContent).toContain("First call");
+  expect(host.textContent).not.toContain("More ways to learn");
+  expect(host.querySelector("textarea")?.value).toBe(
+    "Keep my private question",
+  );
+  const key = storageKey("chat-test", "workspace");
+  expect(JSON.parse(localStorage.getItem(`${key}:preferences`)!).mode).toBe(
+    "chat",
+  );
+  expect(localStorage.getItem(`${key}:preferences`)).not.toContain(
+    "private question",
+  );
+  sessionStorage.removeItem(key);
+  await act(async () =>
+    root.render(<ChatHome personId="another-user" tenantId="workspace" />),
+  );
+  expect(button("Mentor").getAttribute("aria-pressed")).toBe("true");
+  await act(async () =>
+    root.render(<ChatHome personId="chat-test" tenantId="workspace" />),
+  );
+  expect(button("Chat").getAttribute("aria-pressed")).toBe("true");
+});
+
+it("switches modes within the same conversation without posting or losing its draft", async () => {
+  await mount();
+  await type("Customer says price is high");
+  await click("Send");
+  if (button("Show full reply")) await click("Show full reply");
+  await type("My next question");
+  const id = readState(storageKey("chat-test", "workspace")).active;
+  await click("Chat");
+  expect(readState(storageKey("chat-test", "workspace")).active).toBe(id);
+  expect(posts).toHaveLength(1);
+  expect(host.textContent).toContain(firstReply.text);
+  expect(host.querySelector("textarea")?.value).toBe("My next question");
+  await click("Mentor");
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Back to Ask Dipak home"]',
+      )!
+      .click(),
+  );
+  expect(host.textContent).toContain("More ways to learn");
+  expect(posts).toHaveLength(1);
+});
+
+it("focuses the live composer from the fourth Mentor starter without posting", async () => {
+  await mount();
+  const starter = host.querySelector('[aria-label="Start a conversation"]')!;
+  await act(async () =>
+    [...starter.querySelectorAll("button")]
+      .find((b) => b.textContent?.includes("Type your own"))!
+      .click(),
+  );
+  expect(document.activeElement).toBe(host.querySelector("textarea"));
+  expect(button("Send")).toBeUndefined();
+  expect(posts).toHaveLength(0);
+});
+
+it("offers all fifteen practice formats and starts roleplay in the shared answer path", async () => {
+  await mount();
+  await click("More ways to learn");
+  await click("All practice formats");
+  const formats = host.querySelector('[aria-label="Practice formats"]')!;
+  expect(formats.querySelectorAll("button")).toHaveLength(15);
+  await act(async () =>
+    [...formats.querySelectorAll("button")]
+      .find((b) => b.textContent === "Customer roleplay")!
+      .click(),
+  );
+  expect(posts).toEqual([
+    "Practise a price objection with me as a fictional buyer",
+  ]);
+  expect(host.querySelector('[aria-label="Ask Dipak chat"]')).not.toBeNull();
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 350));
+  });
+  expect(host.querySelector('[aria-label="Learning options"]')).toBeNull();
+});
+
+it("keeps live Chat answer controls and Mentor actions on the same conversation", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText },
+  });
+  await mount();
+  await click("Chat");
+  await type("Customer says price is high");
+  await click("Send");
+  if (button("Show full reply")) await click("Show full reply");
+  expect(button("See full lesson · optional practice")).toBeDefined();
+  expect(host.querySelector('[aria-label="More answer actions"]')).toBeNull();
+  expect(button("Save")).toBeUndefined();
+  expect(button("Listen")).toBeUndefined();
+  expect(host.textContent).not.toContain("You could also ask");
+  expect(
+    host.querySelectorAll('[aria-label="Optional next questions"] svg'),
+  ).toHaveLength(2);
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="Copy reply"]')!.click(),
+  );
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(firstReply.text);
+  expect(host.querySelector('[aria-label="Copied reply"]')).not.toBeNull();
+  await click("See full lesson · optional practice");
+  expect(window.location.search).toBe("?lesson=PB03");
+  const id = readState(storageKey("chat-test", "workspace")).active;
+  await click("Mentor");
+  expect(
+    host.querySelector('[aria-label="More answer actions"]'),
+  ).not.toBeNull();
+  expect(button("Save")).toBeDefined();
+  expect(button("See full lesson · optional practice")).toBeUndefined();
+  expect(host.textContent).toContain("You could also ask");
+  expect(readState(storageKey("chat-test", "workspace")).active).toBe(id);
+  expect(posts).toHaveLength(1);
+});
+
+it("preserves live Chat diagnosis letters and follow-up taps", async () => {
+  const onSuggestion = vi.fn();
+  await act(async () =>
+    root.render(
+      <ChatMessage
+        mode="chat"
+        message={{ ...firstReply, source: "diagnosis", lesson_id: undefined }}
+        active
+        reveal={false}
+        busy={false}
+        onSuggestion={onSuggestion}
+        onOther={() => {}}
+      />,
+    ),
+  );
+  const choices = [
+    ...host.querySelectorAll('[aria-label="Optional next questions"] button'),
+  ];
+  expect(choices.map((b) => b.firstElementChild?.textContent)).toEqual([
+    "A",
+    "B",
+  ]);
+  await act(async () => (choices[1] as HTMLButtonElement).click());
+  expect(onSuggestion).toHaveBeenCalledWith(firstReply.suggestions![1]);
+  expect(host.querySelector('[aria-label="Copy reply"]')).toBeNull();
+  expect(host.querySelector('[aria-label="More answer actions"]')).toBeNull();
+});
+
+it.each(["chat", "mentor"] as const)(
+  "never commits the wrong mode before restoring %s preferences",
+  async (mode) => {
+    const person = `first-commit-${mode}`;
+    // Only local preferences: no private session draft or in-memory state for this user.
+    if (mode === "chat")
+      localStorage.setItem(
+        `${storageKey(person, "workspace")}:preferences`,
+        JSON.stringify({ mode }),
+      );
+    const view = <ChatHome personId={person} tenantId="workspace" />;
+    const server = renderToString(view);
+    expect(server).toContain('aria-busy="true"');
+    expect(server).not.toContain("aria-pressed");
+    expect(server).not.toContain("Start a conversation");
+    const commits: (string | null)[] = [];
+    await act(async () =>
+      root.render(
+        <Profiler
+          id="mode"
+          onRender={() =>
+            commits.push(
+              host.querySelector(
+                '[aria-label="Ask Dipak mode"] [aria-pressed="true"]',
+              )?.textContent ?? null,
+            )
+          }
+        >
+          {view}
+        </Profiler>,
+      ),
+    );
+    expect(commits[0]).toBeNull();
+    expect(
+      commits.filter((selection) => selection !== null).length,
+    ).toBeGreaterThan(0);
+    expect(new Set(commits.filter((selection) => selection !== null))).toEqual(
+      new Set([mode === "chat" ? "Chat" : "Mentor"]),
+    );
+    expect(
+      button(mode === "chat" ? "Chat" : "Mentor").getAttribute("aria-pressed"),
+    ).toBe("true");
+  },
+);

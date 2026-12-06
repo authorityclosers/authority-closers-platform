@@ -11,6 +11,8 @@ import { Menu, SquarePen, ArrowLeft, Languages } from "lucide-react";
 import { BrandMark } from "../shell/brand-lockup";
 import { useBackClose } from "../ui/back-close";
 import { useTabAgain } from "../shell/tab-again";
+import { ChatWelcome } from "./chat-welcome";
+import { Segmented } from "../ui/kit";
 import { LearningHome } from "./learning-home";
 import { ChatHistory } from "./chat-history";
 import { DsScope } from "../ds/scope";
@@ -51,6 +53,7 @@ export function ChatHome({
 }) {
   const key = storageKey(personId, tenantId);
   const [state, setState] = useState<ChatState>({ ...EMPTY_CHAT_STATE });
+  const [restoredKey, setRestoredKey] = useState<string | null>(null);
   const stateRef = useRef(state);
   const update = useCallback(
     (change: Partial<ChatState>) => {
@@ -109,6 +112,7 @@ export function ChatHome({
     [],
   );
 
+  // Keep SSR/hydration neutral until the local mode and private session are restored.
   useEffect(() => {
     alive.current = true;
     const restored = readState(key);
@@ -120,6 +124,7 @@ export function ChatHome({
           restored.screen === "chat" ||
             (!restored.screen && Boolean(restored.active)),
         );
+        setRestoredKey(key);
       }
     });
     const controller = new AbortController();
@@ -292,7 +297,7 @@ export function ChatHome({
       window.visualViewport?.removeEventListener("resize", fit);
       window.visualViewport?.removeEventListener("scroll", fit);
     };
-  }, []);
+  }, [restoredKey]);
   useLayoutEffect(() => {
     const panel = scroll.current;
     if (!panel || !atBottom.current) return;
@@ -318,7 +323,7 @@ export function ChatHome({
     });
     Array.from(panel.children).forEach((child) => observer.observe(child));
     return () => observer.disconnect();
-  }, [thread]);
+  }, [thread, restoredKey]);
   const refreshHistory = async () => {
     const [body, saved] = await Promise.all([
       chatRequest<{ conversations: Summary[] }>(),
@@ -535,6 +540,13 @@ export function ChatHome({
   const waiting = Boolean(state.pending || thread?.pending);
   const messages = thread?.messages ?? [];
   const latest = messages.at(-1);
+  const mentor = state.mode !== "chat";
+  if (restoredKey !== key)
+    return (
+      <DsScope>
+        <section className={css.chat} aria-label="Ask Dipak" aria-busy="true" />
+      </DsScope>
+    );
   return (
     <DsScope>
       <section
@@ -571,19 +583,33 @@ export function ChatHome({
               <span className={css.srOnly}>History</span>
             </button>
           )}
-          <div className={css.identity}>
-            <BrandMark markOnly />
-            <div>
-              <strong>{chatMode ? "Conversation" : "Ask Dipak"}</strong>
-              <span
-                className={css.identityNote}
-                title="AI mentor based on Dipak’s approved material"
-                aria-label="AI mentor based on Dipak’s approved material"
-              >
-                AI mentor
-              </span>
+          {chatMode ? (
+            <div className={css.modeSwitch}>
+              <Segmented
+                label="Ask Dipak mode"
+                items={[
+                  { key: "chat", label: "Chat" },
+                  { key: "mentor", label: "Mentor" },
+                ]}
+                value={mentor ? "mentor" : "chat"}
+                onChange={(mode) => update({ mode })}
+              />
             </div>
-          </div>
+          ) : (
+            <div className={css.identity}>
+              <BrandMark markOnly />
+              <div>
+                <strong>{chatMode ? "Conversation" : "Ask Dipak"}</strong>
+                <span
+                  className={css.identityNote}
+                  title="AI mentor based on Dipak’s approved material"
+                  aria-label="AI mentor based on Dipak’s approved material"
+                >
+                  AI mentor
+                </span>
+              </div>
+            </div>
+          )}
           <button
             type="button"
             aria-label="New chat"
@@ -594,6 +620,20 @@ export function ChatHome({
             <span className={css.srOnly}>New chat</span>
           </button>
         </header>
+        {!chatMode && (
+          <div className={css.modeSwitch}>
+            <Segmented
+              label="Ask Dipak mode"
+              items={[
+                { key: "chat", label: "Chat" },
+                { key: "mentor", label: "Mentor" },
+              ]}
+              value={mentor ? "mentor" : "chat"}
+              onChange={(mode) => update({ mode })}
+            />
+          </div>
+        )}
+
         <ChatHistory
           open={historyOpen}
           savedOnly={savedOnly}
@@ -652,7 +692,16 @@ export function ChatHome({
               panel.scrollHeight - panel.scrollTop - panel.clientHeight < 72;
           }}
         >
-          {!chatMode ? (
+          {(!chatMode || (!messages.length && !waiting)) && !mentor ? (
+            <ChatWelcome
+              busy={busy || !loaded || waiting}
+              missions={missions}
+              report={report}
+              history={history}
+              onResume={(id) => void resume(id)}
+              onAsk={(text) => void send(text)}
+            />
+          ) : !chatMode ? (
             <LearningHome
               busy={busy || !loaded || waiting}
               missions={missions}
@@ -662,24 +711,16 @@ export function ChatHome({
               onAsk={(text) => void send(text)}
               challenge={state.challengeDismissed !== today}
               onDismissChallenge={() => update({ challengeDismissed: today })}
+              onFocus={() => root.current?.querySelector("textarea")?.focus()}
+              onAbout={() => {
+                setMore(true);
+                setHistoryOpen(true);
+              }}
               onSaved={() => {
                 setSavedOnly(true);
                 setHistoryOpen(true);
                 void refreshHistory().catch(() => {});
               }}
-              composer={
-                <div className={`${css.composer} ${css.homeComposer}`}>
-                  <MentorComposer
-                    compact
-                    home
-                    value={state.draft}
-                    onChange={(draft) => update({ draft })}
-                    voiceLanguage={speechLanguage(state.language)}
-                    onSend={(text) => void send(text)}
-                    busy={busy || !loaded || waiting}
-                  />
-                </div>
-              }
             />
           ) : messages.length ? (
             <>
@@ -687,6 +728,7 @@ export function ChatHome({
                 <ChatMessage
                   key={message.id}
                   message={message}
+                  mode={mentor ? "mentor" : "chat"}
                   active={latest?.id === message.id && !waiting}
                   reveal={revealing === message.id}
                   busy={busy}
@@ -784,36 +826,35 @@ export function ChatHome({
             </button>
           )}
         </div>
-        {chatMode && (
-          <div className={css.composer} data-notice-bar="">
-            <label className={css.language}>
-              <Languages size={20} aria-hidden="true" />
-              <span className={css.srOnly}>Reply language</span>
-              <select
-                id="chat-language"
-                aria-label="Reply language"
-                value={state.language}
-                onChange={(event) =>
-                  update({ language: event.target.value as Language })
-                }
-              >
-                <option value="auto">Auto</option>
-                <option value="en">EN</option>
-                <option value="hi">हि</option>
-                <option value="mr">म</option>
-                <option value="hinglish">Hinglish</option>
-              </select>
-            </label>
-            <MentorComposer
-              compact
-              value={state.draft}
-              onChange={(draft) => update({ draft })}
-              voiceLanguage={speechLanguage(state.language, latest?.language)}
-              onSend={(text) => void send(text)}
-              busy={busy || !loaded || waiting}
-            />
-          </div>
-        )}
+        <div className={css.composer} data-notice-bar="">
+          <label className={css.language}>
+            <Languages size={20} aria-hidden="true" />
+            <span className={css.srOnly}>Reply language</span>
+            <select
+              id="chat-language"
+              aria-label="Reply language"
+              value={state.language}
+              onChange={(event) =>
+                update({ language: event.target.value as Language })
+              }
+            >
+              <option value="auto">Auto</option>
+              <option value="en">EN</option>
+              <option value="hi">हि</option>
+              <option value="mr">म</option>
+              <option value="hinglish">Hinglish</option>
+            </select>
+          </label>
+          <MentorComposer
+            compact
+            home={!chatMode && mentor}
+            value={state.draft}
+            onChange={(draft) => update({ draft })}
+            voiceLanguage={speechLanguage(state.language, latest?.language)}
+            onSend={(text) => void send(text)}
+            busy={busy || !loaded || waiting}
+          />
+        </div>
       </section>
     </DsScope>
   );
