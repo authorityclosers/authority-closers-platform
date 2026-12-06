@@ -20,6 +20,7 @@ from ac_platform.lead_desk.field_access import (
     project_page,
     require_action,
     require_fields,
+    require_query_fields,
 )
 
 TENANT = UUID(int=101)
@@ -343,3 +344,36 @@ def test_empty_pages_do_not_bypass_export_permission() -> None:
         project_page(replace(ACTOR, membership_role="viewer"), [], purpose=Purpose.EXPORT_BASIC)
     with pytest.raises(LeadAccessDenied):
         project_page(ACTOR, [], purpose=Purpose.EXPORT_FULL)
+
+
+@pytest.mark.parametrize(
+    ("role", "team"),
+    [("owner", True), ("admin", True), ("manager", True), ("member", False), ("viewer", True)],
+)
+def test_list_query_contract_has_the_same_tenant_field_and_record_scope(
+    role: str, team: bool
+) -> None:
+    actor = replace(ACTOR, membership_role=role)
+    query = require_query_fields(actor, ["stage"])
+    assert query.tenant_id == TENANT
+    assert query.person_id == PERSON
+    assert query.team_visible is team
+    assert query.allowed_fields == decide(actor, LEAD).allowed_fields
+    # The pre-query plan never authorizes this exact foreign-tenant record.
+    assert not decide(actor, replace(LEAD, tenant_id=OTHER_TENANT)).permitted
+
+
+def test_denied_list_filters_and_counts_need_no_preloaded_record_to_refuse() -> None:
+    for actor, fields, purpose in [
+        (replace(ACTOR, pii_permitted=False), ["phone"], Purpose.VIEW),
+        (ACTOR, ["phone"], Purpose.EXPORT_BASIC),
+        (ACTOR, ["payload"], Purpose.VIEW),
+        (replace(ACTOR, membership_role="viewer"), [], Purpose.EXPORT_BASIC),
+        (replace(ACTOR, session_active=False), [], Purpose.VIEW),
+        (replace(ACTOR, membership_tenant_id=OTHER_TENANT), [], Purpose.VIEW),
+        (replace(ACTOR, membership_role="finance"), [], Purpose.VIEW),
+        (ACTOR, [], "unknown"),
+    ]:
+        with pytest.raises(LeadAccessDenied) as caught:
+            require_query_fields(actor, fields, purpose=purpose)
+        assert str(caught.value) == "This lead is unavailable."
