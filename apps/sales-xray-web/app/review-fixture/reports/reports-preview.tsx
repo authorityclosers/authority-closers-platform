@@ -18,7 +18,6 @@ import {
 import { REPORTS_FIXTURE } from "../../reports/reports-fixture";
 import { CallsReport } from "../../leads/calls-report";
 import type { CallReport } from "../../leads/leads-client";
-import { NoticeCenter } from "../../notice-center";
 
 /** Only injected fictional readers: the same loader/notices as the live route. */
 function ResultsFixture({
@@ -115,7 +114,6 @@ function Preview() {
           quiet={quiet}
         />
       )}
-      <NoticeCenter />
     </main>
   );
 }

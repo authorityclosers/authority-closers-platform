@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 
 import { ReportsPreview } from "./reports-preview";
+import { NoticeCenter } from "../../notice-center";
 
 // The fixture must never fall through to any production reader.
 vi.mock("../../dashboard/dashboard-data", () => ({
@@ -59,6 +60,7 @@ it("recovers Results by clicking the real NoticeCenter action after it folds, wi
       root.render(
         <StrictMode>
           <ReportsPreview />
+          <NoticeCenter />
         </StrictMode>,
       ),
     );
