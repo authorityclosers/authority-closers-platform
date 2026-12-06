@@ -25,6 +25,7 @@ import {
   type CallReport,
 } from "./leads-client";
 import styles from "./leads.module.css";
+import layout from "./calls-report.module.css";
 
 const DAY_COLUMNS = 14;
 const IDLE_NAMES = 6;
@@ -151,6 +152,7 @@ export function CallsReport({
           id: "calls-report-read",
           tone: "error",
           title: "Calls report didn't load",
+          pillAction: true,
           message,
           action:
             reportStatus(reason) === 401
@@ -194,7 +196,7 @@ export function CallsReport({
       }
     >
       <div className={`${styles.form} ${styles.reportForm}`}>
-        <div className={styles.row}>
+        <div className={layout.range}>
           <Field label="From">
             <input
               type="date"
@@ -227,52 +229,65 @@ export function CallsReport({
         ) : !active.length ? (
           <p className={styles.hint}>No calls in these days.</p>
         ) : (
-          <div className={styles.tableWrap}>
-            <table className={styles.table} aria-label="Calls by seller">
-              <thead>
-                <tr>
-                  <th>Seller</th>
-                  {perDay
-                    ? days.map((day) => (
-                        <th key={day} data-num>
-                          {dayLabel(day)}
-                        </th>
-                      ))
-                    : null}
-                  <th data-num>Calls</th>
-                  <th data-num>Connected</th>
-                  <th data-num>Talk</th>
-                  <th data-num>Missed</th>
-                </tr>
-              </thead>
-              <tbody>
-                {active.map((seller) => (
-                  <tr key={seller.person_id}>
-                    <th scope="row">{seller.name}</th>
+          <>
+            <ul className={layout.sellers} aria-label="Calls by seller totals">
+              {active.map((seller) => (
+                <li key={seller.person_id} className={layout.seller}>
+                  <strong>{seller.name}</strong>
+                  <span>
+                    {seller.calls} calls · {seller.connected} connected ·{" "}
+                    {minutesLabel(seller.talk_seconds)} · {seller.missed} missed
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className={`${styles.tableWrap} ${layout.desktop}`}>
+              <table className={styles.table} aria-label="Calls by seller">
+                <thead>
+                  <tr>
+                    <th>Seller</th>
                     {perDay
-                      ? seller.days.map((day) => (
-                          <td
-                            key={day.day}
-                            data-num
-                            title={`${day.connected} connected`}
-                          >
-                            {day.calls || "–"}
-                          </td>
+                      ? days.map((day) => (
+                          <th key={day} data-num>
+                            {dayLabel(day)}
+                          </th>
                         ))
                       : null}
-                    <td data-num>{seller.calls}</td>
-                    <td data-num>{seller.connected}</td>
-                    <td data-num>
-                      {seller.talk_seconds
-                        ? minutesLabel(seller.talk_seconds)
-                        : "–"}
-                    </td>
-                    <td data-num>{seller.missed || "–"}</td>
+                    <th data-num>Calls</th>
+                    <th data-num>Connected</th>
+                    <th data-num>Talk</th>
+                    <th data-num>Missed</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {active.map((seller) => (
+                    <tr key={seller.person_id}>
+                      <th scope="row">{seller.name}</th>
+                      {perDay
+                        ? seller.days.map((day) => (
+                            <td
+                              key={day.day}
+                              data-num
+                              title={`${day.connected} connected`}
+                            >
+                              {day.calls || "–"}
+                            </td>
+                          ))
+                        : null}
+                      <td data-num>{seller.calls}</td>
+                      <td data-num>{seller.connected}</td>
+                      <td data-num>
+                        {seller.talk_seconds
+                          ? minutesLabel(seller.talk_seconds)
+                          : "–"}
+                      </td>
+                      <td data-num>{seller.missed || "–"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
         {report && idle.length ? (
           <p className={styles.hint}>

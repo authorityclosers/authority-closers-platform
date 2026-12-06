@@ -384,6 +384,7 @@ export function useReportsData(manager: boolean): ReportsData {
       id: "reports-read",
       tone: "error",
       title: "Some reports didn't load",
+      pillAction: true,
       message: signedOut
         ? "Sign in again to see your reports."
         : "Your other reports are still available. Check your connection and try again.",

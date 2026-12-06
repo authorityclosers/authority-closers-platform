@@ -8,7 +8,7 @@ The repair binds call data/export to its requested range, ignores cancelled answ
 
 63 focused tests pass in five files, serial under nice -n 19 ionice -c3. Coverage includes selected-range CSV filename/blob, formula/control/full-width/CRLF escaping, stale loading/error, late answers, partial success/recovery, 401/403, role changes, deadlines, abort and timer cleanup. No full local build or suite. Exact receipt: /home/acdev/orch/out/sx-sweep/FIX-TESTS.txt.
 
-Review fixtures (fictional, development only): /review-fixture/reports?failed=1; /review-fixture/reports?calls=1 plus failed=1, loading=1 or quiet=1. Calls fixture injects a local reader and never contacts an API. Screenshot/rubric results require the actual remote artifact; no visual pass is claimed before capture. No layout/overlay redesign.
+Review fixtures (fictional, development only): /review-fixture/reports?failed=1; /review-fixture/reports?calls=1 plus failed=1, loading=1 or quiet=1. Calls fixture injects a local reader and never contacts an API. Screenshot/rubric results require the actual remote artifact; no visual pass is claimed before capture. Runner screenshots showed a pre-existing sideways phone table and cramped date fields. A local calls-report stylesheet now shows seller totals as phone rows and stacks dates below 600 px; the desktop day table remains. Shared leads.module.css is untouched (owned by #754). Retry actions remain visible on folded notice pills. Updated exact-head screenshots are required before any visual pass.
 
 Main Application validation green: run 47658231980. Pre-implementation open PR file lists do not overlap #754–#757. pr-check and exact-head CI are recorded in the external SWEEP.md as they complete.
 

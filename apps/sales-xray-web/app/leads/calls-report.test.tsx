@@ -258,6 +258,9 @@ it("reads the last seven days and shows a column per day", async () => {
   expect(table.textContent).toContain("Asha");
   expect(table.textContent).toContain("12");
   expect(host.textContent).toContain("CSV");
+  const totals = host.querySelector('[aria-label="Calls by seller totals"]')!;
+  expect(totals.querySelectorAll("li")).toHaveLength(1);
+  expect(totals.textContent).toContain("12 calls · 7 connected");
 });
 
 it("names sellers without calls on one line instead of empty rows", () => {
