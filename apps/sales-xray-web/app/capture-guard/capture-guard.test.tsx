@@ -98,29 +98,31 @@ it("brings the recording check into view when a link asks for it", async () => {
   expect(scrolled).toHaveBeenCalledWith({ block: "start" });
   window.history.replaceState(null, "", "/");
 });
-it("server missing and report receipts outrank a stale native queue", async () => {
+it("keeps a matched phone recording over a missing deadline, then shows its report", async () => {
   vi.mocked(autoCaptureStates).mockResolvedValue([
     { eventId: "event", state: "waiting" },
   ]);
-  vi.mocked(readCaptureGuard).mockResolvedValue({
+  const guard = {
     generated_at: "2026-10-29",
     rates: [],
-    calls: [
-      {
-        event_id: "event",
-        lead_id: "lead",
-        person_id: "person",
-        at: "2026-10-29",
-        state: "missing",
-        submission_id: null,
-        attention: false,
-      },
-    ],
-  });
+    calls: [serverCall({ at: "2026-10-29", state: "missing" })],
+  };
+  vi.mocked(readCaptureGuard).mockResolvedValue(guard);
   await render(<AutoCaptureState eventId="event" />);
-  // Competitor teardown, item 7: the row says where the recording is, then its fix.
-  expect(host.textContent).toContain("Recording: not found");
-  expect(host.textContent).toContain("Fix recording");
+  // A native waiting job already has a matched file; a server deadline cannot undo it.
+  expect(host.textContent).toContain("Recording: arrived · Waiting to upload");
+  expect(host.textContent).not.toContain("Fix recording");
+  vi.mocked(readCaptureGuard).mockResolvedValue({
+    ...guard,
+    calls: [serverCall({ state: "report_ready" })],
+  });
+  await act(async () => {
+    window.dispatchEvent(
+      new CustomEvent("sx-phone", { detail: { event: "recordings" } }),
+    );
+  });
+  expect(host.textContent).toContain("Recording: arrived · Report ready");
+  expect(host.textContent).not.toContain("Waiting to upload");
 });
 it("keeps an older app's native state when server evidence is unavailable", async () => {
   vi.mocked(autoCaptureStates).mockResolvedValue([

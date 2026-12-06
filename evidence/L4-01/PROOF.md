@@ -11,6 +11,8 @@ Health reads are shared by account per refresh. Subscription snapshots reject ol
 
 Pending CI: changed-area TypeScript lint/typecheck/tests, capture-guard PostgreSQL regression, and screenshots of `/review-fixture/recording-nudge` at 360/390/1440 light/dark. Independent fixed-time tests cover stale/null/future health, unsupported/no-recorder/folder loss, arrived evidence, no-talk projection, signal refresh and account switch-away/back. No local heavy suites or Gradle builds.
 
+The first source head (`e146e28f`) passed CI lint and typecheck. Related frontend tests passed 1,109 of 1,110 assertions; the remaining old assertion treated a native matched-file queue as missing. Native `AutoCapture.java` creates `waiting` jobs only after matching a recording (or receiving a shared file), so that assertion now preserves the recording and checks the later report receipt. The amended tests require a fresh CI result. Exact-head receipts and source review are saved under `/home/acdev/orch/out/sx-lanes/L4/`.
+
 Screenshots and rubric are recorded after rendering; no visual pass claimed yet. Fixture invokes the production presenter with synthetic data and no API requests. Apple-design/design-md-library and Pro research access are unavailable in this session; the existing kit and Sales X-Ray UX skill/references were used.
 
 ## Release and phone gate
