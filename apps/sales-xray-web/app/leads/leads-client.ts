@@ -1423,12 +1423,16 @@ export function createTag(
   name: string,
   colour?: TagColour,
   command = commandId(),
+  starter?: { pack: string; version: number },
 ) {
   return request<TagView>(
     "/tags",
     json("POST", {
       command_id: command,
       name: name.trim().slice(0, 32),
+      ...(starter
+        ? { starter_pack: starter.pack, starter_version: starter.version }
+        : {}),
       ...(colour ? { colour } : {}),
     }),
   );

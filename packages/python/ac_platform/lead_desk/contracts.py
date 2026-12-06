@@ -6,7 +6,7 @@ from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ac_platform.lead_desk.vocabulary import Channel, ConnectedStage, Reason
 
@@ -2076,6 +2076,14 @@ class TagCommand(Command):
     command_id: UUID
     name: str = Field(min_length=1, max_length=32)
     colour: TagColour | None = None
+    starter_pack: str | None = Field(default=None, max_length=40, pattern=r"^[a-z][a-z0-9_]*$")
+    starter_version: Literal[1] | None = None
+
+    @model_validator(mode="after")
+    def _starter_origin(self) -> TagCommand:
+        if (self.starter_pack is None) != (self.starter_version is None):
+            raise ValueError("Choose a starter pack and its version together.")
+        return self
 
 
 class TagEdit(Command):
