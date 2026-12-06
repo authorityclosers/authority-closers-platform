@@ -37,13 +37,14 @@ def test_export_unknown_source_never_leaks_an_invalid_display_label() -> None:
 
 
 @pytest.mark.parametrize("format", ["csv", "xlsx"])
-def test_export_round_trips_phone_and_unicode(format: str) -> None:
+@pytest.mark.parametrize("phone", ["+919876543210", "+12025550123", "+442079460958"])
+def test_export_round_trips_phone_and_unicode(format: str, phone: str) -> None:
     data = encode_file(
         [
             ["name", "phone", "email", "company", "city", "language", "interest"],
             [
                 "Fictional José",
-                "+919876543210",
+                phone,
                 "fictional@example.test",
                 "A & B",
                 "Pune",
@@ -56,7 +57,7 @@ def test_export_round_trips_phone_and_unicode(format: str) -> None:
     imported = read_file(f"leads.{format}", data)
     assert len(imported.rows) == 1
     value = extract(imported.rows[0], suggest_mapping(imported.headers))
-    assert value.phone == "+919876543210"
+    assert value.phone == phone
     assert value.name == "Fictional José"
     assert value.email == "fictional@example.test"
     assert value.company == "A & B"
