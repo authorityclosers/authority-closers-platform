@@ -59,7 +59,11 @@ ownership by itself. Commands that edit particular fields must also validate
 those field IDs against the policy; an edit capability alone does not authorize
 changing a withheld field. Unknown actions deny.
 
-`require_fields` validates requested filter/sort/export columns before queries.
+`require_query_fields` validates list/filter/sort/export columns before any lead
+row is loaded and returns the tenant/person/team predicate contract. The adapter
+must apply that tenant, exclude the Bin, and for non-team actors require an
+owned or self-created unassigned record. `require_fields` adds an exact-record
+check for detail/record operations.
 It returns one safe error without field names, values, record IDs or internal
 reasons. `project_page` rejects a mixed-scope page as a whole; it never silently
 filters rows and exposes a partial count. Even an empty page must pass actor
@@ -104,6 +108,7 @@ cross-tenant lookup. Reserved migration 0175 remains unused.
 matrix with independent explicit expected projections. It tests disabled actors,
 logout, membership-person/tenant binding, foreign-tenant owner denial, ownership
 changes, self-created unassigned reads, read-only direct commands, PII masking,
-full/basic export separation, unknown fields/actions/purposes, mixed pages,
+full/basic export separation, pre-query tenant/ownership/field plans without
+preloaded records, unknown fields/actions/purposes, mixed pages,
 empty-page denial, immutable outputs and uniform errors. These are policy unit
 tests, not endpoint, database, staging, installed-phone or production proof.

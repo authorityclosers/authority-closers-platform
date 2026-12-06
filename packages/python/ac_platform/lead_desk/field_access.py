@@ -174,6 +174,51 @@ def _purpose_denied(actor: ActorFacts, purpose: str) -> bool:
     return True
 
 
+def _allowed_fields(actor: ActorFacts, purpose: str) -> frozenset[str]:
+    return frozenset(
+        name
+        for name, rule in _BUILT_INS.items()
+        if (not rule.personal or actor.pii_permitted)
+        and (
+            purpose == Purpose.VIEW
+            or (purpose == Purpose.EXPORT_BASIC and rule.basic_export)
+            or (purpose == Purpose.EXPORT_FULL and rule.full_export)
+        )
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class QueryScope:
+    """Predicate facts for the adapter to apply before SQL, including counts.
+
+    Always require this tenant and exclude the Bin. When ``team_visible`` is
+    false, additionally require owner == person OR (owner IS NULL AND creator
+    == person). This does not authorize a preloaded row or an unscoped total.
+    """
+
+    tenant_id: UUID
+    person_id: UUID
+    team_visible: bool
+    allowed_fields: frozenset[str]
+
+
+def require_query_fields(
+    actor: ActorFacts, fields: Sequence[str], *, purpose: str = Purpose.VIEW
+) -> QueryScope:
+    """Authorize list/filter/sort/export requests before any record is loaded."""
+    if _actor_denial(actor) is not None or _purpose_denied(actor, purpose):
+        raise LeadAccessDenied()
+    allowed = _allowed_fields(actor, purpose)
+    if not set(fields).issubset(allowed):
+        raise LeadAccessDenied()
+    # Explicit local narrowing also protects against future changes to validation.
+    if actor.tenant_id is None:
+        raise LeadAccessDenied()
+    return QueryScope(
+        actor.tenant_id, actor.person_id, can(actor.membership_role, "team.view"), allowed
+    )
+
+
 def decide(actor: ActorFacts, lead: LeadFacts, purpose: str = Purpose.VIEW) -> Decision:
     """Evaluate one exact record and purpose against current facts.
 
@@ -212,17 +257,7 @@ def decide(actor: ActorFacts, lead: LeadFacts, purpose: str = Purpose.VIEW) -> D
         actions.add(Action.EXPORT_FULL)
     if _purpose_denied(actor, purpose):
         return _denied(Denial.PURPOSE_DENIED)
-    fields = frozenset(
-        name
-        for name, rule in _BUILT_INS.items()
-        if (not rule.personal or actor.pii_permitted)
-        and (
-            purpose == Purpose.VIEW
-            or (purpose == Purpose.EXPORT_BASIC and rule.basic_export)
-            or (purpose == Purpose.EXPORT_FULL and rule.full_export)
-        )
-    )
-    return Decision(fields, frozenset(actions))
+    return Decision(_allowed_fields(actor, purpose), frozenset(actions))
 
 
 def require_action(actor: ActorFacts, lead: LeadFacts, action: str) -> None:
