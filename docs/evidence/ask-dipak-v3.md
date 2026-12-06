@@ -17,7 +17,8 @@ existing full lesson and its MCQ; Explain simply, dialogue and practice continue
 the thread. End for now returns home. A/B/C follow-ups remain optional.
 
 Specific short questions now request adaptation through the existing provider hub
-and spend admission, rather than losing buyer facts behind a keyword match. Exact
+and spend admission, including payment delays and budget timing, rather than
+losing buyer facts behind a keyword match. Exact
 and close generic matches still use approved text. Generated answers use
 `Dipak (AI) · Sample guidance`. A missing route cleanly uses the approved fallback.
 No provider settings, keys, budget, activation or canonical KB text changed.

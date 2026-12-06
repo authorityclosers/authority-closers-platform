@@ -214,6 +214,10 @@ def test_all_stale_translation_hashes_fall_back_without_claiming_translation(lan
         "हमारे प्रोजेक्ट की कीमत 5 लाख ज्यादा है, क्या बोलूँ?",
         "आमच्या software ची किंमत जास्त आहे. नेमकं काय बोलू?",
         "Practise closing with me",
+        "Customer says price is high because payment is delayed",
+        "Buyer says the budget is approved only next quarter",
+        "ग्राहक बजट अगले महीने मिलेगा कह रहा है",
+        "ग्राहक म्हणतो बजेट पुढच्या महिन्यात मंजूर होईल",
     ],
 )
 def test_short_specific_questions_need_grounded_adaptation(text):

@@ -78,8 +78,11 @@ def needs_adaptation(text: str, *, previous: bool = False) -> bool:
         re.search(
             r"\d|\b(our|my buyer|my customer|insurance|policy|policies|saas|software|projects?|"
             r"premiums?|two line|three questions|draft|write|dialogue|roleplay|practi[cs]e)\b|"
+            r"\b(because|although|but|only|already|monthly|annually|quarter|deadline|"
+            r"instalments?|installments?|procurement|cash flow|delayed)\b|"
             r"हमार|मेरे ग्राहक|आमच|माझ्या|प्रोजेक्ट|बीमा|पॉलिसी|सॉफ्टवेअर|सॉफ्टवेयर|"
-            r"क्या बोल|काय बोल|नेमक|लिख|लिह|प्रैक्टिस|सराव",
+            r"क्या बोल|काय बोल|नेमक|लिख|लिह|प्रैक्टिस|सराव|क्योंकि|लेकिन|केवल|सिर्फ|"
+            r"अगले महीने|अगली तिमाही|पुढच्या महिन|पुढील तिमाही|कारण|परंतु|फक्त|हप्त|किस्त",
             text.casefold(),
         )
         or len(text.split()) >= 30
