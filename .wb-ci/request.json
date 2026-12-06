@@ -1,0 +1,28 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "2f68ee426ca1f6184e6b290b21ad20c9db25a70a",
+  "full": false,
+  "checks": [
+    "web",
+    "visual"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/report-library/report-library.test.tsx",
+    "apps/sales-xray-web/app/report-library/report-library.tsx",
+    "apps/sales-xray-web/app/review-fixture/report-library/page.tsx",
+    "apps/sales-xray-web/app/review-fixture/report-library/preview.test.tsx",
+    "apps/sales-xray-web/app/review-fixture/report-library/preview.tsx",
+    "evidence/SX-SWEEP-762/PROOF.md",
+    "evidence/SX-SWEEP-762/capture-recovery.mjs"
+  ],
+  "routes": [
+    "/review-fixture/report-library?state=failed",
+    "/review-fixture/report-library?state=initial",
+    "/review-fixture/report-library?state=loading",
+    "/review-fixture/report-library?state=empty"
+  ],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "acdev@SX-SWEEP"
+}

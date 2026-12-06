@@ -113,11 +113,14 @@ async function main() {
     process.exit(1);
   }, 600000);
   let browser;
+  let recovery;
   try {
     await waitForFixtureServer(
       `${origin}/review-fixture/shell`,
       () => server.exitCode === null,
     );
+    const { captureLibraryRecovery } = await import("../../evidence/SX-SWEEP-762/capture-recovery.mjs");
+    recovery = await captureLibraryRecovery(origin, output);
     browser = await chromium.launch();
     const routes = new Set(base.map((item) => item.route));
     let next = 0;
@@ -174,6 +177,7 @@ async function main() {
     JSON.stringify(
       {
         schema: "wb-ci-screens/1",
+        recovery,
         source_sha: request.source_sha ?? null,
         elapsed_seconds: Math.round((Date.now() - started) / 1000),
         captured: measured.length,
