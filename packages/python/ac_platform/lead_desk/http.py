@@ -41,6 +41,7 @@ from ac_platform.lead_desk import (
     duplicate_queue,
     finder,
     leave,
+    list_tools,
     load,
     merging,
     notify_prefs,
@@ -351,12 +352,26 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         until: date | None = None,
         shelf: Literal["archived", "bin"] | None = None,
         tag: UUID | None = None,
+        catalogue: str | None = Query(default=None, max_length=200),
+        campaign: str | None = Query(default=None, max_length=200),
+        ad_set: str | None = Query(default=None, max_length=200),
+        ad: str | None = Query(default=None, max_length=200),
+        form: str | None = Query(default=None, max_length=200),
+        page: str | None = Query(default=None, max_length=200),
+        import_batch: UUID | None = None,
     ) -> LeadPage:
         no_query(
             request,
             frozenset(
                 {
                     "tag",
+                    "catalogue",
+                    "campaign",
+                    "ad_set",
+                    "ad",
+                    "form",
+                    "page",
+                    "import_batch",
                     "shelf",
                     "scope",
                     "stage",
@@ -415,6 +430,13 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                 until=until,
                 shelf=shelf,
                 tag=tag,
+                catalogue=catalogue,
+                campaign=campaign,
+                ad_set=ad_set,
+                ad=ad,
+                form=form,
+                page=page,
+                import_batch=import_batch,
             )
 
     @router.get("/sides", response_model=SideNumbers, response_model_by_alias=True)
@@ -478,6 +500,43 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         no_query(request, frozenset({"q"}))
         async with desk_for(request, response) as lead_desk:
             return await finder.search(lead_desk, q)
+
+    @router.get("/leads/source-options")
+    async def lead_source_options(
+        request: Request, response: Response
+    ) -> dict[str, list[dict[str, str]]]:
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return await list_tools.source_options(lead_desk)
+
+    @router.post("/leads/export")
+    async def export_leads(
+        request: Request, response: Response, command: list_tools.ExportCommand
+    ) -> Response:
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            content = await list_tools.export_file(lead_desk, command)
+        mime = (
+            "text/csv; charset=utf-8"
+            if command.format == "csv"
+            else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+        return Response(
+            content,
+            media_type=mime,
+            headers={
+                **PRIVATE,
+                "Content-Disposition": f'attachment; filename="leads.{command.format}"',
+            },
+        )
+
+    @router.post("/leads/removal-impact", response_model=list_tools.RemovalImpact)
+    async def removal_impact(
+        request: Request, response: Response, command: list_tools.ImpactCommand
+    ) -> list_tools.RemovalImpact:
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return await list_tools.impact(lead_desk, command)
 
     @router.get("/leads/match", response_model=LeadMatch, response_model_by_alias=True)
     async def match_lead(request: Request, response: Response, phone: str = "") -> LeadMatch:

@@ -168,6 +168,12 @@ from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.journey import pipelines, signals, transitions
 from ac_platform.lead_desk.journey.engine import not_undone
 from ac_platform.lead_desk.journey.templates import MILESTONE_WORDS
+from ac_platform.lead_desk.list_tools import (
+    attribution,
+    contact_numbers,
+    number_candidates,
+    unique_number_leads,
+)
 from ac_platform.lead_desk.models import (
     Lead,
     LeadConversion,
@@ -2177,6 +2183,13 @@ class LeadDesk:
         until: date | None = None,
         shelf: Literal["archived", "bin"] | None = None,
         tag: UUID | None = None,
+        catalogue: str | None = None,
+        campaign: str | None = None,
+        ad_set: str | None = None,
+        ad: str | None = None,
+        form: str | None = None,
+        page: str | None = None,
+        import_batch: UUID | None = None,
         freeze: int | None = None,
     ) -> LeadPage:
         """One page of leads. ``freeze``: a bulk change's selection instead (bulk_jobs.py):
@@ -2300,6 +2313,21 @@ class LeadDesk:
                 until=until,
             )
         )
+        from ac_platform.lead_desk.list_tools import source_clauses
+
+        where.extend(
+            source_clauses(
+                {
+                    "catalogue": catalogue,
+                    "campaign": campaign,
+                    "ad_set": ad_set,
+                    "ad": ad,
+                    "form": form,
+                    "page": page,
+                    "import_batch": import_batch,
+                }
+            )
+        )
         # Each of the owner's stages' count for the same filters, before the stage pick:
         # the Pipeline stage picker's numbers (owner, 31 Oct 2026).
         step_counts: dict[str, int] = {}
@@ -2370,11 +2398,19 @@ class LeadDesk:
         if freeze is not None:
             # "All 522 matching", frozen now: the ids, or none past the cap.
             matching = int(await self.db.scalar(select(func.count()).where(*where)) or 0)
-            self.frozen_ids = (
-                list(await self.db.scalars(select(Lead.id).where(*where).order_by(Lead.id)))
+            ids = (
+                list(
+                    await self.db.scalars(
+                        select(Lead.id).where(*where).order_by(Lead.id).limit(freeze + 1)
+                    )
+                )
                 if matching <= freeze
                 else []
             )
+            # READ COMMITTED can see new matches after the count. One extra id
+            # detects overflow without loading the full selection or truncating it.
+            matching = max(matching, len(ids))
+            self.frozen_ids = ids if matching <= freeze else []
             return LeadPage(leads=(), total=matching, next_offset=None)
         owner_counts: dict[str, int] = {}
         if scope == "team":
@@ -2487,6 +2523,11 @@ class LeadDesk:
         if created == "yesterday":
             # The day before today, by when it came in (owner, 16 Nov 2026).
             where.append(and_(day - timedelta(days=1) <= ARRIVED, day > ARRIVED))
+        elif created in ("this_month", "last_month"):
+            first = self.now.astimezone(IST).date().replace(day=1)
+            start = (first - timedelta(days=1)).replace(day=1) if created == "last_month" else first
+            end = first if created == "last_month" else (first + timedelta(days=32)).replace(day=1)
+            where.append(and_(business_day(start) <= ARRIVED, business_day(end) > ARRIVED))
         elif created is not None:
             # When it came in, as the person sent it: an older enquiry brought in today
             # came in on its own day, not today (owner, 2 Nov 2026).
@@ -2787,6 +2828,7 @@ class LeadDesk:
 
     async def detail(self, lead_id: UUID) -> LeadDetail:
         lead, worked_before = await self._readable(lead_id)
+        _, config = await self.settings()
         journey = await self._labels(journeys.pipeline_of(lead))
         suggestion = await signals.lead_suggestion(
             self.db, self.tenant_id, lead.id, lead.stage, lead.step, journey
@@ -2901,6 +2943,10 @@ class LeadDesk:
             next_action_note=lead.next_action_note,
             fields=fields,
             source_fields=self._source_fields(lead.payload),
+            phone_numbers=contact_numbers(
+                lead.phone, lead.payload, default_country=str(config["default_country"])
+            ),
+            attribution=attribution(lead.payload),
             events=tuple(
                 self._event_view(
                     event,
@@ -3201,6 +3247,10 @@ class LeadDesk:
             change_id=change_id,
             can_undo=can_undo,
             answer_undone=event.kind == "result" and str(event.id) in answers_undone,
+            source_answers=self._source_fields(data.get("payload", {}))
+            if event.kind == "repeat"
+            else (),
+            attribution=attribution(data.get("payload", {})) if event.kind == "repeat" else {},
             to_inbound=event.kind == "repeat" and data.get("to_inbound") is True,
             touch=touch,
         )
@@ -4865,6 +4915,8 @@ class LeadDesk:
                 "city": command.city,
                 "language": command.language,
                 "interest": command.interest,
+                "catalogue": command.catalogue,
+                "phone_numbers": list(command.phone_numbers),
                 "referred_by": command.referred_by,
                 "note": command.note,
             }.items()
@@ -5263,6 +5315,22 @@ class LeadDesk:
         changed: list[str] = []
         before: dict[str, Any] = {}
         after: dict[str, Any] = {}
+        extra_numbers = updates.pop("phone_numbers", None)
+        if extra_numbers is not None:
+            from ac_platform.lead_desk.capture import normalise_phone
+
+            _, config = await self.settings()
+            normalized = [
+                normalise_phone(raw, default_country=str(config["default_country"]))
+                for raw in extra_numbers
+            ]
+            if any(value is None for value in normalized):
+                raise DeskError(422, "Enter each alternate number with its country code.")
+            if lead.payload.get("phone_numbers") != normalized:
+                before["phone_numbers"] = lead.payload.get("phone_numbers", [])
+                after["phone_numbers"] = normalized
+                lead.payload = {**lead.payload, "phone_numbers": normalized}
+                changed.append("phone_numbers")
         for name, value in updates.items():
             value = value.strip() or None if isinstance(value, str) else value
             if name == "email" and value:
@@ -5295,6 +5363,22 @@ class LeadDesk:
         lead = await self._lead(lead_id, lock=True)
         if not (self.viewer.can_manage or lead.owner_person_id == self.viewer.person_id):
             raise DeskError(403, "Only the lead's owner or a manager can add notes.")
+        if command.follow_up_at is not None:
+            from uuid import uuid5
+
+            from ac_platform.lead_desk.contracts import TaskCommand
+            from ac_platform.lead_desk.tasks import TaskBook
+
+            await TaskBook(self).create(
+                lead.id,
+                TaskCommand(
+                    command_id=uuid5(command.command_id, "note-follow-up"),
+                    kind="call_back",
+                    starts_at=command.follow_up_at,
+                    note=command.note,
+                    title="Follow up on note",
+                ),
+            )
         lead.updated_at = self.now
         if by_app is None and lead.owner_person_id == self.viewer.person_id:
             # The owner working it: first contact, and auto-reassign stops (reassign_guard).
@@ -6018,6 +6102,7 @@ class LeadDesk:
         phone = normalise_phone(
             command.number, default_country=str(config.get("default_country") or "91")
         )
+        country = str(config.get("default_country") or "91")
         start = command.started_at
         if phone is None or not self.now - timedelta(days=3) <= start <= self.now:
             raise DeskError(422, "This recording's number or time cannot be matched.")
@@ -6030,15 +6115,20 @@ class LeadDesk:
                 select(Lead)
                 .where(
                     self._visible(),
-                    Lead.phone == phone,
+                    number_candidates({phone}, default_country=country),
                     true()
                     if self.viewer.can_manage
                     else Lead.owner_person_id == self.viewer.person_id,
                 )
-                .limit(2)
+                .order_by(Lead.id)
                 .with_for_update()
             )
         ).all()
+        found = [
+            lead
+            for lead in found
+            if phone in contact_numbers(lead.phone, lead.payload, default_country=country)
+        ]
         if len(found) != 1:
             raise DeskError(409, "This number must match exactly one of your leads.")
         # Its own words: the phone tells the seller this one (simulation lab, 2 Nov 2026).
@@ -6123,14 +6213,20 @@ class LeadDesk:
 
     async def phone_book(self) -> PhoneBook:
         """The numbers of the leads I can see, newest first: my phone logs calls with these only."""
-        numbers = (
-            await self.db.scalars(
-                select(Lead.phone)
-                .where(self._visible(), Lead.phone.is_not(None))
+        leads = (
+            await self.db.execute(
+                select(Lead.phone, Lead.payload)
+                .where(self._visible())
                 .order_by(Lead.updated_at.desc())
                 .limit(PHONE_BOOK_LIMIT)
             )
         ).all()
+        country = str((await self.settings())[1].get("default_country") or "91")
+        numbers = [
+            number
+            for lead in leads
+            for number in contact_numbers(lead.phone, lead.payload, default_country=country)
+        ]
         # No hours for the phone's call-history filter: every installed app sends its lead calls
         # at any hour (25 Nov 2026, SX-AUTOUPLOAD); the team's hours only keep non-lead calls out
         # of "Save as lead?" (offer_hours).
@@ -6140,7 +6236,7 @@ class LeadDesk:
             person_id=self.viewer.person_id,
             tenant_id=self.tenant_id,
             organisation_workspace=True,
-            numbers=tuple(dict.fromkeys(number for number in numbers if number)),
+            numbers=tuple(dict.fromkeys(numbers))[:PHONE_BOOK_LIMIT],
             generated_at=self.now,
         )
 
@@ -6259,12 +6355,12 @@ class LeadDesk:
             found = (
                 await self.db.scalars(
                     select(Lead)
-                    .where(self._visible(), Lead.phone.in_(phones))
+                    .where(self._visible(), number_candidates(phones, default_country=country))
                     .order_by(Lead.id)
                     .with_for_update()
                 )
             ).all()
-            leads = {lead.phone: lead for lead in found if lead.phone}
+            leads = unique_number_leads(found, phones, default_country=country)
         in_app: dict[UUID, list[tuple[datetime, UUID, dict[str, Any]]]] = {}
         if leads:
             starts = [call.started_at for _, call, _ in fresh]
@@ -6509,9 +6605,13 @@ class LeadDesk:
         phones = {phone for _, phone in wanted.values()}
         if phones:
             found = (
-                await self.db.scalars(select(Lead).where(self._visible(), Lead.phone.in_(phones)))
+                await self.db.scalars(
+                    select(Lead).where(
+                        self._visible(), number_candidates(phones, default_country=country)
+                    )
+                )
             ).all()
-            leads = {lead.phone: lead for lead in found if lead.phone}
+            leads = unique_number_leads(found, phones, default_country=country)
         dials: dict[UUID, list[tuple[datetime, UUID, dict[str, Any]]]] = {}
         if leads and wanted:
             starts = [call.started_at for call, _ in wanted.values()]

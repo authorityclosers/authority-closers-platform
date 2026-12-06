@@ -184,6 +184,8 @@ export type Unanswered = {
 };
 
 export type LeadEvent = {
+  source_answers?: { label: string; value: string }[];
+  attribution?: Record<string, string>;
   kind:
     | "captured"
     | "repeat"
@@ -283,6 +285,8 @@ export type LeadDetail = {
   next_action_note: string | null;
   fields: { label: string; value: string }[];
   source_fields: { label: string; value: string }[];
+  phone_numbers?: string[];
+  attribution?: Record<string, string>;
   events: LeadEvent[];
   can_edit: boolean;
   can_assign: boolean;
@@ -905,7 +909,14 @@ export type ListSort = "next_action" | "last_contact" | "name" | "created";
 export type ListDue = "late" | "today" | "week" | "none";
 export type ListSince = "today" | "week" | "month" | "never";
 /** "history": old leads brought in as history, which no other list shows (2 Nov 2026). */
-export type ListMade = "today" | "yesterday" | "week" | "month" | "history";
+export type ListMade =
+  | "today"
+  | "yesterday"
+  | "week"
+  | "month"
+  | "this_month"
+  | "last_month"
+  | "history";
 /** Inbound Leads or Cold Leads (Dipak's Home + Leads handoff, 31 Oct 2026). */
 export type LeadSide = "inbound" | "cold";
 /** A work view, not a stage: To Call, Follow-ups or All Leads. */
@@ -913,6 +924,13 @@ export type WorkView = "to_call" | "follow_ups" | "all";
 /** Follow-ups due today, overdue or upcoming. */
 export type FollowUpWhen = "today" | "overdue" | "upcoming";
 export type ListMore = {
+  catalogue?: string | null;
+  campaign?: string | null;
+  ad_set?: string | null;
+  ad?: string | null;
+  form?: string | null;
+  page?: string | null;
+  import_batch?: string | null;
   side?: LeadSide | null;
   view?: WorkView | null;
   /** One of the organisation's stages (its key). */
@@ -943,6 +961,15 @@ export function moreParams(
       ["step", more.step],
       ["when", more.when],
       ["source", more.source],
+      ...[
+        "catalogue",
+        "campaign",
+        "ad_set",
+        "ad",
+        "form",
+        "page",
+        "import_batch",
+      ].map((key) => [key, more[key as keyof ListMore]]),
       ["due", more.due],
       ["contact", more.contact],
       ["created", more.created],
@@ -1267,6 +1294,13 @@ export type BulkJobAction =
 
 /** A Leads list as `GET /leads` names it, frozen when the bulk change arrives. */
 export type LeadFilter = {
+  catalogue?: string | null;
+  campaign?: string | null;
+  ad_set?: string | null;
+  ad?: string | null;
+  form?: string | null;
+  page?: string | null;
+  import_batch?: string | null;
   scope?: "mine" | "team" | "unassigned";
   side?: "inbound" | "cold" | null;
   view?: "to_call" | "follow_ups" | "all" | null;
@@ -1278,7 +1312,15 @@ export type LeadFilter = {
   source?: string | null;
   due?: "late" | "today" | "week" | "none" | null;
   contact?: "today" | "week" | "month" | "never" | null;
-  created?: "today" | "yesterday" | "week" | "month" | "history" | null;
+  created?:
+    | "today"
+    | "yesterday"
+    | "week"
+    | "month"
+    | "this_month"
+    | "last_month"
+    | "history"
+    | null;
   when?: "today" | "overdue" | "upcoming" | null;
   since?: string | null;
   until?: string | null;
@@ -1381,12 +1423,16 @@ export function createTag(
   name: string,
   colour?: TagColour,
   command = commandId(),
+  starter?: { pack: string; version: number },
 ) {
   return request<TagView>(
     "/tags",
     json("POST", {
       command_id: command,
       name: name.trim().slice(0, 32),
+      ...(starter
+        ? { starter_pack: starter.pack, starter_version: starter.version }
+        : {}),
       ...(colour ? { colour } : {}),
     }),
   );
@@ -1608,6 +1654,8 @@ export function readLead(leadId: string, signal?: AbortSignal, fresh = false) {
 }
 
 export type NewLead = {
+  catalogue?: string;
+  phone_numbers?: string[];
   source: "manual" | "referral";
   name: string;
   phone?: string;
@@ -1655,6 +1703,7 @@ export function addLead(lead: NewLead, command = commandId()) {
 }
 
 export type LeadFields = {
+  phone_numbers?: string[];
   name?: string;
   phone?: string;
   email?: string;
@@ -1680,10 +1729,19 @@ export function editLead(
   );
 }
 
-export function addNote(leadId: string, note: string, command = commandId()) {
+export function addNote(
+  leadId: string,
+  note: string,
+  command = commandId(),
+  followUpAt?: string,
+) {
   return request<LeadDetail>(
     `/leads/${encodeURIComponent(leadId)}/notes`,
-    json("POST", { command_id: command, note }),
+    json("POST", {
+      command_id: command,
+      note,
+      ...(followUpAt ? { follow_up_at: followUpAt } : {}),
+    }),
   );
 }
 
@@ -2891,3 +2949,46 @@ export type WorkQueue = {
 };
 export const readWorkQueue = (signal?: AbortSignal) =>
   request<WorkQueue>("/work-queue", { signal });
+
+export type RemovalImpact = {
+  leads: number;
+  calls: number;
+  notes: number;
+  tasks: number;
+  meetings: number;
+};
+export function readRemovalImpact(leadIds: string[]) {
+  return request<RemovalImpact>(
+    "/leads/removal-impact",
+    json("POST", { lead_ids: leadIds }),
+  );
+}
+
+export function readSourceOptions(signal?: AbortSignal) {
+  return request<Record<string, { value: string; label: string }[]>>(
+    "/leads/source-options",
+    { signal },
+  );
+}
+
+export async function exportLeads(
+  filter: LeadFilter,
+  format: "csv" | "xlsx",
+  preset: "reimport" | "details",
+) {
+  const response = await fetch(`${API}/leads/export`, {
+    credentials: "same-origin",
+    cache: "no-store",
+    ...json("POST", { filter, format, preset }),
+  });
+  if (!response.ok) {
+    const failure = (await response.json().catch(() => ({}))) as {
+      detail?: string;
+    };
+    throw new LeadsError(
+      failure.detail || "The export did not finish. Try again.",
+      response.status,
+    );
+  }
+  return response.blob();
+}
