@@ -35,10 +35,14 @@ export function VisitNumbers({ value }: { value: VisitMetrics | null }) {
     </dl>
   );
 }
-export function VisitMetricsCard() {
+export function VisitMetricsCard({ scope }: { scope: "mine" | "team" }) {
   const [period, setPeriod] = useState("this_month");
-  const { value } = useHomeRead<VisitMetrics>(`visits:${period}`, (signal) =>
-    deskRequest(`/reports/visits?period=${period}`, { signal }),
+  const { value } = useHomeRead<VisitMetrics>(
+    `visits:${scope}:${period}`,
+    (signal) =>
+      deskRequest(`/reports/visits?period=${period}&scope=${scope}`, {
+        signal,
+      }),
   );
   return (
     <section className={styles.card} aria-label="Visits and bookings">

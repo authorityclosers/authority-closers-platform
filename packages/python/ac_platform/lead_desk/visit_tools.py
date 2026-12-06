@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
@@ -91,11 +91,14 @@ def window(now: datetime, period: str) -> tuple[datetime, datetime]:
     return now - timedelta(days=int(period)), now
 
 
-async def metrics(desk: LeadDesk, period: str) -> dict[str, int | str]:
-    """Every query uses the same visibility, soft-delete and test-data boundaries."""
+async def metrics(
+    desk: LeadDesk, period: str, scope: Literal["mine", "team"] = "team"
+) -> dict[str, int | str]:
+    """Team reads follow read permissions; personal counts always follow ownership."""
     start, end = window(desk.now, period)
-    scope = (
-        desk._visible(),
+    boundaries = (
+        desk._seen(),
+        *((Lead.owner_person_id == desk.viewer.person_id,) if scope == "mine" else ()),
         Lead.binned_at.is_(None),
         Lead.merged_into_id.is_(None),
         *await desk._counted_leads(),
@@ -104,7 +107,7 @@ async def metrics(desk: LeadDesk, period: str) -> dict[str, int | str]:
         select(func.count())
         .select_from(Lead)
         .where(
-            *scope,
+            *boundaries,
             func.coalesce(Lead.received_at, Lead.created_at) >= start,
             func.coalesce(Lead.received_at, Lead.created_at) < end,
         )
@@ -114,7 +117,7 @@ async def metrics(desk: LeadDesk, period: str) -> dict[str, int | str]:
         .select_from(LeadMeeting)
         .join(Lead, (Lead.id == LeadMeeting.lead_id) & (Lead.tenant_id == LeadMeeting.tenant_id))
         .where(
-            *scope,
+            *boundaries,
             LeadMeeting.mode == "in_person",
             LeadMeeting.status == "done",
             LeadMeeting.closed_at >= start,
@@ -126,7 +129,7 @@ async def metrics(desk: LeadDesk, period: str) -> dict[str, int | str]:
         .select_from(LeadEvent)
         .join(Lead, (Lead.id == LeadEvent.lead_id) & (Lead.tenant_id == LeadEvent.tenant_id))
         .where(
-            *scope,
+            *boundaries,
             LeadEvent.kind.in_(("stage", "result")),
             not_undone(),
             LeadEvent.data["v"].as_integer() == 2,

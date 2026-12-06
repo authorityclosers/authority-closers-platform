@@ -522,7 +522,7 @@ export function SalesHome({
           <SellerHome state={desk} onDrawn={onDrawn} />
         )}
       </div>
-      <VisitMetricsCard />
+      <VisitMetricsCard scope={shown} />
       {shown === "mine" ? <WorkQueue /> : null}
     </div>
   );

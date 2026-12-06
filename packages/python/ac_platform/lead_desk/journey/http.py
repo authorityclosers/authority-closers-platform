@@ -1030,7 +1030,9 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
             )
             if row is None:
                 raise DeskError(404, "This meeting isn't on your desk.")
-            lead = await desk._lead(row.lead_id)
+            lead, _ = await desk._readable(row.lead_id)
+            if lead.binned_at is not None:
+                raise DeskError(404, "This meeting isn't on your desk.")
             return visit_tools.calendar(row, lead.name, desk.now)
 
     @router.get("/reports/visits")
@@ -1038,9 +1040,10 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
         request: Request,
         response: Response,
         period: Literal["7", "30", "this_month", "last_month"] = "this_month",
+        scope: Literal["mine", "team"] = "team",
     ) -> dict[str, int | str]:
         async with desk_for(request, response) as desk:
-            return await visit_tools.metrics(desk, period)
+            return await visit_tools.metrics(desk, period, scope)
 
     @router.post(
         "/meetings/{meeting_id}/done", response_model=LeadDetail, response_model_by_alias=True

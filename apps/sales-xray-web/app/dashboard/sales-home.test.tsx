@@ -633,6 +633,68 @@ it("switches an owner between Team and Me in one tap", async () => {
   expect(host.querySelector("a[data-figure=unowned]")).not.toBeNull();
 });
 
+it("shows separate visit counts for Team and Me, including cached returns", async () => {
+  const visits = (count: number) => ({
+    period: "this_month",
+    new_leads: count,
+    visits_done: count + 1,
+    bookings: count + 2,
+  });
+  answer({
+    "/v1/lead-desk": owner(desk([row("Fictional buyer")])),
+    "/v1/lead-desk/reports/performance*": performance(),
+    "/v1/lead-desk/reports/visits?period=this_month&scope=team": visits(10),
+    "/v1/lead-desk/reports/visits?period=this_month&scope=mine": visits(1),
+    "/v1/lead-desk/reports/visits?period=7&scope=mine": {
+      ...visits(4),
+      period: "7",
+    },
+    "/v1/lead-desk/reports/visits?period=7&scope=team": {
+      ...visits(20),
+      period: "7",
+    },
+  });
+  await mount(true);
+  const numbers = () =>
+    [...host.querySelectorAll('[aria-label="Visits and bookings"] dd')].map(
+      (cell) => cell.textContent,
+    );
+  const choose = async (label: string) => {
+    await act(async () =>
+      [...host.querySelectorAll("button")]
+        .find((button) => button.textContent === label)!
+        .click(),
+    );
+  };
+  expect(numbers()).toEqual(["10", "11", "12"]);
+  await choose("Me");
+  expect(window.location.search).toBe("?view=mine");
+  expect(numbers()).toEqual(["1", "2", "3"]);
+  await choose("Team");
+  expect(numbers()).toEqual(["10", "11", "12"]);
+  await choose("Me");
+  expect(numbers()).toEqual(["1", "2", "3"]);
+  const period = host.querySelector<HTMLSelectElement>(
+    '[aria-label="Visit reporting period"]',
+  )!;
+  await act(async () => {
+    period.value = "7";
+    period.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(numbers()).toEqual(["4", "5", "6"]);
+  await choose("Team");
+  expect(numbers()).toEqual(["20", "21", "22"]);
+  const requests = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+  for (const scope of ["team", "mine"]) {
+    expect(requests).toContain(
+      `/v1/lead-desk/reports/visits?period=this_month&scope=${scope}`,
+    );
+    expect(requests).toContain(
+      `/v1/lead-desk/reports/visits?period=7&scope=${scope}`,
+    );
+  }
+});
+
 // Owner, #20 (26 Oct 2026): a brand-new workspace starts with three steps.
 const empty = () => ({
   ...desk([]),

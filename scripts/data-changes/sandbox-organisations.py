@@ -1813,6 +1813,7 @@ class Run:
                     command_id=self.key("not-held", lead_id, moment.isoformat()),
                     expected_revision=lead.revision,
                     status=what,  # type: ignore[arg-type]
+                    cancel_reason="buyer_unavailable" if what == "cancelled" else None,
                     step=self.keys[back],
                     next_action_at=follow,
                     note="Didn't join (fictional)."

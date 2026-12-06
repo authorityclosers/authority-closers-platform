@@ -56,7 +56,7 @@ function Preview() {
             <VisitNumbers value={null} />
           </>
         ) : (
-          <VisitMetricsCard />
+          <VisitMetricsCard scope="team" />
         )}
       </div>
     </main>
