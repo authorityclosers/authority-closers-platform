@@ -399,6 +399,9 @@ class PullResult(BaseModel):
 
 # The Settings → Connected apps cards each connect can come back to (see app_return).
 META_CARDS: tuple[str, ...] = ("meta_leads",)
+# The last Meta return this workspace finished (state nonce and result): a replay of it
+# is answered, not swapped again.
+CALLBACK_DONE = "meta_callback_done"
 GOOGLE_CARDS: tuple[str, ...] = ("google_ads", google_files.CARD)
 
 
@@ -761,13 +764,36 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             return done("failed")
         async with desk_for(request, response, write=True, origin=False) as desk:
             desk._require_manager()
-            meta.read_state(
-                cfg.app_secret,
-                state,
-                tenant_id=desk.viewer.tenant_id,
-                person_id=desk.viewer.person_id,
-            )
-            found = await finish_meta(desk, cfg, code, callback_url(request))
+            try:
+                body = meta.read_state(
+                    cfg.app_secret,
+                    state,
+                    tenant_id=desk.viewer.tenant_id,
+                    person_id=desk.viewer.person_id,
+                )
+            except meta.MetaError:
+                return done("failed")
+            # A browser can deliver one Meta return twice (a worker or a double
+            # navigation); Meta's code works once. The settings row is locked first, so
+            # the second return waits for the first, then answers with the first's result
+            # instead of swapping the spent code (which was a 502 after a good connect).
+            row = await lead_settings(desk)
+            nonce = str(body.get("n") or "")
+            seen = (row.config or {}).get(CALLBACK_DONE)
+            if nonce and isinstance(seen, dict) and seen.get("n") == nonce:
+                return done(str(seen.get("result") or "connected"))
+            try:
+                found = await finish_meta(desk, cfg, code, callback_url(request))
+            except meta.MetaError:
+                # Meta refused the swap: never a 502 page. If this workspace already has
+                # its Facebook connection (an earlier return finished it), show that.
+                connected = bool((row.config or {}).get(meta_capi.CONNECTION)) or any(
+                    "disconnected_at" not in (source.config or {})
+                    for source in await meta_sources(desk)
+                )
+                return done("connected" if connected else "failed")
+            if nonce:
+                row.config = {**(row.config or {}), CALLBACK_DONE: {"n": nonce, "result": found}}
         return done(found)
 
     @router.post("/meta/app-complete", response_model=AppCompleted)
