@@ -106,6 +106,44 @@ it("retries source choices from a corner card and clears it after recovery", asy
   ).toContain("Spring");
 });
 
+it("lists campaigns, ad sets, ads and forms by name and filters by their id", async () => {
+  vi.mocked(readSourceOptions).mockResolvedValue({
+    campaign: [{ value: "23861185319800791", label: "AI Video | 08 Dec" }],
+    ad_set: [{ value: "S1", label: "Set one" }],
+    ad: [{ value: "A1", label: "Clip" }],
+    form: [{ value: "1060168546711649", label: "1 Dec" }],
+  });
+  await act(async () =>
+    root.render(
+      <FilterSheet
+        open
+        onClose={() => undefined}
+        filters={NONE}
+        defaultWho="team"
+        canPickWho
+        pipes={[]}
+        onApply={() => undefined}
+      />,
+    ),
+  );
+  for (const [label, value, name] of [
+    ["Campaign", "23861185319800791", "AI Video | 08 Dec"],
+    ["Ad set", "S1", "Set one"],
+    ["Ad", "A1", "Clip"],
+    ["Form", "1060168546711649", "1 Dec"],
+  ]) {
+    const options = [
+      ...document.querySelectorAll<HTMLOptionElement>(
+        `select[aria-label="${label}"] option`,
+      ),
+    ];
+    expect(options.map((item) => [item.value, item.textContent])).toEqual([
+      ["", "All"],
+      [value, name],
+    ]);
+  }
+});
+
 it("counts only the filters that narrow the list", () => {
   expect(filtersOn(NONE, "team")).toBe(0);
   expect(filtersOn({ who: "mine", pipeline: null, q: " " }, "team")).toBe(1);

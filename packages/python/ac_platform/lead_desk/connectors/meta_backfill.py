@@ -315,6 +315,7 @@ async def read(
     *,
     now: int,
     budget: int = STEP_LEADS,
+    ads_token: str | None = None,
 ) -> Slice | None:
     """Read up to ``budget`` older leads from Meta (a page is read whole); no database.
     None when no backfill is running. A refusal ends the slice with what was read."""
@@ -338,6 +339,7 @@ async def read(
                 index, after = index + 1, None
     except meta.MetaError as refused:
         error = refused
+    await meta.enrich_leads(graph, leads, ads_token)
     return Slice(int(current.get("started_at") or 0), start, first, leads, index, after, error)
 
 
@@ -391,9 +393,10 @@ async def step(
     *,
     now: int,
     budget: int = STEP_LEADS,
+    ads_token: str | None = None,
 ) -> int:
     """Read up to ``budget`` older leads and file them; returns how many were new."""
-    piece = await read(source.config or {}, graph, cfg, now=now, budget=budget)
+    piece = await read(source.config or {}, graph, cfg, now=now, budget=budget, ads_token=ads_token)
     if piece is None:
         return 0
     return await apply(desk, source, piece, now=now)

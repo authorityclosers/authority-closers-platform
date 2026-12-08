@@ -389,6 +389,45 @@ def graph_error(error: Mapping[str, Any], status: int) -> MetaError:
     )
 
 
+ATTRIBUTION: Final[tuple[str, ...]] = (
+    "ad_name",
+    "adset_id",
+    "adset_name",
+    "campaign_id",
+    "campaign_name",
+)
+
+
+async def enrich_leads(
+    graph: Any,
+    leads: Iterable[dict[str, Any]],
+    ads_token: str | None,
+    *,
+    ad_ids: Mapping[str, str] | None = None,
+) -> None:
+    """Fill a lead's campaign, ad set and ad where Meta's lead answer left them out.
+
+    The webhook names the ad (``ad_ids``: lead id to ad id), and Graph's lead may name it
+    without its ad set and campaign. The ad's lineage is then read once per ad with the
+    organisation's ads_read token. Never raises: a lead without them is filed as it is.
+    An organic lead has no ad and is left alone."""
+    if not ads_token:
+        return
+    known: dict[str, dict[str, str]] = {}
+    for lead in leads:
+        ad_id = str(lead.get("ad_id") or (ad_ids or {}).get(str(lead.get("id"))) or "").strip()
+        if not ad_id or all(lead.get(name) for name in ATTRIBUTION):
+            continue
+        if ad_id not in known:
+            try:
+                known[ad_id] = await graph.ad_lineage(ad_id, ads_token)
+            except MetaError:
+                known[ad_id] = {}
+        lead["ad_id"] = ad_id
+        for name, value in known[ad_id].items():
+            lead.setdefault(name, value)
+
+
 class Graph:
     """The few Graph calls the connector needs. Errors become plain MetaError messages."""
 
@@ -693,6 +732,26 @@ class Graph:
     async def lead(self, leadgen_id: str, page_token: str) -> dict[str, Any]:
         return await self._call("GET", leadgen_id, fields=LEAD_FIELDS, access_token=page_token)
 
+    async def ad_lineage(self, ad_id: str, token: str) -> dict[str, str]:
+        """An ad's own name, its ad set and its campaign (ids and names), read with the
+        organisation's ads_read connection. Empty when Meta won't say."""
+        body = await self._call(
+            "GET",
+            ad_id,
+            fields="name,adset{id,name},campaign{id,name}",
+            access_token=token,
+        )
+        adset: Mapping[str, Any] = _mapping(body.get("adset"))
+        campaign: Mapping[str, Any] = _mapping(body.get("campaign"))
+        found = {
+            "ad_name": body.get("name"),
+            "adset_id": adset.get("id"),
+            "adset_name": adset.get("name"),
+            "campaign_id": campaign.get("id"),
+            "campaign_name": campaign.get("name"),
+        }
+        return {key: str(value) for key, value in found.items() if value}
+
     async def leads_page(
         self, form_id: str, page_token: str, *, since: int, after: str | None = None
     ) -> tuple[list[dict[str, Any]], str | None]:
@@ -745,6 +804,10 @@ class Graph:
             if len(out) >= limit:
                 break
         return out[:limit]
+
+
+def _mapping(value: object) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
 
 
 def _epoch(value: object) -> int | None:

@@ -1253,7 +1253,8 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                 now=now,
                 days=command.days if command is not None else meta.BACKFILL_DAYS,
             )
-            imported = await meta_backfill.step(desk, source, graph, cfg, now=now)
+            ads = await meta_capi.ads_token(desk.db, cfg, desk.viewer.tenant_id)
+            imported = await meta_backfill.step(desk, source, graph, cfg, now=now, ads_token=ads)
             source.updated_at = desk.now
             await desk.db.flush()
             return BackfillStarted(page=page_view(source), imported=imported)
@@ -1529,8 +1530,9 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             if not source.active:
                 raise DeskError(409, "Switch this Page on first: pick its forms and connect it.")
             await desk.db.refresh(source, with_for_update=True)
+            ads = await meta_capi.ads_token(desk.db, cfg, desk.viewer.tenant_id)
             counts = await meta_pull.pull_source(
-                desk, source, meta.Graph(cfg), cfg, now=int(time.time())
+                desk, source, meta.Graph(cfg), cfg, now=int(time.time()), ads_token=ads
             )
             source.updated_at = desk.now
             await desk.db.flush()
@@ -1567,7 +1569,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                 # lead before anything is locked, then the source is locked to file it.
                 async with ctx.sessions() as database:
                     matches = [
-                        (source.id, dict(source.config or {}))
+                        (source.id, dict(source.config or {}), source.tenant_id)
                         for source in (
                             await database.scalars(
                                 select(LeadSource).where(
@@ -1581,11 +1583,22 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                             )
                         ).all()
                     ]
-                for source_id, config in matches:
+                for source_id, config, tenant_id in matches:
                     if not meta.wants_form(config.get("forms"), event.form_id):
                         continue
                     token = meta.unseal(cfg.token_key, config["token"], page_id=event.page_id)
                     lead = await graph.lead(event.leadgen_id, token)
+                    # The webhook names the ad even when Graph's lead does not.
+                    async with ctx.sessions() as database:
+                        ads = await meta_capi.ads_token(database, cfg, tenant_id)
+                    await meta.enrich_leads(
+                        graph,
+                        [lead],
+                        ads,
+                        ad_ids={event.leadgen_id: event.ad_id} if event.ad_id else None,
+                    )
+                    if event.form_id and not lead.get("form_id"):
+                        lead["form_id"] = event.form_id
                     async with ctx.sessions() as database, database.begin():
                         source = await database.scalar(
                             select(LeadSource)
