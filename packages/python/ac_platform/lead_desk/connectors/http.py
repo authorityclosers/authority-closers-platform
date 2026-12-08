@@ -29,7 +29,7 @@ from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
@@ -251,6 +251,34 @@ class MetaDataset(BaseModel):
 class MetaAdAccount(BaseModel):
     id: str
     name: str
+
+
+class AdAccountChoice(BaseModel):
+    id: str
+    name: str
+    on: bool
+
+
+class AdAccountsView(BaseModel):
+    """Every ad account the connection can see, and which of them count here."""
+
+    model_config = ConfigDict(populate_by_name=True)
+    accounts: list[AdAccountChoice]
+    #: False while the workspace never chose: every account counts (the old way).
+    chosen: bool
+
+
+class AdAccountsCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    account_ids: list[Annotated[str, Field(pattern=r"^act_[0-9]{5,20}$")]] = Field(
+        alias="accountIds", max_length=meta_spend.MAX_ACCOUNTS
+    )
+
+
+class AdAccountsSaved(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    account_ids: list[str] = Field(alias="accountIds")
+    removed_rows: int = Field(alias="removedRows")
 
 
 class MetaDatasets(BaseModel):
@@ -1041,6 +1069,41 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
         )
         async with desk_for(request, response) as desk:
             return await spend_view(desk, days)
+
+    @router.get("/meta/ad-accounts", response_model=AdAccountsView, response_model_by_alias=True)
+    async def meta_ad_accounts(request: Request, response: Response) -> AdAccountsView:
+        """The ad accounts the connection can see, and which of them the spend counts."""
+        cfg = meta_config()
+        async with desk_for(request, response) as desk:
+            desk._require_manager()
+            row = await desk.db.get(LeadDeskSettings, desk.viewer.tenant_id)
+            token = connection(desk, row, cfg)
+            chosen = meta_spend.chosen_accounts((row.config if row else None) or {})
+        # Meta is asked with no transaction of this request open.
+        shared = (await meta.Graph(cfg).ad_accounts(token))[: meta_spend.MAX_ACCOUNTS]
+        return AdAccountsView(
+            accounts=[
+                AdAccountChoice(
+                    id=item["id"], name=item["name"], on=chosen is None or item["id"] in chosen
+                )
+                for item in shared
+            ],
+            chosen=chosen is not None,
+        )
+
+    @router.put("/meta/ad-accounts", response_model=AdAccountsSaved, response_model_by_alias=True)
+    async def meta_save_ad_accounts(
+        command: AdAccountsCommand, request: Request, response: Response
+    ) -> AdAccountsSaved:
+        """Choose which ad accounts count. The spend already stored for an account that
+        is left out is removed in the same transaction, so the numbers drop at once."""
+        async with desk_for(request, response, write=True) as desk:
+            desk._require_manager()
+            row = await lead_settings(desk)
+            chosen = meta_spend.save_choice(row, command.account_ids)
+            removed = await meta_spend.drop_unchosen(desk.db, desk.viewer.tenant_id, chosen)
+            await desk.db.flush()
+            return AdAccountsSaved(account_ids=chosen, removed_rows=removed)
 
     @router.get("/meta/datasets", response_model=MetaDatasets, response_model_by_alias=True)
     async def meta_datasets(request: Request, response: Response) -> MetaDatasets:

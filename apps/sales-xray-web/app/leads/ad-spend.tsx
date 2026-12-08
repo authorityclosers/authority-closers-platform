@@ -11,7 +11,13 @@ import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { notify } from "../notice-center";
-import { AppCard, AppLogo, cardStyles, StatusPill } from "./app-card";
+import {
+  AppCard,
+  AppLogo,
+  cardStyles,
+  StatusPill,
+  SwitchRow,
+} from "./app-card";
 import { ago, LeadsError } from "./leads-client";
 import styles from "./leads.module.css";
 import { waCall } from "./whatsapp-client";
@@ -83,8 +89,87 @@ export function spendLine(report: SpendReport): string | null {
     .join("; ");
 }
 
-function useSpend(): [SpendReport | null, (next: SpendReport) => void] {
+export type AdAccount = { id: string; name: string; on: boolean };
+type AdAccounts = { accounts: AdAccount[]; chosen: boolean };
+
+/** Which of the connected Meta ad accounts count here: on/off for each. */
+export function AdAccountsList({ onChanged }: { onChanged: () => void }) {
+  const [list, setList] = useState<AdAccounts | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    waCall<AdAccounts>("/meta/ad-accounts")
+      .then(
+        (data) => live && setList(Array.isArray(data?.accounts) ? data : null),
+      )
+      .catch(() => live && setList(null));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!list || !list.accounts.length) return null;
+
+  const toggle = async (id: string, on: boolean) => {
+    const accounts = list.accounts.map((item) =>
+      item.id === id ? { ...item, on } : item,
+    );
+    setBusy(true);
+    try {
+      await waCall("/meta/ad-accounts", {
+        method: "PUT",
+        body: JSON.stringify({
+          accountIds: accounts.filter((item) => item.on).map((item) => item.id),
+        }),
+      });
+      setList({ accounts, chosen: true });
+      // Turned on: read its spend now. Turned off: its numbers are already gone.
+      if (on) {
+        await waCall("/meta/spend/refresh?days=30", { method: "POST" });
+      }
+      onChanged();
+    } catch (reason) {
+      notify({
+        id: "ad-accounts",
+        tone: "error",
+        title: "Not saved",
+        message:
+          reason instanceof LeadsError
+            ? reason.message
+            : "That didn't work. Try again.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div>
+      <h4>Ad accounts</h4>
+      <p className={cardStyles.quietText}>
+        Only the accounts that are on count here. Turn off an account that
+        belongs to someone else: its spend disappears from this page at once.
+      </p>
+      {list.accounts.map((item) => (
+        <SwitchRow
+          key={item.id}
+          label={item.name}
+          hint={item.id}
+          checked={item.on}
+          disabled={busy}
+          onChange={(on) => void toggle(item.id, on)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function useSpend(): [
+  SpendReport | null,
+  (next: SpendReport) => void,
+  () => void,
+] {
   const [report, setReport] = useState<SpendReport | null>(null);
+  const [version, setVersion] = useState(0);
   useEffect(() => {
     let live = true;
     waCall<SpendReport>("/meta/spend?days=30")
@@ -96,8 +181,8 @@ function useSpend(): [SpendReport | null, (next: SpendReport) => void] {
     return () => {
       live = false;
     };
-  }, []);
-  return [report, setReport];
+  }, [version]);
+  return [report, setReport, () => setVersion((n) => n + 1)];
 }
 
 /** The line under the Facebook & Instagram source. */
@@ -109,7 +194,7 @@ export function SpendSummary() {
 }
 
 export function AdSpendPanel() {
-  const [report, setReport] = useSpend();
+  const [report, setReport, reload] = useSpend();
   const [busy, setBusy] = useState(false);
   if (
     !report?.configured ||
@@ -168,6 +253,9 @@ export function AdSpendPanel() {
         <p className={cardStyles.problem} role="status">
           {report.error}
         </p>
+      ) : null}
+      {report.connected && !report.needsAdsRead ? (
+        <AdAccountsList onChanged={reload} />
       ) : null}
       {report.campaigns.length ? (
         <div className={cardStyles.tableWrap}>
