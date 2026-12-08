@@ -46,7 +46,7 @@ const REPORT: SpendReport = {
 let root: Root;
 let host: HTMLDivElement;
 let report: SpendReport;
-let calls: { url: string; method: string }[];
+let calls: { url: string; method: string; body?: string }[];
 
 beforeEach(() => {
   report = REPORT;
@@ -54,7 +54,27 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      calls.push({ url: String(input), method: init?.method ?? "GET" });
+      calls.push({
+        url: String(input),
+        method: init?.method ?? "GET",
+        ...(init?.body ? { body: String(init.body) } : {}),
+      });
+      if (String(input).includes("/meta/ad-accounts")) {
+        return new Response(
+          JSON.stringify(
+            init?.method === "PUT"
+              ? { accountIds: [], removedRows: 1 }
+              : {
+                  chosen: false,
+                  accounts: [
+                    { id: "act_1734320677727973", name: "Our ads", on: true },
+                    { id: "act_339550121746356", name: "Their ads", on: true },
+                  ],
+                },
+          ),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
       const body =
         init?.method === "POST"
           ? {
@@ -148,4 +168,33 @@ it("shows nothing, and no warning, when the Meta connection has no ads_read", as
     ),
   );
   expect(host.textContent).toBe("");
+});
+
+it("lists the ad accounts and saves the ones left on when one is turned off", async () => {
+  await act(async () => root.render(<AdSpendPanel />));
+  const text = host.textContent ?? "";
+  expect(text).toContain("Ad accounts");
+  expect(text).toContain("Their ads");
+  expect(text).toContain("act_339550121746356");
+  const switches = [
+    ...host.querySelectorAll<HTMLInputElement>('input[role="switch"]'),
+  ];
+  expect(switches.map((item) => item.checked)).toEqual([true, true]);
+  await act(async () => switches[1].click());
+  const put = calls.find((call) => call.method === "PUT");
+  expect(put?.url).toBe("/v1/lead-desk/meta/ad-accounts");
+  expect(JSON.parse(put?.body ?? "{}")).toEqual({
+    accountIds: ["act_1734320677727973"],
+  });
+  // Turning off asks Meta for nothing; the numbers are reloaded.
+  expect(
+    calls.some((call) =>
+      call.url.startsWith("/v1/lead-desk/meta/spend/refresh"),
+    ),
+  ).toBe(false);
+  expect(
+    [...host.querySelectorAll<HTMLInputElement>('input[role="switch"]')].map(
+      (item) => item.checked,
+    ),
+  ).toEqual([true, false]);
 });
