@@ -351,10 +351,83 @@ async def export_file(desk: LeadDesk, command: ExportCommand) -> bytes:
     return content
 
 
+# Sources a lead carries as an id and a name: the filter keeps the id (it never changes when
+# an ad is renamed) and shows the name, or the id when the name is not known.
+NAMED_SOURCES = {
+    "campaign": ("campaign_id", "campaign_name"),
+    "ad_set": ("adset_id", "adset_name"),
+    "ad": ("ad_id", "ad_name"),
+    "form": ("form_id", "form_name"),
+}
+
+
+def _first(keys: Sequence[str]) -> Any:
+    return func.nullif(
+        func.btrim(
+            func.coalesce(
+                *(
+                    Lead.payload[path].as_string()
+                    for key in keys
+                    for path in ((key,), ("meta", key), ("attribution", key))
+                )
+            )
+        ),
+        "",
+    )
+
+
+async def form_names(desk: LeadDesk) -> dict[str, str]:
+    """Form id to form name from the workspace's Meta sources (``form_list``)."""
+    from ac_platform.lead_desk.models import LeadSource
+
+    configs = await desk.db.scalars(
+        select(LeadSource.config).where(
+            LeadSource.tenant_id == desk.viewer.tenant_id, LeadSource.kind == "meta"
+        )
+    )
+    names: dict[str, str] = {}
+    for config in configs:
+        forms = (config or {}).get("form_list")
+        for form in forms if isinstance(forms, list) else []:
+            if isinstance(form, Mapping) and form.get("id") and str(form.get("name") or "").strip():
+                names.setdefault(str(form["id"]), str(form["name"]).strip())
+    return names
+
+
+async def named_options(desk: LeadDesk, name: str) -> list[dict[str, str]]:
+    id_key, name_key = NAMED_SOURCES[name]
+    # A lead that carries a plain word ("campaign", "form") only is matched by that word.
+    plain = tuple(key for key in SOURCE_FIELDS[name] if key not in (id_key, name_key))
+    ids, names = _first((id_key, *plain)), _first((name_key,))
+    rows = (
+        await desk.db.execute(
+            select(ids, names)
+            .where(desk._seen(), Lead.binned_at.is_(None))
+            .distinct()
+            .order_by(names, ids)
+            .limit(300)
+        )
+    ).all()
+    known = await form_names(desk) if name == "form" else {}
+    found: dict[str, str] = {}
+    for raw_id, raw_name in rows:
+        # A lead that carries only a name (a file, a form) is matched by that name.
+        value = str(raw_id or raw_name or "").strip()
+        if not value:
+            continue
+        label = str(raw_name or known.get(value) or "").strip() or value
+        if value not in found or found[value] == value:
+            found[value] = label
+    return [{"value": value, "label": label} for value, label in list(found.items())[:100]]
+
+
 async def source_options(desk: LeadDesk) -> dict[str, list[dict[str, str]]]:
     """Pick actual sources on visible leads; bounded values, no unscoped metadata."""
     options: dict[str, list[dict[str, str]]] = {}
     for name in SOURCE_FIELDS:
+        if name in NAMED_SOURCES:
+            options[name] = await named_options(desk, name)
+            continue
         column = func.coalesce(*source_columns(name))
         values = await desk.db.scalars(
             select(column)

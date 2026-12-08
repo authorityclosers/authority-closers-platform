@@ -40,7 +40,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ac_platform.lead_desk import duplicate_intake
-from ac_platform.lead_desk.connectors import meta, meta_backfill
+from ac_platform.lead_desk.connectors import meta, meta_backfill, meta_capi
 from ac_platform.lead_desk.models import LeadSource
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
 
@@ -134,7 +134,12 @@ class Fetched:
 
 
 async def fetch(
-    config: Mapping[str, Any], graph: _Graph, cfg: meta.MetaConfig, *, now: int
+    config: Mapping[str, Any],
+    graph: _Graph,
+    cfg: meta.MetaConfig,
+    *,
+    now: int,
+    ads_token: str | None = None,
 ) -> Fetched:
     """Read one Page's leads since its last pull from Meta; touches no database."""
     page_id = str(config.get("page_id") or "")
@@ -147,7 +152,9 @@ async def fetch(
         form_ids = [str(form["id"]) for form in listed]
     else:
         form_ids = [str(form) for form in forms or []]
-    return Fetched(listed, await graph.recent_leads(form_ids, token, since=since(config, now)))
+    leads = await graph.recent_leads(form_ids, token, since=since(config, now))
+    await meta.enrich_leads(graph, leads, ads_token)
+    return Fetched(listed, leads)
 
 
 async def file(desk: LeadDesk, source: LeadSource, fetched: Fetched, *, now: int) -> Pulled:
@@ -171,10 +178,17 @@ async def file(desk: LeadDesk, source: LeadSource, fetched: Fetched, *, now: int
 
 
 async def pull_source(
-    desk: LeadDesk, source: LeadSource, graph: _Graph, cfg: meta.MetaConfig, *, now: int
+    desk: LeadDesk,
+    source: LeadSource,
+    graph: _Graph,
+    cfg: meta.MetaConfig,
+    *,
+    now: int,
+    ads_token: str | None = None,
 ) -> Pulled:
     """Read one Page's leads since its last pull and file them; records the pull time."""
-    return await file(desk, source, await fetch(source.config or {}, graph, cfg, now=now), now=now)
+    fetched = await fetch(source.config or {}, graph, cfg, now=now, ads_token=ads_token)
+    return await file(desk, source, fetched, now=now)
 
 
 def _desk(database: AsyncSession, source: LeadSource) -> LeadDesk:
@@ -214,7 +228,7 @@ async def pull_due(
     Pages were pulled."""
     async with sessions() as database:
         snapshot = [
-            (row.id, dict(row.config or {}))
+            (row.id, dict(row.config or {}), row.tenant_id)
             for row in (
                 await database.scalars(
                     select(LeadSource)
@@ -224,12 +238,17 @@ async def pull_due(
             ).all()
         ]
     pulled = 0
-    for source_id, config in snapshot:
+    for source_id, config, tenant_id in snapshot:
         # One Page's failure must not stop the others; it is tried again next tick.
+        wants = meta_backfill.running(config) or due(config, now)
+        ads: str | None = None
+        if wants:
+            async with sessions() as database:
+                ads = await meta_capi.ads_token(database, cfg, tenant_id)
         if meta_backfill.running(config):
-            await _backfill(sessions, source_id, config, graph, cfg, now=now)
+            await _backfill(sessions, source_id, config, graph, cfg, now=now, ads_token=ads)
         if due(config, now):
-            pulled += await _pull(sessions, source_id, config, graph, cfg, now=now)
+            pulled += await _pull(sessions, source_id, config, graph, cfg, now=now, ads_token=ads)
     return pulled
 
 
@@ -241,9 +260,10 @@ async def _backfill(
     cfg: meta.MetaConfig,
     *,
     now: int,
+    ads_token: str | None = None,
 ) -> None:
     try:
-        piece = await meta_backfill.read(config, graph, cfg, now=now)
+        piece = await meta_backfill.read(config, graph, cfg, now=now, ads_token=ads_token)
         if piece is None:
             return
         async with sessions() as database, database.begin():
@@ -262,9 +282,10 @@ async def _pull(
     cfg: meta.MetaConfig,
     *,
     now: int,
+    ads_token: str | None = None,
 ) -> int:
     try:
-        fetched = await fetch(config, graph, cfg, now=now)
+        fetched = await fetch(config, graph, cfg, now=now, ads_token=ads_token)
     except (meta.MetaError, KeyError, ValueError) as error:
         log.warning("meta pull for lead source %s failed: %s", source_id, error)
         if isinstance(error, meta.MetaError):
