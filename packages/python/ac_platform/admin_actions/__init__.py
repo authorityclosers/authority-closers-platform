@@ -2,6 +2,7 @@
 organisation's own key (core.py has the full note; docs/ops/ADMIN-ACTIONS.md the guide)."""
 
 from ac_platform.admin_actions import (  # noqa: F401
+    billing,
     integrations,
     leads,
     people,

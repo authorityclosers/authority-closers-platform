@@ -264,6 +264,10 @@ def test_lead_admin_actions(postgres_harness, monkeypatch):  # noqa: F811
                 ):
                     assert (await call(name, extra))["result"] is not None, name
 
+                # Seats and plan (a read); the money change stays with the owner (Admin session).
+                seats = await call("seats.show", {})
+                assert "seats" in seats["result"] and "minutes_30d" in seats["result"]
+
                 # Integrations: the key shows by prefix, never itself; revoke it.
                 seen = await call("integrations.list", {})
                 [org_row] = seen["result"]["organisations"]

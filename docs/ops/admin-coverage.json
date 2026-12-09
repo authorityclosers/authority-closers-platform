@@ -1404,10 +1404,12 @@
    "groups": [
     "A"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "billing.grant_seats"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "session-only",
     "org_key_before": "n/a",
     "org_key_now": "n/a"
    }
@@ -1865,12 +1867,14 @@
    "groups": [
     "A"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "seats.show"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -1988,12 +1992,14 @@
    "groups": [
     "A"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "seats.show"
+   ],
    "coverage": {
     "superadmin_before": "full",
     "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
