@@ -31,7 +31,7 @@ import logging
 import time
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -78,6 +78,7 @@ class Pulled:
     linked: int = 0
     known: int = 0
     skipped: int = 0
+    parked: int = 0  # new leads kept from forms the Page was not set to take
 
 
 def _last(config: Mapping[str, Any]) -> int | None:
@@ -129,8 +130,11 @@ async def keep_subscribed(config: Mapping[str, Any], graph: _Graph, cfg: meta.Me
 class Fetched:
     """What Meta returned for one Page, read before any database lock is taken."""
 
-    listed: list[dict[str, str]] | None  # the Page's forms, when it takes "all"
+    listed: list[dict[str, str]] | None  # the Page's forms (None when not listed)
     leads: list[dict[str, Any]]
+    # Leads from forms a "picked forms" Page was not set to take: kept, parked, never
+    # dropped (9 Dec 2026: such leads were silently lost).
+    parked: list[dict[str, Any]] = field(default_factory=list)
 
 
 async def fetch(
@@ -146,22 +150,36 @@ async def fetch(
     token = meta.unseal(cfg.token_key, config["token"], page_id=page_id)
     forms = config.get("forms", "all")
     listed: list[dict[str, str]] | None = None
+    others: list[str] = []
     if forms == "all":
         # Every form on the Page, read afresh each time, so a new form comes in by itself.
         listed = await graph.forms(page_id, token)
         form_ids = [str(form["id"]) for form in listed]
     else:
         form_ids = [str(form) for form in forms or []]
-    leads = await graph.recent_leads(form_ids, token, since=since(config, now))
-    await meta.enrich_leads(graph, leads, ads_token)
-    return Fetched(listed, leads)
+        # The Page's other forms too: their leads are kept (parked) and a new form is
+        # noticed. A Page Meta will not list keeps its picked forms working as before.
+        try:
+            listed = await graph.forms(page_id, token)
+        except meta.MetaError as error:
+            log.warning("meta forms of page %s not listed: %s", page_id, error)
+        else:
+            picked = set(form_ids)
+            others = [str(form["id"]) for form in listed if str(form["id"]) not in picked]
+    start = since(config, now)
+    leads = await graph.recent_leads(form_ids, token, since=start)
+    parked: list[dict[str, Any]] = []
+    if others:
+        parked = await graph.recent_leads(others, token, since=start)
+    await meta.enrich_leads(graph, leads + parked, ads_token)
+    return Fetched(listed, leads, parked)
 
 
 async def file(desk: LeadDesk, source: LeadSource, fetched: Fetched, *, now: int) -> Pulled:
     """File what Meta returned and record the pull time, in the caller's transaction."""
     config = dict(source.config or {})
     if fetched.listed is not None:
-        config = meta_backfill.remember_forms(config, fetched.listed)
+        config = meta_backfill.remember_forms(config, fetched.listed, now=now)
     result = Pulled()
     page_name = str(config.get("page_name") or "")
     made: list[UUID] = []
@@ -170,6 +188,15 @@ async def file(desk: LeadDesk, source: LeadSource, fetched: Fetched, *, now: int
         outcome = await meta_backfill.file_lead(desk, source, lead, page_name=page_name, made=made)
         key = outcome if outcome in _OUTCOMES else "skipped"
         setattr(result, key, getattr(result, key) + 1)
+    for lead in fetched.parked:
+        result.fetched += 1
+        outcome = await meta_backfill.file_lead(
+            desk, source, lead, page_name=page_name, made=made, parked=True
+        )
+        key = outcome if outcome in _OUTCOMES else "skipped"
+        setattr(result, key, getattr(result, key) + 1)
+        result.parked += outcome == "created"
+        config = meta_backfill.note_parked(config, lead, outcome, now=now)
     await duplicate_intake.after_intake(desk, made)
     config["last_pulled_at"] = now
     config.pop("last_error", None)

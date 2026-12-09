@@ -1647,8 +1647,9 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                         ).all()
                     ]
                 for source_id, config, tenant_id in matches:
-                    if not meta.wants_form(config.get("forms"), event.form_id):
-                        continue
+                    # A form the Page was not set to take: the lead is kept, parked (on
+                    # Cold, given to nobody), never dropped (9 Dec 2026).
+                    parked = not meta.wants_form(config.get("forms"), event.form_id)
                     token = meta.unseal(cfg.token_key, config["token"], page_id=event.page_id)
                     lead = await graph.lead(event.leadgen_id, token)
                     # The webhook names the ad even when Graph's lead does not.
@@ -1686,7 +1687,15 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                             lead,
                             page_name=str(config.get("page_name") or ""),
                             made=made,
+                            parked=parked,
                         )
+                        if parked:
+                            source.config = meta_backfill.note_parked(
+                                dict(source.config or {}),
+                                lead,
+                                outcome,
+                                now=int(desk.now.timestamp()),
+                            )
                         await duplicate_intake.after_intake(desk, made)
                         filed += outcome in {"created", "repeat"}
             except (meta.MetaError, DeskError) as error:

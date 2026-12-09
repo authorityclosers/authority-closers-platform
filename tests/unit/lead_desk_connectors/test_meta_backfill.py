@@ -393,3 +393,20 @@ def test_a_new_lead_arrives_when_the_person_sent_the_form() -> None:
     undated = {**phoned(6, SENT), "created_time": None}
     asyncio.run(meta_backfill.file_lead(desk, source(), undated, page_name="P"))
     assert desk.received == {"p-5": datetime(2027, 1, 1, 9, tzinfo=UTC), "p-6": None}
+
+
+def test_parked_leads_are_counted_per_form_and_summed() -> None:
+    config = {"form_list": [{"id": "f2", "name": "Backup"}]}
+    once = meta_backfill.note_parked(config, {"form_id": "f2"}, "created", now=100)
+    twice = meta_backfill.note_parked(once, {"form_id": "f2"}, "created", now=200)
+    other = meta_backfill.note_parked(twice, {"form_id": "f3"}, "created", now=300)
+    assert twice["unpicked"]["f2"] == {
+        "name": "Backup",
+        "waiting": 2,
+        "first_at": 100,
+        "last_at": 200,
+    }
+    assert other["unpicked"]["f3"]["name"] == "f3"
+    assert meta_backfill.waiting(other) == 3
+    assert meta_backfill.note_parked(config, {"form_id": "f2"}, "repeat", now=1) == config
+    assert meta_backfill.waiting({}) == 0 and meta_backfill.waiting({"unpicked": "x"}) == 0

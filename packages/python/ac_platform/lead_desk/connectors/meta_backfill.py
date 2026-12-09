@@ -148,21 +148,68 @@ def begin(
     }
 
 
-def remember_forms(config: Mapping[str, Any], forms: list[dict[str, Any]]) -> dict[str, Any]:
+def remember_forms(
+    config: Mapping[str, Any], forms: list[dict[str, Any]], *, now: int | None = None
+) -> dict[str, Any]:
     """Keep the Page's forms (id, name, status, leads Meta holds), so the page can list
-    them all and say which are covered."""
-    return {
-        **config,
-        "form_list": [
-            {
-                "id": form["id"],
-                "name": form["name"],
-                "status": form.get("status", ""),
-                "leads": form.get("leads"),
-            }
-            for form in forms[: meta.MAX_FORMS]
-        ],
+    them all and say which are covered. With ``now``, each form keeps when it was first
+    seen here (``first_seen_at``): a form new since the last read gets ``now``."""
+    seen = {
+        str(form.get("id")): form.get("first_seen_at")
+        for form in config.get("form_list") or []
+        if isinstance(form, Mapping)
     }
+    kept: list[dict[str, Any]] = []
+    for form in forms[: meta.MAX_FORMS]:
+        row: dict[str, Any] = {
+            "id": form["id"],
+            "name": form["name"],
+            "status": form.get("status", ""),
+            "leads": form.get("leads"),
+        }
+        first = seen.get(str(form["id"]))
+        if isinstance(first, int) and not isinstance(first, bool):
+            row["first_seen_at"] = first
+        elif now is not None:
+            row["first_seen_at"] = now
+        kept.append(row)
+    return {**config, "form_list": kept}
+
+
+UNPICKED: Final = "unpicked"
+
+
+def note_parked(
+    config: Mapping[str, Any], lead: Mapping[str, Any], outcome: str, *, now: int
+) -> dict[str, Any]:
+    """Count a lead from a form the Page was not set to take (``parked``), per form:
+    ``config["unpicked"][form_id] = {"name", "waiting", "first_at", "last_at"}``.
+    Only a new lead counts as waiting; one whose person is already a lead does not."""
+    if outcome != "created":
+        return dict(config)
+    form_id = str(lead.get("form_id") or "unknown")[:64]
+    names = {
+        str(form.get("id")): str(form.get("name") or "")
+        for form in config.get("form_list") or []
+        if isinstance(form, Mapping)
+    }
+    current = config.get(UNPICKED)
+    unpicked = dict(current) if isinstance(current, Mapping) else {}
+    previous = unpicked.get(form_id)
+    row = dict(previous) if isinstance(previous, Mapping) else {"first_at": now}
+    row["name"] = names.get(form_id) or row.get("name") or form_id
+    row["waiting"] = int(row.get("waiting") or 0) + 1
+    row["last_at"] = now
+    unpicked[form_id] = row
+    return {**config, UNPICKED: unpicked}
+
+
+def waiting(config: Mapping[str, Any]) -> int:
+    """How many leads from forms the Page was not set to take are waiting (parked)."""
+    current = config.get(UNPICKED)
+    if not isinstance(current, Mapping):
+        return 0
+    return sum(int(row.get("waiting") or 0) for row in current.values() if isinstance(row, Mapping))
 
 
 def submitted_at(lead: Mapping[str, Any]) -> datetime | None:
@@ -247,6 +294,7 @@ async def file_lead(
     page_name: str,
     made: list[UUID] | None = None,
     older: bool = False,
+    parked: bool = False,
 ) -> str:
     """One Meta lead into the CRM, like the webhook and the pull; returns the outcome.
     A lead Meta's testing tools made is test data, so it stays out of partner sends,
@@ -257,7 +305,9 @@ async def file_lead(
     A form sent before the Page was switched on is "older" and left out, unless older
     leads were asked for (``older``): then it is an older enquiry, kept on Cold and given
     to nobody, so it starts no clock, alert or push; a person already a lead is left as
-    they are (owner, 2 Nov 2026)."""
+    they are (owner, 2 Nov 2026). A lead from a form the Page was not set to take
+    (``parked``) is kept the same way, never dropped: on Cold, given to nobody, no
+    clock, alert or push, until a manager decides (9 Dec 2026: such leads were lost)."""
     record = meta.lead_record(lead, page_name=page_name)
     ref = str(lead.get("id") or "")[:200] or None
     test = meta.is_test_lead(lead)
@@ -265,7 +315,8 @@ async def file_lead(
     since = connected_at(source.config or {})
     if not older and since is not None and sent is not None and sent.timestamp() < since:
         return "older"
-    mode, person = ("share", None) if older else assign_choice(source.config or {})
+    held = older or parked
+    mode, person = ("share", None) if held else assign_choice(source.config or {})
     if ref is not None and sent is not None and not test:
         earlier = await earlier_lead(desk, record, ref, sent)
         if earlier is not None:
@@ -280,10 +331,10 @@ async def file_lead(
         actor=None,
         test_data=test,
         received_at=sent,
-        assign="none" if older or mode != "share" else "rules",
-        as_is=older,
+        assign="none" if held or mode != "share" else "rules",
+        as_is=held,
     )
-    if older and outcome == "created" and filed is not None:
+    if held and outcome == "created" and filed is not None:
         filed.pipeline = COLD
     elif outcome == "created" and filed is not None and mode != "share":
         await give(desk, source, filed, mode, person)
