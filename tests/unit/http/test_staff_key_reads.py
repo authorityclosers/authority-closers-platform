@@ -77,3 +77,32 @@ def test_bug_scopes_reach_the_bug_issues_and_nothing_else() -> None:
         ("GET", "/v1/admin/bugs/issues/12/status/../../staff-keys"),
     ):
         assert route_scope(routes, method, path) is None, (method, path)
+
+
+def test_operator_scopes_reach_only_the_operator_routes() -> None:
+    routes = key_routes()
+    org, person = CALL, "0e0c53a2-8a65-4c2d-9d3b-5bd7a1f6c2aa"
+    base = "/v1/platform/organisations"
+    assert {"operator:read", "operator:write"} <= set(SCOPES)
+    for method, path, scope in (
+        ("GET", base, "operator:read"),
+        ("GET", f"{base}/{org}/members", "operator:read"),
+        ("GET", f"{base}/{org}/lead-rules", "operator:read"),
+        ("POST", base, "operator:write"),
+        ("POST", f"{base}/{org}/members", "operator:write"),
+        ("PATCH", f"{base}/{org}/members/{person}", "operator:write"),
+        ("DELETE", f"{base}/{org}/members/{person}", "operator:write"),
+        ("POST", f"{base}/{org}/owner", "operator:write"),
+        ("DELETE", f"{base}/{org}/invites/{person}", "operator:write"),
+        ("PUT", f"{base}/{org}/lead-rules", "operator:write"),
+    ):
+        assert route_scope(routes, method, path) == scope, (method, path)
+    # Seats stay in the browser, as do wrong verbs and look-alike paths.
+    for method, path in (
+        ("POST", f"{base}/{org}/seat-grants"),
+        ("GET", f"{base}/{org}/seats"),
+        ("DELETE", f"{base}/{org}/lead-rules"),
+        ("GET", f"{base}/not-an-id/members"),
+        ("GET", f"{base}/{org}/members/extra/more"),
+    ):
+        assert route_scope(routes, method, path) is None, (method, path)

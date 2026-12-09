@@ -19,6 +19,9 @@ so it stays out of shell history and process lists, and this tool never prints i
     ac-admin review-queue [--pipeline KEY] [--limit N]
     ac-admin health [--days N]             # analysis health: finished, failed, stuck, cost
     ac-admin raise AREA [--to RUPEES]      # one click: raise an AI cap and resume the waiting
+    ac-admin operator TOOL [JSON]          # platform operator: organisations, people, lead rules
+                                           # (needs operator:read / operator:write and your
+                                           # platform access); TOOL is an MCP tool name below
     ac-admin mcp                           # an MCP server on stdio (for AI assistants)
 
 A key reaches the settings Admin lists (GET /v1/admin/settings); each change goes through
@@ -44,7 +47,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 DEFAULT_BASE = "https://admin.authorityclosers.com"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 TIMEOUT = 30
 TRUE = {"true", "on", "yes", "1"}
 FALSE = {"false", "off", "no", "0"}
@@ -200,6 +203,69 @@ class Client:
 
     def organisations(self) -> Any:
         return self.read("/v1/platform/workspaces")
+
+    # ----- platform operator (operator:read / operator:write) ----------------------------
+
+    def operator(self, name: str, args: dict[str, Any]) -> Any:
+        """One operator tool. Every change needs a plain ``reason`` (3 to 200 characters)."""
+        base = "/v1/platform/organisations"
+
+        def tenant() -> str:
+            value = str(args.get("organisation_id", ""))
+            if not CALL_ID.match(value):
+                raise UsageError("organisation_id must be an id from operator_list_organisations.")
+            return f"{base}/{value}"
+
+        def person() -> str:
+            value = str(args.get("person_id", ""))
+            if not CALL_ID.match(value):
+                raise UsageError("person_id must be an id from operator_get_members.")
+            return value
+
+        def reason() -> dict[str, Any]:
+            text = str(args.get("reason", "")).strip()
+            if not 3 <= len(text) <= 200:
+                raise UsageError("Give a short reason (3 to 200 characters) for this change.")
+            return {"reason": text}
+
+        if name == "operator_list_organisations":
+            return self.call("GET", base)
+        if name == "operator_get_members":
+            return self.call("GET", tenant() + "/members")
+        if name == "operator_get_lead_rules":
+            return self.call("GET", tenant() + "/lead-rules")
+        if name == "operator_create_organisation":
+            body = {**reason(), "name": str(args["name"]), "owner_email": str(args["owner_email"])}
+            return self.call("POST", base, body, idempotent=True)
+        if name == "operator_add_member":
+            body = {
+                **reason(),
+                "email": str(args["email"]),
+                "role": str(args.get("role", "member")),
+            }
+            return self.call("POST", tenant() + "/members", body, idempotent=True)
+        if name == "operator_set_role":
+            body = {**reason(), "role": str(args["role"])}
+            return self.call("PATCH", f"{tenant()}/members/{person()}", body, idempotent=True)
+        if name == "operator_remove_member":
+            return self.call("DELETE", f"{tenant()}/members/{person()}", reason(), idempotent=True)
+        if name == "operator_transfer_owner":
+            body = {**reason(), "person_id": person()}
+            return self.call("POST", tenant() + "/owner", body, idempotent=True)
+        if name == "operator_cancel_invite":
+            invite = str(args.get("invite_id", ""))
+            if not CALL_ID.match(invite):
+                raise UsageError("invite_id must be an id from operator_get_members.")
+            return self.call("DELETE", f"{tenant()}/invites/{invite}", reason(), idempotent=True)
+        if name == "operator_set_lead_rules":
+            body = {
+                **reason(),
+                "expected_revision": args["expected_revision"],
+                "rules": args.get("rules", []),
+                "value_answer": args.get("value_answer"),
+            }
+            return self.call("PUT", tenant() + "/lead-rules", body, idempotent=True)
+        raise KeyError(name)
 
     def calls(
         self, organisation: str | None = None, status: str | None = None, limit: Any = 50
@@ -448,6 +514,132 @@ TOOLS: list[dict[str, Any]] = [
     },
 ]
 
+_ORG = {"type": "string", "description": "Organisation id from operator_list_organisations"}
+_PERSON = {"type": "string", "description": "Person id from operator_get_members"}
+_WHY = {"type": "string", "minLength": 3, "maxLength": 200, "description": "Why, in a line"}
+_ROLE = {"type": "string", "enum": ["admin", "manager", "member", "viewer", "finance"]}
+_OPERATOR = "Platform operator tool; needs operator scopes and platform access. "
+OPERATOR_TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "operator_list_organisations",
+        "description": _OPERATOR + "Every client organisation: id, name, owner, people, seats.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "operator_get_members",
+        "description": _OPERATOR + "An organisation's people (roles) and pending invites.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"organisation_id": _ORG},
+            "required": ["organisation_id"],
+        },
+    },
+    {
+        "name": "operator_create_organisation",
+        "description": _OPERATOR + "Makes a new client organisation owned by owner_email, who "
+        "must already have a Sales X-Ray account with a verified e-mail.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "minLength": 2, "maxLength": 80},
+                "owner_email": {"type": "string"},
+                "reason": _WHY,
+            },
+            "required": ["name", "owner_email", "reason"],
+        },
+    },
+    {
+        "name": "operator_add_member",
+        "description": _OPERATOR + "Adds or invites a person to an organisation with a role.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "organisation_id": _ORG,
+                "email": {"type": "string"},
+                "role": _ROLE,
+                "reason": _WHY,
+            },
+            "required": ["organisation_id", "email", "role", "reason"],
+        },
+    },
+    {
+        "name": "operator_set_role",
+        "description": _OPERATOR + "Changes a person's role (not the owner's; use transfer).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "organisation_id": _ORG,
+                "person_id": _PERSON,
+                "role": _ROLE,
+                "reason": _WHY,
+            },
+            "required": ["organisation_id", "person_id", "role", "reason"],
+        },
+    },
+    {
+        "name": "operator_remove_member",
+        "description": _OPERATOR + "Removes a person from an organisation (never the owner).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"organisation_id": _ORG, "person_id": _PERSON, "reason": _WHY},
+            "required": ["organisation_id", "person_id", "reason"],
+        },
+    },
+    {
+        "name": "operator_transfer_owner",
+        "description": _OPERATOR + "Makes another member the owner; the old owner becomes an "
+        "admin. Ask the owner of AC before using this.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"organisation_id": _ORG, "person_id": _PERSON, "reason": _WHY},
+            "required": ["organisation_id", "person_id", "reason"],
+        },
+    },
+    {
+        "name": "operator_cancel_invite",
+        "description": _OPERATOR + "Cancels a pending invite.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "organisation_id": _ORG,
+                "invite_id": {"type": "string"},
+                "reason": _WHY,
+            },
+            "required": ["organisation_id", "invite_id", "reason"],
+        },
+    },
+    {
+        "name": "operator_get_lead_rules",
+        "description": _OPERATOR + "An organisation's lead rules (who gets new leads), its "
+        "revision, the lead sources a rule can name and the sellers it can give to.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"organisation_id": _ORG},
+            "required": ["organisation_id"],
+        },
+    },
+    {
+        "name": "operator_set_lead_rules",
+        "description": _OPERATOR + "Replaces ALL the organisation's lead rules, top to bottom. "
+        "Read them first (operator_get_lead_rules) and send its revision as expected_revision. "
+        "A rule: {name, enabled, when: [{field: source|city|language|interest|answer|value, "
+        "values: [...]}], give_to: [person ids], shares: [percent per person, optional]}.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "organisation_id": _ORG,
+                "expected_revision": {"type": "integer", "minimum": 0},
+                "rules": {"type": "array", "items": {"type": "object"}, "maxItems": 30},
+                "value_answer": {"type": "string"},
+                "reason": _WHY,
+            },
+            "required": ["organisation_id", "expected_revision", "rules", "reason"],
+        },
+    },
+]
+TOOLS.extend(OPERATOR_TOOLS)
+OPERATOR_NAMES = frozenset(tool["name"] for tool in OPERATOR_TOOLS)
+
 
 def _tool(client: Client, name: str, args: dict[str, Any]) -> Any:
     if name == "list_settings":
@@ -470,6 +662,8 @@ def _tool(client: Client, name: str, args: dict[str, Any]) -> Any:
         )
     if name == "get_health":
         return client.health(args.get("days", 7))
+    if name in OPERATOR_NAMES:
+        return client.operator(name, args)
     raise KeyError(name)
 
 
@@ -567,6 +761,9 @@ def _parser() -> argparse.ArgumentParser:
     lift = commands.add_parser("raise")
     lift.add_argument("area", choices=sorted(RAISES))
     lift.add_argument("--to", type=int)
+    operate = commands.add_parser("operator")
+    operate.add_argument("tool", choices=sorted(OPERATOR_NAMES))
+    operate.add_argument("arguments", nargs="?", default="{}", help="the tool's arguments, JSON")
     commands.add_parser("mcp")
     return parser
 
@@ -607,8 +804,16 @@ def main(
         serve(client)
         return 0
     try:
-        if args.command == "orgs":
-            result: Any = client.organisations()
+        if args.command == "operator":
+            try:
+                chosen = json.loads(args.arguments)
+            except ValueError:
+                raise UsageError("The arguments must be a JSON object.") from None
+            if not isinstance(chosen, dict):
+                raise UsageError("The arguments must be a JSON object.")
+            result: Any = client.operator(args.tool, chosen)
+        elif args.command == "orgs":
+            result = client.organisations()
         elif args.command == "calls":
             result = client.calls(args.organisation, args.status, args.limit)
         elif args.command == "call-map":
