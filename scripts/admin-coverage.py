@@ -65,6 +65,13 @@ def _example(item: Any) -> tuple[str, str]:
     return sa, f"sx admin run {item.name} '{json.dumps(org)}'{files}{flags}"
 
 
+def _key_reachable(name: str) -> bool:
+    """Whether a staff key reaches this action (billing words stay in the browser)."""
+    from ac_platform.admin_settings.staff_keys import BLOCKED
+
+    return not BLOCKED.search(f"/v1/platform/actions/{name}")
+
+
 def compute(matrix: dict[str, Any], registry: dict[str, Any]) -> dict[str, Any]:
     covering: dict[str, list[Any]] = defaultdict(list)
     for item in registry.values():
@@ -85,7 +92,13 @@ def compute(matrix: dict[str, Any], registry: dict[str, Any]) -> dict[str, Any]:
         org_before = bool(row["api"] or row["mcp"])
         row["coverage"] = {
             "superadmin_before": sa_before if row["superadmin_needed"] else "n/a",
-            "superadmin_now": ("full" if layer or row["ac_admin"] else sa_before)
+            "superadmin_now": (
+                "full"
+                if row["ac_admin"] or any(_key_reachable(i.name) for i in layer)
+                else "session-only"
+                if layer
+                else sa_before
+            )
             if row["superadmin_needed"]
             else "n/a",
             "org_key_before": org_before if row["org_admin_key_needed"] else "n/a",
@@ -129,7 +142,9 @@ def render(matrix: dict[str, Any], registry: dict[str, Any]) -> str:
     w("")
     w("## Where it stands")
     w("")
-    w(f"- **Features:** {len(features)} UI features, {len(features) - display} with a data action and {display} display-only.")
+    w(
+        f"- **Features:** {len(features)} UI features, {len(features) - display} with a data action and {display} display-only."
+    )
     w(f"- **Admin actions behind them:** {len(rows)}.")
     w(
         f"- **Superadmin coverage** (CLI + MCP + API): {sa_now} of {len(sa_rows)} actions "
@@ -141,7 +156,9 @@ def render(matrix: dict[str, Any], registry: dict[str, Any]) -> str:
     )
     w(f"- **Admin actions in code:** {len(registry)}.")
     w("")
-    w("\"Full\" superadmin means one definition reachable from `ac-admin action` (CLI), `ac-admin mcp` (MCP) and `/v1/platform/actions` (REST), or the older `ac-admin operator` tools. Rows that only `admin.py` (inside the production container) or only the Admin web can do are counted as gaps.")
+    w(
+        '"Session-only" means an admin action exists but a staff key cannot reach it (billing words stay in the browser by the staff-key rule), so it runs from a signed-in Admin session. "Full" superadmin means one definition reachable from `ac-admin action` (CLI), `ac-admin mcp` (MCP) and `/v1/platform/actions` (REST), or the older `ac-admin operator` tools. Rows that only `admin.py` (inside the production container) or only the Admin web can do are counted as gaps.'
+    )
     w("")
     w("### By slice")
     w("")
@@ -152,7 +169,9 @@ def render(matrix: dict[str, Any], registry: dict[str, Any]) -> str:
         o = [r for r in org_rows if r["slice"] == number]
         sc = sum(r["coverage"]["superadmin_now"] == "full" for r in s)
         oc = sum(r["coverage"]["org_key_now"] is True for r in o)
-        w(f"| {number}. {label} | {len(s)} | {sc} ({_pct(sc, len(s))}) | {len(o)} | {oc} ({_pct(oc, len(o))}) |")
+        w(
+            f"| {number}. {label} | {len(s)} | {sc} ({_pct(sc, len(s))}) | {len(o)} | {oc} ({_pct(oc, len(o))}) |"
+        )
     w("")
     w("### By area")
     w("")
@@ -168,23 +187,37 @@ def render(matrix: dict[str, Any], registry: dict[str, Any]) -> str:
     w("")
     w("## Admin actions in code")
     w("")
-    w("Each runs the same way everywhere: a dry run unless `apply`, a reason and request id to apply, one audit row (`admin_action.applied`) with who, channel, input, before, after and the undo; `admin.undo` reverses a run once.")
+    w(
+        "Each runs the same way everywhere: a dry run unless `apply`, a reason and request id to apply, one audit row (`admin_action.applied`) with who, channel, input, before, after and the undo; `admin.undo` reverses a run once."
+    )
     w("")
     w("| Action | Who | Changes | Superadmin (CLI) | Org admin (CLI) |")
     w("| --- | --- | --- | --- | --- |")
     for item in sorted(registry.values(), key=lambda i: i.name):
         sa, org = _example(item)
-        who = {"superadmin": "owner only", "operator": "operator+", "org_admin": f"org key `{item.org_scope}`"}[item.tier]
+        who = {
+            "superadmin": "owner only",
+            "operator": "operator+",
+            "org_admin": f"org key `{item.org_scope}`",
+        }[item.tier]
         change = ("yes, destructive" if item.destructive else "yes") if item.writes else "read"
-        w(f"| `{item.name}`: {item.title} | {who} | {change} | `{sa}` | {'`' + org + '`' if org != '—' else '—'} |")
+        w(
+            f"| `{item.name}`: {item.title} | {who} | {change} | `{sa}` | {'`' + org + '`' if org != '—' else '—'} |"
+        )
     w("")
-    w("MCP: `ac-admin mcp` lists every action as `sx_<area>__<verb>` (superadmin/operator, staff key); the Sales X-Ray MCP lists the org-level ones as `admin_<area>_<verb>` for an owner's or admin's org key. REST: `GET/POST /v1/platform/actions[/NAME]` (Admin host) and `GET/POST /v1/api/admin/actions[/NAME]` (API host).")
+    w(
+        "MCP: `ac-admin mcp` lists every action as `sx_<area>__<verb>` (superadmin/operator, staff key); the Sales X-Ray MCP lists the org-level ones as `admin_<area>_<verb>` for an owner's or admin's org key. REST: `GET/POST /v1/platform/actions[/NAME]` (Admin host) and `GET/POST /v1/api/admin/actions[/NAME]` (API host)."
+    )
     w("")
     w("## The matrix")
     w("")
-    w("Channels as they are today. **Admin layer** names the admin action that now covers the row. Gaps are what is still missing; superadmin gaps are closed slice by slice.")
+    w(
+        "Channels as they are today. **Admin layer** names the admin action that now covers the row. Gaps are what is still missing; superadmin gaps are closed slice by slice."
+    )
     for area in AREAS:
-        a = sorted((r for r in rows if r["area"] == area), key=lambda r: (r["slice"], r["action_id"]))
+        a = sorted(
+            (r for r in rows if r["area"] == area), key=lambda r: (r["slice"], r["action_id"])
+        )
         if not a:
             continue
         w("")
@@ -193,7 +226,11 @@ def render(matrix: dict[str, Any], registry: dict[str, Any]) -> str:
         w("| Action | Slice | UI | CLI | MCP | API | Who (UI) | SA / Org | Admin layer | Gap |")
         w("| --- | :-: | --- | --- | --- | --- | --- | --- | --- | --- |")
         for r in a:
-            cli = [*(f"sx {c}" for c in r["sx_cli"]), *(f"admin.py {c}" for c in r["admin_py"]), *(f"ac-admin {c}" for c in r["ac_admin"])]
+            cli = [
+                *(f"sx {c}" for c in r["sx_cli"]),
+                *(f"admin.py {c}" for c in r["admin_py"]),
+                *(f"ac-admin {c}" for c in r["ac_admin"]),
+            ]
             api = [*r["api"], *r["platform_routes"]]
             c = r["coverage"]
             flags = f"{c['superadmin_now'] if c['superadmin_now'] != 'n/a' else '·'} / {('yes' if c['org_key_now'] else 'no') if c['org_key_now'] != 'n/a' else '·'}"
@@ -206,7 +243,9 @@ def render(matrix: dict[str, Any], registry: dict[str, Any]) -> str:
     w("")
     w("## Features")
     w("")
-    w("Every one of the 678 features maps to at least one action above, or is display-only (layout, rails, fallbacks, phone-only presentation). The full map is `features` in `admin-coverage.json`.")
+    w(
+        "Every one of the 678 features maps to at least one action above, or is display-only (layout, rails, fallbacks, phone-only presentation). The full map is `features` in `admin-coverage.json`."
+    )
     w("")
     w("| Feature area | Features | Display-only |")
     w("| --- | ---: | ---: |")
@@ -230,7 +269,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.check:
         stale = REPORT.read_text() != text or MATRIX.read_text() != data
         if stale:
-            print("docs/ops/ADMIN-COVERAGE.md is stale: run scripts/admin-coverage.py", file=sys.stderr)
+            print(
+                "docs/ops/ADMIN-COVERAGE.md is stale: run scripts/admin-coverage.py",
+                file=sys.stderr,
+            )
             return 1
         return 0
     REPORT.write_text(text)

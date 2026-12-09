@@ -1404,10 +1404,12 @@
    "groups": [
     "A"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "billing.grant_seats"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "session-only",
     "org_key_before": "n/a",
     "org_key_now": "n/a"
    }
@@ -1865,12 +1867,14 @@
    "groups": [
     "A"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "seats.show"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -1988,12 +1992,14 @@
    "groups": [
     "A"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "seats.show"
+   ],
    "coverage": {
     "superadmin_before": "full",
     "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -3080,12 +3086,14 @@
    "groups": [
     "C"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.calls_by_seller"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -5323,10 +5331,12 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.effort"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -6020,10 +6030,12 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "integrations.disable_webhook"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -6062,10 +6074,12 @@
    "groups": [
     "A"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "integrations.disable_webhook"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -6443,10 +6457,12 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "integrations.list"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -6491,10 +6507,13 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "imports.list",
+    "imports.problems"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -6812,10 +6831,12 @@
    "groups": [
     "A"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "integrations.revoke_key"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": "n/a",
     "org_key_now": "n/a"
    }
@@ -6853,10 +6874,12 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "integrations.revoke_key"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": "n/a",
     "org_key_now": "n/a"
    }
@@ -6892,10 +6915,12 @@
    "groups": [
     "A"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "integrations.revoke_connection"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": false,
     "org_key_now": false
    }
@@ -6933,10 +6958,12 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "integrations.revoke_connection"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": "n/a",
     "org_key_now": "n/a"
    }
@@ -7279,10 +7306,12 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "imports.stop"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": false,
     "org_key_now": false
    }
@@ -7537,10 +7566,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.add"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -7581,10 +7612,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.add_note"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -7672,10 +7705,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.shelve"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -7724,10 +7759,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.assign"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -7826,10 +7863,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.shelve"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -7879,10 +7918,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.assign"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -7916,12 +7957,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.set_pipeline"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -7964,10 +8007,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.set_stage"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -8001,12 +8046,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.tag"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -8169,10 +8216,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.edit"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -8260,10 +8309,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.show"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -8450,10 +8501,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.list"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -8553,10 +8606,12 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.list"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -8638,12 +8693,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "tags.list"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -8883,12 +8940,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.set_pipeline"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -8934,10 +8993,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.set_stage"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -9095,12 +9156,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.activity"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -9473,10 +9536,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.shelve"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -9516,10 +9581,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.shelve"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -9595,10 +9662,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.list"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -9789,12 +9858,14 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.set_routing"
+   ],
    "coverage": {
     "superadmin_before": "full",
     "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -9903,12 +9974,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.tag"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -9983,12 +10056,14 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.set_work_hours"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -10198,10 +10273,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.undo_bulk"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -14092,12 +14169,14 @@
    "groups": [
     "C"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.day_summary"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -14136,12 +14215,14 @@
    "groups": [
     "C"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.performance"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -14179,10 +14260,12 @@
    "groups": [
     "C"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.activity"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -14216,12 +14299,14 @@
    "groups": [
     "C"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.pipeline"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -14255,12 +14340,14 @@
    "groups": [
     "C"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.performance"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -14302,10 +14389,12 @@
    "groups": [
     "A"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.activity"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -14339,12 +14428,14 @@
    "groups": [
     "C"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.calls_by_seller"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -14888,12 +14979,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.show"
+   ],
    "coverage": {
     "superadmin_before": "full",
     "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -14936,10 +15029,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.show"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -14976,12 +15071,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.set_settings"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -15013,12 +15110,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.set_settings"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -15165,12 +15264,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.set_routing"
+   ],
    "coverage": {
     "superadmin_before": "full",
     "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -15243,12 +15344,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.set_routing"
+   ],
    "coverage": {
     "superadmin_before": "full",
     "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -15402,12 +15505,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.set_settings"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -15445,12 +15550,14 @@
     "A",
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.set_work_hours"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
