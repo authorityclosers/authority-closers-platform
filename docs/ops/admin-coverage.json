@@ -7537,10 +7537,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.add"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -7672,10 +7674,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.shelve"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -7724,10 +7728,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.assign"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -7826,10 +7832,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.shelve"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -7879,10 +7887,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.assign"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -7916,12 +7926,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.set_pipeline"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -7964,10 +7976,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.set_stage"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -8260,10 +8274,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.show"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -8450,10 +8466,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.list"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -8553,10 +8571,12 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.list"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -8883,12 +8903,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.set_pipeline"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -8934,10 +8956,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.set_stage"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -9473,10 +9497,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.shelve"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -9516,10 +9542,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.shelve"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -9595,10 +9623,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.list"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -9789,12 +9819,14 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.set_routing"
+   ],
    "coverage": {
     "superadmin_before": "full",
     "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -9983,12 +10015,14 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.set_work_hours"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -10198,10 +10232,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.undo_bulk"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -14888,12 +14924,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.show"
+   ],
    "coverage": {
     "superadmin_before": "full",
     "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -14936,10 +14974,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.show"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -14976,12 +15016,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.set_settings"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -15013,12 +15055,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.set_settings"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -15165,12 +15209,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.set_routing"
+   ],
    "coverage": {
     "superadmin_before": "full",
     "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -15243,12 +15289,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.set_routing"
+   ],
    "coverage": {
     "superadmin_before": "full",
     "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -15402,12 +15450,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.set_settings"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -15445,12 +15495,14 @@
     "A",
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "rules.set_work_hours"
+   ],
    "coverage": {
     "superadmin_before": "server-cli",
-    "superadmin_now": "server-cli",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {

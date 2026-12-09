@@ -36,6 +36,8 @@ _NAMESPACE = UUID("2b8f6f4e-7d0c-4a55-9a51-5d1f0c7e3a10")
 # Writes and reads a caller may make in a minute (per person, per process; the HTTP layer's
 # own per-key limits still apply in front of this).
 WRITES_PER_MINUTE = 30
+# A bulk change over this many rows needs a production snapshot reference first.
+BULK_SNAPSHOT_ABOVE = 200
 READS_PER_MINUTE = 120
 # Never echoed back or kept in an audit row as given.
 _SECRET_FIELD = re.compile(r"password|secret|token|api_key|private", re.I)
@@ -184,18 +186,11 @@ async def run(
     LIMITS.take(caller.person_id, writes)
     tenant_id = await _tenant(db, caller, item, data, settings)
     environment = getattr(settings, "environment", "test")
-    if (
-        apply
-        and item.bulk
+    needs_snapshot = (
+        item.bulk
         and environment in {"production", "staging"}
         and not (snapshot_reference or "").strip()
-    ):
-        raise ActionError(
-            428,
-            "snapshot_required",
-            f"{name} changes many rows: take a production snapshot first and pass "
-            "snapshot_reference.",
-        )
+    )
     key = command_id(caller, name, request_id or f"read:{time.time_ns()}")
     if isinstance(data, UndoInput):
         # A run is undone once, whoever asks and whatever request_id they send.
@@ -244,12 +239,21 @@ async def run(
         if savepoint.is_active:
             await savepoint.rollback()
         raise
+    if ctx.apply and needs_snapshot and outcome.rows > BULK_SNAPSHOT_ABOVE:
+        await savepoint.rollback()
+        raise ActionError(
+            428,
+            "snapshot_required",
+            f"{name} would change {outcome.rows} rows: take a production snapshot first "
+            "and pass snapshot_reference (nothing was changed).",
+        )
     if not ctx.apply:
         await savepoint.rollback()
         return {
             "action": name,
             "dry_run": True,
             "would_change": outcome.changed,
+            "rows": outcome.rows,
             "summary": outcome.summary,
             "before": scrub(outcome.before),
             "after": scrub(outcome.after),
@@ -261,6 +265,7 @@ async def run(
     result = {
         "action": name,
         "applied": outcome.changed,
+        "rows": outcome.rows,
         "summary": outcome.summary,
         "before": scrub(outcome.before),
         "after": scrub(outcome.after),

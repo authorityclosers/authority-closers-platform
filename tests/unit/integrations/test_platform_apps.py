@@ -143,6 +143,20 @@ ADMIN_WRITES = (
 DESTRUCTIVE = {"undo_change", "revoke_invite", "remove_member", "shelve_leads"}
 
 
+def _admin_action_names() -> set[str]:
+    from ac_platform.admin_actions import mcp as admin_mcp
+
+    return {tool["name"] for tool in admin_mcp.TOOLS}
+
+
+ADMIN_ACTION_NAMES = _admin_action_names()
+
+
+def _listed(given: frozenset[str]) -> list[dict[str, Any]]:
+    """The hand-written tools a connection sees (the generated admin actions left out)."""
+    return [t for t in mcp_http.listed(given) if t["name"] not in ADMIN_ACTION_NAMES]
+
+
 def admin_action_tools(given: object) -> set[str]:
     from ac_platform.admin_actions import mcp as admin_mcp
 
@@ -160,7 +174,18 @@ def admin_action_hints() -> tuple[set[str], set[str]]:
 
 
 def test_mcp_tools_follow_the_connection_scopes() -> None:
-    every = {tool["name"] for tool in mcp_http.listed(frozenset(scopes.SCOPES))}
+    # The admin actions (10 Dec 2026; admin_actions/mcp.py) are generated, each behind its
+    # own scope: checked once here, then left out of the hand-written listings below.
+    for given in (
+        {"team:read"},
+        {"team:manage"},
+        {"leads:read"},
+        {"leads:assign"},
+        set(scopes.SCOPES),
+    ):
+        shown = {tool["name"] for tool in mcp_http.listed(frozenset(given))}
+        assert shown & ADMIN_ACTION_NAMES == admin_action_tools(given)
+    every = {tool["name"] for tool in _listed(frozenset(scopes.SCOPES))}
     assert every == {
         "search",
         "fetch",
@@ -203,12 +228,10 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         "recording_status",
         *ADMIN_READS,
         *ADMIN_WRITES,
-        # The admin actions (10 Dec 2026; admin_actions/mcp.py), each behind its own scope.
-        *admin_action_tools(scopes.SCOPES),
     }
     # The admin primitives (17 Nov 2026): reads with team:read, people with team:manage,
     # Archive and Bin with leads:archive, reassign with leads:assign.
-    managing = {tool["name"] for tool in mcp_http.listed(frozenset({"team:manage"}))}
+    managing = {tool["name"] for tool in _listed(frozenset({"team:manage"}))}
     assert managing == {
         "whoami",
         "invite_member",
@@ -217,15 +240,14 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         "set_member_role",
         "remove_member",
         *LESSONS,
-        *admin_action_tools({"team:manage"}),
     }
-    shelving = {tool["name"] for tool in mcp_http.listed(frozenset({"leads:archive"}))}
+    shelving = {tool["name"] for tool in _listed(frozenset({"leads:archive"}))}
     assert shelving == {"whoami", "shelve_leads", *LESSONS}
     # A seller's call by an organisation's key (API gap 2, 15 Nov 2026): its own scope.
-    uploads = {tool["name"] for tool in mcp_http.listed(frozenset({"recordings:write"}))}
+    uploads = {tool["name"] for tool in _listed(frozenset({"recordings:write"}))}
     assert uploads == {"whoami", "create_recording_upload", "recording_status", *LESSONS}
     # Many leads at once (14 Nov 2026) come with leads:write, beside add_lead.
-    importing = {tool["name"] for tool in mcp_http.listed(frozenset({"leads:write"}))}
+    importing = {tool["name"] for tool in _listed(frozenset({"leads:write"}))}
     assert importing == {
         "whoami",
         "add_lead",
@@ -235,9 +257,9 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         "create_lead_import_upload",
         *LESSONS,
     }
-    updating = {tool["name"] for tool in mcp_http.listed(frozenset({"leads:update"}))}
+    updating = {tool["name"] for tool in _listed(frozenset({"leads:update"}))}
     assert updating == {"whoami", "update_lead", *LESSONS}
-    reading = {tool["name"] for tool in mcp_http.listed(frozenset({"calls:read"}))}
+    reading = {tool["name"] for tool in _listed(frozenset({"calls:read"}))}
     assert reading == {
         "search",
         "fetch",
@@ -247,7 +269,7 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         "analysis_time",
         *LESSONS,
     }
-    leads = {tool["name"] for tool in mcp_http.listed(frozenset({"leads:read"}))}
+    leads = {tool["name"] for tool in _listed(frozenset({"leads:read"}))}
     assert leads == {
         "search",
         "fetch",
@@ -260,23 +282,22 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         *LESSONS,
     }
     # The team (15 Nov 2026): names, never emails, its own scope.
-    team = {tool["name"] for tool in mcp_http.listed(frozenset({"team:read"}))}
+    team = {tool["name"] for tool in _listed(frozenset({"team:read"}))}
     assert team == {
         "whoami",
         "list_team",
         *ADMIN_READS,
         *LESSONS,
-        *admin_action_tools({"team:read"}),
     }
-    assert {tool["name"] for tool in mcp_http.listed(frozenset({"webhooks:manage"}))} == {
+    assert {tool["name"] for tool in _listed(frozenset({"webhooks:manage"}))} == {
         "whoami",
         *LESSONS,
     }
     # AI writes (docs/product/ai-writes.md): each write tool needs its own scope; reading
     # leads alone shows none of them.
-    notes = {tool["name"] for tool in mcp_http.listed(frozenset({"leads:notes"}))}
+    notes = {tool["name"] for tool in _listed(frozenset({"leads:notes"}))}
     assert notes == {"whoami", "add_note", "list_my_changes", "undo_change", *LESSONS}
-    tasks = {tool["name"] for tool in mcp_http.listed(frozenset({"leads:tasks"}))}
+    tasks = {tool["name"] for tool in _listed(frozenset({"leads:tasks"}))}
     # Marking a task done and snoozing it come with adding tasks (15 Nov 2026).
     assert tasks == {
         "whoami",
@@ -288,7 +309,7 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         *LESSONS,
     }
     # Stage moves (15 Nov 2026): their own scope.
-    stages = {tool["name"] for tool in mcp_http.listed(frozenset({"leads:stage"}))}
+    stages = {tool["name"] for tool in _listed(frozenset({"leads:stage"}))}
     assert stages == {
         "whoami",
         "move_stage",
@@ -298,7 +319,7 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         *LESSONS,
     }
     # Assigns (15 Nov 2026): an owner's or admin's organisation key, its own scope.
-    assigning = {tool["name"] for tool in mcp_http.listed(frozenset({"leads:assign"}))}
+    assigning = {tool["name"] for tool in _listed(frozenset({"leads:assign"}))}
     assert assigning == {
         "whoami",
         "assign_lead",
@@ -529,7 +550,7 @@ def test_the_web_discovery_documents_list_the_same_scopes() -> None:
 def test_list_leads_takes_the_organisations_own_stage_keys() -> None:
     """Each organisation's own stages, which every answer lists, not a fixed list (the
     sales team's eight, 26 Oct 2026)."""
-    (tool,) = [t for t in mcp_http.listed(frozenset({"leads:read"})) if t["name"] == "list_leads"]
+    (tool,) = [t for t in _listed(frozenset({"leads:read"})) if t["name"] == "list_leads"]
     stage = tool["inputSchema"]["properties"]["stage"]
     assert "enum" not in stage and stage["maxLength"] == 40
     assert "stages" in tool["description"]

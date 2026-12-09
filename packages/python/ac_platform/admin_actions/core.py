@@ -115,6 +115,9 @@ class Outcome:
     undo: dict[str, Any] | None = None
     undo_note: str = ""
     changed: bool = True
+    # How many rows the change touched (a bulk action over BULK_SNAPSHOT_ABOVE needs a
+    # production snapshot reference before it applies).
+    rows: int = 0
 
 
 Handler = Callable[[Ctx, Any], Awaitable[Outcome]]
