@@ -217,3 +217,152 @@ def test_spend_per_campaign_and_cost_per_lead(
             await setup.engine.dispose()
 
     run(exercise())
+
+
+def two_accounts_handler(request: httpx.Request) -> httpx.Response:
+    """Meta: the person shared two ad accounts, one spending in each."""
+    if request.url.path.endswith("/me/adaccounts"):
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {"id": "act_1010101", "name": "Our ads"},
+                    {"id": "act_2020202", "name": "Someone else's ads"},
+                ]
+            },
+        )
+    account = request.url.path.rsplit("/", 2)[-2]
+    day = datetime.now(UTC).date().isoformat()
+    return httpx.Response(
+        200,
+        json={
+            "data": [
+                {
+                    "campaign_id": CAMPAIGN if account == "act_1010101" else OTHER,
+                    "campaign_name": f"Campaign of {account}",
+                    "spend": "100.00",
+                    "impressions": "10",
+                    "clicks": "1",
+                    "account_currency": "INR",
+                    "date_start": day,
+                }
+            ]
+        },
+    )
+
+
+def test_workspace_chooses_which_ad_accounts_count(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name, value in ENV.items():
+        monkeypatch.setenv(name, value)
+    cfg = meta.config()
+    assert cfg is not None
+    client = httpx.AsyncClient(transport=httpx.MockTransport(two_accounts_handler))
+    real = meta.Graph
+    monkeypatch.setattr(meta, "Graph", lambda cfg, *args, **kwargs: real(cfg, client))
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            await _organisation(setup)
+            settings = setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()})
+            install_connectors_http(
+                setup.app, RouteContext(settings, setup.require_actor, setup.sessions)
+            )
+            tenant = setup.state.tenant_id
+            async with setup.sessions() as db, db.begin():
+                db.add(
+                    LeadDeskSettings(
+                        tenant_id=tenant,
+                        revision=1,
+                        config={
+                            meta_capi.CONNECTION: {
+                                "token": meta.seal(
+                                    cfg.token_key,
+                                    "org-user-token",
+                                    page_id=meta_capi.connection_bound(tenant),
+                                ),
+                                "at": int(time.time()),
+                            }
+                        },
+                        updated_by_person_id=None,
+                        updated_at=datetime.now(UTC),
+                    )
+                )
+            graph = real(cfg, client)
+
+            async def stored() -> set[str]:
+                async with setup.sessions() as db:
+                    return set(await db.scalars(select(LeadAdSpendDay.ad_account_id)))
+
+            # Never chosen: every shared account counts, as before.
+            assert (
+                await meta_spend.tick(setup.sessions, cfg, graph, now=datetime.now(UTC))
+            ).rows == 2
+            assert await stored() == {"act_1010101", "act_2020202"}
+
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as http:
+                http.cookies.set(setup.settings.session_cookie_name, setup.token)
+                shown = (await http.get(f"{META}/ad-accounts")).json()
+                assert shown["chosen"] is False
+                assert [(a["id"], a["on"]) for a in shown["accounts"]] == [
+                    ("act_1010101", True),
+                    ("act_2020202", True),
+                ]
+                # Turn the other account off: its rows go at once, ours stay.
+                saved = await http.put(
+                    f"{META}/ad-accounts", headers=WRITE, json={"accountIds": ["act_1010101"]}
+                )
+                assert saved.status_code == 200, saved.text
+                assert saved.json() == {"accountIds": ["act_1010101"], "removedRows": 1}
+                assert await stored() == {"act_1010101"}
+                view = (await http.get(f"{META}/spend")).json()
+                assert [c["adAccountId"] for c in view["campaigns"]] == ["act_1010101"]
+                shown = (await http.get(f"{META}/ad-accounts")).json()
+                assert shown["chosen"] is True
+                assert [(a["id"], a["on"]) for a in shown["accounts"]] == [
+                    ("act_1010101", True),
+                    ("act_2020202", False),
+                ]
+                # The next sync reads only the chosen account.
+                refreshed = await http.post(f"{META}/spend/refresh", headers=WRITE)
+                assert refreshed.status_code == 200, refreshed.text
+                assert await stored() == {"act_1010101"}
+                assert refreshed.json()["accounts"] == 1
+                # Turned back on, it comes back with the next read.
+                await http.put(
+                    f"{META}/ad-accounts",
+                    headers=WRITE,
+                    json={"accountIds": ["act_1010101", "act_2020202"]},
+                )
+                await http.post(f"{META}/spend/refresh", headers=WRITE)
+                assert await stored() == {"act_1010101", "act_2020202"}
+                # Bad ids are refused; none chosen means no spend at all.
+                bad = await http.put(
+                    f"{META}/ad-accounts", headers=WRITE, json={"accountIds": ["x"]}
+                )
+                assert bad.status_code == 422
+                await http.put(f"{META}/ad-accounts", headers=WRITE, json={"accountIds": []})
+                assert await stored() == set()
+
+                # A seller can neither see nor change the choice.
+                async with setup.sessions() as db, db.begin():
+                    await db.execute(
+                        update(Membership)
+                        .where(Membership.person_id == setup.state.person_id)
+                        .values(role="member")
+                    )
+                assert (await http.get(f"{META}/ad-accounts")).status_code == 403
+                assert (
+                    await http.put(
+                        f"{META}/ad-accounts", headers=WRITE, json={"accountIds": ["act_2020202"]}
+                    )
+                ).status_code == 403
+        finally:
+            await client.aclose()
+            await setup.engine.dispose()
+
+    run(exercise())

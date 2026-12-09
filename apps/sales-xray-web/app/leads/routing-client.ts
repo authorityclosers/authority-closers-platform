@@ -15,12 +15,18 @@ export type ConditionField =
   | "city"
   | "language"
   | "interest"
+  | "form"
   | "answer"
   | "value";
 
 export type Condition =
   | {
       field: "source" | "city" | "language" | "interest";
+      values: string[];
+    }
+  | {
+      /** Lead form ids (Meta or Google Ads), picked by name. */
+      field: "form";
       values: string[];
     }
   | { field: "answer"; key: string; values: string[] }
@@ -67,6 +73,19 @@ export type FormQuestion = Readonly<{
   examples: string[];
 }>;
 
+/** A lead form a "Form is" condition can name. */
+export type RoutingForm = Readonly<{
+  id: string;
+  name: string;
+  /** Meta's word (ACTIVE, ARCHIVED, ...); empty when unknown. */
+  status: string;
+  /** Leads Meta holds for it; null when unknown. */
+  leads: number | null;
+  page_id: string | null;
+  /** The Facebook Page, or "Google Ads". */
+  page_name: string;
+}>;
+
 export type Routing = Readonly<{
   schema: string;
   revision: number;
@@ -78,6 +97,8 @@ export type Routing = Readonly<{
   sources: Record<string, string>;
   people: RoutingPerson[];
   questions: FormQuestion[];
+  /** The workspace's lead forms, by Page; absent from an older server. */
+  forms?: RoutingForm[];
 }>;
 
 export type TryLead = {
@@ -86,6 +107,8 @@ export type TryLead = {
   language?: string;
   interest?: string;
   value?: string;
+  /** A lead form's id. */
+  form?: string;
   answers?: Record<string, string>;
 };
 
@@ -183,7 +206,7 @@ export const rupees = (amount: number) => RUPEES.format(amount);
 /** A condition in plain words: "Source is Facebook and Instagram lead ads". */
 export function conditionWords(
   condition: Condition,
-  routing: Pick<Routing, "sources" | "questions">,
+  routing: Pick<Routing, "sources" | "questions" | "forms">,
 ): string {
   const list = (values: string[]) =>
     values.length > 2
@@ -198,6 +221,13 @@ export function conditionWords(
       return `Speaks ${list(condition.values)}`;
     case "interest":
       return `Wants ${list(condition.values)}`;
+    case "form": {
+      const names = condition.values.map(
+        (id) =>
+          routing.forms?.find((form) => form.id === id)?.name ?? `form ${id}`,
+      );
+      return `Form is ${list(names)}`;
+    }
     case "answer": {
       const question =
         routing.questions.find((item) => item.key === condition.key)?.label ??
@@ -213,6 +243,9 @@ export function conditionWords(
   }
 }
 
+/** A "Form is" condition names this many forms at most (the server's limit). */
+export const MAX_FORM_VALUES = 100;
+
 /** Whether a condition is complete enough to save. */
 export function conditionReady(condition: Condition): boolean {
   if (condition.field === "value") {
@@ -223,6 +256,10 @@ export function conditionReady(condition: Condition): boolean {
   }
   if (condition.field === "answer")
     return Boolean(condition.key) && condition.values.length > 0;
+  if (condition.field === "form")
+    return (
+      condition.values.length > 0 && condition.values.length <= MAX_FORM_VALUES
+    );
   return condition.values.length > 0;
 }
 
@@ -235,5 +272,74 @@ export function ruleReady(rule: RoutingRule): boolean {
     rule.when.every(conditionReady) &&
     rule.give_to.length >= 1 &&
     rule.give_to.length <= 30
+  );
+}
+
+/** The forms a rule names, as plain words: "Sales Executive dec",
+ *  "Hiring form and Sales form", "Hiring form and 2 more"; "Any form" when
+ *  the rule does not name one. */
+export function formsWords(
+  when: Condition[],
+  routing: Pick<Routing, "forms">,
+): string {
+  const ids = when.flatMap((item) =>
+    item.field === "form" ? item.values : [],
+  );
+  if (!ids.length) return "Any form";
+  const names = ids.map(
+    (id) => routing.forms?.find((form) => form.id === id)?.name ?? `Form ${id}`,
+  );
+  return names.length > 2
+    ? `${names[0]} and ${names.length - 1} more`
+    : names.join(" and ");
+}
+
+/** The people a rule gives to: "Ankita", "Ankita and Sachin", "Ankita and 2 more". */
+export function peopleWords(
+  ids: string[],
+  routing: Pick<Routing, "people">,
+): string {
+  const named = ids.map(
+    (id) =>
+      routing.people.find((person) => person.person_id === id)?.name ??
+      "Someone",
+  );
+  return named.length > 2
+    ? `${named[0]} and ${named.length - 1} more`
+    : named.join(" and ");
+}
+
+/** One rule on one line: "Sales Executive dec → Ankita". */
+export const ruleLine = (
+  rule: Pick<RoutingRule, "when" | "give_to">,
+  routing: Pick<Routing, "forms" | "people">,
+): string =>
+  `${formsWords(rule.when, routing)} → ${peopleWords(rule.give_to, routing)}`;
+
+/** The name a rule gets when nobody types one (60 characters at most). */
+export function autoName(
+  rule: Pick<RoutingRule, "when" | "give_to">,
+  routing: Pick<Routing, "forms" | "people">,
+): string {
+  const line = ruleLine(rule, routing);
+  return line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line;
+}
+
+const plain = (text: string) =>
+  text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** Whether a rule's own name already says what its line says (the form and
+ *  who gets it, like "Form: Sales Executive dec → Ankita"), so the list need
+ *  not show it twice. An empty name repeats it too. */
+export function nameRepeatsLine(
+  rule: Pick<RoutingRule, "name" | "when" | "give_to">,
+  routing: Pick<Routing, "forms" | "people">,
+): boolean {
+  const name = plain(rule.name);
+  if (!name) return true;
+  const first = peopleWords(rule.give_to.slice(0, 1), routing).split(/\s+/)[0];
+  return (
+    name.includes(plain(formsWords(rule.when, routing))) &&
+    name.includes(plain(first))
   );
 }

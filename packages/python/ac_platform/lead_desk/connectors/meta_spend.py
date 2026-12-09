@@ -30,7 +30,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import FastAPI
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -146,6 +146,34 @@ def _state(config: Mapping[str, Any]) -> dict[str, Any]:
     return dict(value) if isinstance(value, Mapping) else {}
 
 
+def chosen_accounts(config: Mapping[str, Any]) -> list[str] | None:
+    """The ad accounts the organisation chose to count, or None while it never chose
+    (then every account the connection can see counts, as before the choice existed)."""
+    value = _state(config).get("chosen")
+    if not isinstance(value, list):
+        return None
+    return [item for item in value if isinstance(item, str)]
+
+
+def save_choice(settings: LeadDeskSettings, account_ids: Sequence[str]) -> list[str]:
+    """Keep the chosen accounts (deduplicated, in order) in the settings row."""
+    chosen = list(dict.fromkeys(account_ids))
+    config = settings.config or {}
+    settings.config = {**config, KEY: {**_state(config), "chosen": chosen}}
+    return chosen
+
+
+async def drop_unchosen(db: AsyncSession, tenant_id: UUID, chosen: Sequence[str]) -> int:
+    """Remove the stored spend of every Meta ad account that is not chosen."""
+    query = delete(LeadAdSpendDay).where(
+        LeadAdSpendDay.tenant_id == tenant_id, LeadAdSpendDay.provider == "meta"
+    )
+    if chosen:
+        query = query.where(LeadAdSpendDay.ad_account_id.not_in(list(chosen)))
+    result = await db.execute(query)
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
 def _when(value: Any) -> datetime | None:
     try:
         return datetime.fromisoformat(str(value)) if value else None
@@ -191,6 +219,7 @@ async def sync_tenant(
         token = meta_capi.connection_token(
             (settings.config if settings else None) or {}, cfg, tenant_id
         )
+        chosen = chosen_accounts((settings.config if settings else None) or {})
     until = now.date()
     since = until - timedelta(days=(LOOK_BACK_DAYS if full else RECENT_DAYS) - 1)
     rows: list[SpendRow] = []
@@ -203,6 +232,8 @@ async def sync_tenant(
     else:
         try:
             shared = (await graph.ad_accounts(token))[:MAX_ACCOUNTS]
+            if chosen is not None:
+                shared = [account for account in shared if account["id"] in chosen]
             accounts = len(shared)
             for account in shared:
                 rows.extend(await insights(graph, token, account["id"], since=since, until=until))
@@ -212,6 +243,12 @@ async def sync_tenant(
             else:
                 error = str(error_found)
     async with sessions() as db, db.begin():
+        # The choice may have changed while Meta answered: the newest one wins.
+        current = await db.get(LeadDeskSettings, tenant_id, with_for_update=True)
+        now_chosen = chosen_accounts((current.config if current else None) or {})
+        if now_chosen is not None:
+            rows = [row for row in rows if row.ad_account_id in now_chosen]
+            await drop_unchosen(db, tenant_id, now_chosen)
         for row in rows[:MAX_ROWS]:
             values = {
                 "campaign_name": row.campaign_name,
@@ -439,4 +476,5 @@ def sync_state(config: Mapping[str, Any]) -> dict[str, Any]:
         "error": state.get("error") if isinstance(state.get("error"), str) else None,
         "accounts": state.get("accounts") if isinstance(state.get("accounts"), int) else None,
         "needs_ads_read": state.get("needs_ads_read") is True,
+        "chosen": chosen_accounts(config),
     }

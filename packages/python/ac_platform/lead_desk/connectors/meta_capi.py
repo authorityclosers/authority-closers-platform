@@ -479,6 +479,12 @@ def connection_token(
         return None
 
 
+async def ads_token(db: AsyncSession, cfg: meta.MetaConfig, tenant_id: UUID) -> str | None:
+    """The organisation's ads_read token, for naming a lead's campaign, ad set and ad."""
+    settings = await db.get(LeadDeskSettings, tenant_id)
+    return connection_token((settings.config if settings else None) or {}, cfg, tenant_id)
+
+
 def connection_bound(tenant_id: UUID) -> str:
     """What a connection token is sealed to: it can't be moved to another organisation."""
     return f"organisation:{tenant_id}"

@@ -29,7 +29,7 @@ from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
@@ -198,7 +198,7 @@ class MetaDisconnected(BaseModel):
 
 class ConnectPage(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    forms: Literal["all"] | list[str] = "all"
+    forms: Literal["all"] | list[str] = Field(default="all", max_length=meta.MAX_FORMS)
 
 
 class Connected(BaseModel):
@@ -251,6 +251,34 @@ class MetaDataset(BaseModel):
 class MetaAdAccount(BaseModel):
     id: str
     name: str
+
+
+class AdAccountChoice(BaseModel):
+    id: str
+    name: str
+    on: bool
+
+
+class AdAccountsView(BaseModel):
+    """Every ad account the connection can see, and which of them count here."""
+
+    model_config = ConfigDict(populate_by_name=True)
+    accounts: list[AdAccountChoice]
+    #: False while the workspace never chose: every account counts (the old way).
+    chosen: bool
+
+
+class AdAccountsCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    account_ids: list[Annotated[str, Field(pattern=r"^act_[0-9]{5,20}$")]] = Field(
+        alias="accountIds", max_length=meta_spend.MAX_ACCOUNTS
+    )
+
+
+class AdAccountsSaved(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    account_ids: list[str] = Field(alias="accountIds")
+    removed_rows: int = Field(alias="removedRows")
 
 
 class MetaDatasets(BaseModel):
@@ -399,6 +427,9 @@ class PullResult(BaseModel):
 
 # The Settings → Connected apps cards each connect can come back to (see app_return).
 META_CARDS: tuple[str, ...] = ("meta_leads",)
+# The last Meta return this workspace finished (state nonce and result): a replay of it
+# is answered, not swapped again.
+CALLBACK_DONE = "meta_callback_done"
 GOOGLE_CARDS: tuple[str, ...] = ("google_ads", google_files.CARD)
 
 
@@ -761,13 +792,36 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             return done("failed")
         async with desk_for(request, response, write=True, origin=False) as desk:
             desk._require_manager()
-            meta.read_state(
-                cfg.app_secret,
-                state,
-                tenant_id=desk.viewer.tenant_id,
-                person_id=desk.viewer.person_id,
-            )
-            found = await finish_meta(desk, cfg, code, callback_url(request))
+            try:
+                body = meta.read_state(
+                    cfg.app_secret,
+                    state,
+                    tenant_id=desk.viewer.tenant_id,
+                    person_id=desk.viewer.person_id,
+                )
+            except meta.MetaError:
+                return done("failed")
+            # A browser can deliver one Meta return twice (a worker or a double
+            # navigation); Meta's code works once. The settings row is locked first, so
+            # the second return waits for the first, then answers with the first's result
+            # instead of swapping the spent code (which was a 502 after a good connect).
+            row = await lead_settings(desk)
+            nonce = str(body.get("n") or "")
+            seen = (row.config or {}).get(CALLBACK_DONE)
+            if nonce and isinstance(seen, dict) and seen.get("n") == nonce:
+                return done(str(seen.get("result") or "connected"))
+            try:
+                found = await finish_meta(desk, cfg, code, callback_url(request))
+            except meta.MetaError:
+                # Meta refused the swap: never a 502 page. If this workspace already has
+                # its Facebook connection (an earlier return finished it), show that.
+                connected = bool((row.config or {}).get(meta_capi.CONNECTION)) or any(
+                    "disconnected_at" not in (source.config or {})
+                    for source in await meta_sources(desk)
+                )
+                return done("connected" if connected else "failed")
+            if nonce:
+                row.config = {**(row.config or {}), CALLBACK_DONE: {"n": nonce, "result": found}}
         return done(found)
 
     @router.post("/meta/app-complete", response_model=AppCompleted)
@@ -1016,6 +1070,41 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
         async with desk_for(request, response) as desk:
             return await spend_view(desk, days)
 
+    @router.get("/meta/ad-accounts", response_model=AdAccountsView, response_model_by_alias=True)
+    async def meta_ad_accounts(request: Request, response: Response) -> AdAccountsView:
+        """The ad accounts the connection can see, and which of them the spend counts."""
+        cfg = meta_config()
+        async with desk_for(request, response) as desk:
+            desk._require_manager()
+            row = await desk.db.get(LeadDeskSettings, desk.viewer.tenant_id)
+            token = connection(desk, row, cfg)
+            chosen = meta_spend.chosen_accounts((row.config if row else None) or {})
+        # Meta is asked with no transaction of this request open.
+        shared = (await meta.Graph(cfg).ad_accounts(token))[: meta_spend.MAX_ACCOUNTS]
+        return AdAccountsView(
+            accounts=[
+                AdAccountChoice(
+                    id=item["id"], name=item["name"], on=chosen is None or item["id"] in chosen
+                )
+                for item in shared
+            ],
+            chosen=chosen is not None,
+        )
+
+    @router.put("/meta/ad-accounts", response_model=AdAccountsSaved, response_model_by_alias=True)
+    async def meta_save_ad_accounts(
+        command: AdAccountsCommand, request: Request, response: Response
+    ) -> AdAccountsSaved:
+        """Choose which ad accounts count. The spend already stored for an account that
+        is left out is removed in the same transaction, so the numbers drop at once."""
+        async with desk_for(request, response, write=True) as desk:
+            desk._require_manager()
+            row = await lead_settings(desk)
+            chosen = meta_spend.save_choice(row, command.account_ids)
+            removed = await meta_spend.drop_unchosen(desk.db, desk.viewer.tenant_id, chosen)
+            await desk.db.flush()
+            return AdAccountsSaved(account_ids=chosen, removed_rows=removed)
+
     @router.get("/meta/datasets", response_model=MetaDatasets, response_model_by_alias=True)
     async def meta_datasets(request: Request, response: Response) -> MetaDatasets:
         """The datasets and ad accounts the organisation shared when it connected."""
@@ -1161,7 +1250,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             forms = (
                 command.forms
                 if command.forms == "all"
-                else [str(f)[:40] for f in command.forms][:100]
+                else [str(f)[:40] for f in command.forms][: meta.MAX_FORMS]
             )
             listed = await graph.forms(page_id, token)
             config = meta_backfill.remember_forms({**source.config, "forms": forms}, listed)
@@ -1227,7 +1316,8 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                 now=now,
                 days=command.days if command is not None else meta.BACKFILL_DAYS,
             )
-            imported = await meta_backfill.step(desk, source, graph, cfg, now=now)
+            ads = await meta_capi.ads_token(desk.db, cfg, desk.viewer.tenant_id)
+            imported = await meta_backfill.step(desk, source, graph, cfg, now=now, ads_token=ads)
             source.updated_at = desk.now
             await desk.db.flush()
             return BackfillStarted(page=page_view(source), imported=imported)
@@ -1503,8 +1593,9 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             if not source.active:
                 raise DeskError(409, "Switch this Page on first: pick its forms and connect it.")
             await desk.db.refresh(source, with_for_update=True)
+            ads = await meta_capi.ads_token(desk.db, cfg, desk.viewer.tenant_id)
             counts = await meta_pull.pull_source(
-                desk, source, meta.Graph(cfg), cfg, now=int(time.time())
+                desk, source, meta.Graph(cfg), cfg, now=int(time.time()), ads_token=ads
             )
             source.updated_at = desk.now
             await desk.db.flush()
@@ -1541,7 +1632,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                 # lead before anything is locked, then the source is locked to file it.
                 async with ctx.sessions() as database:
                     matches = [
-                        (source.id, dict(source.config or {}))
+                        (source.id, dict(source.config or {}), source.tenant_id)
                         for source in (
                             await database.scalars(
                                 select(LeadSource).where(
@@ -1555,11 +1646,22 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                             )
                         ).all()
                     ]
-                for source_id, config in matches:
+                for source_id, config, tenant_id in matches:
                     if not meta.wants_form(config.get("forms"), event.form_id):
                         continue
                     token = meta.unseal(cfg.token_key, config["token"], page_id=event.page_id)
                     lead = await graph.lead(event.leadgen_id, token)
+                    # The webhook names the ad even when Graph's lead does not.
+                    async with ctx.sessions() as database:
+                        ads = await meta_capi.ads_token(database, cfg, tenant_id)
+                    await meta.enrich_leads(
+                        graph,
+                        [lead],
+                        ads,
+                        ad_ids={event.leadgen_id: event.ad_id} if event.ad_id else None,
+                    )
+                    if event.form_id and not lead.get("form_id"):
+                        lead["form_id"] = event.form_id
                     async with ctx.sessions() as database, database.begin():
                         source = await database.scalar(
                             select(LeadSource)

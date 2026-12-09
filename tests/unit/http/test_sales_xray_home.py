@@ -247,3 +247,23 @@ async def test_the_leads_route_answers_for_the_signed_in_person_only(world):
     assert counts[str(world.tenants["Beta"])] == 0
     assert asked_for_someone.status_code != 200
     assert signed_out.status_code == 401
+
+
+async def test_an_empty_personal_last_used_does_not_keep_a_company_member_out(world):
+    # Bipin (9 Dec 2026): added as admin to his company, but a closed invitation link had
+    # left his last session in Personal. Nothing anywhere holds his data; he has one company.
+    with Session(world.engine) as db, db.begin():
+        for name in ("Alpha", "Gamma"):
+            db.get(Membership, (world.tenants[name], world.person)).status = "inactive"
+            db.get(Membership, (world.tenants[name], world.person)).ended_at = NOW
+    with Session(world.engine) as db, db.begin():
+        gamma = db.get(Membership, (world.tenants["Gamma"], world.person))
+        gamma.status, gamma.ended_at = "active", None
+    _earlier_session(world, world.tenants["Beta"], NOW - timedelta(hours=1))
+    assert await _home(world) == world.tenants["Gamma"]
+
+
+async def test_personal_with_her_data_stays_where_she_was_even_with_a_company(world):
+    _earlier_session(world, world.tenants["Beta"], NOW - timedelta(hours=1))
+    _add(world, *_call(world, world.tenants["Beta"]))
+    assert await _home(world) == world.tenants["Beta"]

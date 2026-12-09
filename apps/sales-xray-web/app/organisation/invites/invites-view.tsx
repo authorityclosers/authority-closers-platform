@@ -2,7 +2,7 @@
 
 import { roleLabel } from "../roles";
 import { Building2, MailOpen } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { AcquisitionShell } from "../../acquisition-shell";
 import { requestWorkspace } from "../../call-ownership";
@@ -18,6 +18,7 @@ import { useWorkspaceAccess } from "../../workspace-access";
 import {
   acceptInvite,
   OrgApiError,
+  readInviteMembership,
   type PendingInvite,
 } from "../organisation-api";
 import styles from "./invites.module.css";
@@ -49,6 +50,12 @@ export function InvitesView({ inviteId }: { inviteId: string | null }) {
     name: string;
   } | null>(null);
   const keys = useRef(new Map<string, string>());
+  // A link for an invitation that is no longer open, from someone already in
+  // that organisation (it was withdrawn when they were added directly).
+  const [already, setAlready] = useState<{
+    tenantId: string;
+    organisationName: string;
+  } | null>(null);
 
   const join = async (invite: PendingInvite) => {
     if (joining) return;
@@ -91,8 +98,30 @@ export function InvitesView({ inviteId }: { inviteId: string | null }) {
     ? [asked, ...state.invites.filter((invite) => invite !== asked)]
     : state.invites;
 
+  const stale = !!inviteId && !asked && signedIn && state.ready && state.live;
+  useEffect(() => {
+    if (!stale || !inviteId) return;
+    const stop = new AbortController();
+    void readInviteMembership(inviteId, stop.signal).then((found) => {
+      if (!stop.signal.aborted) setAlready(found);
+    });
+    return () => stop.abort();
+  }, [stale, inviteId]);
+
   let body;
-  if (joined)
+  if (stale && already)
+    body = (
+      <Empty
+        icon={Building2}
+        title={`You’re already in ${already.organisationName}`}
+        text="You’re a member, so this invitation isn’t needed any more."
+        action={{
+          label: `Open ${already.organisationName}`,
+          onClick: () => requestWorkspace(already.tenantId, "/organisation"),
+        }}
+      />
+    );
+  else if (joined)
     body = (
       <Empty
         icon={Building2}

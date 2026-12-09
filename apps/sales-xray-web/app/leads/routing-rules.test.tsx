@@ -65,6 +65,40 @@ const routing = (over: Partial<Routing> = {}): Routing => ({
       examples: ["50 lakh", "1 crore"],
     },
   ],
+  forms: [
+    {
+      id: "1111111111111111",
+      name: "Hiring form",
+      status: "ACTIVE",
+      leads: 12,
+      page_id: "p1",
+      page_name: "Fictional Estates",
+    },
+    {
+      id: "2222222222222222",
+      name: "Sales form",
+      status: "ACTIVE",
+      leads: 40,
+      page_id: "p1",
+      page_name: "Fictional Estates",
+    },
+    {
+      id: "3333333333333333",
+      name: "Old sales form",
+      status: "ARCHIVED",
+      leads: null,
+      page_id: "p1",
+      page_name: "Fictional Estates",
+    },
+    {
+      id: "4444444444444444",
+      name: "Sales enquiry",
+      status: "ACTIVE",
+      leads: 3,
+      page_id: "p2",
+      page_name: "Fictional Homes",
+    },
+  ],
   ...over,
 });
 
@@ -121,6 +155,9 @@ const button = (label: string) =>
     (item) => item.textContent?.trim() === label,
   );
 
+const byLabel = (label: string) =>
+  document.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+
 const type = async (input: HTMLInputElement, value: string) =>
   act(async () => {
     Object.getOwnPropertyDescriptor(
@@ -152,17 +189,19 @@ const show = async () => {
   await settle();
 };
 
-it("reads each rule as a sentence", async () => {
+it("reads each rule as one plain sentence", async () => {
   await show();
   const rule = host.querySelector("li")!;
-  expect(rule.textContent).toContain("Big budgets");
+  expect(rule.querySelector("strong")!.textContent).toBe(
+    "Any form → Priya Example and Rahul Example",
+  );
+  expect(rule.textContent).toContain("In turn");
+  // What the simple row doesn't say stays visible, and the rule's own name.
   expect(rule.textContent).toContain(
     "Source is Facebook and Instagram lead ads",
   );
   expect(rule.textContent).toContain("Value ₹1,00,000 or more");
-  expect(rule.textContent).toContain(
-    "Priya Example and Rahul Example, in turn",
-  );
+  expect(rule.textContent).toContain("Called “Big budgets”");
 });
 
 it("stays away where the server doesn't offer it", async () => {
@@ -188,21 +227,12 @@ it("waits for Save, then saves every rule at once with the revision", async () =
   expect(host.textContent).toContain("Rules saved. New leads follow them now.");
 });
 
-it("adds a rule in its sheet: a name, a source and a person", async () => {
+it("adds a rule in two steps, a form then a person, and names it", async () => {
   await show();
   await act(async () => button("Add a rule")!.click());
-  const done = button("Done")!;
-  expect(done.disabled).toBe(true);
-  await type(
-    document.querySelector<HTMLInputElement>(
-      'input[placeholder="Big budgets to Priya"]',
-    )!,
-    "Website to Rahul",
-  );
-  const website = [...document.querySelectorAll("label")].find((label) =>
-    label.textContent?.includes("Website forms and other apps"),
-  )!;
-  await act(async () => website.querySelector("input")!.click());
+  expect(button("Done")!.disabled).toBe(true);
+  await act(async () => formBox("Hiring form").click());
+  expect(button("Done")!.disabled).toBe(true);
   const rahul = [...document.querySelectorAll("label")].find((label) =>
     label.textContent?.includes("Rahul Example"),
   )!;
@@ -212,20 +242,84 @@ it("adds a rule in its sheet: a name, a source and a person", async () => {
   const rules = [...host.querySelectorAll("li")].map(
     (item) => item.textContent,
   );
-  expect(rules[1]).toContain("Website to Rahul");
-  expect(rules[1]).toContain("Source is Website forms and other apps");
-  expect(rules[1]).toContain("Rahul Example");
+  expect(rules[1]).toContain("Hiring form → Rahul Example");
+  expect(rules[1]).not.toContain("Called");
+  await act(async () => button("Save")!.click());
+  await settle();
+  const put = sent.find((item) => item.method === "PUT")!;
+  expect((put.body as { rules: unknown[] }).rules[1]).toEqual({
+    id: null,
+    name: "Hiring form → Rahul Example",
+    enabled: true,
+    when: [{ field: "form", values: ["1111111111111111"] }],
+    give_to: [RAHUL],
+  });
+});
+
+it("keeps the other conditions under More conditions, closed unless used", async () => {
+  await show();
+  await act(async () => button("Add a rule")!.click());
+  const more = () => document.querySelector("details")!;
+  expect(more().open).toBe(false);
+  expect(more().querySelector("summary")!.textContent).toBe("More conditions");
+  await act(async () => button("Cancel")!.click());
+  await act(async () =>
+    byLabel("Edit Any form → Priya Example and Rahul Example").click(),
+  );
+  expect(more().open).toBe(true);
+  expect(more().querySelector("summary")!.textContent).toBe(
+    "More conditions (2)",
+  );
+});
+
+it("deletes a rule from the list, and moves rules up and down", async () => {
+  await show();
+  await act(async () => button("Add a rule")!.click());
+  await act(async () => formBox("Hiring form").click());
+  await act(async () =>
+    [...document.querySelectorAll("label")]
+      .find((label) => label.textContent?.includes("Rahul Example"))!
+      .querySelector("input")!
+      .click(),
+  );
+  await act(async () => button("Done")!.click());
+  const lines = () =>
+    [...host.querySelectorAll("li strong")].map((item) => item.textContent);
+  expect(lines()).toEqual([
+    "Any form → Priya Example and Rahul Example",
+    "Hiring form → Rahul Example",
+  ]);
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Move Hiring form → Rahul Example up"]',
+      )!
+      .click(),
+  );
+  expect(lines()[0]).toBe("Hiring form → Rahul Example");
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Delete Hiring form → Rahul Example"]',
+      )!
+      .click(),
+  );
+  expect(lines()).toEqual(["Any form → Priya Example and Rahul Example"]);
+  expect(host.textContent).toContain("You have changes that aren't saved yet.");
+  await act(async () => button("Discard")?.click());
 });
 
 it("keeps both amounts across value choices, and saves a new rule with no id", async () => {
   await show();
   await act(async () => button("Add a rule")!.click());
+  await act(async () => document.querySelector("summary")!.click());
   await type(
     document.querySelector<HTMLInputElement>(
-      'input[placeholder="Big budgets to Priya"]',
+      'input[placeholder="Sales Executive dec → Ankita"]',
     )!,
     "Middle budgets",
   );
+  await act(async () => button("Add a condition")!.click());
   await pick("What to check", "value");
   const from = () =>
     document.querySelector<HTMLInputElement>(
@@ -291,4 +385,122 @@ it("keeps the changes when someone else saved first", async () => {
   await settle();
   expect(host.textContent).toContain("Someone else saved the rules first.");
   expect(host.textContent).toContain("You have changes that aren't saved yet.");
+});
+
+const formBox = (name: string) =>
+  [...document.querySelectorAll<HTMLLabelElement>("label")]
+    .find((label) => label.querySelector("strong")?.textContent === name)!
+    .querySelector<HTMLInputElement>("input")!;
+
+it("picks forms by name, searched and grouped by Page, and saves their ids", async () => {
+  await show();
+  await act(async () => button("Add a rule")!.click());
+  // Grouped by Page; the archived form is hidden until asked for.
+  const sheet = document.querySelector('[role="group"][aria-label="Form"]')!;
+  expect(sheet.textContent).toContain("Fictional Estates");
+  expect(sheet.textContent).toContain("Fictional Homes");
+  expect(sheet.textContent).toContain("Hiring form");
+  expect(sheet.textContent).not.toContain("Old sales form");
+  await type(
+    document.querySelector<HTMLInputElement>(
+      'input[aria-label="Search forms"]',
+    )!,
+    "sales",
+  );
+  expect(sheet.textContent).not.toContain("Hiring form");
+  expect(sheet.textContent).toContain("2 shown");
+  await act(async () => button("Select all 2 shown")!.click());
+  expect(sheet.textContent).toContain("2 of 4 selected");
+  await act(async () => formBox("Sales enquiry").click());
+  expect(sheet.textContent).toContain("1 of 4 selected");
+  await act(async () =>
+    [...document.querySelectorAll("label")]
+      .find((label) => label.textContent?.includes("Rahul Example"))!
+      .querySelector("input")!
+      .click(),
+  );
+  await act(async () => button("Done")!.click());
+  expect(host.textContent).toContain("Sales form → Rahul Example");
+  await act(async () => button("Save")!.click());
+  await settle();
+  const put = sent.find((item) => item.method === "PUT")!;
+  expect((put.body as { rules: unknown[] }).rules[1]).toEqual({
+    id: null,
+    name: "Sales form → Rahul Example",
+    enabled: true,
+    when: [{ field: "form", values: ["2222222222222222"] }],
+    give_to: [RAHUL],
+  });
+});
+
+it("keeps a rule's own name, and the form beside other conditions", async () => {
+  vi.stubGlobal("fetch", async () =>
+    Response.json(
+      routing({
+        rules: [
+          {
+            id: "r3",
+            name: "Form: Hiring form → Priya",
+            enabled: true,
+            when: [
+              { field: "city", values: ["Pune"] },
+              { field: "form", values: ["1111111111111111"] },
+            ],
+            give_to: [PRIYA],
+          },
+        ],
+      }),
+    ),
+  );
+  await show();
+  const rule = host.querySelector("li")!;
+  expect(rule.querySelector("strong")!.textContent).toBe(
+    "Hiring form → Priya Example",
+  );
+  expect(rule.textContent).toContain("City is Pune");
+  expect(rule.textContent).not.toContain("Called");
+  await act(async () => byLabel("Edit Hiring form → Priya Example").click());
+  await act(async () => formBox("Sales form").click());
+  await act(async () => button("Done")!.click());
+  expect(host.textContent).toContain("Hiring form and Sales form → Priya");
+  expect(host.textContent).toContain("City is Pune");
+});
+
+it("shows a saved form the Page no longer lists, so it can be dropped", async () => {
+  vi.stubGlobal("fetch", async () =>
+    Response.json(
+      routing({
+        rules: [
+          {
+            id: "r2",
+            name: "Gone form",
+            enabled: true,
+            when: [{ field: "form", values: ["9999999999999999"] }],
+            give_to: [PRIYA],
+          },
+        ],
+      }),
+    ),
+  );
+  await show();
+  expect(host.textContent).toContain("Form 9999999999999999 → Priya Example");
+  await act(async () => button("Edit")!.click());
+  const stale = formBox("Form 9999999999999999");
+  expect(stale.checked).toBe(true);
+  expect(document.body.textContent).toContain("No longer listed");
+  await act(async () => stale.click());
+  expect(button("Done")!.disabled).toBe(true);
+});
+
+it("tries a lead from a form", async () => {
+  await show();
+  await type(
+    host.querySelector<HTMLInputElement>('input[aria-label="Lead form"]')!,
+    "2222222222222222",
+  );
+  await act(async () => button("Who gets it?")!.click());
+  await settle();
+  expect(sent.find((item) => item.url.endsWith("/try"))!.body).toMatchObject({
+    form: "2222222222222222",
+  });
 });

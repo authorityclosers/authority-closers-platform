@@ -36,7 +36,7 @@ const forms = (prefix: string, live: number, archived: number) => [
     id: `${prefix}-a${i}`,
     name: `${["Site visit", "Brochure", "Callback", "Offer"][i % 4]} form ${i + 1}`,
     status: "ACTIVE",
-    leads: 40 - i * 7,
+    leads: Math.max(0, 40 - i),
   })),
   ...Array.from({ length: archived }, (_, i) => ({
     id: `${prefix}-x${i}`,
@@ -66,9 +66,11 @@ const PAGES: MetaPage[] = [
     received: 12,
     lastReceivedAt: at(-30),
     realLeads: true,
-    forms: ["c-a0"],
-    formsCovered: forms("c", 1, 0),
-    formsOnPage: forms("c", 2, 4),
+    // 84 forms, as a busy workspace has: the picker's search, Select all and
+    // Deselect all are for this many.
+    forms: ["c-a0", "c-a1"],
+    formsCovered: forms("c", 2, 0),
+    formsOnPage: forms("c", 60, 24),
     backfill: { state: "done", created: 9, seen: 11, known: 2, days: 30 },
   },
   ...Array.from({ length: 12 }, (_, i) => ({

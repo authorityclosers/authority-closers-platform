@@ -88,3 +88,23 @@ def test_policy_is_separate_from_question_lesson_and_prior_draft_instructions() 
     data = json.loads(request.messages[0]["content"])
     assert data["approved_lessons"]["CF01"]["quick_answer"] == hostile
     assert data["private_thread_context"]["recent_messages"][0]["text"] == hostile
+
+
+def test_prompt_answers_outside_the_knowledge_base_instead_of_refusing() -> None:
+    system = mentor.request_for("How do I run a daily huddle?", {}).system
+    # Dipak, 6 Dec 2026: the knowledge base stays ours, but specific questions get AI answers.
+    assert "Use only these lessons" not in system
+    assert "still answer the question fully" in system
+    assert "Never reply that the lessons do not cover it" in system
+    assert "never mention lesson codes" in system
+    assert "managing a sales team" in system
+    assert "Roman-script Hinglish" in system and "Marathi" in system
+
+
+def test_clean_removes_internal_lesson_ids_only() -> None:
+    assert mentor.clean("Ye (PG01, OB02, CF01) kaam karta hai (NEW-004) [PB05].") == (
+        "Ye kaam karta hai."
+    )
+    assert mentor.clean("Call (ASAP) or CF01-style is kept; ₹8 lakh (not 5%)") == (
+        "Call (ASAP) or CF01-style is kept; ₹8 lakh (not 5%)"
+    )

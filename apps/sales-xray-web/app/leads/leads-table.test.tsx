@@ -99,7 +99,7 @@ it("shows each lead on one line, with names capitalised and the columns asked fo
     "Source",
     "Next step",
     "Last call",
-    "Created",
+    "Came in",
   ]);
   const first = host.querySelector("tbody tr")!;
   expect(first.textContent).toContain("Meera Fictional");
@@ -151,7 +151,7 @@ it("leaves out Owner on my own leads and Pipeline with one pipeline", async () =
     "Source",
     "Next step",
     "Last call",
-    "Created",
+    "Came in",
   ]);
 });
 
@@ -180,7 +180,7 @@ it("shows and hides columns from the picker", async () => {
     "Next step",
     "Last call",
     "Reason",
-    "Created",
+    "Came in",
   ]);
   // Kept for this browser; the next test starts from the first columns.
   expect(window.localStorage.getItem("sx-leads-table-columns")).toContain(
@@ -443,7 +443,7 @@ it("opens the columns that don't fit under a row, without opening the lead", asy
     const under = host.querySelector(`#more-${id(1)}`)!;
     expect(
       Array.from(under.querySelectorAll("dt"), (term) => term.textContent),
-    ).toEqual(["Phone", "Source", "Last call", "Created"]);
+    ).toEqual(["Phone", "Source", "Last call", "Came in"]);
     expect(under.textContent).toContain("•• 3210");
     // Only that row opened; the name still opens the lead.
     expect(host.querySelector(`#more-${id(2)}`)).toBeNull();
@@ -472,4 +472,35 @@ it("puts stage and next step under the name when no column fits", async () => {
     expect(headers()).toEqual(["Name", "More"]);
     expect(host.querySelector("tbody tr small")?.textContent).toBe("Follow up");
   });
+});
+
+it("shows when the lead was generated, and sorts Came in by it", async () => {
+  const filed = "2026-12-09T10:35:00Z";
+  await act(async () =>
+    root.render(
+      <LeadsTable
+        rows={[
+          row(1, {
+            name: "filed later",
+            source: "meta",
+            created_at: filed,
+            received_at: "2026-12-01T09:01:00Z",
+          }),
+          row(2, {
+            name: "filed first",
+            source: "meta",
+            created_at: "2026-12-02T10:00:00Z",
+            received_at: "2026-12-08T09:01:00Z",
+          }),
+        ]}
+        onOpen={() => undefined}
+        showOwner={false}
+      />,
+    ),
+  );
+  expect(host.textContent).toContain("1 Dec");
+  expect(host.textContent).toContain("8 Dec");
+  expect(host.textContent).not.toContain("9 Dec");
+  const title = host.querySelector<HTMLElement>("[title^='Came in']");
+  expect(title?.title).toContain("Added to Sales X-Ray");
 });

@@ -576,3 +576,79 @@ def test_saved_view_counts_apply_every_source_and_import_filter(
             assert all(view["count"] is None for view in denied.json()["views"])
 
     run(exercise())
+
+
+def test_meta_campaign_ad_set_ad_and_form_choices_show_names_and_filter_by_id(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """Owner, 8 Dec 2026: Campaign / Ad set / Ad held only "All" and Form showed raw ids."""
+    from ac_platform.lead_desk.models import LeadSource
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            here.as_admin()
+            owner = Viewer(
+                person_id=here.setup.state.person_id,
+                tenant_id=here.tenant_id,
+                role="owner",
+                name="Fictional",
+            )
+            async with here.setup.sessions() as db, db.begin():
+                db.add(
+                    LeadSource(
+                        id=uuid4(),
+                        tenant_id=here.tenant_id,
+                        kind="meta",
+                        label="Meta · Fictional Homes",
+                        token_sha256=None,
+                        config={"form_list": [{"id": "F1", "name": "1 Dec", "status": "ACTIVE"}]},
+                        active=True,
+                        received=0,
+                        created_by_person_id=here.setup.state.person_id,
+                        created_at=datetime.now(UTC),
+                        updated_at=datetime.now(UTC),
+                    )
+                )
+                desk = LeadDesk(db, owner)
+                for number, meta_part in enumerate(
+                    (
+                        {
+                            "form_id": "F1",
+                            "campaign_id": "C1",
+                            "campaign_name": "AI Video | 08 Dec",
+                            "adset_id": "S1",
+                            "adset_name": "Set one",
+                            "ad_id": "A1",
+                            "ad_name": "Clip",
+                        },
+                        {"form_id": "F9", "campaign_id": "C2"},  # ids only
+                    )
+                ):
+                    _, outcome = await desk.ingest(
+                        {
+                            "field_data": [
+                                {"name": "full_name", "values": [f"Lead {number}"]},
+                                {"name": "phone_number", "values": [f"+1202555020{number}"]},
+                            ],
+                            "leadgen_id": f"L{number}",
+                            "meta": meta_part,
+                        },
+                        source="meta",
+                        source_ref=f"L{number}",
+                        assign="none",
+                    )
+                    assert outcome == "created"
+            choices = (await here.client.get(f"{BASE}/leads/source-options")).json()
+            assert {"value": "C1", "label": "AI Video | 08 Dec"} in choices["campaign"]
+            assert {"value": "C2", "label": "C2"} in choices["campaign"]
+            assert choices["ad_set"] == [{"value": "S1", "label": "Set one"}]
+            assert choices["ad"] == [{"value": "A1", "label": "Clip"}]
+            assert {"value": "F1", "label": "1 Dec"} in choices["form"]
+            assert {"value": "F9", "label": "F9"} in choices["form"]
+            found = await here.client.get(
+                f"{BASE}/leads", params={"scope": "team", "campaign": "C1"}
+            )
+            assert found.status_code == 200, found.text
+            assert found.json()["total"] == 1
+
+    run(exercise())

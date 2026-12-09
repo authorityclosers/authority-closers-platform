@@ -255,6 +255,7 @@
 }
 
 .answer,
+.forms,
 .value {
   display: grid;
   gap: 8px;
@@ -352,4 +353,68 @@
   .switch::after {
     transition: none;
   }
+}
+
+/* The simple rule: one sentence, "Form → person" (owner bug 253). */
+.sentence {
+  min-width: 0;
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+}
+
+.sub {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+.step {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--sx-accent);
+  color: var(--sx-surface);
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+}
+
+.more {
+  border-top: 1px solid var(--sx-line);
+  padding-top: 8px;
+}
+
+.more > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--sx-accent);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.more > summary:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.moreBody {
+  display: grid;
+  gap: 16px;
+  padding-top: 8px;
+}
+
+.moreBody input:not([type="checkbox"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: var(--sx-radius-sm);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
 }

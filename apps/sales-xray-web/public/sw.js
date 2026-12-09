@@ -85,14 +85,28 @@ async function page(event) {
   }
 }
 
+/*
+ * A sign-in, hand-off or API page: the worker never keeps it and never answers it
+ * offline, but it must still *use* the preload. Navigation preload sends the page's
+ * request before this handler runs; a handler that returns without respondWith()
+ * makes the browser throw that request away and send a second one. For /v1/... that
+ * ran every Connect and every sign-in callback twice (Meta's single-use code failed
+ * the second time: a 502 after a good connect, 8 Dec 2026).
+ */
+async function passThrough(event) {
+  const preloaded = await event.preloadResponse;
+  return preloaded || fetch(event.request);
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET" || request.headers.has("range")) return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (request.mode === "navigate") {
-    if (NEVER_PAGES.test(url.pathname)) return;
-    event.respondWith(page(event));
+    event.respondWith(
+      NEVER_PAGES.test(url.pathname) ? passThrough(event) : page(event),
+    );
     return;
   }
   if (url.pathname.startsWith("/_next/static/"))
