@@ -198,8 +198,8 @@ export function StaffKeys({ data }: { data: StaffKeysData }) {
               checked={operate}
               onChange={(event) => setOperate(event.target.checked)}
             />
-            May run client organisations: create them, add people, set roles
-            and lead rules (needs your platform access)
+            May run client organisations: create them, add people, set roles and
+            lead rules (needs your platform access)
           </label>
           <label className={styles.check}>
             <input
