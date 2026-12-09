@@ -30,6 +30,7 @@ from uuid import UUID
 from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 
+from ac_platform.admin_actions import mcp as admin_actions_mcp
 from ac_platform.ask_dipak import integration as ask_dipak
 from ac_platform.http.routes import RouteContext
 from ac_platform.integrations import (
@@ -660,6 +661,9 @@ TOOLS: tuple[dict[str, Any], ...] = (
     # The admin primitives: the workspace, invites and roles, Archive, Bin and reassign
     # (integrations/admin_api.py; owner, 17 Nov 2026).
     *admin_api.TOOLS,
+    # One definition per admin action (owner, 10 Dec 2026; admin_actions/): admin_* tools for
+    # an organisation's own key held by an owner or admin.
+    *admin_actions_mcp.TOOLS,
 )
 _BY_NAME = {tool["name"]: tool for tool in TOOLS}
 
@@ -1017,6 +1021,8 @@ async def run_tool(reader: Reader, name: str, args: dict[str, Any]) -> Any:
         return await recordings_api.run_tool(reader, name, args)
     if name in admin_api.NAMES:
         return await admin_api.run_tool(reader, name, args)
+    if name in admin_actions_mcp.NAMES:
+        return await admin_actions_mcp.run_tool(reader, name, args)
     raise KeyError(name)
 
 

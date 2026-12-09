@@ -38,6 +38,9 @@ SCOPES: dict[str, str] = {
 KEY_SCOPES: dict[str, str] = {
     "outreach:write": "Log messages your tools send, and check the outreach limits",
     "outreach:read": "Read the outreach log and opt-outs",
+    # Admin actions (owner, 10 Dec 2026; admin_actions/): the workspace's name, details and
+    # logo, and its own people's names and photos. An owner's or admin's key only.
+    "org:manage": "Change the workspace's name, details and logo, and teammates' names and photos",
 }
 # Only an app a person connects may ask for these: they act as that person, which an
 # organisation's API key never is (POST /v1/api/calls; integrations/app_uploads.py).
