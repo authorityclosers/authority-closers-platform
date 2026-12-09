@@ -140,9 +140,16 @@ def test_every_pull_keeps_the_pages_forms_so_the_page_can_show_them() -> None:
     src = source()
     asyncio.run(meta_pull.pull_source(Desk([]), src, Graph([]), cfg(), now=NOW))
     assert src.config["form_list"] == [
-        {"id": "f1", "name": "A", "status": "ACTIVE", "leads": None},
-        {"id": "f2", "name": "B", "status": "ACTIVE", "leads": None},
+        {"id": "f1", "name": "A", "status": "ACTIVE", "leads": None, "first_seen_at": NOW},
+        {"id": "f2", "name": "B", "status": "ACTIVE", "leads": None, "first_seen_at": NOW},
     ]
+
+
+def test_a_form_keeps_when_it_was_first_seen_and_a_new_one_gets_now() -> None:
+    src = source(form_list=[{"id": "f1", "name": "A", "first_seen_at": NOW - 86400}])
+    asyncio.run(meta_pull.pull_source(Desk([]), src, Graph([]), cfg(), now=NOW))
+    seen = {form["id"]: form["first_seen_at"] for form in src.config["form_list"]}
+    assert seen == {"f1": NOW - 86400, "f2": NOW}
 
 
 def test_a_good_pull_clears_metas_last_refusal() -> None:
@@ -157,10 +164,65 @@ def test_a_refused_pull_is_kept_for_the_manager() -> None:
     assert kept["last_error"] == {"at": NOW, "kind": "lead_access", "text": meta.LEAD_ACCESS_TEXT}
 
 
-def test_picked_forms_are_read_without_listing_the_page() -> None:
-    src, graph = source(forms=["f9"]), Graph([])
+@dataclass
+class ByForm(Graph):
+    """Each form's own leads, so picked and other forms can be told apart."""
+
+    by_form: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    refuse_forms: bool = False
+
+    async def forms(self, page_id: str, page_token: str) -> list[dict[str, str]]:
+        if self.refuse_forms:
+            raise meta.MetaError("Meta didn't answer.", "other")
+        return await super().forms(page_id, page_token)
+
+    async def recent_leads(
+        self, form_ids: list[str], page_token: str, *, since: int
+    ) -> list[dict[str, Any]]:
+        self.calls.append((list(form_ids), page_token, since))
+        return [row for form in form_ids for row in self.by_form.get(form, [])]
+
+
+def from_form(n: int, form: str) -> dict[str, Any]:
+    return {**lead(n), "form_id": form}
+
+
+def test_picked_forms_are_still_the_only_ones_given_out() -> None:
+    src, graph = source(forms=["f1"]), ByForm([])
     asyncio.run(meta_pull.pull_source(Desk([]), src, graph, cfg(), now=NOW))
-    assert graph.forms_called == 0 and graph.calls[0][0] == ["f9"]
+    assert graph.calls[0][0] == ["f1"] and graph.calls[1][0] == ["f2"]
+
+
+def test_a_picked_forms_page_keeps_other_forms_leads_parked_never_dropped() -> None:
+    # 9 Dec 2026: a Page set to picked forms silently lost every other form's leads.
+    graph = ByForm([], by_form={"f1": [from_form(1, "f1")], "f2": [from_form(2, "f2")]})
+    src, desk = source(forms=["f1"]), Desk(["created", "created"])
+    counts = asyncio.run(meta_pull.pull_source(desk, src, graph, cfg(), now=NOW))
+    picked, kept = desk.filed
+    assert picked["source_ref"] == "lead-1" and picked["assign"] == "rules"
+    assert picked["as_is"] is False
+    assert kept["source_ref"] == "lead-2" and kept["assign"] == "none" and kept["as_is"] is True
+    assert (counts.fetched, counts.created, counts.parked) == (2, 2, 1)
+    assert src.config["unpicked"] == {
+        "f2": {"name": "B", "waiting": 1, "first_at": NOW, "last_at": NOW}
+    }
+    assert src.config["forms"] == ["f1"]  # the Page's pick list is never changed
+    assert [form["id"] for form in src.config["form_list"]] == ["f1", "f2"]
+
+
+def test_a_parked_lead_already_here_is_not_counted_as_waiting() -> None:
+    graph = ByForm([], by_form={"f2": [from_form(2, "f2")]})
+    src = source(forms=["f1"])
+    asyncio.run(meta_pull.pull_source(Desk(["known"]), src, graph, cfg(), now=NOW))
+    assert "unpicked" not in src.config
+
+
+def test_a_page_meta_will_not_list_still_pulls_its_picked_forms() -> None:
+    graph = ByForm([], by_form={"f1": [from_form(1, "f1")]}, refuse_forms=True)
+    src, desk = source(forms=["f1"]), Desk(["created"])
+    counts = asyncio.run(meta_pull.pull_source(desk, src, graph, cfg(), now=NOW))
+    assert counts.created == 1 and graph.calls == [(["f1"], "page-token", NOW - WEEK)]
+    assert src.config["last_pulled_at"] == NOW and "form_list" not in src.config
 
 
 def test_pulling_twice_adds_nothing_the_second_time() -> None:

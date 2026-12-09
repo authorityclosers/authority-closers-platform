@@ -40,7 +40,7 @@ from ac_platform.call_ai import capture_setup
 from ac_platform.identity.models import Person
 from ac_platform.lead_desk.ai_replies import admin_settings
 from ac_platform.lead_desk.connectors import google_ads_api as gads
-from ac_platform.lead_desk.connectors import google_pull, meta, meta_pull
+from ac_platform.lead_desk.connectors import google_pull, meta, meta_backfill, meta_pull
 from ac_platform.lead_desk.journey import engine as journey_engine
 from ac_platform.lead_desk.journey import mapping as journey_mapping
 from ac_platform.lead_desk.journey import model as journeys
@@ -468,6 +468,11 @@ async def _meta_leads(db: AsyncSession, tenant_id: UUID) -> AppHealth:
                 detail=(
                     f"Forms: {'all' if forms == 'all' else len(forms or [])}"
                     f" · {_count(int(source.received or 0), 'lead', 'leads')}"
+                    + (
+                        f" · {meta_backfill.waiting(config)} waiting from forms you didn't pick"
+                        if meta_backfill.waiting(config)
+                        else ""
+                    )
                 ),
                 state="off" if not source.active else "problem" if problem else "ready",
                 words=problem.words if problem else None if source.active else "Switched off.",
