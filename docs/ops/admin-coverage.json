@@ -7612,10 +7612,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.add_note"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -8214,10 +8216,12 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.edit"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }

@@ -706,3 +706,119 @@ async def leads_tag(ctx: Ctx, data: TagLeadsInput) -> Outcome:
     return await _bulk(
         ctx, data, "untag" if data.remove else "tag", tag_ids=tuple(dict.fromkeys(data.tag_ids))
     )
+
+
+# ----- one lead: details and notes ------------------------------------------------------------
+
+EDITABLE = ("name", "phone", "email", "company", "city", "language", "interest")
+
+
+class EditLeadInput(TenantInput):
+    lead_id: UUID
+    name: str | None = Field(default=None, max_length=200)
+    phone: str | None = Field(default=None, max_length=40)
+    email: str | None = Field(default=None, max_length=320)
+    company: str | None = Field(default=None, max_length=120)
+    city: str | None = Field(default=None, max_length=120)
+    language: str | None = Field(default=None, max_length=40)
+    interest: str | None = Field(default=None, max_length=120)
+
+
+@action(
+    "leads.edit",
+    area=AREA,
+    title="Edit one lead's name, phone, e-mail, company, city, language or interest",
+    input=EditLeadInput,
+    writes=True,
+    tier="org_admin",
+    org_scope="leads:update",
+    covers=("leads.edit_details",),
+    example={"tenant_id": EXAMPLE_TENANT, "lead_id": EXAMPLE_LEAD, "city": "Pune"},
+    notes="Only the fields you send change; undo puts them back.",
+)
+async def leads_edit(ctx: Ctx, data: EditLeadInput) -> Outcome:
+    from ac_platform.lead_desk.contracts import LeadEdit
+
+    d = desk(ctx)
+    now = await lead_desk_call(d.detail(data.lead_id))
+    given = {f: getattr(data, f) for f in EDITABLE if getattr(data, f) is not None}
+    if not given:
+        raise ActionError(422, "nothing_to_change", "Send at least one field.")
+    current = {
+        "name": now.lead.name,
+        "phone": now.phone,
+        "email": now.email,
+        "company": now.lead.company,
+        "city": now.lead.city,
+        "language": now.lead.language,
+        "interest": now.lead.interest,
+    }
+    before = {f: current[f] for f in given}
+    if before == given:
+        return Outcome(before=before, after=before, summary="No change", changed=False)
+    saved = await lead_desk_call(
+        d.edit(
+            data.lead_id,
+            LeadEdit(command_id=ctx.command_id, expected_revision=now.lead.revision, **given),
+        )
+    )
+    after = {
+        "name": saved.lead.name,
+        "phone": saved.phone,
+        "email": saved.email,
+        "company": saved.lead.company,
+        "city": saved.lead.city,
+        "language": saved.lead.language,
+        "interest": saved.lead.interest,
+    }
+    restore = {f: v for f, v in before.items() if v is not None}
+    return Outcome(
+        before=before,
+        after={f: after[f] for f in given},
+        summary="Lead details: " + ", ".join(sorted(given)),
+        undo={
+            "action": "leads.edit",
+            "input": {"tenant_id": str(ctx.tenant_id), "lead_id": str(data.lead_id), **restore},
+        }
+        if restore
+        else None,
+        undo_note="" if restore else "The fields were empty before; clear them in the app.",
+    )
+
+
+class NoteInput(TenantInput):
+    lead_id: UUID
+    note: str = Field(min_length=1, max_length=1000)
+    follow_up_at: AwareDatetime | None = None
+
+
+@action(
+    "leads.add_note",
+    area=AREA,
+    title="Add a note to a lead (and book a follow-up with it)",
+    input=NoteInput,
+    writes=True,
+    tier="org_admin",
+    org_scope="leads:notes",
+    covers=("leads.add_note",),
+    example={
+        "tenant_id": EXAMPLE_TENANT,
+        "lead_id": EXAMPLE_LEAD,
+        "note": "Asked for a site visit",
+    },
+    notes="Notes are the lead's history: they are not undone.",
+)
+async def leads_add_note(ctx: Ctx, data: NoteInput) -> Outcome:
+    from ac_platform.lead_desk.contracts import NoteCommand
+
+    saved = await lead_desk_call(
+        desk(ctx).note(
+            data.lead_id,
+            NoteCommand(command_id=ctx.command_id, note=data.note, follow_up_at=data.follow_up_at),
+        )
+    )
+    return Outcome(
+        after={"lead_id": str(data.lead_id), "events": len(saved.events)},
+        summary="Note added",
+        undo_note="Notes are the lead's history and stay.",
+    )

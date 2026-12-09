@@ -240,6 +240,18 @@ def test_lead_admin_actions(postgres_harness, monkeypatch):  # noqa: F811
                 listed_tags = await call("tags.list", {})
                 assert listed_tags["result"]["tags"][0]["leads"] == 1
 
+                # One lead: edit its city (and undo), add a note.
+                edited = await call(
+                    "leads.edit", {"lead_id": one["lead_id"], "city": "Pune"}, apply=True
+                )
+                assert edited["after"] == {"city": "Pune"}, edited
+                noted = await call(
+                    "leads.add_note",
+                    {"lead_id": one["lead_id"], "note": "Site visit asked"},
+                    apply=True,
+                )
+                assert noted["applied"] is True, noted
+
                 # Archive one lead and restore it.
                 shelved = await call(
                     "leads.shelve", {"lead_ids": [one["lead_id"]], "move": "archive"}, apply=True
