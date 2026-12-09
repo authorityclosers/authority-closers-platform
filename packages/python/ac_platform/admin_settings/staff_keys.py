@@ -20,6 +20,9 @@
   operator's organisation routes (OPERATOR_ROUTES): list organisations, read members and
   lead rules, create an organisation, add or remove people, change roles, move ownership,
   cancel invites, save lead rules. The route still checks the person's platform capability.
+- The same scopes reach the admin actions (/v1/platform/actions; admin_actions/): reads with
+  operator:read, changes with operator:write. Superadmin actions run only for the owner's
+  accounts (admin_actions/superadmins.py).
 """
 
 from __future__ import annotations
@@ -93,6 +96,11 @@ OPERATOR_ROUTES: tuple[tuple[str, re.Pattern[str], str], ...] = (
     ("POST", re.compile(rf"{_ORG}/{_ID}/owner$"), "operator:write"),
     ("DELETE", re.compile(rf"{_ORG}/{_ID}/invites/{_ID}$"), "operator:write"),
     ("PUT", re.compile(rf"{_ORG}/{_ID}/lead-rules$"), "operator:write"),
+    # Admin actions (owner, 10 Dec 2026; admin_actions/): the catalog and one run. A run
+    # needs operator:read here; one that changes data also needs operator:write, checked
+    # in admin_actions/http.py with the person's platform capability.
+    ("GET", re.compile(r"^/v1/platform/actions$"), "operator:read"),
+    ("POST", re.compile(r"^/v1/platform/actions/[a-z_]{2,40}\.[a-z_]{2,60}$"), "operator:read"),
 )
 # The one-click raises Admin offers beside the settings: each saves through its own
 # area, audited there as a cap raise; a key needs settings:write, as for any change.

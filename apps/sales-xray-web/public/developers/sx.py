@@ -109,7 +109,7 @@ from collections.abc import Callable
 from typing import Any
 
 DEFAULT_BASE = "https://api.salesxray.in/v1/api"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 TIMEOUT = 30
 UPLOAD_TIMEOUT = 900
 MAX_UPLOAD_BYTES = 100_000_000
@@ -180,6 +180,18 @@ class Client:
 
     def me(self) -> Any:
         return self.call("GET", "/me")
+
+    # Admin actions (owner, 10 Dec 2026): an owner's or admin's key, its own organisation.
+    def admin_actions(self) -> Any:
+        return self.call("GET", "/admin/actions")
+
+    def admin_action(self, name: str, body: dict[str, Any]) -> Any:
+        return self.call(
+            "POST",
+            f"/admin/actions/{urllib.parse.quote(name, safe='.')}",
+            body=body,
+            headers={"X-Admin-Channel": "cli"},
+        )
 
     def calls(self, before: str | None = None) -> Any:
         return self.call("GET", "/calls", {"before": before})
@@ -1058,6 +1070,20 @@ def _parser() -> argparse.ArgumentParser:
     coaching_of.add_argument("--call", metavar="CALL_ID")
     coaching_of.add_argument("--team", action="store_true")
     commands.add_parser("team")
+    admin = commands.add_parser(
+        "admin", help="admin actions for your organisation (owner/admin key): list, show, run"
+    ).add_subparsers(dest="admin_action", required=True)
+    admin.add_parser("list")
+    admin_show = admin.add_parser("show")
+    admin_show.add_argument("name")
+    admin_run = admin.add_parser("run")
+    admin_run.add_argument("name")
+    admin_run.add_argument("arguments", nargs="?", default="{}", help="the action's input, JSON")
+    admin_run.add_argument("--set", action="append", default=[], metavar="FIELD=VALUE")
+    admin_run.add_argument("--file", action="append", default=[], metavar="FIELD=PATH")
+    admin_run.add_argument("--apply", action="store_true")
+    admin_run.add_argument("--reason", default="")
+    admin_run.add_argument("--request-id", default="")
     hook = commands.add_parser("webhook")
     hook.add_argument(
         "action",
@@ -1179,6 +1205,60 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+IMAGE_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
+
+
+def _admin(client: Client, args: argparse.Namespace) -> Any:
+    """sx admin list | show NAME | run NAME [JSON] [--set F=V] [--file F=PATH] [--apply]."""
+    import base64
+
+    if args.admin_action == "list":
+        listed = client.admin_actions()
+        return [
+            {k: row.get(k) for k in ("name", "title", "writes", "org_scope")}
+            for row in listed.get("actions", [])
+        ]
+    if args.admin_action == "show":
+        for row in client.admin_actions().get("actions", []):
+            if row["name"] == args.name:
+                return row
+        raise ValueError(f"No admin action {args.name} for this key.")
+    try:
+        given = json.loads(args.arguments)
+    except ValueError:
+        raise ValueError("The input must be a JSON object.") from None
+    if not isinstance(given, dict):
+        raise ValueError("The input must be a JSON object.")
+    for pair in args.set:
+        field, sep, value = pair.partition("=")
+        if not sep or not field:
+            raise ValueError(f"--set needs FIELD=VALUE, got {pair!r}")
+        given[field] = {"true": True, "false": False}.get(value.lower(), value)
+    for pair in args.file:
+        field, sep, path = pair.partition("=")
+        if not sep or not field:
+            raise ValueError(f"--file needs FIELD=PATH, got {pair!r}")
+        with open(os.path.expanduser(path), "rb") as handle:
+            given[field] = base64.b64encode(handle.read()).decode("ascii")
+        kind = IMAGE_TYPES.get(os.path.splitext(path)[1].lower())
+        if kind and "content_type" not in given:
+            given["content_type"] = kind
+    return client.admin_action(
+        args.name,
+        {
+            "input": given,
+            "apply": args.apply,
+            "reason": args.reason,
+            "request_id": args.request_id or (str(uuid.uuid4()) if args.apply else ""),
+        },
+    )
+
+
 def _report(client: Client, args: argparse.Namespace) -> Any:
     if args.docx:
         document = client.report_docx(args.call_id)
@@ -1250,6 +1330,8 @@ def main(
             out = client.webhook(args.action, body)
         elif args.command == "team":
             out = client.team()
+        elif args.command == "admin":
+            out = _admin(client, args)
         elif args.command == "minutes":
             out = client.analysis_time(args.team)
         elif args.command == "leads":

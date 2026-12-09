@@ -34,6 +34,7 @@ quotes or report text). Output is JSON. Exit status 0 on success, 1 when Admin r
 from __future__ import annotations
 
 import argparse
+import base64
 import copy
 import json
 import os
@@ -47,7 +48,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 DEFAULT_BASE = "https://admin.authorityclosers.com"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 TIMEOUT = 30
 TRUE = {"true", "on", "yes", "1"}
 FALSE = {"false", "off", "no", "0"}
@@ -65,6 +66,26 @@ RAISES: dict[str, tuple[str, str, str]] = {
         "/config/deep/daily_cap_inr",
     ),
     "lead-ai": ("/v1/admin/lead-desk-ai", "/v1/admin/lead-desk-ai/raise", "/config/cap_inr"),
+}
+ACTION_NAME = re.compile(r"^[a-z_]{2,40}\.[a-z_]{2,60}$")
+# MCP tools made from the admin actions are named sx_<area>_<verb> (the catalog's own names).
+ACTION_TOOL = "sx_"
+RUN_PROPERTIES: dict[str, Any] = {
+    "apply": {
+        "type": "boolean",
+        "default": False,
+        "description": "false (default) = dry run with before/after; true = make the change.",
+    },
+    "reason": {"type": "string", "maxLength": 200, "description": "Why (needed to apply)."},
+    "request_id": {
+        "type": "string",
+        "maxLength": 100,
+        "description": "Any unique text; the same one again replays and changes nothing.",
+    },
+    "snapshot_reference": {
+        "type": "string",
+        "description": "Production snapshot id, needed before a bulk action applies.",
+    },
 }
 CALL_ID = re.compile(r"^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")
 
@@ -134,6 +155,55 @@ class Client:
             payload = None
         if not 200 <= status < 300:
             detail = payload.get("detail") if isinstance(payload, dict) else None
+            raise ApiError(status, detail if isinstance(detail, str) else "Admin refused.")
+        return payload
+
+    # ----- admin actions (owner, 10 Dec 2026): one definition, every channel -------------
+
+    def actions(self) -> dict[str, Any]:
+        """The admin actions this key may run, with their input schemas."""
+        return self.call("GET", "/v1/platform/actions")  # type: ignore[no-any-return]
+
+    def action(
+        self,
+        name: str,
+        arguments: Mapping[str, Any],
+        *,
+        apply: bool = False,
+        reason: str = "",
+        request_id: str = "",
+        snapshot_reference: str | None = None,
+        channel: str = "cli",
+    ) -> Any:
+        """Run one admin action: a dry run unless ``apply``."""
+        if not ACTION_NAME.match(name):
+            raise UsageError(f"{name} is not an action name (area.verb_object).")
+        body = {
+            "input": dict(arguments),
+            "apply": apply,
+            "reason": reason,
+            "request_id": request_id or (str(uuid.uuid4()) if apply else ""),
+            "snapshot_reference": snapshot_reference,
+        }
+        data = json.dumps(body).encode()
+        request = urllib.request.Request(  # noqa: S310
+            f"{self.base}/v1/platform/actions/{name}", data=data, method="POST"
+        )
+        request.add_header("Authorization", f"Bearer {self._key}")
+        request.add_header("Accept", "application/json")
+        request.add_header("Content-Type", "application/json")
+        request.add_header("User-Agent", f"ac-admin/{VERSION}")
+        request.add_header("X-Admin-Channel", channel)
+        status, raw = self.transport(request)
+        try:
+            payload = json.loads(raw or b"null")
+        except ValueError:
+            payload = None
+        if not 200 <= status < 300:
+            error = payload.get("error") if isinstance(payload, dict) else None
+            detail = payload.get("detail") if isinstance(payload, dict) else None
+            if isinstance(error, dict):
+                raise ApiError(status, f"{error.get('code')}: {error.get('message')}")
             raise ApiError(status, detail if isinstance(detail, str) else "Admin refused.")
         return payload
 
@@ -641,7 +711,59 @@ TOOLS.extend(OPERATOR_TOOLS)
 OPERATOR_NAMES = frozenset(tool["name"] for tool in OPERATOR_TOOLS)
 
 
+def action_tools(client: Client) -> list[dict[str, Any]]:
+    """One MCP tool per admin action this key may run, from the server's catalog: a new
+    action on the server is a new tool here with no new ac-admin."""
+    try:
+        catalog = client.actions()
+    except (ApiError, OSError):
+        return []
+    tools = []
+    for row in catalog.get("actions", []):
+        schema = dict(row.get("input_schema") or {})
+        properties = dict(schema.get("properties") or {})
+        if row.get("writes"):
+            properties.update(RUN_PROPERTIES)
+        shape: dict[str, Any] = {"type": "object", "properties": properties}
+        if schema.get("required"):
+            shape["required"] = schema["required"]
+        if schema.get("$defs"):
+            shape["$defs"] = schema["$defs"]
+        words = f"{row.get('title')}. {row.get('notes') or ''}".strip()
+        if row.get("writes"):
+            words += " A dry run unless apply is true; reason is needed to apply."
+        tools.append(
+            {
+                "name": ACTION_TOOL + str(row["name"]).replace(".", "__"),
+                "description": f"[{row.get('tier')}] {words}",
+                "inputSchema": shape,
+                "annotations": {
+                    "title": row.get("title"),
+                    "readOnlyHint": not row.get("writes"),
+                    "destructiveHint": bool(row.get("destructive")),
+                },
+            }
+        )
+    return tools
+
+
+def _run_action_tool(client: Client, name: str, args: dict[str, Any]) -> Any:
+    action = name[len(ACTION_TOOL) :].replace("__", ".", 1)
+    arguments = {k: v for k, v in args.items() if k not in RUN_PROPERTIES}
+    return client.action(
+        action,
+        arguments,
+        apply=bool(args.get("apply", False)),
+        reason=str(args.get("reason") or ""),
+        request_id=str(args.get("request_id") or ""),
+        snapshot_reference=args.get("snapshot_reference"),
+        channel="mcp",
+    )
+
+
 def _tool(client: Client, name: str, args: dict[str, Any]) -> Any:
+    if name.startswith(ACTION_TOOL):
+        return _run_action_tool(client, name, args)
     if name == "list_settings":
         return client.list()
     if name == "get_setting":
@@ -681,7 +803,7 @@ def handle(client: Client, message: dict[str, Any]) -> dict[str, Any] | None:
     elif method == "ping":
         result = {}
     elif method == "tools/list":
-        result = {"tools": TOOLS}
+        result = {"tools": [*TOOLS, *action_tools(client)]}
     elif method == "tools/call":
         params = message.get("params") or {}
         try:
@@ -764,8 +886,62 @@ def _parser() -> argparse.ArgumentParser:
     operate = commands.add_parser("operator")
     operate.add_argument("tool", choices=sorted(OPERATOR_NAMES))
     operate.add_argument("arguments", nargs="?", default="{}", help="the tool's arguments, JSON")
+    act = commands.add_parser(
+        "action", help="admin actions: list, show NAME, run NAME (a dry run unless --apply)"
+    ).add_subparsers(dest="action", required=True)
+    act.add_parser("list")
+    show = act.add_parser("show")
+    show.add_argument("name")
+    go = act.add_parser("run")
+    go.add_argument("name")
+    go.add_argument("arguments", nargs="?", default="{}", help="the action's input, JSON")
+    go.add_argument("--set", action="append", default=[], metavar="FIELD=VALUE")
+    go.add_argument(
+        "--file",
+        action="append",
+        default=[],
+        metavar="FIELD=PATH",
+        help="read a file into FIELD as base64 (e.g. image_base64=logo.png)",
+    )
+    go.add_argument("--apply", action="store_true")
+    go.add_argument("--reason", default="")
+    go.add_argument("--request-id", default="")
+    go.add_argument("--snapshot-reference")
     commands.add_parser("mcp")
     return parser
+
+
+TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+
+
+def action_input(text: str, sets: list[str], files: list[str]) -> dict[str, Any]:
+    """The action's input from JSON, FIELD=VALUE pairs and FIELD=PATH files."""
+    try:
+        chosen = json.loads(text)
+    except ValueError:
+        raise UsageError("The input must be a JSON object.") from None
+    if not isinstance(chosen, dict):
+        raise UsageError("The input must be a JSON object.")
+    for pair in sets:
+        field, sep, value = pair.partition("=")
+        if not sep or not field:
+            raise UsageError(f"--set needs FIELD=VALUE, got {pair!r}")
+        lowered = value.lower()
+        chosen[field] = True if lowered == "true" else False if lowered == "false" else value
+    for pair in files:
+        field, sep, path = pair.partition("=")
+        if not sep or not field:
+            raise UsageError(f"--file needs FIELD=PATH, got {pair!r}")
+        try:
+            with open(os.path.expanduser(path), "rb") as handle:
+                blob = handle.read()
+        except OSError as error:
+            raise UsageError(f"Could not read {path}: {error.strerror}") from None
+        chosen[field] = base64.b64encode(blob).decode("ascii")
+        suffix = os.path.splitext(path)[1].lower()
+        if suffix in TYPES and "content_type" not in chosen:
+            chosen["content_type"] = TYPES[suffix]
+    return chosen
 
 
 def _key(environ: Mapping[str, str]) -> str:
@@ -804,6 +980,33 @@ def main(
         serve(client)
         return 0
     try:
+        if args.command == "action":
+            if args.action == "list":
+                catalog = client.actions()
+                result: Any = {
+                    "tier": catalog.get("tier"),
+                    "may_write": catalog.get("may_write"),
+                    "actions": [
+                        {k: row.get(k) for k in ("name", "title", "writes", "tier", "destructive")}
+                        for row in catalog.get("actions", [])
+                    ],
+                }
+            elif args.action == "show":
+                rows = [r for r in client.actions().get("actions", []) if r["name"] == args.name]
+                if not rows:
+                    raise UsageError(f"No action {args.name} for this key.")
+                result = rows[0]
+            else:
+                result = client.action(
+                    args.name,
+                    action_input(args.arguments, args.set, args.file),
+                    apply=args.apply,
+                    reason=args.reason,
+                    request_id=args.request_id,
+                    snapshot_reference=args.snapshot_reference,
+                )
+            print(json.dumps(result, indent=2, ensure_ascii=False), file=out)
+            return 0
         if args.command == "operator":
             try:
                 chosen = json.loads(args.arguments)
@@ -811,7 +1014,7 @@ def main(
                 raise UsageError("The arguments must be a JSON object.") from None
             if not isinstance(chosen, dict):
                 raise UsageError("The arguments must be a JSON object.")
-            result: Any = client.operator(args.tool, chosen)
+            result = client.operator(args.tool, chosen)
         elif args.command == "orgs":
             result = client.organisations()
         elif args.command == "calls":

@@ -85,3 +85,14 @@ Code:
 - `packages/python/ac_platform/admin_settings/staff_keys.py`: scopes, `READS` and `route_scope`.
 - `apps/admin-web/public/tools/ac-admin.py`: the tool itself.
 - Tests: `tests/unit/http/test_ac_admin_cli.py` and `tests/unit/http/test_staff_key_reads.py`.
+
+## Admin actions (ac-admin 1.4.0)
+
+`ac-admin action list | show NAME | run NAME` runs the admin actions. Each action is defined once and is also on MCP and REST. A run is a dry run unless you pass `--apply`. Applied changes are audited with before/after and can be undone with `admin.undo`.
+
+`ac-admin mcp` lists each action as a tool named `sx_<area>__<verb>`.
+
+The key needs `operator:read`, plus `operator:write` to change anything. The person behind it also needs their platform capability. Superadmin actions run only for the owner's accounts.
+
+- Guide: `docs/ops/ADMIN-ACTIONS.md`
+- Coverage: `docs/ops/ADMIN-COVERAGE.md`

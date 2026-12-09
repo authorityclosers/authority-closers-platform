@@ -143,6 +143,22 @@ ADMIN_WRITES = (
 DESTRUCTIVE = {"undo_change", "revoke_invite", "remove_member", "shelve_leads"}
 
 
+def admin_action_tools(given: object) -> set[str]:
+    from ac_platform.admin_actions import mcp as admin_mcp
+
+    return {tool["name"] for tool in admin_mcp.TOOLS if tool["scope"] in given}  # type: ignore[operator]
+
+
+def admin_action_hints() -> tuple[set[str], set[str]]:
+    """The admin action tools that change data, and those that take something away."""
+    from ac_platform.admin_actions import REGISTRY
+    from ac_platform.admin_actions.mcp import tool_name
+
+    writes = {tool_name(name) for name, item in REGISTRY.items() if item.writes}
+    destructive = {tool_name(name) for name, item in REGISTRY.items() if item.destructive}
+    return writes, destructive
+
+
 def test_mcp_tools_follow_the_connection_scopes() -> None:
     every = {tool["name"] for tool in mcp_http.listed(frozenset(scopes.SCOPES))}
     assert every == {
@@ -187,6 +203,8 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         "recording_status",
         *ADMIN_READS,
         *ADMIN_WRITES,
+        # The admin actions (10 Dec 2026; admin_actions/mcp.py), each behind its own scope.
+        *admin_action_tools(scopes.SCOPES),
     }
     # The admin primitives (17 Nov 2026): reads with team:read, people with team:manage,
     # Archive and Bin with leads:archive, reassign with leads:assign.
@@ -199,6 +217,7 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         "set_member_role",
         "remove_member",
         *LESSONS,
+        *admin_action_tools({"team:manage"}),
     }
     shelving = {tool["name"] for tool in mcp_http.listed(frozenset({"leads:archive"}))}
     assert shelving == {"whoami", "shelve_leads", *LESSONS}
@@ -242,7 +261,13 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
     }
     # The team (15 Nov 2026): names, never emails, its own scope.
     team = {tool["name"] for tool in mcp_http.listed(frozenset({"team:read"}))}
-    assert team == {"whoami", "list_team", *ADMIN_READS, *LESSONS}
+    assert team == {
+        "whoami",
+        "list_team",
+        *ADMIN_READS,
+        *LESSONS,
+        *admin_action_tools({"team:read"}),
+    }
     assert {tool["name"] for tool in mcp_http.listed(frozenset({"webhooks:manage"}))} == {
         "whoami",
         *LESSONS,
@@ -298,6 +323,8 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         "create_recording_upload",
         "create_lead_import_upload",
         "update_lead",
+        # The admin actions say for themselves (admin_actions/core.py).
+        *admin_action_hints()[0],
     }
     for tool in mcp_http.listed(frozenset(scopes.SCOPES)):
         assert "scope" not in tool and tool["inputSchema"]["type"] == "object"
@@ -305,7 +332,9 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         # The directories ask for every hint, true or false, never left out. Undo takes
         # something away (a note stops showing), and so do the admin tools that end an
         # invite or a membership, or archive or bin leads.
-        assert tool["annotations"]["destructiveHint"] is (tool["name"] in DESTRUCTIVE)
+        assert tool["annotations"]["destructiveHint"] is (
+            tool["name"] in DESTRUCTIVE | admin_action_hints()[1]
+        )
         assert tool["annotations"]["openWorldHint"] is False
         # A new lead and a new upload are each a new thing; the rest repeat safely.
         if tool["name"] in writes - {

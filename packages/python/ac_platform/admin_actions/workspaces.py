@@ -1,0 +1,262 @@
+"""Slices 1-2 continued: organisations on the whole platform, and a person's full profile."""
+
+from __future__ import annotations
+
+from typing import Any, ClassVar
+
+from pydantic import Field
+from sqlalchemy import func, select
+
+from ac_platform.admin_actions.core import ActionError, Ctx, Input, Outcome, action
+from ac_platform.admin_actions.people import (
+    EXAMPLE_PERSON,
+    domain,
+    email_for,
+    service,
+)
+from ac_platform.admin_actions.profile import PersonEditInput, _audit_tenant, _editable_person
+from ac_platform.identity.models import Person
+from ac_platform.tenancy.models import Membership, Organisation, Tenant, TenantStatus
+
+AREA = "Org & user profile"
+
+
+class OrgListInput(Input):
+    query: str | None = Field(default=None, max_length=80, description="Part of the name.")
+    limit: int = Field(default=50, ge=1, le=500)
+
+
+@action(
+    "org.list",
+    area=AREA,
+    title="List every organisation (name, members, status)",
+    input=OrgListInput,
+    writes=False,
+    tier="operator",
+    covers=("org.list_organisations",),
+    example={"query": "estate"},
+)
+async def org_list(ctx: Ctx, data: OrgListInput) -> Outcome:
+    protected = [
+        t
+        for t in (
+            getattr(ctx.settings, "operations_tenant_id", None),
+            getattr(ctx.settings, "public_learner_tenant_id", None),
+        )
+        if t is not None
+    ]
+    members = (
+        select(func.count())
+        .select_from(Membership)
+        .where(
+            Membership.tenant_id == Organisation.tenant_id,
+            Membership.role != "processing",
+            Membership.status == "active",
+            Membership.ended_at.is_(None),
+        )
+        .correlate(Organisation)
+        .scalar_subquery()
+    )
+    query = (
+        select(Organisation.tenant_id, Tenant.name, Tenant.status, members, Organisation.created_at)
+        .join(Tenant, Tenant.id == Organisation.tenant_id)
+        .where(
+            Organisation.tenant_id.not_in(protected), Tenant.status != TenantStatus.DELETED.value
+        )
+        .order_by(Organisation.created_at.desc())
+        .limit(data.limit)
+    )
+    if data.query:
+        query = query.where(func.lower(Tenant.name).like(f"%{data.query.lower()}%"))
+    rows = (await ctx.db.execute(query)).all()
+    return Outcome(
+        after=[
+            {
+                "tenant_id": str(tenant_id),
+                "name": name,
+                "status": status,
+                "members": int(count or 0),
+                "created_at": created.isoformat() if created else None,
+            }
+            for tenant_id, name, status, count, created in rows
+        ]
+    )
+
+
+class CreateOrgInput(Input):
+    name: str = Field(min_length=2, max_length=80)
+    owner_email: str = Field(min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+@action(
+    "org.create",
+    area=AREA,
+    title="Create an organisation for a person with a verified account (they own it)",
+    input=CreateOrgInput,
+    writes=True,
+    tier="operator",
+    covers=("org.create_organisation",),
+    example={"name": "Example Realty", "owner_email": "owner@example.com"},
+    notes="The owner signs up first. Deleting an organisation stays an owner-approved data change.",
+)
+async def org_create(ctx: Ctx, data: CreateOrgInput) -> Outcome:
+    owners = list(
+        await ctx.db.scalars(
+            select(Person).where(func.lower(Person.email) == data.owner_email.lower()).limit(2)
+        )
+    )
+    if len(owners) != 1 or owners[0].email_verified_at is None:
+        raise ActionError(
+            422,
+            "owner_not_ready",
+            "The owner needs a Sales X-Ray account with a verified e-mail first.",
+        )
+    made = await domain(
+        service(ctx).create(
+            data.name,
+            owners[0].id,
+            ctx.command_id,
+            ctx.operator_reference or "admin-action",
+            reason=ctx.reason,
+        )
+    )
+    return Outcome(
+        before=None,
+        after={
+            "tenant_id": str(made.tenant_id),
+            "name": made.name,
+            "owner": email_for(ctx, owners[0].email),
+        },
+        summary=f"Created {made.name}",
+        changed=not made.replayed,
+        undo_note="Deleting an organisation is an owner-approved data change, not an undo.",
+    )
+
+
+class PersonReadInput(PersonEditInput):
+    TENANT_OPTIONAL: ClassVar[bool] = True
+
+
+@action(
+    "person.show",
+    area=AREA,
+    title="A person's profile: name, phone, photo, user id, title, team, completeness",
+    input=PersonReadInput,
+    writes=False,
+    tier="org_admin",
+    org_scope="team:read",
+    covers=("profile.read_my_profile",),
+    example={"person_id": EXAMPLE_PERSON},
+    notes="The phone and e-mail are masked except for the superadmin.",
+)
+async def person_show(ctx: Ctx, data: PersonReadInput) -> Outcome:
+    from ac_platform.identity.sales_xray_profile import (
+        SalesXrayProfileError,
+        get_sales_xray_profile,
+    )
+
+    person = (
+        await _editable_person(ctx, data.person_id)
+        if ctx.caller.tier == "org_admin"
+        else (await ctx.db.get(Person, data.person_id))
+    )
+    if person is None:
+        raise ActionError(404, "not_found", "No such person.")
+    try:
+        snap = await get_sales_xray_profile(ctx.db, person_id=person.id)
+    except SalesXrayProfileError:
+        snap = None
+    full = ctx.caller.tier == "superadmin"
+    phone = snap.phone_number_e164 if snap else None
+    shown: dict[str, Any] = {
+        "person_id": str(person.id),
+        "name": person.display_name,
+        "email": email_for(ctx, person.email),
+        "verified": person.email_verified_at is not None,
+        "status": person.status,
+    }
+    if snap is not None:
+        shown.update(
+            {
+                "phone": phone if full or not phone else f"{phone[:3]}******{phone[-2:]}",
+                "phone_verified": snap.phone_verified,
+                "photo": "own" if snap.own_photo else ("google" if snap.photo_url else "initials"),
+                "handle": snap.handle,
+                "title": snap.title,
+                "team": snap.team,
+                "profile_complete": snap.profile_complete,
+                "missing": list(snap.missing),
+            }
+        )
+    return Outcome(after=shown)
+
+
+class DetailsInput(PersonEditInput):
+    handle: str | None = Field(default=None, max_length=30)
+    title: str | None = Field(default=None, max_length=80)
+    team: str | None = Field(default=None, max_length=80)
+
+
+@action(
+    "person.set_details",
+    area=AREA,
+    title="Set a person's user id (handle), job title and team",
+    input=DetailsInput,
+    writes=True,
+    tier="org_admin",
+    org_scope="org:manage",
+    covers=("profile.set_details",),
+    example={"person_id": EXAMPLE_PERSON, "title": "Sales manager", "team": "Pune"},
+    notes="Only the fields you send change. A user id can change again only after 30 days.",
+)
+async def person_set_details(ctx: Ctx, data: DetailsInput) -> Outcome:
+    from ac_platform.identity.sales_xray_profile import (
+        SalesXrayProfileError,
+        get_sales_xray_profile,
+        update_profile_details,
+    )
+
+    person = await _editable_person(ctx, data.person_id)
+    if data.handle is None and data.title is None and data.team is None:
+        raise ActionError(422, "nothing_to_change", "Send handle, title or team.")
+    try:
+        snap = await get_sales_xray_profile(ctx.db, person_id=person.id)
+    except SalesXrayProfileError as error:
+        raise ActionError(409, "no_profile", str(error)) from None
+    before = {"handle": snap.handle, "title": snap.title, "team": snap.team}
+    wanted = {
+        "handle": data.handle if data.handle is not None else snap.handle,
+        "title": data.title if data.title is not None else snap.title,
+        "team": data.team if data.team is not None else snap.team,
+    }
+    if wanted == before:
+        return Outcome(before=before, after=before, summary="No change", changed=False)
+    try:
+        await update_profile_details(
+            ctx.db,
+            person_id=person.id,
+            session_id=None,
+            tenant_id=_audit_tenant(ctx),
+            handle=data.handle,
+            title=wanted["title"],
+            team=wanted["team"],
+            expected_revision=snap.details_revision,
+        )
+    except SalesXrayProfileError as error:
+        raise ActionError(409, "refused", str(error)) from None
+    except ValueError as error:
+        raise ActionError(422, "invalid_input", str(error)) from None
+    undo_input: dict[str, Any] = {
+        "person_id": str(person.id),
+        "title": before["title"] or "",
+        "team": before["team"] or "",
+    }
+    if ctx.caller.tier == "org_admin":
+        undo_input["tenant_id"] = str(ctx.tenant_id)
+    return Outcome(
+        before=before,
+        after=wanted,
+        summary=f"Profile details for {person.display_name}",
+        undo={"action": "person.set_details", "input": undo_input},
+        undo_note="Undo puts the title and team back; a user id stays (30-day rule).",
+    )
