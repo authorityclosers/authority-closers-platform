@@ -657,3 +657,52 @@ async def rules_set_work_hours(ctx: Ctx, data: HoursInput) -> Outcome:
             "input": {"tenant_id": str(ctx.tenant_id), **before},
         },
     )
+
+
+# ----- tags ---------------------------------------------------------------------------------
+
+
+@action(
+    "tags.list",
+    area=AREA,
+    title="The workspace's lead tags with how many leads carry each",
+    input=TenantInput,
+    writes=False,
+    tier="org_admin",
+    org_scope="leads:read",
+    covers=("leads.list_tags",),
+    example={"tenant_id": EXAMPLE_TENANT},
+)
+async def tags_list(ctx: Ctx, data: TenantInput) -> Outcome:
+    from ac_platform.lead_desk import tags
+
+    seen = await lead_desk_call(tags.listed(desk(ctx)))
+    return Outcome(after=seen.model_dump(mode="json", by_alias=True))
+
+
+class TagLeadsInput(Selection):
+    tag_ids: list[UUID] = Field(min_length=1, max_length=10)
+    remove: bool = Field(default=False, description="true takes the tags off.")
+
+
+@action(
+    "leads.tag",
+    area=AREA,
+    title="Add tags to leads, or take them off (up to 2,000 at once)",
+    input=TagLeadsInput,
+    writes=True,
+    tier="org_admin",
+    org_scope="leads:write",
+    bulk=True,
+    covers=("leads.bulk_tag", "leads.set_tags"),
+    example={
+        "tenant_id": EXAMPLE_TENANT,
+        "lead_ids": [EXAMPLE_LEAD],
+        "tag_ids": ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"],
+    },
+    notes="Tag ids come from tags.list.",
+)
+async def leads_tag(ctx: Ctx, data: TagLeadsInput) -> Outcome:
+    return await _bulk(
+        ctx, data, "untag" if data.remove else "tag", tag_ids=tuple(dict.fromkeys(data.tag_ids))
+    )

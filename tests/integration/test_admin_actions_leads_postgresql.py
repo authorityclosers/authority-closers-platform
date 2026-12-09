@@ -210,6 +210,36 @@ def test_lead_admin_actions(postgres_harness, monkeypatch):  # noqa: F811
                 assert undone["after"]["restored"] == 3, undone
                 assert set(owners().values()) == {rep}
 
+                # Tags: make one in the app's own way, then tag and untag through the action.
+                async with sessions() as db, db.begin():
+                    from ac_platform.admin_actions.core import Ctx as AdminCtx
+                    from ac_platform.admin_actions.leads import desk as admin_desk
+                    from ac_platform.lead_desk import tags as lead_tags
+                    from ac_platform.lead_desk.contracts import TagCommand
+
+                    made = await lead_tags.create(
+                        admin_desk(
+                            AdminCtx(
+                                db=db,
+                                caller=Caller(person_id=owner, tier="superadmin", channel="cli"),
+                                tenant_id=org.tenant_id,
+                                settings=settings,
+                                apply=True,
+                                command_id=uuid4(),
+                                reason="test",
+                            )
+                        ),
+                        TagCommand(command_id=uuid4(), name="Hot"),
+                    )
+                tagged = await call(
+                    "leads.tag",
+                    {"lead_ids": [one["lead_id"]], "tag_ids": [str(made.tag_id)]},
+                    apply=True,
+                )
+                assert tagged["after"]["changed"] == 1, tagged
+                listed_tags = await call("tags.list", {})
+                assert listed_tags["result"]["tags"][0]["leads"] == 1
+
                 # Archive one lead and restore it.
                 shelved = await call(
                     "leads.shelve", {"lead_ids": [one["lead_id"]], "move": "archive"}, apply=True

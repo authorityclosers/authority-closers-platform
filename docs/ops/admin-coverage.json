@@ -8044,12 +8044,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.tag"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -8687,12 +8689,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "tags.list"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -9966,12 +9970,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "leads.tag"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
