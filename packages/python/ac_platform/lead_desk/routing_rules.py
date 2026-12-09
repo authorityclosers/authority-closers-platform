@@ -1,15 +1,16 @@
 """Routing rules, saved and used (owner, 27 Oct 2026: lead rules should be "smarter, more
 intelligent"; the leads setup audit found ``routing.py`` built but never wired).
 
-A rule says **when** a new lead matches all its conditions, **give it to** one person or a
-group in turn, within their limits. A group can instead split the leads by percent (``shares``,
-owner, Wise Life, 19 Nov 2026), and a rule with no conditions is for every new lead. Conditions
-read what a lead carries: its source (Google Ads lead forms apart from website forms), city,
-language, product, one form answer, or its value: the answer the organisation names as the
-value, read as a rupee band ("₹60,000 – ₹1,00,000", "2L+"). Rules are tried top to bottom, and
-the first that can give the lead out does; a rule whose people are all away or at their limit
-is passed over, and the lead's reason says so. A lead no rule gives out goes by the lead rules
-as before (``allocation``). A returning lead still goes back to its seller first.
+A rule says **when** a new lead matches all its conditions, **give it to** one person or a group
+in turn, within their limits. A group can instead split the leads by percent (``shares``, owner,
+Wise Life, 19 Nov 2026), and a rule with no conditions is for every new lead. Conditions read what
+a lead carries: its source (Google Ads lead forms apart from website forms), city, language,
+product, the lead form it came through (``form``, by the form's id, so a Page's hiring form and
+sales form can go to different people), one form answer, or its value: the answer the organisation
+names as the value, read as a rupee band ("₹60,000 – ₹1,00,000", "2L+"). Rules are tried top to
+bottom, and the first that can give the lead out does; a rule whose people are all away or at
+their limit is passed over, and the lead's reason says so. A lead no rule gives out goes by the
+lead rules as before (``allocation``). A returning lead still goes back to its seller first.
 
 The rules live in the workspace's Lead Desk settings (``routing_rules``, under the same
 revision as the other settings). ``routing.py`` decides; this module stores, checks, reads
@@ -22,6 +23,7 @@ a lead's facts and answers the API (journey/http.py):
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Literal
@@ -37,16 +39,21 @@ from ac_platform.lead_desk.journey import pipelines
 KEY = "routing_rules"
 VALUE_KEY = "routing_value_answer"
 MAX_RULES = 30
+MAX_FORMS = 100
+MAX_WORDS = 20
+FORM_ID = re.compile(r"[0-9]{1,40}")
 GOOGLE_ADS_LABEL = "Google Ads"
 
 
 class Condition(Model):
     """One test on a new lead. ``source``, ``city``, ``language`` and ``interest`` match any
-    of ``values``; ``answer`` matches the form answer ``key`` against ``values``; ``value``
+    of ``values``; ``form`` matches the lead form's id against ``values`` (Meta or Google Ads
+    form ids); ``answer`` matches the form answer ``key`` against ``values``; ``value``
     compares the lead's value band (``op`` with ``low`` and/or ``high``, in rupees)."""
 
-    field: Literal["source", "city", "language", "interest", "answer", "value"]
-    values: tuple[str, ...] = Field(default=(), max_length=20)
+    field: Literal["source", "city", "language", "interest", "form", "answer", "value"]
+    # Up to 20 words; a form condition may name up to MAX_FORMS forms.
+    values: tuple[str, ...] = Field(default=(), max_length=MAX_FORMS)
     key: str | None = Field(default=None, max_length=80)
     op: Literal["at_least", "below", "between"] | None = None
     low: int | None = Field(default=None, ge=0)
@@ -72,6 +79,10 @@ class Condition(Model):
             return self
         if not self.values:
             raise ValueError("Pick at least one value for each condition.")
+        if self.field != "form" and len(self.values) > MAX_WORDS:
+            raise ValueError("Pick at most 20 values for a condition.")
+        if self.field == "form" and any(not FORM_ID.fullmatch(value) for value in self.values):
+            raise ValueError("Pick the forms from the list.")
         if self.field == "answer" and not (self.key or "").strip():
             raise ValueError("Pick the form question.")
         if self.field == "source" and any(value not in pipelines.SOURCES for value in self.values):
@@ -132,6 +143,20 @@ class Question(Model):
     examples: tuple[str, ...]
 
 
+class FormChoice(Model):
+    """A lead form a condition can name: a Meta form of a connected Page (by its saved list
+    of forms) or a Google Ads lead form seen on recent leads."""
+
+    id: str
+    name: str
+    # Meta's word (ACTIVE, ARCHIVED, ...); empty when unknown.
+    status: str = ""
+    # Leads Meta holds for the form; None when unknown.
+    leads: int | None = None
+    page_id: str | None = None
+    page_name: str
+
+
 class RoutingView(Model):
     schema_: Literal["lead-desk/1"] = Field(SCHEMA, alias="schema")
     revision: int
@@ -143,6 +168,8 @@ class RoutingView(Model):
     people: tuple[Person, ...]
     # What recent leads' forms asked, most answered first.
     questions: tuple[Question, ...] = ()
+    # The workspace's lead forms a "form is" condition can name, Page by Page.
+    forms: tuple[FormChoice, ...] = ()
     can_edit: bool
 
 
@@ -154,6 +181,8 @@ class TryLead(Model):
     language: str | None = Field(default=None, max_length=40)
     interest: str | None = Field(default=None, max_length=200)
     value: str | None = Field(default=None, max_length=80)
+    # The lead form's id, for a "form is" condition.
+    form: str | None = Field(default=None, max_length=40)
     answers: dict[str, str] = Field(default_factory=dict, max_length=30)
 
 
@@ -190,7 +219,7 @@ def pure(rules: Iterable[Rule]) -> tuple[tuple[Rule, routing.Rule], ...]:
                 conditions.append(routing.ValueIs(item.op, low=item.low, high=item.high))
             elif item.field == "answer" and item.key:
                 conditions.append(routing.AnswerIn(item.key, item.values))
-            elif item.field in {"source", "city", "language", "interest"}:
+            elif item.field in {"source", "city", "language", "interest", "form"}:
                 conditions.append(routing.FieldIn(item.field, item.values))
         made.append(
             (
@@ -210,6 +239,17 @@ def lead_source(source: str | None, label: str | None) -> str | None:
     return source
 
 
+def lead_form(payload: Mapping[str, Any] | None) -> str | None:
+    """The id of the lead form a lead came through: Meta's ``meta.form_id`` or the Google Ads
+    lead form's ``google_ads.form_id`` (kept as text, so 1 and "1" are the same form)."""
+    for part in ("meta", "google_ads"):
+        details = (payload or {}).get(part)
+        value = details.get("form_id") if isinstance(details, Mapping) else None
+        if isinstance(value, (str, int)) and not isinstance(value, bool) and str(value).strip():
+            return str(value).strip()
+    return None
+
+
 def facts(
     *,
     source: str | None,
@@ -220,8 +260,13 @@ def facts(
     payload: Mapping[str, Any] | None,
     value_answer: str | None,
     value: str | None = None,
+    form: str | None = None,
+    form_names: Mapping[str, str] | None = None,
 ) -> routing.LeadFacts:
-    """What a rule reads of a lead: never its name, number or free text."""
+    """What a rule reads of a lead: never its name, number or free text. ``form`` overrides
+    the form id read from the payload (a try); ``form_names`` maps form ids to names for
+    the reason's words."""
+    form_id = (form or "").strip() or lead_form(payload)
     answers = {item.key: item.value for item in facets(payload or {})}
     raw = value if value is not None else (answers.get(value_answer) if value_answer else None)
     return routing.LeadFacts(
@@ -231,6 +276,8 @@ def facts(
         city=city,
         language=language,
         interest=interest,
+        form=form_id,
+        form_name=(form_names or {}).get(form_id) if form_id else None,
     )
 
 
@@ -293,12 +340,58 @@ def questions(payloads: Iterable[Mapping[str, Any] | None]) -> tuple[Question, .
     )
 
 
+def forms_of_pages(pages: Iterable[tuple[str, str, Mapping[str, Any]]]) -> tuple[FormChoice, ...]:
+    """The forms each connected Meta Page last listed (``form_list``), as (page id, page name,
+    source config); a Page taken off (removed) lists none. Active forms come first."""
+    found: dict[str, FormChoice] = {}
+    for page_id, page_name, config in pages:
+        if config.get("removed") is True or not isinstance(config.get("form_list"), list):
+            continue
+        for item in config["form_list"]:
+            if not isinstance(item, Mapping) or not item.get("id"):
+                continue
+            form_id = str(item["id"])[:40]
+            found.setdefault(
+                form_id,
+                FormChoice(
+                    id=form_id,
+                    name=str(item.get("name") or form_id)[:200],
+                    status=str(item.get("status") or "")[:40],
+                    leads=item["leads"] if isinstance(item.get("leads"), int) else None,
+                    page_id=page_id or None,
+                    page_name=page_name,
+                ),
+            )
+    return tuple(sorted(found.values(), key=lambda form: form.status == "ARCHIVED"))
+
+
+def google_forms(payloads: Iterable[Mapping[str, Any] | None]) -> tuple[FormChoice, ...]:
+    """The Google Ads lead forms recent leads came through (Google's webhook names the id
+    only), most leads first."""
+    seen: Counter[str] = Counter()
+    for payload in payloads:
+        details = (payload or {}).get("google_ads")
+        form_id = details.get("form_id") if isinstance(details, Mapping) else None
+        if isinstance(form_id, (str, int)) and FORM_ID.fullmatch(str(form_id).strip()):
+            seen[str(form_id).strip()] += 1
+    return tuple(
+        FormChoice(
+            id=form_id,
+            name=f"Google Ads form {form_id}",
+            leads=count,
+            page_name=GOOGLE_ADS_LABEL,
+        )
+        for form_id, count in seen.most_common(MAX_FORMS)
+    )
+
+
 def view(
     config: Mapping[str, Any],
     revision: int,
     people: Sequence[Any],
     *,
     questions: Sequence[Question] = (),
+    forms: Sequence[FormChoice] = (),
     can_edit: bool,
 ) -> RoutingView:
     return RoutingView(
@@ -318,6 +411,7 @@ def view(
             for state in people
         ),
         questions=tuple(questions),
+        forms=tuple(forms),
         can_edit=can_edit,
     )
 
@@ -340,6 +434,7 @@ __all__ = [
     "KEY",
     "VALUE_KEY",
     "Condition",
+    "FormChoice",
     "Person",
     "Question",
     "Rule",
@@ -349,6 +444,9 @@ __all__ = [
     "TryView",
     "decide",
     "facts",
+    "forms_of_pages",
+    "google_forms",
+    "lead_form",
     "lead_source",
     "questions",
     "saved",

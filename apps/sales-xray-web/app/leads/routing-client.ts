@@ -15,12 +15,18 @@ export type ConditionField =
   | "city"
   | "language"
   | "interest"
+  | "form"
   | "answer"
   | "value";
 
 export type Condition =
   | {
       field: "source" | "city" | "language" | "interest";
+      values: string[];
+    }
+  | {
+      /** Lead form ids (Meta or Google Ads), picked by name. */
+      field: "form";
       values: string[];
     }
   | { field: "answer"; key: string; values: string[] }
@@ -67,6 +73,19 @@ export type FormQuestion = Readonly<{
   examples: string[];
 }>;
 
+/** A lead form a "Form is" condition can name. */
+export type RoutingForm = Readonly<{
+  id: string;
+  name: string;
+  /** Meta's word (ACTIVE, ARCHIVED, ...); empty when unknown. */
+  status: string;
+  /** Leads Meta holds for it; null when unknown. */
+  leads: number | null;
+  page_id: string | null;
+  /** The Facebook Page, or "Google Ads". */
+  page_name: string;
+}>;
+
 export type Routing = Readonly<{
   schema: string;
   revision: number;
@@ -78,6 +97,8 @@ export type Routing = Readonly<{
   sources: Record<string, string>;
   people: RoutingPerson[];
   questions: FormQuestion[];
+  /** The workspace's lead forms, by Page; absent from an older server. */
+  forms?: RoutingForm[];
 }>;
 
 export type TryLead = {
@@ -86,6 +107,8 @@ export type TryLead = {
   language?: string;
   interest?: string;
   value?: string;
+  /** A lead form's id. */
+  form?: string;
   answers?: Record<string, string>;
 };
 
@@ -183,7 +206,7 @@ export const rupees = (amount: number) => RUPEES.format(amount);
 /** A condition in plain words: "Source is Facebook and Instagram lead ads". */
 export function conditionWords(
   condition: Condition,
-  routing: Pick<Routing, "sources" | "questions">,
+  routing: Pick<Routing, "sources" | "questions" | "forms">,
 ): string {
   const list = (values: string[]) =>
     values.length > 2
@@ -198,6 +221,13 @@ export function conditionWords(
       return `Speaks ${list(condition.values)}`;
     case "interest":
       return `Wants ${list(condition.values)}`;
+    case "form": {
+      const names = condition.values.map(
+        (id) =>
+          routing.forms?.find((form) => form.id === id)?.name ?? `form ${id}`,
+      );
+      return `Form is ${list(names)}`;
+    }
     case "answer": {
       const question =
         routing.questions.find((item) => item.key === condition.key)?.label ??
@@ -213,6 +243,9 @@ export function conditionWords(
   }
 }
 
+/** A "Form is" condition names this many forms at most (the server's limit). */
+export const MAX_FORM_VALUES = 100;
+
 /** Whether a condition is complete enough to save. */
 export function conditionReady(condition: Condition): boolean {
   if (condition.field === "value") {
@@ -223,6 +256,10 @@ export function conditionReady(condition: Condition): boolean {
   }
   if (condition.field === "answer")
     return Boolean(condition.key) && condition.values.length > 0;
+  if (condition.field === "form")
+    return (
+      condition.values.length > 0 && condition.values.length <= MAX_FORM_VALUES
+    );
   return condition.values.length > 0;
 }
 

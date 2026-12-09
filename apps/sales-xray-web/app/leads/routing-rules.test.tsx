@@ -65,6 +65,40 @@ const routing = (over: Partial<Routing> = {}): Routing => ({
       examples: ["50 lakh", "1 crore"],
     },
   ],
+  forms: [
+    {
+      id: "1111111111111111",
+      name: "Hiring form",
+      status: "ACTIVE",
+      leads: 12,
+      page_id: "p1",
+      page_name: "Fictional Estates",
+    },
+    {
+      id: "2222222222222222",
+      name: "Sales form",
+      status: "ACTIVE",
+      leads: 40,
+      page_id: "p1",
+      page_name: "Fictional Estates",
+    },
+    {
+      id: "3333333333333333",
+      name: "Old sales form",
+      status: "ARCHIVED",
+      leads: null,
+      page_id: "p1",
+      page_name: "Fictional Estates",
+    },
+    {
+      id: "4444444444444444",
+      name: "Sales enquiry",
+      status: "ACTIVE",
+      leads: 3,
+      page_id: "p2",
+      page_name: "Fictional Homes",
+    },
+  ],
   ...over,
 });
 
@@ -291,4 +325,96 @@ it("keeps the changes when someone else saved first", async () => {
   await settle();
   expect(host.textContent).toContain("Someone else saved the rules first.");
   expect(host.textContent).toContain("You have changes that aren't saved yet.");
+});
+
+const formBox = (name: string) =>
+  [...document.querySelectorAll<HTMLLabelElement>("label")]
+    .find((label) => label.querySelector("strong")?.textContent === name)!
+    .querySelector<HTMLInputElement>("input")!;
+
+it("picks forms by name, searched and grouped by Page, and saves their ids", async () => {
+  await show();
+  await act(async () => button("Add a rule")!.click());
+  await type(
+    document.querySelector<HTMLInputElement>(
+      'input[placeholder="Big budgets to Priya"]',
+    )!,
+    "Sales to Rahul",
+  );
+  await pick("What to check", "form");
+  // Grouped by Page; the archived form is hidden until asked for.
+  const sheet = document.querySelector('[role="group"][aria-label="When"]')!;
+  expect(sheet.textContent).toContain("Fictional Estates");
+  expect(sheet.textContent).toContain("Fictional Homes");
+  expect(sheet.textContent).toContain("Hiring form");
+  expect(sheet.textContent).not.toContain("Old sales form");
+  expect(button("Done")!.disabled).toBe(true);
+  await type(
+    document.querySelector<HTMLInputElement>(
+      'input[aria-label="Search forms"]',
+    )!,
+    "sales",
+  );
+  expect(sheet.textContent).not.toContain("Hiring form");
+  expect(sheet.textContent).toContain("2 shown");
+  await act(async () => button("Select all 2 shown")!.click());
+  expect(sheet.textContent).toContain("2 of 4 selected");
+  await act(async () => formBox("Sales enquiry").click());
+  expect(sheet.textContent).toContain("1 of 4 selected");
+  expect(sheet.textContent).toContain("Form is Sales form");
+  const rahul = [...document.querySelectorAll("label")].find((label) =>
+    label.textContent?.includes("Rahul Example"),
+  )!;
+  await act(async () => rahul.querySelector("input")!.click());
+  await act(async () => button("Done")!.click());
+  expect(host.textContent).toContain("Form is Sales form");
+  await act(async () => button("Save")!.click());
+  await settle();
+  const put = sent.find((item) => item.method === "PUT")!;
+  expect((put.body as { rules: unknown[] }).rules[1]).toEqual({
+    id: null,
+    name: "Sales to Rahul",
+    enabled: true,
+    when: [{ field: "form", values: ["2222222222222222"] }],
+    give_to: [RAHUL],
+  });
+});
+
+it("shows a saved form the Page no longer lists, so it can be dropped", async () => {
+  vi.stubGlobal("fetch", async () =>
+    Response.json(
+      routing({
+        rules: [
+          {
+            id: "r2",
+            name: "Gone form",
+            enabled: true,
+            when: [{ field: "form", values: ["9999999999999999"] }],
+            give_to: [PRIYA],
+          },
+        ],
+      }),
+    ),
+  );
+  await show();
+  expect(host.textContent).toContain("Form is form 9999999999999999");
+  await act(async () => button("Edit")!.click());
+  const stale = formBox("Form 9999999999999999");
+  expect(stale.checked).toBe(true);
+  expect(document.body.textContent).toContain("No longer listed");
+  await act(async () => stale.click());
+  expect(button("Done")!.disabled).toBe(true);
+});
+
+it("tries a lead from a form", async () => {
+  await show();
+  await type(
+    host.querySelector<HTMLInputElement>('input[aria-label="Lead form"]')!,
+    "2222222222222222",
+  );
+  await act(async () => button("Who gets it?")!.click());
+  await settle();
+  expect(sent.find((item) => item.url.endsWith("/try"))!.body).toMatchObject({
+    form: "2222222222222222",
+  });
 });

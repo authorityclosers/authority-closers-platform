@@ -901,6 +901,18 @@
   margin: 0;
   accent-color: var(--sx-accent);
 }
+/* Save forms: the note first, then Undo and Save, wrapping on a phone. */
+.formSave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.formSave > p {
+  flex: 1 1 100%;
+  margin: 0;
+}
 .formRow:has(input:disabled) {
   cursor: default;
 }

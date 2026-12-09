@@ -9,9 +9,11 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from pydantic import ValidationError
 
 from ac_platform.lead_desk.capture import extract
 from ac_platform.lead_desk.connectors import meta
+from ac_platform.lead_desk.connectors.http import ConnectPage
 
 KEY = base64.urlsafe_b64encode(b"k" * 32).decode()
 ENV = {
@@ -449,3 +451,11 @@ def test_meta_s_own_words_and_code_are_kept_for_managers() -> None:
     assert "Meta says: “(#100) Unsupported post request”" in said
     assert said.endswith("(code 100, subcode 33)")
     assert meta.graph_error({"code": 190, "message": "expired"}, 400).kind == "token"
+
+
+def test_a_page_keeps_up_to_all_the_forms_meta_lists_picked_at_once() -> None:
+    """Select all on a Page with hundreds of forms must not be cut to 100 (or fail late)."""
+    assert len(ConnectPage(forms=[str(n) for n in range(meta.MAX_FORMS)]).forms) == meta.MAX_FORMS
+    assert ConnectPage().forms == "all"
+    with pytest.raises(ValidationError):
+        ConnectPage(forms=[str(n) for n in range(meta.MAX_FORMS + 1)])

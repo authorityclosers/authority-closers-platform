@@ -5,8 +5,10 @@
  * 2026: he couldn't tell which account connected which Pages or which Pages bring
  * leads, and couldn't remove a wrong account or old Pages). One line says what is
  * connected and working; each account says who and since when, with Disconnect;
- * the Pages that bring leads come first and the rest fold away; a Page shows its
- * active forms, archived ones behind a fold. Older leads come in only when asked:
+ * the Pages that bring leads come first and the rest fold away; a Page's forms
+ * are picked in one searchable list (search, Select all, Deselect all, only
+ * active, a count; owner, 9 Dec 2026, for workspaces with hundreds of forms)
+ * and saved once. Older leads come in only when asked:
  * 7, 30 or 90 days, counted first, and they wait on Cold as older enquiries.
  */
 
@@ -14,16 +16,13 @@ import { History, Plus } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type MouseEvent } from "react";
 
 import { sellersOf } from "../../leads/bulk-upload";
+import { FormChecklist } from "../../leads/form-checklist";
 import { ago, readTeam, type RepView } from "../../leads/leads-client";
 import { displayName } from "../../display-name";
-import type {
-  MetaBackfill,
-  MetaForm,
-  MetaPage,
-} from "../../leads/sources-view";
+import type { MetaBackfill, MetaPage } from "../../leads/sources-view";
 import { notify } from "../../notice-center";
 import { Sheet } from "../../ui/sheet";
-import { metaFormStatus, metaRequest } from "./meta-client";
+import { metaRequest } from "./meta-client";
 import styles from "./setup.module.css";
 
 const plural = (value: number, word: string) =>
@@ -35,6 +34,10 @@ const day = (iso: string) =>
   });
 const LAST_FORM =
   "A Page needs at least one form; Remove Page turns it off instead";
+/** Meta lists at most this many forms a Page (the server keeps that many picked). */
+const MAX_PICKED = 500;
+const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
+  a.size === b.size && [...a].every((id) => b.has(id));
 const failed = (error: unknown) =>
   error instanceof Error ? error.message : "Try again.";
 
@@ -575,21 +578,22 @@ function PageCard({
   const [busy, setBusy] = useState(false);
   const [older, setOlder] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  // The forms being picked, not saved until Save forms; null: what is saved.
+  const [draft, setDraft] = useState<Set<string> | null>(null);
   const all = page.forms === "all" || !page.forms;
-  const picked = new Set(
-    all
-      ? (page.formsOnPage ?? []).map((form) => form.id)
-      : (page.forms as string[]),
-  );
   const forms = page.formsOnPage ?? [];
-  const live = forms.filter((form) => form.status !== "ARCHIVED");
-  const archived = forms.filter((form) => form.status === "ARCHIVED");
+  const saved = new Set(
+    all ? forms.map((form) => form.id) : (page.forms as string[]),
+  );
+  const picked = draft ?? saved;
+  const changed = draft !== null && !sameSet(draft, saved);
   const save = async (next: "all" | string[]) => {
     setBusy(true);
     try {
       await metaRequest(`/pages/${encodeURIComponent(page.pageId)}`, {
         forms: next,
       });
+      setDraft(null);
       onChanged();
     } catch (error) {
       notify({
@@ -602,43 +606,6 @@ function PageCard({
       setBusy(false);
     }
   };
-  const toggle = (form: MetaForm) => {
-    const next = new Set(picked);
-    if (next.has(form.id)) next.delete(form.id);
-    else next.add(form.id);
-    if (next.size) void save([...next]);
-    // The last form stays on, teal, and says why (ux-audit): Remove turns the Page off.
-    else
-      notify({
-        id: "meta-page",
-        tone: "info",
-        title: LAST_FORM,
-      });
-  };
-  // A square box beside each form's name, like All forms: several can be on
-  // (ux-audit, 2 Nov 2026: round checks read as pick one).
-  const row = (form: MetaForm) => (
-    <li key={form.id}>
-      <label className={styles.formRow}>
-        <input
-          type="checkbox"
-          checked={picked.has(form.id)}
-          disabled={busy || all}
-          aria-description={
-            picked.has(form.id) && picked.size === 1 ? LAST_FORM : undefined
-          }
-          onChange={() => toggle(form)}
-        />
-        <span className={styles.pickCopy}>
-          <strong>{form.name}</strong>
-          <small data-status={form.status}>
-            {metaFormStatus(form.status)}
-            {form.leads == null ? "" : ` · ${plural(form.leads, "lead")}`}
-          </small>
-        </span>
-      </label>
-    </li>
-  );
   const run = page.backfill;
   return (
     <div className={styles.pageCard} aria-label={`Page ${page.name}`}>
@@ -662,19 +629,54 @@ function PageCard({
             void save(
               event.target.checked
                 ? "all"
-                : live.map((form) => form.id).slice(0, 100),
+                : forms
+                    .filter((form) => form.status !== "ARCHIVED")
+                    .map((form) => form.id)
+                    .slice(0, MAX_PICKED),
             )
           }
         />
         All forms, new ones too
       </label>
-      {all ? null : <ul className={styles.rows}>{live.map(row)}</ul>}
-      {!all && archived.length ? (
-        <details className={styles.details}>
-          <summary>Show archived ({archived.length})</summary>
-          <ul className={styles.rows}>{archived.map(row)}</ul>
-        </details>
-      ) : null}
+      {all ? null : (
+        <>
+          <FormChecklist
+            label={`Forms of ${page.name}`}
+            forms={forms}
+            selected={picked}
+            disabled={busy}
+            defaultOnlyActive
+            onChange={setDraft}
+          />
+          {changed ? (
+            <div
+              className={styles.formSave}
+              role="group"
+              aria-label="Save forms"
+            >
+              <p className={styles.rowNote} role="status">
+                {picked.size ? "Unsaved changes" : LAST_FORM}
+              </p>
+              <button
+                type="button"
+                className={styles.button}
+                disabled={busy}
+                onClick={() => setDraft(null)}
+              >
+                Undo
+              </button>
+              <button
+                type="button"
+                className={styles.primary}
+                disabled={busy || picked.size === 0}
+                onClick={() => void save([...picked].slice(0, MAX_PICKED))}
+              >
+                {busy ? "Saving…" : `Save ${plural(picked.size, "form")}`}
+              </button>
+            </div>
+          ) : null}
+        </>
+      )}
       {choosing ? (
         <WhoGets
           page={page}
