@@ -34,6 +34,8 @@ export function StaffKeys({ data }: { data: StaffKeysData }) {
   const [name, setName] = useState("");
   const [write, setWrite] = useState(false);
   const [reads, setReads] = useState(false);
+  // Platform operator (9 Dec 2026): run client organisations, members and lead rules.
+  const [operate, setOperate] = useState(false);
   // Bugs only (v0.93): what ac-bugs and the Admin MCP need, and nothing else.
   const [bugs, setBugs] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -55,6 +57,7 @@ export function StaffKeys({ data }: { data: StaffKeysData }) {
               "settings:read",
               ...(write ? ["settings:write"] : []),
               ...(reads ? ["admin:read"] : []),
+              ...(operate ? ["operator:read", "operator:write"] : []),
             ],
       },
       newKey(),
@@ -188,6 +191,15 @@ export function StaffKeys({ data }: { data: StaffKeysData }) {
               onChange={(event) => setReads(event.target.checked)}
             />
             May read calls and health (no call content)
+          </label>
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={operate}
+              onChange={(event) => setOperate(event.target.checked)}
+            />
+            May run client organisations: create them, add people, set roles and
+            lead rules (needs your platform access)
           </label>
           <label className={styles.check}>
             <input

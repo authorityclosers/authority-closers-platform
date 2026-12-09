@@ -3,7 +3,7 @@
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -449,3 +449,80 @@ async def test_a_bounded_reason_and_idempotency_key_are_required(operator, body)
     bad_key = await call(state, "DELETE", path, body={"reason": REASON}, key="not-a-uuid")
     assert bad_key.status_code in {400, 422}
     assert roles(state)[state.member] == ("member", "active") and audits(state) == []
+
+
+# ----- operator additions (9 Dec 2026): create an organisation, lead rules ------------------
+
+
+async def test_creating_an_organisation_needs_manage_and_a_verified_owner(state):
+    body = {"name": "XYZ Realty", "owner_email": "owner@example.test", "reason": REASON}
+    assert (await call(state, "POST", body=body, key=uuid4(), token=None)).status_code == 401
+    assert (await call(state, "POST", body=body, key=uuid4())).status_code == 403
+    await grant(state, READ)
+    assert (await call(state, "POST", body=body, key=uuid4())).status_code == 403
+
+
+async def test_an_operator_creates_an_organisation_for_a_verified_owner(operator, monkeypatch):
+    # The in-memory shim has no add_all; the service uses it to make the organisation.
+    monkeypatch.setattr(
+        HttpDatabase, "add_all", lambda self, rows: self.database.add_all(rows), raising=False
+    )
+    state, key = operator, uuid4()
+    body = {"name": "XYZ Realty", "owner_email": " Owner@Example.test ", "reason": REASON}
+    response = await call(state, "POST", body=body, key=key)
+    assert response.status_code == 201, response.text
+    made = response.json()
+    assert made["name"] == "XYZ Realty" and made["owner_person_id"] == str(state.owner)
+    with Session(state.engine) as db:
+        member = db.get(Membership, (UUID(made["tenant_id"]), state.owner))
+        assert member is not None and member.role == "owner"
+        event = db.scalar(
+            select(AuditEvent).where(
+                AuditEvent.action == "platform.organisation_created_by_operator"
+            )
+        )
+        # The audit event names the operator (not the owner) and the reason.
+        assert event.actor_person_id == state.person and event.reason == REASON
+    # The same key again is a replay, not a second organisation.
+    again = await call(state, "POST", body=body, key=key)
+    assert again.status_code == 201 and again.json()["tenant_id"] == made["tenant_id"]
+    assert again.json()["replayed"] is True
+
+
+async def test_an_organisation_needs_an_existing_verified_owner(operator):
+    state = operator
+    unknown = {"name": "No Owner Ltd", "owner_email": "nobody@example.test", "reason": REASON}
+    refused = await call(state, "POST", body=unknown, key=uuid4())
+    assert refused.status_code == 422 and "account" in refused.json()["detail"]
+    with Session(state.engine) as db, db.begin():
+        db.add(Person(id=uuid4(), email="unverified@example.test", email_verified_at=None))
+    unverified = {**unknown, "owner_email": "unverified@example.test"}
+    assert (await call(state, "POST", body=unverified, key=uuid4())).status_code == 422
+    short = {**unknown, "name": "X", "owner_email": "owner@example.test"}
+    assert (await call(state, "POST", body=short, key=uuid4())).status_code in (400, 422)
+
+
+async def test_lead_rules_are_fenced_by_capability_and_tenant(state):
+    path = f"/{state.tenant}/lead-rules"
+    save = {"expected_revision": 0, "rules": [], "reason": REASON}
+    assert (await call(state, path=path, token=None)).status_code == 401
+    assert (await call(state, path=path)).status_code == 403
+    assert (await call(state, "PUT", path, body=save, key=uuid4())).status_code == 403
+    await grant(state, READ)
+    assert (await call(state, "PUT", path, body=save, key=uuid4())).status_code == 403
+    protected = f"/{state.settings.operations_tenant_id}/lead-rules"
+    assert (await call(state, path=protected)).status_code == 404
+
+
+async def test_a_malformed_rule_is_refused_before_anything_is_saved(operator):
+    state = operator
+    path = f"/{state.tenant}/lead-rules"
+    # give_to must name at least one person; shares must add up to 100.
+    for rule in (
+        {"name": "Empty", "give_to": []},
+        {"name": "Bad", "give_to": [str(state.member)], "shares": [50]},
+    ):
+        body = {"expected_revision": 0, "rules": [rule], "reason": REASON}
+        response = await call(state, "PUT", path, body=body, key=uuid4())
+        assert response.status_code == 422, response.text
+    assert audits(state) == []

@@ -334,6 +334,8 @@ export const TRIAL_LIMIT_REASONS = [
   "trial_used",
 ] as const;
 
+const UPLOAD_CHECKING_DOWN_MESSAGE = "Upload checking is down, we're on it.";
+
 export class AcquisitionError extends Error {
   constructor(
     readonly status: number,
@@ -346,6 +348,7 @@ export class AcquisitionError extends Error {
       | "plan_stale"
       | "execution_paused"
       | "release_hold"
+      | "upload_checking_down"
       | "source_invalid"
       | "source_incomplete"
       | "source_verification"
@@ -361,37 +364,39 @@ export class AcquisitionError extends Error {
         ? "We couldn’t read this recording’s audio. Try an MP3 or M4A copy of the call; if that fails too, share the request reference with the AC team."
         : reason === "execution_paused"
           ? ACQUISITION_PAUSED_MESSAGE
-          : reason === "release_hold"
-            ? "Sales X-Ray is updating. Try again in a minute."
-            : reason === "source_invalid"
-              ? "Choose one bounded audio file and accept the current upload terms."
-              : reason === "source_incomplete"
-                ? "The complete recording was not received. Check your connection and upload again."
-                : reason === "source_storage"
-                  ? "The recording could not be verified in private storage. Check your connection and upload again."
-                  : status === 401
-                    ? "Your guest session is no longer active. Start a new call with your available allowance, or sign in to recover saved calls."
-                    : status === 403
-                      ? reason === "trial_allowance_insufficient"
-                        ? "This recording is longer than your remaining analysis minutes. Your recording stays private."
-                        : reason === "trial_ended"
-                          ? "Your free trial has ended. Your recording stays private. Contact AC for more access."
-                          : reason === "trial_used"
-                            ? "You've used your 3 free hours. Your recording stays private. Contact AC for more access."
-                            : reason === "provider_allowance_used"
-                              ? "This analysis allowance has been used. Your recording is saved. Contact the AC team for help."
-                              : reason === "plan_stale"
-                                ? "This call’s plan changed while it was being prepared. We fetched a fresh plan for you to review."
-                                : reason === "plan_permission"
-                                  ? "Analysis approval is unavailable for this call. Your recording is saved. Ask the AC team to check its approval and allowance before requesting a fresh plan."
-                                  : "This action is not available with your current access. Ask the AC team to check your permission."
-                      : status === 404
-                        ? "This call is unavailable in your current session. It may have expired or been deleted."
-                        : status === 429
-                          ? "Another call is uploading. Please try again shortly."
-                          : status === 409
-                            ? "Analysis is not available for this call yet. Your recording remains private; try again shortly."
-                            : "This request did not finish. Check your connection and try again.";
+          : reason === "upload_checking_down"
+            ? UPLOAD_CHECKING_DOWN_MESSAGE
+            : reason === "release_hold"
+              ? "Sales X-Ray is updating. Try again in a minute."
+              : reason === "source_invalid"
+                ? "Choose one bounded audio file and accept the current upload terms."
+                : reason === "source_incomplete"
+                  ? "The complete recording was not received. Check your connection and upload again."
+                  : reason === "source_storage"
+                    ? "The recording could not be verified in private storage. Check your connection and upload again."
+                    : status === 401
+                      ? "Your guest session is no longer active. Start a new call with your available allowance, or sign in to recover saved calls."
+                      : status === 403
+                        ? reason === "trial_allowance_insufficient"
+                          ? "This recording is longer than your remaining analysis minutes. Your recording stays private."
+                          : reason === "trial_ended"
+                            ? "Your free trial has ended. Your recording stays private. Contact AC for more access."
+                            : reason === "trial_used"
+                              ? "You've used your 3 free hours. Your recording stays private. Contact AC for more access."
+                              : reason === "provider_allowance_used"
+                                ? "This analysis allowance has been used. Your recording is saved. Contact the AC team for help."
+                                : reason === "plan_stale"
+                                  ? "This call’s plan changed while it was being prepared. We fetched a fresh plan for you to review."
+                                  : reason === "plan_permission"
+                                    ? "Analysis approval is unavailable for this call. Your recording is saved. Ask the AC team to check its approval and allowance before requesting a fresh plan."
+                                    : "This action is not available with your current access. Ask the AC team to check your permission."
+                        : status === 404
+                          ? "This call is unavailable in your current session. It may have expired or been deleted."
+                          : status === 429
+                            ? "Another call is uploading. Please try again shortly."
+                            : status === 409
+                              ? "Analysis is not available for this call yet. Your recording remains private; try again shortly."
+                              : "This request did not finish. Check your connection and try again.";
     const shown = (reason && FILE_REFUSALS[reason]) || message;
     super(requestId ? `${shown} Request reference: ${requestId}.` : shown);
   }
@@ -428,6 +433,14 @@ export async function acquisition(
         body.detail === ACQUISITION_PAUSED_MESSAGE
       )
         throw new AcquisitionError(503, "execution_paused", requestId);
+      // The server's native audio checker is down: say so, not "try another file".
+      if (
+        body &&
+        typeof body === "object" &&
+        "detail" in body &&
+        body.detail === UPLOAD_CHECKING_DOWN_MESSAGE
+      )
+        throw new AcquisitionError(503, "upload_checking_down", requestId);
     }
     if (response.status === 403) {
       // Translate only an exact, known denial. Never display server/provider

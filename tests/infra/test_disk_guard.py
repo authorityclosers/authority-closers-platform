@@ -48,11 +48,16 @@ elif name == "du":
     print("4096\\t" + args[-1])
 elif name == "docker" and args[:2] == ["image", "inspect"]:
     state = os.environ.get("FAKE_NATIVE", "")
-    if state == "missing":
+    if state == "missing" or (state == "missing_until_load" and not (root / "loaded").exists()):
         sys.exit(1)
     print("0" if state == "unnamed" else "1")
 elif name == "docker" and args[:1] == ["tag"]:
     pass
+elif name == "docker" and args[:1] == ["load"]:
+    (root / "loaded").touch()
+elif name == "ac-notify-owner":
+    (root / "notified").open("a").write(" ".join(args) + "\\n")
+    sys.exit(1 if os.environ.get("FAKE_FAIL") == name else 0)
 elif name == "docker" and args[:2] == ["image", "ls"]:
     if not (root / "pruned").exists():
         print("sha256:example 1GB")
@@ -92,6 +97,7 @@ def guard(tmp_path: Path) -> Path:
         "du",
         "id",
         "ac-archive-put",
+        "ac-notify-owner",
     ]:
         path = tmp_path / "bin" / name
         path.write_text(f"#!{sys.executable}\n{FAKE}")
@@ -133,6 +139,9 @@ def _run(
         FAKE_FAIL=fail,
         FAKE_PROCESS=process,
         FAKE_NATIVE=native,
+        AC_DISK_NOTIFY=str(root / "bin" / "ac-notify-owner"),
+        AC_DISK_STATE=str(root / "state"),
+        AC_DISK_NATIVE_ARTIFACTS=str(root / "artifacts"),
         AC_DISK_NATIVE_UNITS=str(root / "units" / "ac-sales-xray-native-*.service"),
     )
     for key, command in {
@@ -593,3 +602,84 @@ def test_native_images_are_named_before_any_prune(guard: Path, native: str) -> N
         assert tags == []
     log = (guard / "guard.log").read_text()
     assert ("native image missing ref=" + ref in log) is (native == "missing")
+
+
+def _native_unit(root: Path, environment: str, ref: str) -> None:
+    unit = root / "units" / f"ac-sales-xray-native-{environment}.service"
+    unit.parent.mkdir(exist_ok=True)
+    unit.write_text(f"ExecStart=/usr/bin/python3 helper.py --socket /run/x --image-ref {ref}\n")
+
+
+def _native_artifact(root: Path, ref: str, *, honest: bool = True) -> Path:
+    """An installer artifact: the env names the image and the transport sha256 of the tar."""
+    import hashlib
+
+    directory = root / "artifacts" / ("sales-xray-native-" + "a" * 40)
+    directory.mkdir(parents=True)
+    tar = directory / "native-image.tar.gz"
+    tar.write_bytes(b"image bytes")
+    digest = hashlib.sha256(tar.read_bytes() if honest else b"other").hexdigest()
+    (directory / "native-image.env").write_text(
+        f"AC_NATIVE_IMAGE={ref}\nAC_NATIVE_TRANSPORT_SHA256={digest}\n"
+    )
+    return tar
+
+
+REF = "sha256:" + "f" * 64
+
+
+@pytest.mark.parametrize("free", ["1", "100"])
+def test_missing_native_image_is_reloaded_from_the_verified_artifact(
+    guard: Path, free: str
+) -> None:
+    """6 Dec 2026: the pinned production image vanished and uploads failed for 3 days. It is
+    reloaded from the installer's tar, even when free space is fine, and nobody is paged."""
+    for environment in ("production", "staging"):
+        _native_unit(guard, environment, REF)
+    tar = _native_artifact(guard, REF)
+    _run(guard, free=free, native="missing_until_load")
+    loads = [call for call in _calls(guard, "docker") if call[1:2] == ["load"]]
+    assert loads == [["docker", "load", "--input", str(tar)]]
+    assert not (guard / "notified").exists()
+    log = (guard / "guard.log").read_text()
+    assert "native image reloaded ref=" + REF in log
+    assert "native image named ref=" + REF in log
+
+
+def test_native_image_is_not_loaded_from_a_tampered_tar_and_owner_is_told_once(
+    guard: Path,
+) -> None:
+    _native_unit(guard, "production", REF)
+    _native_artifact(guard, REF, honest=False)
+    _run(guard, free="1", native="missing_until_load")
+    _run(guard, free="1", native="missing_until_load")
+    assert [c for c in _calls(guard, "docker") if c[1:2] == ["load"]] == []
+    sent = (guard / "notified").read_text().splitlines()
+    assert len(sent) == 1  # the second run is within the quiet period
+    assert "DOWN" in sent[0] and REF[:19] in sent[0]
+    log = (guard / "guard.log").read_text()
+    assert "sha256 mismatch" in log and "native image alert sent" in log
+
+
+def test_missing_native_image_without_any_artifact_alerts_even_if_disk_is_fine(
+    guard: Path,
+) -> None:
+    _native_unit(guard, "staging", REF)
+    _run(guard, free="100", native="missing")
+    assert len((guard / "notified").read_text().splitlines()) == 1
+
+
+def test_native_alert_failure_is_logged_and_retried(guard: Path) -> None:
+    _native_unit(guard, "production", REF)
+    _run(guard, free="1", native="missing", fail="ac-notify-owner")
+    assert "native image alert FAILED" in (guard / "guard.log").read_text()
+    assert not (guard / "state").exists()  # no quiet-period mark, so the next run tries again
+
+
+def test_missing_development_native_image_is_logged_not_reloaded_or_paged(guard: Path) -> None:
+    _native_unit(guard, "development-live", REF)
+    _native_artifact(guard, REF)
+    _run(guard, free="1", native="missing_until_load")
+    assert [c for c in _calls(guard, "docker") if c[1:2] == ["load"]] == []
+    assert not (guard / "notified").exists()
+    assert "native image missing ref=" + REF in (guard / "guard.log").read_text()

@@ -16,6 +16,10 @@
   review queue, analysis health and product telemetry (its overview and daily export).
   Ids, states, times, counts, costs and model names only; transcripts, quotes, facts'
   values and report text stay in the browser, behind their own audited reads.
+- With operator:read / operator:write (owner, 9 Dec 2026), a key also runs a platform
+  operator's organisation routes (OPERATOR_ROUTES): list organisations, read members and
+  lead rules, create an organisation, add or remove people, change roles, move ownership,
+  cancel invites, save lead rules. The route still checks the person's platform capability.
 """
 
 from __future__ import annotations
@@ -48,7 +52,15 @@ from ac_platform.identity.application import AsyncIdentityApplication, ResolvedA
 from ac_platform.identity.models import Session
 from ac_platform.kernel.authz import ActorContext
 
-SCOPES = ("settings:read", "settings:write", "admin:read", "bugs:read", "bugs:write")
+SCOPES = (
+    "settings:read",
+    "settings:write",
+    "admin:read",
+    "bugs:read",
+    "bugs:write",
+    "operator:read",
+    "operator:write",
+)
 # Bug issues (owner, 25 Oct 2026, v0.93: "mark them fixed via bugs api cli"): a key may
 # hold only these, for the agents' ac-bugs; they reach the issue routes and nothing else.
 BUG_SCOPES = ("bugs:read", "bugs:write")
@@ -63,8 +75,25 @@ BUG_ROUTES: tuple[tuple[str, re.Pattern[str], str], ...] = (
     ("GET", re.compile(r"^/v1/admin/bugs/issues/[0-9A-Za-z-]{1,40}$"), "bugs:read"),
     ("POST", re.compile(r"^/v1/admin/bugs/issues/[0-9A-Za-z-]{1,40}/status$"), "bugs:write"),
 )
-READ_SCOPE = "admin:read"
 _ID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+READ_SCOPE = "admin:read"
+# Platform operator (owner, 9 Dec 2026: a partner runs client organisations by plain request).
+# Only the routes below, and only for a person who also holds the platform capability the
+# route checks (platform_tenants_read to read, platform_organisations_manage to change);
+# the key's scope is the second lock. Seats, billing and plans are not here (BLOCKED too).
+_ORG = r"^/v1/platform/organisations"
+OPERATOR_ROUTES: tuple[tuple[str, re.Pattern[str], str], ...] = (
+    ("GET", re.compile(rf"{_ORG}$"), "operator:read"),
+    ("GET", re.compile(rf"{_ORG}/{_ID}/members$"), "operator:read"),
+    ("GET", re.compile(rf"{_ORG}/{_ID}/lead-rules$"), "operator:read"),
+    ("POST", re.compile(rf"{_ORG}$"), "operator:write"),
+    ("POST", re.compile(rf"{_ORG}/{_ID}/members$"), "operator:write"),
+    ("PATCH", re.compile(rf"{_ORG}/{_ID}/members/{_ID}$"), "operator:write"),
+    ("DELETE", re.compile(rf"{_ORG}/{_ID}/members/{_ID}$"), "operator:write"),
+    ("POST", re.compile(rf"{_ORG}/{_ID}/owner$"), "operator:write"),
+    ("DELETE", re.compile(rf"{_ORG}/{_ID}/invites/{_ID}$"), "operator:write"),
+    ("PUT", re.compile(rf"{_ORG}/{_ID}/lead-rules$"), "operator:write"),
+)
 # The one-click raises Admin offers beside the settings: each saves through its own
 # area, audited there as a cap raise; a key needs settings:write, as for any change.
 ONE_CLICK: tuple[tuple[str, str], ...] = (
@@ -123,6 +152,9 @@ def route_scope(routes: dict[tuple[str, str], str], method: str, path: str) -> s
     if BLOCKED.search(path):
         return None
     for verb, pattern, needed in BUG_ROUTES:
+        if method == verb and pattern.match(path):
+            return needed
+    for verb, pattern, needed in OPERATOR_ROUTES:
         if method == verb and pattern.match(path):
             return needed
     scope = routes.get((method, path))
@@ -211,6 +243,7 @@ class StaffKeys:
             raise ConversationError(
                 "Choose settings:read, with settings:write if it may change settings and"
                 " admin:read if it may read calls, organisations, the review queue and health;"
+                " operator:read and operator:write to run client organisations;"
                 " or bugs:read and bugs:write alone for bug reports and issues."
             )
         active = await self.database.scalar(

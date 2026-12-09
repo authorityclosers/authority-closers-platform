@@ -230,3 +230,23 @@ it("returns to Priority when a refresh empties the selected optional tab", async
     host.querySelector('[role="tabpanel"]')?.getAttribute("aria-labelledby"),
   ).toBe("queue-tab-priority");
 });
+
+it("keeps the Site visits tab off a phone-width Home, and on desktop", async () => {
+  const original = window.matchMedia;
+  window.matchMedia = vi.fn().mockReturnValue({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }) as unknown as typeof window.matchMedia;
+  try {
+    await act(async () => root.render(<WorkQueue />));
+    expect(host.querySelector("#queue-tab-visits")).toBeNull();
+    expect(host.querySelector("#queue-tab-hot")).not.toBeNull();
+  } finally {
+    window.matchMedia = original;
+  }
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await act(async () => root.render(<WorkQueue />));
+  expect(host.querySelector("#queue-tab-visits")).not.toBeNull();
+});

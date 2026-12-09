@@ -628,3 +628,28 @@ it("names a release hold as an update, not paused analysis", async () => {
     "Sales X-Ray is updating",
   );
 });
+
+it("says upload checking is down when the server's audio checker is down", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ detail: "Upload checking is down, we're on it." }),
+          { status: 503, headers: { "x-request-id": "req-down-1" } },
+        ),
+      ),
+  );
+  const failed = await acquisition(`/submissions/${submissionId}/source`).catch(
+    (error: unknown) => error,
+  );
+  expect(failed).toMatchObject({
+    status: 503,
+    reason: "upload_checking_down",
+    requestId: "req-down-1",
+  });
+  const message = String((failed as Error).message);
+  expect(message).toContain("Upload checking is down, we're on it.");
+  expect(message).not.toContain("Try another file");
+});

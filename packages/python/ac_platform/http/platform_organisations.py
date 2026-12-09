@@ -28,12 +28,16 @@ from ac_platform.http.organisation import (
     OrganisationBillingResponse,
     OwnerTransferResponse,
 )
+from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import (
     AuthorizationDenied,
     DomainError,
     ResourceConflict,
     ResourceNotFound,
 )
+from ac_platform.lead_desk import routing_rules
+from ac_platform.lead_desk.errors import DeskError
+from ac_platform.lead_desk.store import LeadDesk, Viewer
 from ac_platform.organisations.invitations import active_pending_invites
 from ac_platform.organisations.seat_grants import (
     GRANT_ACTION,
@@ -182,6 +186,28 @@ class OperatorChangeRoleRequest(ReasonRequest):
 class OperatorTransferOwnerRequest(ReasonRequest):
     # A JSON body carries the identifier as a string.
     person_id: UUID = Field(strict=False)
+
+
+class PlatformOrganisationCreated(_Strict):
+    tenant_id: UUID
+    name: str
+    owner_person_id: UUID
+    replayed: bool = False
+
+
+class OperatorCreateOrganisationRequest(ReasonRequest):
+    """A new client organisation, owned by a person who already has a verified account."""
+
+    name: str = Field(min_length=2, max_length=80)
+    owner_email: str = Field(min_length=3, max_length=320)
+
+
+class OperatorLeadRulesRequest(ReasonRequest):
+    """Replace one organisation's lead rules (the shape of PUT /v1/lead-desk/routing-rules)."""
+
+    expected_revision: int = Field(ge=0)
+    rules: list[dict[str, Any]] = Field(default_factory=list, max_length=30)
+    value_answer: str | None = Field(default=None, max_length=80)
 
 
 def _refusal(error: SeatGrantRefused) -> DomainError:
@@ -510,6 +536,121 @@ def install_platform_organisations_http(
             actor_person_id=auth.resolved.actor.person_id,
             operator_reference=body.reason,
         )
+
+    # ----- operator additions: create an organisation, read and save its lead rules --------
+    # Same capability checks, Idempotency-Key and audit trail as the routes above; a staff
+    # key with operator:write reaches them (admin_settings/staff_keys.py).
+
+    @router.post("", response_model=PlatformOrganisationCreated, status_code=201)
+    async def create_organisation(
+        request: Request,
+        body: OperatorCreateOrganisationRequest,
+        auth: AuthenticatedTransaction = actor_dependency,
+        key: UUID = command_dependency,
+    ) -> PlatformOrganisationCreated:
+        require_safe_origin(request, settings)
+        await require_capability(auth, MANAGE_CAPABILITY)
+        if settings.operations_tenant_id is None or settings.public_learner_tenant_id is None:
+            raise DomainError("Organisation tenant boundaries are not configured.")
+        email = body.owner_email.strip().lower()
+        owners = list(
+            await auth.database.scalars(
+                select(Person).where(func.lower(Person.email) == email).limit(2)
+            )
+        )
+        if len(owners) != 1 or owners[0].email_verified_at is None:
+            raise DomainError(
+                "The owner needs a Sales X-Ray account with a verified e-mail first: "
+                "ask them to sign up, then try again."
+            )
+        result = await OrganisationService(
+            auth.database,
+            operations_tenant_id=settings.operations_tenant_id,
+            public_learner_tenant_id=settings.public_learner_tenant_id,
+        ).create(
+            body.name,
+            owners[0].id,
+            key,
+            f"operator:{auth.resolved.actor.person_id}",
+            reason=body.reason,
+        )
+        await append_audit_event(
+            auth.database,
+            tenant_id=result.tenant_id,
+            actor_person_id=auth.resolved.actor.person_id,
+            actor_type="person",
+            action="platform.organisation_created_by_operator",
+            resource_type="organisation",
+            resource_id=result.tenant_id,
+            payload={"name": result.name, "owner_person_id": str(result.owner_person_id)},
+            reason=body.reason,
+            request_id=f"op-create:{key}",
+        )
+        return PlatformOrganisationCreated(
+            tenant_id=result.tenant_id,
+            name=result.name,
+            owner_person_id=result.owner_person_id,
+            replayed=result.replayed,
+        )
+
+    def lead_desk(auth: AuthenticatedTransaction, tenant_id: UUID) -> LeadDesk:
+        # The operator acts as the organisation's owner, inside the capability check.
+        return LeadDesk(
+            auth.database,
+            Viewer(
+                person_id=auth.resolved.actor.person_id,
+                tenant_id=tenant_id,
+                role="owner",
+                name="Platform operator",
+            ),
+        )
+
+    @router.get("/{tenant_id}/lead-rules")
+    async def lead_rules(
+        tenant_id: UUID, auth: AuthenticatedTransaction = actor_dependency
+    ) -> dict[str, Any]:
+        await require_organisation(auth, tenant_id, READ_CAPABILITY)
+        try:
+            view = await lead_desk(auth, tenant_id).routing_view()
+        except DeskError as error:
+            raise DomainError(str(error)) from None
+        return view.model_dump(mode="json", by_alias=True)
+
+    @router.put("/{tenant_id}/lead-rules")
+    async def save_lead_rules(
+        request: Request,
+        tenant_id: UUID,
+        body: OperatorLeadRulesRequest,
+        auth: AuthenticatedTransaction = actor_dependency,
+        key: UUID = command_dependency,
+    ) -> dict[str, Any]:
+        require_safe_origin(request, settings)
+        await require_organisation(auth, tenant_id, MANAGE_CAPABILITY)
+        try:
+            command = routing_rules.RoutingCommand(
+                expected_revision=body.expected_revision,
+                rules=tuple(routing_rules.Rule(**rule) for rule in body.rules),
+                value_answer=body.value_answer,
+            )
+        except ValueError as error:
+            raise DomainError(f"These lead rules are not valid: {error}") from None
+        try:
+            view = await lead_desk(auth, tenant_id).save_routing(command)
+        except DeskError as error:
+            raise DomainError(str(error)) from None
+        await append_audit_event(
+            auth.database,
+            tenant_id=tenant_id,
+            actor_person_id=auth.resolved.actor.person_id,
+            actor_type="person",
+            action="platform.lead_rules_saved_by_operator",
+            resource_type="lead_rules",
+            resource_id=tenant_id,
+            payload={"rules": len(view.rules), "revision": view.revision},
+            reason=body.reason,
+            request_id=f"op-rules:{key}",
+        )
+        return view.model_dump(mode="json", by_alias=True)
 
     application.include_router(router)
 

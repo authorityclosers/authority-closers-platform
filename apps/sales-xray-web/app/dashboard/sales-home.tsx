@@ -35,6 +35,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { LibrarySubmission } from "../acquisition-client";
 import { can } from "../organisation/roles";
 import { VisitMetricsCard } from "./visit-metrics";
+import { useWideHome } from "./wide-home";
 import { WorkQueue } from "./work-queue";
 import { FirstRun } from "./first-run";
 import { MyTasks, SellerBlocks, useSidesAccess } from "./seller-home";
@@ -410,6 +411,11 @@ function brandNew(desk: HomeDesk): boolean {
   );
 }
 
+/** Visits and bookings on desktop Home only (see wide-home.ts). */
+function DesktopVisitMetrics({ scope }: { scope: "team" | "mine" }) {
+  return useWideHome() ? <VisitMetricsCard scope={scope} /> : null;
+}
+
 export function SalesHome({
   manager,
   layout = "v1",
@@ -522,7 +528,7 @@ export function SalesHome({
           <SellerHome state={desk} onDrawn={onDrawn} />
         )}
       </div>
-      <VisitMetricsCard scope={shown} />
+      <DesktopVisitMetrics scope={shown} />
       {shown === "mine" ? <WorkQueue /> : null}
     </div>
   );
