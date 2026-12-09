@@ -198,6 +198,7 @@ def test_mcp_lists_tools_and_changes_a_setting() -> None:
         "get_call_map",
         "get_review_queue",
         "get_health",
+        *[tool["name"] for tool in cli.OPERATOR_TOOLS],
     ]
     changed = cli.handle(
         client,
@@ -333,3 +334,50 @@ def test_raise_is_the_one_click_route_with_the_revision_it_read() -> None:
     assert _run(["raise", "call-data-fast"], fake)[0] == 2
     assert _run(["raise", "lead-ai", "--to", "300"], fake)[0] == 2
     assert all(method == "GET" for method, *_ in fake.seen[before:])
+
+
+ORG = "9dba800c-11de-4564-9e4c-e8b0f2bdfca6"
+PERSON = "0e0c53a2-8a65-4c2d-9d3b-5bd7a1f6c2aa"
+
+
+def test_operator_tools_call_the_platform_routes_with_a_reason_and_an_idempotency_key() -> None:
+    fake = _fake()
+    fake.answers[("POST", "/v1/platform/organisations")] = (201, {"tenant_id": ORG})
+    fake.answers[("PUT", f"/v1/platform/organisations/{ORG}/lead-rules")] = (200, {"revision": 4})
+    client = cli.Client(KEY, "https://admin.example", fake)
+    made = client.operator(
+        "operator_create_organisation",
+        {"name": "XYZ Realty", "owner_email": "abc@example.com", "reason": "partner order"},
+    )
+    assert made == {"tenant_id": ORG}
+    method, path, headers, body = fake.seen[-1]
+    assert (method, path) == ("POST", "/v1/platform/organisations")
+    assert body == {
+        "reason": "partner order",
+        "name": "XYZ Realty",
+        "owner_email": "abc@example.com",
+    }
+    assert len(headers["Idempotency-key"]) == 36
+    client.operator(
+        "operator_set_lead_rules",
+        {
+            "organisation_id": ORG,
+            "expected_revision": 3,
+            "rules": [{"name": "Form A", "give_to": [PERSON]}],
+            "reason": "form A to Asha",
+        },
+    )
+    method, path, _headers, body = fake.seen[-1]
+    assert (method, path) == ("PUT", f"/v1/platform/organisations/{ORG}/lead-rules")
+    assert body["expected_revision"] == 3 and body["rules"][0]["give_to"] == [PERSON]
+
+
+def test_operator_changes_refuse_a_missing_reason_or_a_bad_id() -> None:
+    client = cli.Client(KEY, "https://admin.example", _fake())
+    with pytest.raises(cli.UsageError):
+        client.operator("operator_remove_member", {"organisation_id": ORG, "person_id": PERSON})
+    with pytest.raises(cli.UsageError):
+        client.operator(
+            "operator_set_role",
+            {"organisation_id": "nope", "person_id": PERSON, "role": "admin", "reason": "why"},
+        )
