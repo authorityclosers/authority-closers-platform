@@ -224,6 +224,19 @@ healthy core identity, backup support and equal migration heads must be availabl
 for the canonical application-only rollback. Missing rollback pins refuse before
 Docker load, unit replacement or activation publication.
 
+### Native image missing on the host
+
+Production and staging native units are pinned to an image digest that only exists in the
+host's Docker store. `ac-disk-guard` checks every pinned image on every 10-minute run. If a
+production or staging image is missing it reloads it with `docker load` from the installer
+artifact (`artifacts/sales-xray-native-<sha>/native-image.tar.gz`) only when that artifact's
+`native-image.env` names the same digest and the tar's sha256 equals
+`AC_NATIVE_TRANSPORT_SHA256`. Otherwise it sends the owner one Telegram message per six hours
+(`native image alert sent` in `/var/log/ac-disk-guard.log`). Manual fix: `docker load -i` that
+tar, then `docker image inspect <digest>`. While the image is missing, uploads answer 503
+"Upload checking is down, we're on it." and the API logs
+`native upload preflight unavailable`.
+
 The predecessor descriptor must come from the target environment's existing
 root-owned `operator-inputs/<env>` and be pinned by its recorded SHA-256. Read
 that path/hash from the successful native installation receipt; do not generate a substitute unit

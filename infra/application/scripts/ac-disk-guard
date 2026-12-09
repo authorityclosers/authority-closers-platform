@@ -79,17 +79,64 @@ command_step() {
     return "$status"
 }
 # The native C1 images run only on demand and may be loaded without a name, so a prune of
-# unnamed images deleted one and C1 failed on staging and production (16 Nov 2026). Name
-# every image a native helper unit runs before pruning; say so if one is missing.
+# unnamed images deleted one and C1 failed on staging and production (16 Nov 2026). On
+# 6 Dec 2026 the production/staging image vanished outright and every upload failed its audio
+# check for three days with nobody told. So, on EVERY run (also when free space is fine):
+# name each image a native helper unit runs; if one is missing, reload it from the installer's
+# verified artifact tar, and if that is impossible tell the owner. Only production and staging
+# page the owner; a missing development image is logged.
+NOTIFY=${AC_DISK_NOTIFY:-/usr/local/sbin/ac-notify-owner}
+NATIVE_ARTIFACTS=${AC_DISK_NATIVE_ARTIFACTS:-/srv/authority-closers/application/artifacts}
+NATIVE_STATE=${AC_DISK_STATE:-/var/lib/ac-disk-guard}
+NATIVE_ALERT_MINUTES=${AC_DISK_NATIVE_ALERT_MINUTES:-360}
+native_alert() {
+    local ref=$1 unit=$2 why=$3 mark="$NATIVE_STATE/native-alert-${2}-${1:7:12}"
+    if [ -n "$(find "$mark" -mmin "-$NATIVE_ALERT_MINUTES" 2>/dev/null)" ]; then return 0; fi
+    if "$NOTIFY" "Sales X-Ray upload checking is DOWN: native audio image ${ref:0:19} for $unit is missing ($why). Uploads fail until it is reloaded: docker load the native-image.tar.gz from the matching installer artifact." >/dev/null 2>&1; then
+        say "native image alert sent ref=$ref unit=$unit"
+        { mkdir -p -- "$NATIVE_STATE" && : > "$mark"; } 2>/dev/null || true
+    else
+        say "native image alert FAILED ref=$ref unit=$unit"
+    fi
+}
+# Print the verified tar for this image ref, or nothing. Verified = the artifact env names
+# this ref and its transport sha256 matches the tar's actual sha256.
+native_tar_for() {
+    local ref=$1 env dir want have
+    for env in "$NATIVE_ARTIFACTS"/sales-xray-native-*/native-image.env; do
+        [ -f "$env" ] && [ ! -L "$env" ] || continue
+        dir=$(dirname "$env")
+        grep -qx -- "AC_NATIVE_IMAGE=$ref" "$env" || continue
+        want=$(grep -o -- '^AC_NATIVE_TRANSPORT_SHA256=[0-9a-f]\{64\}$' "$env" | head -n 1 | cut -d= -f2 || true)
+        [ -n "$want" ] && [ -f "$dir/native-image.tar.gz" ] && [ ! -L "$dir/native-image.tar.gz" ] || continue
+        have=$(sha256sum -- "$dir/native-image.tar.gz" | cut -d' ' -f1) || continue
+        if [ "$have" = "$want" ]; then printf '%s\n' "$dir/native-image.tar.gz"; return 0; fi
+        say "native artifact tar sha256 mismatch dir=$(basename "$dir")"
+    done
+    return 1
+}
 protect_native_images() {
-    local unit ref tags
+    local unit ref tags tar critical
     for unit in ${AC_DISK_NATIVE_UNITS:-/etc/systemd/system/ac-sales-xray-native-*.service}; do
         [ -f "$unit" ] && [ ! -L "$unit" ] || continue
         ref=$(grep -o -- '--image-ref sha256:[0-9a-f]\{64\}' "$unit" | head -n 1 | cut -d' ' -f2 || true)
         [ -n "$ref" ] || continue
+        critical=0
+        case "$(basename "$unit")" in
+            ac-sales-xray-native-production.service|ac-sales-xray-native-staging.service) critical=1 ;;
+        esac
         if ! tags=$("$DOCKER" image inspect "$ref" --format '{{len .RepoTags}}' 2>/dev/null); then
             say "native image missing ref=$ref unit=$(basename "$unit")"
-            continue
+            [ "$critical" = 1 ] || continue
+            if tar=$(native_tar_for "$ref") \
+                && command_step "$DOCKER" load --input "$tar" \
+                && "$DOCKER" image inspect "$ref" >/dev/null 2>&1; then
+                say "native image reloaded ref=$ref unit=$(basename "$unit") from=$(basename "$(dirname "$tar")")"
+                tags=0
+            else
+                native_alert "$ref" "$(basename "$unit")" "no verified artifact tar could restore it"
+                continue
+            fi
         fi
         if [ "$tags" = "0" ]; then
             command_step "$DOCKER" tag "$ref" "ac-sales-xray-native:kept-${ref:7:12}" \
@@ -100,7 +147,6 @@ protect_native_images() {
 # Docker prune prints IDs and a total; preserve the per-image sizes as well.
 docker_images() {
     local before after row image size status=0
-    protect_native_images
     before=$("$DOCKER" image ls --filter dangling=true --no-trunc --format '{{.ID}} {{.Size}}') \
         || { say 'Docker image size inventory failed'; before=""; }
     command_step "$DOCKER" image prune -f || status=$?
@@ -284,6 +330,8 @@ PYRAW
 ); then say "telemetry_spool=$spool_inventory";
 else say 'telemetry spool inventory failed'; fi
 measure
+# Never skipped by the free-space shortcut below; a failure here must not stop cleanup.
+protect_native_images || say 'native image check failed'
 if met_target; then say "target met free_bytes=$FREE target_gb=$TARGET_FREE_GB; no cleanup"; exit 0; fi
 step docker-images docker_images
 step docker-builder command_step "$DOCKER" builder prune -f

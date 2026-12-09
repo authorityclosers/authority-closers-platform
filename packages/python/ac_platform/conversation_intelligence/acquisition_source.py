@@ -8,10 +8,15 @@ durable worker still publishes C0/C1 under its job lease.
 
 from __future__ import annotations
 
+import logging
+import math
+import shutil
+import struct
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from ac_platform.conversation_intelligence.acquisition_sessions import MeasuredSource
 from ac_platform.conversation_intelligence.application import ConversationError
@@ -31,6 +36,46 @@ class NativePreflightTimeout(ConversationError):
     """The bounded upload admission window expired before native verification."""
 
     status = 408
+
+
+NATIVE_UNAVAILABLE_MESSAGE = "Upload checking is down, we're on it."
+
+
+class NativeServiceUnavailable(ConversationError):
+    """The native audio checker itself cannot run (not a problem with the user's file).
+
+    6 Dec 2026: the helper's image was gone and every upload said "Try another file" for days.
+    """
+
+    status = 503
+
+
+# Failures a user's file can never cause: the helper's own setup or Docker.
+_NATIVE_SERVICE_CODES = frozenset(
+    {
+        "native_runtime_configuration_invalid",
+        "native_runtime_image_not_immutable",
+        "native_runtime_docker_unavailable",
+        "native_runtime_container_cleanup_failed",
+    }
+)
+# "native_runtime_failed" is what a missing image, a dead helper and an undecodable file all
+# return, so a known-good probe decides. Remember the answer briefly so a burst of bad files
+# does not start a container each.
+_NATIVE_PROBE_SECONDS = 60.0
+_native_probe: tuple[float, bool] | None = None
+_log = logging.getLogger(__name__)
+
+
+def _probe_wav() -> bytes:
+    """One second of a 440 Hz tone: 16 kHz mono 16-bit PCM."""
+    rate = HOSTED_C1_RATE
+    pcm = b"".join(
+        struct.pack("<h", int(8000 * math.sin(2 * math.pi * 440 * i / rate))) for i in range(rate)
+    )
+    header = b"RIFF" + struct.pack("<I", 36 + len(pcm)) + b"WAVEfmt "
+    header += struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16) + b"data"
+    return header + struct.pack("<I", len(pcm)) + pcm
 
 
 _ASF_HEADER = UUID("75b22630-668e-11cf-a6d9-00aa0062ce6c").bytes_le
@@ -280,6 +325,29 @@ class MeasuredUpload:
 class NativeUploadPreflight:
     runtime: NativeRuntime
 
+    def _probe_works(self, directory: Path) -> bool:
+        """Whether the helper can check a known-good recording right now."""
+        global _native_probe  # noqa: PLW0603 -- a tiny process-wide cache
+        now = time.monotonic()
+        if _native_probe is not None and now - _native_probe[0] < _NATIVE_PROBE_SECONDS:
+            return _native_probe[1]
+        job = uuid4()
+        source = directory / f"probe-{job}.wav"
+        destination = directory / f"probe-{job}"
+        works = False
+        try:
+            source.write_bytes(_probe_wav())
+            call = getattr(self.runtime, "validate_source", None) or self.runtime.inspect
+            call(source, destination, job_id=job, rate=HOSTED_C1_RATE)
+            works = True
+        except (NativeRuntimeError, ValueError, KeyError, TypeError, OSError):
+            works = False
+        finally:
+            source.unlink(missing_ok=True)
+            shutil.rmtree(destination, ignore_errors=True)
+        _native_probe = (now, works)
+        return works
+
     def measure(self, path: Path, submission_id: UUID, expected_sha256: str) -> MeasuredUpload:
         if type(submission_id) is not UUID or not path.is_file() or path.is_symlink():
             raise ConversationError("The original upload is unavailable.")
@@ -364,6 +432,16 @@ class NativeUploadPreflight:
                 raise NativePreflightTimeout(
                     "The recording took too long to verify before the upload window expired."
                 ) from None
+            if error.code in _NATIVE_SERVICE_CODES or (
+                error.code == "native_runtime_failed" and not self._probe_works(path.parent)
+            ):
+                _log.error(
+                    "native upload preflight unavailable: code=%s submission=%s; "
+                    "check the native helper unit and its pinned docker image",
+                    error.code,
+                    submission_id,
+                )
+                raise NativeServiceUnavailable(NATIVE_UNAVAILABLE_MESSAGE) from None
             raise ConversationError(
                 "The audio length could not be verified. Try another file."
             ) from None
