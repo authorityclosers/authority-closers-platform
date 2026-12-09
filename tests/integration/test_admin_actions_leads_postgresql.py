@@ -29,9 +29,9 @@ from ac_platform.authorization.application import CapabilityApplication
 from ac_platform.authorization.policy import CapabilityScope
 from ac_platform.http.auth import install_identity_http
 from ac_platform.http.problem import register_problem_handlers
-from ac_platform.integrations import keys
 from ac_platform.identity.models import Person
 from ac_platform.identity.models import Session as IdentitySession
+from ac_platform.integrations import keys
 from ac_platform.kernel.authz import ActorContext
 from ac_platform.lead_desk.models import Lead
 from ac_platform.organisations.service import OrganisationService
