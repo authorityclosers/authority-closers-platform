@@ -175,7 +175,7 @@ import { dueWords, whyLine } from "./desk-view";
 import type { Kind, StageView } from "./journey/journey-client";
 import { stageTone as stageDot } from "./journey/stage-look";
 import { firstCallWords, ownerNote } from "./owner-words";
-import { arrivedAt, fullTime, metaWhen } from "./arrival";
+import { arrivedAt, cameInWords, fullTime, metaWhen } from "./arrival";
 import { phoneCallText } from "./phone-call-text";
 import { several, usePipelines } from "./use-pipelines";
 import { afterCall } from "./after-call";
@@ -2699,7 +2699,7 @@ export function storyLines(
   now: Date = new Date(),
 ): string[] {
   const lead = detail.lead;
-  const when_ = ago(lead.created_at, now);
+  const when_ = ago(arrivedAt(lead), now);
   const lines = [
     lead.source === "manual"
       ? `Added by hand ${when_}.`
@@ -4623,14 +4623,15 @@ export function LeadCard({
   // A Meta lead says when Meta made it, at the top (Shivam's review, 17 Nov
   // 2026: "Meta ad · 16 Nov, 10:42"); the time it reached Sales X-Ray stays in
   // the Timeline for owners and managers.
+  // Every other source says it too, "Came in 9 Dec, 2:31 pm" (Bipin, 9 Dec 2026).
   const metaTime =
-    sourceKind(lead) === "meta" && lead.received_at
-      ? `Meta ad · ${metaWhen(lead.received_at)}`
-      : null;
+    sourceKind(lead) === "meta"
+      ? `Meta ad · ${metaWhen(arrivedAt(lead))}`
+      : cameInWords(lead);
   const facts = [
     lead.city,
     // The source's kind; the page they came from is the brief's (Leads part 06).
-    metaTime ? null : shortSource(lead).split(" · ")[0],
+    sourceKind(lead) === "meta" ? null : shortSource(lead).split(" · ")[0],
     lead.side === "cold" ? "Cold" : "Inbound",
   ]
     .filter(Boolean)

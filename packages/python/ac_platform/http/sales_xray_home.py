@@ -11,7 +11,9 @@ opens, in order:
    data while another workspace does;
 2. else the workspace with their most recent Sales X-Ray data: leads they own,
    calls they recorded or analysed, and for an owner or admin anything there;
-3. else their newest organisation;
+3. else their newest organisation (so a person whose only company workspace sits beside
+   an empty Personal lands in the company; Personal counts as "last open" only while it
+   holds some of their data);
 4. else Personal.
 
 Only workspaces Sales X-Ray serves (Personal and active registered
@@ -171,14 +173,20 @@ async def sales_xray_home(
     if exclude_session_id is not None:
         earlier = earlier.where(SessionRow.id != exclude_session_id)
     last = await database.scalar(earlier)
+    personal = settings.public_learner_tenant_id
+    organisations = [place for place in places.values() if place.tenant_id != personal]
+    # An empty Personal is not "where they were": a person added to a company workspace
+    # (Bipin, 9 Dec 2026) who once landed in Personal, e.g. after a closed invitation
+    # link, would otherwise stay there for ever. Personal counts as last used only while
+    # it holds some of their data or they have no organisation.
+    if last == personal and personal not in latest and organisations:
+        last = None
     if last is not None and (last in latest or not latest):
         return last
     if latest:
         return max(latest, key=lambda tenant_id: latest[tenant_id])
     if last is not None:
         return last
-    personal = settings.public_learner_tenant_id
-    organisations = [place for place in places.values() if place.tenant_id != personal]
     if organisations:
         return max(organisations, key=lambda place: place.joined).tenant_id
     return personal if personal in places else None

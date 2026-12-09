@@ -97,6 +97,17 @@ class PendingInvitesResponse(BaseModel):
     invites: list[PendingInviteResponse]
 
 
+class InviteMembershipResponse(BaseModel):
+    """Whether the signed-in person is already an active member of the organisation an
+    invitation was for (a used, withdrawn or expired link they clicked late). Only a
+    member is told the organisation; anyone else gets ``member: false`` and nothing."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    member: bool
+    tenant_id: UUID | None = None
+    organisation_name: str | None = None
+
+
 class AcceptedInviteResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     invite_id: UUID
@@ -333,6 +344,40 @@ def install_organisation_http(
                 if not policies[invite.id].expired(datetime.now(UTC))
             ]
         )
+
+    @router.get("/invites/{invite_id}/membership", response_model=InviteMembershipResponse)
+    async def invite_membership(
+        invite_id: UUID,
+        response: Response,
+        auth: AuthenticatedTransaction = person_read_dependency,
+    ) -> InviteMembershipResponse:
+        """Bipin's late click (9 Dec 2026): an invitation that is no longer open, for a
+        person who is already in that organisation, reads "You're already in …"."""
+        response.headers["cache-control"] = "private, no-store"
+        response.headers["vary"] = "Cookie"
+        row = (
+            await auth.database.execute(
+                select(Tenant.id, Tenant.name)
+                .select_from(OrganisationInvite)
+                .join(Tenant, Tenant.id == OrganisationInvite.tenant_id)
+                .join(
+                    Membership,
+                    (Membership.tenant_id == Tenant.id)
+                    & (Membership.person_id == auth.resolved.actor.person_id),
+                )
+                .where(
+                    OrganisationInvite.id == invite_id,
+                    Tenant.status == "active",
+                    Membership.status == "active",
+                    Membership.ended_at.is_(None),
+                    Membership.role != "processing",
+                )
+                .limit(1)
+            )
+        ).first()
+        if row is None:
+            return InviteMembershipResponse(member=False)
+        return InviteMembershipResponse(member=True, tenant_id=row[0], organisation_name=row[1])
 
     @router.post("/invites/{invite_id}/accept", response_model=AcceptedInviteResponse)
     async def accept_invite(

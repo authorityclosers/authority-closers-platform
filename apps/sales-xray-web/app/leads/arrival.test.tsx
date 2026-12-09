@@ -11,6 +11,8 @@ vi.mock("next/link", () => ({
 
 import {
   arrivedShort,
+  cameInAt,
+  cameInWords,
   forgetSeen,
   isNewSince,
   SEEN_KEY,
@@ -95,6 +97,34 @@ it("says when a lead came in, short", () => {
     "12 Oct 2025",
   );
   expect(timelineWords(before(130), NOW)).toMatch(/16 Nov 2026.* · 2 h ago$/);
+});
+
+it("says the original generated time, labelled Came in", () => {
+  const filed = new Date(2026, 11, 9, 16, 5).toISOString();
+  const sent = new Date(2026, 11, 9, 14, 31).toISOString();
+  const now = new Date(2026, 11, 9, 17, 0);
+  // A Meta lead: the form's time, not when Sales X-Ray filed it.
+  expect(
+    cameInWords({ source: "meta", created_at: filed, received_at: sent }, now),
+  ).toBe("Came in 9 Dec, 2:31 pm");
+  // Nothing from the source: when it was filed. By hand says Added.
+  expect(cameInWords({ source: "webhook", created_at: filed }, now)).toBe(
+    "Came in 9 Dec, 4:05 pm",
+  );
+  expect(cameInWords({ source: "manual", created_at: filed }, now)).toBe(
+    "Added 9 Dec, 4:05 pm",
+  );
+  // A file's enquiry date has no clock time, so no made-up "12:00 am".
+  expect(
+    cameInAt(
+      {
+        source: "csv",
+        created_at: filed,
+        received_at: new Date(2026, 10, 3).toISOString(),
+      },
+      now,
+    ),
+  ).toBe("3 Nov");
 });
 
 it("marks a lead New only when it came in after the last visit", () => {
