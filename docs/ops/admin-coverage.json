@@ -3080,12 +3080,14 @@
    "groups": [
     "C"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.calls_by_seller"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -5323,10 +5325,12 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.effort"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -9138,12 +9142,14 @@
    "groups": [
     "B"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.activity"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -14147,12 +14153,14 @@
    "groups": [
     "C"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.day_summary"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -14191,12 +14199,14 @@
    "groups": [
     "C"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.performance"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -14234,10 +14244,12 @@
    "groups": [
     "C"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.activity"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -14271,12 +14283,14 @@
    "groups": [
     "C"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.pipeline"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -14310,12 +14324,14 @@
    "groups": [
     "C"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.performance"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -14357,10 +14373,12 @@
    "groups": [
     "A"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.activity"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -14394,12 +14412,14 @@
    "groups": [
     "C"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "reports.calls_by_seller"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {

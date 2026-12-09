@@ -6,6 +6,7 @@ from ac_platform.admin_actions import (  # noqa: F401
     leads,
     people,
     profile,
+    reports,
     runner,
     workspaces,
 )

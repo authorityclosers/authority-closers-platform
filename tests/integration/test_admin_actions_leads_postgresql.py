@@ -253,6 +253,17 @@ def test_lead_admin_actions(postgres_harness, monkeypatch):  # noqa: F811
                 )
                 assert hours["after"]["days"] == [0, 1, 2, 3, 4, 5]
 
+                # The team numbers, as the owner sees them.
+                for name, extra in (
+                    ("reports.performance", {"days": 7}),
+                    ("reports.effort", {"days": 1}),
+                    ("reports.activity", {"days": 7}),
+                    ("reports.calls_by_seller", {"start": "2026-12-01", "end": "2026-12-09"}),
+                    ("reports.pipeline", {"days": 30}),
+                    ("reports.day_summary", {}),
+                ):
+                    assert (await call(name, extra))["result"] is not None, name
+
                 # Integrations: the key shows by prefix, never itself; revoke it.
                 seen = await call("integrations.list", {})
                 [org_row] = seen["result"]["organisations"]
