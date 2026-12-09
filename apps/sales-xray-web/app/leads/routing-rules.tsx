@@ -29,10 +29,13 @@ import { SaveBar } from "./app-card";
 import { FormChecklist, type ChecklistForm } from "./form-checklist";
 import {
   conditionReady,
+  autoName,
   conditionWords,
   MAX_FORM_VALUES,
+  nameRepeatsLine,
   readRouting,
   ROUTING_CHANGED,
+  ruleLine,
   ruleReady,
   RoutingError,
   saveRouting,
@@ -50,7 +53,6 @@ const FIELDS: { key: ConditionField; label: string }[] = [
   { key: "city", label: "City" },
   { key: "language", label: "Language" },
   { key: "interest", label: "Interest" },
-  { key: "form", label: "Lead form" },
   { key: "answer", label: "Form answer" },
   { key: "value", label: "Value" },
 ];
@@ -71,16 +73,17 @@ const split = (text: string) =>
     .map((part) => part.trim())
     .filter(Boolean);
 
-function names(routing: Routing, ids: string[]): string {
-  const named = ids.map(
-    (id) =>
-      routing.people.find((person) => person.person_id === id)?.name ??
-      "Someone",
-  );
-  return named.length > 2
-    ? `${named.slice(0, 2).join(", ")} and ${named.length - 2} more`
-    : named.join(" and ");
+/** A rule's first "Lead form" condition is the simple part of the rule (the
+ *  form); every other condition is a "more condition". */
+function splitWhen(when: Condition[]): { forms: string[]; extra: Condition[] } {
+  const at = when.findIndex((item) => item.field === "form");
+  if (at < 0) return { forms: [], extra: when };
+  return {
+    forms: when[at].field === "form" ? when[at].values : [],
+    extra: when.filter((_, index) => index !== at),
+  };
 }
+const extraConditions = (rule: RoutingRule) => splitWhen(rule.when).extra;
 
 export function RoutingRules() {
   const titleId = useId();
@@ -183,13 +186,15 @@ export function RoutingRules() {
                   <span className={styles.number} aria-hidden="true">
                     {index + 1}
                   </span>
-                  <strong>{rule.name}</strong>
+                  <strong className={styles.sentence}>
+                    {ruleLine(rule, routing)}
+                  </strong>
                   {routing.can_edit ? (
                     <input
                       type="checkbox"
                       role="switch"
                       className={styles.switch}
-                      aria-label={`${rule.name}: ${rule.enabled ? "on" : "off"}`}
+                      aria-label={`${ruleLine(rule, routing)}: ${rule.enabled ? "on" : "off"}`}
                       checked={rule.enabled}
                       onChange={(event) =>
                         edit(
@@ -203,39 +208,43 @@ export function RoutingRules() {
                     />
                   ) : null}
                 </div>
-                <p className={styles.line}>
-                  <span className={styles.lead}>When</span>
-                  {rule.when.map((condition, at) => (
-                    <span key={at} className={styles.chip}>
-                      {conditionWords(condition, routing)}
+                {rule.give_to.length > 1 ? (
+                  <p className={styles.line}>
+                    <span className={styles.faces} aria-hidden="true">
+                      {rule.give_to.slice(0, 4).map((id) => (
+                        <PersonAvatar
+                          key={id}
+                          personId={id}
+                          name={
+                            routing.people.find(
+                              (person) => person.person_id === id,
+                            )?.name ?? "?"
+                          }
+                          size={24}
+                        />
+                      ))}
                     </span>
-                  ))}
-                </p>
-                <p className={styles.line}>
-                  <span className={styles.lead}>Give to</span>
-                  <span className={styles.faces} aria-hidden="true">
-                    {rule.give_to.slice(0, 4).map((id) => (
-                      <PersonAvatar
-                        key={id}
-                        personId={id}
-                        name={
-                          routing.people.find(
-                            (person) => person.person_id === id,
-                          )?.name ?? "?"
-                        }
-                        size={24}
-                      />
+                    <span className={styles.sub}>In turn</span>
+                  </p>
+                ) : null}
+                {extraConditions(rule).length ? (
+                  <p className={styles.line}>
+                    <span className={styles.lead}>Only when</span>
+                    {extraConditions(rule).map((condition, at) => (
+                      <span key={at} className={styles.chip}>
+                        {conditionWords(condition, routing)}
+                      </span>
                     ))}
-                  </span>
-                  <span>
-                    {names(routing, rule.give_to)}
-                    {rule.give_to.length > 1 ? ", in turn" : ""}
-                  </span>
-                </p>
+                  </p>
+                ) : null}
+                {nameRepeatsLine(rule, routing) ? null : (
+                  <p className={styles.sub}>Called “{rule.name}”</p>
+                )}
                 {routing.can_edit ? (
                   <div className={styles.ruleActions}>
                     <Button
                       variant="ghost"
+                      aria-label={`Edit ${ruleLine(rule, routing)}`}
                       onClick={() => setEditing({ index, rule })}
                     >
                       <Pencil size={16} aria-hidden="true" />
@@ -243,7 +252,7 @@ export function RoutingRules() {
                     </Button>
                     <Button
                       variant="ghost"
-                      aria-label={`Move ${rule.name} up`}
+                      aria-label={`Move ${ruleLine(rule, routing)} up`}
                       disabled={index === 0}
                       onClick={() => move(index, -1)}
                     >
@@ -251,11 +260,21 @@ export function RoutingRules() {
                     </Button>
                     <Button
                       variant="ghost"
-                      aria-label={`Move ${rule.name} down`}
+                      aria-label={`Move ${ruleLine(rule, routing)} down`}
                       disabled={index === rules.length - 1}
                       onClick={() => move(index, 1)}
                     >
                       <ArrowDown size={16} aria-hidden="true" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      aria-label={`Delete ${ruleLine(rule, routing)}`}
+                      onClick={() =>
+                        edit(rules.filter((_, at) => at !== index))
+                      }
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                      Delete
                     </Button>
                   </div>
                 ) : null}
@@ -265,8 +284,7 @@ export function RoutingRules() {
         </ol>
       ) : (
         <p className={styles.empty}>
-          No rules for some leads yet. Add one to send leads from a source, a
-          city or a language to the right people first.
+          No rules yet. Add one: pick a form, then who gets its leads.
         </p>
       )}
 
@@ -279,7 +297,7 @@ export function RoutingRules() {
                 id: null,
                 name: "",
                 enabled: true,
-                when: [blank("source", routing)],
+                when: [],
                 give_to: [],
               },
             })
@@ -362,14 +380,36 @@ function RuleSheet({
   const [draft, setDraft] = useState<RoutingRule>(
     () => rule ?? { id: null, name: "", enabled: true, when: [], give_to: [] },
   );
+  // The form is step one; everything else lives under "More conditions".
+  const [{ forms, extra }, setParts] = useState(() => splitWhen(draft.when));
+  const when = (): Condition[] => [
+    ...(forms.length ? [{ field: "form" as const, values: forms }] : []),
+    ...extra,
+  ];
   const set = (patch: Partial<RoutingRule>) =>
     setDraft((current) => ({ ...current, ...patch }));
+  const setExtra = (next: Condition[]) => setParts({ forms, extra: next });
   const setCondition = (at: number, next: Condition) =>
-    set({
-      when: draft.when.map((item, index) => (index === at ? next : item)),
-    });
+    setExtra(extra.map((item, index) => (index === at ? next : item)));
   const needsValue =
-    draft.when.some((item) => item.field === "value") && !valueAnswer;
+    extra.some((item) => item.field === "value") && !valueAnswer;
+  const complete = { ...draft, when: when() };
+  // No name typed: the rule is named by what it says. A name that was the
+  // automatic one follows the rule when it changes.
+  const wasAuto = !rule || rule.name === autoName(rule, routing);
+  const finished = (): RoutingRule => {
+    const typed = draft.name.trim();
+    return {
+      ...draft,
+      when: when(),
+      name:
+        !typed || (wasAuto && typed === rule?.name)
+          ? autoName(complete, routing)
+          : typed,
+    };
+  };
+  const ready = ruleReady({ ...complete, name: "x" }) && !needsValue;
+  const sayWhy = !forms.length && !extra.length;
 
   return (
     <Sheet
@@ -387,8 +427,8 @@ function RuleSheet({
           <Button onClick={onClose}>Cancel</Button>
           <Button
             variant="primary"
-            disabled={!ruleReady(draft) || needsValue}
-            onClick={() => onDone({ ...draft, name: draft.name.trim() })}
+            disabled={!ready}
+            onClick={() => onDone(finished())}
           >
             Done
           </Button>
@@ -396,71 +436,40 @@ function RuleSheet({
       }
     >
       <div className={styles.sheet}>
-        <Field label="Name">
-          <input
-            value={draft.name}
-            maxLength={60}
-            placeholder="Big budgets to Priya"
-            onChange={(event) => set({ name: event.target.value })}
+        <div className={styles.block} role="group" aria-label="Form">
+          <h3>
+            <span className={styles.step} aria-hidden="true">
+              1
+            </span>
+            Form
+          </h3>
+          <FormChecklist
+            label="Lead forms"
+            forms={checklistForms(routing)}
+            selected={new Set(forms)}
+            defaultOnlyActive
+            onChange={(next) => setParts({ forms: [...next], extra })}
           />
-        </Field>
-
-        <div className={styles.block} role="group" aria-label="When">
-          <h3>When a new lead…</h3>
-          {draft.when.map((condition, at) => (
-            <div key={at} className={styles.condition}>
-              <div className={styles.conditionHead}>
-                <Picker
-                  title="What to check"
-                  ariaLabel="What to check"
-                  mode="inline"
-                  value={condition.field}
-                  options={FIELDS}
-                  onChange={(key) => {
-                    if (key === null) return;
-                    setCondition(at, blank(key as ConditionField, routing));
-                  }}
-                />
-                <button
-                  type="button"
-                  className={styles.remove}
-                  aria-label="Remove this condition"
-                  onClick={() =>
-                    set({ when: draft.when.filter((_, index) => index !== at) })
-                  }
-                >
-                  <X size={16} aria-hidden="true" />
-                </button>
-              </div>
-              <ConditionEditor
-                condition={condition}
-                routing={routing}
-                valueAnswer={valueAnswer}
-                onValueAnswer={onValueAnswer}
-                onChange={(next) => setCondition(at, next)}
-              />
-              {conditionReady(condition) ? (
-                <small className={styles.reads}>
-                  {conditionWords(condition, routing)}
-                </small>
-              ) : null}
-            </div>
-          ))}
-          {draft.when.length < 6 ? (
-            <Button
-              variant="ghost"
-              onClick={() =>
-                set({ when: [...draft.when, blank("city", routing)] })
-              }
-            >
-              <Plus size={16} aria-hidden="true" />
-              And also…
-            </Button>
+          {forms.length > MAX_FORM_VALUES ? (
+            <small className={styles.error}>
+              A rule names up to {MAX_FORM_VALUES} forms. Pick fewer, or add a
+              second rule for the rest.
+            </small>
+          ) : null}
+          {sayWhy ? (
+            <small className={styles.reads}>
+              Pick the form whose leads this rule gives out.
+            </small>
           ) : null}
         </div>
 
         <div className={styles.block} role="group" aria-label="Give to">
-          <h3>…give it to</h3>
+          <h3>
+            <span className={styles.step} aria-hidden="true">
+              2
+            </span>
+            Give to
+          </h3>
           <p className={styles.hint}>
             <Users size={16} aria-hidden="true" />
             Pick more than one and they take turns.
@@ -511,6 +520,83 @@ function RuleSheet({
             })}
           </ul>
         </div>
+
+        {forms.length && draft.give_to.length ? (
+          <p className={styles.reads} aria-live="polite">
+            {autoName(complete, routing)}
+          </p>
+        ) : null}
+
+        <details className={styles.more} open={extra.length > 0 || undefined}>
+          <summary>
+            More conditions{extra.length ? ` (${extra.length})` : ""}
+          </summary>
+          <div className={styles.moreBody}>
+            <Field label="Name (optional)">
+              <input
+                value={draft.name}
+                maxLength={60}
+                placeholder={
+                  forms.length && draft.give_to.length
+                    ? autoName(complete, routing)
+                    : "Sales Executive dec → Ankita"
+                }
+                onChange={(event) => set({ name: event.target.value })}
+              />
+            </Field>
+            <div className={styles.block} role="group" aria-label="When">
+              <h3>Only when the lead also…</h3>
+              {extra.map((condition, at) => (
+                <div key={at} className={styles.condition}>
+                  <div className={styles.conditionHead}>
+                    <Picker
+                      title="What to check"
+                      ariaLabel="What to check"
+                      mode="inline"
+                      value={condition.field}
+                      options={FIELDS}
+                      onChange={(key) => {
+                        if (key === null) return;
+                        setCondition(at, blank(key as ConditionField, routing));
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className={styles.remove}
+                      aria-label="Remove this condition"
+                      onClick={() =>
+                        setExtra(extra.filter((_, index) => index !== at))
+                      }
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                  <ConditionEditor
+                    condition={condition}
+                    routing={routing}
+                    valueAnswer={valueAnswer}
+                    onValueAnswer={onValueAnswer}
+                    onChange={(next) => setCondition(at, next)}
+                  />
+                  {conditionReady(condition) ? (
+                    <small className={styles.reads}>
+                      {conditionWords(condition, routing)}
+                    </small>
+                  ) : null}
+                </div>
+              ))}
+              {extra.length < 5 ? (
+                <Button
+                  variant="ghost"
+                  onClick={() => setExtra([...extra, blank("source", routing)])}
+                >
+                  <Plus size={16} aria-hidden="true" />
+                  Add a condition
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </details>
       </div>
     </Sheet>
   );

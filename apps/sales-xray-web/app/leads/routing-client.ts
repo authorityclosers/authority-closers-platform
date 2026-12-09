@@ -274,3 +274,72 @@ export function ruleReady(rule: RoutingRule): boolean {
     rule.give_to.length <= 30
   );
 }
+
+/** The forms a rule names, as plain words: "Sales Executive dec",
+ *  "Hiring form and Sales form", "Hiring form and 2 more"; "Any form" when
+ *  the rule does not name one. */
+export function formsWords(
+  when: Condition[],
+  routing: Pick<Routing, "forms">,
+): string {
+  const ids = when.flatMap((item) =>
+    item.field === "form" ? item.values : [],
+  );
+  if (!ids.length) return "Any form";
+  const names = ids.map(
+    (id) => routing.forms?.find((form) => form.id === id)?.name ?? `Form ${id}`,
+  );
+  return names.length > 2
+    ? `${names[0]} and ${names.length - 1} more`
+    : names.join(" and ");
+}
+
+/** The people a rule gives to: "Ankita", "Ankita and Sachin", "Ankita and 2 more". */
+export function peopleWords(
+  ids: string[],
+  routing: Pick<Routing, "people">,
+): string {
+  const named = ids.map(
+    (id) =>
+      routing.people.find((person) => person.person_id === id)?.name ??
+      "Someone",
+  );
+  return named.length > 2
+    ? `${named[0]} and ${named.length - 1} more`
+    : named.join(" and ");
+}
+
+/** One rule on one line: "Sales Executive dec → Ankita". */
+export const ruleLine = (
+  rule: Pick<RoutingRule, "when" | "give_to">,
+  routing: Pick<Routing, "forms" | "people">,
+): string =>
+  `${formsWords(rule.when, routing)} → ${peopleWords(rule.give_to, routing)}`;
+
+/** The name a rule gets when nobody types one (60 characters at most). */
+export function autoName(
+  rule: Pick<RoutingRule, "when" | "give_to">,
+  routing: Pick<Routing, "forms" | "people">,
+): string {
+  const line = ruleLine(rule, routing);
+  return line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line;
+}
+
+const plain = (text: string) =>
+  text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** Whether a rule's own name already says what its line says (the form and
+ *  who gets it, like "Form: Sales Executive dec → Ankita"), so the list need
+ *  not show it twice. An empty name repeats it too. */
+export function nameRepeatsLine(
+  rule: Pick<RoutingRule, "name" | "when" | "give_to">,
+  routing: Pick<Routing, "forms" | "people">,
+): boolean {
+  const name = plain(rule.name);
+  if (!name) return true;
+  const first = peopleWords(rule.give_to.slice(0, 1), routing).split(/\s+/)[0];
+  return (
+    name.includes(plain(formsWords(rule.when, routing))) &&
+    name.includes(plain(first))
+  );
+}
