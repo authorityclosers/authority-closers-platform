@@ -29,6 +29,7 @@ from ac_platform.authorization.application import CapabilityApplication
 from ac_platform.authorization.policy import CapabilityScope
 from ac_platform.http.auth import install_identity_http
 from ac_platform.http.problem import register_problem_handlers
+from ac_platform.integrations import keys
 from ac_platform.identity.models import Person
 from ac_platform.identity.models import Session as IdentitySession
 from ac_platform.kernel.authz import ActorContext
@@ -109,6 +110,18 @@ def test_lead_admin_actions(postgres_harness, monkeypatch):  # noqa: F811
                 )
             )
             await db.flush()
+            secret, _ = await db.run_sync(
+                lambda sync: keys.create(
+                    sync.connection(),
+                    tenant_id=org.tenant_id,
+                    person_id=owner,
+                    name="Fictional Zapier",
+                    scopes=["leads:read"],
+                    expires_days=None,
+                    environment="test",
+                    now=now,
+                )
+            )
             capabilities = CapabilityApplication(db, operations_tenant_id=operations)
             await capabilities.bootstrap_first_manager(
                 person_id=manager, command_id=uuid4(), reason="Fictional first manager"
@@ -151,7 +164,7 @@ def test_lead_admin_actions(postgres_harness, monkeypatch):  # noqa: F811
                         f"/v1/platform/actions/{name}",
                         json={
                             "input": payload
-                            if name == "admin.undo"
+                            if name in {"admin.undo", "integrations.revoke_key"}
                             else {"tenant_id": tenant, **payload},
                             "apply": apply,
                             "reason": REASON,
@@ -239,6 +252,16 @@ def test_lead_admin_actions(postgres_harness, monkeypatch):  # noqa: F811
                     apply=True,
                 )
                 assert hours["after"]["days"] == [0, 1, 2, 3, 4, 5]
+
+                # Integrations: the key shows by prefix, never itself; revoke it.
+                seen = await call("integrations.list", {})
+                [org_row] = seen["result"]["organisations"]
+                [key_row] = org_row["keys"]
+                assert secret not in str(seen) and key_row["state"] == "active", key_row
+                revoked = await call(
+                    "integrations.revoke_key", {"key_id": key_row["id"]}, apply=True
+                )
+                assert revoked["after"]["state"] == "revoked", revoked
 
             # The snapshot gate: on production a bulk change over the limit refuses and
             # changes nothing; with a snapshot reference it applies.

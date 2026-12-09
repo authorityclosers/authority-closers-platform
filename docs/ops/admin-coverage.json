@@ -6020,10 +6020,12 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "integrations.disable_webhook"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -6062,10 +6064,12 @@
    "groups": [
     "A"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "integrations.disable_webhook"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -6443,10 +6447,12 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "integrations.list"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -6491,10 +6497,13 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "imports.list",
+    "imports.problems"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": true,
     "org_key_now": true
    }
@@ -6812,10 +6821,12 @@
    "groups": [
     "A"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "integrations.revoke_key"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": "n/a",
     "org_key_now": "n/a"
    }
@@ -6853,10 +6864,12 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "integrations.revoke_key"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": "n/a",
     "org_key_now": "n/a"
    }
@@ -6892,10 +6905,12 @@
    "groups": [
     "A"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "integrations.revoke_connection"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": false,
     "org_key_now": false
    }
@@ -6933,10 +6948,12 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "integrations.revoke_connection"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": "n/a",
     "org_key_now": "n/a"
    }
@@ -7279,10 +7296,12 @@
    "groups": [
     "D"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "imports.stop"
+   ],
    "coverage": {
     "superadmin_before": "browser",
-    "superadmin_now": "browser",
+    "superadmin_now": "full",
     "org_key_before": false,
     "org_key_now": false
    }

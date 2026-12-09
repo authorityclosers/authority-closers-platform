@@ -274,7 +274,8 @@ async def run(
     }
     event = await append_audit_event(
         db,
-        tenant_id=_audit_tenant(tenant_id, caller, settings),
+        # A handler may name the organisation it found (a key, a webhook): its chain.
+        tenant_id=_audit_tenant(ctx.tenant_id or tenant_id, caller, settings),
         actor_person_id=caller.person_id,
         session_id=caller.session_id,
         action=APPLIED,
@@ -285,7 +286,7 @@ async def run(
             "channel": caller.channel,
             "tier": caller.tier,
             "key_prefix": caller.key_prefix,
-            "tenant_id": str(tenant_id) if tenant_id else None,
+            "tenant_id": str(ctx.tenant_id or tenant_id) if (ctx.tenant_id or tenant_id) else None,
             "input": scrub(data.model_dump(mode="json")),
             "snapshot_reference": snapshot_reference,
             "result": result,
