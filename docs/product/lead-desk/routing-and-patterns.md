@@ -40,6 +40,10 @@ inside it), **within** caps.
   lead forms. Values are numeric form ids (a name is refused with 422), up to 100 per condition.
   The history line names the form ("Form Hiring form: Ankita (rule 1)") from the Page's saved form
   list. A lead with no form id never meets a form condition. Rules saved before this read as before.
+  **Editor (bug #253):** the default rule editor is two steps, **Form** (searchable, grouped by
+  Page) then **Give to**; a rule reads "Sales Executive dec → Ankita" in the list. Source, city,
+  language, interest, answer, value and a custom name sit under "More conditions". The stored rule
+  shape is unchanged; a rule with no form condition reads "Any form → …".
   - `GET /v1/lead-desk/routing-rules` lists the choices in `forms` (id, name, status, leads,
     page_id, page_name): each connected Meta Page's last list of forms (`form_list`; removed Pages
     left out, active before archived) and the Google Ads forms recent leads came through (Google
