@@ -15,6 +15,7 @@ import { LeadSignals } from "../leads/lead-signals";
 import { AppCard, AppCardSkeleton, AppLogo } from "../leads/app-card";
 import { notify } from "../notice-center";
 import styles from "./work-queue.module.css";
+import { useWideHome } from "./wide-home";
 
 const TABS = [
   ["priority", "Priority"],
@@ -81,6 +82,8 @@ export function WorkQueue() {
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState(false);
+  // Phone Home shows no Site visits tab (see wide-home.ts).
+  const wide = useWideHome();
   const sequence = useRef(0);
   const tabStrip = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -159,7 +162,8 @@ export function WorkQueue() {
     );
   const tabs = TABS.filter(
     ([key]) =>
-      (key !== "visits" && key !== "hot") || (queue.counts[key] ?? 0) > 0,
+      (key !== "visits" || wide) &&
+      ((key !== "visits" && key !== "hot") || (queue.counts[key] ?? 0) > 0),
   );
   // A saved URL or a refresh can empty a previously selected optional tab.
   // Keep one visible tab selected and its panel labelled by a real button.

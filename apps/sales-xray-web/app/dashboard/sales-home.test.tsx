@@ -891,3 +891,24 @@ it.each([false, true])(
     expect(host.querySelector("#queue-tab-hot")).toBeNull();
   },
 );
+
+it("keeps Visits and bookings off a phone-width Home", async () => {
+  answer({
+    "/v1/lead-desk": owner(desk([row("Fictional buyer")])),
+    "/v1/lead-desk/reports/performance*": performance(),
+  });
+  const original = window.matchMedia;
+  window.matchMedia = vi.fn().mockReturnValue({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }) as unknown as typeof window.matchMedia;
+  try {
+    await mount(true);
+    expect(host.querySelector('[aria-label="Visits and bookings"]')).toBeNull();
+    const requests = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+    expect(requests.some((url) => url.includes("/reports/visits"))).toBe(false);
+  } finally {
+    window.matchMedia = original;
+  }
+});
