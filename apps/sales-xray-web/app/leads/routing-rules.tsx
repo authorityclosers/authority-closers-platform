@@ -26,9 +26,11 @@ import { Button, Field, Segmented } from "../ui/kit";
 import { Picker } from "../ui/picker";
 import { Sheet } from "../ui/sheet";
 import { SaveBar } from "./app-card";
+import { FormChecklist, type ChecklistForm } from "./form-checklist";
 import {
   conditionReady,
   conditionWords,
+  MAX_FORM_VALUES,
   readRouting,
   ROUTING_CHANGED,
   ruleReady,
@@ -48,6 +50,7 @@ const FIELDS: { key: ConditionField; label: string }[] = [
   { key: "city", label: "City" },
   { key: "language", label: "Language" },
   { key: "interest", label: "Interest" },
+  { key: "form", label: "Lead form" },
   { key: "answer", label: "Form answer" },
   { key: "value", label: "Value" },
 ];
@@ -513,6 +516,16 @@ function RuleSheet({
   );
 }
 
+/** The workspace's lead forms as the checklist reads them: grouped by Page. */
+const checklistForms = (routing: Routing): ChecklistForm[] =>
+  (routing.forms ?? []).map((form) => ({
+    id: form.id,
+    name: form.name,
+    status: form.status,
+    leads: form.leads,
+    group: form.page_name,
+  }));
+
 function ConditionEditor({
   condition,
   routing,
@@ -555,6 +568,26 @@ function ConditionEditor({
         })}
       </div>
     );
+  if (condition.field === "form") {
+    const picked = new Set(condition.values);
+    return (
+      <div className={styles.forms}>
+        <FormChecklist
+          label="Lead forms"
+          forms={checklistForms(routing)}
+          selected={picked}
+          defaultOnlyActive
+          onChange={(next) => onChange({ ...condition, values: [...next] })}
+        />
+        {condition.values.length > MAX_FORM_VALUES ? (
+          <small className={styles.error}>
+            A condition names up to {MAX_FORM_VALUES} forms. Pick fewer, or add
+            a second rule for the rest.
+          </small>
+        ) : null}
+      </div>
+    );
+  }
   if (condition.field === "answer") {
     const question = routing.questions.find(
       (item) => item.key === condition.key,
@@ -707,6 +740,8 @@ function TryLead({ routing, draft }: { routing: Routing; draft: boolean }) {
   const [city, setCity] = useState("");
   const [language, setLanguage] = useState("");
   const [value, setValue] = useState("");
+  const [form, setForm] = useState("");
+  const listId = useId();
   const [result, setResult] = useState<TryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -721,6 +756,7 @@ function TryLead({ routing, draft }: { routing: Routing; draft: boolean }) {
           city: city.trim() || undefined,
           language: language.trim() || undefined,
           value: value.trim() || undefined,
+          form: form.trim() || undefined,
         }),
       );
     } catch (reason) {
@@ -773,6 +809,24 @@ function TryLead({ routing, draft }: { routing: Routing; draft: boolean }) {
           value={value}
           onChange={(event) => setValue(event.target.value)}
         />
+        {routing.forms?.length ? (
+          <>
+            <input
+              aria-label="Lead form"
+              placeholder="Lead form ID"
+              list={listId}
+              value={form}
+              onChange={(event) => setForm(event.target.value)}
+            />
+            <datalist id={listId}>
+              {routing.forms.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </datalist>
+          </>
+        ) : null}
       </div>
       <Button onClick={() => void run()} disabled={busy}>
         {busy ? "Checking…" : "Who gets it?"}

@@ -1,0 +1,202 @@
+/* The forms picker (form-checklist.tsx). The toolbar stays put and only the
+   list scrolls, so with hundreds of forms Search, Select all and the count
+   are always in reach, on a phone as on a desktop. Taps are 44 px; inputs are
+   16 px so a phone doesn't zoom into them. */
+.picker {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.toolbar {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.search {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: var(--sx-radius-sm);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+}
+
+.search:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.action {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: var(--sx-radius-sm);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.action:disabled {
+  color: var(--sx-muted);
+  cursor: default;
+}
+
+.action:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.only {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.only input,
+.row input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--sx-accent);
+}
+
+.count {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.count strong {
+  color: var(--sx-ink);
+}
+
+.empty {
+  margin: 0;
+  padding: 16px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* Only this scrolls. */
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(55vh, 30rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+}
+
+.list:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.group {
+  list-style: none;
+}
+
+.groupName {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--sx-surface);
+  border-bottom: 1px solid var(--sx-line);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.groupName small {
+  flex: none;
+  color: var(--sx-ink-2);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--sx-line);
+  color: var(--sx-ink);
+  cursor: pointer;
+}
+
+.row[data-on] {
+  background: var(--sx-accent-soft);
+}
+
+.copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.copy strong {
+  font-size: var(--sx-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.copy small {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 720px) {
+  .toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .search {
+    grid-column: 1 / -1;
+  }
+
+  .actions {
+    grid-template-columns: repeat(2, auto);
+  }
+}

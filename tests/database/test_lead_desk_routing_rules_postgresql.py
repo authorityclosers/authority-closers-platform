@@ -5,6 +5,7 @@ two sellers in turn, website forms to one, everything else by the lead rules."""
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -12,6 +13,7 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import Engine
 
+from ac_platform.lead_desk.models import LeadSource
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run, seed
 from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE, world
@@ -166,5 +168,139 @@ def test_routing_rules_give_leads_by_value_source_and_turn(
                 f"{BASE}/routing-rules", json={**rules, "expected_revision": 0}, headers=WRITE
             )
             assert stale.status_code == 409, stale.text
+
+    run(exercise())
+
+
+def test_a_form_rule_sends_each_lead_form_to_its_own_seller(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """Estate Autopilots' need: one Facebook Page, a hiring form and a sales form, each to
+    its own person. Fictional Page, forms and people."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            asha = UUID(str(here.seller.person_id))
+            ravi_seed = await seed(
+                here.setup.engine, tenant_id=here.setup.state.tenant_id, role="member"
+            )
+            ravi = UUID(str(ravi_seed.person_id))
+            here.as_admin()
+            hiring, sales = "1111111111111111", "2222222222222222"
+            async with here.setup.sessions() as db, db.begin():
+                db.add(
+                    LeadSource(
+                        id=uuid4(),
+                        tenant_id=here.setup.state.tenant_id,
+                        kind="meta",
+                        label="Meta · Fictional Estates",
+                        token_sha256=None,
+                        config={
+                            "page_id": "p1",
+                            "page_name": "Fictional Estates",
+                            "forms": "all",
+                            "form_list": [
+                                {
+                                    "id": hiring,
+                                    "name": "Hiring form",
+                                    "status": "ACTIVE",
+                                    "leads": 5,
+                                },
+                                {"id": sales, "name": "Sales form", "status": "ACTIVE", "leads": 9},
+                                {"id": "3333333333333333", "name": "Old", "status": "ARCHIVED"},
+                            ],
+                        },
+                        active=True,
+                        received=0,
+                        created_by_person_id=here.setup.state.person_id,
+                        created_at=datetime.now(UTC),
+                        updated_at=datetime.now(UTC),
+                    )
+                )
+            view = (await here.client.get(f"{BASE}/routing-rules")).json()
+            assert [(f["id"], f["name"], f["page_name"]) for f in view["forms"]] == [
+                (hiring, "Hiring form", "Fictional Estates"),
+                (sales, "Sales form", "Fictional Estates"),
+                ("3333333333333333", "Old", "Fictional Estates"),
+            ]
+            assert view["forms"][0]["leads"] == 5 and view["forms"][2]["status"] == "ARCHIVED"
+
+            rules = {
+                "expected_revision": view["revision"],
+                "rules": [
+                    {
+                        "name": "Hiring",
+                        "when": [{"field": "form", "values": [hiring]}],
+                        "give_to": [str(asha)],
+                    },
+                    {
+                        "name": "Sales",
+                        "when": [{"field": "form", "values": [sales]}],
+                        "give_to": [str(ravi)],
+                    },
+                ],
+            }
+            # A form's name is not its id: refused, with words a person can act on.
+            wrong = {
+                **rules,
+                "rules": [
+                    {**rules["rules"][0], "when": [{"field": "form", "values": ["Hiring form"]}]}
+                ],
+            }
+            refused = await here.client.put(f"{BASE}/routing-rules", json=wrong, headers=WRITE)
+            assert refused.status_code == 422, refused.text
+            saved = await here.client.put(f"{BASE}/routing-rules", json=rules, headers=WRITE)
+            assert saved.status_code == 200, saved.text
+            assert saved.json()["rules"][1]["when"] == [
+                {
+                    "field": "form",
+                    "values": [sales],
+                    "key": None,
+                    "op": None,
+                    "low": None,
+                    "high": None,
+                }
+            ]
+
+            source = await here.client.post(
+                f"{BASE}/sources",
+                json={"kind": "webhook", "label": "Fictional website"},
+                headers=WRITE,
+            )
+            capture = f"/v1/lead-desk/capture/{source.json()['source_id']}"
+            key = source.json()["token"]
+
+            async def lead(name: str, phone: str, form: str | None) -> dict[str, Any]:
+                body = {
+                    "name": name,
+                    "phone": phone,
+                    **({"meta": {"form_id": form}} if form else {}),
+                }
+                sent = await here.client.post(capture, json=body, headers={"X-Lead-Desk-Key": key})
+                assert sent.status_code == 202, sent.text
+                here.as_admin()
+                shown = await here.client.get(f"{BASE}/leads/{sent.json()['lead_id']}")
+                return {**shown.json()["lead"], "owner_reason": shown.json()["owner_reason"]}
+
+            one = await lead("Fictional Applicant", "98760 84001", hiring)
+            assert one["owner_person_id"] == str(asha)
+            assert "Form Hiring form" in one["owner_reason"] and "rule 1" in one["owner_reason"]
+            two = await lead("Fictional Buyer", "98760 84002", sales)
+            assert two["owner_person_id"] == str(ravi)
+            assert "Form Sales form" in two["owner_reason"] and "rule 2" in two["owner_reason"]
+            # Another form, or none: no rule, the lead rules decide.
+            other = await lead("Fictional Other", "98760 84003", "999")
+            assert "(rule " not in (other["owner_reason"] or "")
+
+            tried = await here.client.post(
+                f"{BASE}/routing-rules/try", json={"form": sales}, headers=WRITE
+            )
+            assert tried.status_code == 200, tried.text
+            assert tried.json()["rule"] == 2 and tried.json()["person_id"] == str(ravi)
+            assert "Form Sales form" in tried.json()["why"]
+            none = await here.client.post(
+                f"{BASE}/routing-rules/try", json={"form": "999"}, headers=WRITE
+            )
+            assert none.json()["rule"] is None
 
     run(exercise())

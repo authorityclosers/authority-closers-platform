@@ -198,7 +198,7 @@ class MetaDisconnected(BaseModel):
 
 class ConnectPage(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    forms: Literal["all"] | list[str] = "all"
+    forms: Literal["all"] | list[str] = Field(default="all", max_length=meta.MAX_FORMS)
 
 
 class Connected(BaseModel):
@@ -1161,7 +1161,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             forms = (
                 command.forms
                 if command.forms == "all"
-                else [str(f)[:40] for f in command.forms][:100]
+                else [str(f)[:40] for f in command.forms][: meta.MAX_FORMS]
             )
             listed = await graph.forms(page_id, token)
             config = meta_backfill.remember_forms({**source.config, "forms": forms}, listed)

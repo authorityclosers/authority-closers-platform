@@ -208,3 +208,27 @@ def test_a_share_of_nothing_gets_nothing_and_rules_without_conditions_need_every
     # Turns (no shares) still go by who waited longest, with no split mark.
     turns = decide(LeadFacts(), (Rule((), (ASHA, RAVI), every=True),), TEAM)
     assert turns.person_id == ASHA and turns.split is None
+
+
+def test_a_form_rule_sends_each_lead_form_to_its_own_person() -> None:
+    hiring = Rule((FieldIn("form", ("1666357321894341",)),), (ASHA,))
+    sales = Rule((FieldIn("form", ("1149018714529099", "42")),), (RAVI,))
+    rules = (hiring, sales)
+    for form, person in (("1666357321894341", ASHA), ("1149018714529099", RAVI), ("42", RAVI)):
+        assert decide(LeadFacts(source="meta", form=form), rules, TEAM).person_id == person
+    # Another form, a lead with no form, and a form id that only contains one: no rule.
+    for elsewhere in ("999", None, "166635732189434"):
+        assert decide(LeadFacts(source="meta", form=elsewhere), rules, TEAM).rule is None
+
+
+def test_a_form_rule_says_the_forms_name_when_known() -> None:
+    rule = Rule((FieldIn("form", ("7",)),), (NEHA,))
+    named = decide(LeadFacts(form="7", form_name="Sales Executive dec"), (rule,), TEAM)
+    assert named.why == "Form Sales Executive dec: Neha (rule 1)"
+    assert decide(LeadFacts(form="7"), (rule,), TEAM).why == "Form 7: Neha (rule 1)"
+
+
+def test_a_form_condition_combines_with_the_others() -> None:
+    rule = Rule((FieldIn("form", ("7",)), FieldIn("city", ("Pune",))), (ASHA,))
+    assert matches(rule, LeadFacts(form="7", city="Pune"))
+    assert not matches(rule, LeadFacts(form="7", city="Delhi"))

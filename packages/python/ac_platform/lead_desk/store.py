@@ -183,6 +183,7 @@ from ac_platform.lead_desk.models import (
     LeadEvent,
     LeadMeeting,
     LeadRep,
+    LeadSource,
 )
 from ac_platform.lead_desk.scheduler import OVERDUE_FROM as TASK_OVERDUE_FROM
 from ac_platform.lead_desk.sides import Side, is_cold, older_enquiry, on_side
@@ -885,6 +886,7 @@ class LeadDesk:
         # Per routing split, the leads it gave each person, read once and kept current
         # as this request gives more out (an import gives many).
         self._split_given: dict[str, Counter[UUID]] | None = None
+        self._meta_forms: tuple[routing_rules.FormChoice, ...] | None = None
         # What the last auto-reassign sweep did (reassign_guard.Tally; the API logs it).
         self.reassign_tally = reassign_guard.Tally()
 
@@ -7910,6 +7912,7 @@ class LeadDesk:
                 interest=lead.interest,
                 payload=lead.payload,
                 value_answer=config.get(routing_rules.VALUE_KEY),
+                form_names={form.id: form.name for form in await self._lead_forms()},
             ),
             routing_rules.seats([rep.state for rep in team], exclude),
             await self._splits_given(routing_rules.split_keys(config)),
@@ -7952,6 +7955,27 @@ class LeadDesk:
                     self._split_given[key][UUID(person)] += int(count)
         return {key: self._split_given[key] for key in keys}
 
+    async def _lead_forms(self) -> tuple[routing_rules.FormChoice, ...]:
+        """The lead forms of the workspace's connected Meta Pages (each Page's last list of
+        forms), for a rule's form condition. Read once a request."""
+        if self._meta_forms is None:
+            sources = (
+                await self.db.scalars(
+                    select(LeadSource).where(
+                        LeadSource.tenant_id == self.tenant_id, LeadSource.kind == "meta"
+                    )
+                )
+            ).all()
+            self._meta_forms = routing_rules.forms_of_pages(
+                (
+                    str((source.config or {}).get("page_id") or ""),
+                    str((source.config or {}).get("page_name") or source.label),
+                    source.config or {},
+                )
+                for source in sources
+            )
+        return self._meta_forms
+
     async def routing_view(self) -> routing_rules.RoutingView:
         self._require_manager()
         revision, config = await self.settings()
@@ -7969,6 +7993,7 @@ class LeadDesk:
             revision,
             [rep.state for rep in team],
             questions=routing_rules.questions(recent),
+            forms=(*await self._lead_forms(), *routing_rules.google_forms(recent)),
             can_edit=self.viewer.can_manage,
         )
 
@@ -8011,6 +8036,8 @@ class LeadDesk:
                 payload=lead.answers,
                 value_answer=None,
                 value=lead.value,
+                form=lead.form,
+                form_names={form.id: form.name for form in await self._lead_forms()},
             ),
             routing_rules.seats([rep.state for rep in team]),
             await self._splits_given(routing_rules.split_keys(config)),

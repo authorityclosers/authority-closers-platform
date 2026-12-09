@@ -1,7 +1,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { notify } from "../../notice-center";
 import { runLine } from "./meta-accounts";
 import { OrganisationSources } from "./sources";
 vi.mock("next/navigation", () => ({
@@ -143,7 +142,9 @@ it("says what is connected and working, by account, without saving on load", asy
   // Fresh forms from Meta, active ones; archived behind their fold.
   expect(mira.textContent).toContain("Second form");
   expect(mira.textContent).not.toContain("Cached form");
-  expect(mira.textContent).toContain("Show archived (1)");
+  // Archived forms are behind "Only active forms", not a fold.
+  expect(mira.textContent).not.toContain("Earlier campaign");
+  expect(mira.textContent).toContain("Only active forms");
   expect(mira.textContent).toContain("Other Pages from this account (1)");
   expect(account("Tali Example").textContent).toContain("Removed Pages (1)");
   expect(calls.every((call) => call.body === null)).toBe(true);
@@ -210,7 +211,7 @@ it("counts older leads first and brings in only the days picked", async () => {
   ).toEqual({ days: 30 });
 });
 
-it("keeps every form with one switch, or the forms picked", async () => {
+it("keeps every form with one switch", async () => {
   await render();
   const mira = account("Mira Fictional");
   const all = mira.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
@@ -220,30 +221,98 @@ it("keeps every form with one switch, or the forms picked", async () => {
   expect(calls.find((call) => call.path.endsWith("/pages/p1"))?.body).toEqual({
     forms: "all",
   });
-  calls.length = 0;
-  // The last form on stays on, enabled, and says why (ux-audit).
-  const only = [...mira.querySelectorAll("label")]
-    .find((label) => label.textContent?.includes("New form"))!
+});
+
+const formBox = (within: ParentNode, name: string) =>
+  [...within.querySelectorAll("label")]
+    .find((label) => label.querySelector("strong")?.textContent === name)!
     .querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-  expect(only.disabled).toBe(false);
-  await act(async () => only.click());
-  await settle();
-  expect(only.checked).toBe(true);
-  expect(calls.some((call) => call.body !== null)).toBe(false);
-  expect(vi.mocked(notify)).toHaveBeenCalledWith(
-    expect.objectContaining({ title: expect.stringContaining("at least one") }),
-  );
-  // Square boxes beside each name, like All forms (ux-audit): several can be on.
-  const second = [...mira.querySelectorAll("label")].find((label) =>
-    label.textContent?.includes("Second form"),
+const buttonIn = (within: ParentNode, text: string) =>
+  [...within.querySelectorAll("button")].find(
+    (item) => item.textContent?.trim() === text,
   )!;
-  const box = second.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-  expect(box.checked).toBe(false);
-  await act(async () => box.click());
+const saves = () =>
+  calls.filter((call) => call.path.endsWith("/pages/p1") && call.body !== null);
+
+it("picks forms in a draft and saves them once", async () => {
+  await render();
+  const mira = account("Mira Fictional");
+  expect(mira.textContent).toContain("1 of 3 selected");
+  // Archived forms are hidden to begin with; "Select all" is for the rest.
+  expect(mira.textContent).not.toContain("Earlier campaign");
+  calls.length = 0;
+  // The last form can be unpicked in the draft, but cannot be saved empty.
+  await act(async () => formBox(mira, "New form").click());
+  expect(mira.textContent).toContain("0 of 3 selected");
+  expect(mira.textContent).toContain("at least one form");
+  expect(buttonIn(mira, "Save 0 forms").disabled).toBe(true);
+  expect(saves()).toEqual([]);
+  // Several can be on (ux-audit): nothing is sent until Save.
+  await act(async () => formBox(mira, "Second form").click());
+  await act(async () => formBox(mira, "New form").click());
+  expect(saves()).toEqual([]);
+  expect(mira.textContent).toContain("2 of 3 selected");
+  await act(async () => buttonIn(mira, "Save 2 forms").click());
   await settle();
-  expect(calls.find((call) => call.path.endsWith("/pages/p1"))?.body).toEqual({
-    forms: ["one", "two"],
+  expect(saves().map((call) => call.body)).toEqual([{ forms: ["two", "one"] }]);
+});
+
+it("searches, selects all, deselects all and undoes", async () => {
+  await render();
+  const mira = account("Mira Fictional");
+  const search = mira.querySelector<HTMLInputElement>('input[type="search"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(search, "second");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  expect(mira.textContent).toContain("1 shown");
+  expect(mira.textContent).not.toContain("New form");
+  await act(async () => buttonIn(mira, "Select all 1 shown").click());
+  expect(mira.textContent).toContain("2 of 3 selected");
+  await act(async () => buttonIn(mira, "Deselect all 1 shown").click());
+  expect(mira.textContent).toContain("1 of 3 selected");
+  expect(mira.textContent).not.toContain("Save 1 form");
+  // Search cleared: Select all takes the two active forms, not the archived one.
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(search, "");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => buttonIn(mira, "Select all 2 shown").click());
+  expect(mira.textContent).toContain("2 of 3 selected");
+  expect(mira.textContent).toContain("Save 2 forms");
+  await act(async () => buttonIn(mira, "Undo").click());
+  expect(mira.textContent).toContain("1 of 3 selected");
+  expect(saves()).toEqual([]);
+});
+
+it("saves all of hundreds of forms, not a hundred", async () => {
+  const hundreds = Array.from({ length: 300 }, (_, index) => ({
+    // The Page's saved form is among them.
+    id: index === 0 ? "one" : `f${index}`,
+    name: `Fictional form ${index}`,
+    status: "ACTIVE",
+  }));
+  const before = fetch;
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) =>
+    String(input).endsWith("/p1/forms")
+      ? Response.json(hundreds)
+      : before(input, init),
+  );
+  await render();
+  const mira = account("Mira Fictional");
+  expect(mira.textContent).toContain("1 of 300 selected");
+  await act(async () => buttonIn(mira, "Select all").click());
+  expect(mira.textContent).toContain("300 of 300 selected");
+  await act(async () => buttonIn(mira, "Save 300 forms").click());
+  await settle();
+  const [sent] = saves();
+  expect((sent.body as { forms: string[] }).forms).toHaveLength(300);
 });
 
 it("adds Pages within each account and another account at the end", async () => {

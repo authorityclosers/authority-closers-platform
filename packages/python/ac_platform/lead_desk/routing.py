@@ -12,6 +12,10 @@ person a share. The next lead goes to whoever is furthest behind their share, co
 lead the rule has given out (``given``), so ten leads go 2/4/4 and the split holds over time.
 Someone away or at their cap is skipped and catches up once back; a share of 0 never gets one.
 
+A form condition names the lead form a lead came through (Meta or Google Ads lead form ids),
+so one source can send each form to its own people. It matches the id exactly; ``form_name``
+is only for the reason's words.
+
 Value conditions read the lead's band with care: "at least X" needs its low to be X or more,
 "below X" needs its high to be under X, "between" needs both inside. A lead with no value never
 meets a value condition.
@@ -30,7 +34,7 @@ from ac_platform.lead_desk import allocation
 from ac_platform.lead_desk.facets import Band, band_words, rupees
 
 ValueOp = Literal["at_least", "below", "between"]
-FieldName = Literal["source", "city", "language", "interest"]
+FieldName = Literal["source", "city", "language", "interest", "form"]
 
 
 def fold(text: str | None) -> str:
@@ -97,11 +101,15 @@ class FieldIn:
         if self.name == "language":
             wanted = {code for value in self.values for code in allocation.language_codes(value)}
             return bool(wanted & set(allocation.language_codes(given)))
+        if self.name == "form":
+            return given.strip() in {value.strip() for value in self.values}
         if self.name in {"city", "interest"}:
             return allocation.key(given) in {allocation.key(value) for value in self.values}
         return fold(given) in {fold(value) for value in self.values}
 
     def words(self, facts: LeadFacts) -> str:
+        if self.name == "form":
+            return f"Form {facts.form_name or facts.form or ''}".strip()
         return str(getattr(facts, self.name) or "")
 
 
@@ -118,6 +126,9 @@ class LeadFacts:
     city: str | None = None
     language: str | None = None
     interest: str | None = None
+    # The lead form's id (Meta or Google Ads) and, when known, its name for the reason.
+    form: str | None = None
+    form_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

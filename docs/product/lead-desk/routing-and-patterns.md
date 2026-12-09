@@ -33,7 +33,25 @@ A routing rule is: **when** a condition on facets, **give to** one person or a g
 inside it), **within** caps.
 
 - **Conditions:** value ≥ / < / between; answer is one of; source or channel is; city, language or
-  interest is. Several conditions in one rule all apply.
+  interest is; **form is** (below). Several conditions in one rule all apply.
+- **Form is (9 Dec 2026, Estate Autopilots):** every Meta lead has source "meta", so a rule could
+  not tell one Lead Ad form from another. `{"field": "form", "values": ["<form id>", ...]}` matches
+  the lead's form id: `payload.meta.form_id` for Meta, `payload.google_ads.form_id` for Google Ads
+  lead forms. Values are numeric form ids (a name is refused with 422), up to 100 per condition.
+  The history line names the form ("Form Hiring form: Ankita (rule 1)") from the Page's saved form
+  list. A lead with no form id never meets a form condition. Rules saved before this read as before.
+  - `GET /v1/lead-desk/routing-rules` lists the choices in `forms` (id, name, status, leads,
+    page_id, page_name): each connected Meta Page's last list of forms (`form_list`; removed Pages
+    left out, active before archived) and the Google Ads forms recent leads came through (Google
+    sends the id only).
+  - `POST /v1/lead-desk/routing-rules/try` takes an optional `form` id.
+  - The rule editor offers "Lead form" as a searchable multi-select grouped by Page, with name,
+    status and lead count; a saved id the Page no longer lists stays visible so it can be dropped.
+- **Many forms on a Page (9 Dec 2026):** a Page's form selection
+  (`POST /v1/lead-desk/meta/pages/{page_id}`) may name up to 500 forms (Meta's own list limit; it
+  was cut at 100). Settings → Connected apps → Facebook has one searchable list for it: search,
+  Select all and Deselect all (they act on the forms shown), "Only active forms", and "N of M
+  selected". It is a draft saved once with "Save N forms"; a Page still needs at least one form.
 - **Order:** rules are tried top to bottom, and the first that matches gives the lead out. A lead no
   rule matches goes by the existing lead rules (fewest open among the available).
 - **Caps:** a person at their open-lead cap is skipped. If a group is full, the lead falls to the
