@@ -38,6 +38,7 @@ let root: Root;
 let host: HTMLDivElement;
 let invites: { status: number; body: unknown };
 let accept: { status: number; body: unknown };
+let membership: { status: number; body: unknown };
 let fetchMock: ReturnType<typeof vi.fn>;
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
@@ -59,7 +60,10 @@ beforeEach(() => {
       status: "accepted",
     },
   };
+  membership = { status: 200, body: { member: false } };
   fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path.endsWith("/membership"))
+      return json(membership.body, membership.status);
     if (path === "/v1/organisation/invites") {
       return json(invites.body, invites.status);
     }
@@ -156,6 +160,38 @@ it("says plainly when the linked invitation isn't open for this account", async 
   );
   expect(host.textContent).toContain("No invitations waiting");
   expect(buttons()).toHaveLength(0);
+});
+
+it("says you're already in the organisation when its invitation is closed", async () => {
+  invites.body = { invites: [] };
+  membership = {
+    status: 200,
+    body: {
+      member: true,
+      tenant_id: tenantId,
+      organisation_name: "Estate Autopilots",
+    },
+  };
+  const moved = vi.fn();
+  window.addEventListener(SELECT_WORKSPACE_EVENT, moved);
+  await render(inviteId);
+  expect(host.textContent).toContain("You’re already in Estate Autopilots");
+  expect(host.textContent).not.toContain("isn’t open");
+  expect(
+    fetchMock.mock.calls.some(
+      ([path]) => path === `/v1/organisation/invites/${inviteId}/membership`,
+    ),
+  ).toBe(true);
+  await act(async () =>
+    buttons()
+      .find((button) => button.textContent === "Open Estate Autopilots")!
+      .click(),
+  );
+  expect((moved.mock.calls[0][0] as CustomEvent).detail).toEqual({
+    tenantId,
+    next: "/organisation",
+  });
+  window.removeEventListener(SELECT_WORKSPACE_EVENT, moved);
 });
 
 it("keeps the invitation and offers a retry when joining fails", async () => {

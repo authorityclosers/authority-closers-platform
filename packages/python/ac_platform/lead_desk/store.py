@@ -823,6 +823,24 @@ def _proper(name: str) -> str:
     return " ".join(word[:1].upper() + word[1:] for word in name.split())
 
 
+def sent_at(lead: Lead) -> datetime | None:
+    """When the person sent the lead, as its source said: the stored time, else a Meta
+    form's ``payload.meta.created_time`` (a lead filed before ``received_at`` existed).
+    Never ahead of the time it was filed. Bipin, 9 Dec 2026: "we need the time at which
+    the lead is originally generated"."""
+    if lead.received_at is not None:
+        return lead.received_at
+    meta = lead.payload.get("meta") if isinstance(lead.payload, dict) else None
+    raw = meta.get("created_time") if isinstance(meta, dict) else None
+    if lead.source != "meta" or not isinstance(raw, str):
+        return None
+    try:
+        sent = datetime.strptime(raw, "%Y-%m-%dT%H:%M:%S%z")
+    except ValueError:
+        return None
+    return min(sent, lead.created_at) if lead.created_at.tzinfo else sent
+
+
 def arrived_text(at: datetime, now: datetime) -> str:
     """When a new lead came in, on its phone alert: "7:42 PM, 2 min ago" (owner, 17 Nov 2026:
     the alert says the time)."""
@@ -1247,7 +1265,7 @@ class LeadDesk:
             why_kind=kind,
             next_action_at=lead.next_action_at,
             created_at=lead.created_at,
-            received_at=lead.received_at,
+            received_at=sent_at(lead),
             updated_at=lead.updated_at,
             assigned_at=lead.assigned_at,
             attempts=lead.attempts,

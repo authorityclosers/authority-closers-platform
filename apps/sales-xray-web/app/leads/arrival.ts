@@ -64,6 +64,33 @@ export function metaWhen(iso: string, now: Date = new Date()): string {
   return `${day}, ${time}`;
 }
 
+type Came = Times & { source?: string };
+
+/** A file's enquiry date has no time of day (a day at midnight), so it says the day only. */
+export const hasClockTime = (row: Came): boolean =>
+  !(row.source === "csv" && row.received_at);
+
+/** "9 Dec, 2:31 pm": when the lead was originally generated (a Meta form's time,
+ *  the source's own), else when it was filed; the day alone for a file's old
+ *  enquiry (Bipin, 9 Dec 2026: "we need the time at which the lead is originally
+ *  generated"). */
+export function cameInAt(row: Came, now: Date = new Date()): string {
+  const iso = arrivedAt(row);
+  if (hasClockTime(row)) return metaWhen(iso, now);
+  return new Date(iso).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    ...(new Date(iso).getFullYear() === now.getFullYear()
+      ? {}
+      : { year: "numeric" }),
+  });
+}
+
+/** "Came in 9 Dec, 2:31 pm" ("Added" for a lead made by hand). */
+export function cameInWords(row: Came, now: Date = new Date()): string {
+  return `${row.source === "manual" ? "Added" : "Came in"} ${cameInAt(row, now)}`;
+}
+
 /** "16 Nov 2026, 3:16 pm": a moment in full, one format whatever the locale. */
 export function fullTime(iso: string): string {
   return new Date(iso)

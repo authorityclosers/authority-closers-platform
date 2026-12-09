@@ -750,6 +750,30 @@ export async function readPendingInvites(
   }
 }
 
+/**
+ * Whether the signed-in person is already in the organisation an invitation was
+ * for. Null when they are not (or this server can't say): the page then keeps
+ * saying the invitation isn't open.
+ */
+export async function readInviteMembership(
+  inviteId: string,
+  signal?: AbortSignal,
+): Promise<{ tenantId: string; organisationName: string } | null> {
+  try {
+    const value = obj(
+      await call(`/invites/${encodeURIComponent(inviteId)}/membership`, {
+        signal,
+      }),
+    );
+    const name = text(value.organisation_name)?.trim();
+    return value.member === true && id(value.tenant_id) && name
+      ? { tenantId: value.tenant_id, organisationName: name }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Joins the organisation. The same key makes a retry safe. */
 export async function acceptInvite(
   inviteId: string,

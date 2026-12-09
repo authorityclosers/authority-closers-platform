@@ -363,6 +363,33 @@ async def test_revocation_and_unsafe_origin_prevent_acceptance(state):
         assert db.get(Membership, (state.tenant, state.other)).status == "inactive"
 
 
+async def test_closed_invite_link_tells_an_existing_member_they_are_already_in(state):
+    """Bipin's late click (9 Dec 2026): the invitation was withdrawn when he was added
+    directly. Only an active member is told the organisation; no one else learns anything."""
+    remove_other_membership(state)
+    invite_id = (await invite(state)).json()["invite_id"]
+    assert (await call(state, "DELETE", f"/invites/{invite_id}", key=uuid4())).status_code == 204
+    path = f"/invites/{invite_id}/membership"
+
+    outsider = await person_call(state, path)
+    assert outsider.status_code == 200, outsider.text
+    assert outsider.json() == {"member": False, "tenant_id": None, "organisation_name": None}
+
+    with Session(state.engine) as db, db.begin():
+        member = db.get(Membership, (state.tenant, state.other))
+        member.status, member.ended_at = "active", None
+        name = db.get(Tenant, state.tenant).name
+    already = await person_call(state, path)
+    assert already.json() == {
+        "member": True,
+        "tenant_id": str(state.tenant),
+        "organisation_name": name,
+    }
+    unknown = await person_call(state, f"/invites/{uuid4()}/membership")
+    assert unknown.json()["member"] is False
+    assert already.headers["cache-control"] == "private, no-store"
+
+
 @pytest.mark.parametrize("change", ["unverified", "inactive_org", "no_paid_seats"])
 async def test_acceptance_rechecks_verified_identity_active_org_and_paid_capacity(state, change):
     remove_other_membership(state)

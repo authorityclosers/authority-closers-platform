@@ -35,6 +35,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { arrivedAt, cameInAt, fullTime } from "./arrival";
 import { LeadSignals } from "./lead-signals";
 import { displayName } from "../display-name";
 import { Avatar } from "../ui/kit";
@@ -110,7 +111,7 @@ const LABELS: Record<Column, string> = {
   age: "In stage",
   contact: "Last contact",
   reason: "Reason",
-  created: "Created",
+  created: "Came in",
 };
 
 /** Heads whose sort the server answers over the whole list. */
@@ -456,7 +457,8 @@ function sortKey(row: LeadRow, by: Column): string | number {
     case "reason":
       return (row.outcome_reason_label ?? "~").toLowerCase();
     case "created":
-      return new Date(row.created_at).getTime();
+      // When it was generated (the source's time), not when it was filed here.
+      return new Date(arrivedAt(row)).getTime();
   }
 }
 
@@ -906,13 +908,13 @@ export function LeadsTable({
           row.outcome_reason_label ?? <span className={styles.quiet}>–</span>
         );
       case "created":
-        // The day it came in ("14 Nov"), the time on hover (pick M2-A).
+        // When it was originally generated ("14 Nov, 2:31 pm"); when Sales
+        // X-Ray filed it is on hover (Bipin, 9 Dec 2026).
         return (
-          <span title={when(row.created_at, now)}>
-            {new Date(row.created_at).toLocaleDateString("en-IN", {
-              day: "numeric",
-              month: "short",
-            })}
+          <span
+            title={`Came in ${fullTime(arrivedAt(row))}. Added to Sales X-Ray ${fullTime(row.created_at)}.`}
+          >
+            {cameInAt(row, now)}
           </span>
         );
     }
