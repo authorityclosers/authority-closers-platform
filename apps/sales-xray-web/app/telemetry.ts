@@ -457,6 +457,9 @@ export type FlowStep =
   | "business"
   | "team"
   | "first"
+  // First-run setup's role and photo (owner, 10 Dec 2026).
+  | "role"
+  | "photo"
   | "calls"
   | "notifications"
   | "recordings"
@@ -481,6 +484,7 @@ export type FlowVia =
   | "business"
   | "solo"
   | "join"
+  | "about"
   | "all"
   | "fix"
   | "quick"

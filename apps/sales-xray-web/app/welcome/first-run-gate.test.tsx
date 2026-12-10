@@ -7,9 +7,29 @@ vi.mock("../dashboard/dashboard-data", () => ({
   readCallSummary: async () => ({ total: 4 }),
 }));
 
+// The profile a member signs in with: a role (job title) or not.
+let profile: Record<string, unknown> = { title: "Telecaller" };
+vi.mock("../account-profile-client", () => ({
+  readAccountProfile: async () => ({
+    name: "Asha Example",
+    email: "asha@example.com",
+    phone_number_e164: null,
+    phone_verified: false,
+    profile_complete: false,
+    revision: 1,
+    ...profile,
+  }),
+}));
+
 import { WorkspaceAccessContext } from "../workspace-access";
 import { FirstRunGate } from "./first-run-gate";
-import { FIRST_RUN_ATTRIBUTE, noteFreshSignIn, PICK_PATH } from "./setup-state";
+import {
+  ABOUT_PATH,
+  FIRST_RUN_ATTRIBUTE,
+  noteFreshSignIn,
+  PICK_PATH,
+  readSetupMark,
+} from "./setup-state";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -29,6 +49,7 @@ let host: HTMLDivElement;
 let replace: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
+  profile = { title: "Telecaller" };
   window.localStorage.clear();
   window.sessionStorage.clear();
   host = document.createElement("div");
@@ -62,7 +83,9 @@ async function mount(workspaces: ReturnType<typeof workspace>[]) {
       </WorkspaceAccessContext.Provider>,
     ),
   );
-  await act(async () => Promise.resolve());
+  await act(async () => {
+    for (let index = 0; index < 6; index += 1) await Promise.resolve();
+  });
 }
 
 // Owner, 25 Oct 2026: where to work is asked right after a sign-in, and the
@@ -86,4 +109,24 @@ it("lets the phone setup go on when there is nothing to ask", async () => {
 it("asks nothing on a later visit", async () => {
   await mount([workspace("a", "personal"), workspace("b", "organisation")]);
   expect(replace).not.toHaveBeenCalled();
+});
+
+// Owner, 10 Dec 2026: a member who has never added a role or a photo is asked
+// for those two once, right after their first sign-in.
+it("asks a member with no role and no photo about themselves", async () => {
+  profile = {};
+  noteFreshSignIn();
+  await mount([workspace("b", "organisation")]);
+  expect(replace).toHaveBeenCalledWith(ABOUT_PATH);
+  expect(readSetupMark(PERSON)).toBeNull();
+});
+
+it("asks nothing of a member who has a photo", async () => {
+  profile = {
+    avatar_url: `/v1/people/${PERSON}/photo?v=1a2b3c4d`,
+  };
+  noteFreshSignIn();
+  await mount([workspace("b", "organisation")]);
+  expect(replace).not.toHaveBeenCalled();
+  expect(readSetupMark(PERSON)).toBe("not-needed");
 });

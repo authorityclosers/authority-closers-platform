@@ -22,6 +22,7 @@
  * Only real numbers: nothing here is estimated or invented.
  */
 
+import { HomeHello } from "./home-hello";
 import {
   ChartColumn,
   ChevronRight,
@@ -481,6 +482,7 @@ export function SalesHome({
   if (starting)
     return (
       <div className={styles.home}>
+        <HomeHello />
         {layout === "v2" ? (
           <SetupStart desk={desk.desk} manager={manager && manages} />
         ) : (
@@ -492,6 +494,7 @@ export function SalesHome({
     <div className={styles.home} data-home="" ref={area}>
       <PullMark mark={spinner} />
       <HomeLoadWatch />
+      <HomeHello />
       {/* Offline: a corner card over the page, with the other corner cards,
           so Home never moves as it comes and goes (ux-audit, 9 Nov 2026: in
           the page's flow it moved Home 28 to 40 px each way at 363). */}

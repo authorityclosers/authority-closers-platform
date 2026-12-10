@@ -223,6 +223,9 @@ FLOW_STEPS = frozenset(
         "business",
         "team",
         "first",
+        # First-run setup's role and photo (owner, 10 Dec 2026).
+        "role",
+        "photo",
         "calls",
         "notifications",
         "recordings",
@@ -252,6 +255,8 @@ FLOW_VIAS = frozenset(
         "business",
         "solo",
         "join",
+        # Someone already in a business: their role and photo only (10 Dec 2026).
+        "about",
         "all",
         "fix",
         "quick",

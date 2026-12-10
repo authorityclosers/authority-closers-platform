@@ -72,6 +72,8 @@ import { RecentCallItem } from "./recent-call-item";
 import { newCallHref } from "../new-call-navigation";
 import { displayName as withCapitals } from "../display-name";
 import { ProfileMenu } from "../profile-menu";
+import { helloLine } from "../dashboard/hello-line";
+import { profileDetails } from "../settings/profile-details-client";
 import { SettingsDialogHost } from "../settings-dialog";
 import { NoticeDock, notify } from "../notice-center";
 import { opensInPlace } from "../settings-open";
@@ -2456,6 +2458,13 @@ function LightboxShellFrame({
           name={profileName}
           email={profile?.email ?? null}
           photoUrl={profile?.photo_url}
+          roleLine={helloLine(
+            profile ? profileDetails(profile).title : null,
+            shownWorkspace?.kind === "organisation"
+              ? shownWorkspace.name
+              : null,
+            shownWorkspace?.role ?? null,
+          )}
           allowance={shownAllowance}
           organisation={inOrganisation}
           insights={orgAdmin}

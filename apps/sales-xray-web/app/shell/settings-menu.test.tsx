@@ -614,3 +614,18 @@ it("takes initials from the name, then the email, else none", () => {
   expect(accountInitials(null, "rahul@example.com")).toBe("RA");
   expect(accountInitials(null, null)).toBe("");
 });
+
+// Owner, 10 Dec 2026: the role asked at the first login shows in the You
+// menu on a computer; the phone's sheet stays as it was.
+it("shows your role in this business under your name on a computer only", async () => {
+  asPhone(false);
+  const menu = await open({ roleLine: "Sales manager · Fictional Org" });
+  expect(menu.querySelector("[data-role-line]")?.textContent).toBe(
+    "Sales manager · Fictional Org",
+  );
+  await act(async () => root.unmount());
+  host.remove();
+  asPhone(true);
+  const sheet = await open({ roleLine: "Sales manager · Fictional Org" });
+  expect(sheet.querySelector("[data-role-line]")).toBeNull();
+});

@@ -5,6 +5,7 @@ import {
   AudioLines,
   Briefcase,
   Building2,
+  Camera,
   Car,
   Check,
   GraduationCap,
@@ -13,11 +14,15 @@ import {
   Landmark,
   LoaderCircle,
   MonitorSmartphone,
+  PawPrint,
+  PenLine,
+  Phone,
   Plane,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
   UserPlus,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -30,7 +35,21 @@ import {
   type RefObject,
 } from "react";
 
-import { readAccountProfile } from "../account-profile-client";
+import {
+  readAccountProfile,
+  type AccountProfileRecord,
+} from "../account-profile-client";
+import { displayName } from "../display-name";
+import { useCharacters } from "../people/characters";
+import { CharacterSheet } from "../settings/character-sheet";
+import {
+  profileDetails,
+  ProfileDetailsError,
+  saveProfileDetails,
+  squarePhoto,
+  uploadProfilePhoto,
+} from "../settings/profile-details-client";
+import { Avatar } from "../ui/kit";
 import {
   applyTemplate,
   readJourney,
@@ -44,7 +63,9 @@ import {
   addMember,
   createOrganisation,
   OrgApiError,
+  readOrganisationSettings,
   readPendingInvites,
+  saveOrganisationSettings,
   type PendingInvite,
 } from "../organisation/organisation-api";
 import {
@@ -59,7 +80,13 @@ import {
   firstName,
   inviteEmails,
   markSetup,
+  needsAbout,
   needsPick,
+  OTHER_ROLE,
+  ROLE_CHOICES,
+  ROLE_MAX,
+  roleChoiceOf,
+  roleTitle,
   stepsFor,
   suggestedBusinessName,
   type SetupPath,
@@ -91,12 +118,25 @@ const ICONS: Record<string, LucideIcon> = {
 };
 const ADD_LEAD_HREF = "/leads#add=lead";
 
+const ROLE_ICONS: Record<string, LucideIcon> = {
+  "Owner or founder": Building2,
+  "Sales manager": Users,
+  Salesperson: Briefcase,
+  Telecaller: Phone,
+};
+
 type Person = {
   personId: string;
   email: string | null;
   name: string | null;
   invite: PendingInvite | null;
   personalId: string | null;
+  /** The account profile: its role (job title) and photo prefill the steps. */
+  profile?: AccountProfileRecord | null;
+  /** Never added a role or a photo: asked after picking where to work. */
+  about?: boolean;
+  /** /welcome?about=1: already in this business; role and photo only. */
+  business?: string | null;
   /** Where to work, right after a sign-in (/welcome?pick=1). */
   pick?: Readonly<{
     workspaces: readonly SalesXrayWorkspace[];
@@ -228,12 +268,15 @@ async function readPerson(
     (item) => item.sales_xray_enabled,
   );
   const asked = new URLSearchParams(window.location.search).get("pick") === "1";
+  const about = profile ? needsAbout(profileDetails(profile)) : false;
   if (asked && needsPick(enabled.length)) {
     if (organisations.length) markSetup(body.person_id, "not-needed");
     return {
       personId: body.person_id,
       email: profile?.email ?? null,
       name: profile?.name ?? null,
+      profile,
+      about,
       invite,
       personalId:
         directory.workspaces.find((item) => item.kind === "personal")
@@ -245,15 +288,36 @@ async function readPerson(
       },
     };
   }
-  // Already in a business, with nothing to join: nothing to set up here.
+  // Already in a business, with nothing to join: only their role and photo,
+  // when the first-run gate sent them for those (?about=1); else home.
   if (organisations.length > 0 && !invite) {
-    markSetup(body.person_id, "not-needed");
-    return "set-up";
+    const wanted =
+      new URLSearchParams(window.location.search).get("about") === "1";
+    if (!wanted || !about) {
+      markSetup(body.person_id, "not-needed");
+      return "set-up";
+    }
+    const selected =
+      organisations.find(
+        (item) => item.tenant_id === directory.selected_tenant_id,
+      ) ?? organisations[0];
+    return {
+      personId: body.person_id,
+      email: profile?.email ?? null,
+      name: profile?.name ?? null,
+      profile,
+      about,
+      business: selected?.name ?? null,
+      invite: null,
+      personalId: null,
+    };
   }
   return {
     personId: body.person_id,
     email: profile?.email ?? null,
     name: profile?.name ?? null,
+    profile,
+    about,
     invite,
     personalId:
       directory.workspaces.find((item) => item.kind === "personal")
@@ -288,6 +352,30 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
   const [created, setCreated] = useState<string | null>(
     preview?.orgName ? preview.orgName : null,
   );
+  const [createdTenant, setCreatedTenant] = useState<string | null>(null);
+  // Your role and photo (owner, 10 Dec 2026): the account profile, re-read
+  // after each save, so the steps show what is saved.
+  const [profile, setProfile] = useState<AccountProfileRecord | null>(
+    preview?.person.profile ?? null,
+  );
+  const [role, setRole] = useState<string | null>(
+    () =>
+      roleChoiceOf(
+        preview?.person.profile
+          ? profileDetails(preview.person.profile).title
+          : null,
+      ).choice,
+  );
+  const [roleWords, setRoleWords] = useState(
+    () =>
+      roleChoiceOf(
+        preview?.person.profile
+          ? profileDetails(preview.person.profile).title
+          : null,
+      ).written,
+  );
+  const [choosing, setChoosing] = useState(false);
+  const photoPicker = useRef<HTMLInputElement>(null);
   const [templates, setTemplates] = useState<TemplateView[] | null>(
     preview?.templates ?? null,
   );
@@ -308,6 +396,8 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
   const nameHint = useId();
   const teamId = useId();
   const teamHint = useId();
+  const roleId = useId();
+  const roleHint = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -319,8 +409,15 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
         if (found === "signed-out") return window.location.replace("/");
         if (found === "set-up") return window.location.replace("/");
         setPerson(found);
+        setProfile(found.profile ?? null);
+        const saved = roleChoiceOf(
+          found.profile ? profileDetails(found.profile).title : null,
+        );
+        setRole(saved.choice);
+        setRoleWords(saved.written);
         setOrgName(suggestedBusinessName(found.email));
         if (found.pick) setPath("pick");
+        else if (found.business !== undefined) setPath("about");
         else if (found.invite) setPath("join");
       })
       .catch(() => {
@@ -347,6 +444,8 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
 
   const steps = stepsFor(path);
   const step = steps[Math.min(index, steps.length - 1)];
+  // The character shown without a photo, for the photo step.
+  const characters = useCharacters(step === "photo" && !preview);
 
   // Where people stop in setup (the weekly friction report); review fixtures
   // record nothing.
@@ -376,6 +475,99 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
       window.history.pushState({ ...window.history.state, sxSetup: at }, "");
     } catch {
       // The step still changes; Back then leaves the page.
+    }
+  }
+
+  /** The step after `from` on this path; the last one leaves for Home. */
+  function advance(from: SetupStep, nextPath: SetupPath = path) {
+    const list = stepsFor(nextPath);
+    const next = list[list.indexOf(from) + 1];
+    if (next) go(next, nextPath);
+    else exit("done", "/");
+  }
+
+  async function refreshProfile() {
+    if (preview) return;
+    const latest = await readAccountProfile().catch(() => null);
+    if (latest) setProfile(latest);
+  }
+
+  async function saveRole(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const title = roleTitle(role, roleWords);
+    if (!title) {
+      setFieldError(
+        role === OTHER_ROLE
+          ? "Write your role, or skip for now."
+          : "Pick one, or skip for now.",
+      );
+      flow.blocked("role");
+      return;
+    }
+    const details = profile ? profileDetails(profile) : null;
+    if (!details || details.title === title || preview) return advance("role");
+    setBusy(true);
+    try {
+      await saveProfileDetails({
+        handle: details.handle,
+        title,
+        team: details.team ?? "",
+        expected_revision: details.revision,
+      });
+      await refreshProfile();
+      advance("role");
+    } catch (error) {
+      failure(
+        "Your role wasn’t saved",
+        error instanceof ProfileDetailsError && error.message
+          ? new OrgApiError(error.status, error.message)
+          : error,
+      );
+    }
+    setBusy(false);
+  }
+
+  async function choosePhoto(file: File | undefined) {
+    if (!file || busy) return;
+    setBusy(true);
+    try {
+      const photo = await squarePhoto(file).catch(() => {
+        throw new ProfileDetailsError(0, "unreadable");
+      });
+      await uploadProfilePhoto(photo);
+      await refreshProfile();
+    } catch (error) {
+      const status = error instanceof ProfileDetailsError ? error.status : -1;
+      notify({
+        id: "welcome-setup",
+        tone: "error",
+        title: "Photo not saved",
+        message:
+          status === 0
+            ? "This photo could not be read. Choose a JPEG, PNG or WebP photo."
+            : status === 413
+              ? "Choose a photo up to 2 MB."
+              : status === 422 && error instanceof Error && error.message
+                ? error.message
+                : "Try again in a moment.",
+      });
+    }
+    setBusy(false);
+  }
+
+  /** What the business sells, on its company details too (Settings → Company). */
+  async function noteIndustry(tenantId: string, industry: string) {
+    try {
+      const settings = await readOrganisationSettings(tenantId);
+      if (settings.industry.trim()) return;
+      await saveOrganisationSettings(
+        tenantId,
+        { ...settings, industry: industry.slice(0, 100) },
+        requestKey(),
+      );
+    } catch {
+      // The lead stages are saved; the company's industry can wait for Settings.
     }
   }
 
@@ -420,7 +612,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
       } else if (person.personalId) {
         await selectWorkspace(person.personalId);
       }
-      go("first");
+      advance("start");
     } catch (error) {
       failure(
         path === "join"
@@ -444,6 +636,25 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
         ).tenantId;
       }
       if (open !== person.pick?.selected) await selectWorkspace(open);
+      if (person.about) {
+        // The business just opened names the role question ("at Bright Homes").
+        const opened = person.pick?.workspaces.find(
+          (item) => item.tenant_id === open,
+        );
+        setPerson({
+          ...person,
+          business:
+            tenantId === "invite"
+              ? (person.invite?.organisationName ?? null)
+              : opened?.kind === "organisation"
+                ? opened.name
+                : null,
+        });
+        setBusy(false);
+        setPath("about");
+        go("role", "about");
+        return;
+      }
       exit("done", "/");
     } catch (error) {
       failure("That workspace didn’t open", error);
@@ -471,6 +682,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
       );
       await selectWorkspace(organisation.tenantId);
       setCreated(organisation.name);
+      setCreatedTenant(organisation.tenantId);
       void loadStages();
       go("business");
     } catch (error) {
@@ -483,13 +695,15 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
 
   async function applyStages() {
     if (!picked || busy) return;
-    if (picked === applied) return go("team");
+    if (picked === applied) return advance("business");
     setBusy(true);
     try {
       const journey = await applyTemplate(version, picked);
       setVersion(journey.version);
       setApplied(picked);
-      go("team");
+      const kind = templates?.find((item) => item.id === picked)?.name;
+      if (createdTenant && kind) void noteIndustry(createdTenant, kind);
+      advance("business");
     } catch (error) {
       failure("Those stages weren’t saved", error);
     }
@@ -573,7 +787,25 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
 
   const greeting = firstName(person.name);
   const inviteName = person.invite?.organisationName ?? "";
-  const business = created ?? orgName.trim();
+  // The business this person is setting up or joining (none on their own calls).
+  const business =
+    path === "about"
+      ? (person.business ?? "")
+      : path === "join"
+        ? inviteName
+        : path === "solo"
+          ? ""
+          : (created ?? orgName.trim());
+  const me = profile ? profileDetails(profile) : null;
+  const myName =
+    displayName(profile?.name?.trim() ?? person.name?.trim() ?? "") ||
+    person.email ||
+    "You";
+  // Your photo, else your character (the face your team sees for you).
+  const face =
+    me?.avatarUrl ??
+    characters.find((item) => item.key === me?.defaultCharacter)?.url ??
+    null;
   const appliedName = templates?.find((item) => item.id === applied)?.name;
   const firstAction =
     path === "solo"
@@ -827,9 +1059,206 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               type="button"
               className={styles.secondary}
               disabled={busy}
-              onClick={() => go("team")}
+              onClick={() => advance("business")}
             >
               Skip for now
+            </button>
+          </footer>
+        </section>
+      ) : step === "role" ? (
+        <form
+          className={styles.body}
+          key="role"
+          onSubmit={(event) => void saveRole(event)}
+          noValidate
+        >
+          <p className={styles.eyebrow}>
+            {greeting ? `About you, ${greeting}` : "About you"}
+          </p>
+          <h1 id={titleId} ref={headingRef} tabIndex={-1}>
+            What’s your role{business ? ` at ${business}` : ""}?
+          </h1>
+          <p className={styles.lead}>
+            Your team sees it next to your name. You can change it later in
+            Profile.
+          </p>
+          <div
+            className={styles.choices}
+            role="radiogroup"
+            aria-labelledby={titleId}
+          >
+            {ROLE_CHOICES.map((item) => (
+              <Choice
+                key={item.title}
+                icon={ROLE_ICONS[item.title] ?? Briefcase}
+                title={item.title}
+                text={item.text}
+                on={role === item.title}
+                onPick={() => {
+                  setRole(item.title);
+                  setFieldError("");
+                }}
+              />
+            ))}
+            <Choice
+              icon={PenLine}
+              title="Something else"
+              text="Write your own role."
+              on={role === OTHER_ROLE}
+              onPick={() => {
+                setRole(OTHER_ROLE);
+                setFieldError("");
+              }}
+            />
+          </div>
+          {role === OTHER_ROLE ? (
+            <>
+              <label className={styles.label} htmlFor={roleId}>
+                Your role
+              </label>
+              <input
+                id={roleId}
+                className={styles.input}
+                value={roleWords}
+                onChange={(event) => {
+                  setRoleWords(event.target.value);
+                  setFieldError("");
+                }}
+                maxLength={ROLE_MAX}
+                autoComplete="organization-title"
+                placeholder="For example, Site visit lead"
+                aria-invalid={fieldError ? true : undefined}
+                aria-describedby={roleHint}
+              />
+            </>
+          ) : null}
+          <p
+            id={roleHint}
+            className={fieldError ? styles.fieldError : styles.hint}
+          >
+            {fieldError || "Pick the closest one."}
+          </p>
+          <footer className={styles.actions}>
+            <button
+              type="submit"
+              className={styles.primary}
+              disabled={busy || !role}
+            >
+              {busy ? (
+                <LoaderCircle
+                  className={styles.spin}
+                  size={18}
+                  aria-hidden="true"
+                />
+              ) : null}
+              {role ? "Save my role" : "Pick one to continue"}
+            </button>
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={busy}
+              onClick={() => advance("role")}
+            >
+              Skip for now
+            </button>
+          </footer>
+        </form>
+      ) : step === "photo" ? (
+        <section className={styles.body} key="photo">
+          <p className={styles.eyebrow}>
+            {greeting ? `About you, ${greeting}` : "About you"}
+          </p>
+          <h1 id={titleId} ref={headingRef} tabIndex={-1}>
+            Add a photo
+          </h1>
+          <p className={styles.lead}>
+            Your team sees it on Home, on leads and on your calls. A clear photo
+            of your face works best.
+          </p>
+          <div className={styles.photoRow}>
+            {/* Tap the picture to choose one: the gallery only, no camera,
+                as in Profile. */}
+            <button
+              type="button"
+              className={styles.photoButton}
+              aria-label={me?.avatarUrl ? "Change your photo" : "Add a photo"}
+              disabled={busy}
+              onClick={() => photoPicker.current?.click()}
+            >
+              <Avatar name={myName} photoUrl={face} size={96} />
+              <span className={styles.photoBadge} aria-hidden="true">
+                <Camera size={16} />
+              </span>
+            </button>
+            <span className={styles.photoText}>
+              <strong>{myName}</strong>
+              {me?.title ? <small>{me.title}</small> : null}
+            </span>
+          </div>
+          <div className={styles.inlineActions}>
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={busy}
+              onClick={() => photoPicker.current?.click()}
+            >
+              {busy ? (
+                <LoaderCircle
+                  className={styles.spin}
+                  size={16}
+                  aria-hidden="true"
+                />
+              ) : (
+                <Camera size={16} aria-hidden="true" />
+              )}
+              {me?.avatarUrl ? "Change photo" : "Choose a photo"}
+            </button>
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={busy}
+              onClick={() => setChoosing(true)}
+            >
+              <PawPrint size={16} aria-hidden="true" />
+              Choose a character
+            </button>
+          </div>
+          <input
+            ref={photoPicker}
+            className={styles.picker}
+            type="file"
+            accept="image/*"
+            aria-label="Choose a photo"
+            tabIndex={-1}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              void choosePhoto(file);
+            }}
+          />
+          {preview ? null : (
+            <CharacterSheet
+              open={choosing}
+              current={
+                me?.character ??
+                (me?.avatarUrl ? null : (me?.defaultCharacter ?? null))
+              }
+              replacesPhoto={!!me?.avatarUrl && !me?.character}
+              onClose={() => setChoosing(false)}
+              onChosen={() => {
+                setChoosing(false);
+                void refreshProfile();
+              }}
+            />
+          )}
+          <footer className={styles.actions}>
+            <button
+              type="button"
+              className={me?.avatarUrl ? styles.primary : styles.secondary}
+              disabled={busy}
+              onClick={() => advance("photo")}
+            >
+              {me?.avatarUrl ? "Continue" : "Skip for now"}
             </button>
           </footer>
         </section>
