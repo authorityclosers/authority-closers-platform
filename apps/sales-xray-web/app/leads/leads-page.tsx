@@ -100,6 +100,7 @@ import { StartWhenAsked } from "./start-when-asked";
 import {
   LEADS_PATH,
   LeadsError,
+  linkedAfterCall,
   linkedLead,
   pickContacts,
   readDesk,
@@ -126,6 +127,12 @@ import {
   type WorkView,
 } from "./leads-client";
 import { MessageSetup } from "./message-context";
+import {
+  forgetPushLinks,
+  markPushLink,
+  pushLinkDone,
+  useReportLink,
+} from "./push-links";
 import { forgetUnknown, onPhoneSignal } from "./native-phone";
 import { LeadsSkeleton } from "./leads-skeleton";
 import { useServerSeedAllowed } from "../initial-session";
@@ -257,6 +264,8 @@ const readHash = () => (handedOver ??= window.location.hash);
 const onHashChange = (change: () => void) => {
   const listener = () => {
     handedOver = null;
+    // A new address: a push's report or after-call link may act again.
+    forgetPushLinks();
     change();
   };
   window.addEventListener("hashchange", listener);
@@ -512,6 +521,15 @@ export function LeadsRoute({
   const shared = sharedLead(new URLSearchParams(hash.replace(/^#/, "")));
   const linked = linkedLead(hash);
   const [linkDone, setLinkDone] = useState<string | null>(null);
+  // A push's links (push-links.ts): #lead=…&report=<call> opens that call's
+  // report itself, the lead waiting until that is checked; #lead=…&after_call=
+  // <call> opens the lead with that call's after-call sheet on top.
+  const replaceWith = useCallback(
+    (href: string) => router.replace(href),
+    [router],
+  );
+  const reportPending = useReportLink(hash, replaceWith);
+  const afterCallLink = linkedAfterCall(hash);
   // A lead's own link, /leads?lead=<id> (Liquid Glass, 22 Oct 2026): its sheet
   // opens on arrival and a refresh keeps it; closing it takes the id away.
   // #lead= stays the same for phone alerts and older links.
@@ -1578,7 +1596,10 @@ export function LeadsRoute({
     return <LeadsSkeleton />;
 
   // A phone alert's lead opens once; closing it leaves the desk.
-  const fromLink = linked && linkDone !== hash ? linked : null;
+  const fromLink =
+    linked && linkDone !== hash && !reportPending && !pushLinkDone(hash)
+      ? linked
+      : null;
   const addressOpen =
     addressLead && addressLeadDone !== addressLead.leadId ? addressLead : null;
   const shownLead = openLead ?? fromLink?.leadId ?? addressOpen?.leadId ?? null;
@@ -1615,6 +1636,7 @@ export function LeadsRoute({
     at: string | null = null,
   ) => {
     setLinkDone(hash);
+    markPushLink(hash);
     setHolding(null);
     setOpener(null);
     arrival.know(leadId);
@@ -1641,6 +1663,7 @@ export function LeadsRoute({
       });
     setBook(NO_ROUND);
     setLinkDone(hash);
+    markPushLink(hash);
     leaveAddressLead();
     setOpenLead(null);
     setIntent(null);
@@ -2164,6 +2187,7 @@ export function LeadsRoute({
         leadId={shownLead}
         me={desk.me}
         intent={shownIntent}
+        linkedCall={!openLead && fromLink ? afterCallLink : null}
         focusAt={openLead ? focusAt : null}
         onClose={closeLead}
         onChanged={refresh}

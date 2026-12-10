@@ -51,6 +51,8 @@ describe("the list contract (section 23)", () => {
       "include_leads=true",
       "include_kind=true",
       "include_saved=true",
+      // Where each call's report is (after-call spec, 11 Dec 2026).
+      "include_report=true",
     ])
       expect(path).toContain(part);
     expect(reportsListPath(id(9))).toContain(`before=${id(9)}`);
@@ -197,5 +199,58 @@ describe("the shelf", () => {
     expect(shelvedReports("me")?.rows[0].saved).toBe(true);
     markSaved(id(1), false);
     expect(shelvedReports("me")?.rows[0].saved).toBe(false);
+  });
+});
+
+describe("each call's report state (include_report, after-call spec 11 Dec 2026)", () => {
+  it("reads it onto the row, and a row without it reads as before", () => {
+    const page = parseReportsPage({
+      submissions: [
+        row(1, { report: { id: id(1), state: "reading", eta_s: 95 } }),
+        row(2, {
+          state: "completed",
+          has_report: true,
+          report: { id: id(2), state: "ready", eta_s: null },
+        }),
+        row(3),
+      ],
+      next_cursor: null,
+    });
+    expect(page.submissions.map((item) => item.report ?? null)).toEqual([
+      { id: id(1), state: "reading", etaSeconds: 95 },
+      { id: id(2), state: "ready", etaSeconds: null },
+      null,
+    ]);
+  });
+
+  it("refuses a report state outside the contract, as the list does", () => {
+    for (const report of [
+      { id: id(1), state: "finished", eta_s: null },
+      // A listed call always has its recording.
+      { id: null, state: "no_recording", eta_s: null },
+      "ready",
+    ])
+      expect(() =>
+        parseReportsPage({
+          submissions: [row(1, { report })],
+          next_cursor: null,
+        }),
+      ).toThrow();
+  });
+
+  it("asks for it on every page it reads", async () => {
+    api.acquisition.mockResolvedValue({
+      submissions: [
+        row(1, { report: { id: id(1), state: "short", eta_s: null } }),
+      ],
+      next_cursor: null,
+    });
+    const rows = await readReports({ timeZone: "UTC" }, null);
+    expect(api.acquisition.mock.calls[0][0]).toContain("include_report=true");
+    expect(rows[0].report).toEqual({
+      id: id(1),
+      state: "short",
+      etaSeconds: null,
+    });
   });
 });

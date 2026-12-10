@@ -32,7 +32,9 @@ import {
   Bookmark,
   ChevronLeft,
   ChevronRight,
+  CircleDashed,
   FileAudio,
+  FileText,
   Phone,
   Plus,
   Search,
@@ -44,6 +46,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -56,6 +59,22 @@ import { CALLS_PATH, NEW_ANALYSIS_PATH, callPath } from "../analysis-routes";
 import { callDate } from "../call-status";
 import { OldCallsCard } from "../calls/old-calls/old-calls-card";
 import { callsFilter, PhoneCalls } from "../calls/phone-calls";
+import { useReadingPoll } from "../calls/ready-poll";
+import {
+  OPEN_FILL,
+  readyChip,
+  readyInWords,
+  soonestReading,
+} from "../calls/ready-state";
+import {
+  lastNoted,
+  noteCalls,
+  openedStrip,
+  pickStrip,
+  readyUntil,
+  stripName,
+  stripShare,
+} from "../calls/ready-strip";
 import { CALLS_PAGE_NAME } from "../calls-page-name";
 import { RecordingLine } from "../capture-setup/recording-check";
 import { RecordingHealthCard } from "../capture-guard/recording-health-card";
@@ -65,7 +84,7 @@ import { dismissNotice, notify } from "../notice-center";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
 import { useTabAgain } from "../shell/tab-again";
 import { OVERLAY_DEPTH_KEY } from "../ui/back-close";
-import { Skeleton } from "../ui/kit";
+import { Meter, Skeleton } from "../ui/kit";
 import { SectionBoundary } from "../ui/section-boundary";
 import { useWorkspaceAccess } from "../workspace-access";
 import { FilterSheet } from "./filter-sheet";
@@ -101,8 +120,6 @@ import {
 
 /** Rows shown at first, and added by each Show more. */
 export const PAGE_ROWS = 20;
-/** While a call is being analysed, the list reads again this often. */
-const ACTIVE_REREAD_MS = 20_000;
 const RETURN_KEY = "sx.reports.return";
 
 /** The switch: every call, the ones waiting on you, the ones with a report. */
@@ -256,6 +273,7 @@ function useReports(
     const controller = new AbortController();
     read({ timeZone }, viewerId, controller.signal, (rows, complete) => {
       if (controller.signal.aborted) return;
+      noteCalls(rows.map(stripCallOf), Date.now());
       // A partial read never hides rows the shelf already shows.
       const known = shelvedReports(identity);
       if (complete || !known || rows.length >= known.rows.length)
@@ -290,15 +308,21 @@ function useReports(
     };
   }, [identity, viewerId, timeZone, round, retry, read]);
   const rows = shelf?.rows ?? [];
-  const active = rows.some((row) => row.active);
-  useEffect(() => {
-    if (!active) return;
-    const timer = window.setTimeout(
-      () => setRound((value) => value + 1),
-      ACTIVE_REREAD_MS,
-    );
-    return () => window.clearTimeout(timer);
-  }, [active, round]);
+  // While a report is being made the list reads again: at its estimate, then
+  // backing off to 2 min, and not while the page is hidden (after-call spec,
+  // 11 Dec 2026). A row without the report's state reads as being made while
+  // it is analysing.
+  const reading = soonestReading(
+    rows.map((row) =>
+      row.report
+        ? row.report
+        : row.active
+          ? { id: row.id, state: "reading" as const, etaSeconds: null }
+          : null,
+    ),
+  );
+  const readAgain = useCallback(() => setRound((value) => value + 1), []);
+  useReadingPoll(reading, readAgain, shelf);
   useEffect(() => {
     const again = () => {
       if (document.visibilityState === "visible")
@@ -435,6 +459,9 @@ function LibraryBody({
       <h1 className={styles.srOnly}>{CALLS_PAGE_NAME}</h1>
       <RecordingHealthCard />
       <RecordingLine />
+      {load.status === "loading" ? null : (
+        <ReadyStrip rows={load.rows} dates={dates} onOpen={open} />
+      )}
       <CallsHero
         load={load}
         needs={needs}
@@ -849,8 +876,24 @@ export const OUTCOME_WORD: Record<string, { word: string; tone: string }> = {
   disqualified: { word: "Not a fit", tone: "muted" },
 };
 
-/** The report's state, short: Report ready, Analysing, Needs review, … */
-export function statusWord(row: ReportRow): { word: string; tone: string } {
+/**
+ * The report's state, short: Open report, Ready in ~2 min, Short call (from
+ * the list's report state, after-call spec 11 Dec 2026); else, as before,
+ * Report ready, Analysing, Needs review, … `label`: the words a screen reader
+ * hears when the chip's own are shorter.
+ */
+export function statusWord(row: ReportRow): {
+  word: string;
+  tone: string;
+  label?: string;
+} {
+  const chip = readyChip(row.report);
+  if (chip)
+    return {
+      word: chip.word,
+      tone: chip.tone === "open" ? "open" : "muted",
+      ...(chip.label !== chip.word ? { label: chip.label } : {}),
+    };
   if (row.ready) return { word: "Report ready", tone: "good" };
   if (row.active) return { word: "Analysing", tone: "calls" };
   if (row.needsReview) return { word: "Needs review", tone: "action" };
@@ -921,6 +964,7 @@ function CallRow({
   const letters = initials(row.prospect);
   const outcome = row.outcome ? OUTCOME_WORD[row.outcome] : undefined;
   const status = statusWord(row);
+  const reading = row.report?.state === "reading";
   const heading = row.prospect ? `${row.prospect} · ${row.topic}` : row.topic;
   return (
     <article
@@ -969,8 +1013,28 @@ function CallRow({
           className={styles.word}
           data-tone={status.tone}
           data-report-status=""
+          data-ready={row.report?.state}
+          style={
+            status.tone === "open"
+              ? OPEN_CHIP
+              : reading
+                ? { gap: 4 }
+                : undefined
+          }
         >
-          {status.word}
+          {status.tone === "open" ? (
+            <FileText size={14} aria-hidden="true" />
+          ) : reading ? (
+            <CircleDashed size={14} aria-hidden="true" />
+          ) : null}
+          {status.label ? (
+            <>
+              <span aria-hidden="true">{status.word}</span>
+              <span className={styles.srOnly}>{status.label}</span>
+            </>
+          ) : (
+            status.word
+          )}
         </span>
       </span>
       <button
@@ -987,6 +1051,121 @@ function CallRow({
       </button>
       <ChevronRight className={styles.chevron} size={18} aria-hidden="true" />
     </article>
+  );
+}
+
+/** "Open report" on a row: the app's green fill on the row's own chip. */
+const OPEN_CHIP = { ...OPEN_FILL, gap: 4 } as const;
+
+/** A row as the strip reads it. */
+function stripCallOf(row: ReportRow) {
+  return {
+    id: row.id,
+    name: row.prospect,
+    createdAt: row.createdAt,
+    createdMs: row.createdMs,
+    durationSeconds: row.durationSeconds,
+    owner: row.owner,
+    report: row.report ?? null,
+  };
+}
+
+/**
+ * The one calm line at the top of Calls (after-call spec S5/S6): your newest
+ * call's report being made, "Sunil Patil's report · Ready in about 2 min"
+ * with a thin bar; then "Sunil Patil's report is ready" and Open, one tap to
+ * the report. Nothing to accept and no pop-up; it shows only while there is
+ * such a call, in the same tile as the list's links.
+ */
+function ReadyStrip({
+  rows,
+  dates,
+  onOpen,
+}: {
+  rows: readonly ReportRow[];
+  dates: DisplayDates;
+  onOpen: () => void;
+}) {
+  // The strip's clock: when the list came, or later when a ready line's 10
+  // minutes run out (the timer below), never read while drawing.
+  const [later, setLater] = useState(0);
+  // Opened: drawn again without its line (a tap that stays, as a new tab).
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
+  const now = Math.max(lastNoted(), later);
+  const strip = pickStrip(newestFirst(rows).map(stripCallOf), now);
+  const until = strip?.kind === "ready" ? readyUntil(strip.call) : null;
+  useEffect(() => {
+    if (until === null) return;
+    const timer = window.setTimeout(
+      () => setLater(Date.now()),
+      Math.max(1000, until - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [until]);
+  if (!strip) return null;
+  const { call } = strip;
+  const name = stripName(call);
+  if (strip.kind === "reading") {
+    const words = readyInWords(call.report?.etaSeconds ?? null);
+    return (
+      <div className={styles.links} data-ready-strip="reading">
+        <div
+          className={styles.callLog}
+          role="status"
+          style={{ gridTemplateColumns: "40px minmax(0, 1fr)", cursor: "auto" }}
+        >
+          <span className={styles.linkIcon} aria-hidden="true">
+            <FileText size={20} />
+          </span>
+          <span>
+            <b>{name}</b>
+            <small>{words}</small>
+            <span style={{ paddingTop: 6 }}>
+              <Meter value={stripShare(call, now)} max={1} />
+            </span>
+          </span>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className={styles.links} data-ready-strip="ready">
+      <Link
+        href={callPath(call.report?.id ?? call.id)}
+        className={styles.callLog}
+        style={{ gridTemplateColumns: "40px minmax(0, 1fr) auto" }}
+        data-sx-action="report_open"
+        onClick={() => {
+          openedStrip(call.id);
+          redraw();
+          onOpen();
+        }}
+      >
+        <span
+          className={styles.linkIcon}
+          aria-hidden="true"
+          style={{
+            background: "var(--sx-tone-good-soft)",
+            color: "var(--sx-tone-good)",
+          }}
+        >
+          <FileText size={20} />
+        </span>
+        <span>
+          <b>{name} is ready</b>
+          <small>
+            {lengthWords(call.durationSeconds)} call · {clockWords(call, dates)}
+          </small>
+        </span>
+        <span
+          className={styles.word}
+          aria-hidden="true"
+          style={{ ...OPEN_FILL, display: "inline-flex" }}
+        >
+          Open
+        </span>
+      </Link>
+    </div>
   );
 }
 

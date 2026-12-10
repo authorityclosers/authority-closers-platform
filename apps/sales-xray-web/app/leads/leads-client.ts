@@ -1085,6 +1085,16 @@ export type ActivityItem = {
   event: LeadEvent;
   /** The lead's side: Calls filters one side's calls by it. */
   side?: "inbound" | "cold" | null;
+  /**
+   * A call's report (after-call spec, 11 Dec 2026), as the server sends it:
+   * `{id, state, eta_s}`; null on a call not connected and on other lines.
+   * Read with readCallReady (calls/ready-state.ts).
+   */
+  report?: {
+    id: string | null;
+    state: string;
+    eta_s?: number | null;
+  } | null;
 };
 export type ActivityPage = {
   items: ActivityItem[];
@@ -2839,6 +2849,67 @@ export function linkedLead(
   )
     return null;
   return { leadId, call: params.get("call") === "1" };
+}
+
+const LINK_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A phone alert's report link, /leads#lead=<lead>&report=<call> (the "Report
+ * ready" push, 11 Dec 2026; the phone app opens only /leads addresses): the
+ * call whose existing report opens. Null without a lead, or with a report id
+ * that isn't one (the lead opens then, as #lead= alone).
+ */
+export function linkedReport(
+  hash: string,
+): { leadId: string; submissionId: string } | null {
+  const lead = linkedLead(hash);
+  const id = new URLSearchParams(hash.replace(/^#/, "")).get("report") ?? "";
+  return lead && LINK_ID.test(id)
+    ? { leadId: lead.leadId, submissionId: id }
+    : null;
+}
+
+/**
+ * A commitment push's link, /leads#lead=<lead>&after_call=<call> (11 Dec
+ * 2026): the call whose after-call sheet opens on top of the lead. Null
+ * without a lead or with an id that isn't one.
+ */
+export function linkedAfterCall(hash: string): string | null {
+  if (!linkedLead(hash)) return null;
+  const id =
+    new URLSearchParams(hash.replace(/^#/, "")).get("after_call") ?? "";
+  return LINK_ID.test(id) ? id : null;
+}
+
+/** Whether this lead has this call (its submission id) on its history. */
+export function leadHasCall(
+  events: readonly LeadEvent[],
+  submissionId: string,
+): boolean {
+  return events.some(
+    (event) => event.kind === "call" && event.submission_id === submissionId,
+  );
+}
+
+/**
+ * Whether this call (its submission or event id) is the lead's newest: the
+ * one the after-call sheet answers. The history may come in any order.
+ */
+export function isNewestCall(
+  events: readonly LeadEvent[],
+  callId: string,
+): boolean {
+  let newest: LeadEvent | null = null;
+  for (const event of events)
+    if (
+      event.kind === "call" &&
+      (!newest || Date.parse(event.at) > Date.parse(newest.at))
+    )
+      newest = event;
+  return (
+    !!newest && (newest.submission_id === callId || newest.event_id === callId)
+  );
 }
 
 /** A lead's own link: Leads opens with its sheet up, on a phone or a computer. */

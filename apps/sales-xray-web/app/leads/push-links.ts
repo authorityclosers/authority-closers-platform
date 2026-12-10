@@ -1,0 +1,83 @@
+"use client";
+
+/**
+ * A push's links into Leads (11 Dec 2026). The phone app opens only /leads
+ * addresses, so the "Report ready" push and the after-call pushes carry the
+ * lead and the call after "#" (ids only):
+ *
+ * - `/leads#lead=<lead>&report=<call>` opens that call's report itself: the
+ *   report route as it is, replacing this page, so Back never comes here to be
+ *   sent on again. Only once the call is on that lead; any other id, or a lead
+ *   that doesn't read, opens just the lead.
+ * - `/leads#lead=<lead>&after_call=<call>` opens the lead with that call's
+ *   after-call sheet on top (today's sheet; LeadSheet's `linkedCall`), when it
+ *   is the lead's newest call; otherwise just the lead.
+ *
+ * Each link acts once: after it, Back or a later visit to Leads with the same
+ * address opens nothing; a new link (a hash change) acts again.
+ */
+
+import { useEffect, useState } from "react";
+
+import { callPath } from "../analysis-routes";
+import {
+  leadHasCall,
+  linkedAfterCall,
+  linkedReport,
+  readLead,
+} from "./leads-client";
+
+const done = new Set<string>();
+
+/** A report or after-call link (not a plain #lead= alert). */
+export function isPushLink(hash: string): boolean {
+  return !!linkedReport(hash) || !!linkedAfterCall(hash);
+}
+
+/** This address's push link has acted (opened, closed, or sent on). */
+export function pushLinkDone(hash: string): boolean {
+  return isPushLink(hash) && done.has(hash);
+}
+
+/** Marks this address's push link as acted on. */
+export function markPushLink(hash: string) {
+  if (isPushLink(hash)) done.add(hash);
+}
+
+/** A new address arrived (a hash change): links may act again. */
+export function forgetPushLinks() {
+  done.clear();
+}
+
+/**
+ * The report link: checks the call is on the lead, then replaces this page
+ * with its report. True while that check is on its way (the lead waits);
+ * false without a report link, once it fell back to the lead, or once sent.
+ */
+export function useReportLink(
+  hash: string,
+  replace: (href: string) => void,
+): boolean {
+  const link = linkedReport(hash);
+  const leadId = link?.leadId ?? null;
+  const callId = link?.submissionId ?? null;
+  const [fallback, setFallback] = useState<string | null>(null);
+  useEffect(() => {
+    if (!leadId || !callId || fallback === hash || done.has(hash)) return;
+    const controller = new AbortController();
+    readLead(leadId, controller.signal).then(
+      (detail) => {
+        if (controller.signal.aborted) return;
+        if (leadHasCall(detail?.events ?? [], callId)) {
+          done.add(hash);
+          replace(callPath(callId));
+        } else setFallback(hash);
+      },
+      () => {
+        if (!controller.signal.aborted) setFallback(hash);
+      },
+    );
+    return () => controller.abort();
+  }, [hash, leadId, callId, fallback, replace]);
+  return !!link && fallback !== hash && !done.has(hash);
+}
