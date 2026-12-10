@@ -337,3 +337,78 @@ it("does not rotate copy or add motion when reduced motion is requested", async 
     window.matchMedia = original;
   }
 });
+
+// Owner, 11 Dec 2026: a voicemail got a full coaching report from this button.
+// A call held with no conversation has nothing to coach, so no button; every
+// other stopped call keeps it, and the words stay as they are.
+const stoppedCall = (
+  reason: "level" | "short_call" | "no_conversation",
+  canUpgrade: boolean,
+): Progress => ({
+  ...running,
+  state: "held",
+  has_report: false,
+  failure_code: {
+    level: "ai_data_only",
+    short_call: "ai_short_call",
+    no_conversation: "ai_no_conversation",
+  }[reason],
+  automatic_progression: false,
+  recording_id: recordingId,
+  run_state: "failed",
+  minute_state: "released",
+  retry_available: false,
+  ai_skip: {
+    level: reason === "level" ? "data_only" : "full",
+    reason,
+    stopped_before: "C4",
+    can_upgrade: canUpgrade,
+  },
+});
+const fullReportButton = () =>
+  [...container.querySelectorAll("button")].find(
+    (button) => button.textContent === "Get full report",
+  );
+
+it("shows no Get full report on a call with no conversation (a voicemail)", async () => {
+  await render({
+    submissionId,
+    needsAttention: true,
+    progress: stoppedCall("no_conversation", true),
+  });
+  expect(container.querySelector("h3")?.textContent).toBe(
+    "Short call: transcript and lead details",
+  );
+  expect(container.textContent).toContain(
+    "Almost no conversation: its transcript and lead details are saved.",
+  );
+  expect(fullReportButton()).toBeUndefined();
+  expect(container.querySelector("button")).toBeNull();
+  expect(container.textContent).not.toContain("full report");
+});
+
+it.each(["level", "short_call"] as const)(
+  "keeps Get full report for an owner or admin on a %s stop",
+  async (reason) => {
+    await render({
+      submissionId,
+      needsAttention: true,
+      progress: stoppedCall(reason, true),
+    });
+    expect(fullReportButton()).toBeDefined();
+  },
+);
+
+it("keeps the seller's words on every stopped call, a voicemail too", async () => {
+  for (const reason of ["level", "short_call", "no_conversation"] as const) {
+    await render({
+      submissionId,
+      needsAttention: true,
+      progress: stoppedCall(reason, false),
+    });
+    expect(fullReportButton()).toBeUndefined();
+    expect(container.textContent).toContain(
+      "An owner or admin can get the full report for this call.",
+    );
+  }
+});

@@ -9,6 +9,8 @@
  * `?view=team`: the same, then a seller's lead rules with their AI level.
  * `?view=call`: a Data only call (owner or admin: Get full report) and an Off
  * call as its seller sees it.
+ * `?view=voicemail`: a call with no conversation (a voicemail), as an owner or
+ * admin and as its seller see it: no Get full report (owner, 11 Dec 2026).
  */
 
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -152,6 +154,19 @@ const stopped = (
   },
 });
 
+const VOICEMAIL_VIEWS = [
+  {
+    id: "00000000-0000-4000-8000-000000000504",
+    title: "An owner or admin opens a voicemail",
+    canUpgrade: true,
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000505",
+    title: "The seller opens a voicemail",
+    canUpgrade: false,
+  },
+];
+
 // Read in the browser only, so the first render matches the server's.
 const unchanging = () => () => undefined;
 const readView = () =>
@@ -165,6 +180,33 @@ export function CallAiPreview() {
     return (
       <div className={styles.root}>
         <TeamView onChanged={() => undefined} onOpen={() => undefined} />
+      </div>
+    );
+  if (view === "voicemail")
+    return (
+      <div style={{ display: "grid", gap: 16, padding: 16, maxWidth: 720 }}>
+        {VOICEMAIL_VIEWS.map(({ title, canUpgrade, id }) => (
+          <Panel key={id} title={title}>
+            <div style={{ padding: 16 }}>
+              <ProcessingStatusCopy
+                submissionId={id}
+                progress={{
+                  ...stopped("data_only", canUpgrade),
+                  failure_code: "ai_no_conversation",
+                  ai_skip: {
+                    level: "full",
+                    reason: "no_conversation",
+                    stopped_before: "C4",
+                    can_upgrade: canUpgrade,
+                  },
+                }}
+                title="Call"
+                paused={false}
+                needsAttention
+              />
+            </div>
+          </Panel>
+        ))}
       </div>
     );
   if (view === "call")
