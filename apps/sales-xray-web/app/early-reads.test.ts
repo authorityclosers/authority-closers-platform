@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { PERSON_WEEKS } from "./organisation/people/person-data";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { readLeads } from "./leads/leads-client";
+import { readDesk, readLeads } from "./leads/leads-client";
+import { moveLead } from "./leads/pipeline/pipeline-client";
 
 import {
   allowEarlyConversationReads,
@@ -405,6 +406,76 @@ it("names All leads' first page exactly as the list asks for it", async () => {
     earlyLeadsList("member"),
   ]);
 });
+
+it.each(["unconsumed", "pending"] as const)(
+  "shows the saved stage when the opening list read is %s across a move",
+  async (timing) => {
+    const lead = { lead_id: "lead-a", revision: 2, stage: "new" };
+    const saved = { ...lead, revision: 3, stage: "interested" };
+    let current = lead;
+    let confirmMove!: (response: Response) => void;
+    const moveResponse = new Promise<Response>((resolve) => {
+      confirmMove = resolve;
+    });
+    let finishOpening!: () => void;
+    const openingList = earlyLeadsList("member");
+    const list = () =>
+      readLeads({ scope: "mine", more: { side: "inbound", view: "to_call" } });
+    network.mockImplementation(async (url: string, init: RequestInit) => {
+      if (url === "/v1/lead-desk/leads/lead-a/stage" && init.method === "POST")
+        return moveResponse;
+      if (url === "/v1/me/sales-xray-workspaces")
+        return Response.json({
+          selected_tenant_id: "cedar",
+          workspaces: [
+            { tenant_id: "cedar", role: "member", sales_xray_enabled: true },
+          ],
+        });
+      if (url === "/v1/lead-desk")
+        return Response.json({
+          queue: [current],
+          me: { person_id: "seller" },
+          counts: { open: 1 },
+          numbers: { calls: 0 },
+        });
+      if (url === openingList) {
+        const response = Response.json({
+          leads: [current],
+          total: 1,
+          next_offset: null,
+        });
+        if (timing === "pending" && current === lead) {
+          return new Promise<Response>((resolve) => {
+            finishOpening = () => resolve(response);
+          });
+        }
+        return response;
+      }
+      return Response.json({});
+    });
+
+    // The page-load script can start these reads while the save is in flight.
+    const moving = moveLead(lead, saved.stage);
+    boot("/leads");
+    await vi.waitFor(() => expect(early()?.[openingList]).toBeDefined());
+    const pending = timing === "pending" ? list() : null;
+    if (pending) expect((await readDesk()).queue[0]).toMatchObject(lead);
+    current = saved;
+    confirmMove(
+      Response.json({ revision: saved.revision, stage: saved.stage }),
+    );
+    await moving;
+    if (pending) finishOpening();
+    const pendingPage = await pending;
+    expect((await list()).leads[0]).toMatchObject(saved);
+    expect((await readDesk()).queue[0]).toMatchObject(saved);
+    if (pendingPage) expect(pendingPage.leads[0]).toMatchObject(saved);
+    await earlyFetch("/v1/me/workspaces");
+    expect(
+      network.mock.calls.filter(([url]) => url === "/v1/me/workspaces"),
+    ).toHaveLength(1);
+  },
+);
 
 it("starts a teammate's twelve weeks only for a role that sees the team (ux-audit, 31 Oct 2026)", async () => {
   const person = "0000000a-0000-4000-8000-000000000003";

@@ -8,7 +8,7 @@
 
 import { withDisplayNames } from "../display-name";
 import { sendWrite } from "../sync/write-queue";
-import { earlyFetch, forgetSharedReads } from "../early-reads";
+import { dropEarlyReads, earlyFetch } from "../early-reads";
 import { noteLeadMoved } from "./lead-moves";
 import type { Badge } from "./badge-client";
 import type { MeetingView, MoveOption } from "./pipeline/pipeline-client";
@@ -744,13 +744,17 @@ export const KEPT_MESSAGE =
 export const HELD_MESSAGE =
   "Not sent yet, and this phone couldn't store it. Keep Sales X-Ray open: it goes as soon as Sales X-Ray answers.";
 
+function forgetLeadReads() {
+  ahead.clear();
+  dropEarlyReads(
+    (url) =>
+      url === API || url.startsWith(`${API}?`) || url.startsWith(`${API}/`),
+  );
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const write = (init.method ?? "GET").toUpperCase() !== "GET";
-  // A write may change any lead: nothing read ahead or shared is shown after it.
-  if (write) {
-    ahead.clear();
-    forgetSharedReads();
-  }
+  if (write) forgetLeadReads();
   const options: RequestInit = {
     credentials: "same-origin",
     cache: "no-store",
@@ -797,8 +801,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (write) {
     // A prefetch may have read the old revision while the write was in flight.
-    ahead.clear();
-    forgetSharedReads();
+    forgetLeadReads();
   }
   // Names with capitals on every screen (owner, 22 Oct); stored as typed.
   return withDisplayNames((await response.json()) as T, PEOPLE);

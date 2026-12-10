@@ -282,12 +282,16 @@ export function settleEarlyRead(url: string) {
 }
 
 /**
- * Forget every early answer: the workspace selection or the person changed
- * (a sign-in on the page, a sign-out), so none of them is current any more.
+ * Drop the affected page-load answers after a write, or all of them when
+ * the workspace or person changes.
  */
-export function dropEarlyReads() {
+export function dropEarlyReads(matches?: (url: string) => boolean) {
   const early = store();
-  if (early) for (const url of Object.keys(early)) delete early[url];
+  if (early) {
+    for (const url of Object.keys(early)) {
+      if (!matches || matches(url)) delete early[url];
+    }
+  }
   forgetSharedReads();
 }
 
@@ -306,6 +310,7 @@ export const sessionOnly = (urls: readonly string[]) =>
  */
 type Shared = { response: Response; until: number };
 const shared = new Map<string, Shared>();
+let readGeneration = 0;
 
 const cancelled = () =>
   new DOMException("The read was cancelled.", "AbortError");
@@ -322,7 +327,7 @@ export async function earlyFetch(
   const plain = (init.method ?? "GET").toUpperCase() === "GET" && !init.body;
   // A write may change what was read: nothing shared is served after it.
   if (!plain) {
-    shared.clear();
+    forgetSharedReads();
     return fetch(url, init);
   }
   const reused = shared.get(url);
@@ -336,8 +341,12 @@ export async function earlyFetch(
   const earlyAt = store()?.[url]?.at;
   const early = takeEarlyRead(url, init);
   if (early) {
+    const generation = readGeneration;
     const response = await early;
     if (init.signal?.aborted) throw cancelled();
+    // The write may have finished while the page-load response was pending.
+    // Leave any replacement entry alone and read the current server state.
+    if (generation !== readGeneration) return fetch(url, init);
     settleEarlyRead(url);
     if (response) {
       shared.set(url, {
@@ -352,5 +361,6 @@ export async function earlyFetch(
 
 /** A write was sent: reads after it ask the server (also for tests). */
 export function forgetSharedReads() {
+  readGeneration++;
   shared.clear();
 }
