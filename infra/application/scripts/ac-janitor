@@ -318,9 +318,36 @@ def open_files(cfg: dict[str, str], path: Path) -> int:
     return len(pids)
 
 
+_CMDLINES: list[str] = []
+
+
+def named_by_process(path: Path) -> bool:
+    """A running process whose command line names the path (e.g. a loop polling a /tmp log)."""
+    if not _CMDLINES:
+        fake = ENV.get("AC_JANITOR_PROC")
+        root = Path(fake) if fake else Path("/proc")
+        for entry in root.iterdir():
+            if entry.name.isdigit():
+                with contextlib.suppress(OSError):
+                    _CMDLINES.append((entry / "cmdline").read_bytes().replace(b"\0", b" ").decode(
+                        "utf-8", "replace"))
+        _CMDLINES.append("")  # cached, even when empty
+    p = str(path)
+    for text in _CMDLINES:
+        i = text.find(p)
+        while i >= 0:
+            nxt = text[i + len(p): i + len(p) + 1]
+            if not (nxt.isalnum() or nxt in ("-", "_", ".")):
+                return True
+            i = text.find(p, i + 1)
+    return False
+
+
 def in_use(cfg: dict[str, str], path: Path) -> str:
     if cwd_users(path):
         return "a process works inside"
+    if named_by_process(path):
+        return "named by a running process"
     if open_files(cfg, path):
         return "open files inside"
     return ""

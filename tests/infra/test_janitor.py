@@ -427,9 +427,17 @@ def test_tmp_removes_only_idle_unopened_entries(box: dict) -> None:
     (tmp / "systemd-private-abc").mkdir()
     for p in ("old.log", "old-dir", "open.log", "systemd-private-abc"):
         age(tmp / p, 10)
+    (tmp / "polled.out").write_text("x")
+    age(tmp / "polled.out", 10)
+    proc = box["proc"] / "777"
+    proc.mkdir()
+    (proc / "cmdline").write_bytes(
+        b"bash\0-c\0until grep -q done " + str(tmp / "polled.out").encode()
+    )
     out = janitor(box, "run", steps=("TMP",), FAKE_OPEN=str(tmp / "open.log"))
     assert out.returncode == 0, out.stderr
-    assert sorted(p.name for p in tmp.iterdir()) == ["new.log", "open.log", "systemd-private-abc"]
+    left = sorted(p.name for p in tmp.iterdir())
+    assert left == ["new.log", "open.log", "polled.out", "systemd-private-abc"]
 
 
 def git(*args: str, cwd: Path, env: dict) -> str:
