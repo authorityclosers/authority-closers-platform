@@ -187,6 +187,15 @@ type ExistingCallEntryState = {
 const STATUS_RETRY_MS = [3_000, 6_000, 12_000, 24_000, 30_000];
 // Misses in a row before the corner card; one blip shows only in the steps.
 const STATUS_CARD_AFTER = 3;
+// A report being made again (Get full report, Try again) can answer 404 or 409
+// for a while: the new report isn't readable yet. The call was confirmed on
+// this page, so that means "not ready yet": keep checking quietly, 2 s, 3 s,
+// 5 s, then every 10 s, for up to 10 minutes, before it counts as an answer.
+const RERUN_RETRY_MS = [2_000, 3_000, 5_000, 10_000];
+const RERUN_PATIENCE_MS = 10 * 60_000;
+const isNotReadyYet = (error: unknown) =>
+  error instanceof AcquisitionError &&
+  (error.status === 404 || error.status === 409);
 /** How long "Your report is ready" holds before the report rises in. */
 const REVEAL_BEAT_MS = 1_100;
 const prefersStill = () =>
@@ -1119,7 +1128,13 @@ export function AcquisitionStudio({
             // again before its report added another round trip on every open.
             const ready =
               requested && loadedProgress.has_report
-                ? await readSubmissionReport(bound, signal)
+                ? await readSubmissionReport(bound, signal).catch(
+                    (error: unknown) => {
+                      // Being made again: the status checks keep reading it.
+                      if (isNotReadyYet(error) && !signal.aborted) return null;
+                      throw error;
+                    },
+                  )
                 : null;
             if (signal.aborted) return;
             if (ready) setResult(ready);
@@ -1439,10 +1454,33 @@ export function AcquisitionStudio({
       statusMissRef.current = { id: bound.id, count };
       setStatusCard(card);
     };
+    // "Not ready yet" answers in a row (see RERUN_RETRY_MS), and since when.
+    let notReady = 0;
+    let notReadySince: number | null = null;
+    // A check that fell due while the page was hidden runs when it's back.
+    let due = false;
+    const later = (ms: number) => {
+      timer = setTimeout(() => {
+        if (document.visibilityState === "hidden") due = true;
+        else void poll();
+      }, ms);
+    };
+    const resume = () => {
+      if (!due || abort.signal.aborted || document.visibilityState === "hidden")
+        return;
+      due = false;
+      // Someone back on the page gets a fresh wait.
+      notReady = 0;
+      notReadySince = null;
+      void poll();
+    };
+    document.addEventListener("visibilitychange", resume);
     async function poll() {
       try {
         const observed = await observeSubmission(bound, abort.signal);
         if (abort.signal.aborted) return;
+        notReady = 0;
+        notReadySince = null;
         const next = observed.progress;
         setProgress(next);
         setStatusIssue("");
@@ -1484,6 +1522,17 @@ export function AcquisitionStudio({
         }
       } catch (error) {
         if (abort.signal.aborted) return;
+        if (isNotReadyYet(error)) {
+          const now = Date.now();
+          notReadySince ??= now;
+          // The screen keeps its last confirmed status: no card, no new words.
+          if (now - notReadySince < RERUN_PATIENCE_MS) {
+            later(
+              RERUN_RETRY_MS[Math.min(notReady++, RERUN_RETRY_MS.length - 1)],
+            );
+            return;
+          }
+        }
         const misses = failures + 1;
         // Only blips wait for the corner card; anything else shows it at once.
         countMisses(
@@ -1507,14 +1556,13 @@ export function AcquisitionStudio({
         // up on; after three misses the corner card offers a retry now.
       }
       if (!abort.signal.aborted)
-        timer = setTimeout(
-          () => void poll(),
-          STATUS_RETRY_MS[Math.min(failures, STATUS_RETRY_MS.length - 1)],
-        );
+        later(STATUS_RETRY_MS[Math.min(failures, STATUS_RETRY_MS.length - 1)]);
     }
-    void poll();
+    if (document.visibilityState === "hidden") due = true;
+    else void poll();
     return () => {
       abort.abort();
+      document.removeEventListener("visibilitychange", resume);
       if (timer) clearTimeout(timer);
     };
   }, [submission, result, pollAttempt, review.requested, rootAnalysisState]);
