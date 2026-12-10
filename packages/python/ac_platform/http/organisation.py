@@ -20,7 +20,7 @@ from ac_platform.identity.services import TenantScopeDeniedError, normalize_emai
 from ac_platform.kernel.errors import AuthorizationDenied, DomainError, ResourceNotFound
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.organisations.activity import organisation_activity
-from ac_platform.organisations.invitations import invitation_policies
+from ac_platform.organisations.invitations import expired_pending_invites, invitation_policies
 from ac_platform.organisations.person_activity import person_activity
 from ac_platform.organisations.seats import seat_exempt
 from ac_platform.organisations.service import OrganisationService
@@ -146,6 +146,8 @@ class OrganisationBillingResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     paid_seats: int
     complimentary_seats: int
+    # A self-created company's trial seats (organisations/usage.py TRIAL_SEATS), in the total.
+    trial_seats: int = 0
     total_seats: int
     active_members: int
     pending_invites: int
@@ -217,6 +219,23 @@ class PersonActivityResponse(BaseModel):
     weeks: list[WeekActivityResponse]
     totals: ActivityCountsResponse
     calls: list[ActivityCallResponse]
+
+
+class ExpiredInviteResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    invite_id: UUID
+    email: str
+    role: AssignableRoleName
+    invited_at: datetime
+    expired_at: datetime
+
+
+class ExpiredInvitesResponse(BaseModel):
+    """Invites whose link ran out unanswered (team audit B5b): shown as Expired, with
+    Resend, to the people who manage members. They hold no seat."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    invites: list[ExpiredInviteResponse]
 
 
 class AddMemberRequest(BaseModel):
@@ -575,11 +594,13 @@ def install_organisation_http(
     async def members(auth: AuthenticatedTransaction = selected_dependency) -> MembersResponse:
         actor = auth.resolved.actor
         assert actor.tenant_id is not None
+        # Only roles that see the team read everyone (team.view); a Seller or Finance reads
+        # their own row (team audit B13: Finance read the whole team here).
         rows = {
             "members": await member_rows(
                 auth.database,
                 actor.tenant_id,
-                actor.person_id if auth.resolved.membership_role == "member" else None,
+                None if can(auth.resolved.membership_role, "team.view") else actor.person_id,
             )
         }
         return MembersResponse.model_validate_json(json.dumps(rows))
@@ -593,7 +614,7 @@ def install_organisation_http(
             auth.database,
             auth.resolved.actor,
             days=days,
-            every_member=auth.resolved.membership_role != "member",
+            every_member=can(auth.resolved.membership_role, "team.view"),
         )
         return ActivityResponse.model_validate_json(json.dumps(rows))
 
@@ -617,6 +638,29 @@ def install_organisation_http(
         urls = await photo_urls(auth.database, list(people))
         return {"photos": {str(person): url for person, url in urls.items() if url}}
 
+    @router.get("/members/expired-invites", response_model=ExpiredInvitesResponse)
+    async def expired_invites(
+        auth: AuthenticatedTransaction = selected_dependency,
+    ) -> ExpiredInvitesResponse:
+        if not can(auth.resolved.membership_role, "members.manage"):
+            raise AuthorizationDenied("Only owners and admins see invites.")
+        tenant_id = auth.resolved.actor.tenant_id
+        assert tenant_id is not None
+        return ExpiredInvitesResponse(
+            invites=[
+                ExpiredInviteResponse(
+                    invite_id=invite.id,
+                    email=invite.email_normalized,
+                    role=cast(AssignableRoleName, invite.role),
+                    invited_at=invite.created_at.replace(tzinfo=invite.created_at.tzinfo or UTC),
+                    expired_at=expired_at,
+                )
+                for invite, expired_at in await expired_pending_invites(
+                    auth.database, tenant_id=tenant_id
+                )
+            ]
+        )
+
     @router.get("/members/{person_id}/activity", response_model=PersonActivityResponse)
     async def member_activity(
         person_id: UUID,
@@ -629,7 +673,7 @@ def install_organisation_http(
             auth.resolved.actor,
             person_id=person_id,
             weeks=weeks,
-            every_member=auth.resolved.membership_role != "member",
+            every_member=can(auth.resolved.membership_role, "team.view"),
         )
         if body is None:
             raise ResourceNotFound("Person not found.")
@@ -646,7 +690,7 @@ def install_organisation_http(
             members=await member_rows(
                 auth.database,
                 actor.tenant_id,
-                actor.person_id if auth.resolved.membership_role == "member" else None,
+                None if can(auth.resolved.membership_role, "team.view") else actor.person_id,
             ),
         )
         return OrganisationUsageResponse.model_validate_json(json.dumps(rows))
@@ -731,6 +775,24 @@ def install_organisation_http(
             key,
             actor_person_id=auth.resolved.actor.person_id,
         )
+
+    @router.post("/invites/{invite_id}/resend", response_model=MemberResponse)
+    async def resend(
+        request: Request,
+        invite_id: UUID,
+        auth: AuthenticatedTransaction = selected_dependency,
+        key: UUID = command_dependency,
+    ) -> MemberResponse:
+        """Send a waiting or expired invite again: a fresh link and email (team audit B5)."""
+        require_safe_origin(request, settings)
+        assert auth.resolved.actor.tenant_id is not None
+        result = await service(auth).resend_invite(
+            auth.resolved.actor.tenant_id,
+            invite_id,
+            key,
+            actor_person_id=auth.resolved.actor.person_id,
+        )
+        return MemberResponse.model_validate_json(json.dumps(result))
 
     @router.patch("/members/{person_id}", response_model=MemberResponse)
     async def change_role(

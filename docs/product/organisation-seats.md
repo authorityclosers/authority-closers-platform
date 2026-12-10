@@ -46,6 +46,12 @@ bought, kept, reassigned, and given free to founding clients by the owner, with 
   members, calls and minutes (30 days); per organisation, its seats, plan period and the
   whole grant history with who and why.
 
+**Trial seats (10 Dec 2026, team audit B7):** a self-created company with no paid and no
+free seats has 3 seats while its 15-day trial runs (the same window as its trial minutes),
+so its owner can invite during the trial. Paid or free seats replace them. The number 3 is
+the team proposal's pick and waits for the owner's word (`organisations/usage.py`
+`TRIAL_SEATS`).
+
 Unchanged: the owner-organisation exemption sealed into the release approval
 (`organisations/seats.py`), checkout and plan prices (0143, Admin → Economics), and
 operator-added members (the onboarding data change), which still skip the seat check.

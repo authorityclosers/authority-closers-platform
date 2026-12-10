@@ -23,6 +23,8 @@ import {
   parseReceiptActivity,
   readReceiptActivity,
   ReceiptActivityError,
+  parseExpiredInvites,
+  parseSeats,
 } from "./organisation-api";
 import { receiptFixture } from "./receipt-activity.fixture";
 
@@ -670,4 +672,54 @@ it("refuses an answer it can't read instead of moving anywhere", async () => {
     status: 403,
     message: "Verify your email before creating an organisation.",
   });
+});
+
+// Team audit B7 (8 Dec 2026): a new company's trial seats count in its total;
+// a server without trial seats still reads as before.
+it("reads trial seats into the seat counts, and servers without them", () => {
+  const base = {
+    paid_seats: 0,
+    complimentary_seats: 0,
+    total_seats: 3,
+    active_members: 1,
+    pending_invites: 0,
+    seats_available: 2,
+    can_buy: true,
+    exempt: false,
+  };
+  expect(parseSeats({ ...base, trial_seats: 3 })).toMatchObject({
+    trialSeats: 3,
+    totalSeats: 3,
+    seatsAvailable: 2,
+  });
+  expect(() => parseSeats({ ...base, trial_seats: 2 })).toThrow();
+  expect(() => parseSeats(base)).toThrow();
+  expect(
+    parseSeats({ ...base, total_seats: 0, seats_available: 0 }).trialSeats,
+  ).toBe(0);
+});
+
+// Team audit B5b: expired invites are listed (with Resend), never guessed.
+it("reads expired invites strictly, leaving out rows that don't match", () => {
+  const row = {
+    invite_id: "5a2b9c4d-1e2f-4a3b-9c8d-7e6f5a4b3c2d",
+    email: "late@example.com",
+    role: "manager",
+    invited_at: "2026-12-01T10:00:00+00:00",
+    expired_at: "2026-12-08T10:00:00+00:00",
+  };
+  expect(
+    parseExpiredInvites({
+      invites: [row, { ...row, role: "owner" }, { ...row, extra: 1 }],
+    }),
+  ).toEqual([
+    {
+      inviteId: row.invite_id,
+      email: row.email,
+      role: "manager",
+      invitedAt: row.invited_at,
+      expiredAt: row.expired_at,
+    },
+  ]);
+  expect(() => parseExpiredInvites({ invites: [], more: 1 })).toThrow();
 });

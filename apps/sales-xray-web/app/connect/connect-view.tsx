@@ -87,7 +87,10 @@ type View =
 const ROLE: Record<string, string> = {
   owner: "owner",
   admin: "admin",
+  manager: "sales manager",
   member: "member",
+  viewer: "viewer",
+  finance: "finance",
 };
 
 export function readAsk(search: string): Ask {
