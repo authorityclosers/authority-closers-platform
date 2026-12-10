@@ -31,11 +31,13 @@ from ac_platform.conversation_intelligence.inference_worker import ConversationI
 from ac_platform.conversation_intelligence.models import (
     ConversationCheckpoint,
     ConversationInferenceTask,
+    ConversationRecording,
     ConversationReportDraft,
 )
 from ac_platform.conversation_intelligence.pointer_review_models import (
     ConversationPointerReview,
 )
+from ac_platform.conversation_intelligence.processing_plan import ConversationProcessingPlans
 from ac_platform.conversation_intelligence.provider_admin import ConversationProviderAdmin
 from ac_platform.conversation_intelligence.provider_registry import (
     RegistryConfig,
@@ -350,6 +352,21 @@ def test_a_one_pass_plan_runs_one_c4_request_and_todays_c5(
                 parts = {"call_data", "notes", "review"}
                 assert found is not None
                 assert set(found) == (parts | {"brain4"} if recipe == markers.RECIPE_V2 else parts)
+                # The plan reads the same answer's speakers before C5 (automatic speaker
+                # labels, owner 11 Dec 2026), from the C4 chunk and its own storage.
+                plans = ConversationProcessingPlans(
+                    ConversationApplication(db), setup.authority, setup.prepared.storage
+                )
+                recording = await db.get(ConversationRecording, row["recording_id"])
+                assert recording is not None
+                roles = await plans._one_pass_roles(recording, [c4], {"segments": segments})
+                assert roles == {str(segments[0]["speaker_id"]): "prospect"}
+                # No storage, or more than one C4 chunk: nothing to compare with.
+                bare = ConversationProcessingPlans(ConversationApplication(db), setup.authority)
+                assert await bare._one_pass_roles(recording, [c4], {"segments": segments}) is None
+                assert (
+                    await plans._one_pass_roles(recording, [c4, c4], {"segments": segments}) is None
+                )
 
             def never(_body: Any) -> Any:
                 raise AssertionError("a one-pass report needs no provider call")

@@ -136,3 +136,121 @@ def test_the_short_call_rule_is_off_only_where_tests_use_fixture_audio() -> None
     assert policy.short_rule_applies("development")
     assert not policy.short_rule_applies("test")
     assert not policy.short_rule_applies(None)
+
+
+def _turns(*rows: tuple[str, int, int]) -> tuple[tuple[str, int, int], ...]:
+    return rows
+
+
+# Swaroop's call, 10 Dec 2026 (31 s): busy, "let's talk tomorrow at 10". The prospect
+# speaks 7 seconds, the seller 18, and the turn changes hands seven times.
+SWAROOP = _turns(
+    ("speaker_0", 0, 1_500),
+    ("speaker_1", 2_000, 7_000),
+    ("speaker_0", 7_500, 9_500),
+    ("speaker_1", 10_000, 15_000),
+    ("speaker_0", 15_500, 17_500),
+    ("speaker_1", 18_000, 23_000),
+    ("speaker_0", 23_500, 25_000),
+    ("speaker_1", 25_500, 28_500),
+)
+
+
+def test_real_two_way_dialogue_is_a_conversation_at_any_length() -> None:
+    # Owner, 11 Dec 2026: "Reports aren't coming directly". Both sides talk.
+    assert policy.two_way_dialogue(_transcript(31_000, *SWAROOP))
+    assert policy.short_call_reason(_transcript(31_000, *SWAROOP)) == "short_call"
+    # 17 seconds of speech in a 25-second call used to be dead air (and a voicemail).
+    brisk = _turns(
+        ("speaker_0", 0, 3_000),
+        ("speaker_1", 3_500, 6_000),
+        ("speaker_0", 6_500, 10_000),
+        ("speaker_1", 10_500, 13_000),
+        ("speaker_0", 13_500, 17_000),
+        ("speaker_1", 17_500, 19_300),
+    )
+    assert policy.two_way_dialogue(_transcript(25_000, *brisk))
+    assert policy.short_call_reason(_transcript(25_000, *brisk)) == "short_call"
+    assert policy.voicemail(_transcript(25_000, *brisk)) is False
+    # Over a minute, a quiet prospect who keeps answering is a conversation too.
+    quiet_prospect = _turns(
+        ("speaker_0", 0, 30_000),
+        ("speaker_1", 30_000, 33_000),
+        ("speaker_0", 33_000, 60_000),
+        ("speaker_1", 60_000, 62_000),
+        ("speaker_0", 62_000, 80_000),
+    )
+    assert policy.short_call_reason(_transcript(90_000, *quiet_prospect)) is None
+
+
+def test_what_is_not_two_way_dialogue() -> None:
+    # One voice: a carrier voicemail greeting.
+    assert not policy.two_way_dialogue(_transcript(12_000, ("speaker_0", 1_000, 10_000)))
+    # A message read twice in two voices changes hands once.
+    bilingual = _turns(("speaker_0", 0, 8_000), ("speaker_1", 8_000, 16_000))
+    assert not policy.two_way_dialogue(_transcript(16_000, *bilingual))
+    # The other side says two seconds in all.
+    barely = _turns(
+        ("speaker_0", 0, 20_000),
+        ("speaker_1", 20_000, 21_000),
+        ("speaker_0", 21_000, 40_000),
+        ("speaker_1", 40_000, 41_000),
+        ("speaker_0", 41_000, 50_000),
+    )
+    assert not policy.two_way_dialogue(_transcript(53_000, *barely))
+    assert policy.short_call_reason(_transcript(53_000, *barely)) == "short_call"
+    # Under 15 seconds of speech between the two.
+    brief = _turns(
+        ("speaker_0", 0, 3_000),
+        ("speaker_1", 3_000, 7_000),
+        ("speaker_0", 7_000, 10_000),
+        ("speaker_1", 10_000, 14_000),
+    )
+    assert not policy.two_way_dialogue(_transcript(16_000, *brief))
+    # Unattributed speech is never a side.
+    blurred = _turns(
+        ("speaker_0", 0, 9_000),
+        ("unattributed", 9_000, 18_000),
+        ("speaker_0", 18_000, 27_000),
+        ("unattributed", 27_000, 36_000),
+    )
+    assert not policy.two_way_dialogue(_transcript(40_000, *blurred))
+    assert not policy.two_way_dialogue({"segments": []})
+
+
+def test_a_short_call_with_dialogue_runs_in_full_unless_the_organisation_holds_it() -> None:
+    call = _transcript(31_000, *SWAROOP)
+    assert policy.DEFAULT_SHORT_CALLS == "report"
+    assert policy.hold_reason(call, "report") is None
+    assert policy.hold_reason(call, "hold") == "short_call"
+    # Without dialogue the call stays held whatever the choice.
+    one_voice = _transcript(40_000, ("speaker_0", 0, 40_000))
+    assert policy.hold_reason(one_voice, "report") == "short_call"
+    voicemail = _transcript(2_000, ("speaker_0", 0, 1_700))
+    assert policy.hold_reason(voicemail, "report") == "no_conversation"
+    long_call = _transcript(300_000, ("speaker_0", 0, 150_000), ("speaker_1", 150_000, 300_000))
+    assert policy.hold_reason(long_call, "hold") is None
+
+
+def test_the_short_call_choice_is_saved_with_the_levels() -> None:
+    seller = uuid4()
+    assert "short_calls" not in policy.defaults()
+    assert policy.short_calls_of(policy.defaults()) == "report"
+    held = policy.with_short_calls(policy.defaults(), "hold")
+    assert held == {"default": "full", "people": {}, "short_calls": "hold"}
+    # Saving a person's level keeps the choice, and so does clearing it.
+    kept = policy.with_person(held, seller, "off")
+    assert kept["short_calls"] == "hold"
+    assert policy.with_person(kept, seller, None) == held
+    with pytest.raises(policy.SettingsError):
+        policy.validate({"default": "full", "short_calls": "sometimes"})
+    # A document saved before the choice existed reads as the default.
+    assert policy.short_calls_of({"default": "full", "people": {}}) == "report"
+    saved = store.Settings(5, policy.validate({"default": "full", "short_calls": "hold"}))
+    assert store._decide(saved, seller, canary=False, upgraded=False).short_calls == "hold"
+    assert (
+        store._decide(
+            store.Settings(None, policy.defaults()), seller, canary=False, upgraded=False
+        ).short_calls
+        == "report"
+    )

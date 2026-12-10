@@ -104,6 +104,7 @@ from ac_platform.conversation_intelligence.sensitive_segments_store import (
 )
 from ac_platform.conversation_intelligence.speaker_map import (
     SpeakerMapRevision,
+    predict_speaker_map,
     project_speaker_roles,
     resolve_speaker_map,
 )
@@ -1465,6 +1466,129 @@ class ConversationProcessingPlans:
             _LOGGER.warning("speaker_roles_snapshot_invalid")
             return None
 
+    async def _one_pass_roles(
+        self,
+        recording: ConversationRecording,
+        tasks: list[ConversationInferenceTask],
+        transcript: dict[str, Any],
+    ) -> dict[str, str] | None:
+        """The speakers the call's one-pass read (its single C4 request) named, by speaker
+        id, or None when the call's facts came another way or the read can't be checked."""
+        from ac_platform.call_data import extraction
+        from ac_platform.one_pass import plan_publish
+
+        chunks = [task for task in tasks if task.stage == "C4"]
+        if len(chunks) != 1 or chunks[0].checkpoint_id is None or self.storage is None:
+            return None
+        checkpoint_id = chunks[0].checkpoint_id
+        read = await self.db.run_sync(
+            lambda session: plan_publish.chunk_read(
+                session.connection(), recording_id=recording.id, checkpoint_id=checkpoint_id
+            )
+        )
+        if read is None:
+            return None
+        storage = self.storage
+        answer = await run_sync(lambda: plan_publish.answer_from(storage, read))
+        if not isinstance(answer, Mapping):
+            return None
+        roles = extraction.parse_roles(
+            answer.get("call_data"), extraction.segments_from_transcript(transcript)
+        )
+        return roles or None
+
+    async def _auto_label_speakers(
+        self,
+        row: ConversationProcessingPlan,
+        recording: ConversationRecording,
+        transcript: dict[str, Any],
+        tasks: list[ConversationInferenceTask],
+    ) -> None:
+        """Automatic speaker labels before the report (owner, 11 Dec 2026: "Get the speaker
+        right"; ``speaker_auto``): once per plan, when nobody has chosen this call's
+        speakers yet and the words and the one-pass read agree, the call's first speaker
+        revision is saved for its owner (``source: auto``, audited as the system), so the
+        report's speakers card does not ask. Optional: any doubt or failure leaves the call
+        as before."""
+        from ac_platform.audit.service import AuditRepository
+        from ac_platform.conversation_intelligence import speaker_auto
+
+        # Once, on the step that first enqueues C5: later steps already read "C5" (the
+        # plan rebuilds its progress each step, so a flag of its own would not last).
+        if row.progress.get("current_stage") == "C5":
+            return
+        try:
+            submission = await self.db.scalar(
+                select(ConversationGuestSubmission)
+                .where(
+                    ConversationGuestSubmission.recording_id == recording.id,
+                    ConversationGuestSubmission.tenant_id == recording.tenant_id,
+                    ConversationGuestSubmission.person_id == recording.person_id,
+                    ConversationGuestSubmission.source_sha256 == recording.source_sha256,
+                    ConversationGuestSubmission.processing_lease_id == row.processing_lease_id,
+                )
+                .limit(1)
+            )
+            if submission is None:
+                return
+            chosen = await self.db.scalar(
+                select(ConversationSpeakerMapRevision.id)
+                .where(
+                    ConversationSpeakerMapRevision.tenant_id == submission.tenant_id,
+                    ConversationSpeakerMapRevision.submission_id == submission.submission_id,
+                )
+                .limit(1)
+            )
+            now = utc(self.app.clock())
+            owner = await _customer_person_id(self.db, recording, now=now)
+            if chosen is not None or owner is None:
+                return
+            person = await self.db.get(Person, owner)
+            visible = withhold(
+                transcript,
+                await withheld_plan_for(
+                    self.db, recording_id=recording.id, served_revisions=[transcript["revision"]]
+                ),
+            )
+            predicted = predict_speaker_map(
+                visible,
+                account_holder_name=_resolved_name(person) if person is not None else None,
+            )
+            labelled = speaker_auto.auto_decisions(
+                predicted,
+                await self._one_pass_roles(recording, tasks, visible),
+                own_call=submission.capture_source in speaker_auto.OWN_CALL_SOURCES,
+            )
+            if labelled is None:
+                return
+            decisions, basis = labelled
+            async with self.db.begin_nested():
+                self.db.add(
+                    ConversationSpeakerMapRevision(
+                        id=uuid4(),
+                        tenant_id=submission.tenant_id,
+                        submission_id=submission.submission_id,
+                        revision=1,
+                        transcript_revision=str(visible["revision"]),
+                        speakers=decisions,
+                        actor_person_id=owner,
+                        created_at=now,
+                    )
+                )
+                await self.db.flush()
+                await AuditRepository(self.db).append(
+                    tenant_id=submission.tenant_id,
+                    actor_person_id=None,
+                    actor_type="system",
+                    action="conversation.speaker_map_auto_labelled",
+                    resource_type="conversation_submission",
+                    resource_id=submission.submission_id,
+                    payload={"new_revision": 1, "basis": basis},
+                    now=now,
+                )
+        except Exception:  # optional labels never hold a report
+            _LOGGER.warning("speaker_auto_label_skipped")
+
     async def _hold_for_call_level(
         self,
         row: ConversationProcessingPlan,
@@ -1553,11 +1677,17 @@ class ConversationProcessingPlans:
             # Short calls (owner, 21 Oct 2026): in an organisation, a call under a minute
             # or with no conversation keeps its transcript and the call data engine's lead
             # details only, unless it is a release check or someone asked for its full
-            # report. Nothing is paid for until the next stage is enqueued.
+            # report. Nothing is paid for until the next stage is enqueued. A short call
+            # with real two-way dialogue runs in full as it arrives unless its organisation
+            # chose to hold short calls (owner, 11 Dec 2026: "It must be AUTOMATED").
             if (
                 call_level.source not in {"canary", "upgrade"}
                 and call_ai_policy.short_rule_applies(getattr(self.authority, "environment", None))
-                and (short := call_ai_policy.short_call_reason(first_plan.transcript))
+                and (
+                    short := call_ai_policy.hold_reason(
+                        first_plan.transcript, call_level.short_calls
+                    )
+                )
                 and await call_ai_store.in_organisation(self.db, row.tenant_id)
             ):
                 await self._hold_for_call_level(row, call_level, "C4", tasks, reason=short)
@@ -1590,6 +1720,7 @@ class ConversationProcessingPlans:
                     break
                 facts.append(task.checkpoint_id)
             if len(facts) == count:
+                await self._auto_label_speakers(row, recording, first_plan.transcript, tasks)
                 c5 = value.stages[2]
                 current = "C5"
                 c5_request = StageRequest(

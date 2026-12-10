@@ -6,6 +6,10 @@
 - PUT /default               the organisation's default (owners and admins)
 - PUT /people/{person_id}    one person's own level, or back to the default with
                              ``level: null`` (owners and admins)
+- PUT /short-calls           what a call under a minute with real two-way dialogue gets:
+                             ``report`` (the default: its full report as it arrives) or
+                             ``hold`` (transcript and lead details; owners and admins;
+                             owner, 11 Dec 2026)
 - GET/POST /auto-analysis    the caller's own standing consent to have their calls
                              analysed as they arrive (``auto_consent``; any member, for
                              themselves only)
@@ -57,6 +61,22 @@ class DefaultCommand(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int | None
     level: LevelName
+
+
+class ShortCallsCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int | None
+    short_calls: Literal["report", "hold"]
+
+
+# What each short-call choice does, in the app's words.
+SHORT_CALL_HINTS: dict[str, str] = {
+    "report": (
+        "Calls under a minute where both sides talk get the full report as soon as they"
+        " arrive. Voicemail and one-sided calls keep only the transcript."
+    ),
+    "hold": "Calls under a minute keep the transcript and lead details. Get full report on tap.",
+}
 
 
 class PersonCommand(BaseModel):
@@ -176,6 +196,11 @@ def install_call_ai_http(application: FastAPI, ctx: RouteContext) -> None:
             ],
             "you": {"level": own, "source": source},
             "levels": levels(),
+            "short_calls": policy.short_calls_of(current.config),
+            "short_call_choices": [
+                {"id": key, "name": policy.SHORT_CALL_NAMES[key], "hint": SHORT_CALL_HINTS[key]}
+                for key in policy.SHORT_CALL_CHOICES
+            ],
             "can_edit": role in MANAGERS,
         }
 
@@ -328,6 +353,28 @@ def install_call_ai_http(application: FastAPI, ctx: RouteContext) -> None:
                 {**current.config, "default": command.level},
                 action="sales_xray.call_ai.default_changed",
                 changed={"default": command.level},
+            )
+
+    @router.put("/short-calls")
+    async def set_short_calls(
+        command: ShortCallsCommand, request: Request, response: Response
+    ) -> dict[str, Any]:
+        async with workspace(request, response, write=True) as (
+            auth,
+            tenant_id,
+            person_id,
+            role,
+        ):
+            current = await store.read(auth.database, tenant_id)
+            return await saved(
+                auth,
+                tenant_id,
+                person_id,
+                role,
+                command.expected_revision,
+                policy.with_short_calls(current.config, command.short_calls),
+                action="sales_xray.call_ai.short_calls_changed",
+                changed={"short_calls": command.short_calls},
             )
 
     @router.put("/people/{member_id}")

@@ -10,6 +10,9 @@ rows, so a call gets one answer everywhere:
 2. a "Get full report" on the call (an 'upgraded' decision) runs it in full;
 3. else the seller's own level, else the organisation's default, else full.
 
+The same settings carry the organisation's short-call choice (``policy.short_calls_of``),
+read with the level so the plan decides a short call with real dialogue in one place.
+
 The seller is the account that owns the upload (never the processing service).
 """
 
@@ -44,6 +47,9 @@ class CallLevel:
     source: str  # person | organisation | upgrade | canary
     person_id: UUID | None
     settings_revision: int | None
+    # What the organisation does with a short call that has real dialogue (owner, 11 Dec
+    # 2026): ``report`` (the default) or ``hold``.
+    short_calls: str = policy.DEFAULT_SHORT_CALLS
 
     @property
     def effective(self) -> str:
@@ -104,15 +110,16 @@ def _decide(
     upgraded: bool,
     transcript_only: bool = False,
 ) -> CallLevel:
+    short_calls = policy.short_calls_of(settings.config)
     if canary:
         # Release checks run in full, except where they stop after the transcript
         # (policy.TRANSCRIPT_ONLY_CANARIES).
         level = "data_only" if transcript_only else "full"
-        return CallLevel(level, "canary", person_id, settings.revision)
+        return CallLevel(level, "canary", person_id, settings.revision, short_calls)
     if upgraded:
-        return CallLevel("full", "upgrade", person_id, settings.revision)
+        return CallLevel("full", "upgrade", person_id, settings.revision, short_calls)
     level, source = policy.resolve(settings.config, person_id)
-    return CallLevel(level, source, person_id, settings.revision)
+    return CallLevel(level, source, person_id, settings.revision, short_calls)
 
 
 # ----- async (the API and the processing plan) ------------------------------------
