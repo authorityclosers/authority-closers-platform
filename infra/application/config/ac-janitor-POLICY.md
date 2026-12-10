@@ -85,6 +85,14 @@ These are **never** quarantined:
 
 They are listed as "needs a human" instead.
 
+**Test databases.** Lane test scripts run `docker run -d --rm --name pg-<lane> postgres`, then remove the container with `docker rm -f`. That leaves an ~80 MB anonymous volume every time: 15 of them on 11 Dec.
+
+Remove a test DB with either of these:
+- `docker stop <name>`, which lets `--rm` delete the volume;
+- `docker rm -fv <name>`.
+
+Better still, add `--tmpfs /var/lib/postgresql/data`, which keeps the test database off the disk. The orphan-volumes rule catches what is left, but it holds each volume for 7 days.
+
 ## Never touched by any cleaner
 
 These are never cleaned:
