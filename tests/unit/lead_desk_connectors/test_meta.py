@@ -5,15 +5,22 @@ import base64
 import hashlib
 import hmac
 import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from ac_platform.application.settings import Settings
+from ac_platform.http.routes import RouteContext
+from ac_platform.lead_desk import duplicate_intake
 from ac_platform.lead_desk.capture import extract
-from ac_platform.lead_desk.connectors import meta
-from ac_platform.lead_desk.connectors.http import ConnectPage
+from ac_platform.lead_desk.connectors import meta, meta_backfill, meta_capi
+from ac_platform.lead_desk.connectors.http import ConnectPage, install_connectors_http
 
 KEY = base64.urlsafe_b64encode(b"k" * 32).decode()
 ENV = {
@@ -127,6 +134,75 @@ def test_lead_events_reads_only_new_lead_notices() -> None:
         ("L2", "111", "F2"),
     ]
     assert meta.lead_events({"object": "user", "entry": WEBHOOK["entry"]}) == []
+
+
+@pytest.mark.parametrize("graph_status, webhook_status", [(503, 503), (403, 200)])
+async def test_webhook_reports_retryable_graph_errors_and_files_the_rest(
+    monkeypatch, graph_status: int, webhook_status: int
+) -> None:
+    config = cfg()
+    first_failed = False
+
+    def graph_response(request: httpx.Request) -> httpx.Response:
+        nonlocal first_failed
+        lead_id = request.url.path.rsplit("/", 1)[-1]
+        if lead_id == "L1" and not first_failed:
+            first_failed = True
+            return httpx.Response(graph_status, json={"error": {"message": "private detail"}})
+        return httpx.Response(200, json={"id": lead_id, "form_id": "F1"})
+
+    source = SimpleNamespace(
+        id=uuid4(),
+        tenant_id=uuid4(),
+        label="Synthetic Meta Page",
+        created_by_person_id=uuid4(),
+        config={"token": meta.seal(config.token_key, "synthetic", page_id="111")},
+    )
+    session = MagicMock(spec=AsyncSession)
+    session.__aenter__.return_value = session
+    session.scalars.return_value = MagicMock(**{"all.return_value": [source]})
+    session.scalar.return_value = source
+    monkeypatch.setattr(meta, "config", lambda: config)
+    monkeypatch.setattr(meta_capi, "ads_token", AsyncMock(return_value=None))
+    monkeypatch.setattr(duplicate_intake, "after_intake", AsyncMock())
+    filed: set[str] = set()
+
+    async def file_lead(desk, source, lead, **kwargs):
+        if lead["id"] in filed:
+            return "known"
+        filed.add(lead["id"])
+        return "created"
+
+    monkeypatch.setattr(meta_backfill, "file_lead", file_lead)
+    app = FastAPI()
+    install_connectors_http(
+        app,
+        RouteContext(
+            Settings(_env_file=None, sales_xray_app_url="https://app.example.test"),
+            MagicMock(),
+            MagicMock(return_value=session),
+        ),
+    )
+    body = json.dumps(WEBHOOK).encode()
+    signature = hmac.new(config.app_secret.encode(), body, hashlib.sha256).hexdigest()
+    headers = {"x-hub-signature-256": f"sha256={signature}"}
+    async with (
+        httpx.AsyncClient(transport=httpx.MockTransport(graph_response)) as graph_client,
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="https://app.example.test"
+        ) as client,
+    ):
+        graph = meta.Graph(config, graph_client)
+        monkeypatch.setattr(meta, "Graph", lambda config: graph)
+        path = "/v1/lead-desk/meta/webhook"
+        response = await client.post(path, content=body, headers=headers)
+        assert response.status_code == webhook_status
+        assert "private detail" not in response.text
+        assert filed == {"L2"}
+        if webhook_status == 503:
+            replay = await client.post(path, content=body, headers=headers)
+            assert replay.json() == {"received": 2, "filed": 1}
+            assert filed == {"L1", "L2"}
 
 
 @pytest.mark.parametrize(

@@ -79,6 +79,7 @@ class MetaError(ValueError):
         *,
         detail: str | None = None,
         subcode: int | None = None,
+        retryable: bool = False,
     ) -> None:
         super().__init__(message)
         self.kind: ErrorKind = kind
@@ -86,6 +87,7 @@ class MetaError(ValueError):
         # Meta's own words and subcode, for owners and admins (Settings → Connected apps).
         self.detail = detail
         self.subcode = subcode
+        self.retryable = retryable
 
 
 @dataclass(frozen=True, slots=True)
@@ -385,7 +387,10 @@ def graph_error(error: Mapping[str, Any], status: int) -> MetaError:
             **facts,
         )
     return MetaError(
-        "Meta refused the request. Try again, or connect the Page again.", code=code, **facts
+        "Meta refused the request. Try again, or connect the Page again.",
+        code=code,
+        retryable=status in (408, 429) or status >= 500 or error.get("is_transient") is True,
+        **facts,
     )
 
 
@@ -449,7 +454,7 @@ class Graph:
                 data=params if method != "GET" else None,
             )
         except httpx.HTTPError:
-            raise MetaError("Meta didn't answer. Try again in a minute.") from None
+            raise MetaError("Meta didn't answer. Try again in a minute.", retryable=True) from None
         finally:
             if self._client is None:
                 await client.aclose()

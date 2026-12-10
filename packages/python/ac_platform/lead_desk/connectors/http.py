@@ -1625,28 +1625,29 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             raise HTTPException(401, "Bad signature.", headers=NO_STORE)
         events = meta.lead_events(_json_object(raw))
         filed = 0
+        retry = False
         graph = meta.Graph(cfg)
         for event in events:
-            try:
-                # Only this Page's sources, read without a lock; Meta is asked for the
-                # lead before anything is locked, then the source is locked to file it.
-                async with ctx.sessions() as database:
-                    matches = [
-                        (source.id, dict(source.config or {}), source.tenant_id)
-                        for source in (
-                            await database.scalars(
-                                select(LeadSource).where(
-                                    LeadSource.kind == "meta",
-                                    LeadSource.active.is_(True),
-                                    func.jsonb_extract_path_text(
-                                        cast(LeadSource.config, JSONB), "page_id"
-                                    )
-                                    == event.page_id,
+            # Only this Page's sources, read without a lock; Meta is asked for the
+            # lead before anything is locked, then the source is locked to file it.
+            async with ctx.sessions() as database:
+                matches = [
+                    (source.id, dict(source.config or {}), source.tenant_id)
+                    for source in (
+                        await database.scalars(
+                            select(LeadSource).where(
+                                LeadSource.kind == "meta",
+                                LeadSource.active.is_(True),
+                                func.jsonb_extract_path_text(
+                                    cast(LeadSource.config, JSONB), "page_id"
                                 )
+                                == event.page_id,
                             )
-                        ).all()
-                    ]
-                for source_id, config, tenant_id in matches:
+                        )
+                    ).all()
+                ]
+            for source_id, config, tenant_id in matches:
+                try:
                     # A form the Page was not set to take: the lead is kept, parked (on
                     # Cold, given to nobody), never dropped (9 Dec 2026).
                     parked = not meta.wants_form(config.get("forms"), event.form_id)
@@ -1697,10 +1698,18 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                                 now=int(desk.now.timestamp()),
                             )
                         await duplicate_intake.after_intake(desk, made)
-                        filed += outcome in {"created", "repeat"}
-            except (meta.MetaError, DeskError) as error:
-                # Meta retries a delivery that fails; one bad lead must not block the rest.
-                log.warning("meta lead %s not filed: %s", event.leadgen_id, error)
+                    filed += outcome in {"created", "repeat"}
+                except (meta.MetaError, DeskError) as error:
+                    retryable = (
+                        error.retryable
+                        if isinstance(error, meta.MetaError)
+                        else error.status in (408, 429) or error.status >= 500
+                    )
+                    log.warning("meta lead webhook filing failed (retryable=%s)", retryable)
+                    retry = retry or retryable
+        if retry:
+            # Successfully filed notices are safe to see again by Meta lead id.
+            raise HTTPException(503, "A lead could not be filed yet.", headers=NO_STORE)
         return {"received": len(events), "filed": filed}
 
     # ----- Google Ads lead forms, connected ------------------------------------------
