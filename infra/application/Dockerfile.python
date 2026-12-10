@@ -7,8 +7,6 @@ FROM ${UV_IMAGE} AS uv
 
 FROM ${PYTHON_IMAGE} AS build
 
-ARG AC_RELEASE_ID
-
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_NO_PROGRESS=1 \
@@ -23,13 +21,15 @@ COPY packages/python packages/python
 RUN --mount=type=cache,id=ac-uv-cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable --compile-bytecode
 
+# Release-specific inputs come last. A declared build argument is part of every
+# later RUN's cache key, so declaring it above the stable layers rebuilt them for
+# every release.
+ARG AC_RELEASE_ID
+
 RUN printf '%s\n' "$AC_RELEASE_ID" | grep -Eq '^[0-9a-f]{40}$' && \
     printf '%s\n' "$AC_RELEASE_ID" > /app/.ac-release-id
 
 FROM ${PYTHON_IMAGE} AS runtime
-
-ARG AC_RELEASE_ID
-LABEL org.opencontainers.image.revision=${AC_RELEASE_ID}
 
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -55,6 +55,11 @@ COPY --chmod=0444 infra/application/product-notes.json /app/product-notes.json
 COPY --chmod=0555 infra/sales-xray-web/http-check.sh /usr/local/bin/ac-http-healthcheck
 COPY --chown=ac:ac alembic.ini ./
 COPY --chown=ac:ac db db
+
+# Release identity last, below the ~467 MB FFmpeg layer: with the argument declared
+# above apt-get, every release missed the cache for that layer and all after it.
+ARG AC_RELEASE_ID
+LABEL org.opencontainers.image.revision=${AC_RELEASE_ID}
 
 USER ac
 EXPOSE 8000
