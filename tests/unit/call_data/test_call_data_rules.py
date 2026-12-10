@@ -265,6 +265,36 @@ def test_the_engines_own_earlier_fill_may_be_corrected_and_rejections_stay_rejec
     assert same[0].action == "keep"
 
 
+def test_a_short_name_from_another_call_does_not_erase_a_full_name() -> None:
+    lead = {"name": "Amit K Sharma"}
+    for earlier_fill in ({}, lead):
+        partial = plan([draft("person.name", "amit sharma")], lead=lead, auto_filled=earlier_fill)
+        assert partial[0].action == "keep"
+        different = plan([draft("person.name", "Rohan")], lead=lead, auto_filled=earlier_fill)
+        assert (different[0].action, different[0].question) == ("ask", "replace")
+
+
+def test_interest_review_offers_the_best_supported_available_product() -> None:
+    drafts = [
+        draft("offer.product_mentioned", "Basic", confidence=0.67),
+        draft("offer.product_mentioned", "Plus", confidence=0.92, mentions=2),
+        draft("offer.product_mentioned", "Premium", confidence=0.98),
+    ]
+    plans = plan(
+        drafts,
+        lead={"interest": None},
+        auto_filled={},
+        rejected=frozenset({("offer.product_mentioned", "premium")}),
+    )
+    assert [p.index for p in plans] == [0, 1, 2]
+    assert plans[1].lead_field == "interest"
+    assert [(p.action, p.question, p.lead_value) for p in plans] == [
+        ("keep", None, None),
+        ("ask", "fill", "Plus"),
+        ("keep", None, None),
+    ]
+
+
 def test_questions_are_capped_highest_priority_first_and_no_lead_means_no_fill() -> None:
     drafts = [draft("need.pain", f"Pain {n}", confidence=0.5) for n in range(10)]
     drafts.append(draft("commitment.seller_promise", "Send case study", confidence=0.5))

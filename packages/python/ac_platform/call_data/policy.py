@@ -44,6 +44,26 @@ def lead_text(draft: Draft) -> str:
     return draft.display
 
 
+def _field_plan(
+    index: int, draft: Draft, column: str, current: str | None, auto_filled: Mapping[str, str]
+) -> Plan:
+    value = lead_text(draft)
+    if current:
+        if _same(current, value):
+            return Plan(index, "keep")
+        if column == "name":
+            full, heard = current.casefold().split(), value.casefold().split()
+            if len(heard) < len(full):
+                if set(heard).issubset(full):
+                    return Plan(index, "keep")
+                return Plan(index, "ask", "replace", column, value)
+        if column not in auto_filled or not _same(current, auto_filled[column]):
+            return Plan(index, "ask", "replace", column, value)
+    if auto_fill_allowed(draft):
+        return Plan(index, "auto_fill", lead_field=column, lead_value=value)
+    return Plan(index, "ask", "fill", column, value)
+
+
 def plan(
     drafts: Sequence[Draft],
     *,
@@ -61,7 +81,14 @@ def plan(
     """
     plans: list[Plan] = []
     used_fields: set[str] = set()
-    for index, draft in enumerate(drafts):
+    # Several products can compete for the same interest field. Select the
+    # strongest available evidence, then put plans back in the callers' draft order.
+    ranked = sorted(
+        enumerate(drafts),
+        key=lambda item: (item[1].basis == "observed", item[1].confidence, item[1].mentions),
+        reverse=True,
+    )
+    for index, draft in ranked:
         kind_type = taxonomy.TYPES[draft.type_key]
         if (draft.type_key, " ".join(draft.display.casefold().split())) in rejected:
             plans.append(Plan(index, "keep"))
@@ -70,16 +97,7 @@ def plan(
         if column is not None and column not in used_fields:
             used_fields.add(column)
             current = lead.get(column) if lead is not None else None
-            value = lead_text(draft)
-            if current and _same(current, value):
-                plans.append(Plan(index, "keep"))
-            elif not current or (column in auto_filled and _same(current, auto_filled[column])):
-                if auto_fill_allowed(draft):
-                    plans.append(Plan(index, "auto_fill", lead_field=column, lead_value=value))
-                else:
-                    plans.append(Plan(index, "ask", "fill", column, value))
-            else:
-                plans.append(Plan(index, "ask", "replace", column, value))
+            plans.append(_field_plan(index, draft, column, current, auto_filled))
             continue
         if auto_fill_allowed(draft):
             plans.append(Plan(index, "auto_fill"))
@@ -87,6 +105,7 @@ def plan(
             plans.append(Plan(index, "ask", "confirm"))
         else:
             plans.append(Plan(index, "keep"))
+    plans.sort(key=lambda p: p.index)
     return _cap_questions(plans, drafts)
 
 
