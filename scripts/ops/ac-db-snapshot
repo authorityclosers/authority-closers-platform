@@ -2,13 +2,83 @@
 # ac-db-snapshot <staging|production> [label]: full pg_dump snapshot, verified, copied to Google Drive.
 # Owner order 12 Oct 2026: no raising of the bounded R2 dump limit; use Google Drive as the object store for now.
 # The database password never leaves the container. Prints the local snapshot directory.
+#
+# Drive copies (11 Dec 2026, /etc/ac-db-snapshot.conf, per environment):
+# - encrypted: a Restic repository on the same Drive ("AC Backups/postgres-restic"), encrypted with
+#   the R2 backups' Restic password from the Infisical backup identity (ac-infisical-run-backup). The
+#   password only exists in that wrapped child's environment; it is never written to disk or Drive.
+#   Every copy is read back (download + decrypt) and its sha256 must equal the local dump's.
+# - plain: the original unencrypted rclone copy, kept only until the encrypted copy is proven.
+# With both on, an encrypted failure is loud (stderr + one relayed alert) but the plain copy carries
+# the run; with plain off, an encrypted failure fails the run (ac-ship then refuses to promote).
 set -euo pipefail
+RCLONE_CONF=/root/ac-drive/rclone.conf
+ENC_REPO='rclone:acdrive:AC Backups/postgres-restic'
+# Test seams only; production leaves these unset.
+BACKUP_BASE="${AC_DB_SNAPSHOT_ROOT:-/srv/authority-closers/backups}"
+WRAPPER="${AC_DB_SNAPSHOT_BACKUP_WRAPPER:-/usr/local/sbin/ac-infisical-run-backup}"
+ALERT_BIN="${AC_BACKUP_ALERT_BIN:-/usr/local/sbin/ac-backup-alert}"
+SELF="$(readlink -f "$0")"
+
+if [[ "${1:-}" == --encrypted-copy ]]; then
+  # Internal mode, run only inside ac-infisical-run-backup (RESTIC_PASSWORD from the backup identity).
+  env="${2:?}"; dir="${3:?}"; label="${4:?}"; at="${5:?}"
+  : "${RESTIC_PASSWORD:?the encrypted copy must run inside ac-infisical-run-backup}"
+  unset R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_API_TOKEN AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY INFISICAL_TOKEN
+  export RESTIC_REPOSITORY="$ENC_REPO" RCLONE_CONFIG="$RCLONE_CONF" RCLONE_DRIVE_USE_TRASH=false
+  export RESTIC_CACHE_DIR="${AC_DB_SNAPSHOT_CACHE:-/var/cache/ac-db-snapshot-restic}"
+  install -d -m 0700 "$RESTIC_CACHE_DIR"
+  r() { nice -n 10 restic --retry-lock 10m "$@"; }
+  if ! r --quiet cat config >/dev/null 2>&1; then
+    if [[ "${AC_DB_SNAPSHOT_INIT_REPOSITORY:-0}" == 1 ]]; then
+      r --quiet init >/dev/null
+      echo "encrypted: initialised the Drive Restic repository (one-time operator step)" >&2
+    else
+      echo "encrypted: Drive Restic repository is missing or unreadable" >&2
+      exit 1
+    fi
+  fi
+  snapshot=$(r backup --json --host ac-kvm4-prod --time "$at" \
+      --tag ac-db-snapshot --tag "environment=$env" --tag "label=$label" \
+      "$dir/backup.dump" "$dir/backup.dump.sha256" "$dir/receipt.json" "$dir/alembic.txt" |
+    python3 -c 'import json,sys
+ids=[json.loads(l).get("snapshot_id") for l in sys.stdin if "\"message_type\":\"summary\"" in l]
+print(ids[-1] if ids and ids[-1] else "")')
+  [[ "$snapshot" =~ ^[0-9a-f]{64}$ ]] || { echo "encrypted: backup returned no snapshot" >&2; exit 1; }
+  check=$(mktemp -d "${TMPDIR:-/var/tmp}/ac-db-snapshot-verify.XXXXXX")
+  trap 'rm -rf -- "$check"' EXIT
+  r --quiet restore "$snapshot" --target "$check" --include "$dir/backup.dump" >/dev/null
+  want=$(cut -d' ' -f1 "$dir/backup.dump.sha256")
+  got=$(sha256sum "$check$dir/backup.dump" | cut -d' ' -f1)
+  [[ -n "$want" && "$got" == "$want" ]] || { echo "encrypted: read-back sha256 mismatch" >&2; exit 1; }
+  r --quiet forget --tag "ac-db-snapshot,environment=$env" --group-by host --keep-within 14d --prune >/dev/null
+  echo "encrypted: $env snapshot ${snapshot:0:12} uploaded, downloaded, decrypted, sha256 ${got:0:16} verified" >&2
+  exit 0
+fi
+
 env="${1:?usage: ac-db-snapshot <staging|production> [label]}"; label="${2:-manual}"
 case "$env" in staging|production) ;; *) echo "environment must be staging or production" >&2; exit 2 ;; esac
 label=$(printf '%s' "$label" | tr -c 'A-Za-z0-9._-' '-')
+conf="${AC_DB_SNAPSHOT_CONF:-/etc/ac-db-snapshot.conf}"
+ENCRYPTED_COPY_STAGING=no; ENCRYPTED_COPY_PRODUCTION=no; PLAIN_COPY_STAGING=yes; PLAIN_COPY_PRODUCTION=yes
+if [[ -e "$conf" ]]; then
+  while IFS='=' read -r key value; do
+    [[ -z "$key" || "$key" == \#* ]] && continue
+    case "$key=$value" in
+      ENCRYPTED_COPY_STAGING=yes|ENCRYPTED_COPY_STAGING=no|ENCRYPTED_COPY_PRODUCTION=yes|ENCRYPTED_COPY_PRODUCTION=no|\
+      PLAIN_COPY_STAGING=yes|PLAIN_COPY_STAGING=no|PLAIN_COPY_PRODUCTION=yes|PLAIN_COPY_PRODUCTION=no)
+        printf -v "$key" '%s' "$value" ;;
+      *) echo "invalid line in $conf" >&2; exit 2 ;;
+    esac
+  done < "$conf"
+fi
+upper=$(tr '[:lower:]' '[:upper:]' <<<"$env")
+encrypted_var="ENCRYPTED_COPY_$upper"; plain_var="PLAIN_COPY_$upper"
+encrypted="${!encrypted_var}"; plain="${!plain_var}"
+[[ "$encrypted" == yes || "$plain" == yes ]] || { echo "no Drive copy is configured for $env" >&2; exit 2; }
 container="ac-application-$env-postgres-1"
 ts=$(date -u +%Y%m%dT%H%M%SZ)
-root=/srv/authority-closers/backups/$env-snapshots
+root="$BACKUP_BASE/$env-snapshots"
 dir="$root/$ts-$label"
 install -d -m 750 -o root -g acops "$root" "$dir"
 docker exec "$container" sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc -Z 6' > "$dir/backup.dump"
@@ -21,10 +91,28 @@ docker exec "$container" sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGR
 printf '{"environment":"%s","label":"%s","at":"%s","bytes":%s,"toc_entries":%s,"alembic":"%s"}\n' \
   "$env" "$label" "$ts" "$size" "$entries" "$(cat "$dir/alembic.txt" 2>/dev/null)" > "$dir/receipt.json"
 chmod 640 "$dir"/*; chgrp acops "$dir"/*
-# Off-site copy on the company Google Drive (private AC Backups folder).
-rclone --config /root/ac-drive/rclone.conf copy "$dir" "acdrive:AC Backups/postgres/$env/$ts-$label" --quiet
-remote=$(rclone --config /root/ac-drive/rclone.conf size "acdrive:AC Backups/postgres/$env/$ts-$label" --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["bytes"])')
-[ "$remote" -ge "$size" ] || { echo "Drive copy incomplete ($remote of $size bytes)" >&2; exit 1; }
+
+alert() {  # one relayed alert per failure streak; a later success clears it
+  [[ -x "$ALERT_BIN" ]] || return 0
+  AC_BACKUP_ALERT_RESULT="$1" "$ALERT_BIN" "ac-db-snapshot-encrypted-$env" >/dev/null 2>&1 || true
+}
+encrypted_ok=no
+if [[ "$encrypted" == yes ]]; then
+  at=$(date -u -d "${ts:0:4}-${ts:4:2}-${ts:6:2} ${ts:9:2}:${ts:11:2}:${ts:13:2}" '+%F %T')
+  if "$WRAPPER" -- "$SELF" --encrypted-copy "$env" "$dir" "$label" "$at" >&2; then
+    encrypted_ok=yes; alert success
+  else
+    echo "ENCRYPTED DRIVE COPY FAILED for $env ($dir)" >&2
+    alert encrypted-copy-failed
+    [[ "$plain" == yes ]] || exit 1
+  fi
+fi
+if [[ "$plain" == yes ]]; then
+  # Off-site plain copy on the company Google Drive (private AC Backups folder), until retired.
+  rclone --config "$RCLONE_CONF" copy "$dir" "acdrive:AC Backups/postgres/$env/$ts-$label" --quiet
+  remote=$(rclone --config "$RCLONE_CONF" size "acdrive:AC Backups/postgres/$env/$ts-$label" --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["bytes"])')
+  [ "$remote" -ge "$size" ] || { echo "Drive copy incomplete ($remote of $size bytes)" >&2; exit 1; }
+fi
 # Rotation of these snapshot copies only: newest 24 kept locally, 14 days kept on Drive.
 # Drive rotation deletes are permanent (owner decision 11 Dec 2026): expired copies skip the
 # Drive Trash, where they kept counting against the quota for another 30 days. Only these
@@ -32,6 +120,7 @@ remote=$(rclone --config /root/ac-drive/rclone.conf size "acdrive:AC Backups/pos
 # to stderr (journal); stdout stays the snapshot directory for callers such as ac-ship.
 ls -1dt "$root"/*/ 2>/dev/null | tail -n +25 | xargs -r rm -rf
 echo "rotation: permanent delete (no Drive Trash) of $env Drive copies older than 14d" >&2
-rclone --config /root/ac-drive/rclone.conf delete "acdrive:AC Backups/postgres/$env" --min-age 14d --drive-use-trash=false -v || true
-rclone --config /root/ac-drive/rclone.conf rmdirs "acdrive:AC Backups/postgres/$env" --leave-root --drive-use-trash=false -v || true
+rclone --config "$RCLONE_CONF" delete "acdrive:AC Backups/postgres/$env" --min-age 14d --drive-use-trash=false -v || true
+rclone --config "$RCLONE_CONF" rmdirs "acdrive:AC Backups/postgres/$env" --leave-root --drive-use-trash=false -v || true
+echo "drive copies for $env: encrypted=$encrypted (ok=$encrypted_ok) plain=$plain" >&2
 echo "$dir"

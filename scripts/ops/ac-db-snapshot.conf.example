@@ -1,0 +1,7 @@
+# /etc/ac-db-snapshot.conf (root 0644): which Drive copies ac-db-snapshot makes, per environment.
+# yes/no only. Without the file: plain copies only (the behaviour before 11 Dec 2026).
+# Retire PLAIN_* only after the encrypted copy of that environment is proven.
+ENCRYPTED_COPY_STAGING=yes
+ENCRYPTED_COPY_PRODUCTION=yes
+PLAIN_COPY_STAGING=yes
+PLAIN_COPY_PRODUCTION=yes
