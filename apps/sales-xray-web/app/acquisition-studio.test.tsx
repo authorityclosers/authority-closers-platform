@@ -100,6 +100,8 @@ let quoteFailure: { status: number; body: unknown } | null;
 let analysisPaused: boolean;
 let savedLookupDelayed: boolean;
 let savedLookupUnavailable: boolean;
+// A report being made again: its reads answer 404 until it's written.
+let reportGone: boolean;
 let sourcePutAttempted: boolean;
 let lostSourceUpload: { id: string; sha: string } | null;
 let resolveDeferredSourcePut: ((value: Response) => void) | null;
@@ -375,6 +377,7 @@ beforeEach(() => {
   analysisPaused = false;
   savedLookupDelayed = false;
   savedLookupUnavailable = false;
+  reportGone = false;
   sourcePutAttempted = false;
   lostSourceUpload = null;
   resolveDeferredSourcePut = null;
@@ -515,6 +518,11 @@ beforeEach(() => {
           202,
         );
       }
+      if (
+        reportGone &&
+        (path.endsWith("/report") || path.endsWith("/transcript"))
+      )
+        return response({ detail: "Your sales report is not ready yet." }, 404);
       if (path.endsWith("/report"))
         return response(
           activeReportSubmissionId === secondSubmissionId
@@ -2658,6 +2666,161 @@ it("bounds a hung status read and retries it by itself (GET only) without losing
       ["POST", "PUT", "DELETE"].includes(init.method ?? ""),
     ),
   ).toHaveLength(0);
+});
+
+// Re-run (11 Dec): a report being made again (Get full report, Try again)
+// answers 404 until it's written. The phone stopped checking and showed it
+// only on reopen; it now keeps checking quietly and shows it in place.
+function rerunCall() {
+  existing = true;
+  processingMode = "running";
+  window.history.replaceState(null, "", `/?call=${submissionId}`);
+}
+const submissionReads = () =>
+  calls.filter(
+    ({ path, init }) =>
+      path.endsWith(`/submissions/${submissionId}`) && init.method !== "DELETE",
+  ).length;
+const reportReads = () =>
+  calls.filter(({ path }) => path.endsWith("/report")).length;
+async function wait(ms: number) {
+  await act(async () => vi.advanceTimersByTimeAsync(ms));
+  await flush();
+}
+function setVisibility(state: () => DocumentVisibilityState) {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: state,
+  });
+}
+
+it("keeps checking a report being made again past 36 s, quietly, then shows it in place", async () => {
+  rerunCall();
+  await mount();
+  expect(
+    container.querySelector('[aria-label="Analysis progress"]'),
+  ).not.toBeNull();
+  // The status says the report is there, but its reads still answer 404.
+  processingMode = null;
+  accepted = true;
+  reportGone = true;
+  await wait(3_000);
+  expect(reportReads()).toBe(1);
+  // 2 s, 3 s, 5 s, then every 10 s: 60 s in all, well past 36 s.
+  for (const ms of [2_000, 3_000, 5_000, 10_000, 10_000, 10_000, 10_000]) {
+    const reads = reportReads();
+    await wait(ms);
+    expect(reportReads()).toBe(reads + 1);
+  }
+  // The same in-progress screen: no corner card, no recovery view.
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(container.textContent).not.toContain("Could not open your saved call");
+  expect(container.textContent).not.toContain("Saved call unavailable");
+  expect(container.textContent).not.toContain(
+    "Status cannot currently be refreshed",
+  );
+  expect(container.querySelector('[data-stage="C2"] small')?.textContent).toBe(
+    "In progress",
+  );
+  expect(
+    container.querySelector('[aria-label="Sales call report"]'),
+  ).toBeNull();
+  // Written 10 s later: the next check shows it in place, with no reopen.
+  reportGone = false;
+  await wait(10_000);
+  expect(
+    container.querySelector('[aria-label="Sales call report"]'),
+  ).not.toBeNull();
+  // Ready: the checks stop.
+  const reads = submissionReads();
+  await wait(60_000);
+  expect(submissionReads()).toBe(reads);
+  expect(
+    calls.filter(({ init }) =>
+      ["POST", "PUT", "DELETE"].includes(init.method ?? ""),
+    ),
+  ).toHaveLength(0);
+});
+
+it("stops checking a report being made again when the server says it failed", async () => {
+  rerunCall();
+  await mount();
+  processingMode = null;
+  accepted = true;
+  reportGone = true;
+  await wait(3_000);
+  // A real failed state from the server, not a 404.
+  progressOverride = {
+    ...progress,
+    state: "active",
+    local_state: "failed",
+    has_report: false,
+    run_state: "failed",
+    minute_state: "released",
+    retry_available: true,
+    stages: [{ stage: "C2", state: "completed" }],
+  };
+  await wait(2_000);
+  expect(container.textContent).toContain("Analysis failed");
+  const reads = submissionReads();
+  for (let n = 0; n < 6; n++) await wait(10_000);
+  expect(submissionReads()).toBe(reads);
+});
+
+it("pauses the checks while the page is hidden and checks at once when it's back", async () => {
+  rerunCall();
+  await mount();
+  let state: DocumentVisibilityState = "hidden";
+  setVisibility(() => state);
+  try {
+    const reads = submissionReads();
+    for (let n = 0; n < 6; n++) await wait(10_000);
+    expect(submissionReads()).toBe(reads);
+    state = "visible";
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await flush();
+    expect(submissionReads()).toBe(reads + 1);
+    // And it carries on by itself.
+    await wait(3_000);
+    expect(submissionReads()).toBe(reads + 2);
+  } finally {
+    delete (document as { visibilityState?: unknown }).visibilityState;
+  }
+});
+
+it("gives a report that never becomes readable 10 minutes, then answers as before and stops", async () => {
+  rerunCall();
+  await mount();
+  processingMode = null;
+  accepted = true;
+  reportGone = true;
+  for (let n = 0; n < 54; n++) await wait(10_000);
+  expect(container.textContent).not.toContain("Could not open your saved call");
+  for (let n = 0; n < 12; n++) await wait(10_000);
+  expect(container.textContent).toContain("Could not open your saved call");
+  const reads = reportReads();
+  for (let n = 0; n < 6; n++) await wait(10_000);
+  expect(reportReads()).toBe(reads);
+});
+
+it("opens a call whose report is still being written, then shows it once readable", async () => {
+  existing = true;
+  accepted = true;
+  reportGone = true;
+  window.history.replaceState(null, "", `/?call=${submissionId}`);
+  await mount();
+  expect(container.textContent).not.toContain("Saved call unavailable");
+  expect(container.textContent).not.toContain("Could not open your saved call");
+  expect(
+    container.querySelector('[aria-label="Sales call report"]'),
+  ).toBeNull();
+  reportGone = false;
+  await wait(2_000);
+  expect(
+    container.querySelector('[aria-label="Sales call report"]'),
+  ).not.toBeNull();
 });
 
 it("ignores an old observation after unmount and replacement of the studio", async () => {
