@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
+from pydantic import Field
 from sqlalchemy import select
 
 from ac_platform.lead_desk.contracts import LeadRow, Model, TaskView
@@ -34,9 +35,10 @@ class View(Model):
     visits: tuple[Visit, ...]
     counts: dict[str, int]
     generated_at: str
+    older: int | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
-async def view(desk: LeadDesk) -> View:
+async def view(desk: LeadDesk, *, fresh_only: bool = False) -> View:
     # Always the signed-in person's queue. Team picker is P1-6.
     leads = (
         await desk.db.scalars(
@@ -53,10 +55,23 @@ async def view(desk: LeadDesk) -> View:
         )
     ).all()
     rows = {r.lead_id: r for r in await desk._rows(leads)}
-    events = await histories(desk.db, desk.tenant_id, leads)
+    # Keep tasks and booked visits on Home; the freshness rule only changes its lead lists.
+    hidden = set()
+    if fresh_only and leads:
+        hidden = set(
+            await desk.db.scalars(
+                select(Lead.id).where(
+                    Lead.tenant_id == desk.tenant_id,
+                    Lead.id.in_(rows),
+                    await desk.older_predicate(),
+                )
+            )
+        )
+    visible = [lead for lead in leads if lead.id not in hidden]
+    events = await histories(desk.db, desk.tenant_id, visible)
     uncontacted = [
         lead
-        for lead in leads
+        for lead in visible
         if lead.stage == "new"
         and not any(
             stopped(e) and e.created_at >= cycle(lead, events[lead.id]) for e in events[lead.id]
@@ -74,7 +89,7 @@ async def view(desk: LeadDesk) -> View:
     )
     # Returning buyers are an explicit hot signal in the atlas. Buyer scoring is P1-1;
     # this slice does not invent a formula or assign a score to an unscored lead.
-    hot = tuple(rows[lead.id] for lead in leads if rows[lead.id].re_enquiry_count > 0)
+    hot = tuple(rows[lead.id] for lead in visible if rows[lead.id].re_enquiry_count > 0)
     tasks = (
         await desk.db.scalars(
             select(LeadTask)
@@ -130,4 +145,5 @@ async def view(desk: LeadDesk) -> View:
         visits=visits[:50],
         counts=counts,
         generated_at=desk.now.isoformat(),
+        older=len(hidden) if fresh_only else None,
     )

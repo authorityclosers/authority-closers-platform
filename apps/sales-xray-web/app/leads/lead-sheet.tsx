@@ -78,6 +78,9 @@ import { callHref, type UploadPolicy } from "../acquisition-client";
 import { dismissNotice, notify } from "../notice-center";
 import { unsentWrites, useWrites } from "../sync/write-queue";
 import { rememberOpened } from "../pick-up";
+import { useDesktopUi } from "../shell/calm/desktop-ui";
+import { OlderDetailLine } from "../shell/calm/older/bring-back";
+import { useCanHere } from "../workspace-role";
 import { useWorkspaceAccess } from "../workspace-access";
 import {
   answerAccount,
@@ -4192,6 +4195,8 @@ export function LeadCard({
   /** Where the round is ("12 of 900") and its Pause (competitor teardown 2). */
   round?: RoundPlace | null;
 }) {
+  const calm = useDesktopUi();
+  const canHere = useCanHere();
   const { lead } = detail;
   const setup = useContext(MessageSetup);
   const waitingRecording = usePendingRecording(lead.lead_id);
@@ -4804,6 +4809,13 @@ export function LeadCard({
           <Avatar name={lead.name} size={48} />
           <div className={page.headWords}>
             <h2 className={page.name}>{lead.name}</h2>
+            {calm && lead.last_activity_at ? (
+              <OlderDetailLine
+                detail={detail}
+                canChoose={canHere("org.manage") === true}
+                onChanged={onChanged}
+              />
+            ) : null}
             {metaTime ? (
               <p className={page.facts} data-meta-time="">
                 {metaTime}
@@ -5743,6 +5755,7 @@ export function LeadSheet({
   /** A wide screen's detail pane beside the list, not a sheet (owner, 31 Oct 2026). */
   inline?: boolean;
 }) {
+  const calm = useDesktopUi();
   const [primarySlot, setPrimarySlot] = useState<HTMLDivElement | null>(null);
   const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
   const typing = useTyping();
@@ -5840,7 +5853,10 @@ export function LeadSheet({
   useEffect(() => {
     if (!leadId) return;
     const controller = new AbortController();
-    readLead(leadId, controller.signal)
+    (calm
+      ? readLead(leadId, controller.signal, false, true)
+      : readLead(leadId, controller.signal)
+    )
       .then((next) => {
         setFailed(null);
         setLoaded(next);
@@ -5858,11 +5874,15 @@ export function LeadSheet({
         });
       });
     return () => controller.abort();
-  }, [leadId, attempt]);
+  }, [leadId, attempt, calm]);
 
   usePhoneEvidenceRefresh(leadId, (signal) => {
     if (!leadId) return;
-    void readLead(leadId, signal, true).then(
+    void (
+      calm
+        ? readLead(leadId, signal, true, true)
+        : readLead(leadId, signal, true)
+    ).then(
       (next) => {
         if (signal.aborted) return;
         setLoaded(next);
@@ -6285,6 +6305,7 @@ export function CallingLoop({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const calm = useDesktopUi();
   const [detail, setDetail] = useState<LeadDetail | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "done" | "error">(
     "loading",
@@ -6308,22 +6329,28 @@ export function CallingLoop({
   // The page gives each opening a new key, so a round starts at zero, loading,
   // and keeps the pipeline it opened with.
   const inPipeline = useRef(pipeline);
-  const load = (signal?: AbortSignal) => {
-    readNext(undefined, signal, inPipeline.current)
-      .then((next) => {
-        setDetail(next);
-        setState(next ? "ready" : "done");
-      })
-      .catch((reason: unknown) => {
-        if (signal?.aborted) return;
-        setError(
-          reason instanceof LeadsError
-            ? reason.message
-            : "The next lead didn't load.",
-        );
-        setState("error");
-      });
-  };
+  const load = useCallback(
+    (signal?: AbortSignal) => {
+      (calm
+        ? readNext(undefined, signal, inPipeline.current, true)
+        : readNext(undefined, signal, inPipeline.current)
+      )
+        .then((next) => {
+          setDetail(next);
+          setState(next ? "ready" : "done");
+        })
+        .catch((reason: unknown) => {
+          if (signal?.aborted) return;
+          setError(
+            reason instanceof LeadsError
+              ? reason.message
+              : "The next lead didn't load.",
+          );
+          setState("error");
+        });
+    },
+    [calm],
+  );
 
   const loadNext = () => {
     setRecordingStep(null);
@@ -6336,18 +6363,21 @@ export function CallingLoop({
     const controller = new AbortController();
     load(controller.signal);
     return () => controller.abort();
-  }, [open]);
+  }, [open, load]);
 
   const current =
     open && state === "ready" ? (detail?.lead.lead_id ?? null) : null;
   useEffect(() => {
     if (!current) return;
     const controller = new AbortController();
-    readNext(current, controller.signal, inPipeline.current)
+    (calm
+      ? readNext(current, controller.signal, inPipeline.current, true)
+      : readNext(current, controller.signal, inPipeline.current)
+    )
       .then((lead) => setUpNext({ after: current, lead }))
       .catch(() => undefined);
     return () => controller.abort();
-  }, [current]);
+  }, [current, calm]);
   // Unknown yet (still reading), nobody, or the next lead.
   const following =
     upNext && upNext.after === current ? upNext.lead : undefined;

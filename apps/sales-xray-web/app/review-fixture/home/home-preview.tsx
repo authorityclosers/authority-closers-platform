@@ -587,8 +587,9 @@ function answers(now: number, path: string, mode: Mode): unknown {
     return empty
       ? { schema: "lead-desk/1", items: [], next_before: null, counts: {} }
       : weekWork(now);
-  if (path === "/v1/lead-desk")
+  if (path === "/v1/lead-desk" || path === "/v1/lead-desk?fresh=1")
     return {
+      ...(path.endsWith("?fresh=1") ? { older: 412 } : {}),
       me: {
         person_id: SELLER,
         name: "nisha example",

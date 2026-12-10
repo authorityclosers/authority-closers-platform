@@ -71,9 +71,12 @@ class SideNumbers(Model):
     # Leads waits for this answer before it draws, and raises them with it, so a docked
     # line never pushes the page after it drew (QA robot 10572d93, 2 Nov 2026).
     bell_lines: tuple[dict[str, Any], ...] = ()
+    older: int | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
-async def side_numbers(desk: LeadDesk, *, scope: Literal["mine", "team"]) -> SideNumbers:
+async def side_numbers(
+    desk: LeadDesk, *, scope: Literal["mine", "team"], fresh: bool = False
+) -> SideNumbers:
     """Both sides' header numbers for the same people as the list: the seller's own
     leads, or the team's for those who see the team. One read, so switching sides
     shows its numbers at once."""
@@ -82,6 +85,11 @@ async def side_numbers(desk: LeadDesk, *, scope: Literal["mine", "team"]) -> Sid
     where: list[Any] = [desk._seen()]
     if scope == "mine":
         where.append(Lead.owner_person_id == desk.viewer.person_id)
+    older_count = None
+    if fresh:
+        older = await desk.older_predicate()
+        older_count = await desk.older_count(*where, predicate=older)
+        where.append(~older)
     inbound, cold = on_side("inbound"), on_side("cold")
     # To Call's rows, as the list and the badge count them (#9 option A).
     waiting = await desk._waiting_call_back(team=scope != "mine")
@@ -102,6 +110,7 @@ async def side_numbers(desk: LeadDesk, *, scope: Literal["mine", "team"]) -> Sid
         )
     ).one()
     return SideNumbers(
+        older=older_count,
         inbound=InboundNumbers(
             leads=int(row[0]), new=int(row[1]), to_call=int(row[2]), follow_ups=int(row[3])
         ),

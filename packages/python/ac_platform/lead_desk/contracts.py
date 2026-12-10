@@ -141,6 +141,9 @@ class SlaSignal(Model):
     refresh_at: datetime | None = None
 
 
+ActivityKind = Literal["came_in", "call", "stage_change", "given_to"]
+
+
 class LeadRow(Model):
     lead_id: UUID
     revision: int
@@ -213,6 +216,9 @@ class LeadRow(Model):
     binned_at: datetime | None = None
     # The workspace's tags on this lead, in the workspace's order (migration 0165).
     tags: tuple[TagChip, ...] = ()
+    last_activity_at: datetime | None = Field(default=None, exclude_if=lambda v: v is None)
+    last_activity_kind: ActivityKind | None = Field(default=None, exclude_if=lambda v: v is None)
+    owner_left: bool | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class MessageTemplate(Model):
@@ -362,6 +368,7 @@ class Badge(Model):
     overdue: int
     to_call: int
     generated_at: datetime
+    older: int | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class Desk(Model):
@@ -399,6 +406,7 @@ class Desk(Model):
     # The Leads badge, counted as GET /badge counts it (the whole day's desk only), so the
     # Leads page hands the badge the same number (#9 option A).
     badge: Badge | None = None
+    older: int | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 # Leads sorted and filtered on the server, so a long list sorts as a whole, not
@@ -472,6 +480,11 @@ class LeadPage(Model):
     # Each work view's count ("to_call", "follow_ups", "all") for the same filters, on a
     # side's first page: the work views' tabs (competitor teardown #9).
     view_counts: dict[str, int] = Field(default_factory=dict)
+    older: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    age_counts: dict[str, int] | None = Field(default=None, exclude_if=lambda v: v is None)
+    older_after_days: int | Literal["never"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
 
 class DayCount(Model):
@@ -795,6 +808,7 @@ class Board(Model):
     total: int
     groups: tuple[BoardGroup, ...]
     generated_at: datetime
+    older: int | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class StageCount(Model):
@@ -1924,6 +1938,12 @@ class FollowUp(Command):
     at: AwareDatetime
 
 
+class BringBack(Command):
+    command_id: UUID
+    expected_revision: int = Field(ge=1)
+    person_id: UUID | None = None
+
+
 class MessageSent(Command):
     """The seller opened WhatsApp or SMS with a ready message. Only the template is kept."""
 
@@ -1990,6 +2010,7 @@ class LeadFilter(Command):
     until: date | None = None
     test: bool = False
     older: bool = False
+    fresh: bool = Field(default=False, exclude_if=lambda v: not v)
     duplicates: bool = False
     shelf: Literal["archived", "bin"] | None = None
     # The leads carrying this tag (migration 0165, tags.py).

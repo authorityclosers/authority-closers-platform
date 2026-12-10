@@ -1364,14 +1364,22 @@ function LightboxShellFrame({
           // search opens).
           const { leadLink, readLeads } = await import("../leads/leads-client");
           const page = await readLeads(
-            { scope: orgAdmin ? "team" : "mine", search: text },
+            {
+              scope: orgAdmin ? "team" : "mine",
+              search: text,
+              ...(calm ? { more: { fresh: "1" as const } } : {}),
+            },
             signal,
           );
           return page.leads.slice(0, 5).map((lead) => ({
             id: `lead:${lead.lead_id}`,
             group: "Leads",
             label: withCapitals(lead.name),
-            hint: [lead.stage_label, lead.company ?? lead.city]
+            hint: [
+              lead.last_activity_at ? "Older" : null,
+              lead.stage_label,
+              lead.company ?? lead.city,
+            ]
               .filter(Boolean)
               .join(" · "),
             icon: <UserRound size={17} />,
@@ -1393,6 +1401,7 @@ function LightboxShellFrame({
       go,
       inOrganisation,
       leadsSearchedElsewhere,
+      calm,
       orgAdmin,
       registered.searches,
       visibleRecentCalls,

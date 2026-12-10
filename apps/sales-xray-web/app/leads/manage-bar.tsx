@@ -119,6 +119,7 @@ export function filterOf(ask: {
   put("stage", ask.stage);
   put("search", ask.search?.trim().slice(0, 80));
   if (ask.test) filter.test = true;
+  if (more.fresh) filter.fresh = true;
   return filter;
 }
 

@@ -64,6 +64,8 @@ import {
   type More,
 } from "./metric-pager";
 import { leadsHref } from "./seller-home";
+import { useDesktopUi } from "../shell/calm/desktop-ui";
+import { OlderNotice } from "../shell/calm/older/older-notice";
 import { useHomeRead } from "./home-load";
 import { dayName, useHomeDay } from "./home-day";
 import styles from "./team-floor.module.css";
@@ -121,24 +123,29 @@ type SideCounts = {
   fresh: number | null;
   open: number | null;
   unowned: number;
+  late?: number;
 };
 
 /** The side's three lead counts, each the total of the list its card opens; none
  *  until the stage keys are known, and none for a stage the organisation lacks. */
-function useSideCounts(side: Side, stages: StageKeys | undefined) {
+function useSideCounts(
+  side: Side,
+  stages: StageKeys | undefined,
+  freshOnly: boolean,
+) {
   const which = stages
     ? `${stages.newKey ?? "-"}:${stages.openKey ?? "-"}`
     : "wait";
   return useHomeRead<SideCounts | null>(
-    `counts:${side}:${which}`,
+    `counts:${side}:${which}${freshOnly ? ":fresh" : ""}`,
     async (signal) => {
       if (!stages) return null;
       const total = (query: string) =>
-        deskRequest<LeadPage>(`/leads?${query}`, { signal }).then(
-          (page) => page.total,
-        );
+        deskRequest<LeadPage>(`/leads?${query}${freshOnly ? "&fresh=1" : ""}`, {
+          signal,
+        }).then((page) => page.total);
       const step = (key: string) => encodeURIComponent(key);
-      const [fresh, open, unowned] = await Promise.all([
+      const [fresh, open, unowned, late] = await Promise.all([
         stages.newKey
           ? total(
               `scope=team&side=${side}&view=to_call&step=${step(stages.newKey)}`,
@@ -151,8 +158,9 @@ function useSideCounts(side: Side, stages: StageKeys | undefined) {
             )
           : null,
         total(`scope=unassigned&side=${side}`),
+        freshOnly ? total(`scope=team&side=${side}&due=late`) : undefined,
       ]);
-      return { fresh, open, unowned };
+      return { fresh, open, unowned, late };
     },
   );
 }
@@ -199,10 +207,10 @@ function needs(
           href: leadsHref("inbound", { view: "to_call" }),
         }
       : null,
-    day
+    day || counts?.late !== undefined
       ? {
           key: "late",
-          count: day.late,
+          count: counts?.late ?? day?.late ?? 0,
           label: "Overdue follow-ups",
           tone: "orange",
           href: LATE(side),
@@ -301,10 +309,13 @@ function pages(
       {
         key: "late",
         label: "Follow-ups late",
-        value: count(day?.late),
-        red: (day?.late ?? 0) > 0,
+        value: count(counts?.late ?? day?.late),
+        red: (counts?.late ?? day?.late ?? 0) > 0,
         href: LATE(side),
-        help: "Follow-ups more than an hour past their time",
+        help:
+          counts?.late === undefined
+            ? "Follow-ups more than an hour past their time"
+            : "Follow-ups past their time",
       },
       {
         key: "unowned",
@@ -1255,6 +1266,7 @@ type FloorProps = {
   me?: string | null;
   /** The stages the lead cards open (undefined until the desk is read). */
   stages: StageKeys | undefined;
+  older?: number;
 };
 
 export function TeamFloor(props: FloorProps) {
@@ -1268,7 +1280,8 @@ export function TeamFloor(props: FloorProps) {
     setLastEffort(effortRead.value);
   const staleEffort =
     !effortRead.value && !effortRead.failed && lastEffort !== null;
-  const countsRead = useSideCounts(props.side, props.stages);
+  const calm = useDesktopUi();
+  const countsRead = useSideCounts(props.side, props.stages, calm);
   // Needs you now waits for both reads (or a failure), so it never reorders as they land.
   const settled =
     (effortRead.value !== null || effortRead.failed) &&
@@ -1326,6 +1339,7 @@ function FloorBody({
   chosenDay = null,
   onToday,
   stale = false,
+  older,
 }: FloorProps & {
   effort: Effort | null;
   /** The numbers are the last day's, while the chosen day's are read. */
@@ -1392,6 +1406,7 @@ function FloorBody({
                       </p>
                     ) : null}
                     <MoreFigures figures={figures.leads} />
+                    {older ? <OlderNotice count={older} /> : null}
                   </>
                 ),
               },

@@ -14,7 +14,7 @@ import {
 import Link from "next/link";
 import type { MouseEvent, ReactNode } from "react";
 
-import { useLeadsCounts, useLeadsBadgeWords } from "../../leads/leads-badge";
+import { useFreshBadge } from "./older/fresh-badge";
 import {
   AskDipakGlyph,
   GrowthGlyph,
@@ -81,8 +81,7 @@ function AreaIcon({ area }: { area: CalmAreaKey }) {
 
 /** The one badge on the rail (A, Final round 2): what waits on Leads, in the
  *  problem tone once a lead has waited more than an hour. */
-function LeadsBadge({ live }: { live: boolean }) {
-  const { late, due } = useLeadsCounts(live, false);
+function LeadsBadge({ late, due }: { late: number; due: number }) {
   if (!due) return null;
   return (
     <span
@@ -112,7 +111,11 @@ export function CalmRail({
   account = null,
   logo = null,
 }: CalmRailProps) {
-  const leadsWords = useLeadsBadgeWords(leadsLive);
+  const { late, due } = useFreshBadge(leadsLive);
+  const leadsWords = [
+    due ? `, ${due} to call` : "",
+    late ? `, ${late} late` : "",
+  ].join("");
   return (
     <nav className={styles.rail} aria-label="Areas" data-calm-rail="">
       {logo ? <div className={styles.railLogo}>{logo}</div> : null}
@@ -149,7 +152,9 @@ export function CalmRail({
                 ) : (
                   <AreaIcon area={area.key} />
                 )}
-                {area.key === "leads" ? <LeadsBadge live={leadsLive} /> : null}
+                {area.key === "leads" ? (
+                  <LeadsBadge late={late} due={due} />
+                ) : null}
               </span>
               <span className={styles.railLabel}>{area.label}</span>
             </ScreenLink>

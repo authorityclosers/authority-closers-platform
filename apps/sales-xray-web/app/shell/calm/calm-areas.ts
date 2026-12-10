@@ -208,6 +208,7 @@ export function calmPanel(
           label: "Test leads",
           href: "/leads?tab=all&stage=test",
         },
+        { key: "older", label: "Older", href: "/leads/older" },
         {
           key: "archived",
           label: "Archived",
@@ -395,6 +396,7 @@ const MANAGE_SETTINGS = new Set([
   "team",
   "lead-rules",
   "stages",
+  "keep-lists-fresh",
   "sources",
   "phones",
   "call-ai",
@@ -418,6 +420,8 @@ const MANAGE_SETTINGS = new Set([
 const FIXTURES: Record<string, string> = {
   home: "/dashboard",
   leads: "/leads",
+  older: "/leads/older",
+  "keep-lists-fresh": "/settings/keep-lists-fresh",
   prospects: "/prospects",
   chats: "/chats",
   calls: "/analysis/calls",

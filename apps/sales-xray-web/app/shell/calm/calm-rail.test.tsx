@@ -24,11 +24,8 @@ vi.mock("next/link", () => ({
 
 // The Leads badge's counts, as its shared reader would give them.
 const counts = { late: 2, due: 6, unread: 0, count: 6 };
-vi.mock("../../leads/leads-badge", () => ({
-  useLeadsCounts: (live: boolean) =>
-    live ? counts : { late: 0, due: 0, unread: 0, count: 0 },
-  useLeadsBadgeWords: (live: boolean) =>
-    live ? `, ${counts.due} to call, ${counts.late} late` : "",
+vi.mock("./older/fresh-badge", () => ({
+  useFreshBadge: (live: boolean) => (live ? counts : { late: 0, due: 0 }),
 }));
 
 import { calmAreas, type CalmViewer } from "./calm-areas";

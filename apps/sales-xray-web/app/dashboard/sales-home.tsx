@@ -60,6 +60,8 @@ import {
   type Desk,
   type Period,
 } from "../leads/leads-client";
+import { useDesktopUi } from "../shell/calm/desktop-ui";
+import { OlderNotice } from "../shell/calm/older/older-notice";
 import { InCorner } from "../notice-center";
 import { ScopeRow } from "./scope-row";
 import { OutcomeTiles, TILE_SETS } from "./outcome-tiles";
@@ -99,11 +101,16 @@ function usePeriod(): [Period, (next: Period) => void] {
 }
 
 /** The desk, read once (and again on Retry); the last good one if a read fails. */
-function useDesk():
+function useDesk(
+  calm: boolean,
+):
   | { status: "loading" }
   | { status: "ready"; desk: Desk }
   | { status: "error" } {
-  const { value, failed } = useHomeRead("desk", (signal) => readDesk(signal));
+  const { value, failed } = useHomeRead(
+    calm ? "desk:fresh" : "desk",
+    (signal) => (calm ? readDesk(signal, null, true) : readDesk(signal)),
+  );
   return value
     ? { status: "ready", desk: value }
     : failed
@@ -220,11 +227,13 @@ function TeamHome({
   mine,
   me,
   stages,
+  older,
 }: {
   manages: boolean;
   mine: HomeDesk | null;
   me: string | null;
   stages: StageKeys | undefined;
+  older?: number;
 }) {
   const { period, setPeriod, shown, failed } = usePerformance();
   const [side, setSide] = useHomeSide();
@@ -237,6 +246,7 @@ function TeamHome({
       mine={mine ? <MyTasks desk={mine} side={side} /> : null}
       me={me}
       stages={stages}
+      older={older}
       outcomes={
         <OutcomeTiles
           period={period}
@@ -437,7 +447,8 @@ export function SalesHome({
    */
   onDrawn?: () => void;
 }) {
-  const desk = useDesk();
+  const calm = useDesktopUi();
+  const desk = useDesk(calm);
   // Pull Home down at its top, or pull the top bar, to read everything again
   // (owner, 10 Nov 2026, his OnePlus: "Refresh isn't well done").
   const { area, spinner } = usePullToRefresh(retryHome);
@@ -526,11 +537,17 @@ export function SalesHome({
             mine={works && desk.status === "ready" ? desk.desk : null}
             me={desk.status === "ready" ? desk.desk.me.person_id : null}
             stages={stagesOf(desk)}
+            older={
+              calm && desk.status === "ready" ? desk.desk.older : undefined
+            }
           />
         ) : (
           <SellerHome state={desk} onDrawn={onDrawn} />
         )}
       </div>
+      {calm && shown === "mine" && desk.status === "ready" ? (
+        <OlderNotice count={desk.desk.older} />
+      ) : null}
       <DesktopVisitMetrics scope={shown} />
       {shown === "mine" ? <WorkQueue /> : null}
     </div>

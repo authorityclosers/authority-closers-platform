@@ -81,6 +81,7 @@ describe("the calm side panel", () => {
       ["Choose forms", "/settings/sources", null],
       ["Who gets which leads", "/settings/lead-rules", null],
       ["Lead stages", "/settings/stages", null],
+      ["Keep lists fresh", "/settings/keep-lists-fresh", null],
       ["Other lead sources", "/settings/sources", null],
       ["Messages & AI replies", "/settings/ai-replies", null],
       ["Tags", "/leads", null],
