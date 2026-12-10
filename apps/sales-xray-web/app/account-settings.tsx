@@ -72,6 +72,7 @@ import { PROFILE_UPDATED_EVENT } from "./profile-menu";
 import { AccountAvatarImage } from "./speaker-avatar";
 import { SignInMethods } from "./sign-in-methods";
 import { ThemePills } from "./settings/theme-pills";
+import { LayoutChoice } from "./shell/layout-choice/layout-choice";
 import {
   analysedTrend,
   readCallActivity,
@@ -377,6 +378,8 @@ export function AccountSettings({
           onBack={back}
         >
           <ThemeRow />
+          {/* Computers only (nothing below 900 px): Classic or New. */}
+          <LayoutChoice variant="settings" />
           <Row
             label="App language"
             hint="Sales X-Ray is available in English. Choose the report language when you start an analysis."

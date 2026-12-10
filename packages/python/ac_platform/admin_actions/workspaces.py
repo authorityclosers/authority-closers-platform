@@ -272,9 +272,10 @@ async def person_set_details(ctx: Ctx, data: DetailsInput) -> Outcome:
 
 
 class DesktopUiInput(TenantInput):
-    ui: Literal["classic", "calm"] = Field(
+    ui: Literal["classic", "calm", "choose"] = Field(
         description="classic: today's desktop. calm: the new desktop (BUILD-PLAN S0). "
-        "Phones never change."
+        "choose: classic until each person picks, and each is invited once to try the new one. "
+        "A person's own pick (Layout: Classic / New) beats this default. Phones never change."
     )
 
 
@@ -286,9 +287,10 @@ class DesktopUiInput(TenantInput):
     writes=True,
     tier="operator",
     example={"tenant_id": EXAMPLE_TENANT, "ui": "calm"},
-    notes="The workspace setting desktop_ui (switch desktop_calm). A viewer's own ?ui= cookie "
-    "comes first, and the global kill (APP_FEATURES_OFF=desktop_calm) beats both. Phones and "
-    "tablets under 900 px never change.",
+    notes="The workspace setting desktop_ui (switch desktop_calm), the company default that "
+    "owners and admins also set in Settings, Company. A person's own pick (Layout in the You "
+    "menu) and a viewer's ?ui= cookie come first, and the global kill "
+    "(APP_FEATURES_OFF=desktop_calm) beats all. Phones and tablets under 900 px never change.",
 )
 async def org_set_desktop_ui(ctx: Ctx, data: DesktopUiInput) -> Outcome:
     before = await lead_desk_call(desk(ctx).set_desktop_ui(data.ui))

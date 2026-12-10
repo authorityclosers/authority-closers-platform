@@ -34,6 +34,7 @@ import {
   useReportButtonHidden,
 } from "./bug-report/report-button";
 import { invalidateShellProfile, useShellProfile } from "./shell/profile-store";
+import { LayoutChoice } from "./shell/layout-choice/layout-choice";
 import { useUploadSession } from "./hooks/upload-session";
 import { parseThemePreference } from "./lightbox/theme";
 import { useTheme } from "./lightbox/theme-provider";
@@ -415,6 +416,8 @@ export function ProfileMenu({
               <span>{CALLS_PAGE_NAME}</span>
             </Link>
             <ThemeRow />
+            {/* Computers only (it draws nothing below 900 px): Classic or New. */}
+            <LayoutChoice variant="menu" onPicked={() => setOpen(false)} />
           </div>
           <div className={styles.separator} role="separator" />
           <p className={styles.groupLabel}>Help</p>

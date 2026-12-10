@@ -1373,9 +1373,11 @@ class SettingsView(Model):
     # Sellers can give their own leads to a colleague, with a reason (owner, Wise Life,
     # 19 Nov 2026); owners and admins always can.
     sellers_reassign: bool = False
-    # The desktop layout (switch desktop_calm): set only by the platform admin action
-    # org.set_desktop_ui, so it is not in SettingsCommand. Phones never change with it.
-    desktop_ui: Literal["classic", "calm"] = "classic"
+    # The desktop layout (switch desktop_calm), the company default: set by the platform admin
+    # action org.set_desktop_ui and by owners and admins through /v1/lead-desk/settings/layout
+    # (layout_prefs.py), so it is not in SettingsCommand. "choose": classic until each person
+    # picks, and each is invited once. Phones never change with it.
+    desktop_ui: Literal["classic", "calm", "choose"] = "classic"
 
 
 class Team(Model):

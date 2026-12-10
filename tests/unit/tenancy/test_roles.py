@@ -91,6 +91,11 @@ def test_ownership_is_never_given_by_a_role_change() -> None:
         ("viewer", "POST", "/v1/me/consent/renew", False),
         ("finance", "POST", "/v1/bug-reports", False),
         ("viewer", "POST", "/v1/notifications/read-all", False),
+        # Their own desktop layout and its invite (11 Dec 2026), never the company's default.
+        ("viewer", "PUT", "/v1/lead-desk/layout", False),
+        ("finance", "PUT", "/v1/lead-desk/layout/invite", False),
+        ("viewer", "PUT", "/v1/lead-desk/settings/layout", True),
+        ("viewer", "PUT", "/v1/lead-desk/layouts", True),
         # A prefix is a whole path segment.
         ("viewer", "POST", "/v1/contextual", True),
         ("viewer", "POST", "/v1/feedbacks", True),

@@ -9,6 +9,7 @@ import {
   DESKTOP_UI_COOKIE_DAYS,
   DESKTOP_UI_MEDIA,
   DESKTOP_UI_OFF_COOKIE,
+  PERSON_UI_COOKIE,
   WORKSPACE_UI_COOKIE,
 } from "../shell-store";
 
@@ -23,33 +24,46 @@ export type DesktopUi = "classic" | "calm";
 export type DesktopUiInputs = {
   /** desktop_calm is in the app's features_off (global kill). */
   killed: boolean;
-  /** The viewer's own cookie (`?ui=calm|classic`), if any. */
+  /** The viewer's testing cookie (`?ui=calm|classic`), if any. */
   viewer: DesktopUi | null;
-  /** The workspace's setting `desktop_ui` (or its cookie mirror), if known. */
+  /**
+   * The person's own pick (Layout: Classic / New), kept on their settings and
+   * mirrored in a cookie for the first paint, if any.
+   */
+  person?: DesktopUi | null;
+  /** The company default `desktop_ui` (or its cookie mirror), if known. */
   workspace: DesktopUi | null;
 };
 
-/** Global kill → viewer cookie → workspace setting → classic. */
+/**
+ * Global kill → the viewer's testing cookie → the person's own pick → the
+ * company default → classic.
+ */
 export function resolveDesktopUi({
   killed,
   viewer,
+  person = null,
   workspace,
 }: DesktopUiInputs): DesktopUi {
   if (killed) return "classic";
-  return viewer ?? workspace ?? "classic";
+  return viewer ?? person ?? workspace ?? "classic";
 }
 
 const asUi = (value: string | null | undefined): DesktopUi | null =>
   value === "calm" || value === "classic" ? value : null;
 
 /** The viewer and workspace layouts a cookie header names. */
-export function readDesktopUiCookies(
-  cookie: string,
-): Pick<DesktopUiInputs, "viewer" | "workspace"> & { off: boolean } {
+export function readDesktopUiCookies(cookie: string): {
+  viewer: DesktopUi | null;
+  person: DesktopUi | null;
+  workspace: DesktopUi | null;
+  off: boolean;
+} {
   const read = (name: string) =>
     new RegExp(`(?:^|;\\s*)${name}=([^;]*)`).exec(cookie)?.[1] ?? null;
   return {
     viewer: asUi(read(DESKTOP_UI_COOKIE)),
+    person: asUi(read(PERSON_UI_COOKIE)),
     workspace: asUi(read(WORKSPACE_UI_COOKIE)),
     off: read(DESKTOP_UI_OFF_COOKIE) === "1",
   };
@@ -68,19 +82,39 @@ function writeCookie(name: string, value: string | null, days: number) {
   changed();
 }
 
-/** The viewer's own choice ("Use the classic layout", QA); null clears it. */
+/** The viewer's testing cookie (QA, `?ui=`); null clears it. */
 export function setViewerDesktopUi(ui: DesktopUi | null) {
   writeCookie(DESKTOP_UI_COOKIE, ui, DESKTOP_UI_COOKIE_DAYS);
 }
 
 /**
- * Mirror the workspace's `desktop_ui` (from the lead-desk settings) into a
- * cookie, so the next load paints the right chrome before the app reads it.
+ * Mirror the company default `desktop_ui` (from the lead-desk settings) into
+ * a cookie, so the next load paints the right chrome before the app reads it.
+ * Called from shell/layout-choice (a client component), never from code the
+ * server imports.
  */
 export function rememberWorkspaceDesktopUi(ui: DesktopUi | null) {
   if (typeof document === "undefined") return;
   if (readDesktopUiCookies(document.cookie).workspace === ui) return;
   writeCookie(WORKSPACE_UI_COOKIE, ui, 30);
+}
+
+/** Mirror the person's own pick (null: they follow the company default). */
+export function rememberPersonDesktopUi(ui: DesktopUi | null) {
+  if (typeof document === "undefined") return;
+  if (readDesktopUiCookies(document.cookie).person === ui) return;
+  writeCookie(PERSON_UI_COOKIE, ui, DESKTOP_UI_COOKIE_DAYS);
+}
+
+/**
+ * The person picks a layout on this computer (Layout: Classic / New): it
+ * applies at once, without a reload, and beats a testing `?ui=` cookie.
+ */
+export function chooseDesktopUi(ui: DesktopUi) {
+  if (typeof document === "undefined") return;
+  if (readDesktopUiCookies(document.cookie).viewer !== null)
+    writeCookie(DESKTOP_UI_COOKIE, null, DESKTOP_UI_COOKIE_DAYS);
+  writeCookie(PERSON_UI_COOKIE, ui, DESKTOP_UI_COOKIE_DAYS);
 }
 
 const media = () =>
@@ -110,12 +144,19 @@ export function markDesktopUi(calm: boolean) {
   );
 }
 
-/**
- * True only when the switch resolves to calm AND the window is at least
- * 900 px wide. Without matchMedia it counts as narrow (the phone is safe);
- * on the server it is false.
- */
-export function useDesktopUi(): boolean {
+export type DesktopUiState = {
+  /** The switch is not killed: a layout can be picked. */
+  enabled: boolean;
+  /** The window is at least 900 px wide (false on the server and without matchMedia). */
+  wide: boolean;
+  /** The layout this computer shows at 900 px and wider. */
+  current: DesktopUi;
+  /** The person's own pick as this computer knows it, if any. */
+  person: DesktopUi | null;
+};
+
+/** What the layout resolves to here, without the shell's side effects. */
+export function useDesktopUiState(): DesktopUiState & { off: boolean } {
   const enabled = useFeatureEnabled("desktop_calm");
   const wide = useSyncExternalStore(
     subscribeWide,
@@ -127,10 +168,24 @@ export function useDesktopUi(): boolean {
     () => document.cookie,
     () => "",
   );
-  const { viewer, workspace, off } = readDesktopUiCookies(cookie);
-  const calm =
-    wide &&
-    resolveDesktopUi({ killed: !enabled, viewer, workspace }) === "calm";
+  const { viewer, person, workspace, off } = readDesktopUiCookies(cookie);
+  return {
+    enabled,
+    wide,
+    current: resolveDesktopUi({ killed: !enabled, viewer, person, workspace }),
+    person,
+    off,
+  };
+}
+
+/**
+ * True only when the switch resolves to calm AND the window is at least
+ * 900 px wide. Without matchMedia it counts as narrow (the phone is safe);
+ * on the server it is false.
+ */
+export function useDesktopUi(): boolean {
+  const { enabled, wide, current, off } = useDesktopUiState();
+  const calm = wide && current === "calm";
   useEffect(() => {
     // The kill is known only once the app config arrives: remember it, so
     // the next first paint is classic too.

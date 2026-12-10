@@ -5,7 +5,8 @@ session; its list shows it until someone calls back; a quiet Interested lead is 
 the switches and the admin's own summary days save; the summary goes at 7 PM once a day, and
 a test goes now, at most once a minute. Sellers never see any of it. Anyone sets their own
 notifications (teardown 26): the admin's team alerts off means no owner alert reaches them,
-and a test's words answer their plain alert read. Made-up people only."""
+and a test's words answer their plain alert read. Anyone picks their own desktop layout (11 Dec
+2026). Made-up people only."""
 
 from __future__ import annotations
 
@@ -278,6 +279,70 @@ def test_each_person_sets_their_own_notifications(postgres_harness: Any, tmp_pat
             assert words["title"] == "Test notification" and words["url"] == "/leads"
             again = await here.client.post(f"{BASE}/notifications/test", headers=WRITE)
             assert again.status_code == 429, again.text
+
+    run(exercise())
+
+
+def test_each_person_picks_their_own_layout(postgres_harness: Any, tmp_path: Path) -> None:
+    """Desktop layout (owner, 11 Dec 2026): anyone picks Classic or New for themselves; owners
+    and admins set the company default; with "Let each person choose" each person is invited
+    once, and "Not now" is kept."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            settings = here.setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()})
+            install_owner_alerts_http(
+                here.setup.app,
+                RouteContext(settings, here.setup.require_actor, here.setup.sessions),
+            )
+            here.as_seller()
+            mine = await here.client.get(f"{BASE}/layout")
+            assert mine.status_code == 200, mine.text
+            assert mine.json() == {
+                "mine": None,
+                "team": "classic",
+                "invite": False,
+                "can_set_team": False,
+            }
+            refused = await here.client.put(
+                f"{BASE}/settings/layout", json={"ui": "choose"}, headers=WRITE
+            )
+            assert refused.status_code == 403, refused.text
+
+            here.as_admin()
+            team = await here.client.put(
+                f"{BASE}/settings/layout", json={"ui": "choose"}, headers=WRITE
+            )
+            assert team.status_code == 200, team.text
+            assert team.json()["team"] == "choose" and team.json()["can_set_team"] is True
+            shown = await here.client.get(f"{BASE}/team")
+            assert shown.json()["settings"]["desktop_ui"] == "choose"
+
+            here.as_seller()
+            asked = await here.client.get(f"{BASE}/layout")
+            assert asked.json()["invite"] is True
+            later = await here.client.put(
+                f"{BASE}/layout/invite", json={"answer": "not_now"}, headers=WRITE
+            )
+            assert later.status_code == 200, later.text
+            assert later.json()["invite"] is False and later.json()["mine"] is None
+            assert (await here.client.get(f"{BASE}/layout")).json()["invite"] is False
+            picked = await here.client.put(f"{BASE}/layout", json={"ui": "calm"}, headers=WRITE)
+            assert picked.status_code == 200, picked.text
+            assert picked.json()["mine"] == "calm"
+            odd = await here.client.put(f"{BASE}/layout", json={"ui": "choose"}, headers=WRITE)
+            assert odd.status_code == 422, odd.text
+
+            # The admin's own: still invited, the seller's pick is theirs alone.
+            here.as_admin()
+            admin = (await here.client.get(f"{BASE}/layout")).json()
+            assert admin["mine"] is None and admin["invite"] is True
+            back = await here.client.put(
+                f"{BASE}/settings/layout", json={"ui": "classic"}, headers=WRITE
+            )
+            assert back.json()["team"] == "classic" and back.json()["invite"] is False
+            here.as_seller()
+            assert (await here.client.get(f"{BASE}/layout")).json()["mine"] == "calm"
 
     run(exercise())
 
