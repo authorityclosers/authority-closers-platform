@@ -21,7 +21,9 @@ import httpx
 import pytest
 from sqlalchemy import delete, func, select, update
 
+from ac_platform.audit.models import AuditEvent
 from ac_platform.http.routes import RouteContext
+from ac_platform.identity.models import Person
 from ac_platform.lead_desk import sla
 from ac_platform.lead_desk.models import (
     Lead,
@@ -36,6 +38,7 @@ from ac_platform.lead_desk.models import (
 from ac_platform.lead_desk.store import LeadDesk, Viewer
 from ac_platform.lead_desk.whatsapp import cloud, inbox
 from ac_platform.lead_desk.whatsapp.http import install_whatsapp_http
+from ac_platform.tenancy.models import Membership
 from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_conversation_submission_http_postgresql import ORIGIN, _setup
@@ -836,6 +839,254 @@ def test_every_new_lead_gets_the_first_reply_once_a_manager_confirms_people_agre
                 assert (
                     await inbox.first_replies(db, cfg, FakeCloud(cfg), now=datetime.now(UTC)) == 0
                 )
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_team_members_and_the_not_leads_list_never_become_leads(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """sx-wa-inbound-ignore: a teammate's own number and the numbers an admin put on Not
+    leads are kept in the inbox with no lead (no allocation, no first reply); everyone else
+    is filed as before; a lead that already had a listed number is left as it was."""
+    for name, value in ENV.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(cloud, "Cloud", FakeCloud)
+    FakeCloud.sent = []
+    FakeCloud.templates_at_meta = [WELCOME]
+    cfg = cloud.config()
+    assert cfg is not None
+    # Fictional numbers: a seller, a partner, an old lead, a former member, a stranger.
+    member, partner, old, former, stranger = (
+        "919811100011",
+        "919811100022",
+        "919811100088",
+        "919811100077",
+        "919811100033",
+    )
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            await _organisation(setup)
+            await _admin_sells(setup)
+            settings = setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()})
+            install_whatsapp_http(
+                setup.app, RouteContext(settings, setup.require_actor, setup.sessions)
+            )
+            tenant = setup.state.tenant_id
+            now = datetime.now(UTC)
+            async with setup.sessions() as db, db.begin():
+                for phone, active in (("098111 00011", True), ("+91 98111 00077", False)):
+                    person = Person(
+                        id=uuid4(),
+                        email=f"team-{uuid4().hex}@example.test",
+                        display_name="Asha Seller" if active else "Former Seller",
+                        whatsapp_number=phone,
+                        email_verified_at=now,
+                    )
+                    db.add(person)
+                    await db.flush()
+                    db.add(
+                        Membership(
+                            tenant_id=tenant,
+                            person_id=person.id,
+                            role="member",
+                            status="active" if active else "inactive",
+                            ended_at=None if active else now,
+                        )
+                    )
+                desk = LeadDesk(
+                    db,
+                    Viewer(
+                        person_id=setup.state.person_id, tenant_id=tenant, role="system", name="S"
+                    ),
+                )
+                existing, _ = await desk.ingest(
+                    {"name": "Old Lead", "phone": f"+{old}"},
+                    source="csv",
+                    source_ref="old-lead",
+                    actor=None,
+                )
+                assert existing is not None
+                existing_id, existing_owner = existing.id, existing.owner_person_id
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+                connected = await client.post(
+                    f"{BASE}/whatsapp/connect",
+                    json={"code": "signup-code", "wabaId": WABA_ID, "phoneNumberId": NUMBER_ID},
+                    headers=WRITE,
+                )
+                number_id = connected.json()["numbers"][0]["id"]
+                greet = await client.put(
+                    f"{BASE}/whatsapp/numbers/{number_id}/auto-replies",
+                    json={
+                        "firstReply": {
+                            "on": True,
+                            "template": "welcome_lead",
+                            "language": "en",
+                            "who": "every_lead",
+                            "agreed": True,
+                        }
+                    },
+                    headers=WRITE,
+                )
+                assert greet.status_code == 200, greet.text
+
+                # ----- the list: owners and admins, revision and command id -----
+                url = f"{BASE}/whatsapp/not-leads"
+                empty = (await client.get(url)).json()
+                assert empty["revision"] == 0 and empty["entries"] == []
+                assert empty["team"] >= 1 and empty["canEdit"] is True
+                first = {
+                    "entries": [
+                        {"number": "98111 00022", "label": "  Partner "},
+                        {"number": f"+{old}", "label": "Was a lead"},
+                        {"number": "+91 98111-00022", "label": "repeat"},
+                    ],
+                    "expectedRevision": 0,
+                    "commandId": str(uuid4()),
+                }
+                saved = await client.put(url, json=first, headers=WRITE)
+                assert saved.status_code == 200, saved.text
+                assert saved.json()["revision"] == 1
+                assert saved.json()["entries"] == [
+                    {"number": f"+{partner}", "label": "Partner"},
+                    {"number": f"+{old}", "label": "Was a lead"},
+                ]
+                retry = await client.put(url, json=first, headers=WRITE)
+                assert retry.status_code == 200 and retry.json()["revision"] == 1
+                reused = await client.put(
+                    url, json={**first, "entries": [], "expectedRevision": 1}, headers=WRITE
+                )
+                assert reused.status_code == 409
+                stale = await client.put(
+                    url, json={**first, "commandId": str(uuid4())}, headers=WRITE
+                )
+                assert stale.status_code == 409 and "Reload" in stale.json()["detail"]
+                bad = await client.put(
+                    url,
+                    json={
+                        "entries": [{"number": "call me"}],
+                        "expectedRevision": 1,
+                        "commandId": str(uuid4()),
+                    },
+                    headers=WRITE,
+                )
+                assert bad.status_code == 422
+                too_many = await client.put(
+                    url,
+                    json={
+                        "entries": [{"number": f"+9198{i:08d}"} for i in range(201)],
+                        "expectedRevision": 1,
+                        "commandId": str(uuid4()),
+                    },
+                    headers=WRITE,
+                )
+                assert too_many.status_code == 422
+                async with setup.sessions() as db, db.begin():
+                    await db.execute(
+                        update(Membership)
+                        .where(Membership.person_id == setup.state.person_id)
+                        .values(role="manager")
+                    )
+                assert (await client.get(url)).status_code == 403
+                assert (await client.put(url, json=first, headers=WRITE)).status_code == 403
+                async with setup.sessions() as db, db.begin():
+                    await db.execute(
+                        update(Membership)
+                        .where(Membership.person_id == setup.state.person_id)
+                        .values(role="admin")
+                    )
+                async with setup.sessions() as db:
+                    audits = (
+                        await db.scalars(
+                            select(AuditEvent).where(
+                                AuditEvent.action == "lead_desk.whatsapp.not_leads_changed"
+                            )
+                        )
+                    ).all()
+                    assert len(audits) == 1
+                    assert audits[0].payload["count"] == 2
+                    assert partner not in json.dumps(audits[0].payload)
+                    settings_row = await db.get(LeadDeskSettings, tenant)
+                    # Its own revision; the team settings form's revision is not bumped.
+                    assert settings_row is not None
+                    assert settings_row.config["whatsapp_not_leads"]["revision"] == 1
+
+                # ----- people write in -----
+                for index, sender in enumerate((member, partner, old, former, stranger)):
+                    body, headers = _signed(
+                        _inbound(
+                            f"wamid.NL{index}", "Hello", now + timedelta(seconds=index), sender
+                        )
+                    )
+                    got = await client.post(
+                        f"{BASE}/whatsapp/webhook", content=body, headers=headers
+                    )
+                    assert got.status_code == 200, got.text
+                    assert got.json()["leads"] == (1 if sender in (former, stranger) else 0)
+                    assert got.json()["not_leads"] == (1 if sender in (member, partner) else 0)
+
+                threads = {
+                    thread["leadName"]: thread
+                    for thread in (await client.get(f"{BASE}/whatsapp/inbox")).json()
+                }
+                assert threads["Asha Seller"]["notLead"] == "team"
+                assert threads["Asha Seller"]["leadId"] is None
+                assert threads["Partner"]["notLead"] == "list"
+                assert threads["Old Lead"]["notLead"] is None
+                assert threads["Old Lead"]["leadId"] == str(existing_id)
+                chats = (await client.get(f"{BASE}/chats")).json()["threads"]
+                assert sorted(t["notLead"] for t in chats if t["notLead"]) == ["list", "team"]
+
+            async with setup.sessions() as db:
+                kept = {
+                    row.wa_id: row.lead_id
+                    for row in (
+                        await db.scalars(
+                            select(LeadWhatsAppMessage).where(
+                                LeadWhatsAppMessage.tenant_id == tenant
+                            )
+                        )
+                    ).all()
+                }
+                assert kept[member] is None and kept[partner] is None
+                assert kept[old] == existing_id
+                assert kept[former] is not None and kept[stranger] is not None
+                phones = set(
+                    (await db.scalars(select(Lead.phone).where(Lead.tenant_id == tenant))).all()
+                )
+                assert f"+{member}" not in phones and f"+{partner}" not in phones
+                assert {f"+{old}", f"+{former}", f"+{stranger}"} <= phones
+                again = await db.get(Lead, existing_id)
+                assert again is not None and again.binned_at is None
+                assert again.owner_person_id == existing_owner
+
+            # A lead added by hand just now is greeted; nobody who wrote in is (the inbound
+            # message already exists), and the skipped senders have no lead to greet.
+            async with setup.sessions() as db, db.begin():
+                desk = LeadDesk(
+                    db,
+                    Viewer(
+                        person_id=setup.state.person_id, tenant_id=tenant, role="system", name="S"
+                    ),
+                )
+                await desk.ingest(
+                    {"name": "Meera Shah", "phone": "+919811100099"},
+                    source="manual",
+                    source_ref="by-hand",
+                    actor=None,
+                )
+            async with setup.sessions() as db, db.begin():
+                assert (
+                    await inbox.first_replies(db, cfg, FakeCloud(cfg), now=datetime.now(UTC)) == 1
+                )
+            assert [item["to"] for item in FakeCloud.sent] == ["919811100099"]
         finally:
             await setup.engine.dispose()
 
