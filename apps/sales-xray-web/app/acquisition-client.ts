@@ -8,6 +8,7 @@ import {
 } from "./analysis-routes";
 import { parseCallLabel, type CallLabel } from "./call-label";
 import { CALL_LIMIT_MINUTES } from "./call-limit";
+import { readCallReady, type CallReady } from "./calls/ready-state";
 import { ReportContractError } from "./report-contract";
 import {
   parseLanguageCapabilities,
@@ -77,6 +78,12 @@ export type LibrarySubmission = {
    * absent when no lead names the call, or from a server that doesn't send it.
    */
   lead?: CallLead;
+  /**
+   * Where its report is (include_report=true; after-call spec, 11 Dec 2026):
+   * ready, being made (with seconds left), a short call, or not analysed.
+   * Absent from a read that doesn't ask for it.
+   */
+  report?: CallReady;
 };
 
 /** A call's lead: its name and where it stands now (the lead's stage). */
@@ -746,6 +753,7 @@ export function parseSubmissionLibraryPage(
             "owner_name",
             "summary",
             "lead",
+            "report",
           ].includes(key),
       ) ||
       typeof submission.submission_id !== "string" ||
@@ -759,6 +767,11 @@ export function parseSubmissionLibraryPage(
       submission.state.length > 128 ||
       typeof submission.has_report !== "boolean"
     )
+      throw new ReportContractError("acquisition_library_submission");
+    // A listed call always has a recording: its report opens by an id.
+    const report =
+      "report" in submission ? readCallReady(submission.report) : undefined;
+    if (report === null || (report && report.state === "no_recording"))
       throw new ReportContractError("acquisition_library_submission");
     const hasOwner =
       "owner_person_id" in submission || "owner_name" in submission;
@@ -796,6 +809,7 @@ export function parseSubmissionLibraryPage(
         ? { summary: parseRowSummary(submission.summary) }
         : {}),
       ...("lead" in submission ? { lead: parseCallLead(submission.lead) } : {}),
+      ...(report ? { report } : {}),
     });
   }
   return {

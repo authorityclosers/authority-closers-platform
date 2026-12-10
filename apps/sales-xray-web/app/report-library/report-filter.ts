@@ -14,6 +14,8 @@
  * names counts as Inbound, as Lead Desk reads an empty side.
  */
 
+import type { CallReady } from "../calls/ready-state";
+
 export type ReportSource = "inbound_auto" | "cold_auto" | "manual";
 export type LeadTypeFilter = ReportSource | "saved";
 
@@ -71,6 +73,8 @@ export type ReportRow = Readonly<{
   outcome?: string | null;
   /** No report yet and it waits on a person: not analysed, or a problem. */
   needsReview?: boolean;
+  /** Where its report is (the list's include_report): ready, being made… */
+  report?: CallReady | null;
 }>;
 
 /** Where the library stands: search words, lead type, and a From–To range. */

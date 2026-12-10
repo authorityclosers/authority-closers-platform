@@ -98,6 +98,7 @@ import {
   displayPhone,
   editLead,
   FIELD_LABELS,
+  isNewestCall,
   LeadsError,
   localInputValue,
   logPhoneCall,
@@ -5708,6 +5709,7 @@ export function LeadSheet({
   onClose,
   onChanged,
   intent = null,
+  linkedCall = null,
   onNext,
   queue = false,
   inline = false,
@@ -5732,6 +5734,10 @@ export function LeadSheet({
   focusAt?: string | null;
   /** Do this as soon as the lead is open (swipe, hold, an alert's Call). */
   intent?: LeadIntent | null;
+  /** A commitment push's call (/leads#lead=…&after_call=<call>, 11 Dec
+   *  2026): when it is this lead's newest call, its after-call sheet opens
+   *  on top, as Log does; any other id opens just the lead. */
+  linkedCall?: string | null;
   /** Call Next's queue: after Save & Next Lead, the list's next lead (given
    *  this lead's id; skipped: Skip sent it to the round's end). */
   onNext?: (leadId: string, skipped?: boolean) => void;
@@ -5794,7 +5800,10 @@ export function LeadSheet({
     setOpenFor(leadId);
     setLoggedFor(null);
   }
-  const logIntent = intent === "log" && loggedFor !== leadId;
+  // A commitment push asks after the lead's newest call: the sheet opens.
+  const pushedCall =
+    !!linkedCall && !!detail && isNewestCall(detail.events, linkedCall);
+  const logIntent = (intent === "log" || pushedCall) && loggedFor !== leadId;
   // A call this phone placed to this lead still waits for its answer (owner,
   // 19 Nov 2026: "lock until answered"): its question stays open, with no "I
   // didn't call", until it is saved (AfterCallGuard brings the seller back).
