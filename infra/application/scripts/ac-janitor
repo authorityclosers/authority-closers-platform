@@ -55,6 +55,8 @@ JOB_ID_RE = re.compile(r"^[0-9]{8}T[0-9]{6}Z-[a-z0-9-]{1,80}$")
 
 DEFAULTS: dict[str, str] = {
     "HOST": "ac",
+    # Steward file names and titles use the owner's clock (IST = UTC+330 min), like ea and nivi.
+    "STEWARD_UTC_OFFSET_MINUTES": "330",
     "STEP_WORKTREES": "1",
     "STEP_DOCKER": "1",
     "STEP_BACKUPS": "1",
@@ -115,7 +117,7 @@ NUMERIC = {
     "STEP_WORKTREES", "STEP_DOCKER", "STEP_BACKUPS", "STEP_LANES", "STEP_TMP",
     "WORKTREE_IDLE_HOURS", "FETCH_MAIN", "DOCKER_KEEP_PER_REPO", "DOCKER_MIN_AGE_HOURS",
     "RELEASE_KEEP", "KEEP_BACKUPS", "LANE_IDLE_DAYS", "TMP_DAYS", "MAX_LOAD",
-    "LOAD_WAIT_MINUTES",
+    "LOAD_WAIT_MINUTES", "STEWARD_UTC_OFFSET_MINUTES",
 }
 # Never touched, whatever the configuration says.
 HARD_PROTECT = (
@@ -150,8 +152,10 @@ def steward_report(cfg: dict[str, str], *, run_time: dt.datetime, kind: str, fre
     for why in reasons:
         tally[why] = tally.get(why, 0) + 1
     top = "; ".join(f"{n}x {w}" for w, n in sorted(tally.items(), key=lambda kv: (-kv[1], kv[0]))[:8])
+    local = run_time + dt.timedelta(minutes=int(cfg["STEWARD_UTC_OFFSET_MINUTES"]))
+    zone = "IST" if cfg["STEWARD_UTC_OFFSET_MINUTES"] == "330" else f"UTC+{cfg['STEWARD_UTC_OFFSET_MINUTES']}m"
     lines = [
-        f"# steward {cfg['HOST']} {run_time:%Y-%m-%d %H:%M}Z",
+        f"# steward {cfg['HOST']} {local:%Y-%m-%d %H:%M} {zone}",
         f"host: {cfg['HOST']}",
         f"run: {run_time:%Y-%m-%dT%H:%M:%SZ}",
         f"kind: {kind}",
@@ -161,7 +165,7 @@ def steward_report(cfg: dict[str, str], *, run_time: dt.datetime, kind: str, fre
         f"skip_reasons: {top or 'none'}",
         f"manifest: {cfg['HOST']}:{manifest}",
     ]
-    return f"steward-{cfg['HOST']}-{run_time:%Y%m%d-%H%M}.md", "\n".join(lines) + "\n"
+    return f"steward-{cfg['HOST']}-{local:%Y%m%d-%H%M}.md", "\n".join(lines) + "\n"
 
 
 def put_outbox(cfg: dict[str, str], name: str, text: str) -> Path:

@@ -2,6 +2,8 @@
 # Owner order 11 Dec 2026: make the proven one-off clean continuous (no LLM, fail-closed).
 # Host name used in the steward report files (steward-<HOST>-<YYYYMMDD>-<hhmm>.md).
 HOST=ac
+# File names and titles use the owner's clock (IST = UTC + 330 minutes), as on ea and nivi.
+STEWARD_UTC_OFFSET_MINUTES=330
 
 # Steps (1 = on). A step that cannot prove an item safe skips it and lists why in the manifest.
 STEP_WORKTREES=1

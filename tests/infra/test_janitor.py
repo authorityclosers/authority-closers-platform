@@ -634,7 +634,7 @@ def test_drive_roundtrip_copies_verifies_applies_and_posts_mac_line(box: dict) -
 
 
 STEWARD_FIELDS = (
-    r"# steward ac \d{4}-\d{2}-\d{2} \d{2}:\d{2}Z",
+    r"# steward ac \d{4}-\d{2}-\d{2} \d{2}:\d{2} IST",
     r"host: ac",
     r"run: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z",
     r"kind: (janitor|archive)",
@@ -647,6 +647,17 @@ STEWARD_FIELDS = (
     r"skip_reasons: .+",
     r"manifest: ac:/\S+\.md",
 )
+
+
+def test_steward_file_is_named_on_ist_like_the_other_hosts(box: dict) -> None:
+    # 2026-12-10 20:36:00 UTC is 2026-12-11 02:06 IST.
+    out = janitor(box, "run", AC_JANITOR_NOW="1796934960")
+    assert out.returncode == 0, out.stderr
+    names = [p.name for p in box["spool"].glob("outbox/steward-ac-*.md")]
+    assert names == ["steward-ac-20261211-0206.md"]
+    text = (box["spool"] / "outbox" / names[0]).read_text()
+    assert text.startswith("# steward ac 2026-12-11 02:06 IST\n")
+    assert "run: 2026-12-10T20:36:00Z" in text
 
 
 def test_steward_file_has_the_shared_field_format(box: dict) -> None:
