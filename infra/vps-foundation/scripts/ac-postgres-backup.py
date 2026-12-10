@@ -2445,6 +2445,7 @@ def prune_local_ring(
     retained_capture: Path | None = None,
     *,
     validate_only: bool = False,
+    allow_excess: bool = False,
 ) -> None:
     environment = logical_dir.parent.name
     if environment not in ENVIRONMENTS or keep_points <= 0:
@@ -2468,7 +2469,11 @@ def prune_local_ring(
         # A previous failed retention may have left the actually newest pair
         # with an older CLOCK_REALTIME filename. Never guess which valid pair
         # to delete before its replacement has been captured successfully.
-        if len(captures) > keep_points:
+        # allow_excess is the explicit operator shrink after a reviewed
+        # retention decrease: the existing pairs are still validated and kept
+        # here, one new pair is captured, and the post-capture retention below
+        # (which always protects that new pair) trims the ring to keep_points.
+        if len(captures) > keep_points and not allow_excess:
             raise BackupError(
                 "The local logical-backup ring exceeds its retention bound; "
                 "existing pairs were preserved and no new capture was started."
@@ -2816,7 +2821,12 @@ def run(args: argparse.Namespace) -> None:
                 # A failed retention pass must prevent another capture from
                 # accumulating beyond the ring plus one in-flight pair.
                 prepare_directory(logical_dir)
-                prune_local_ring(logical_dir, keep_points, validate_only=True)
+                prune_local_ring(
+                    logical_dir,
+                    keep_points,
+                    validate_only=True,
+                    allow_excess=args.shrink_ring,
+                )
                 dump_path, metadata_path, _metadata = capture_dump(
                     target, logical_dir, max_dump_bytes
                 )
@@ -2877,6 +2887,14 @@ def parser() -> argparse.ArgumentParser:
     )
     result.add_argument(
         "--environment", choices=ENVIRONMENTS, help="limit a run to one exact application release"
+    )
+    result.add_argument(
+        "--shrink-ring",
+        action="store_true",
+        help=(
+            "once, after a reviewed decrease of the configured point count: capture "
+            "even though the existing valid ring is larger, then trim it to the new count"
+        ),
     )
     return result
 

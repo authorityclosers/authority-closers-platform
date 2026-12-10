@@ -153,7 +153,7 @@ def test_projection_rejects_a_boundary_that_would_exceed_the_envelope() -> None:
     assert policy["R2_MAX_STANDARD_BYTES"] == 107_374_182_400
     assert policy["R2_WARN_STANDARD_BYTES"] == 80_530_636_800
     projection = backup.projected_logical_bytes(policy)
-    assert projection == 67_108_864 * 336 * 2
+    assert projection == 67_108_864 * 72 * 2
 
     unsafe = dict(policy)
     unsafe["R2_MAX_STANDARD_BYTES"] = projection - 1
@@ -819,7 +819,9 @@ def local_backup_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleN
         policy=policy,
         capture=capture,
         sequence=sequence,
-        args=SimpleNamespace(environment=None, capture_only=False, dry_run=False),
+        args=SimpleNamespace(
+            environment=None, capture_only=False, dry_run=False, shrink_ring=False
+        ),
     )
 
 
@@ -929,6 +931,74 @@ def test_failed_retention_prevents_repeated_capture_growth(
         assert "synthetic-sensitive" not in str(failure.value)
         assert run.sequence[0] == 3
         assert len(list(run.root.rglob("backup.dump"))) == 3
+
+
+def test_committed_ring_is_six_hours_per_environment() -> None:
+    policy = backup.read_policy(FOUNDATION / "config/r2/free-tier-policy.conf")
+    # Owner decision 11 Dec 2026: 72 five-minute points (6 h) per environment.
+    assert policy["R2_POSTGRES_LOGICAL_RETENTION_POINTS_PER_ENVIRONMENT"] == 72
+    assert policy["R2_POSTGRES_LOGICAL_MAX_ENVIRONMENTS"] == 2
+
+
+def _fill_ring(run, points: int) -> None:
+    run.policy["R2_POSTGRES_LOGICAL_RETENTION_POINTS_PER_ENVIRONMENT"] = points
+    run.args.capture_only = True
+    for _attempt in range(points):
+        backup.run(run.args)
+
+
+def test_decreased_ring_refuses_capture_without_explicit_shrink(local_backup_run) -> None:
+    run = local_backup_run
+    run.targets.pop()
+    _fill_ring(run, 5)
+    run.policy["R2_POSTGRES_LOGICAL_RETENTION_POINTS_PER_ENVIRONMENT"] = 2
+    with pytest.raises(backup.BackupError, match="existing pairs were preserved"):
+        backup.run(run.args)
+    assert run.sequence[0] == 5
+    assert len(list(run.root.rglob("backup.dump"))) == 5
+
+
+@pytest.mark.parametrize("capture_only", [True, False])
+def test_explicit_shrink_captures_first_then_trims_ring_to_new_bound(
+    local_backup_run, capture_only: bool
+) -> None:
+    run = local_backup_run
+    run.targets.pop()
+    _fill_ring(run, 5)
+    before = sorted(path.parent.name for path in run.root.rglob("backup.dump"))
+    run.policy["R2_POSTGRES_LOGICAL_RETENTION_POINTS_PER_ENVIRONMENT"] = 2
+    run.args.capture_only = capture_only
+    run.args.shrink_ring = True
+    backup.run(run.args)
+    after = sorted(path.parent.name for path in run.root.rglob("backup.dump"))
+    assert run.sequence[0] == 6
+    # The fresh pair plus the newest older pair survive; the oldest four are gone.
+    assert after == [before[-1], "20260911T000000.000006Z-101-staging"]
+    assert len(list(run.root.rglob("metadata.json"))) == 2
+    assert not list(run.root.rglob(".prune-*"))
+    assert ("upload:staging" in run.events) is (not capture_only)
+
+    # The next ordinary run is back on the normal bounded path.
+    run.args.shrink_ring = False
+    backup.run(run.args)
+    assert len(list(run.root.rglob("backup.dump"))) == 2
+
+
+def test_explicit_shrink_still_refuses_an_unsafe_ring(local_backup_run) -> None:
+    run = local_backup_run
+    run.targets.pop()
+    _fill_ring(run, 3)
+    next(run.root.rglob("metadata.json")).unlink()
+    run.policy["R2_POSTGRES_LOGICAL_RETENTION_POINTS_PER_ENVIRONMENT"] = 1
+    run.args.shrink_ring = True
+    with pytest.raises(backup.BackupError, match="incomplete pair"):
+        backup.run(run.args)
+    assert run.sequence[0] == 3
+
+
+def test_shrink_ring_is_an_explicit_command_line_choice() -> None:
+    assert backup.parser().parse_args([]).shrink_ring is False
+    assert backup.parser().parse_args(["--shrink-ring"]).shrink_ring is True
 
 
 def test_capture_timeout_is_sanitized_and_other_environment_still_captures(

@@ -109,7 +109,7 @@ The current pre-platform recovery export is root-only at `/etc/authority-closers
 4. Run `scripts/r2-probe.sh`; it requires both buckets to exist, performs reversible write/read/delete tests in both, and leaves no probe object.
 5. Configure Cloudflare account budget email alerts as an additional notification layer. Alerts are not hard caps.
 
-Restic is enabled with the current IP-restricted R2 credential, a human-escrowed passphrase, the usage guard, and successful restore drills. `ac-r2-usage-guard.timer` runs every 30 minutes; `ac-restic-backup.timer` runs daily; `ac-restic-restore-check.timer` runs weekly. The metrics evaluator distinguishes a present empty dataset (valid zero) from a missing field/account/dataset (hard failure). The logical PostgreSQL path adds an 8 MiB initial per-dump bound and a two-environment, 336-points-per-environment projection before every write. Do not enable public R2 domains, Infrequent Access, Data Catalog, SQL, Sippy, Super Slurper, or another ingestion path without a new cost review.
+Restic is enabled with the current IP-restricted R2 credential, a human-escrowed passphrase, the usage guard, and successful restore drills. `ac-r2-usage-guard.timer` runs every 30 minutes; `ac-restic-backup.timer` runs daily; `ac-restic-restore-check.timer` runs weekly. The metrics evaluator distinguishes a present empty dataset (valid zero) from a missing field/account/dataset (hard failure). The logical PostgreSQL path adds an 8 MiB initial per-dump bound and a two-environment, 72-points-per-environment projection before every write (336 until 11 Dec 2026). Do not enable public R2 domains, Infrequent Access, Data Catalog, SQL, Sippy, Super Slurper, or another ingestion path without a new cost review.
 
 Useful checks:
 
@@ -127,6 +127,18 @@ The logical PostgreSQL writer is a separate disabled-by-default gate. It uses on
 An activated writer captures and verifies each local pair before checking the off-host quota under the repository lock. A quota rejection prevents the upload and leaves the service failed, while the other resolved healthy environment can still receive its local capture. `--capture-only` performs no R2 query, repository lock or upload. Ordinary `--dry-run` still checks R2; `--dry-run --capture-only` checks release/health without touching the local ring or remote repository. Local capture success is not evidence of a fresh off-host backup or a passed restore/RPO gate.
 
 Before each capture, the environment lock protects cleanup and validation of the existing root-owned ring. After capture, retention protects the exact new pair even when the wall clock moved backward. A failed retention may leave one additional bounded pair; if cleanup cannot safely complete, or valid pairs still exceed the configured count, the next run preserves them and refuses another capture. Repair the reported filesystem/retention condition through reviewed recovery code; do not rename timestamps, delete arbitrary pairs, edit paired metadata, lift the R2 quota, or report the failed upload as a successful backup.
+
+After a reviewed decrease of `R2_POSTGRES_LOGICAL_RETENTION_POINTS_PER_ENVIRONMENT`, the existing ring is larger than the new count and ordinary runs refuse to capture. Pause the timer, install the scoped backup release, run the explicit shrink once, run one ordinary cycle, and resume the timer:
+
+```bash
+sudo systemctl stop ac-postgres-backup.timer   # wait until ac-postgres-backup.service is inactive
+sudo AC_INSTALL_SCOPE=backup AC_RELEASE_ID=foundation-<sha> ... install-foundation-release.sh
+sudo /usr/local/sbin/ac-postgres-backup --shrink-ring --capture-only
+sudo systemctl start ac-postgres-backup.service
+sudo systemctl start ac-postgres-backup.timer
+```
+
+`--shrink-ring` still validates every existing pair, captures and verifies one new pair first, and only then trims the ring to the new count while protecting the new pair. Use it only when the previous runs succeeded (no reported retention failure).
 
 Before enabling it on the VPS, use the exact reviewed release archive and run:
 
