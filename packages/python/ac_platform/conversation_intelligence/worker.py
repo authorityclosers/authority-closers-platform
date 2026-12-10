@@ -7,6 +7,7 @@ sandbox candidate must earn its own runtime receipt before hosted media activati
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import stat
 from collections.abc import Callable, Iterator
@@ -1150,14 +1151,18 @@ class OfflineConversationWorker:
             raise
         except AccountProfileRequired as error:
             if error.dispatch_started:
+                failure_code = "conversation_account_profile_changed_after_dispatch_marker"
                 async with self.sessions() as db, db.begin():
                     await self._job(db, work)
                     await JobRepository(db).fail(
                         work.job_id,
                         work.lease_token,
-                        "conversation_account_profile_changed_after_dispatch_marker",
+                        failure_code,
                         permanent=True,
                     )
+                logging.getLogger(__name__).warning(
+                    "conversation_local_job_failed phase=local_inspection code=%s", failure_code
+                )
                 return True
             async with self.sessions() as db, db.begin():
                 await hold_current_job_for_account_profile(
@@ -1186,6 +1191,8 @@ class OfflineConversationWorker:
                 from ac_platform.audit.service import AuditRepository
                 from ac_platform.conversation_intelligence.local_failure import local_failure_code
 
+                phase = "local_inspection" if work.kind == LOCAL_JOB else "erasure"
+                failure_code = local_failure_code(error)
                 await AuditRepository(db).append(
                     tenant_id=job.tenant_id,
                     actor_person_id=None,
@@ -1195,13 +1202,16 @@ class OfflineConversationWorker:
                     resource_id=job.id,
                     payload={
                         "schema": "ac.sales-xray.local-failure/1",
-                        "phase": "local_inspection" if work.kind == LOCAL_JOB else "erasure",
-                        "failure_code": local_failure_code(error),
+                        "phase": phase,
+                        "failure_code": failure_code,
                         "attempt_count": job.attempt_count,
                         "recovery_generation": work.recovery_generation,
                     },
                     now=datetime.now(UTC),
                 )
+            logging.getLogger(__name__).warning(
+                "conversation_local_job_failed phase=%s code=%s", phase, failure_code
+            )
             raise RuntimeError(
                 "The local conversation job failed; see its durable state."
             ) from None

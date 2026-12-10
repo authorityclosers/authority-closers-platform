@@ -8,6 +8,7 @@ No HTTP 200 is treated as a settled invoice or as human quality approval.
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -1176,6 +1177,9 @@ class ConversationInferenceWorker:
                         if dimension in PROSPECT_DIMENSION_IDS
                     ],
                 }
+        logging.getLogger(__name__).warning(
+            "conversation_provider_job_failed code=%s ambiguous=%s", failure_code, ambiguous
+        )
 
     async def run_once(self) -> bool:
         work = await self.claim()

@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import AsyncMock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+from uuid import uuid4
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from ac_platform.audit.service import AuditRepository
 from ac_platform.conversation_intelligence.inference_broker import InferenceBrokerError
 from ac_platform.conversation_intelligence.inference_tasks import InferenceTaskError
 from ac_platform.conversation_intelligence.inference_worker import (
@@ -14,6 +18,8 @@ from ac_platform.conversation_intelligence.inference_worker import (
     provider_failure_code,
 )
 from ac_platform.conversation_intelligence.storage import StorageError
+from ac_platform.conversation_intelligence.worker import LOCAL_JOB, OfflineConversationWorker
+from ac_platform.outbox.repository import JobRepository
 
 
 @pytest.mark.parametrize(
@@ -116,6 +122,55 @@ async def test_validation_failure_is_reported_once_without_another_dispatch() ->
     worker._fail.assert_awaited_once_with(
         work, failure_code="conversation_report_evidence_quote_mismatch", error=error
     )
+
+
+async def test_saved_provider_failure_logs_only_its_safe_code(monkeypatch, caplog) -> None:
+    worker = ConversationInferenceWorker.__new__(ConversationInferenceWorker)
+    work = SimpleNamespace(lease_token=uuid4())
+    job = SimpleNamespace(id=uuid4(), provider_receipt=None, dispatch_started_at=None)
+    session = MagicMock(spec=AsyncSession)
+    session.__aenter__.return_value = session
+    session.scalar.return_value = None
+    worker.sessions = MagicMock(return_value=session)
+    monkeypatch.setattr(worker, "_locked_job", AsyncMock(return_value=job))
+    fail = AsyncMock(return_value=SimpleNamespace())
+    monkeypatch.setattr(JobRepository, "fail", fail)
+
+    error = RuntimeError("private provider response")
+    await worker._fail(work, failure_code=provider_failure_code(error), error=error)
+
+    assert fail.await_count == 1
+    assert "conversation_provider_job_failed" in caplog.text
+    assert "conversation_provider_execution_unresolved" in caplog.text
+    assert "private provider response" not in caplog.text
+
+
+async def test_saved_local_failure_logs_only_its_safe_code(monkeypatch, caplog) -> None:
+    worker = OfflineConversationWorker.__new__(OfflineConversationWorker)
+    work = SimpleNamespace(
+        job_id=uuid4(), lease_token=uuid4(), kind=LOCAL_JOB, recovery_generation=1
+    )
+    job = SimpleNamespace(id=work.job_id, tenant_id=uuid4(), attempt_count=1)
+    session = MagicMock(spec=AsyncSession)
+    session.__aenter__.return_value = session
+    worker.sessions = MagicMock(return_value=session)
+    monkeypatch.setattr(worker, "claim", AsyncMock(return_value=work))
+    monkeypatch.setattr(worker, "_job", AsyncMock(return_value=job))
+    monkeypatch.setattr(
+        worker, "_run_claimed", AsyncMock(side_effect=RuntimeError("private recording path"))
+    )
+    fail = AsyncMock()
+    monkeypatch.setattr(JobRepository, "fail", fail)
+    monkeypatch.setattr(AuditRepository, "append", AsyncMock())
+
+    with pytest.raises(RuntimeError, match="local conversation job failed"):
+        await worker.run_once()
+
+    assert fail.await_count == 1
+    assert "conversation_local_job_failed" in caplog.text
+    assert "phase=local_inspection" in caplog.text
+    assert "conversation_local_phase_failed" in caplog.text
+    assert "private recording path" not in caplog.text
 
 
 @pytest.mark.asyncio

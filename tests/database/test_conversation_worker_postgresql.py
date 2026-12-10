@@ -481,7 +481,10 @@ def test_profile_gate_refreshes_stale_identity_map_before_dispatch(
 
 
 def test_profile_change_after_local_marker_preserves_in_flight_reservation(
-    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    postgres_harness: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     async def exercise() -> None:
         prepared = await _prepare(postgres_harness, tmp_path)
@@ -520,6 +523,10 @@ def test_profile_change_after_local_marker_preserves_in_flight_reservation(
 
             monkeypatch.setattr(prepared.worker, "_inspect", forbidden_native)
             assert await prepared.worker.run_once()
+            assert (
+                "conversation_local_job_failed phase=local_inspection "
+                "code=conversation_account_profile_changed_after_dispatch_marker"
+            ) in caplog.text
             assert checks == 2
 
             async with sessions() as database, database.begin():
