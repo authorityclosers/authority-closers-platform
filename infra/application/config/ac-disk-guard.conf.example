@@ -4,6 +4,11 @@ TARGET_FREE_GB=90
 CRITICAL_FREE_GB=20
 KEEP_RELEASES=3
 
+# Closed raw telemetry segments (*.ndjson) older than this many days are MOVED, under the
+# spool lock, from intake-spool/<env>/telemetry/<env>/ to intake-spool/<env>/telemetry-archive/<env>/
+# on every run. Nothing is deleted; the writer refuses all events above 512 MB of spool.
+TELEMETRY_ARCHIVE_DAYS=7
+
 # Set to 1 ONLY after the owner approves this backup retention policy.
 BACKUP_ROTATION_APPROVED=0
 # Set to 1 to archive Paperclip/staging items to S3 before rotation. A failed

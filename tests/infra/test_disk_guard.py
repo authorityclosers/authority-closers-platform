@@ -144,6 +144,9 @@ def _run(
         AC_DISK_NATIVE_ARTIFACTS=str(root / "artifacts"),
         AC_DISK_NATIVE_UNITS=str(root / "units" / "ac-sales-xray-native-*.service"),
     )
+    # The telemetry archive step moves files; never let a test reach the host's real spool.
+    env.setdefault("AC_DISK_TELEMETRY", str(root / "no-telemetry"))
+    env.setdefault("AC_DISK_TELEMETRY_LOCK_WAIT", "1")
     for key, command in {
         "DF": "df",
         "DOCKER": "docker",
@@ -378,7 +381,16 @@ def test_bad_df_stops_before_cleanup(guard: Path, free: str) -> None:
     assert [c[0] for c in _calls(guard)] == ["df"]
 
 
-@pytest.mark.parametrize("setting", ["KEEP_SNAPSHOTS=0", "TARGET_FREE_GB=oops", "KEEP_RELEASES=-1"])
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "KEEP_SNAPSHOTS=0",
+        "TARGET_FREE_GB=oops",
+        "KEEP_RELEASES=-1",
+        "TELEMETRY_ARCHIVE_DAYS=0",
+        "TELEMETRY_ARCHIVE_DAYS=7d",
+    ],
+)
 def test_invalid_configuration_fails_before_cleanup(guard: Path, setting: str) -> None:
     assert _run(guard, config=setting + "\n").returncode == 1
     assert not _calls(guard)
@@ -419,6 +431,7 @@ def test_units_and_safe_defaults() -> None:
     assert "OnCalendar=*:0/10" in timer
     assert "WantedBy=timers.target" in timer
     assert "BACKUP_ROTATION_APPROVED=0" in CONF.read_text()
+    assert "TELEMETRY_ARCHIVE_DAYS=7" in CONF.read_text()
     assert "set -euo pipefail" in SCRIPT.read_text()
 
 
@@ -683,3 +696,174 @@ def test_missing_development_native_image_is_logged_not_reloaded_or_paged(guard:
     assert [c for c in _calls(guard, "docker") if c[1:2] == ["load"]] == []
     assert not (guard / "notified").exists()
     assert "native image missing ref=" + REF in (guard / "guard.log").read_text()
+
+
+# 10 Dec 2026: the raw telemetry spool passed the writer's 512 MB cap with the lake export off
+# and production telemetry answered 503 for ~24 h. Old closed segments now MOVE to an archive.
+DAY = 24 * 3600
+
+
+def _spool(guard: Path, environment: str = "production") -> Path:
+    spool = guard / "intake" / environment / "telemetry" / environment
+    spool.mkdir(parents=True)
+    (spool / ".lock").touch()
+    return spool
+
+
+def _archive_of(spool: Path) -> Path:
+    return spool.parents[1] / "telemetry-archive" / spool.name
+
+
+def _aged(path: Path, data: bytes, *, days: float) -> Path:
+    path.write_bytes(data)
+    when = time.time() - days * DAY
+    os.utime(path, (when, when))
+    return path
+
+
+def _tree(root: Path) -> dict[str, bytes]:
+    return {
+        str(p.relative_to(root)): p.read_bytes()
+        for p in root.rglob("*")
+        if p.is_file() and not p.is_symlink()
+    }
+
+
+@pytest.mark.parametrize(("environment", "free"), [("production", "100"), ("staging", "7")])
+def test_old_closed_telemetry_segments_move_to_the_archive_and_nothing_is_deleted(
+    guard: Path, monkeypatch: pytest.MonkeyPatch, environment: str, free: str
+) -> None:
+    spool = _spool(guard, environment)
+    old = {
+        _aged(spool / "2026-11-01T10-host-a.ndjson", b"a" * 10, days=8),
+        _aged(spool / "2026-11-02T11-host-b.ndjson", b"b" * 20, days=30),
+    }
+    new = _aged(spool / "2026-12-08T09-host-c.ndjson", b"c" * 5, days=6)
+    stale_open = _aged(spool / "2026-11-01T12-host-d.open", b"d" * 7, days=30)
+    old_gz = _aged(spool / "2026-11-01T13-host-e.ndjson.gz", b"e" * 3, days=30)
+    os.utime(spool / ".lock", (time.time() - 30 * DAY,) * 2)
+    (spool / "counters").mkdir()
+    nested = _aged(spool / "counters" / "old.ndjson", b"f" * 2, days=30)
+    outside = _aged(guard / "outside.ndjson", b"g" * 4, days=30)
+    link = spool / "linked.ndjson"
+    link.symlink_to(outside)
+    os.utime(link, (time.time() - 30 * DAY,) * 2, follow_symlinks=False)
+    before = _tree(guard / "intake")
+    monkeypatch.setenv("AC_DISK_TELEMETRY", str(spool.parent))
+
+    result = _run(guard, free=free)
+
+    assert result.returncode == 0, result.stderr
+    archive = _archive_of(spool)
+    assert {p.name for p in archive.iterdir()} == {p.name for p in old}
+    for path in old:
+        assert not path.exists()
+    for path in (new, stale_open, old_gz, nested, spool / ".lock"):
+        assert path.exists()
+    assert link.is_symlink() and outside.exists()
+    after = _tree(guard / "intake")
+    # Same bytes under the same names: only the two old segments changed folder.
+    moved = {f"{environment}/telemetry/{environment}/{p.name}" for p in old}
+    assert {k for k in before if k not in moved} == {k for k in after if "archive" not in k}
+    assert sorted(before[k] for k in moved) == sorted(
+        v for k, v in after.items() if "telemetry-archive" in k
+    )
+    for directory in (archive, archive.parent):
+        assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+        assert directory.stat().st_uid == spool.stat().st_uid
+    assert not _removed(guard)
+    log = (guard / "guard.log").read_text()
+    left = sum(p.stat().st_size for p in spool.iterdir() if p.is_file() and not p.is_symlink())
+    assert (
+        f"telemetry archive env={environment} moved_files=2 moved_bytes=30 kept_name_exists=0 "
+        f"failed=0 spool_top_level_bytes={left} older_than_days=7"
+    ) in log
+    assert "WARNING telemetry spool" not in log
+    assert "DO NOT LOG" not in log and "aaaa" not in log
+    # The inventory still runs afterwards and no longer counts the archived segments.
+    assert '"files": 3' in log
+
+
+def test_existing_archive_file_is_never_overwritten(
+    guard: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spool = _spool(guard)
+    archive = _archive_of(spool)
+    archive.mkdir(parents=True, mode=0o700)
+    (archive / "2026-11-01T10-host-a.ndjson").write_bytes(b"archived first")
+    segment = _aged(spool / "2026-11-01T10-host-a.ndjson", b"same name, new bytes", days=9)
+    monkeypatch.setenv("AC_DISK_TELEMETRY", str(spool.parent))
+    assert _run(guard, free="100").returncode == 0
+    assert segment.read_bytes() == b"same name, new bytes"
+    assert (archive / "2026-11-01T10-host-a.ndjson").read_bytes() == b"archived first"
+    assert (
+        "moved_files=0 moved_bytes=0 kept_name_exists=1 failed=0"
+        in (guard / "guard.log").read_text()
+    )
+
+
+def test_busy_spool_lock_skips_the_move_and_the_guard_continues(
+    guard: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spool = _spool(guard)
+    segment = _aged(spool / "2026-11-01T10-host-a.ndjson", b"pending", days=30)
+    monkeypatch.setenv("AC_DISK_TELEMETRY", str(spool.parent))
+    with (spool / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        result = _run(guard, free="7")
+    assert result.returncode == 0, result.stderr
+    assert segment.read_bytes() == b"pending"
+    assert not _archive_of(spool).parent.exists()
+    log = (guard / "guard.log").read_text()
+    assert "telemetry archive skipped env=production: spool lock busy" in log
+    assert "telemetry_spool=" in log
+    assert ["docker", "image", "prune", "-f"] in _calls(guard, "docker")
+
+
+def test_spool_without_a_lock_file_is_skipped_and_no_lock_is_created(
+    guard: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spool = _spool(guard)
+    (spool / ".lock").unlink()
+    segment = _aged(spool / "2026-11-01T10-host-a.ndjson", b"pending", days=30)
+    monkeypatch.setenv("AC_DISK_TELEMETRY", str(spool.parent))
+    assert _run(guard, free="100").returncode == 0
+    assert segment.exists() and not (spool / ".lock").exists()
+    assert "skipped env=production: no spool lock file" in (guard / "guard.log").read_text()
+
+
+def test_archive_failure_is_logged_and_does_not_stop_the_guard(
+    guard: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spool = _spool(guard)
+    segment = _aged(spool / "2026-11-01T10-host-a.ndjson", b"pending", days=30)
+    elsewhere = _directory(guard, "elsewhere")
+    _archive_of(spool).parent.mkdir()
+    _archive_of(spool).symlink_to(elsewhere, target_is_directory=True)
+    monkeypatch.setenv("AC_DISK_TELEMETRY", str(spool.parent))
+    result = _run(guard, free="7")
+    assert result.returncode == 0, result.stderr
+    assert segment.exists() and not any(elsewhere.iterdir())
+    log = (guard / "guard.log").read_text()
+    assert "archive path is a symlink" in log and "telemetry archive failed" in log
+    assert "telemetry_spool=" in log
+    assert ["docker", "image", "prune", "-f"] in _calls(guard, "docker")
+
+
+def test_archive_age_is_configurable_and_full_spool_warns(
+    guard: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spool = _spool(guard)
+    three_days = _aged(spool / "2026-12-08T10-host-a.ndjson", b"x", days=3)
+    one_day = _aged(spool / "2026-12-10T10-host-b.ndjson", b"y", days=1)
+    big = spool / "2026-12-11T10-host-c.open"
+    with big.open("wb") as handle:  # sparse: st_size counts, the disk does not
+        handle.truncate(401 * 1024 * 1024)
+    monkeypatch.setenv("AC_DISK_TELEMETRY", str(spool.parent))
+    assert _run(guard, free="100", config="TELEMETRY_ARCHIVE_DAYS=2\n").returncode == 0
+    assert not three_days.exists() and one_day.exists() and big.exists()
+    assert (_archive_of(spool) / three_days.name).read_bytes() == b"x"
+    log = (guard / "guard.log").read_text()
+    assert "moved_files=1 moved_bytes=1" in log and "older_than_days=2" in log
+    left = 401 * 1024 * 1024 + 1
+    assert f"WARNING telemetry spool env=production spool_top_level_bytes={left} " in log
