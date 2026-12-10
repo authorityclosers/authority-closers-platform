@@ -431,7 +431,7 @@ def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletio
                     ).to_be_visible()
                     await (
                         page.get_by_role("complementary", name="Sales Xray navigation", exact=True)
-                        .get_by_role("link", name="New analysis", exact=True)
+                        .get_by_role("link", name="Upload calls", exact=True)
                         .click()
                     )
                     await expect(
