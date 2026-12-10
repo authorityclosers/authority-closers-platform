@@ -502,9 +502,10 @@ def check_repo(r: Run, path: Path, idle: int, fetched: set[str]) -> str:
         return "not a canonical directory"
     if time.time() - newest_mtime(path, skip_rebuildable=True) < idle:
         return "changed recently"
-    why = in_use(cfg, path)
-    if why:
-        return why
+    if cwd_users(path):
+        return "a process works inside"
+    if named_by_process(path):
+        return "named by a running process"
     if referenced(cfg, path):
         return "named by a unit, script or worker brief"
     owner = owner_of(path)
@@ -542,6 +543,9 @@ def check_repo(r: Run, path: Path, idle: int, fetched: set[str]) -> str:
         plus = [x for x in cherry.stdout.splitlines() if not x.startswith("- ")]
         if plus:
             return f"{len(plus)} commit(s) not in {cfg['MAIN_REF']} by patch id"
+        why = in_use(cfg, path)  # lsof last: it is the slow check
+        if why:
+            return why
         size = tree_bytes(path)
         rm = git(cfg, owner, repo, "worktree", "remove", str(path))
         if rm.returncode != 0 or path.exists():
@@ -571,6 +575,9 @@ def check_repo(r: Run, path: Path, idle: int, fetched: set[str]) -> str:
         cherry = git(cfg, owner, path, "cherry", cfg["MAIN_REF"], name)
         if cherry.returncode != 0 or any(not x.startswith("- ") for x in cherry.stdout.splitlines()):
             return f"branch {name} has work that is not pushed or in main"
+    why = in_use(cfg, path)
+    if why:
+        return why
     size = tree_bytes(path)
     if path.parent != Path(cfg["SRC"]) or hard_protected(path):
         return "outside the source root"

@@ -492,6 +492,10 @@ def test_worktrees_removed_only_when_merged_clean_idle(box: dict) -> None:
     (src / "wt-dirty/scratch.txt").write_text("uncommitted\n")
     for name in ("wt-merged", "wt-unmerged", "wt-dirty", "sx-release-r9"):
         age(src / name, 3)
+    out = janitor(box, "run", steps=("WORKTREES",), FAKE_OPEN=str(src / "wt-merged/m.txt"))
+    assert out.returncode == 0, out.stderr
+    assert (src / "wt-merged").exists()  # an open file keeps it
+    assert "src/wt-merged: open files inside" in next(box["log"].glob("*.md")).read_text()
     out = janitor(box, "run", steps=("WORKTREES",))
     assert out.returncode == 0, out.stderr
     assert not (src / "wt-merged").exists()
