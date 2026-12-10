@@ -35,6 +35,7 @@ import { useReportWebVitals } from "next/web-vitals";
 import { useEffect, useRef } from "react";
 
 import { drainPhoneTelemetry, tellPhoneTelemetry } from "./leads/native-phone";
+import { isPassedCardClick } from "./ui/whole-card";
 import {
   deviceModel,
   measureCpu,
@@ -1065,19 +1066,24 @@ function listenAll(page: Page, cleanups: Array<() => void>) {
   const onClick = (event: MouseEvent) => {
     if (!telemetry.active() || !(event.target instanceof Element)) return;
     const target = event.target;
+    // A card passing a click on to its main link or button (ui/whole-card.ts):
+    // the person's own click on the card was the tap; this one only names
+    // the feature it opens.
+    const passed = isPassedCardClick(event);
     const zone = zoneOf(
       event.clientX,
       event.clientY,
       window.innerWidth,
       window.innerHeight,
     );
-    if (zone)
+    if (zone && !passed)
       track("sx.tap", { target: targetOf(target), zone, screen: here() });
     const feature = target
       .closest("[data-sx-feature]")
       ?.getAttribute("data-sx-feature");
     if (feature && /^[a-z][a-z0-9_]{0,47}$/.test(feature))
       track("sx.feature_used", { feature, screen: here() });
+    if (passed) return;
     const at = performance.now();
     taps = [
       ...taps.filter(

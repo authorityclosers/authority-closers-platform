@@ -2,7 +2,12 @@ import { CALLS_PAGE_NAME } from "../calls-page-name";
 import { expect, it } from "vitest";
 
 import { HUB_TABS } from "../organisation/hub-tabs";
-import { areaFor, pageHere, sidebarAreas } from "./sidebar-areas";
+import {
+  TEAM_ROLES_HREF,
+  areaFor,
+  pageHere,
+  sidebarAreas,
+} from "./sidebar-areas";
 
 const outline = (areas: ReturnType<typeof sidebarAreas>) =>
   areas.map((area) => [
@@ -112,6 +117,39 @@ it("adds Team for an organisation, with every hub section by role", () => {
   expect(
     sidebarAreas({ organisation: false, team: true, manager: false })[2].pages,
   ).toHaveLength(1);
+});
+
+// IA-fix (11 Dec 2026): a new admin went rail Team → /organisation → the
+// Settings hub → a section 12 times in 70 minutes. Team opens Team & roles
+// itself, for every role that sees Team (the area's gate is unchanged).
+it("opens Team & roles from the rail's Team, with no stop at the hub", () => {
+  for (const role of [
+    { manager: true, manages: true, billing: true },
+    { manager: true, manages: true, billing: false },
+    { manager: true, manages: false },
+    { manager: false },
+  ]) {
+    const team = sidebarAreas({ organisation: true, team: true, ...role }).find(
+      (area) => area.key === "team",
+    )!;
+    expect(team.href).toBe(TEAM_ROLES_HREF);
+  }
+  expect(TEAM_ROLES_HREF).toBe("/settings/team");
+  // The same address as the Team & roles row in Team's own pages.
+  expect(
+    sidebarAreas({ organisation: true, team: true, manager: false })[2].pages[1]
+      .href,
+  ).toBe(TEAM_ROLES_HREF);
+  // Who sees Team doesn't change: only with `team` (an organisation, or its hub).
+  expect(
+    sidebarAreas({ organisation: true, team: false, manager: true }).map(
+      (area) => area.key,
+    ),
+  ).toEqual(["home", "work", "results"]);
+  // On the hub outside an organisation, Team stays the organisation view.
+  expect(
+    sidebarAreas({ organisation: false, team: true, manager: false })[2].href,
+  ).toBe("/organisation");
 });
 
 it("lists the hub's sections as the hub does, in its order", () => {

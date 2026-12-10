@@ -108,8 +108,9 @@ it("keeps same-shell navigation on the App Router client-link path", () => {
   const mobileNav = host.querySelector(
     'nav[aria-label="Mobile Sales Xray navigation"]',
   );
+  // A computer's sidebar says the job (IA-fix R11, 11 Dec 2026).
   const desktopNewAnalysis = desktopNav?.querySelector(
-    'a[aria-label="New analysis"][data-next-client-link="true"]',
+    'a[aria-label="Upload calls"][data-next-client-link="true"]',
   );
   expect(desktopNewAnalysis?.getAttribute("href")).toBe("/sales-xray?new=1");
   // Phones (28 Oct 2026 meeting): the + is in the top bar and asks what to
@@ -149,13 +150,15 @@ it("keeps same-shell navigation on the App Router client-link path", () => {
       ["Prospects", "/prospects", null],
     ],
   ]);
-  // New analysis is the panel's one button, lit while it is open.
+  // Upload calls (New analysis) is the panel's one button, lit while it is
+  // open; the phone's own words stay New analysis.
   expect(
-    desktopNav?.querySelectorAll('a[aria-label="New analysis"]'),
+    desktopNav?.querySelectorAll('a[aria-label="Upload calls"]'),
   ).toHaveLength(1);
   expect(desktopNav?.querySelector('[aria-current="page"]')?.textContent).toBe(
-    "New analysis",
+    "Upload calls",
   );
+  expect(desktopNav?.textContent).not.toContain("New analysis");
   const mobileCalls = Array.from(
     mobileNav?.querySelectorAll<HTMLAnchorElement>(
       'a[data-next-client-link="true"]',
@@ -424,6 +427,61 @@ it("lists every hub section under Team, Insights and Plan & billing included", (
   expect(rows.filter((row) => row[2] === "page")).toEqual([
     ["Insights", "/organisation/insights", "page"],
   ]);
+});
+
+// IA-fix (11 Dec 2026): the computer's rail Team opens Team & roles itself,
+// from anywhere, instead of /organisation and its hop to the Settings hub.
+it("opens Team & roles from the rail's Team, from Settings too", () => {
+  for (const active of ["account", "dashboard", "organisation"] as const) {
+    const host = document.createElement("div");
+    host.innerHTML = renderToStaticMarkup(
+      <WorkspaceAccessProvider value={ORG_OWNER}>
+        <AcquisitionShell authenticated active={active}>
+          <p>Page</p>
+        </AcquisitionShell>
+      </WorkspaceAccessProvider>,
+    );
+    const aside = host.querySelector(
+      'aside[aria-label="Sales Xray navigation"]',
+    );
+    const team = aside?.querySelector('a[data-area="team"]');
+    expect(team?.getAttribute("href")).toBe("/settings/team");
+    expect(team?.getAttribute("data-next-client-link")).toBe("true");
+    expect(
+      host.querySelector('a[data-area="team"][href="/organisation"]'),
+    ).toBe(null);
+  }
+});
+
+// IA-fix R7 (11 Dec 2026): signed in, the rail's gear says its name under it,
+// as the areas do; its name for screen readers stays the same.
+it("names the rail's gear under it once signed in", () => {
+  const gear = (authenticated: boolean) => {
+    const host = document.createElement("div");
+    host.innerHTML = renderToStaticMarkup(
+      <WorkspaceAccessProvider value={ORG_OWNER}>
+        <AcquisitionShell authenticated={authenticated} active="dashboard">
+          <p>Page</p>
+        </AcquisitionShell>
+      </WorkspaceAccessProvider>,
+    );
+    return host.querySelector<HTMLAnchorElement>(
+      'aside[aria-label="Sales Xray navigation"] a[href="/account"], aside[aria-label="Sales Xray navigation"] a[href="/login"]',
+    );
+  };
+  const signedIn = gear(true);
+  expect(signedIn?.getAttribute("aria-label")).toBe("Account");
+  const word = signedIn?.querySelector("span[class]");
+  expect(word?.textContent).toBe("Account");
+  expect(word?.getAttribute("style")).toBeNull();
+  // Its name is on show, so no hover tip repeats it.
+  expect(signedIn?.hasAttribute("data-rail-tip")).toBe(false);
+  // Signed out it stays a named icon with its tip.
+  const guest = gear(false);
+  expect(guest?.getAttribute("data-rail-tip")).toBe("Profile & account");
+  expect(guest?.querySelector("span[style]")?.textContent).toBe(
+    "Profile & account",
+  );
 });
 
 // Owner bug #26 (29 Oct 2026): the organisation's panel is calm, its pages
