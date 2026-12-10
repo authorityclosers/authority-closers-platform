@@ -4,12 +4,16 @@ from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime, timedelta
 from sqlite3 import Connection
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
+from unittest.mock import AsyncMock, Mock
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import create_engine, event, insert, select
+from pydantic import ValidationError
+from sqlalchemy import Table, create_engine, event, insert, select
 
+from ac_platform.admin_actions import REGISTRY, workspaces
+from ac_platform.admin_actions.core import Caller, Ctx
 from ac_platform.lead_desk import older_leads
 from ac_platform.lead_desk.contracts import LeadPage, LeadRow
 from ac_platform.lead_desk.models import Lead, LeadEvent
@@ -29,8 +33,8 @@ def rows() -> Iterator[SimpleNamespace]:
         )
 
     with db.begin() as conn:
-        Lead.__table__.create(conn)
-        LeadEvent.__table__.create(conn)
+        cast(Table, Lead.__table__).create(conn)
+        cast(Table, LeadEvent.__table__).create(conn)
         org = uuid4()
 
         def add(**changes: Any) -> UUID:
@@ -141,14 +145,36 @@ def test_default_setting_and_old_json_shape() -> None:
         '"stage_counts":{},"step_counts":{},"owner_counts":{},"view_counts":{}}'
     )
     assert page.model_copy(update={"older": 0}).model_dump()["older"] == 0
-    row = LeadRow.model_construct()
+    row = LeadRow(
+        lead_id=uuid4(),
+        revision=1,
+        name="Example",
+        company=None,
+        city=None,
+        language=None,
+        interest=None,
+        phone_last4=None,
+        stage="new",
+        stage_label="New",
+        source="manual",
+        source_label="Manual",
+        owner_person_id=None,
+        owner_name=None,
+        why="New",
+        why_kind="new",
+        next_action_at=None,
+        created_at=OLD,
+        attempts=0,
+        calls=0,
+        last_result=None,
+        last_result_label=None,
+        test_data=False,
+    )
     assert {"last_activity_at", "last_activity_kind", "owner_left"}.isdisjoint(row.model_dump())
 
 
 @pytest.mark.parametrize("owner_kind", ["active", "left", "none"])
 async def test_bring_back_requires_explicit_pick_only_if_owner_is_missing(owner_kind: str) -> None:
-    from unittest.mock import AsyncMock, Mock
-
     from ac_platform.lead_desk.contracts import BringBack
     from ac_platform.lead_desk.errors import DeskError
     from ac_platform.lead_desk.store import LeadDesk, Viewer
@@ -189,3 +215,34 @@ async def test_bring_back_requires_explicit_pick_only_if_owner_is_missing(owner_
     desk._set_follow_up.assert_awaited_once_with(
         lead, desk._day_start() + timedelta(days=1, microseconds=-1), command.command_id
     )
+
+
+async def test_older_after_action_restores_never(monkeypatch: pytest.MonkeyPatch) -> None:
+    item = REGISTRY["org.set_older_after"]
+    assert item.writes and item.tier == "org_admin" and item.org_scope == "org:manage"
+
+    class OlderDesk:
+        async def set_older_after(self, days: int) -> None:
+            assert days == 60
+
+    monkeypatch.setattr(workspaces, "desk", lambda ctx: OlderDesk())
+    ctx = Ctx(
+        db=Mock(),
+        caller=Caller(person_id=uuid4(), tier="operator", channel="cli"),
+        tenant_id=uuid4(),
+        settings=None,
+        apply=True,
+        command_id=uuid4(),
+        reason="Fictional test",
+    )
+    data = workspaces.OlderAfterInput(older_after_days=60)
+    outcome = await workspaces.org_set_older_after(ctx, data)
+    assert outcome.before == {"older_after_days": None}
+    assert outcome.after == {"older_after_days": 60}
+    assert outcome.undo == {
+        "action": "org.set_older_after",
+        "input": {"tenant_id": str(ctx.tenant_id), "older_after_days": None},
+    }
+    for bad in (0, 7, "30", True):
+        with pytest.raises(ValidationError):
+            item.input.model_validate({"older_after_days": bad})

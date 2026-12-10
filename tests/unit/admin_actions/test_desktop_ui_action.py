@@ -104,26 +104,3 @@ async def test_handler_refusal_is_an_action_error(monkeypatch: pytest.MonkeyPatc
     with pytest.raises(ActionError) as error:
         await workspaces.org_set_desktop_ui(ctx, data)
     assert error.value.status == 403
-
-
-async def test_older_after_action_restores_never(monkeypatch: pytest.MonkeyPatch) -> None:
-    item = REGISTRY["org.set_older_after"]
-    assert item.writes and item.tier == "org_admin" and item.org_scope == "org:manage"
-
-    class OlderDesk:
-        async def set_older_after(self, days: int) -> None:
-            assert days == 60
-
-    monkeypatch.setattr(workspaces, "desk", lambda ctx: OlderDesk())
-    ctx = _ctx()
-    data = workspaces.OlderAfterInput(older_after_days=60)
-    outcome = await workspaces.org_set_older_after(ctx, data)
-    assert outcome.before == {"older_after_days": None}
-    assert outcome.after == {"older_after_days": 60}
-    assert outcome.undo == {
-        "action": "org.set_older_after",
-        "input": {"tenant_id": str(ctx.tenant_id), "older_after_days": None},
-    }
-    for bad in (0, 7, "30", True):
-        with pytest.raises(ValidationError):
-            item.input.model_validate({"older_after_days": bad})

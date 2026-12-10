@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AcquisitionShell } from "../../../acquisition-shell";
 import {
   readJourney,
+  readPipelines,
   type StageView,
 } from "../../../leads/journey/journey-client";
 import { LeadSheet } from "../../../leads/lead-sheet";
@@ -38,6 +39,7 @@ import {
 import styles from "./older.module.css";
 
 type Me = Desk["me"];
+type StageGroup = { key: string; name: string; stages: StageView[] };
 
 const SOURCES = [
   ["meta", "Facebook and Instagram"],
@@ -105,7 +107,7 @@ function OlderList({ me }: { me: Me }) {
   const canSeeSettings = can(me.role, "leads.manage");
   const scope = teamScope ? "team" : "mine";
   const [people, setPeople] = useState<RepView[]>([]);
-  const [stages, setStages] = useState<StageView[]>([]);
+  const [stages, setStages] = useState<StageGroup[]>([]);
   const [version, setVersion] = useState(0);
   const [leadId, setLeadId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"archive" | "assign" | null>(null);
@@ -121,9 +123,10 @@ function OlderList({ me }: { me: Me }) {
   const search = params.get("q") ?? "";
   const owner = teamScope ? (params.get("owner") ?? "") : "";
   const source = params.get("source") ?? "";
-  const step = params.get("step") ?? "";
+  const stageChoice = params.get("step") ?? "";
+  const [step, pipeline] = stageChoice.split(":");
   const age = params.get("age") ?? "";
-  const question = JSON.stringify([search, owner, source, step, age]);
+  const question = JSON.stringify([search, owner, source, stageChoice, age]);
   const key = `${question}:${version}`;
   const page = loaded?.key === key ? loaded.page : null;
   const picked = selected?.question === question ? selected.ids : [];
@@ -144,19 +147,33 @@ function OlderList({ me }: { me: Me }) {
         (team) => setPeople(team.reps),
         () => undefined,
       );
-    void readJourney("main").then(
-      (journey) => {
-        if (!controller.signal.aborted)
-          setStages(
-            journey.stages.filter(
-              (stage) =>
-                !stage.archived &&
-                !["lost", "won", "junk"].includes(stage.kind),
-            ),
-          );
-      },
-      () => undefined,
-    );
+    void readPipelines()
+      .then(
+        (result) => result.pipelines,
+        () => [{ key: "main", name: "Leads" }],
+      )
+      .then((pipelines) =>
+        Promise.all(
+          pipelines.map(async ({ key, name }) => {
+            const journey = await readJourney(key);
+            return {
+              key,
+              name,
+              stages: journey.stages.filter(
+                (stage) =>
+                  !stage.archived &&
+                  !["lost", "won", "junk"].includes(stage.kind),
+              ),
+            };
+          }),
+        ),
+      )
+      .then(
+        (groups) => {
+          if (!controller.signal.aborted) setStages(groups);
+        },
+        () => undefined,
+      );
     return () => controller.abort();
   }, [teamScope]);
 
@@ -173,7 +190,7 @@ function OlderList({ me }: { me: Me }) {
         ? { owner }
         : {}),
     ...(source ? { source } : {}),
-    ...(step ? { step } : {}),
+    ...(step ? { step, ...(pipeline ? { pipeline } : {}) } : {}),
     ...(AGE_BANDS.some((band) => band === age) ? { age } : {}),
   });
   useEffect(() => {
@@ -337,14 +354,18 @@ function OlderList({ me }: { me: Me }) {
         </select>
         <select
           aria-label="Stage"
-          value={step}
+          value={stageChoice}
           onChange={(event) => filter("step", event.target.value)}
         >
           <option value="">Stage</option>
-          {stages.map((stage) => (
-            <option key={stage.key} value={stage.key}>
-              {stage.label}
-            </option>
+          {stages.map((group) => (
+            <optgroup key={group.key} label={group.name}>
+              {group.stages.map((stage) => (
+                <option key={stage.key} value={`${stage.key}:${group.key}`}>
+                  {stage.label}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
         <fieldset className={styles.ages}>
@@ -368,7 +389,8 @@ function OlderList({ me }: { me: Me }) {
               aria-pressed={age === band}
               onClick={() => filter("age", band)}
             >
-              {band.replace("-", "–")} days
+              {band.replace("-", "–")} days{" "}
+              {page?.age_counts?.[band]?.toLocaleString("en-IN")}
             </button>
           ))}
         </fieldset>

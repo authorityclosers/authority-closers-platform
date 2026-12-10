@@ -1469,7 +1469,7 @@ class LeadDesk:
                 .limit(QUEUE_LIMIT)
             )
         ).all()
-        fresh = (
+        uncalled = (
             await self.db.scalars(
                 select(Lead)
                 .where(mine, Lead.stage == "new", Lead.next_action_at.is_(None))
@@ -1485,7 +1485,7 @@ class LeadDesk:
                 .limit(QUEUE_LIMIT)
             )
         ).all()
-        queue = [*due, *fresh, *later][:QUEUE_LIMIT]
+        queue = [*due, *uncalled, *later][:QUEUE_LIMIT]
 
         counts_row = (
             await self.db.execute(

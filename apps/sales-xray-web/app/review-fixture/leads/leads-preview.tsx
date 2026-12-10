@@ -525,6 +525,7 @@ function olderRows(now: number): LeadRow[] {
       lead_id: `00000000-0000-4000-8000-000000009${String(index).padStart(3, "0")}`,
       name,
       phone: null,
+      why_kind: "open",
       last_activity_at: at,
       last_activity_kind: (
         ["came_in", "call", "stage_change", "given_to"] as const
