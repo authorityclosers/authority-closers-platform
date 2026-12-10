@@ -29,6 +29,17 @@ speech in all is no conversation, whatever the call's length or speaker labels, 
 checked first. A line that connects and stays silent for a minute while one side says
 "Hello? Can you hear me?" got a full sales report before; a real conversation has far
 more than 20 seconds of speech.
+
+Real two-way dialogue gets its report on its own (owner, 11 Dec 2026, testing Dipak's
+calls: "Reports aren't coming directly ... It must be AUTOMATED; nobody should have to
+think"). A call where both sides really talk (``two_way_dialogue``: at least 15 seconds of
+speech from its two main speakers together, at least 4 seconds from the quieter one, and
+the turn passing back and forth) is a conversation, whatever its length: never held as no
+conversation, never read as a voicemail. Under a minute, the organisation's ``short_calls``
+setting decides: ``report`` (the default) runs its full report as soon as it arrives, with
+no button and no approval; ``hold`` keeps the 21 Oct rule (transcript and lead details,
+Get full report on tap). Calls without such dialogue (one voice, a carrier message, dead
+air) stay held either way.
 """
 
 from __future__ import annotations
@@ -79,6 +90,22 @@ FIRST_SKIPPED: Final[dict[str, str]] = {"off": "C2", "data_only": "C4"}
 TRANSCRIPT_ONLY_CANARIES: Final[frozenset[str]] = frozenset({"staging"})
 # A settings document stays small: one line per person.
 MAX_PEOPLE: Final = 2_000
+# Real two-way dialogue (owner, 11 Dec 2026): both sides talk, and the turn passes back and
+# forth. The two main speakers' speech together, the quieter one's own share, and the
+# least number of times the turn changes hands (a carrier message read in two languages
+# changes once).
+DIALOGUE_SPEECH_MS: Final = 15_000
+DIALOGUE_SIDE_MS: Final = 4_000
+DIALOGUE_TURN_CHANGES: Final = 2
+# What an organisation does with a call under a minute that has real two-way dialogue:
+# ``report`` runs its full report as it arrives (the default); ``hold`` keeps only its
+# transcript and lead details until someone taps Get full report (the 21 Oct 2026 rule).
+SHORT_CALL_CHOICES: Final[tuple[str, ...]] = ("report", "hold")
+DEFAULT_SHORT_CALLS: Final = "report"
+SHORT_CALL_NAMES: Final[dict[str, str]] = {
+    "report": "Full report when both sides talk",
+    "hold": "Transcript and lead details only",
+}
 
 
 class SettingsError(ValueError):
@@ -100,9 +127,14 @@ def defaults() -> dict[str, Any]:
 
 
 def validate(config: Mapping[str, Any]) -> dict[str, Any]:
-    """The checked settings document: a default level and each person's own level."""
-    if not isinstance(config, Mapping) or set(config) - {"default", "people"}:
+    """The checked settings document: a default level, each person's own level and, once
+    an owner or admin chose it, what short calls with real dialogue get (``short_calls``;
+    absent reads as ``DEFAULT_SHORT_CALLS``)."""
+    if not isinstance(config, Mapping) or set(config) - {"default", "people", "short_calls"}:
         raise SettingsError("Settings hold a default level and people's own levels only.")
+    short_calls = config.get("short_calls", DEFAULT_SHORT_CALLS)
+    if short_calls not in SHORT_CALL_CHOICES:
+        raise SettingsError("Choose a full report or the transcript only for short calls.")
     default = config.get("default", DEFAULT_LEVEL)
     if default not in LEVELS:
         raise SettingsError("Choose Off, Data only, Auto or Full.")
@@ -118,7 +150,21 @@ def validate(config: Mapping[str, Any]) -> dict[str, Any]:
         if level not in LEVELS:
             raise SettingsError("Choose Off, Data only, Auto or Full.")
         checked[person] = str(level)
-    return {"default": str(default), "people": dict(sorted(checked.items()))}
+    document: dict[str, Any] = {"default": str(default), "people": dict(sorted(checked.items()))}
+    if "short_calls" in config:
+        document["short_calls"] = str(short_calls)
+    return document
+
+
+def short_calls_of(config: Mapping[str, Any]) -> str:
+    """The organisation's short-call choice (``DEFAULT_SHORT_CALLS`` until one is saved)."""
+    choice = config.get("short_calls", DEFAULT_SHORT_CALLS)
+    return str(choice) if choice in SHORT_CALL_CHOICES else DEFAULT_SHORT_CALLS
+
+
+def with_short_calls(config: Mapping[str, Any], choice: str) -> dict[str, Any]:
+    """The document with the organisation's short-call choice set."""
+    return validate({**config, "short_calls": choice})
 
 
 def with_person(config: Mapping[str, Any], person_id: UUID, level: str | None) -> dict[str, Any]:
@@ -128,7 +174,8 @@ def with_person(config: Mapping[str, Any], person_id: UUID, level: str | None) -
         people.pop(str(person_id), None)
     else:
         people[str(person_id)] = level
-    return validate({"default": config.get("default", DEFAULT_LEVEL), "people": people})
+    kept = {"short_calls": config["short_calls"]} if "short_calls" in config else {}
+    return validate({"default": config.get("default", DEFAULT_LEVEL), "people": people, **kept})
 
 
 def resolve(config: Mapping[str, Any], person_id: UUID | None) -> tuple[str, str]:
@@ -148,33 +195,66 @@ def short_rule_applies(environment: object) -> bool:
     return isinstance(environment, str) and environment not in SHORT_RULE_OFF
 
 
-def short_call_reason(transcript: Mapping[str, Any]) -> str | None:
-    """``no_conversation``, ``short_call`` or None for one saved C2 transcript.
-
-    Dead air first: under ``DEAD_AIR_SPEECH_MS`` of speech in all (timed segments, every
-    speaker) is no conversation, also over a minute and under one speaker label.
-
-    Length is the transcript's ``duration_ms`` (else its last segment's end). Two-sided
-    talk is the speaking time of the quieter of the two speakers who talk most, so a call
-    where the other side barely speaks is no conversation. One speaker label over a
-    minute with real speech is left alone (it may be a missed speaker split)."""
-    segments = [item for item in transcript.get("segments") or [] if isinstance(item, Mapping)]
-    talk: dict[str, int] = {}
-    last_end = 0
-    for item in segments:
+def _timed(transcript: Mapping[str, Any]) -> list[tuple[str, int, int]]:
+    """(speaker, start, end) for every timed segment, in the transcript's order."""
+    rows: list[tuple[str, int, int]] = []
+    for item in transcript.get("segments") or []:
+        if not isinstance(item, Mapping):
+            continue
         try:
             start, end = int(item.get("start_ms") or 0), int(item.get("end_ms") or 0)
         except (TypeError, ValueError):
             continue
         if end <= start:
             continue
-        speaker = str(item.get("speaker_id") or item.get("speaker") or "")
+        rows.append((str(item.get("speaker_id") or item.get("speaker") or ""), start, end))
+    return rows
+
+
+def two_way_dialogue(transcript: Mapping[str, Any]) -> bool:
+    """Both sides really talk (owner, 11 Dec 2026): the two main speakers (not unattributed
+    speech) say at least ``DIALOGUE_SPEECH_MS`` together, the quieter one at least
+    ``DIALOGUE_SIDE_MS``, and the turn changes hands at least ``DIALOGUE_TURN_CHANGES``
+    times between them. A carrier message, a ring-out, dead air or one voice is not."""
+    rows = [row for row in _timed(transcript) if row[0] not in ("", "unattributed")]
+    talk: dict[str, int] = {}
+    for speaker, start, end in rows:
+        talk[speaker] = talk.get(speaker, 0) + (end - start)
+    main = sorted(talk, key=lambda key: talk[key], reverse=True)[:2]
+    if len(main) < 2:
+        return False
+    first, second = (talk[key] for key in main)
+    if first + second < DIALOGUE_SPEECH_MS or second < DIALOGUE_SIDE_MS:
+        return False
+    turns = [speaker for speaker, _, _ in sorted(rows, key=lambda row: row[1]) if speaker in main]
+    changes = sum(1 for before, after in zip(turns, turns[1:], strict=False) if before != after)
+    return changes >= DIALOGUE_TURN_CHANGES
+
+
+def short_call_reason(transcript: Mapping[str, Any]) -> str | None:
+    """``no_conversation``, ``short_call`` or None for one saved C2 transcript.
+
+    Real two-way dialogue (``two_way_dialogue``) is a conversation first, whatever its
+    length or total speech: a short call under a minute, else None.
+
+    Then dead air: under ``DEAD_AIR_SPEECH_MS`` of speech in all (timed segments, every
+    speaker) is no conversation, also over a minute and under one speaker label.
+
+    Length is the transcript's ``duration_ms`` (else its last segment's end). Two-sided
+    talk is the speaking time of the quieter of the two speakers who talk most, so a call
+    where the other side barely speaks is no conversation. One speaker label over a
+    minute with real speech is left alone (it may be a missed speaker split)."""
+    talk: dict[str, int] = {}
+    last_end = 0
+    for speaker, start, end in _timed(transcript):
         talk[speaker] = talk.get(speaker, 0) + (end - start)
         last_end = max(last_end, end)
     try:
         duration = int(transcript.get("duration_ms") or 0) or last_end
     except (TypeError, ValueError):
         duration = last_end
+    if two_way_dialogue(transcript):
+        return "short_call" if duration < SHORT_CALL_MS else None
     spoken = sorted(talk.values(), reverse=True)
     if sum(spoken) < DEAD_AIR_SPEECH_MS:
         return "no_conversation"
@@ -185,6 +265,16 @@ def short_call_reason(transcript: Mapping[str, Any]) -> str | None:
     if len(spoken) > 1 and spoken[1] < TWO_SIDED_TALK_MS:
         return "no_conversation"
     return None
+
+
+def hold_reason(transcript: Mapping[str, Any], short_calls: str) -> str | None:
+    """Why the processing plan stops this call after its transcript, or None to run it in
+    full: ``short_call_reason``, except that a short call with real two-way dialogue runs
+    in full when its organisation chose ``report`` (the default, owner 11 Dec 2026)."""
+    reason = short_call_reason(transcript)
+    if reason == "short_call" and short_calls == "report" and two_way_dialogue(transcript):
+        return None
+    return reason
 
 
 def transcript_ms(transcript: Mapping[str, Any]) -> int:

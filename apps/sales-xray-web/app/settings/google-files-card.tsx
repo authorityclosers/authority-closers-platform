@@ -25,6 +25,7 @@ import {
 } from "../leads/google-files-client";
 import { BrandTile } from "../ui/brand-tile";
 import { Badge, Button } from "../ui/kit";
+import { wholeCard } from "../ui/whole-card";
 import { ago } from "./connected-apps-client";
 import styles from "./connected-apps.module.css";
 
@@ -131,8 +132,15 @@ export function GoogleFilesCard() {
   const files = loaded;
   const copy = files.copy;
   const problem = copy?.on ? copy.problem : null;
+  // What a click anywhere on the card opens (IA-fix, 11 Dec 2026: a card like
+  // the apps beside it, with their hover, opened only from its buttons):
+  // Connect, else the Sheet, else the Drive folder; nothing while it asks
+  // about disconnecting, and nothing when it's coming soon.
+  const sheet = Boolean(copy?.on && copy.url);
+  const opens = !leaving;
   return (
     <article
+      {...wholeCard}
       className={styles.card}
       data-app="google_files"
       data-state={
@@ -206,6 +214,7 @@ export function GoogleFilesCard() {
             className={styles.linkButton}
             data-variant="tinted"
             onClick={connectInApp}
+            data-card-main=""
           >
             <PlugZap size={15} aria-hidden="true" />
             Connect
@@ -219,6 +228,7 @@ export function GoogleFilesCard() {
                 rel="noopener noreferrer"
                 className={styles.linkButton}
                 data-variant="secondary"
+                data-card-main={opens ? "" : undefined}
               >
                 <ExternalLink size={15} aria-hidden="true" />
                 Open the Sheet
@@ -231,6 +241,7 @@ export function GoogleFilesCard() {
                 rel="noopener noreferrer"
                 className={styles.linkButton}
                 data-variant="secondary"
+                data-card-main={opens && !sheet ? "" : undefined}
               >
                 <FolderOpen size={15} aria-hidden="true" />
                 Drive folder

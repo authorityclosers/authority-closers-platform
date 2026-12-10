@@ -10,6 +10,7 @@ vi.mock("../leads/routing-client", () => ({
 }));
 
 import { accountInitials, SettingsMenu } from "./settings-menu";
+import { forgetLayout } from "./layout-choice/layout-store";
 import type { Allowance } from "../acquisition-client";
 import { guideOffKey } from "../guide-progress";
 import { FIRST_CALL_GUIDE } from "../guide-registry";
@@ -408,6 +409,63 @@ it("offers invitations and Create apart, even with one workspace", async () => {
   expect(onCreateOrganisation).toHaveBeenCalledTimes(1);
 });
 
+it("computers: Edit my profile first, then the layout; the phone sheet has neither", async () => {
+  // UX research 11 Dec (R5) and Layout: Classic / New (owner, 11 Dec 2026).
+  forgetLayout();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          mine: null,
+          team: "classic",
+          invite: false,
+          can_set_team: false,
+        }),
+        { status: 200 },
+      ),
+    ),
+  );
+  const desktop = (wide: boolean) =>
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (query: string) => ({
+        matches:
+          query === SHEET_PHONE_QUERY
+            ? !wide
+            : query === "(min-width: 900px)" && wide,
+        addEventListener() {},
+        removeEventListener() {},
+      }),
+    });
+  desktop(true);
+  const card = await open({ organisation: true }, orgAccess("member"));
+  await until(() => card.querySelector('[role="radiogroup"]') !== null);
+  const rows = [
+    ...card.querySelectorAll<HTMLElement>("a[href], button"),
+  ].filter((item) => !item.hasAttribute("data-log-out"));
+  expect(rows[0].textContent).toBe("Edit my profile");
+  expect(rows[0].getAttribute("href")).toBe("/settings/profile");
+  // Focus starts on it, never on Sign out.
+  expect(document.activeElement).toBe(rows[0]);
+  expect(card.querySelector('[role="radiogroup"]')?.textContent).toContain(
+    "Everything one click away from a labelled menu.",
+  );
+  await act(async () => root.unmount());
+  host.remove();
+
+  desktop(false);
+  const sheet = await open({ organisation: true }, orgAccess("member"));
+  // The phone sheet keeps its own Edit my profile row (with its hint), unchanged.
+  expect(
+    [...sheet.querySelectorAll("a")].filter(
+      (link) => link.textContent === "Edit my profile",
+    ),
+  ).toEqual([]);
+  expect(sheet.querySelector('[role="radiogroup"]')).toBeNull();
+  forgetLayout();
+});
+
 it("offers Sign out next to who is signed in, without focusing it", async () => {
   asPhone(false);
   const fetchMock = vi
@@ -605,6 +663,45 @@ it("gives whoever manages leads a row to the split, saying how leads go now (v1.
   );
   expect(seller.querySelector('a[href="/settings/lead-rules"]')).toBeNull();
   expect(routing.read).not.toHaveBeenCalled();
+});
+
+// IA-fix R7 (11 Dec 2026): a computer's gear card has the organisation's rows
+// the phone's menu has, in the same order; the phone's own rows stay its own.
+it("gives a computer's card the organisation's rows the phone menu has", async () => {
+  asPhone(false);
+  const card = await open(
+    { organisation: true, insights: true },
+    orgAccess("owner"),
+  );
+  await until(() =>
+    Boolean(card.querySelector('ul[aria-label="Organisation settings"]')),
+  );
+  expect(
+    [
+      ...card.querySelectorAll<HTMLAnchorElement>(
+        'ul[aria-label="Organisation settings"] a',
+      ),
+    ].map((link) => [link.getAttribute("href"), link.textContent]),
+  ).toEqual([
+    ["/settings/lead-rules", expect.stringContaining("Who gets new leads")],
+    ["/settings", expect.stringContaining("All company settings")],
+    ["/settings/team", expect.stringContaining("Team & roles")],
+  ]);
+  // Its reads: the split's line, as on a phone.
+  expect(routing.read).toHaveBeenCalled();
+  // The phone's own rows stay off the computer's card.
+  expect(card.querySelector('ul[aria-label="Your settings"]')).toBeNull();
+  expect(card.querySelector('nav[aria-label="More pages"]')).toBeNull();
+  await act(async () => root.unmount());
+  host.remove();
+  // A seller's card: none of them.
+  const seller = await open(
+    { organisation: true, insights: false },
+    orgAccess("member"),
+  );
+  expect(
+    seller.querySelector('[aria-label="Organisation settings"]'),
+  ).toBeNull();
 });
 
 // Shell sweep, 23 Oct 2026: with nothing to take initials from, the avatar

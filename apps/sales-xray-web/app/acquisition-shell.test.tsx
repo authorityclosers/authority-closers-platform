@@ -65,7 +65,8 @@ it("keeps navigation, one main landmark and help, without placeholder chrome", a
   expect(navigation).not.toBeNull();
   expect(
     navigation
-      .querySelector('a[aria-label="New analysis"]')
+      // A computer's sidebar says the job (IA-fix R11): Upload calls.
+      .querySelector('a[aria-label="Upload calls"]')
       ?.getAttribute("href"),
   ).toBe("/analysis/new");
   // Phones: the + sits in the top bar since the 28 Oct meeting and asks what

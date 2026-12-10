@@ -8,13 +8,17 @@
  *
  * It lists only what a person needs, in this order:
  * 1. who is signed in, with Log out one tap away (owner, 17 Oct);
- * 2. phones: your settings (Profile, Selling, Notifications), then, for the
- *    organisation's owners and admins, its settings (Team & roles, Lead
- *    stages, Connected apps, AI on calls): each two taps from anywhere;
+ * 2. for the organisation's owners and admins, its settings (Who gets new
+ *    leads, All company settings, Team & roles), on computers too (IA-fix
+ *    R7, 11 Dec 2026); phones: your settings (Profile, Selling,
+ *    Notifications): each two taps from anywhere;
  * 3. phones: the pages that are not tabs, then where you work (current
  *    first, others one tap away, Create an organisation apart);
- * 4. Settings, Plan & usage, What's new, Help & support;
- * 5. the phone app download (website only) and the first-call guide.
+ * 4. computers: Edit my profile first (UX research 11 Dec, R5: changing your
+ *    name or photo took 4 clicks), then the layout, Classic or New (owner,
+ *    11 Dec 2026), with "Back to classic" while the new one is on;
+ * 5. Settings, Plan & usage, What's new, Help & support;
+ * 6. the phone app download (website only) and the first-call guide.
  */
 import {
   BarChart3,
@@ -81,6 +85,7 @@ import { ActionList, ActionRow } from "../ui/kit";
 import { Sheet, SHEET_PHONE_QUERY } from "../ui/sheet";
 import { useShellUpdates } from "./updates-store";
 import { WorkspacePicker, type PickerWorkspace } from "./workspace-picker";
+import { LayoutChoice } from "./layout-choice/layout-choice";
 import { accountInitials } from "./account-initials";
 import styles from "./settings-menu.module.css";
 import { useBackClose } from "../ui/back-close";
@@ -248,9 +253,10 @@ export function SettingsMenu({
   // prices and Top up); hidden while your role is unknown.
   const pays = useCanHere()("billing.view") === true;
   // Who gets new leads, one tap from the sheet for whoever may manage leads
-  // (v1.94, owner 22 Nov 2026); read only while the phone sheet is open.
+  // (v1.94, owner 22 Nov 2026); read only while the menu is open. A
+  // computer's card has it too (IA-fix R7, 11 Dec 2026).
   const managesLeads = useCanHere()("leads.manage") === true && organisation;
-  const splitNote = useLeadSplitLine(open && phone && managesLeads);
+  const splitNote = useLeadSplitLine(open && managesLeads);
   // The phone app's own setup checklist (calls, alerts, recordings), once its
   // first run has taken the bar off Leads (owner, 19 Oct). Read after
   // hydration, so the first paint matches the server's.
@@ -510,7 +516,10 @@ export function SettingsMenu({
         </button>
       </div>
 
-      {phone && organisation && (insights || managesLeads) ? (
+      {/* The organisation's rows, on a phone and (IA-fix R7, 11 Dec 2026:
+          a new admin's settings jobs went gear → Settings → a group → a
+          section) on a computer too, the same rows in the same order. */}
+      {organisation && (insights || managesLeads) ? (
         <section className={styles.group} aria-label="Organisation settings">
           <h3 className={styles.heading}>Organisation</h3>
           <ActionList label="Organisation settings">
@@ -594,6 +603,23 @@ export function SettingsMenu({
           ) : null}
         </section>
       ) : null}
+
+      {/* Computers, both layouts: your name and photo one click from You
+          (UX research 11 Dec, R5: it took 4 clicks; phones have it under
+          You already). One line, so the row stays short. */}
+      {phone ? null : (
+        <div className={styles.list}>
+          <Row
+            icon={<UserRound size={17} />}
+            label="Edit my profile"
+            href="/settings/profile"
+            onClick={onClose}
+          />
+        </div>
+      )}
+
+      {/* Computers only (it draws nothing below 900 px): Classic or New. */}
+      {phone ? null : <LayoutChoice variant="menu" onPicked={onClose} />}
 
       <div className={styles.list}>
         <Row

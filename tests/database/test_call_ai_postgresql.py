@@ -383,3 +383,54 @@ def test_a_short_call_in_an_organisation_keeps_only_its_transcript(
             await setup.engine.dispose()
 
     run(exercise())
+
+
+@pytest.mark.parametrize("short_calls", ["report", "hold"])
+def test_a_short_call_with_real_dialogue_gets_its_report_unless_the_organisation_holds_it(
+    postgres_harness: Any, tmp_path: Any, monkeypatch: pytest.MonkeyPatch, short_calls: str
+) -> None:
+    """Owner, 11 Dec 2026: a call under a minute where both sides talk runs in full as it
+    arrives (no button, no approval) unless its organisation chose to hold short calls."""
+    monkeypatch.setattr(call_ai_policy, "SHORT_RULE_OFF", frozenset())
+    # The fixture's 1-second transcript, read as a short call with real dialogue.
+    monkeypatch.setattr(call_ai_policy, "short_call_reason", lambda transcript: "short_call")
+    monkeypatch.setattr(call_ai_policy, "two_way_dialogue", lambda transcript: True)
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            async with setup.sessions() as database, database.begin():
+                database.add(
+                    Organisation(
+                        tenant_id=setup.prepared.state.tenant_id,
+                        creation_command_id=uuid4(),
+                        domain_verification_token="fictional-organisation-" + "y" * 43,
+                    )
+                )
+                database.add(
+                    CallAiSettings(
+                        id=uuid4(),
+                        tenant_id=setup.prepared.state.tenant_id,
+                        revision=1,
+                        config={"default": "full", "people": {}, "short_calls": short_calls},
+                        created_by_person_id=setup.prepared.state.person_id,
+                        created_at=datetime.now(UTC),
+                    )
+                )
+            quote = await _quote(setup, "dialogue-quote")
+            await _accept(setup, quote, "dialogue-accept")
+            plan_id = UUID(quote["id"])
+            if short_calls == "report":
+                completed = await _drive_to_completion(setup, plan_id)
+                assert completed["report_ready"] is True
+                assert await _stages(setup) == ["C2", "C4", "C5"]
+                assert await _decisions(setup) == []
+                return
+            held = await _run_until_held(setup, plan_id)
+            assert held.progress["failure_code"] == "ai_short_call"
+            assert held.progress["ai_skip_reason"] == "short_call"
+            assert await _stages(setup) == ["C2"]
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())

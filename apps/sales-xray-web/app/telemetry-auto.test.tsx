@@ -45,6 +45,7 @@ import {
   TelemetryAuto,
   zoneOf,
 } from "./telemetry-auto";
+import { wholeCard } from "./ui/whole-card";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -789,4 +790,53 @@ it("records the lead page as a screen when a lead opens on Leads", async () => {
   // Nothing about the lead itself.
   expect(JSON.stringify(views)).not.toContain("L1");
   await act(async () => root.unmount());
+});
+
+// IA-fix (11 Dec 2026): a card that opens on any click passes the click on to
+// its main link or button. The person's click on the card is the one tap
+// (never a second at the corner, nor a rage tap); what it opens is still named.
+it("counts a click on a whole card once, and its rage taps as the card's", async () => {
+  const track = vi.spyOn(telemetry, "track");
+  const opened = vi.fn();
+  const card = createRoot(host);
+  await act(async () =>
+    card.render(
+      <article {...wholeCard}>
+        <p id="words">Google sign-in</p>
+        <button
+          type="button"
+          data-card-main=""
+          data-sx-feature="sign_in_manage"
+          onClick={opened}
+        >
+          Manage
+        </button>
+      </article>,
+    ),
+  );
+  const root = await mount();
+  const words = host.querySelector("#words")!;
+  const tap = () =>
+    words.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, clientX: 40, clientY: 40 }),
+    );
+  tap();
+  tap();
+  expect(opened).toHaveBeenCalledTimes(2);
+  expect(tracked(track, "sx.tap")).toEqual([
+    { target: "card", zone: "r1c1", screen: "leads" },
+    { target: "card", zone: "r1c1", screen: "leads" },
+  ]);
+  expect(tracked(track, "sx.feature_used")).toEqual([
+    { feature: "sign_in_manage", screen: "leads" },
+    { feature: "sign_in_manage", screen: "leads" },
+  ]);
+  expect(tracked(track, "sx.tap_issue")).toEqual([]);
+  // A third quick click on the same spot is a rage tap on the card itself.
+  tap();
+  expect(tracked(track, "sx.tap_issue")).toEqual([
+    expect.objectContaining({ kind: "rage", target: "card" }),
+  ]);
+  await act(async () => root.unmount());
+  await act(async () => card.unmount());
 });

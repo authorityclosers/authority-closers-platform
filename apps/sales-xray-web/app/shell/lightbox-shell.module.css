@@ -3265,3 +3265,33 @@ span.homeName {
     display: inline-flex;
   }
 }
+
+/* IA-fix R7 (11 Dec 2026): signed in, the rail's gear says its name under
+   it, as the areas above it do; the news dot keeps to the icon's corner. */
+@media (min-width: 900px) {
+  .stripBtn.stripNamed {
+    flex-direction: column;
+    gap: 3px;
+    width: 56px;
+    height: auto;
+    padding: 6px 0 4px;
+  }
+
+  .stripName {
+    color: var(--sx-muted);
+    font-size: var(--sx-text-2xs);
+    font-weight: 600;
+    line-height: var(--sx-leading-16);
+  }
+
+  .stripBtnActive .stripName,
+  .stripNamed[aria-expanded="true"] .stripName,
+  .stripNamed:hover .stripName {
+    color: inherit;
+  }
+
+  .stripBtn.stripNamed[data-news]::after {
+    top: 4px;
+    right: 13px;
+  }
+}

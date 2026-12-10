@@ -41,6 +41,7 @@ import { useShellProfile } from "../shell/profile-store";
 import { AccountAvatarImage } from "../speaker-avatar";
 import { useWorkspaceAccess } from "../workspace-access";
 import { useCanHere } from "../workspace-role";
+import { useDesk } from "../ui/desk";
 import { readAiApps } from "./ai-apps-client";
 import {
   LEAD_SPLIT_HREF,
@@ -60,6 +61,7 @@ import {
 } from "./settings-sections";
 import { SetupHero, useSetup, type SetupFacts } from "./setup-checklist";
 import { ThemePills } from "./theme-pills";
+import { LayoutChoice } from "../shell/layout-choice/layout-choice";
 import styles from "./settings-hub.module.css";
 import shellStyles from "./settings-shell.module.css";
 import { Skeleton } from "../ui/kit";
@@ -151,11 +153,24 @@ function HubOutline() {
   );
 }
 
-/** Where a group's card goes: its one section, or its own page. */
+/**
+ * Where a group's card goes: its one section, or its own page. On a computer
+ * (`desk`) Connections opens Connected apps itself (IA-fix R1, 11 Dec 2026: a
+ * new admin's Facebook and WhatsApp went Settings → Connections → a list →
+ * Connected apps); its other sections stay in the Settings list beside it.
+ * Phones keep the group's page (the phone UI is final).
+ */
 export function groupHref(
   group: SettingsGroup,
   sections: readonly SettingsSection[],
+  desk = false,
 ): string {
+  if (
+    desk &&
+    group === "Connections" &&
+    sections.some((section) => section.id === "apps")
+  )
+    return "/settings/apps";
   return sections.length === 1 && !PERSONAL_GROUPS.includes(group)
     ? `/settings/${sections[0].id}`
     : `/settings/group/${GROUP_SLUG[group]}`;
@@ -212,9 +227,10 @@ function GroupCard({
   sections: readonly SettingsSection[];
   line: string;
 }) {
+  const desk = useDesk();
   return (
     <Link
-      href={groupHref(group, sections)}
+      href={groupHref(group, sections, desk)}
       className={styles.card}
       data-group={GROUP_SLUG[group]}
     >
@@ -374,6 +390,14 @@ function Rows({
       </ul>
     </section>
   );
+}
+
+/**
+ * The Layout row, beside Look (computers only; nothing below 900 px): Classic
+ * or New, kept for you on every computer (owner, 11 Dec 2026).
+ */
+export function LayoutRow() {
+  return <LayoutChoice variant="settings" as="li" />;
 }
 
 /** The Look row: Light or Dark. */
@@ -611,7 +635,9 @@ function PersonalHub() {
     <>
       <RecordingHero state={recording} />
       <ProfileCard />
-      <Rows label="Just me" sections={mine} values={values} />
+      <Rows label="Just me" sections={mine} values={values}>
+        <LayoutRow />
+      </Rows>
       <Rows label="This phone" sections={phone} values={values}>
         <LookRow />
       </Rows>
@@ -672,6 +698,7 @@ export function SettingsGroupView({ group }: { group: SettingsGroup }) {
           <section className={styles.block} aria-label="Look">
             <ul className={styles.rows}>
               <LookRow />
+              <LayoutRow />
             </ul>
           </section>
           <SignOutCard />

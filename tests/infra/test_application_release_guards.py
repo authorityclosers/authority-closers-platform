@@ -106,3 +106,19 @@ def test_release_runtime_stages_label_the_supplied_revision(dockerfile: str, tar
     assert re.search(r"(?m)^ARG AC_RELEASE_ID$", stage)
     assert re.search(r"(?m)^LABEL org\.opencontainers\.image\.revision=\$\{AC_RELEASE_ID\}$", stage)
     assert stage.index("ARG AC_RELEASE_ID") < stage.index("LABEL org.opencontainers.image.revision")
+
+
+def test_api_release_identity_follows_the_stable_heavy_layers() -> None:
+    """A declared build argument joins every later RUN's cache key: keep FFmpeg cached."""
+    source = (ROOT / "infra/application/Dockerfile.python").read_text()
+    stages = {
+        stage.splitlines()[0].rsplit(" AS ", 1)[-1]: stage
+        for stage in re.split(r"(?m)^FROM ", source)[1:]
+    }
+    build, runtime = stages["build"], stages["runtime"]
+    assert build.count("ARG AC_RELEASE_ID") == runtime.count("ARG AC_RELEASE_ID") == 1
+    assert build.index("uv sync") < build.index("ARG AC_RELEASE_ID")
+    assert build.index("ARG AC_RELEASE_ID") < build.index("> /app/.ac-release-id")
+    release = runtime.index("ARG AC_RELEASE_ID")
+    assert runtime.index("apt-get install") < release and runtime.index("useradd") < release
+    assert not re.search(r"(?m)^RUN ", runtime[release:])

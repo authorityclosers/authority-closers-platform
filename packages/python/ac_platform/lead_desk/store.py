@@ -338,11 +338,13 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # Sellers can give their own leads to a colleague, with a reason (owner, Wise Life,
     # 19 Nov 2026: a workspace switch; owners and admins always can).
     "sellers_reassign": False,
-    # The desktop layout (switch desktop_calm, BUILD-PLAN S0): "classic" until a platform admin
-    # action (org.set_desktop_ui) turns a workspace on. Phones never change with it.
+    # The desktop layout (switch desktop_calm, BUILD-PLAN S0): the company default, "classic"
+    # until an owner or admin (Settings, Company) or a platform admin action (org.set_desktop_ui)
+    # picks "calm" (the new layout) or "choose" (classic until each person picks; each is invited
+    # once, layout_prefs.py). A person's own pick beats it. Phones never change with it.
     "desktop_ui": "classic",
 }
-DESKTOP_UIS = ("classic", "calm")
+DESKTOP_UIS = ("classic", "calm", "choose")
 IST = ZoneInfo("Asia/Kolkata")
 # The pipeline board (Lead OS): cards per column per page.
 BOARD_CARDS = 25
@@ -385,9 +387,10 @@ class _Rep:
     row: LeadRep | None
 
 
-def desktop_ui(config: Mapping[str, Any]) -> Literal["classic", "calm"]:
+def desktop_ui(config: Mapping[str, Any]) -> Literal["classic", "calm", "choose"]:
     """A workspace's desktop layout from its settings; anything unknown is classic."""
-    return "calm" if config.get("desktop_ui") == "calm" else "classic"
+    value = config.get("desktop_ui")
+    return "calm" if value == "calm" else "choose" if value == "choose" else "classic"
 
 
 def utcnow() -> datetime:
@@ -5742,7 +5745,8 @@ class LeadDesk:
         else:
             _, why = self._why(lead, self._day_start() + timedelta(days=1))
             when = f"was {clock_text(lead.next_action_at)}" if lead.next_action_at else None
-            body = " · ".join(part for part in (why, when) if part)
+            # What the call is for (owner, 11 Dec 2026, G11: the 7 PM push had no context).
+            body = " · ".join(part for part in (why, lead.next_action_note, when) if part)
             title = f"Call {name} now"
             urgency = None
         return AlertText(
@@ -6149,7 +6153,11 @@ class LeadDesk:
         """True when every revision after ``expected`` was made by the call machinery (a call
         tap, a recording found or attached), never by a person: the after-call sheet saved
         over them loses nothing (Dipak, 10 Dec 2026: 5 saves refused with "This lead changed
-        while you were on it" while his own calls were being logged)."""
+        while you were on it" while his own calls were being logged). A call's own lead fill
+        (call_data: name, company, city or interest) and the one-tap undo of one count too:
+        the sheet never sets those columns (owner, 11 Dec 2026: the after-call screen waits
+        for the call's facts while the sheet is open). A call's commitments make tasks and
+        set the next call without a new revision, so they never stop the sheet."""
         if not 0 <= expected < lead.revision or lead.revision - expected > 20:
             return False
         made = (
@@ -6157,7 +6165,7 @@ class LeadDesk:
                 select(LeadEvent.data[CALL_REVISION].as_integer()).where(
                     LeadEvent.tenant_id == self.tenant_id,
                     LeadEvent.lead_id == lead.id,
-                    LeadEvent.kind == "call",
+                    LeadEvent.kind.in_(("call", "edited")),
                     LeadEvent.data[CALL_REVISION].as_integer() > expected,
                 )
             )
@@ -6936,12 +6944,13 @@ class LeadDesk:
     # ----- team, rules and settings ------------------------------------------------
 
     async def set_desktop_ui(self, ui: str) -> str:
-        """The workspace's desktop layout, "classic" or "calm" (switch desktop_calm). Only the
-        platform admin action org.set_desktop_ui calls it; nothing else in the settings changes.
-        Returns the layout before."""
+        """The workspace's desktop layout, "classic", "calm" or "choose" (switch desktop_calm):
+        the company default. The platform admin action org.set_desktop_ui and the owners' and
+        admins' Settings, Company (layout_prefs.save_team) call it; nothing else in the settings
+        changes. Returns the layout before."""
         self._require_manager()
         if ui not in DESKTOP_UIS:
-            raise DeskError(422, "The desktop layout is classic or calm.")
+            raise DeskError(422, "Pick Classic, New or Let each person choose.")
         row = await self.db.get(LeadDeskSettings, self.tenant_id, with_for_update=True)
         config = {**DEFAULT_SETTINGS, **(row.config if row else {})}
         before = desktop_ui(config)

@@ -68,7 +68,6 @@ def c4_read(connection: Any, report: Mapping[str, Any]) -> Read | None:
         ConversationCheckpoint,
         ConversationInferenceTask,
     )
-    from ac_platform.outbox.models import Job
 
     c5 = connection.execute(
         select(ConversationCheckpoint.manifest)
@@ -117,6 +116,19 @@ def c4_read(connection: Any, report: Mapping[str, Any]) -> Read | None:
         chunk_id = UUID(str(chunks[0].get("id")))
     except ValueError:
         return None
+    return chunk_read(connection, recording_id=report["recording_id"], checkpoint_id=chunk_id)
+
+
+def chunk_read(connection: Any, *, recording_id: UUID, checkpoint_id: UUID) -> Read | None:
+    """The one-pass read behind one completed C4 chunk checkpoint, or None (a fact-chunk
+    route, an erased chain, or a receipt that does not check out). The processing plan
+    asks this before C5 for the speakers the read named (automatic speaker labels)."""
+    from ac_platform.conversation_intelligence.models import (
+        ConversationCheckpoint,
+        ConversationInferenceTask,
+    )
+    from ac_platform.outbox.models import Job
+
     row = connection.execute(
         select(
             ConversationCheckpoint.manifest,
@@ -130,8 +142,8 @@ def c4_read(connection: Any, report: Mapping[str, Any]) -> Read | None:
             ConversationInferenceTask.checkpoint_id == ConversationCheckpoint.id,
         )
         .where(
-            ConversationCheckpoint.id == chunk_id,
-            ConversationCheckpoint.recording_id == report["recording_id"],
+            ConversationCheckpoint.id == checkpoint_id,
+            ConversationCheckpoint.recording_id == recording_id,
             ConversationCheckpoint.erased_at.is_(None),
             ConversationInferenceTask.stage == "C4",
             ConversationInferenceTask.state == "completed",
@@ -162,7 +174,7 @@ def c4_read(connection: Any, report: Mapping[str, Any]) -> Read | None:
         return None
     return Read(
         tenant_id=row.tenant_id,
-        recording_id=report["recording_id"],
+        recording_id=recording_id,
         run_id=row.run_id,
         input_sha256=str(row.input_sha256),
         response_sha256=response,
@@ -175,6 +187,13 @@ def c4_read(connection: Any, report: Mapping[str, Any]) -> Read | None:
 def answer(storage_root: Path, read: Read) -> dict[str, Any] | None:
     """The read's answer, from its saved provider response (checked against the receipt's
     digest before the first byte is used); None when it can't be read or decoded."""
+    from ac_platform.conversation_intelligence.storage import PrivateLocalRecordingStorage
+
+    return answer_from(PrivateLocalRecordingStorage(storage_root), read)
+
+
+def answer_from(storage: Any, read: Read) -> dict[str, Any] | None:
+    """``answer`` from an open recording storage (the processing plan's own)."""
     from ac_platform.conversation_intelligence.gemini_tasks import (
         GeminiTaskError,
         decode_gemini_object,
@@ -186,17 +205,12 @@ def answer(storage_root: Path, read: Read) -> dict[str, Any] | None:
     from ac_platform.conversation_intelligence.storage import (
         ObjectKey,
         ObjectKind,
-        PrivateLocalRecordingStorage,
         StorageError,
     )
 
     key = ObjectKey(read.tenant_id, read.recording_id, read.run_id, ObjectKind.PROVIDER_RESPONSE)
     try:
-        raw = b"".join(
-            PrivateLocalRecordingStorage(storage_root).iter_bytes(
-                key, expected_sha256=read.response_sha256
-            )
-        )
+        raw = b"".join(storage.iter_bytes(key, expected_sha256=read.response_sha256))
         response = json.loads(raw)
         if not isinstance(response, dict):
             return None

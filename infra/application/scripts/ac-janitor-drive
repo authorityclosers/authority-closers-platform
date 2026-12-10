@@ -1,0 +1,303 @@
+#!/usr/bin/python3 -I
+"""ac-janitor-drive: the Drive half of ac-janitor. Runs on nivi (ac-janitor-drive.timer, hourly).
+
+nivi holds the AC Google Drive remote (rclone "acadmin"); ac does not need it. For each archive
+job that `ac-janitor run` queued on ac, this:
+  1. checks the Drive has room (keeps DRIVE_MIN_FREE_GB free, or the job waits);
+  2. copies the job: tar jobs as one .tar.zst streamed from ac, file jobs with `rclone copy`
+     from an sftp view of ac, "existing" jobs not at all (the producing tool already put them
+     on Drive);
+  3. verifies on Drive: every file's sha256 (and each symlink) must equal the job manifest;
+     tar jobs also compare the stream md5 with Drive's md5;
+  4. sends the verified hash list to `ac-janitor apply JOB` on ac, which re-checks that the
+     local files are unchanged and unused and only then deletes exactly those files.
+It then asks ac for one archive report (`ac-janitor flush`) and moves every steward file in
+ac:/var/spool/ac-janitor/outbox (steward-ac-<YYYYMMDD>-<hhmm>.md, one per run) unchanged into
+MAC_SPOOL, which the Mac's orch-pull copies to ~/orch/to-mac-orch every minute.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+ENV = os.environ
+CONF = Path(ENV.get("AC_JANITOR_DRIVE_CONF", "/etc/ac-janitor-drive.conf"))
+DEFAULTS = {
+    "AC_SSH": "root@100.81.217.3",
+    "SSH": "ssh",
+    "RCLONE": "rclone",
+    "ZSTD": "zstd",
+    "DRIVE_REMOTE": "acadmin:",
+    "DRIVE_MIN_FREE_GB": "5",
+    "MAX_JOBS_PER_RUN": "10",
+    "MAC_SPOOL": "/root/orch/to-mac-orch",
+    "LOCK": "/run/ac-janitor-drive.lock",
+}
+GIB = 1024**3
+JOB_ID_RE = re.compile(r"^[0-9]{8}T[0-9]{6}Z-[a-z0-9-]{1,80}$")
+
+
+class Fail(Exception):
+    pass
+
+
+def load_config() -> dict[str, str]:
+    cfg = dict(DEFAULTS)
+    if CONF.exists():
+        st = CONF.stat()
+        if st.st_uid != os.getuid() or st.st_mode & 0o022:
+            raise Fail("config must be owned by the running user and not group/world writable")
+        for raw in CONF.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            key, sep, value = line.partition("=")
+            if not sep or key.strip() not in DEFAULTS:
+                raise Fail(f"unknown config line: {key.strip()[:40]}")
+            cfg[key.strip()] = value.strip().strip("\"'")
+    for key, value in ENV.items():
+        if key.startswith("AC_JANITOR_DRIVE_") and key[17:] in DEFAULTS:
+            cfg[key[17:]] = value
+    for key in ("DRIVE_MIN_FREE_GB", "MAX_JOBS_PER_RUN"):
+        if not cfg[key].isdigit():
+            raise Fail(f"invalid config: {key}")
+    return cfg
+
+
+def ssh_cmd(cfg: dict[str, str], *remote: str) -> list[str]:
+    return [*cfg["SSH"].split(), "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", cfg["AC_SSH"], *remote]
+
+
+def rclone_env(cfg: dict[str, str]) -> dict[str, str]:
+    env = dict(ENV)
+    env.update({
+        "RCLONE_CONFIG_ACSRC_TYPE": "sftp",
+        "RCLONE_CONFIG_ACSRC_SSH": f"{cfg['SSH']} -o BatchMode=yes -o ConnectTimeout=20 "
+                                   f"-o ServerAliveInterval=30 {cfg['AC_SSH']}",
+        "RCLONE_CONFIG_ACSRC_SERVER_COMMAND": "nice -n 19 ionice -c3 /usr/lib/openssh/sftp-server",
+        "RCLONE_CONFIG_ACSRC_MD5SUM_COMMAND": "nice -n 19 ionice -c3 md5sum",
+        "RCLONE_CONFIG_ACSRC_SHA1SUM_COMMAND": "nice -n 19 ionice -c3 sha1sum",
+        "RCLONE_CONFIG_ACSRC_SHELL_TYPE": "unix",
+        "RCLONE_LOG_LEVEL": "ERROR",
+    })
+    return env
+
+
+def rclone(cfg: dict[str, str], *args: str, stdin=None, stdout=subprocess.PIPE, timeout=7200):
+    return subprocess.run(["nice", "-n", "10", cfg["RCLONE"], *args], env=rclone_env(cfg),
+                          stdin=stdin, stdout=stdout, stderr=subprocess.PIPE, timeout=timeout,
+                          check=False)
+
+
+def drive_free(cfg: dict[str, str]) -> int:
+    out = rclone(cfg, "about", cfg["DRIVE_REMOTE"], "--json", timeout=300)
+    if out.returncode != 0:
+        raise Fail("rclone about failed")
+    return int(json.loads(out.stdout)["free"])
+
+
+def remote_sha256(cfg: dict[str, str], root: str, rels: list[str]) -> dict[str, str]:
+    with tempfile.NamedTemporaryFile("w", delete=False) as f:
+        f.write("".join(r + "\n" for r in rels))
+        listing = f.name
+    try:
+        out = rclone(cfg, "hashsum", "sha256", root, "--files-from", listing, timeout=3600)
+    finally:
+        os.unlink(listing)
+    if out.returncode != 0:
+        raise Fail("rclone hashsum on Drive failed")
+    hashes = {}
+    for line in out.stdout.decode().splitlines():
+        digest, _, rel = line.partition("  ")
+        if re.fullmatch(r"[0-9a-f]{64}", digest):
+            hashes[rel] = digest
+    return hashes
+
+
+def tar_hashes(stream) -> tuple[dict[str, str], dict[str, str]]:
+    files: dict[str, str] = {}
+    links: dict[str, str] = {}
+    with tarfile.open(fileobj=stream, mode="r|") as tf:
+        for m in tf:
+            if m.isreg():
+                h = hashlib.sha256()
+                member = tf.extractfile(m)
+                assert member is not None
+                while chunk := member.read(1 << 20):
+                    h.update(chunk)
+                files[m.name] = h.hexdigest()
+            elif m.islnk() and m.linkname in files:
+                files[m.name] = files[m.linkname]  # hard link to a file already hashed
+            elif m.issym():
+                links[m.name] = m.linkname
+    return files, links
+
+
+def do_tar(cfg: dict[str, str], job: dict) -> dict:
+    dest = job["dest"]
+    src = subprocess.Popen(ssh_cmd(cfg, "/usr/local/sbin/ac-janitor", "stream", job["id"]),
+                           stdout=subprocess.PIPE)
+    up = subprocess.Popen(["nice", "-n", "10", cfg["RCLONE"], "rcat", dest], env=rclone_env(cfg),
+                          stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    md5 = hashlib.md5()  # noqa: S324 - integrity compare with Drive's md5, not security
+    assert src.stdout is not None and up.stdin is not None
+    for chunk in iter(lambda: src.stdout.read(1 << 20), b""):
+        md5.update(chunk)
+        up.stdin.write(chunk)
+    up.stdin.close()
+    if src.wait() != 0 or up.wait() != 0:
+        raise Fail("streaming the tar to Drive failed")
+    out = rclone(cfg, "md5sum", dest, timeout=600)
+    drive_md5 = out.stdout.decode().split(" ")[0] if out.returncode == 0 else ""
+    if drive_md5 != md5.hexdigest():
+        raise Fail("Drive md5 differs from the streamed md5")
+    cat = subprocess.Popen(["nice", "-n", "10", cfg["RCLONE"], "cat", dest], env=rclone_env(cfg),
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    unz = subprocess.Popen([cfg["ZSTD"], "-dq"], stdin=cat.stdout, stdout=subprocess.PIPE)
+    assert cat.stdout is not None and unz.stdout is not None
+    cat.stdout.close()
+    files, links = tar_hashes(unz.stdout)
+    if unz.wait() != 0 or cat.wait() != 0:
+        raise Fail("reading the archive back from Drive failed")
+    return {"sha256": files, "links": links, "md5": drive_md5}
+
+
+def do_files(cfg: dict[str, str], job: dict) -> dict:
+    rels = [f["path"] for f in job["files"]]
+    with tempfile.NamedTemporaryFile("w", delete=False) as f:
+        f.write("".join(r + "\n" for r in rels))
+        listing = f.name
+    try:
+        src = f"acsrc:{job['parent']}"
+        out = rclone(cfg, "copy", src, job["dest"], "--files-from", listing, "--transfers", "1",
+                     "--checkers", "2")
+        if out.returncode != 0:
+            raise Fail("rclone copy failed")
+        out = rclone(cfg, "check", src, job["dest"], "--files-from", listing, "--one-way",
+                     "--checkers", "2")
+        if out.returncode != 0:
+            raise Fail("rclone check (md5) failed")
+    finally:
+        os.unlink(listing)
+    return {"sha256": remote_sha256(cfg, job["dest"], rels), "links": {}}
+
+
+def do_existing(cfg: dict[str, str], job: dict) -> dict:
+    rels = [f["path"] for f in job["files"]]
+    return {"sha256": remote_sha256(cfg, job["dest"], rels), "links": {}}
+
+
+def relay_steward_files(cfg: dict[str, str]) -> list[str]:
+    """Move ac's steward-*.md files (one per run) into the Mac spool, unchanged."""
+    listing = subprocess.run(ssh_cmd(cfg, "ls -1 /var/spool/ac-janitor/outbox 2>/dev/null"),
+                             capture_output=True, text=True, timeout=120, check=False)
+    spool = Path(cfg["MAC_SPOOL"])
+    spool.mkdir(parents=True, exist_ok=True)
+    moved = []
+    for name in sorted(listing.stdout.split()):
+        if not re.fullmatch(r"steward-[a-z0-9]+-[0-9]{8}-[0-9]{4}(-[0-9]+)?\.md", name):
+            continue
+        path = f"/var/spool/ac-janitor/outbox/{name}"
+        got = subprocess.run(ssh_cmd(cfg, "cat", path), capture_output=True, text=True,
+                             timeout=120, check=False)
+        if got.returncode != 0 or not got.stdout.startswith("# steward "):
+            continue
+        tmp = spool / f".{name}.tmp"
+        tmp.write_text(got.stdout, encoding="utf-8")
+        tmp.rename(spool / name)
+        subprocess.run(ssh_cmd(cfg, "rm", "-f", "--", path), timeout=120, check=False)
+        moved.append(name)
+    return moved
+
+
+def main() -> int:
+    try:
+        cfg = load_config()
+    except Fail as exc:
+        print(f"ac-janitor-drive: {exc}", file=sys.stderr)
+        return 1
+    Path(cfg["LOCK"]).parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(cfg["LOCK"], os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("ac-janitor-drive: another run is active")
+        return 0
+    lines: list[str] = []
+    skips: list[dict] = []
+    active = subprocess.run(ssh_cmd(cfg, "systemctl", "is-active", "ac-janitor.service"),
+                            capture_output=True, text=True, timeout=120, check=False)
+    if active.stdout.strip() in ("active", "activating"):
+        print("ac-janitor-drive: ac-janitor run in progress; next hour")
+        return 0
+    got = subprocess.run(ssh_cmd(cfg, "/usr/local/sbin/ac-janitor", "jobs"), capture_output=True,
+                         text=True, timeout=600, check=False)
+    try:
+        jobs = json.loads(got.stdout) if got.returncode == 0 else None
+    except ValueError:
+        jobs = None
+    if jobs is None:
+        lines.append("ac-janitor-drive: could not read the job list from ac; nothing copied")
+        skips.append({"step": "backups", "reason": "Drive pass could not read the job list"})
+        jobs = []
+    for job in jobs[: int(cfg["MAX_JOBS_PER_RUN"])]:
+        jid = job.get("id", "")
+        step = "backups" if "-bk-" in jid else "lanes"
+        if not JOB_ID_RE.fullmatch(jid) or job.get("kind") not in ("tar", "files", "existing"):
+            lines.append(f"ac-janitor-drive: ignored malformed job {jid[:40]}")
+            continue
+        try:
+            if job["kind"] != "existing":
+                need = int(job["bytes"]) + int(cfg["DRIVE_MIN_FREE_GB"]) * GIB
+                free = drive_free(cfg)
+                if free < need:
+                    lines.append(f"ac-janitor-drive: {jid} waits: Drive free {free / GIB:.1f} GB, "
+                                 f"needs {need / GIB:.1f} GB (job + {cfg['DRIVE_MIN_FREE_GB']} GB floor)")
+                    skips.append({"step": step, "reason": "Drive nearly full; job waits"})
+                    continue
+            got_hashes = {"tar": do_tar, "files": do_files, "existing": do_existing}[job["kind"]](cfg, job)
+            want = {f["path"]: f["sha256"] for f in job["files"]}
+            want_links = {x["path"]: x["target"] for x in job["links"]}
+            if got_hashes["sha256"] != want or got_hashes["links"] != want_links:
+                bad = sorted(set(want.items()) ^ set(got_hashes["sha256"].items()))[:3]
+                lines.append(f"ac-janitor-drive: {jid} NOT verified on Drive (first differences {bad}); kept on ac")
+                skips.append({"step": step, "reason": "Drive copy not verified; kept"})
+                continue
+            receipt = json.dumps({"id": jid, "verified": True, "dest": job["dest"],
+                                  "sha256": got_hashes["sha256"], "links": got_hashes["links"],
+                                  "md5": got_hashes.get("md5", "")})
+            applied = subprocess.run(ssh_cmd(cfg, "/usr/local/sbin/ac-janitor", "apply", jid),
+                                     input=receipt, capture_output=True, text=True, timeout=3600,
+                                     check=False)
+            result = {}
+            with contextlib.suppress(ValueError):
+                result = json.loads(applied.stdout.strip().splitlines()[-1])
+            if not result.get("deleted"):
+                why = result.get("error", "no answer")
+                lines.append(f"ac-janitor-drive: {jid} verified on Drive, ac kept it: {why}")
+        except (Fail, OSError, subprocess.SubprocessError, KeyError, ValueError) as exc:
+            lines.append(f"ac-janitor-drive: {jid} failed: {str(exc)[:160]}; kept on ac")
+            skips.append({"step": step, "reason": f"Drive copy failed: {str(exc)[:80]}"})
+    flushed = subprocess.run(ssh_cmd(cfg, "/usr/local/sbin/ac-janitor", "flush"),
+                             input=json.dumps(skips), capture_output=True, text=True, timeout=600,
+                             check=False)
+    if flushed.returncode != 0:
+        lines.append("ac-janitor-drive: ac could not write the archive report")
+    moved = relay_steward_files(cfg)
+    lines += [f"relayed {name}" for name in moved]
+    print("\n".join(lines) if lines else "ac-janitor-drive: nothing to do")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

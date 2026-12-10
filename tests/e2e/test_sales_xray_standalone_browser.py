@@ -706,7 +706,7 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
             # still be here: the organisation's own New analysis must not show
             # Personal's saved call.
             page.get_by_role("complementary", name="Sales Xray navigation", exact=True).get_by_role(
-                "link", name="New analysis", exact=True
+                "link", name="Upload calls", exact=True
             ).click()
             expect(page).to_have_url(f"{backend.origin}/analysis/new/")
             expect(page.get_by_text("Start with your sales call", exact=True)).to_be_visible()
@@ -734,7 +734,7 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
             )
 
             page.get_by_role("complementary", name="Sales Xray navigation", exact=True).get_by_role(
-                "link", name="New analysis", exact=True
+                "link", name="Upload calls", exact=True
             ).click()
             expect(page).to_have_url(f"{backend.origin}/analysis/new/")
             expect(page.get_by_text("Start with your sales call", exact=True)).to_be_visible()

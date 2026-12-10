@@ -34,6 +34,9 @@ from ac_platform.conversation_intelligence.models import (
     ConversationProcessingPlan,
 )
 from ac_platform.conversation_intelligence.processing_plan import ProcessingPlanScheduler
+from ac_platform.conversation_intelligence.speaker_map_models import (
+    ConversationSpeakerMapRevision,
+)
 from ac_platform.http.routes import RouteContext
 from ac_platform.outbox.repository import RetryPolicy
 from ac_platform.tenancy.models import Membership
@@ -202,6 +205,97 @@ def test_only_owners_and_admins_change_levels_and_every_save_is_audited(
                 assert all(event.actor_person_id == setup.state.person_id for event in events)
                 assert events[1].payload["before"]["people"] == {}
                 assert events[1].payload["after"]["people"] == {str(seller.person_id): "off"}
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_owners_and_admins_choose_what_short_calls_get_and_levels_keep_it(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """Owner, 11 Dec 2026: a short call with real dialogue gets its full report by default;
+    the organisation may hold short calls instead. Owners and admins only, a new revision
+    and an audit event per save, and saving a level keeps the choice."""
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            await _organisation(setup)  # the signed-in person is an admin here
+            _install(setup)
+            tenant = setup.state.tenant_id
+            seller = await seed(setup.engine, tenant_id=tenant, role="member")
+            seller_token = await _session(setup, seller)
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+
+                def as_(token: str) -> None:
+                    client.cookies.clear()
+                    client.cookies.set(setup.settings.session_cookie_name, token)
+
+                as_(seller_token)
+                body = (await client.get(BASE)).json()
+                assert body["short_calls"] == "report"
+                assert [choice["id"] for choice in body["short_call_choices"]] == [
+                    "report",
+                    "hold",
+                ]
+                refused = await client.put(
+                    BASE + "/short-calls",
+                    json={"expected_revision": None, "short_calls": "hold"},
+                    headers=WRITE,
+                )
+                assert refused.status_code == 403
+
+                as_(setup.token)
+                held = await client.put(
+                    BASE + "/short-calls",
+                    json={"expected_revision": None, "short_calls": "hold"},
+                    headers=WRITE,
+                )
+                assert held.status_code == 200, held.text
+                assert (held.json()["revision"], held.json()["short_calls"]) == (1, "hold")
+                bad = await client.put(
+                    BASE + "/short-calls",
+                    json={"expected_revision": 1, "short_calls": "sometimes"},
+                    headers=WRITE,
+                )
+                assert bad.status_code == 422
+                level = await client.put(
+                    BASE + "/default",
+                    json={"expected_revision": 1, "level": "data_only"},
+                    headers=WRITE,
+                )
+                assert level.status_code == 200, level.text
+                assert (level.json()["default"], level.json()["short_calls"]) == (
+                    "data_only",
+                    "hold",
+                )
+                person = await client.put(
+                    f"{BASE}/people/{seller.person_id}",
+                    json={"expected_revision": 2, "level": "full"},
+                    headers=WRITE,
+                )
+                assert person.json()["short_calls"] == "hold"
+                back = await client.put(
+                    BASE + "/short-calls",
+                    json={"expected_revision": 3, "short_calls": "report"},
+                    headers=WRITE,
+                )
+                assert (back.json()["revision"], back.json()["short_calls"]) == (4, "report")
+
+            async with setup.sessions() as db:
+                events = (
+                    await db.scalars(
+                        select(AuditEvent)
+                        .where(AuditEvent.action == "sales_xray.call_ai.short_calls_changed")
+                        .order_by(AuditEvent.sequence_no)
+                    )
+                ).all()
+                assert [event.payload["short_calls"] for event in events] == ["hold", "report"]
+                assert "short_calls" not in events[0].payload["before"]
+                assert events[0].payload["after"]["short_calls"] == "hold"
         finally:
             await setup.engine.dispose()
 
@@ -411,6 +505,120 @@ def test_a_member_cannot_upgrade_a_call(postgres_harness: Any, tmp_path: Path) -
                     path + "/full-report", headers={"Origin": ORIGIN, "Idempotency-Key": "m-1"}
                 )
                 assert refused.status_code == 403
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_a_full_call_labels_its_speakers_before_the_report(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Owner, 11 Dec 2026 ("Get the speaker right"): when the call's speakers can be told
+    apart without asking (``speaker_auto``), the plan saves the call's first speaker
+    revision for its owner before C5, marked automatic and audited as the system, and the
+    speaker map then reads confirmed, so the report's speakers card does not ask."""
+    from ac_platform.conversation_intelligence import speaker_auto
+
+    monkeypatch.setattr(RetryPolicy, "delay_for_attempt", lambda *a, **k: timedelta(microseconds=1))
+    asked: list[tuple[Any, Any, bool]] = []
+
+    def labelled(
+        predicted: Any, model_roles: Any, *, own_call: bool
+    ) -> tuple[list[dict[str, Any]], str]:
+        asked.append((predicted, model_roles, own_call))
+        ids = sorted(str(row["speaker_id"]) for row in predicted["speakers"])
+        return [
+            {"speaker_id": key, "role": "you" if at == 0 else "other", "source": "auto"}
+            for at, key in enumerate(ids)
+        ], "strong_cue"
+
+    monkeypatch.setattr(speaker_auto, "auto_decisions", labelled)
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path, gemini=True)
+        setup.native.validate_source = ValidationFixtureRuntime().validate_source
+        try:
+            await _organisation(setup)
+            tenant = setup.state.tenant_id
+            seller = await seed(setup.engine, tenant_id=tenant, role="member")
+            seller_token = await _session(setup, seller)
+            broker = ReportingBroker(_wav_one_second_48k())
+            worker = ConversationInferenceWorker(
+                setup.sessions, setup.runtime.storage, broker, authority=setup.authority
+            )
+            scheduler = ProcessingPlanScheduler(setup.sessions, setup.authority)
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, seller_token)
+                path, _ = await _upload_for_read_test(setup, client)
+                await _reconcile(setup.sessions, setup.state)
+                recording_id = UUID((await client.get(path)).json()["recording_id"])
+                await seed_measured_fixture(
+                    setup.sessions,
+                    SimpleNamespace(recording_id=recording_id),
+                    signal_payload=_signal(
+                        source_sha256=hashlib.sha256(_wav_one_second_48k()).hexdigest()
+                    ),
+                )
+                quoted = await client.post(
+                    path + "/plan/quote", headers={"Origin": ORIGIN, "Idempotency-Key": "auto"}
+                )
+                assert quoted.status_code == 201, quoted.text
+                plan = quoted.json()
+                accepted = await client.post(
+                    path + "/plan",
+                    json={
+                        "plan_id": plan["id"],
+                        "plan_fingerprint": plan["plan_fingerprint"],
+                        "privacy_revision": plan["privacy_revision"],
+                        "accepted": True,
+                    },
+                    headers={"Origin": ORIGIN, "Idempotency-Key": "auto:accept"},
+                )
+                assert accepted.status_code == 202, accepted.text
+                plan_id = UUID(plan["id"])
+                for _ in range(10):
+                    await worker.run_once()
+                    await _make_due(setup, plan_id)
+                    await scheduler.step()
+                    async with setup.sessions() as db:
+                        row = await db.get(ConversationProcessingPlan, plan_id)
+                        assert row is not None
+                        if row.state == "completed":
+                            break
+                else:
+                    raise AssertionError("The plan never completed.")
+                # Asked once, before the report: the synthetic route is not one pass (no
+                # read to compare with) and a web upload is not the seller's own capture.
+                assert len(asked) == 1
+                assert asked[0][1] is None and asked[0][2] is False
+                assert (await client.get(path + "/report")).status_code == 200
+                mapped = await client.get(path + "/speaker-map")
+                assert mapped.status_code == 200, mapped.text
+                body = mapped.json()
+                assert body["status"] == "confirmed"
+                assert body["user_revision"] == 1
+                assert all(row["role_source"] == "confirmed" for row in body["speakers"])
+
+            async with setup.sessions() as db:
+                revisions = (await db.scalars(select(ConversationSpeakerMapRevision))).all()
+                assert [(row.revision, row.actor_person_id) for row in revisions] == [
+                    (1, seller.person_id)
+                ]
+                assert {speaker["source"] for speaker in revisions[0].speakers} == {"auto"}
+                events = (
+                    await db.scalars(
+                        select(AuditEvent).where(
+                            AuditEvent.action == "conversation.speaker_map_auto_labelled"
+                        )
+                    )
+                ).all()
+                assert [(event.actor_type, event.actor_person_id) for event in events] == [
+                    ("system", None)
+                ]
+                assert events[0].payload == {"new_revision": 1, "basis": "strong_cue"}
         finally:
             await setup.engine.dispose()
 

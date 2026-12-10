@@ -9211,3 +9211,33 @@ fieldset.form {
   border-radius: 12px;
   padding: 8px;
 }
+
+/* IA-fix R4 (11 Dec 2026): a computer's Assign leads list says where new
+   leads can go by themselves (Settings › Lead rules). */
+@media (min-width: 900px) {
+  .whoGetsLeads {
+    margin: 0;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--sx-line);
+    color: var(--sx-muted);
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+
+  .whoGetsLeads a {
+    color: var(--sx-accent);
+    font-weight: 650;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .whoGetsLeads a:hover {
+    text-decoration: underline;
+  }
+
+  .whoGetsLeads a:focus-visible {
+    border-radius: 4px;
+    outline: none;
+    box-shadow: var(--sx-focus-ring);
+  }
+}

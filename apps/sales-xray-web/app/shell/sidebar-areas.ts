@@ -11,7 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { HUB_TABS, hubHref } from "../organisation/hub-tabs";
+import { HUB_PATH, HUB_TABS, hubHref } from "../organisation/hub-tabs";
 import { SETUP_TABS } from "../organisation/setup-tabs";
 
 /**
@@ -47,7 +47,7 @@ export type SidebarPage = {
 export type SidebarArea = {
   key: AreaKey;
   label: string;
-  /** Where a tap on the area goes: its first page. */
+  /** Where a tap on the area goes: its first page (Team: Team & roles). */
   href: string;
   icon: LucideIcon;
   pages: SidebarPage[];
@@ -55,6 +55,14 @@ export type SidebarArea = {
 
 /** Every open lead (owner, 23 Oct 2026: "All leads one tap from anywhere"). */
 export const ALL_LEADS_HREF = "/leads?tab=all&stage=open";
+
+/**
+ * Team & roles, where the rail's Team goes inside an organisation (IA-fix,
+ * 11 Dec 2026). It went to /organisation, which the server sends on to the
+ * Settings hub: a new admin's 70 minutes (9 Dec) went rail Team → Settings →
+ * a group → a section 12 times. Old /organisation links still redirect.
+ */
+export const TEAM_ROLES_HREF = "/settings/team";
 
 /**
  * Team's pages: every section of the organisation hub, from the hub's own
@@ -175,7 +183,8 @@ export function sidebarAreas({
     areas.push({
       key: "team",
       label: "Team",
-      href: "/organisation",
+      // Outside an organisation (on its hub) Team stays the organisation view.
+      href: organisation ? TEAM_ROLES_HREF : HUB_PATH,
       icon: UsersRound,
       pages: hubPages(organisation, manager, manages, billing),
     });

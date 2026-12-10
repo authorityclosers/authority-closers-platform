@@ -1,0 +1,1282 @@
+#!/usr/bin/python3 -I
+"""ac-janitor: continuous, fail-closed disk janitor for the AC host (owner order 11 Dec 2026).
+
+Companion to ac-disk-guard (which keeps its own caches/backup/release steps). Runs from
+ac-janitor.timer every 6 hours, never calls an LLM, and repeats the steps proven in the
+11 Dec one-off clean (/root/disk-clean-20261211/MANIFEST.md):
+
+  worktrees  linked worktrees under SRC whose commits are all in origin/main (git cherry
+             "-"), clean, no stash, idle, unused -> `git worktree remove` (never --force);
+             standalone clones only when every branch is pushed or in main.
+  docker     builder prune, stopped containers older than 24 h, and tagged images of the
+             configured repositories outside the keep set (running/any container, native
+             unit refs, release-engine keeps, newest N per repository, anything < 24 h).
+  backups    per family keep the newest N locally; older entries become archive jobs.
+  lanes      top-level lane/worker outputs idle > N days and unused -> archive jobs.
+  tmp        /tmp and /var/tmp entries of non-root users idle > N days and not open.
+
+Archive jobs are copied to the AC Google Drive by ac-janitor-drive on nivi (the Drive
+credentials never live here for this purpose). nivi verifies every file's sha256 on Drive
+and sends a receipt to `ac-janitor apply JOB`, which re-checks that nothing changed and
+only then deletes exactly the verified files. Anything uncertain is skipped and listed.
+
+Commands: run [--dry-run] | jobs | stream JOB | apply JOB (receipt JSON on stdin) |
+flush (Drive skips JSON on stdin) | status [--line]. --dry-run lists what would go and
+changes nothing.
+
+Every run (and every Drive pass that archived or skipped something) leaves one steward file,
+steward-<HOST>-<YYYYMMDD>-<hhmm>.md, in SPOOL/outbox; nivi relays it to the Mac. Fields:
+host, run, kind (janitor|archive), free_gb before -> after, one line per step with
+removed/archived/queued/skipped counts, freed_gb, skip_reasons, manifest.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime as dt
+import fcntl
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import time
+from collections.abc import Iterator
+from pathlib import Path
+
+ENV = os.environ
+CONF = Path(ENV.get("AC_JANITOR_CONF", "/etc/ac-janitor.conf"))
+GIB = 1024**3
+JOB_ID_RE = re.compile(r"^[0-9]{8}T[0-9]{6}Z-[a-z0-9-]{1,80}$")
+
+DEFAULTS: dict[str, str] = {
+    "HOST": "ac",
+    # Steward file names and titles use the owner's clock (IST = UTC+330 min), like ea and nivi.
+    "STEWARD_UTC_OFFSET_MINUTES": "330",
+    "STEP_WORKTREES": "1",
+    "STEP_DOCKER": "1",
+    "STEP_BACKUPS": "1",
+    "STEP_LANES": "1",
+    "STEP_TMP": "1",
+    "SRC": "/home/acdev/src",
+    "WORKTREE_IDLE_HOURS": "24",
+    "PROTECT_SRC": "dev-backend dev-live lanes wb-ci.git sx-release-*",
+    "MAIN_REF": "origin/main",
+    "FETCH_MAIN": "1",
+    "DOCKER_REPOS": "ghcr.io/authorityclosers/",
+    "DOCKER_KEEP_PER_REPO": "3",
+    "DOCKER_MIN_AGE_HOURS": "24",
+    "RELEASE_KEEP": "5",
+    "BACKUPS": "/srv/authority-closers/backups",
+    "KEEP_BACKUPS": "3",
+    # family=relative dir : selector (dir | file glob) : archive mode
+    #   upload   -> copy to DRIVE_ARCHIVE/<date>/backups/<family>/ then delete
+    #   existing -> the producing tool already copied it to DRIVE_EXISTING/<env>/; verify only
+    "BACKUP_FAMILIES": (
+        "application/production:*-pre-*.dump:upload "
+        "application/staging:*-pre-*.dump:upload "
+        "production-snapshots:dir:existing "
+        "staging-snapshots:dir:existing"
+    ),
+    "DRIVE_ARCHIVE": "acadmin:ac-server-archive",
+    "DRIVE_EXISTING": "acadmin:AC Backups/postgres",
+    "LANE_DIRS": "/home/acdev/orch /home/acdev/research /home/acdev/workers /home/acdev/pulse-hiring",
+    "LANE_IDLE_DAYS": "14",
+    "LANE_PROTECT": "/home/acdev/orch/*.md /home/acdev/research/brand-20261119",
+    "EA_DIRS": "/home/acdev/pulse-hiring",
+    "WORKERS_DIR": "/home/acdev/workers",
+    "TMP_DIRS": "/tmp /var/tmp",
+    "TMP_DAYS": "3",
+    "TMP_USERS": "acdev suyash",
+    "MAX_LOAD": "6",
+    "LOAD_WAIT_MINUTES": "30",
+    "SPOOL": "/var/spool/ac-janitor",
+    "LOGDIR": "/var/log/ac-janitor",
+    "LOCK": "/run/ac-janitor.lock",
+    "RELEASE_CUT": "/run/ac-release-cut.active",
+    "REFERENCE_DIRS": (
+        "/etc/systemd/system /usr/local/sbin /usr/local/bin /home/acdev/bin "
+        "/var/spool/cron/crontabs /etc/cron.d"
+    ),
+    "DOCKER": "docker",
+    "GIT": "git",
+    "LSOF": "lsof",
+    "RELEASE": "ac-release",
+    "SYSTEMCTL": "systemctl",
+    "SUDO": "sudo",
+    "PGREP": "pgrep",
+    "UNIT_DIR": "/etc/systemd/system",
+    "TAR": "tar",
+    "ZSTD": "zstd",
+}
+NUMERIC = {
+    "STEP_WORKTREES", "STEP_DOCKER", "STEP_BACKUPS", "STEP_LANES", "STEP_TMP",
+    "WORKTREE_IDLE_HOURS", "FETCH_MAIN", "DOCKER_KEEP_PER_REPO", "DOCKER_MIN_AGE_HOURS",
+    "RELEASE_KEEP", "KEEP_BACKUPS", "LANE_IDLE_DAYS", "TMP_DAYS", "MAX_LOAD",
+    "LOAD_WAIT_MINUTES", "STEWARD_UTC_OFFSET_MINUTES",
+}
+# Never touched, whatever the configuration says.
+HARD_PROTECT = (
+    "/srv/authority-closers/volumes",
+    "/srv/authority-closers/media-safety",
+    "/srv/authority-closers/release-store",
+    "/srv/authority-closers/application",
+    "/srv/authority-closers/releases",
+    "/home/acdev/.codex",
+    "/home/acdev/.claude",
+    "/home/acdev/.paperclip",
+)
+# Names that end the walk of a backup family (rings and owner-held sets).
+BACKUP_NEVER = ("logical", "held", "pre-promote-*", "restic*", "offsite*", "*.json", "*.lock",
+                "imports", "datasets", "volumes", "media-safety")
+SKIP_WALK = {"node_modules", ".venv", "venv", ".next", ".turbo", "__pycache__", ".pnpm-store"}
+
+
+class Fail(Exception):
+    """A curated, fail-closed reason."""
+
+
+STEPS = ("worktrees", "docker", "backups", "lanes", "tmp")
+COUNT_KEYS = ("removed", "archived", "queued", "skipped")
+
+
+def steward_report(cfg: dict[str, str], *, run_time: dt.datetime, kind: str, free_before: int,
+                   free_after: int, counts: dict[str, dict[str, int]], freed: int,
+                   reasons: list[str], manifest: str) -> tuple[str, str]:
+    """The shared steward line format (same fields on every host). Returns (file name, text)."""
+    tally: dict[str, int] = {}
+    for why in reasons:
+        tally[why] = tally.get(why, 0) + 1
+    top = "; ".join(f"{n}x {w}" for w, n in sorted(tally.items(), key=lambda kv: (-kv[1], kv[0]))[:8])
+    local = run_time + dt.timedelta(minutes=int(cfg["STEWARD_UTC_OFFSET_MINUTES"]))
+    zone = "IST" if cfg["STEWARD_UTC_OFFSET_MINUTES"] == "330" else f"UTC+{cfg['STEWARD_UTC_OFFSET_MINUTES']}m"
+    lines = [
+        f"# steward {cfg['HOST']} {local:%Y-%m-%d %H:%M} {zone}",
+        f"host: {cfg['HOST']}",
+        f"run: {run_time:%Y-%m-%dT%H:%M:%SZ}",
+        f"kind: {kind}",
+        f"free_gb: {free_before / GIB:.1f} -> {free_after / GIB:.1f}",
+        *(f"{step}: " + " ".join(f"{k}={counts[step][k]}" for k in COUNT_KEYS) for step in STEPS),
+        f"freed_gb: {freed / GIB:.2f}",
+        f"skip_reasons: {top or 'none'}",
+        f"manifest: {cfg['HOST']}:{manifest}",
+    ]
+    return f"steward-{cfg['HOST']}-{local:%Y%m%d-%H%M}.md", "\n".join(lines) + "\n"
+
+
+def owner_date(r: Run) -> str:
+    """Drive archive folders are dated on the owner's clock, like the steward file names."""
+    local = r.started + dt.timedelta(minutes=int(r.cfg["STEWARD_UTC_OFFSET_MINUTES"]))
+    return local.strftime("%Y-%m-%d")
+
+
+def put_outbox(cfg: dict[str, str], name: str, text: str) -> Path:
+    """Write a steward file for the relay; never overwrite an earlier one from the same minute."""
+    outbox = Path(cfg["SPOOL"]) / "outbox"
+    outbox.mkdir(parents=True, exist_ok=True, mode=0o700)
+    stem, _, ext = name.rpartition(".")
+    target, n = outbox / name, 1
+    while target.exists():
+        n += 1
+        target = outbox / f"{stem}-{n}.{ext}"
+    tmp = outbox / f".{target.name}.tmp"
+    tmp.write_text(text, encoding="utf-8")
+    tmp.rename(target)
+    return target
+
+
+def load_config() -> dict[str, str]:
+    cfg = dict(DEFAULTS)
+    if CONF.exists():
+        st = CONF.stat()
+        if st.st_uid != os.getuid() or st.st_mode & 0o022:
+            raise Fail(f"config {CONF} must be owned by the running user and not group/world writable")
+        for raw in CONF.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            key, sep, value = line.partition("=")
+            key = key.strip()
+            if not sep or key not in DEFAULTS:
+                raise Fail(f"unknown config line: {key[:40]}")
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1]
+            cfg[key] = value
+    for key, value in ENV.items():  # test/sandbox overrides only
+        if key.startswith("AC_JANITOR_") and key[11:] in DEFAULTS:
+            cfg[key[11:]] = value
+    for key in NUMERIC:
+        if not re.fullmatch(r"[0-9]{1,6}", cfg[key]):
+            raise Fail(f"invalid config: {key}")
+    if int(cfg["KEEP_BACKUPS"]) < 1 or int(cfg["DOCKER_KEEP_PER_REPO"]) < 1:
+        raise Fail("invalid config: keep counts must be >= 1")
+    if int(cfg["LANE_IDLE_DAYS"]) < 1 or int(cfg["TMP_DAYS"]) < 1 or int(cfg["RELEASE_KEEP"]) < 3:
+        raise Fail("invalid config: idle days must be >= 1 and RELEASE_KEEP >= 3")
+    return cfg
+
+
+def words(value: str) -> list[str]:
+    return [w for w in value.split() if w]
+
+
+def now_utc() -> dt.datetime:
+    fake = ENV.get("AC_JANITOR_NOW")
+    if fake:
+        return dt.datetime.fromtimestamp(float(fake), dt.UTC)
+    return dt.datetime.now(dt.UTC)
+
+
+def run(cmd: list[str], *, check: bool = False, timeout: int = 900, stdin: str | None = None,
+        cwd: str | None = None) -> subprocess.CompletedProcess[str]:
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, input=stdin,
+                            cwd=cwd, check=False)
+    if check and result.returncode != 0:
+        raise Fail(f"{Path(cmd[0]).name} {cmd[1] if len(cmd) > 1 else ''} failed rc={result.returncode}")
+    return result
+
+
+def free_bytes() -> int:
+    fake = ENV.get("AC_JANITOR_FREE")
+    if fake:
+        return int(fake)
+    st = os.statvfs("/")
+    return st.f_bavail * st.f_frsize
+
+
+def under(path: Path, roots: list[str] | tuple[str, ...]) -> bool:
+    p = str(path)
+    return any(p == r or p.startswith(r.rstrip("/") + "/") for r in roots)
+
+
+def hard_protected(path: Path) -> bool:
+    return under(path, HARD_PROTECT)
+
+
+class Run:
+    """One janitor run: counters, skips and the manifest."""
+
+    def __init__(self, cfg: dict[str, str]):
+        self.cfg = cfg
+        self.started = now_utc()
+        self.stamp = self.started.strftime("%Y%m%dT%H%M%SZ")
+        self.free_before = free_bytes()
+        self.removed: list[dict] = []
+        self.queued: list[dict] = []
+        self.skips: list[tuple[str, str]] = []
+        self.steps: list[dict] = []
+        self.notes: list[str] = []
+        self.step = ""
+        self.dry = False
+        self.counts: dict[str, dict[str, int]] = {s: dict.fromkeys(COUNT_KEYS, 0) for s in STEPS}
+
+    def count(self, key: str) -> None:
+        if self.step in self.counts:
+            self.counts[self.step][key] += 1
+
+    def skip(self, what: str, why: str) -> None:
+        self.skips.append((what, why))
+        self.count("skipped")
+
+    def remove(self, kind: str, what: str, size: int, check: str, copy: str = "") -> None:
+        self.removed.append({"kind": kind, "item": what, "bytes": size, "check": check, "copy": copy})
+        self.count("removed")
+
+
+# ---------------------------------------------------------------- shared checks
+
+def load_ok(cfg: dict[str, str]) -> bool:
+    limit = float(cfg["MAX_LOAD"])
+    deadline = time.monotonic() + 60 * int(cfg["LOAD_WAIT_MINUTES"])
+    while True:
+        fake = ENV.get("AC_JANITOR_LOAD")
+        load = float(fake) if fake else os.getloadavg()[0]
+        if load <= limit:
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(20)
+
+
+def cwd_users(path: Path) -> list[int]:
+    fake = ENV.get("AC_JANITOR_PROC")
+    root = Path(fake) if fake else Path("/proc")
+    hits = []
+    for entry in root.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            target = os.readlink(entry / "cwd")
+        except OSError:
+            continue
+        if target == str(path) or target.startswith(str(path) + "/"):
+            hits.append(int(entry.name))
+    return hits
+
+
+def open_files(cfg: dict[str, str], path: Path) -> int:
+    """Processes holding files open under path. Any lsof failure other than 'none found' fails closed."""
+    args = [cfg["LSOF"], "-t", "+D", str(path)] if path.is_dir() else [cfg["LSOF"], "-t", "--", str(path)]
+    result = run(args, timeout=600)
+    pids = [x for x in result.stdout.split() if x.isdigit()]
+    if result.returncode not in (0, 1):
+        raise Fail("lsof failed")
+    if result.returncode == 1 and pids:
+        raise Fail("lsof ambiguous")
+    return len(pids)
+
+
+_CMDLINES: list[str] = []
+
+
+def named_by_process(path: Path) -> bool:
+    """A running process whose command line names the path (e.g. a loop polling a /tmp log)."""
+    if not _CMDLINES:
+        fake = ENV.get("AC_JANITOR_PROC")
+        root = Path(fake) if fake else Path("/proc")
+        for entry in root.iterdir():
+            if entry.name.isdigit():
+                with contextlib.suppress(OSError):
+                    _CMDLINES.append((entry / "cmdline").read_bytes().replace(b"\0", b" ").decode(
+                        "utf-8", "replace"))
+        _CMDLINES.append("")  # cached, even when empty
+    p = str(path)
+    for text in _CMDLINES:
+        i = text.find(p)
+        while i >= 0:
+            nxt = text[i + len(p): i + len(p) + 1]
+            if not (nxt.isalnum() or nxt in ("-", "_", ".")):
+                return True
+            i = text.find(p, i + 1)
+    return False
+
+
+def in_use(cfg: dict[str, str], path: Path) -> str:
+    if cwd_users(path):
+        return "a process works inside"
+    if named_by_process(path):
+        return "named by a running process"
+    if open_files(cfg, path):
+        return "open files inside"
+    return ""
+
+
+def newest_mtime(path: Path, *, skip_rebuildable: bool = False) -> float:
+    if path.is_symlink() or not path.is_dir():
+        return path.lstat().st_mtime
+    newest = path.lstat().st_mtime
+    for root, dirs, files in os.walk(path, onerror=_raise):
+        if skip_rebuildable:
+            dirs[:] = [d for d in dirs if d not in SKIP_WALK]
+        for name in dirs + files:
+            with contextlib.suppress(FileNotFoundError):
+                newest = max(newest, os.lstat(os.path.join(root, name)).st_mtime)
+    return newest
+
+
+def _raise(error: OSError) -> None:
+    raise error
+
+
+def tree_bytes(path: Path) -> int:
+    if path.is_symlink() or not path.is_dir():
+        return path.lstat().st_size
+    total = 0
+    for root, _dirs, files in os.walk(path, onerror=_raise):
+        for name in files:
+            with contextlib.suppress(FileNotFoundError):
+                total += os.lstat(os.path.join(root, name)).st_size
+    return total
+
+
+_REF_CACHE: dict[str, list[tuple[str, str]]] = {}
+
+
+def reference_sources(cfg: dict[str, str]) -> list[tuple[str, str]]:
+    """(file, text) of units, crontabs, admin scripts, every worker brief and running workers' notes."""
+    if "all" in _REF_CACHE:
+        return _REF_CACHE["all"]
+    files: list[Path] = []
+    for top in words(cfg["REFERENCE_DIRS"]):
+        base = Path(top)
+        if base.is_file():
+            files.append(base)
+        elif base.is_dir():
+            files += [p for p in base.rglob("*") if p.is_file()]
+    workers = Path(cfg["WORKERS_DIR"])
+    if workers.is_dir():
+        files += list(workers.glob("*.md"))
+        files += [workers / name / "NOTES.md" for name in running_workers(cfg)]
+    out = []
+    for file in files:
+        with contextlib.suppress(OSError, UnicodeDecodeError):
+            if file.stat().st_size < 2_000_000:
+                out.append((str(file), file.read_text(encoding="utf-8")))
+    _REF_CACHE["all"] = out
+    return out
+
+
+def running_workers(cfg: dict[str, str]) -> list[str]:
+    result = run([cfg["SYSTEMCTL"], "list-units", "ac-worker-*", "--state=running",
+                  "--no-legend", "--plain"], timeout=60)
+    if result.returncode != 0:
+        raise Fail("systemctl list-units failed")
+    names = []
+    for line in result.stdout.splitlines():
+        unit = line.split()[0] if line.split() else ""
+        m = re.fullmatch(r"ac-worker-(.+)\.service", unit)
+        if m:
+            names.append(m.group(1).upper())
+    return names
+
+
+def referenced(cfg: dict[str, str], *paths: Path) -> bool:
+    """True when any path is named in a reference file that is not itself one of the paths."""
+    needles = []
+    for path in paths:
+        p = str(path)
+        needles.append(p)
+        if p.startswith("/home/acdev/"):
+            needles.append("~/" + p[len("/home/acdev/"):])
+    for file, text in reference_sources(cfg):
+        if any(file == str(p) or file.startswith(str(p) + "/") for p in paths):
+            continue
+        for needle in needles:
+            i = text.find(needle)
+            while i >= 0:
+                end = i + len(needle)
+                # whole path component: "orch/boards" must not match "orch/boards-old" or
+                # "boards.md", but a sentence-ending "boards." still counts (fail closed).
+                nxt = text[end] if end < len(text) else ""
+                ext = nxt == "." and end + 1 < len(text) and text[end + 1].isalnum()
+                if not (nxt.isalnum() or nxt in ("-", "_") or ext):
+                    return True
+                i = text.find(needle, i + 1)
+    return False
+
+
+def worker_named(cfg: dict[str, str], name: str) -> bool:
+    """A worker NAME used as a word in a unit, crontab or admin script (e.g. a keeper's list)."""
+    pattern = re.compile(rf"(?<![A-Za-z0-9_-]){re.escape(name)}(?![A-Za-z0-9_-])")
+    dirs = words(cfg["REFERENCE_DIRS"])
+    for file, text in reference_sources(cfg):
+        if any(file == d or file.startswith(d.rstrip("/") + "/") for d in dirs) and pattern.search(text):
+            return True
+    return False
+
+
+def release_active(cfg: dict[str, str]) -> bool:
+    if Path(cfg["RELEASE_CUT"]).exists():
+        return True
+    result = run([cfg["PGREP"], "-f", r"(^|[ /])(ac-ship|ac-release|ac_release[.]py)([[:space:]]|$)"],
+                 timeout=30)
+    if result.returncode not in (0, 1):
+        return True  # unknown -> treat as active (fail closed)
+    return result.returncode == 0
+
+
+# ---------------------------------------------------------------- worktrees
+
+def git(cfg: dict[str, str], owner: str, repo: Path, *args: str, timeout: int = 300):
+    base = [cfg["GIT"], "-c", "safe.directory=*", "-C", str(repo), *args]
+    if owner != "root" and os.geteuid() == 0:
+        base = [cfg["SUDO"], "-n", "-u", owner, "-H", *base]
+    return run(base, timeout=timeout)
+
+
+def owner_of(path: Path) -> str:
+    uid = path.lstat().st_uid
+    fake = ENV.get("AC_JANITOR_OWNER")
+    if fake:
+        return fake
+    import pwd
+    return pwd.getpwuid(uid).pw_name
+
+
+def worktree_step(r: Run) -> None:
+    cfg = r.cfg
+    src = Path(cfg["SRC"])
+    protect = words(cfg["PROTECT_SRC"])
+    idle = int(cfg["WORKTREE_IDLE_HOURS"]) * 3600
+    fetched: set[str] = set()
+    for entry in sorted(src.iterdir()):
+        name = entry.name
+        if entry.is_symlink() or not entry.is_dir() or not (entry / ".git").exists():
+            continue
+        if any(fnmatch.fnmatch(name, pat) for pat in protect):
+            continue
+        what = f"src/{name}"
+        try:
+            reason = check_repo(r, entry, idle, fetched)
+        except (Fail, OSError, subprocess.SubprocessError) as exc:
+            reason = f"check failed: {exc}"[:160]
+        if reason:
+            r.skip(what, reason)
+
+
+def check_repo(r: Run, path: Path, idle: int, fetched: set[str]) -> str:
+    cfg = r.cfg
+    if os.path.realpath(path) != str(path) or os.path.ismount(path):
+        return "not a canonical directory"
+    if time.time() - newest_mtime(path, skip_rebuildable=True) < idle:
+        return "changed recently"
+    if cwd_users(path):
+        return "a process works inside"
+    if named_by_process(path):
+        return "named by a running process"
+    if referenced(cfg, path):
+        return "named by a unit, script or worker brief"
+    owner = owner_of(path)
+    inside = git(cfg, owner, path, "rev-parse", "--is-inside-work-tree")
+    if inside.returncode != 0 or inside.stdout.strip() != "true":
+        return "git could not read it"
+    common = git(cfg, owner, path, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if common.returncode != 0 or not common.stdout.strip():
+        return "git common dir unknown"
+    common_dir = Path(common.stdout.strip())
+    linked = (path / ".git").is_file()
+    repo = common_dir.parent if linked else path
+    if cfg["FETCH_MAIN"] == "1" and str(repo) not in fetched:
+        fetch = git(cfg, owner_of(repo), repo, "fetch", "-q", "origin", "main", timeout=600)
+        if fetch.returncode != 0:
+            return "fetch of origin main failed"
+        fetched.add(str(repo))
+    status = git(cfg, owner, path, "status", "--porcelain", "--untracked-files=normal")
+    if status.returncode != 0:
+        return "git status failed"
+    if status.stdout.strip():
+        return f"not clean ({len(status.stdout.splitlines())} paths)"
+    branch = git(cfg, owner, path, "symbolic-ref", "-q", "--short", "HEAD")
+    br = branch.stdout.strip() if branch.returncode == 0 else ""
+    stash = git(cfg, owner, path, "stash", "list")
+    if stash.returncode != 0:
+        return "git stash list failed"
+    lines = stash.stdout.splitlines()
+    if (not br and lines) or any(f"n {br}:" in line for line in lines):
+        return "has a stash"
+    if linked:
+        cherry = git(cfg, owner, path, "cherry", cfg["MAIN_REF"], "HEAD")
+        if cherry.returncode != 0:
+            return "git cherry failed"
+        plus = [x for x in cherry.stdout.splitlines() if not x.startswith("- ")]
+        if plus:
+            return f"{len(plus)} commit(s) not in {cfg['MAIN_REF']} by patch id"
+        why = in_use(cfg, path)  # lsof last: it is the slow check
+        if why:
+            return why
+        size = tree_bytes(path)
+        if r.dry:
+            r.remove("would remove worktree", f"src/{path.name}", size, "dry run", "")
+            return ""
+        rm = git(cfg, owner, repo, "worktree", "remove", str(path))
+        if rm.returncode != 0 or path.exists():
+            return "git worktree remove refused"
+        r.remove("worktree", f"src/{path.name}", size,
+                 f"git cherry {cfg['MAIN_REF']}: all '-'; clean; no stash; idle; unused",
+                 f"branch {br or 'detached'} kept in {repo}")
+        return ""
+    # Standalone clone.
+    wt = git(cfg, owner, path, "worktree", "list", "--porcelain")
+    if wt.returncode != 0 or wt.stdout.count("\nworktree ") + wt.stdout.startswith("worktree ") != 1:
+        return "has linked worktrees"
+    if stash.stdout.strip():
+        return "has a stash"
+    refs = git(cfg, owner, path, "for-each-ref", "--format=%(refname:short) %(upstream:short)",
+               "refs/heads")
+    if refs.returncode != 0:
+        return "git for-each-ref failed"
+    for line in refs.stdout.splitlines():
+        parts = line.split()
+        name = parts[0]
+        upstream = parts[1] if len(parts) > 1 else ""
+        if upstream:
+            ahead = git(cfg, owner, path, "rev-list", "--count", f"{upstream}..{name}")
+            if ahead.returncode == 0 and ahead.stdout.strip() == "0":
+                continue
+        cherry = git(cfg, owner, path, "cherry", cfg["MAIN_REF"], name)
+        if cherry.returncode != 0 or any(not x.startswith("- ") for x in cherry.stdout.splitlines()):
+            return f"branch {name} has work that is not pushed or in main"
+    why = in_use(cfg, path)
+    if why:
+        return why
+    size = tree_bytes(path)
+    if path.parent != Path(cfg["SRC"]) or hard_protected(path):
+        return "outside the source root"
+    if r.dry:
+        r.remove("would remove clone", f"src/{path.name}", size, "dry run", "")
+        return ""
+    shutil.rmtree(path)
+    r.remove("clone", f"src/{path.name}", size,
+             "clean; no stash; no linked worktrees; every branch pushed or in main; idle; unused",
+             "origin")
+    return ""
+
+
+# ---------------------------------------------------------------- docker
+
+def docker_json_lines(cfg: dict[str, str], *args: str) -> list[dict]:
+    result = run([cfg["DOCKER"], *args, "--format", "{{json .}}"], timeout=300)
+    if result.returncode != 0:
+        raise Fail(f"docker {' '.join(args[:2])} failed")
+    return [json.loads(x) for x in result.stdout.splitlines() if x.strip()]
+
+
+def docker_step(r: Run) -> None:
+    cfg = r.cfg
+    d = cfg["DOCKER"]
+    before = free_bytes()
+    out = run([d, "builder", "prune", "-f"], timeout=1800)
+    r.notes.append(f"docker builder prune rc={out.returncode}: {out.stdout.strip().splitlines()[-1:] or ''}")
+    out = run([d, "container", "prune", "-f", "--filter", "until=24h"], timeout=600)
+    r.notes.append(f"docker container prune rc={out.returncode}")
+    if before - free_bytes() > 0:
+        r.notes.append(f"docker prunes freed {(free_bytes() - before) / GIB:+.2f} GiB")
+    if release_active(cfg):
+        r.skip("docker images", "a release is running")
+        return
+    keep: dict[str, str] = {}
+    for c in docker_json_lines(cfg, "ps", "-a", "--no-trunc"):
+        ins = run([d, "inspect", "--format", "{{.Image}}", c["ID"]], timeout=60)
+        if ins.returncode != 0:
+            raise Fail("docker inspect of a container failed")
+        keep[ins.stdout.strip()] = "used by a container"
+    unit_text = ""
+    for unit in Path(cfg["UNIT_DIR"]).glob("ac-sales-xray-native-*"):
+        files = [unit] if unit.is_file() else list(unit.glob("*.conf"))
+        for f in files:
+            with contextlib.suppress(OSError):
+                unit_text += f.read_text(encoding="utf-8")
+    for ref in re.findall(r"sha256:[0-9a-f]{64}", unit_text):
+        keep.setdefault(ref, "native unit reference")
+    rel = run([cfg["RELEASE"], "prune-artifacts", "--keep-recent", cfg["RELEASE_KEEP"], "--json"],
+              timeout=600)
+    if rel.returncode != 0:
+        r.skip("docker images", "release engine keep list unavailable")
+        return
+    report = json.loads(rel.stdout)
+    kept_shas = {a["sha"] for a in report.get("artifacts", []) if a.get("keep")}
+    for img in report.get("images", []):
+        if img.get("keep"):
+            keep.setdefault(img["id"], "release engine keeps it")
+    refs_text = "\n".join(t for _f, t in reference_sources(cfg))
+    repos = words(cfg["DOCKER_REPOS"])
+    images = docker_json_lines(cfg, "image", "ls", "--no-trunc")
+    by_repo: dict[str, list[dict]] = {}
+    for img in images:
+        if img.get("Repository") in ("<none>", None) or img.get("Tag") in ("<none>", None):
+            continue
+        by_repo.setdefault(img["Repository"], []).append(img)
+    min_age = int(cfg["DOCKER_MIN_AGE_HOURS"]) * 3600
+    for repo, imgs in sorted(by_repo.items()):
+        if not any(repo.startswith(p) for p in repos):
+            continue
+        detail = []
+        for img in imgs:
+            ins = run([d, "image", "inspect", "--format", "{{.Id}} {{.Created}}", img["ID"]], timeout=60)
+            if ins.returncode != 0:
+                raise Fail("docker image inspect failed")
+            image_id, created = ins.stdout.split()[:2]
+            m = re.match(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})", created)
+            if not m:
+                raise Fail("docker image created time unreadable")
+            created_at = dt.datetime.fromisoformat(m.group(1)).replace(tzinfo=dt.UTC)
+            detail.append((created_at, image_id, img))
+        detail.sort(key=lambda t: (t[0], t[1]), reverse=True)
+        for rank, (created_at, image_id, img) in enumerate(detail):
+            tag = f"{repo}:{img['Tag']}"
+            why = keep.get(image_id)
+            if rank < int(cfg["DOCKER_KEEP_PER_REPO"]):
+                why = why or f"one of the {cfg['DOCKER_KEEP_PER_REPO']} newest of {repo}"
+            if (now_utc() - created_at).total_seconds() < min_age:
+                why = why or "younger than the minimum age"
+            if any(sha in img["Tag"] for sha in kept_shas):
+                why = why or "tag of a release the engine keeps"
+            if image_id[7:19] in refs_text or tag in refs_text:
+                why = why or "named by a unit or script"
+            if why:
+                continue
+            if r.dry:
+                r.remove("would remove image", tag, 0, "dry run", "")
+                continue
+            size_before = free_bytes()
+            rm = run([d, "image", "rm", tag], timeout=600)
+            if rm.returncode != 0:
+                r.skip(f"image {tag}", "docker refused to remove it")
+                continue
+            r.remove("image", tag, max(size_before - free_bytes(), 0),
+                     "not used by any container, not a native/release-engine reference, "
+                     f"not in the newest {cfg['DOCKER_KEEP_PER_REPO']} of its repository, older than "
+                     f"{cfg['DOCKER_MIN_AGE_HOURS']} h", "registry (rebuildable from its commit)")
+
+
+# ---------------------------------------------------------------- archive jobs
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def file_records(parent: Path, items: list[str]) -> tuple[list[dict], list[dict]]:
+    files: list[dict] = []
+    links: list[dict] = []
+    for item in items:
+        base = parent / item
+        paths = [base] if not base.is_dir() or base.is_symlink() else None
+        if paths is None:
+            paths = []
+            for root, dirs, names in os.walk(base, onerror=_raise):
+                dirs.sort()
+                for name in sorted(dirs + names):
+                    p = Path(root) / name
+                    if p.is_symlink() or not p.is_dir():
+                        paths.append(p)
+        for p in paths:
+            st = p.lstat()
+            rel = str(p.relative_to(parent))
+            if stat.S_ISLNK(st.st_mode):
+                links.append({"path": rel, "target": os.readlink(p)})
+            elif stat.S_ISREG(st.st_mode):
+                files.append({"path": rel, "size": st.st_size, "mtime_ns": st.st_mtime_ns,
+                              "ino": st.st_ino, "sha256": sha256_file(p)})
+            else:
+                raise Fail(f"special file in {item}")
+    return files, links
+
+
+def job_dir(cfg: dict[str, str], job_id: str) -> Path:
+    if not JOB_ID_RE.fullmatch(job_id):
+        raise Fail("bad job id")
+    return Path(cfg["SPOOL"]) / "jobs" / job_id
+
+
+def pending_items(cfg: dict[str, str]) -> set[str]:
+    jobs = Path(cfg["SPOOL"]) / "jobs"
+    items: set[str] = set()
+    if jobs.is_dir():
+        for j in jobs.iterdir():
+            with contextlib.suppress(OSError, ValueError):
+                job = json.loads((j / "job.json").read_text())
+                items.update(str(Path(job["parent"]) / i) for i in job["items"])
+    return items
+
+
+def queue_job(r: Run, *, slug: str, kind: str, parent: Path, items: list[str], dest: str,
+              remote_root: str = "") -> None:
+    cfg = r.cfg
+    job_id = f"{r.stamp}-{slug}"[:96]
+    files, links = file_records(parent, items)
+    job = {
+        "id": job_id, "kind": kind, "parent": str(parent), "items": items, "dest": dest,
+        "remote_root": remote_root, "created": r.stamp,
+        "bytes": sum(f["size"] for f in files), "files": files, "links": links,
+    }
+    if r.dry:
+        r.queued.append({"id": f"(dry) {job_id}", "kind": kind,
+                         "items": [str(parent / i) for i in items], "bytes": job["bytes"], "dest": dest})
+        r.count("queued")
+        return
+    target = job_dir(cfg, job_id)
+    tmp = target.with_name("." + target.name + ".tmp")
+    tmp.mkdir(parents=True, mode=0o700)
+    (tmp / "job.json").write_text(json.dumps(job, indent=1, sort_keys=True))
+    tmp.rename(target)
+    r.queued.append({"id": job_id, "kind": kind, "items": [str(parent / i) for i in items],
+                     "bytes": job["bytes"], "dest": dest})
+    r.count("queued")
+
+
+def backups_step(r: Run) -> None:
+    cfg = r.cfg
+    root = Path(cfg["BACKUPS"])
+    keep = int(cfg["KEEP_BACKUPS"])
+    queued = pending_items(cfg)
+    date = owner_date(r)
+    for spec in words(cfg["BACKUP_FAMILIES"]):
+        family, selector, mode = (spec.split(":") + ["", ""])[:3]
+        fdir = root / family
+        if mode not in ("upload", "existing") or not fdir.is_dir() or fdir.is_symlink():
+            r.skip(f"backups/{family}", "family missing or misconfigured")
+            continue
+        entries = []
+        for p in fdir.iterdir():
+            if any(fnmatch.fnmatch(p.name, pat) for pat in BACKUP_NEVER) or p.is_symlink():
+                continue
+            is_dir_entry = selector == "dir" and p.is_dir()
+            if is_dir_entry or (selector != "dir" and p.is_file() and fnmatch.fnmatch(p.name, selector)):
+                entries.append(p)
+        entries.sort(key=lambda p: p.lstat().st_mtime, reverse=True)
+        older = [p for p in entries[keep:] if str(p) not in queued]
+        if not older:
+            continue
+        good = []
+        for p in older:
+            why = in_use(cfg, p)
+            if why:
+                r.skip(f"backups/{family}/{p.name}", why)
+            elif time.time() - newest_mtime(p) < 600:
+                r.skip(f"backups/{family}/{p.name}", "still being written")
+            else:
+                good.append(p.name)
+        if not good:
+            continue
+        slug = "bk-" + re.sub(r"[^a-z0-9]+", "-", family.lower()).strip("-")
+        if mode == "upload":
+            queue_job(r, slug=slug, kind="files", parent=fdir, items=sorted(good),
+                      dest=f"{cfg['DRIVE_ARCHIVE']}/{date}/backups/{family}")
+        else:
+            env = family.split("-")[0]
+            queue_job(r, slug=slug, kind="existing", parent=fdir, items=sorted(good),
+                      dest=f"{cfg['DRIVE_EXISTING']}/{env}")
+
+
+SECRET_NAMES = {"id_rsa", "id_ed25519", "id_ecdsa", "credentials.json", "service-account.json",
+                ".netrc", ".npmrc", ".pypirc"}
+SECRET_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".token")
+
+
+def secret_or_repo(paths: list[Path], allow_repo: bool) -> str:
+    """27 Nov rule: lane archives never carry keys/.env files, and nested git repos stay put."""
+    for base in paths:
+        walk = [(str(base.parent), [], [base.name])] if not base.is_dir() else os.walk(base)
+        for root, dirs, files in walk:
+            if (".git" in dirs or ".git" in files) and not (allow_repo and Path(root) == base):
+                return "contains a git repository"
+            dirs[:] = [d for d in dirs if d not in SKIP_WALK and d != ".git"]
+            for name in files:
+                low = name.lower()
+                env_file = low == ".env" or (low.startswith(".env.") and not low.endswith(
+                    (".example", ".sample", ".template")))
+                if env_file or low in SECRET_NAMES or low.endswith(SECRET_SUFFIXES):
+                    return "contains a secret-looking file (.env, key, token)"
+    return ""
+
+
+def lane_groups(cfg: dict[str, str], top: Path) -> list[list[str]]:
+    """Top-level items; in the workers dir NAME, NAME.md and NAME.md.* travel together."""
+    names = sorted(p.name for p in top.iterdir())
+    if str(top) != cfg["WORKERS_DIR"]:
+        return [[n] for n in names]
+    groups: dict[str, list[str]] = {}
+    for n in names:
+        stem = n.split(".md", 1)[0] if ".md" in n else n
+        groups.setdefault(stem, []).append(n)
+    return list(groups.values())
+
+
+def lanes_step(r: Run) -> None:
+    cfg = r.cfg
+    idle = int(cfg["LANE_IDLE_DAYS"]) * 86400
+    protect = words(cfg["LANE_PROTECT"])
+    ea = words(cfg["EA_DIRS"])
+    running = {w.upper() for w in running_workers(cfg)}
+    queued = pending_items(cfg)
+    date = owner_date(r)
+    for top_s in words(cfg["LANE_DIRS"]):
+        top = Path(top_s)
+        if not top.is_dir() or top.is_symlink():
+            continue
+        is_ea = top_s in ea
+        if (top / ".git").exists():  # a whole repository travels as one item
+            groups = [[top.name]]
+            parent = top.parent
+        else:
+            groups = lane_groups(cfg, top)
+            parent = top
+        for group in groups:
+            paths = [parent / g for g in group]
+            label = str(paths[0])
+            if any(str(p) in queued for p in paths):
+                continue
+            if any(hard_protected(p) or any(fnmatch.fnmatch(str(p), pat) for pat in protect)
+                   for p in paths):
+                continue
+            stem = group[0].split(".md", 1)[0]
+            if str(top) == cfg["WORKERS_DIR"] and stem.upper() in running:
+                continue
+            try:
+                if any(time.time() - newest_mtime(p) < idle for p in paths):
+                    continue
+                why = next((w for w in (in_use(cfg, p) for p in paths) if w), "")
+                if why:
+                    r.skip(label, why)
+                    continue
+                if referenced(cfg, *paths) or (
+                        str(top) == cfg["WORKERS_DIR"] and worker_named(cfg, stem)):
+                    r.skip(label, "named by a unit, script or worker brief")
+                    continue
+                why = secret_or_repo(paths, allow_repo=(top / ".git").exists())
+                if why:
+                    r.skip(label, why)
+                    continue
+                if is_ea:
+                    dest = f"{cfg['DRIVE_ARCHIVE']}/{date}/EA-VITALS-{top.name}/{group[0]}.tar.zst"
+                else:
+                    dest = f"{cfg['DRIVE_ARCHIVE']}/{date}/home-acdev/{top.name}/{group[0]}.tar.zst"
+                slug = "ln-" + re.sub(r"[^a-z0-9]+", "-", f"{top.name}-{stem}".lower()).strip("-")
+                queue_job(r, slug=slug[:60], kind="tar", parent=parent, items=group, dest=dest)
+            except (Fail, OSError) as exc:
+                r.skip(label, f"check failed: {exc}"[:160])
+
+
+# ---------------------------------------------------------------- tmp
+
+def tmp_step(r: Run) -> None:
+    cfg = r.cfg
+    import pwd
+    uids = set()
+    for user in words(cfg["TMP_USERS"]):
+        with contextlib.suppress(KeyError):
+            uids.add(pwd.getpwnam(user).pw_uid)
+    if ENV.get("AC_JANITOR_TMP_UIDS"):
+        uids = {int(x) for x in ENV["AC_JANITOR_TMP_UIDS"].split(",")}
+    age = int(cfg["TMP_DAYS"]) * 86400
+    for top_s in words(cfg["TMP_DIRS"]):
+        top = Path(top_s)
+        if not top.is_dir() or top.is_symlink():
+            continue
+        for p in sorted(top.iterdir()):
+            try:
+                st = p.lstat()
+                if st.st_uid not in uids or p.name.startswith(("systemd-private-", ".X11", ".ICE",
+                                                                 "tmux-", "snap-private")):
+                    continue
+                if stat.S_ISSOCK(st.st_mode) or stat.S_ISFIFO(st.st_mode):
+                    continue
+                if time.time() - newest_mtime(p) < age:
+                    continue
+                why = in_use(cfg, p)
+                if why:
+                    r.skip(str(p), why)
+                    continue
+                size = tree_bytes(p)
+                if r.dry:
+                    r.remove("would remove tmp", str(p), size, "dry run", "")
+                    continue
+                if p.is_dir() and not p.is_symlink():
+                    shutil.rmtree(p)
+                else:
+                    p.unlink()
+                r.remove("tmp", str(p), size, f"owned by a non-root user, idle > {cfg['TMP_DAYS']} d, not open")
+            except (Fail, OSError) as exc:
+                r.skip(str(p), f"tmp check failed: {exc}"[:160])
+
+
+# ---------------------------------------------------------------- commands
+
+@contextlib.contextmanager
+def locked(cfg: dict[str, str], wait: bool) -> Iterator[None]:
+    Path(cfg["LOCK"]).parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(cfg["LOCK"], os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        raise Fail("another ac-janitor is running") from None
+    try:
+        yield
+    finally:
+        os.close(fd)
+
+
+def write_manifest(r: Run) -> str:
+    cfg = r.cfg
+    logdir = Path(cfg["LOGDIR"])
+    logdir.mkdir(parents=True, exist_ok=True, mode=0o750)
+    after = free_bytes()
+    freed = sum(x["bytes"] for x in r.removed)
+    reasons: dict[str, int] = {}
+    for _what, why in r.skips:
+        reasons[why] = reasons.get(why, 0) + 1
+    top = ", ".join(f"{n}x {w}" for w, n in sorted(reasons.items(), key=lambda kv: -kv[1])[:3])
+    line = (f"{r.stamp} ac-janitor: free {r.free_before / GIB:.1f}->{after / GIB:.1f} GB; "
+            f"removed {len(r.removed)} ({freed / GIB:.2f} GB); queued {len(r.queued)} for Drive "
+            f"({sum(q['bytes'] for q in r.queued) / GIB:.2f} GB); skipped {len(r.skips)}"
+            + (f" ({top})" if top else "") + f"; manifest {logdir}/{r.started:%Y-%m-%d}.md")
+    md = [f"\n## Run {r.stamp}", "", line, "",
+          "| step | result |", "|---|---|"]
+    md += [f"| {s['step']} | {s['result']} |" for s in r.steps]
+    if r.removed:
+        md += ["", "Removed:", "", "| kind | item | bytes | check that allowed it | copy |", "|---|---|---|---|---|"]
+        md += [f"| {x['kind']} | {x['item']} | {x['bytes']} | {x['check']} | {x['copy']} |" for x in r.removed]
+    if r.queued:
+        md += ["", "Queued for AC Drive (deleted only after nivi verifies every sha256):", ""]
+        md += [f"- {q['id']}: {len(q['items'])} item(s), {q['bytes']} bytes -> {q['dest']}" for q in r.queued]
+    if r.skips:
+        md += ["", "Skipped:", ""] + [f"- {w}: {why}" for w, why in r.skips]
+    if r.notes:
+        md += ["", "Notes:", ""] + [f"- {n}" for n in r.notes]
+    if not r.dry:
+        with (logdir / f"{r.started:%Y-%m-%d}.md").open("a", encoding="utf-8") as f:
+            f.write("\n".join(md) + "\n")
+    summary = {"stamp": r.stamp, "line": line, "free_before": r.free_before, "free_after": after,
+               "removed": r.removed, "queued": r.queued, "skips": r.skips, "steps": r.steps}
+    if r.dry:
+        print("\n".join(md))
+        return line
+    (logdir / "last-run.json").write_text(json.dumps(summary, indent=1))
+    name, text = steward_report(
+        cfg, run_time=r.started, kind="janitor", free_before=r.free_before, free_after=after,
+        counts=r.counts, freed=freed, reasons=[why for _w, why in r.skips],
+        manifest=f"{logdir}/{r.started:%Y-%m-%d}.md")
+    put_outbox(cfg, name, text)
+    return line
+
+
+def drop_obsolete_jobs(r: Run) -> None:
+    """A job whose items are all gone (removed by hand or by an earlier clean) can never apply."""
+    jobs = Path(r.cfg["SPOOL"]) / "jobs"
+    if not jobs.is_dir():
+        return
+    for jd in sorted(jobs.iterdir()):
+        if jd.name.startswith("."):
+            continue
+        with contextlib.suppress(OSError, ValueError, KeyError):
+            job = json.loads((jd / "job.json").read_text())
+            parent = Path(job["parent"])
+            if not any((parent / i).exists() or (parent / i).is_symlink() for i in job["items"]):
+                done = Path(r.cfg["SPOOL"]) / "done"
+                done.mkdir(parents=True, exist_ok=True, mode=0o700)
+                jd.rename(done / f"{jd.name}.obsolete")
+                r.notes.append(f"dropped job {jd.name}: its items are already gone")
+
+
+def cmd_run(cfg: dict[str, str], dry: bool = False) -> int:
+    with locked(cfg, wait=False):
+        r = Run(cfg)
+        r.dry = dry
+        if not dry:
+            drop_obsolete_jobs(r)
+        steps = [("worktrees", "STEP_WORKTREES", worktree_step), ("docker", "STEP_DOCKER", docker_step),
+                 ("backups", "STEP_BACKUPS", backups_step), ("lanes", "STEP_LANES", lanes_step),
+                 ("tmp", "STEP_TMP", tmp_step)]
+        for name, key, fn in steps:
+            r.step = name
+            if cfg[key] != "1":
+                r.steps.append({"step": name, "result": "disabled"})
+                continue
+            if not load_ok(cfg):
+                r.steps.append({"step": name, "result": f"skipped: load above {cfg['MAX_LOAD']}"})
+                r.skip(name, "load too high")
+                continue
+            before = free_bytes()
+            try:
+                fn(r)
+                r.steps.append({"step": name, "result":
+                                f"ok, free {before / GIB:.2f}->{free_bytes() / GIB:.2f} GB"})
+            except (Fail, OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:
+                r.steps.append({"step": name, "result": f"stopped: {exc}"[:200]})
+                r.skip(name, f"step stopped: {exc}"[:160])
+        print(write_manifest(r))
+    return 0
+
+
+def cmd_jobs(cfg: dict[str, str]) -> int:
+    jobs = Path(cfg["SPOOL"]) / "jobs"
+    out = []
+    if jobs.is_dir():
+        for j in sorted(jobs.iterdir()):
+            if j.name.startswith("."):
+                continue
+            job = json.loads((j / "job.json").read_text())
+            out.append({k: job[k] for k in ("id", "kind", "parent", "items", "dest", "bytes")}
+                       | {"files": [{"path": f["path"], "sha256": f["sha256"], "size": f["size"]}
+                                    for f in job["files"]], "links": job["links"]})
+    print(json.dumps(out))
+    return 0
+
+
+def cmd_stream(cfg: dict[str, str], job_id: str) -> int:
+    job = json.loads((job_dir(cfg, job_id) / "job.json").read_text())
+    if job["kind"] != "tar":
+        raise Fail("only tar jobs stream")
+    tar = subprocess.Popen(["nice", "-n", "19", "ionice", "-c3", cfg["TAR"], "-C", job["parent"],
+                            "-cf", "-", "--", *job["items"]], stdout=subprocess.PIPE)
+    z = subprocess.Popen(["nice", "-n", "19", cfg["ZSTD"], "-q", "-T1", "-6"], stdin=tar.stdout)
+    assert tar.stdout is not None
+    tar.stdout.close()
+    return 1 if (z.wait() or tar.wait()) else 0
+
+
+def unchanged(job: dict) -> str:
+    parent = Path(job["parent"])
+    files, links = file_records_stat_only(parent, job["items"])
+    want = {f["path"]: (f["size"], f["mtime_ns"], f["ino"]) for f in job["files"]}
+    if files != want:
+        return "files changed since the job was made"
+    if links != {x["path"]: x["target"] for x in job["links"]}:
+        return "links changed since the job was made"
+    return ""
+
+
+def file_records_stat_only(parent: Path, items: list[str]):
+    files: dict[str, tuple] = {}
+    links: dict[str, str] = {}
+    for item in items:
+        base = parent / item
+        if not base.exists() and not base.is_symlink():
+            raise Fail(f"{item} is gone")
+        walk = [base] if not base.is_dir() or base.is_symlink() else []
+        if not walk:
+            for root, dirs, names in os.walk(base, onerror=_raise):
+                for name in dirs + names:
+                    p = Path(root) / name
+                    if p.is_symlink() or not p.is_dir():
+                        walk.append(p)
+        for p in walk:
+            st = p.lstat()
+            rel = str(p.relative_to(parent))
+            if stat.S_ISLNK(st.st_mode):
+                links[rel] = os.readlink(p)
+            else:
+                files[rel] = (st.st_size, st.st_mtime_ns, st.st_ino)
+    return files, links
+
+
+def cmd_apply(cfg: dict[str, str], job_id: str, receipt_text: str) -> int:
+    with locked(cfg, wait=True):
+        jd = job_dir(cfg, job_id)
+        job = json.loads((jd / "job.json").read_text())
+        receipt = json.loads(receipt_text)
+        result = {"id": job_id, "deleted": False}
+        free_before = free_bytes()
+        try:
+            if receipt.get("id") != job_id or receipt.get("verified") is not True:
+                raise Fail("receipt is not a verified receipt for this job")
+            want = {f["path"]: f["sha256"] for f in job["files"]}
+            if receipt.get("sha256") != want:
+                raise Fail("Drive sha256 list does not equal the job manifest")
+            if job["kind"] == "tar" and receipt.get("links") != {x["path"]: x["target"] for x in job["links"]}:
+                raise Fail("Drive symlink list does not equal the job manifest")
+            parent = Path(job["parent"])
+            for item in job["items"]:
+                p = parent / item
+                if hard_protected(p) or ".." in Path(item).parts or "/" in item.strip("/"):
+                    raise Fail("unsafe item")
+                why = in_use(cfg, p)
+                if why:
+                    raise Fail(f"{item}: {why}")
+            why = unchanged(job)
+            if why:
+                raise Fail(why)
+            # Delete exactly the verified files and links, then the now-empty directories.
+            for f in job["files"]:
+                (parent / f["path"]).unlink()
+            for x in job["links"]:
+                (parent / x["path"]).unlink()
+            leftovers = []
+            for item in job["items"]:
+                p = parent / item
+                if p.is_dir() and not p.is_symlink():
+                    for root, _dirs, _names in os.walk(p, topdown=False):
+                        with contextlib.suppress(OSError):
+                            os.rmdir(root)
+                    if p.exists():
+                        leftovers.append(item)
+            result.update(deleted=True, leftovers=leftovers, bytes=job["bytes"],
+                          dest=receipt.get("dest", job["dest"]))
+            done = Path(cfg["SPOOL"]) / "done"
+            done.mkdir(parents=True, exist_ok=True, mode=0o700)
+            (jd / "receipt.json").write_text(json.dumps(receipt, indent=1))
+            jd.rename(done / jd.name)
+        except (Fail, OSError) as exc:
+            result["error"] = str(exc)[:200]
+        logdir = Path(cfg["LOGDIR"])
+        logdir.mkdir(parents=True, exist_ok=True, mode=0o750)
+        stamp = now_utc().strftime("%Y-%m-%d")
+        line = (f"- {now_utc():%H:%MZ} archive {job_id}: "
+                + (f"deleted {len(job['files'])} verified file(s), {job['bytes']} bytes; copy {result.get('dest')}"
+                   + (f"; left (not empty) {result['leftovers']}" if result.get("leftovers") else "")
+                   if result["deleted"] else f"KEPT ({result.get('error')})"))
+        with (logdir / f"{stamp}.md").open("a", encoding="utf-8") as f:
+            f.write(line + "\n")
+        step = "backups" if job_id.split("-", 1)[1].startswith("bk-") else "lanes"
+        record = {"job": job_id, "step": step, "deleted": result["deleted"],
+                  "reason": result.get("error", ""), "bytes": job["bytes"] if result["deleted"] else 0,
+                  "free_before": free_before, "free_after": free_bytes(), "at": now_utc().isoformat()}
+        with (Path(cfg["SPOOL"]) / "applied.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(record) + "\n")
+        print(json.dumps(result))
+        return 0 if result["deleted"] else 3
+
+
+def cmd_flush(cfg: dict[str, str], drive_text: str) -> int:
+    """After a Drive pass: one steward file for the archive results (applies + Drive-side skips)."""
+    with locked(cfg, wait=True):
+        spool = Path(cfg["SPOOL"])
+        applied = spool / "applied.jsonl"
+        records = []
+        if applied.exists():
+            records = [json.loads(x) for x in applied.read_text().splitlines() if x.strip()]
+        drive_skips = json.loads(drive_text) if drive_text.strip() else []
+        if not records and not drive_skips:
+            print("ac-janitor: nothing to report")
+            return 0
+        counts = {s: dict.fromkeys(COUNT_KEYS, 0) for s in STEPS}
+        reasons = []
+        for rec in records:
+            if rec["deleted"]:
+                counts[rec["step"]]["archived"] += 1
+            else:
+                counts[rec["step"]]["skipped"] += 1
+                reasons.append(rec["reason"] or "kept")
+        for sk in drive_skips:
+            step = sk.get("step") if sk.get("step") in STEPS else "backups"
+            counts[step]["skipped"] += 1
+            reasons.append(str(sk.get("reason", "drive"))[:120])
+        now = now_utc()
+        free_now = free_bytes()
+        before = records[0]["free_before"] if records else free_now
+        name, text = steward_report(
+            cfg, run_time=now, kind="archive", free_before=before, free_after=free_now,
+            counts=counts, freed=sum(r["bytes"] for r in records), reasons=reasons,
+            manifest=f"{cfg['LOGDIR']}/{now:%Y-%m-%d}.md")
+        put_outbox(cfg, name, text)
+        if applied.exists():
+            done = spool / "done"
+            done.mkdir(parents=True, exist_ok=True, mode=0o700)
+            applied.rename(done / f"applied-{now:%Y%m%dT%H%M%SZ}.jsonl")
+        print(text)
+        return 0
+
+
+def cmd_status(cfg: dict[str, str], line_only: bool) -> int:
+    last = Path(cfg["LOGDIR"]) / "last-run.json"
+    if not last.exists():
+        print("ac-janitor: no run yet")
+        return 0
+    data = json.loads(last.read_text())
+    print(data["line"] if line_only else json.dumps(data, indent=1))
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    try:
+        cfg = load_config()
+        if not argv or argv[0] == "run":
+            return cmd_run(cfg, dry="--dry-run" in argv)
+        if argv[0] == "jobs":
+            return cmd_jobs(cfg)
+        if argv[0] == "stream" and len(argv) == 2:
+            return cmd_stream(cfg, argv[1])
+        if argv[0] == "apply" and len(argv) == 2:
+            return cmd_apply(cfg, argv[1], sys.stdin.read())
+        if argv[0] == "flush":
+            return cmd_flush(cfg, sys.stdin.read())
+        if argv[0] == "status":
+            return cmd_status(cfg, "--line" in argv)
+        print(__doc__, file=sys.stderr)
+        return 2
+    except Fail as exc:
+        print(f"ac-janitor: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

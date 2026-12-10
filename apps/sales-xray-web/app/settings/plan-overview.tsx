@@ -34,6 +34,7 @@ import { readSeats, type OrgSeats } from "../organisation/organisation-api";
 import { SeatsPanel } from "../organisation/seats-panel";
 import type { DisplayTopUpPack } from "../plans/plans-catalogue-fixture";
 import { Sheet } from "../ui/sheet";
+import { wholeCard } from "../ui/whole-card";
 import { readTeamTime, type MemberTime } from "./analysis-time";
 import styles from "./plan-overview.module.css";
 
@@ -280,9 +281,13 @@ export function PlanOverview({
         ) : null}
 
         {topUp ? (
+          // The same card as the rows around it, which open on any click: so
+          // does this one, to its Add (IA-fix, 11 Dec 2026). Under 20% left the
+          // hero's button adds minutes and this card has nothing to open.
           <div
             id="add-minutes"
             className={`${family.card} ${family.row} ${styles.rowCard}`}
+            {...wholeCard}
           >
             <span className={family.tile}>
               <Plus aria-hidden="true" />
@@ -302,6 +307,7 @@ export function PlanOverview({
                 disabled={busy}
                 aria-label={`Top up ${topUp.minutes} min`}
                 onClick={() => onBuyTopUp?.(topUp)}
+                data-card-main=""
               >
                 Add
               </button>
