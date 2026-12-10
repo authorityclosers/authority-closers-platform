@@ -7,6 +7,8 @@
 - ``/leads/{id}/whatsapp``: one lead's conversation, sending (24-hour window and
   opt-in rules), and the seller's record of the person's yes.
 - ``/sla`` and ``/reports/sla``: the first-response target and how the team is doing.
+- ``/whatsapp/not-leads``: the numbers that never become leads by writing in (owners
+  and admins; sx-wa-inbound-ignore, ``not_leads.py``).
 
 Same workspace rule as the CRM's own routes: a signed-in member of an organisation
 workspace; managers (owners and admins) set things up, sellers see their own leads.
@@ -42,7 +44,7 @@ from ac_platform.lead_desk.models import LeadDeskSettings, LeadWhatsAppNumber, L
 from ac_platform.lead_desk.social import inbox as social_inbox
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.lead_desk.whatsapp import campaigns as wa_campaigns
-from ac_platform.lead_desk.whatsapp import cloud, dispatch, inbox, runner
+from ac_platform.lead_desk.whatsapp import cloud, dispatch, inbox, not_leads, runner
 from ac_platform.lead_desk.whatsapp import media as wa_media
 from ac_platform.tenancy.models import Membership, Organisation
 
@@ -390,6 +392,9 @@ class ThreadView(BaseModel):
     window_closes_at: datetime | None = Field(default=None, alias="windowClosesAt")
     owner_id: UUID | None = Field(default=None, alias="ownerId")
     owner_name: str | None = Field(default=None, alias="ownerName")
+    # No lead, on purpose: a team member ("team") or a number on the Not leads list
+    # ("list"). Read as optional by older pages.
+    not_lead: Literal["team", "list"] | None = Field(default=None, alias="notLead")
 
 
 class ChatThreadView(ThreadView):
@@ -418,6 +423,28 @@ CHATS_LIMIT = 200
 
 def _person_key(*parts: object) -> str:
     return hashlib.sha256(":".join(str(part) for part in parts).encode()).hexdigest()[:16]
+
+
+class NotLeadEntry(_Command):
+    number: str = Field(min_length=1, max_length=32)
+    label: str | None = Field(default=None, max_length=not_leads.LABEL_MAX)
+
+
+class NotLeadsCommand(_Command):
+    """Owners and admins replace the Not leads list (sx-wa-inbound-ignore)."""
+
+    entries: list[NotLeadEntry] = Field(default_factory=list, max_length=not_leads.MOST)
+    expected_revision: int = Field(alias="expectedRevision", ge=0)
+    command_id: UUID = Field(alias="commandId")
+
+
+class NotLeadsView(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    revision: int
+    entries: list[NotLeadEntry]
+    # How many members' profile phones are never leads either (not listed here).
+    team: int
+    can_edit: bool = Field(alias="canEdit")
 
 
 class SlaView(BaseModel):
@@ -1122,9 +1149,40 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                     window_closes_at=thread.window_closes_at,
                     owner_id=thread.owner_id,
                     owner_name=thread.owner_name,
+                    not_lead=thread.not_lead,
                 )
                 for thread in await inbox.inbox(desk)
             ]
+
+    def not_leads_view(found: not_leads.NotLeads) -> NotLeadsView:
+        return NotLeadsView(
+            revision=found.revision,
+            entries=[
+                NotLeadEntry(number=str(item["number"]), label=item.get("label"))
+                for item in found.entries
+            ],
+            team=found.team,
+            can_edit=found.can_edit,
+        )
+
+    @router.get("/whatsapp/not-leads", response_model=NotLeadsView, response_model_by_alias=True)
+    async def whatsapp_not_leads(request: Request, response: Response) -> NotLeadsView:
+        async with desk_for(request, response) as desk:
+            return not_leads_view(await not_leads.view(desk))
+
+    @router.put("/whatsapp/not-leads", response_model=NotLeadsView, response_model_by_alias=True)
+    async def save_whatsapp_not_leads(
+        command: NotLeadsCommand, request: Request, response: Response
+    ) -> NotLeadsView:
+        async with desk_for(request, response, write=True) as desk:
+            return not_leads_view(
+                await not_leads.save(
+                    desk,
+                    [entry.model_dump() for entry in command.entries],
+                    expected_revision=command.expected_revision,
+                    command_id=command.command_id,
+                )
+            )
 
     @router.get("/chats", response_model=ChatsView, response_model_by_alias=True)
     async def chats(request: Request, response: Response) -> ChatsView:
@@ -1157,6 +1215,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                     window_closes_at=thread.window_closes_at,
                     owner_id=thread.owner_id,
                     owner_name=thread.owner_name,
+                    not_lead=thread.not_lead,
                     unread=unread_for("whatsapp", thread.number_id, thread.lead_id),
                 )
                 for thread in await inbox.inbox(desk)
@@ -1238,6 +1297,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             "leads": done.leads_created,
             "statuses": done.statuses,
             "templates": done.templates,
+            "not_leads": done.not_leads,
         }
 
     # ----- first-response SLA ---------------------------------------------------------
