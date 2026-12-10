@@ -10,6 +10,7 @@ vi.mock("../leads/routing-client", () => ({
 }));
 
 import { accountInitials, SettingsMenu } from "./settings-menu";
+import { forgetLayout } from "./layout-choice/layout-store";
 import type { Allowance } from "../acquisition-client";
 import { guideOffKey } from "../guide-progress";
 import { FIRST_CALL_GUIDE } from "../guide-registry";
@@ -406,6 +407,63 @@ it("offers invitations and Create apart, even with one workspace", async () => {
   await act(async () => create.click());
   expect(onClose).toHaveBeenCalled();
   expect(onCreateOrganisation).toHaveBeenCalledTimes(1);
+});
+
+it("computers: Edit my profile first, then the layout; the phone sheet has neither", async () => {
+  // UX research 11 Dec (R5) and Layout: Classic / New (owner, 11 Dec 2026).
+  forgetLayout();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          mine: null,
+          team: "classic",
+          invite: false,
+          can_set_team: false,
+        }),
+        { status: 200 },
+      ),
+    ),
+  );
+  const desktop = (wide: boolean) =>
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (query: string) => ({
+        matches:
+          query === SHEET_PHONE_QUERY
+            ? !wide
+            : query === "(min-width: 900px)" && wide,
+        addEventListener() {},
+        removeEventListener() {},
+      }),
+    });
+  desktop(true);
+  const card = await open({ organisation: true }, orgAccess("member"));
+  await until(() => card.querySelector('[role="radiogroup"]') !== null);
+  const rows = [
+    ...card.querySelectorAll<HTMLElement>("a[href], button"),
+  ].filter((item) => !item.hasAttribute("data-log-out"));
+  expect(rows[0].textContent).toBe("Edit my profile");
+  expect(rows[0].getAttribute("href")).toBe("/settings/profile");
+  // Focus starts on it, never on Sign out.
+  expect(document.activeElement).toBe(rows[0]);
+  expect(card.querySelector('[role="radiogroup"]')?.textContent).toContain(
+    "Everything one click away from a labelled menu.",
+  );
+  await act(async () => root.unmount());
+  host.remove();
+
+  desktop(false);
+  const sheet = await open({ organisation: true }, orgAccess("member"));
+  // The phone sheet keeps its own Edit my profile row (with its hint), unchanged.
+  expect(
+    [...sheet.querySelectorAll("a")].filter(
+      (link) => link.textContent === "Edit my profile",
+    ),
+  ).toEqual([]);
+  expect(sheet.querySelector('[role="radiogroup"]')).toBeNull();
+  forgetLayout();
 });
 
 it("offers Sign out next to who is signed in, without focusing it", async () => {

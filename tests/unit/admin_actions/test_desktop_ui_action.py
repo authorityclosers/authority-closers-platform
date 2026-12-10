@@ -21,6 +21,8 @@ def test_catalog_entry() -> None:
     assert not item.destructive and not item.bulk
     tenant = str(uuid4())
     assert item.input.model_validate({"tenant_id": tenant, "ui": "calm"}).ui == "calm"
+    # "choose" (11 Dec 2026): classic until each person picks, each invited once.
+    assert item.input.model_validate({"tenant_id": tenant, "ui": "choose"}).ui == "choose"
     for bad in ({"tenant_id": tenant}, {"tenant_id": tenant, "ui": "dark"}):
         with pytest.raises(ValidationError):
             item.input.model_validate(bad)
@@ -30,7 +32,8 @@ def test_settings_reader_defaults_to_classic() -> None:
     assert DEFAULT_SETTINGS["desktop_ui"] == "classic"
     assert desktop_ui({}) == "classic"
     assert desktop_ui({"desktop_ui": "calm"}) == "calm"
-    for odd in ("Calm", "", None, 1, "new"):
+    assert desktop_ui({"desktop_ui": "choose"}) == "choose"
+    for odd in ("Calm", "", None, 1, "new", "Choose"):
         assert desktop_ui({"desktop_ui": odd}) == "classic"
     assert (
         SettingsView(
@@ -38,7 +41,7 @@ def test_settings_reader_defaults_to_classic() -> None:
         ).desktop_ui
         == "classic"
     )
-    # Only the platform admin action sets it: the app's settings command does not carry it.
+    # The admin action and the owners' own route set it: the settings command does not carry it.
     assert "desktop_ui" not in SettingsCommand.model_fields
 
 

@@ -139,6 +139,7 @@ import {
 } from "../organisation/organisation-api";
 import { accountInitials } from "./account-initials";
 import { useQuiet } from "./quiet";
+import { LayoutSync } from "./layout-choice/layout-choice";
 import { useReportWaiting } from "../bug-report/open";
 import { LocalSettingsButton } from "../live-data-banner";
 import { AccountAvatarImage } from "../speaker-avatar";
@@ -2553,7 +2554,16 @@ function LightboxShellFrame({
         />
       )}
       {guest || !(quiet || reportWaiting) ? null : <BugReportHost />}
-      {guest || !quiet ? null : <FeedbackHost />}
+      {guest || !quiet ? null : (
+        <>
+          <FeedbackHost />
+          {/* The desktop layout (Classic or New): one read per workspace
+              once quiet, the first-paint cookies kept in step, and the
+              one-time invite. Nothing below 900 px. In this slot, so the
+              first render's markup stays byte-identical. */}
+          <LayoutSync />
+        </>
+      )}
       {guest ? null : (
         <AddSheet
           open={addOpen}

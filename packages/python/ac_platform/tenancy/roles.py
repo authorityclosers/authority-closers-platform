@@ -79,6 +79,8 @@ _OWN_WRITES: Final[tuple[str, ...]] = (
     "/v1/me/account-deletion",
     "/v1/me/app-updates",
     "/v1/me/connected-apps",
+    # Their own desktop layout and its one-time invite (layout_prefs.py); never the company's.
+    "/v1/lead-desk/layout",
     "/v1/updates/seen",
     "/v1/notifications/read",
     "/v1/notifications/read-all",

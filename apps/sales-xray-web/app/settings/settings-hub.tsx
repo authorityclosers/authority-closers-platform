@@ -60,6 +60,7 @@ import {
 } from "./settings-sections";
 import { SetupHero, useSetup, type SetupFacts } from "./setup-checklist";
 import { ThemePills } from "./theme-pills";
+import { LayoutChoice } from "../shell/layout-choice/layout-choice";
 import styles from "./settings-hub.module.css";
 import shellStyles from "./settings-shell.module.css";
 import { Skeleton } from "../ui/kit";
@@ -376,6 +377,14 @@ function Rows({
   );
 }
 
+/**
+ * The Layout row, beside Look (computers only; nothing below 900 px): Classic
+ * or New, kept for you on every computer (owner, 11 Dec 2026).
+ */
+export function LayoutRow() {
+  return <LayoutChoice variant="settings" as="li" />;
+}
+
 /** The Look row: Light or Dark. */
 export function LookRow() {
   const theme = useTheme();
@@ -611,7 +620,9 @@ function PersonalHub() {
     <>
       <RecordingHero state={recording} />
       <ProfileCard />
-      <Rows label="Just me" sections={mine} values={values} />
+      <Rows label="Just me" sections={mine} values={values}>
+        <LayoutRow />
+      </Rows>
       <Rows label="This phone" sections={phone} values={values}>
         <LookRow />
       </Rows>
@@ -672,6 +683,7 @@ export function SettingsGroupView({ group }: { group: SettingsGroup }) {
           <section className={styles.block} aria-label="Look">
             <ul className={styles.rows}>
               <LookRow />
+              <LayoutRow />
             </ul>
           </section>
           <SignOutCard />

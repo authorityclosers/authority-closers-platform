@@ -11,6 +11,9 @@ competitor teardown 19 and 20, 1 Nov 2026).
 - ``POST /notifications/test``: a test to this person's own phones now.
 - ``GET|PUT /sounds``: the sound for each moment, the team's and this person's own (round-2
   board 4, 20 Nov 2026); ``PUT /sounds/team``: the team's sounds (owners, admins, managers).
+- ``GET|PUT /layout``: this person's desktop layout, Classic or New, and the company default
+  (owner, 11 Dec 2026); ``PUT /layout/invite``: "Not now" to the one-time invite;
+  ``PUT /settings/layout``: the company default (owners and admins). See ``layout_prefs``.
 
 Same workspace rule as the CRM's own routes. The work is in ``owner_alerts``.
 """
@@ -30,7 +33,7 @@ from ac_platform.http.auth import require_safe_origin
 from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
-from ac_platform.lead_desk import notify_prefs, owner_alerts, push, sound_prefs
+from ac_platform.lead_desk import layout_prefs, notify_prefs, owner_alerts, push, sound_prefs
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.tenancy.models import Membership, Organisation
 
@@ -244,5 +247,36 @@ def install_owner_alerts_http(application: FastAPI, ctx: RouteContext) -> None:
         no_query(request)
         async with desk_for(request, response, write=True) as desk:
             return await sound_prefs.save_team(desk, command)
+
+    @router.get("/layout", response_model=layout_prefs.LayoutView)
+    async def layout_view(request: Request, response: Response) -> layout_prefs.LayoutView:
+        no_query(request)
+        async with desk_for(request, response, manager=False) as desk:
+            return await layout_prefs.view(desk)
+
+    @router.put("/layout", response_model=layout_prefs.LayoutView)
+    async def layout_save(
+        command: layout_prefs.LayoutCommand, request: Request, response: Response
+    ) -> layout_prefs.LayoutView:
+        no_query(request)
+        async with desk_for(request, response, write=True, manager=False) as desk:
+            return await layout_prefs.save_mine(desk, command)
+
+    @router.put("/layout/invite", response_model=layout_prefs.LayoutView)
+    async def layout_invite_answer(
+        command: layout_prefs.InviteCommand, request: Request, response: Response
+    ) -> layout_prefs.LayoutView:
+        no_query(request)
+        async with desk_for(request, response, write=True, manager=False) as desk:
+            return await layout_prefs.answer_invite(desk, command)
+
+    @router.put("/settings/layout", response_model=layout_prefs.LayoutView)
+    async def layout_team_save(
+        command: layout_prefs.TeamLayoutCommand, request: Request, response: Response
+    ) -> layout_prefs.LayoutView:
+        """The company default: owners and admins only (layout_prefs.save_team checks)."""
+        no_query(request)
+        async with desk_for(request, response, write=True, manager=False) as desk:
+            return await layout_prefs.save_team(desk, command)
 
     application.include_router(router)

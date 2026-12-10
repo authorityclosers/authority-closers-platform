@@ -92,15 +92,18 @@ export function sidebarInitScript(): string {
  * "calm" only on a window at least 900 px wide whose layout resolves to calm,
  * so CSS scoped to `[data-ui="calm"]` can never reach a phone. Resolution:
  * the global kill (seen by the app, remembered in DESKTOP_UI_OFF_COOKIE) →
- * the viewer's own cookie (`?ui=calm|classic`, `?ui=auto` clears it) → the
- * workspace's setting, mirrored in WORKSPACE_UI_COOKIE → classic.
+ * the viewer's testing cookie (`?ui=calm|classic`, `?ui=auto` clears it) →
+ * the person's own pick (Layout: Classic / New, kept on their settings and
+ * mirrored in PERSON_UI_COOKIE) → the company default, mirrored in
+ * WORKSPACE_UI_COOKIE → classic.
  */
 export const DESKTOP_UI_ATTRIBUTE = "data-ui";
 export const DESKTOP_UI_COOKIE = "sx-ui";
+export const PERSON_UI_COOKIE = "sx-ui-me";
 export const WORKSPACE_UI_COOKIE = "sx-ui-ws";
 export const DESKTOP_UI_OFF_COOKIE = "sx-ui-off";
 export const DESKTOP_UI_MEDIA = "(min-width: 900px)";
-/** The viewer's own choice lasts a year; the workspace mirror a month. */
+/** The viewer's and the person's cookies last a year; the workspace mirror a month. */
 export const DESKTOP_UI_COOKIE_DAYS = 365;
 
 /** For the root layout, before the page paints: html[data-ui] from the switch. */
@@ -108,12 +111,13 @@ export function desktopUiInitScript(): string {
   const names = JSON.stringify({
     attr: DESKTOP_UI_ATTRIBUTE,
     viewer: DESKTOP_UI_COOKIE,
+    person: PERSON_UI_COOKIE,
     workspace: WORKSPACE_UI_COOKIE,
     off: DESKTOP_UI_OFF_COOKIE,
     media: DESKTOP_UI_MEDIA,
     age: DESKTOP_UI_COOKIE_DAYS * 86400,
   });
-  return `(function(){try{var n=${names},d=document.documentElement,m=/[?&]ui=(calm|classic|auto)(?:&|#|$)/.exec(location.search),t="; Path=/; SameSite=Lax"+(location.protocol==="https:"?"; Secure":"");if(m)document.cookie=n.viewer+"="+(m[1]==="auto"?"; Max-Age=0":m[1]+"; Max-Age="+n.age)+t;var c=document.cookie,r=function(k){var x=new RegExp("(?:^|; )"+k+"=(calm|classic|1)(?:;|$)").exec(c);return x?x[1]:null},o=r(n.viewer),w=r(n.workspace),ui=r(n.off)==="1"?"classic":o||w||"classic",wide=typeof matchMedia==="function"&&matchMedia(n.media).matches;d.setAttribute(n.attr,ui==="calm"&&wide?"calm":"classic")}catch(e){}})();`;
+  return `(function(){try{var n=${names},d=document.documentElement,m=/[?&]ui=(calm|classic|auto)(?:&|#|$)/.exec(location.search),t="; Path=/; SameSite=Lax"+(location.protocol==="https:"?"; Secure":"");if(m)document.cookie=n.viewer+"="+(m[1]==="auto"?"; Max-Age=0":m[1]+"; Max-Age="+n.age)+t;var c=document.cookie,r=function(k){var x=new RegExp("(?:^|; )"+k+"=(calm|classic|1)(?:;|$)").exec(c);return x?x[1]:null},o=r(n.viewer),p=r(n.person),w=r(n.workspace),ui=r(n.off)==="1"?"classic":o||p||w||"classic",wide=typeof matchMedia==="function"&&matchMedia(n.media).matches;d.setAttribute(n.attr,ui==="calm"&&wide?"calm":"classic")}catch(e){}})();`;
 }
 
 /** Keep the pre-paint attribute in step with the person's choice. */
