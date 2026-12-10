@@ -1,0 +1,354 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  areaFor,
+  calmAreas,
+  calmPanel,
+  litItem,
+  type CalmAreaKey,
+  type CalmViewer,
+} from "./calm-areas";
+import map from "./ia-routes.json";
+import { manageHref, manageNav } from "./manage-nav";
+
+const org = (role: string): CalmViewer => ({ kind: "organisation", role });
+const OWNER = org("owner");
+const ADMIN = org("admin");
+const MANAGER = org("manager");
+const SELLER = org("member");
+const VIEWER = org("viewer");
+const FINANCE = org("finance");
+const PERSONAL: CalmViewer = { kind: "personal", role: null };
+const GUEST: CalmViewer = { kind: "guest", role: null };
+
+const labels = (viewer: CalmViewer) =>
+  calmAreas(viewer).map((area) =>
+    area.readOnly ? `${area.label} (read only)` : area.label,
+  );
+const rows = (key: CalmAreaKey, viewer: CalmViewer) =>
+  calmPanel(key, viewer).flatMap((section) =>
+    section.items.map((item) =>
+      item.readOnly ? `${item.label} (read only)` : item.label,
+    ),
+  );
+
+describe("the rail's areas (IA §1.2, exact labels in order)", () => {
+  const ALL = [
+    "Home",
+    "Tasks",
+    "Leads",
+    "Chats",
+    "Calls",
+    "Ask Dipak",
+    "Results",
+    "Manage",
+  ];
+  it.each([
+    ["owner", OWNER, ALL],
+    ["admin", ADMIN, ALL],
+    ["sales manager", MANAGER, ALL],
+    ["salesperson", SELLER, ALL.slice(0, 7)],
+    [
+      "viewer",
+      VIEWER,
+      [
+        "Home",
+        "Leads (read only)",
+        "Calls",
+        "Ask Dipak",
+        "Results",
+        "Manage (read only)",
+      ],
+    ],
+    [
+      "finance",
+      FINANCE,
+      ["Home", "Calls", "Ask Dipak", "Results", "Manage (read only)"],
+    ],
+    [
+      "personal workspace",
+      PERSONAL,
+      ["Home", "Leads", "Calls", "Ask Dipak", "Results"],
+    ],
+    ["signed out", GUEST, ["Home", "Upload a call", "Sign in"]],
+  ])("%s", (_, viewer, expected) => {
+    expect(labels(viewer)).toEqual(expected);
+  });
+
+  it("never shows Tasks, Leads or Chats without leads.work (finance)", () => {
+    const keys = calmAreas(FINANCE).map((area) => area.key);
+    for (const key of ["tasks", "leads", "chats"])
+      expect(keys).not.toContain(key);
+  });
+
+  it("opens each area on a page that exists today", () => {
+    const hrefs = Object.fromEntries(
+      calmAreas(OWNER).map((area) => [area.key, area.href]),
+    );
+    expect(hrefs).toEqual({
+      home: "/dashboard",
+      tasks: "/leads?tab=tasks",
+      leads: "/leads",
+      chats: "/chats",
+      calls: "/analysis/calls",
+      ask: "/ask-dipak",
+      results: "/reports",
+      manage: "/settings/team",
+    });
+    // Finance opens Manage on Plan & billing (IA §1.2).
+    expect(manageHref(FINANCE)).toBe("/settings/plan");
+    expect(calmAreas(GUEST, { uploadHref: "/?new=1" })[1].href).toBe("/?new=1");
+  });
+});
+
+describe("the side panel's pages", () => {
+  it("Home: shortcuts by role", () => {
+    expect(rows("home", OWNER)).toEqual([
+      "Add a lead",
+      "Upload calls",
+      "Invite people",
+    ]);
+    expect(rows("home", SELLER)).toEqual(["Add a lead", "Upload calls"]);
+    expect(rows("home", PERSONAL)).toEqual(["Upload calls"]);
+    expect(rows("home", GUEST)).toEqual([]);
+    // Pages of no area (You) keep Home's shortcuts.
+    expect(rows(null as unknown as CalmAreaKey, SELLER)).toEqual(
+      rows("home", SELLER),
+    );
+  });
+
+  it("Tasks: the buckets, then My work", () => {
+    expect(rows("tasks", SELLER)).toEqual([
+      "Overdue",
+      "Today",
+      "Upcoming",
+      "My work",
+    ]);
+  });
+
+  it("Leads: the views; the Bin only for those who may delete", () => {
+    const views = [
+      "To call today",
+      "Never called",
+      "Follow-ups today",
+      "All leads",
+      "Board",
+      "Found in calls",
+      "Notes",
+      "Test leads",
+      "Archived",
+    ];
+    expect(rows("leads", OWNER)).toEqual([...views, "Bin"]);
+    expect(rows("leads", ADMIN)).toEqual([...views, "Bin"]);
+    expect(rows("leads", MANAGER)).toEqual(views);
+    expect(rows("leads", SELLER)).toEqual(views);
+    expect(rows("leads", VIEWER)).toEqual(
+      views.map((view) => `${view} (read only)`),
+    );
+    const personal = calmPanel("leads", PERSONAL);
+    expect(personal[0].items).toEqual([]);
+    expect(personal[0].note).toBe("Leads work inside a company");
+    // Never called and Follow-ups today sit under To call today.
+    const subs = calmPanel("leads", SELLER)[0].items.filter((item) => item.sub);
+    expect(subs.map((item) => item.label)).toEqual([
+      "Never called",
+      "Follow-ups today",
+    ]);
+  });
+
+  it("Chats has no panel pages", () => {
+    expect(calmPanel("chats", SELLER)).toEqual([]);
+  });
+
+  it("Calls: the views, recording setup for team viewers, Upload calls", () => {
+    expect(rows("calls", SELLER)).toEqual([
+      "All calls",
+      "Needs review",
+      "Reports ready",
+      "Your phone calls",
+      "Older calls",
+      "Upload calls",
+    ]);
+    expect(rows("calls", MANAGER)).toContain("Call recording set up");
+    expect(
+      calmPanel("calls", SELLER, { uploadHref: "/?new=1" })[0].items.at(-1)
+        ?.href,
+    ).toBe("/?new=1");
+  });
+
+  it("Ask Dipak: Chat, Lessons, Missions, Saved", () => {
+    expect(rows("ask", PERSONAL)).toEqual([
+      "Chat",
+      "Lessons",
+      "Missions",
+      "Saved",
+    ]);
+  });
+
+  it.each([
+    [
+      "owner",
+      OWNER,
+      [
+        "Overview",
+        "Growth",
+        "Coaching",
+        "Insights",
+        "Numbers",
+        "Messages sent",
+      ],
+    ],
+    [
+      "salesperson",
+      SELLER,
+      ["Overview", "Growth", "Coaching", "Numbers", "Messages sent"],
+    ],
+    [
+      "viewer",
+      VIEWER,
+      ["Overview", "Growth", "Insights", "Numbers", "Messages sent"],
+    ],
+    ["finance", FINANCE, ["Overview", "Coaching"]],
+    ["personal", PERSONAL, ["Overview", "Coaching"]],
+  ])("Results for %s (IA §1.4)", (_, viewer, expected) => {
+    expect(rows("results", viewer)).toEqual(expected);
+  });
+});
+
+describe("Manage's groups (IA §1.5, last paragraph)", () => {
+  const groups = (viewer: CalmViewer) =>
+    manageNav(viewer).map((group) => [
+      group.label,
+      group.items.map((item) =>
+        item.readOnly ? `${item.label} (read only)` : item.label,
+      ),
+    ]);
+  const PEOPLE = ["Team & roles", "Targets & nudges"];
+  const LEADS = [
+    "Facebook & forms",
+    "Choose forms",
+    "Who gets which leads",
+    "Lead stages",
+    "Other lead sources",
+    "Messages & AI replies",
+    "Tags",
+  ];
+  const CALLS = ["Recordings & phones", "AI on calls", "Alert sounds"];
+
+  it("owners and admins see all four groups", () => {
+    const all = [
+      ["People", PEOPLE],
+      ["Leads", LEADS],
+      ["Calls", CALLS],
+      [
+        "Company",
+        [
+          "Workspace",
+          "Plan & billing",
+          "Connections",
+          "Developers",
+          "Notification defaults",
+        ],
+      ],
+    ];
+    expect(groups(OWNER)).toEqual(all);
+    expect(groups(ADMIN)).toEqual(all);
+  });
+
+  it("managers see all but Plan & billing and Developers", () => {
+    expect(groups(MANAGER)).toEqual([
+      ["People", PEOPLE],
+      ["Leads", LEADS],
+      ["Calls", CALLS],
+      [
+        "Company",
+        ["Workspace (read only)", "Connections", "Notification defaults"],
+      ],
+    ]);
+  });
+
+  it("viewers see People and Workspace, read only", () => {
+    expect(groups(VIEWER)).toEqual([
+      ["People", ["Team & roles (read only)"]],
+      ["Company", ["Workspace (read only)"]],
+    ]);
+  });
+
+  it("finance sees Plan & billing, plus Workspace and Team & roles read only", () => {
+    expect(groups(FINANCE)).toEqual([
+      ["People", ["Team & roles (read only)"]],
+      ["Company", ["Workspace (read only)", "Plan & billing"]],
+    ]);
+  });
+
+  it("salespeople and personal workspaces get no Manage", () => {
+    expect(manageNav(SELLER)).toEqual([]);
+    expect(manageNav(PERSONAL)).toEqual([]);
+    expect(manageNav(GUEST)).toEqual([]);
+  });
+
+  it("keeps Duplicates hidden until it has a page (S7b)", () => {
+    expect(rows("manage", OWNER)).not.toContain("Duplicates");
+  });
+});
+
+describe("areaFor (IA §2): every address in the route map", () => {
+  const KEY: Record<string, CalmAreaKey | null> = {
+    Home: "home",
+    Tasks: "tasks",
+    Leads: "leads",
+    Chats: "chats",
+    Calls: "calls",
+    "Ask Dipak": "ask",
+    Results: "results",
+    Manage: "manage",
+    You: null,
+    Help: null,
+    outside: null,
+    public: null,
+  };
+  type Row = { old: string; path: string | null; area: string };
+  const routes = (map.routes as Row[]).filter((row) => row.path !== null);
+
+  it.each(routes.map((row) => [row.old, row.area]))("%s → %s", (old, area) => {
+    const concrete = old.replace(/<[^>]+>/g, "x").replace(/…/g, "x");
+    const [address] = concrete.split("#");
+    const [pathname, search = ""] = address.split("?");
+    expect(areaFor(pathname, search)).toBe(KEY[area]);
+  });
+
+  it("reads the review fixtures as the pages they show", () => {
+    expect(areaFor("/review-fixture/home", "ui=calm")).toBe("home");
+    expect(areaFor("/review-fixture/leads", "ui=calm")).toBe("leads");
+    expect(areaFor("/review-fixture/hub", "")).toBe("manage");
+    expect(areaFor("/review-fixture/settings", "")).toBeNull();
+    expect(areaFor("/review-fixture/kit", "")).toBeNull();
+  });
+});
+
+describe("the lit panel row", () => {
+  it.each([
+    ["leads", SELLER, "/leads", "", "leads:to-call"],
+    ["leads", SELLER, "/leads", "tab=board", "leads:board"],
+    ["leads", SELLER, "/leads", "tab=all&stage=open&q=a", "leads:all"],
+    ["leads", SELLER, "/leads", "tab=all&stage=test", "leads:test"],
+    ["leads", SELLER, "/leads", "contact=never", "leads:never"],
+    ["leads", OWNER, "/leads/shelf", "shelf=bin", "leads:bin"],
+    ["leads", SELLER, "/prospects/abc", "", "leads:found"],
+    ["calls", SELLER, "/analysis/calls", "tab=review", "calls:review"],
+    ["calls", SELLER, "/analysis/calls", "q=pune", "calls:all"],
+    ["ask", SELLER, "/ask-dipak", "lesson=L12", "ask:lessons"],
+    ["results", SELLER, "/performance", "", "results:growth"],
+    ["results", OWNER, "/organisation", "tab=analytics", "results:numbers"],
+    ["manage", OWNER, "/settings/team", "", "people:team"],
+    ["manage", OWNER, "/organisation/stages", "", "leads:stages"],
+    ["manage", OWNER, "/settings/sources", "", "leads:facebook"],
+    ["manage", OWNER, "/account/billing/return", "order=1", "company:plan"],
+  ] as const)("%s: %s ?%s lights %s", (area, viewer, path, search, key) => {
+    expect(litItem(calmPanel(area, viewer), path, search)).toBe(key);
+  });
+
+  it("lights nothing on Manage's hub", () => {
+    expect(litItem(calmPanel("manage", OWNER), "/organisation", "")).toBe(null);
+  });
+});

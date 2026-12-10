@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { calmAreas, calmPanel, type CalmViewer } from "./calm-areas";
 import map from "./ia-routes.json";
 
 /**
@@ -116,5 +117,106 @@ describe("calm desktop reach (IA §2)", () => {
     expect(area("/settings/profile")).toBe("You");
     expect(area("/prospects")).toBe("Leads");
     expect(area("/login?next=")).toBe("outside");
+  });
+});
+
+// The calm panel (BUILD-PLAN S1a): every IA §1.3 and §1.5 destination is
+// reachable from the rail and panel for the roles that may open it, and
+// every address they open exists today.
+const viewers: Record<string, CalmViewer> = {
+  owner: { kind: "organisation", role: "owner" },
+  admin: { kind: "organisation", role: "admin" },
+  manager: { kind: "organisation", role: "manager" },
+  member: { kind: "organisation", role: "member" },
+  viewer: { kind: "organisation", role: "viewer" },
+  finance: { kind: "organisation", role: "finance" },
+  personal: { kind: "personal", role: null },
+};
+const opens = (viewer: CalmViewer) => {
+  const areas = calmAreas(viewer);
+  return new Set(
+    [
+      ...areas.map((area) => area.href),
+      ...areas.flatMap((area) =>
+        calmPanel(area.key, viewer).flatMap((section) =>
+          section.items.map((item) => item.href),
+        ),
+      ),
+    ].map((href) => href.split(/[?#]/)[0]),
+  );
+};
+
+describe("calm panel reach (IA §1.3, §1.5)", () => {
+  it.each(Object.keys(viewers))(
+    "opens only addresses that exist (%s)",
+    (role) => {
+      const missing = [...opens(viewers[role])].filter(
+        (path) => !reachable(path),
+      );
+      expect(missing).toEqual([]);
+    },
+  );
+
+  it("reaches every area's pages (IA §1.3) for an owner", () => {
+    const owner = opens(viewers.owner);
+    for (const path of [
+      "/dashboard",
+      "/leads",
+      "/leads/notes",
+      "/leads/shelf",
+      "/prospects",
+      "/chats",
+      "/analysis/calls",
+      "/analysis",
+      "/analysis/new",
+      "/ask-dipak",
+      "/reports",
+      "/growth",
+      "/coaching",
+      "/organisation/insights",
+      "/outreach",
+    ])
+      expect(owner, path).toContain(path);
+  });
+
+  it.each([
+    [
+      "owner",
+      [
+        "/settings/team",
+        "/settings/sources",
+        "/settings/lead-rules",
+        "/settings/stages",
+        "/settings/ai-replies",
+        "/settings/phones",
+        "/settings/call-ai",
+        "/settings/team-sounds",
+        "/settings/organisation",
+        "/settings/plan",
+        "/settings/apps",
+        "/settings/developers",
+      ],
+      [],
+    ],
+    [
+      "manager",
+      ["/settings/team", "/settings/lead-rules", "/settings/apps"],
+      ["/settings/plan", "/settings/developers"],
+    ],
+    [
+      "viewer",
+      ["/settings/team", "/settings/organisation"],
+      ["/settings/lead-rules", "/settings/plan"],
+    ],
+    [
+      "finance",
+      ["/settings/plan", "/settings/organisation", "/settings/team"],
+      ["/settings/lead-rules", "/settings/developers"],
+    ],
+    ["member", [], ["/settings/team", "/settings/plan"]],
+  ])("Manage reaches what a %s may open (IA §1.5)", (role, has, hasNot) => {
+    const paths = opens(viewers[role]);
+    for (const path of has) expect(paths, path).toContain(path);
+    for (const path of hasNot) expect(paths, path).not.toContain(path);
   });
 });
