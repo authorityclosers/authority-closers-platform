@@ -19,11 +19,15 @@ import {
   takePendingCall,
   whatsappHref,
   readDesk,
+  readLead,
+  readLeadAhead,
   readNext,
   LeadsError,
+  setAheadScope,
   splitList,
   type LeadRow,
 } from "./leads-client";
+import { moveLead } from "./pipeline/pipeline-client";
 
 const NOW = new Date(2026, 9, 16, 11, 30, 0);
 
@@ -133,6 +137,35 @@ describe("plain numbers and times", () => {
 });
 
 describe("API client", () => {
+  it("reads the saved stage even when a prefetch starts during the move", async () => {
+    const lead = row();
+    const updated = row({ revision: 3, stage: "interested" });
+    let finishStage!: () => void;
+    const stageResponse = new Promise<Response>((resolve) => {
+      finishStage = () => resolve(Response.json({ revision: updated.revision }));
+    });
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockReturnValueOnce(stageResponse)
+      .mockResolvedValueOnce(Response.json({ lead }))
+      .mockResolvedValueOnce(Response.json({ lead: updated }));
+    vi.stubGlobal("fetch", fetcher);
+    setAheadScope("stage-save-test");
+    try {
+      const saving = moveLead(lead, "interested");
+      readLeadAhead(lead.lead_id);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      finishStage();
+      await saving;
+
+      const detail = await readLead(lead.lead_id);
+      expect(detail.lead).toMatchObject({ revision: 3, stage: "interested" });
+      expect(fetcher).toHaveBeenCalledTimes(3);
+    } finally {
+      setAheadScope(null);
+    }
+  });
+
   it("shows the server's plain refusal and keeps the status", async () => {
     vi.stubGlobal(
       "fetch",

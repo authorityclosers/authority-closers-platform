@@ -795,6 +795,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       response.status,
     );
   }
+  if (write) {
+    // A prefetch may have read the old revision while the write was in flight.
+    ahead.clear();
+    forgetSharedReads();
+  }
   // Names with capitals on every screen (owner, 22 Oct); stored as typed.
   return withDisplayNames((await response.json()) as T, PEOPLE);
 }
