@@ -1,6 +1,7 @@
 """Fictional PostgreSQL proof of the slice-3 admin actions (leads and lead rules): add, list,
-show, assign, stage, shelve and their undo, the lead rules, lead settings and work hours, and
-the production snapshot gate on a big bulk change."""
+show, assign, stage, shelve and their undo, the lead rules, lead settings and work hours, the
+desktop layout switch (org.set_desktop_ui), and the production snapshot gate on a big bulk
+change."""
 
 # ruff: noqa: F811 - imported relational pytest fixture
 import asyncio
@@ -288,6 +289,26 @@ def test_lead_admin_actions(postgres_harness, monkeypatch):  # noqa: F811
                 assert (await call("rules.show", {}))["result"]["settings"][
                     "auto_reassign"
                 ] is False
+
+                # The desktop layout switch (desktop_calm, BUILD-PLAN S0): a dry run keeps it,
+                # apply turns it on, undo puts it back; the lead settings do not move.
+                def layout(shown):
+                    return shown["result"]["settings"]["desktop_ui"]
+
+                assert layout(await call("rules.show", {})) == "classic"
+                dry = await call("org.set_desktop_ui", {"ui": "calm"})
+                assert dry["before"] == {"desktop_ui": "classic"}
+                assert dry["after"] == {"desktop_ui": "calm"}
+                assert layout(await call("rules.show", {})) == "classic"
+                calm = await call("org.set_desktop_ui", {"ui": "calm"}, apply=True)
+                assert calm["after"] == {"desktop_ui": "calm"}
+                shown = await call("rules.show", {})
+                assert layout(shown) == "calm"
+                assert shown["result"]["settings"]["auto_reassign"] is False
+                same = await call("org.set_desktop_ui", {"ui": "calm"}, apply=True)
+                assert same["applied"] is False
+                await call("admin.undo", {"run_id": calm["run_id"]}, apply=True)
+                assert layout(await call("rules.show", {})) == "classic"
                 hours = await call(
                     "rules.set_work_hours",
                     {"days": [0, 1, 2, 3, 4, 5], "start": "10:00", "end": "19:00"},

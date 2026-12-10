@@ -18,7 +18,8 @@ jobs:
   visual-advisory:
     runs-on: ubuntu-24.04
     # 19 Nov 2026: the render outgrew 8 min (v1.88 PR #649 was cancelled twice at 8 min).
-    timeout-minutes: 20
+    # 10 Dec 2026: the desktop switch frames (BUILD-PLAN S0) add 84 captures to a full run.
+    timeout-minutes: 30
     # Deliberately advisory, including tool/setup failures. No status or PR writes.
     continue-on-error: true
     steps:
@@ -56,9 +57,18 @@ jobs:
         run: |
           node --test scripts/ci/sales_xray_visual.test.mjs
           python -m unittest discover -s scripts/ci -p 'sales_xray_visual_report_test.py'
+          python -m unittest discover -s scripts/ci -p 'sx_desktop_fence_test.py'
           pnpm exec prettier --check .github/workflows/sales-xray-visual.yml scripts/ci/sales_xray_visual.mjs scripts/ci/sales_xray_visual.test.mjs
+      - name: Desktop fence (no CSS or calm component can reach a phone)
+        if: github.event_name == 'pull_request'
+        # Its verdict is read at hand-off (SHIP-REQ); the renders still run after a FAIL.
+        continue-on-error: true
+        env:
+          VISUAL_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python scripts/ci/sx_desktop_fence.py "$VISUAL_BASE_SHA" HEAD
       - name: Render with frozen time and no external/API requests
-        timeout-minutes: 5
+        # The renderer stops itself first (renderDeadline in sales_xray_visual.mjs, 15 min at most).
+        timeout-minutes: 17
         run: node scripts/ci/sales_xray_visual.mjs "$RUNNER_TEMP/visual-output" "$RUNNER_TEMP/visual-selection.json"
       - name: Build contact sheet, pixel diffs and count-only contract
         if: always()

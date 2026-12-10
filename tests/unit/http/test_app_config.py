@@ -64,3 +64,11 @@ def test_unknown_features_fail_open(features: str, caplog: pytest.LogCaptureFixt
 def test_invalid_message_is_omitted(message: str) -> None:
     config = read_app_config(Settings(_env_file=None, app_update_message=message))
     assert config.message is None
+
+
+def test_desktop_calm_is_a_known_feature() -> None:
+    """The desktop layout switch (BUILD-PLAN S0): off here beats every workspace and viewer."""
+    config = read_app_config(
+        Settings(_env_file=None, app_features_off="desktop_calm,press_feedback")
+    )
+    assert config.features_off == ["desktop_calm", "press_feedback"]

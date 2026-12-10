@@ -22,9 +22,16 @@ from PIL import Image, ImageChops, ImageDraw
 SCHEMA = "ac-sales-xray-visual/1"
 ARTIFACT = "sales-xray-visual-"
 SHA = re.compile(r"[0-9a-f]{40}\Z")
-PNG = re.compile(r"[a-z0-9-]+-(?:1440x900|390x844|360x780|393x851)\.png\Z")
-MAX_ARCHIVE = 50_000_000
-MAX_EXPANDED = 80_000_000
+PNG = re.compile(
+    r"[a-z0-9-]+-(?:1440x900|390x844|360x780|393x851|1280x800|1093x614|768x1024)\.png\Z"
+)
+# The desktop switch frames (BUILD-PLAN S0) raised the screenshots per run from 72 to 156,
+# each with its diff image: room for both, still bounded.
+MAX_ARCHIVE = 150_000_000
+MAX_EXPANDED = 250_000_000
+MAX_ENTRIES = 400
+# Below this width a frame is a phone or tablet frame: it must never change (phone zero).
+PHONE_BELOW = 900
 
 
 def gh_api(path: str, *, binary: bool = False) -> object:
@@ -35,7 +42,7 @@ def gh_api(path: str, *, binary: bool = False) -> object:
         [executable, "api", path],
         capture_output=True,
         check=True,
-        timeout=12,
+        timeout=90 if binary else 12,
     )
     if len(result.stdout) > MAX_ARCHIVE:
         raise ValueError("oversized response")
@@ -56,8 +63,17 @@ def choose_baseline(visual_runs: list[dict], green_shas: set[str], current_id: s
     return max(candidates, key=lambda run: run["created_at"], default=None)
 
 
-# 1440 and 390 are the first renders; 360 light and 393 dark are the framework's phone renders.
-RENDER_SIZES = {(1440, 900), (390, 844), (360, 780), (393, 851)}
+# 1440 and 390 are the first renders; 360 light and 393 dark are the framework's phone renders;
+# 1280, 1093 and 768 are the desktop switch sizes (BUILD-PLAN S0).
+RENDER_SIZES = {
+    (1440, 900),
+    (390, 844),
+    (360, 780),
+    (393, 851),
+    (1280, 800),
+    (1093, 614),
+    (768, 1024),
+}
 
 
 def load_png(data: bytes, name: str) -> Image.Image:
@@ -77,7 +93,7 @@ def unpack_baseline(data: bytes, output: Path, source_sha: str) -> set[str]:
         raise ValueError("oversized archive")
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         infos = archive.infolist()
-        if len(infos) > 100 or sum(item.file_size for item in infos) > MAX_EXPANDED:
+        if len(infos) > MAX_ENTRIES or sum(item.file_size for item in infos) > MAX_EXPANDED:
             raise ValueError("oversized archive")
         # Reject path traversal, duplicate names and symlinks, even for ignored files.
         names = [item.filename for item in infos]
@@ -217,6 +233,37 @@ def dom_findings(rows: list[dict]) -> list[str]:
     return lines
 
 
+def verdict(rows: list[dict]) -> dict:
+    """The switch pass rule's counts (BUILD-PLAN §2.2): phone frames (under 900 px, either
+    switch state), classic desktop frames, calm desktop frames; a frame with no diff is
+    'not compared', never 'unchanged'."""
+    counts = {"phone": 0, "classic": 0, "calm": 0, "not_compared": 0}
+    for row in rows:
+        diff = row.get("diff") or {}
+        changed = diff.get("changed_pixels")
+        if changed is None:
+            counts["not_compared"] += 1
+            continue
+        if not changed:
+            continue
+        width = (row.get("viewport") or {}).get("width") or 0
+        if width < PHONE_BELOW:
+            counts["phone"] += 1
+        elif row.get("ui") == "calm":
+            counts["calm"] += 1
+        else:
+            counts["classic"] += 1
+    return counts
+
+
+def verdict_line(counts: dict) -> str:
+    return (
+        f"phone frames changed: {counts['phone']} · classic desktop changed: "
+        f"{counts['classic']} · calm frames changed: {counts['calm']} · not compared: "
+        f"{counts['not_compared']}"
+    )
+
+
 def report(output: Path, baseline_dir: Path) -> dict:
     output.mkdir(parents=True, exist_ok=True)
     if (output / "receipt.json").is_file():
@@ -284,6 +331,10 @@ def report(output: Path, baseline_dir: Path) -> dict:
             f"{value(row['axe_critical_count'])} / {value(row['axe_incomplete_count'])} | "
             f"{diff_link} | {phone_checks(row)} |"
         )
+    counts = verdict(receipt["rows"])
+    receipt["verdict"] = counts
+    lines.insert(5, f"**Verdict:** {verdict_line(counts)}")
+    lines.insert(6, "")
     findings = dom_findings(receipt["rows"])
     if findings:
         lines.extend(

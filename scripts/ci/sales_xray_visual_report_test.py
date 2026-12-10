@@ -16,6 +16,8 @@ from sales_xray_visual_report import (
     pixel_diff,
     report,
     unpack_baseline,
+    verdict,
+    verdict_line,
 )
 
 SHA = "a" * 40
@@ -162,3 +164,79 @@ class PhoneRenderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DesktopSwitchTests(unittest.TestCase):
+    """BUILD-PLAN S0: the desktop switch frames and the one-line verdict."""
+
+    def test_switch_sizes_load(self):
+        for size in ((1280, 800), (1093, 614), (768, 1024)):
+            name = f"desk-home-calm-{size[0]}x{size[1]}.png"
+            self.assertEqual(load_png(image_bytes(size), name).size, size)
+        with self.assertRaises(ValueError):
+            load_png(image_bytes((1280, 800)), "desk-home-calm-1280x801.png")
+
+    def test_verdict_counts_phone_classic_calm_and_never_fakes_zero(self):
+        def row(width, ui, changed):
+            return {
+                "viewport": {"width": width, "height": 800},
+                "ui": ui,
+                "diff": {"changed_pixels": changed},
+            }
+
+        rows = [
+            row(390, "calm", 3),  # a phone frame with the switch on: still a phone change
+            row(768, None, 1),
+            row(1440, None, 5),  # an older frame: classic
+            row(1280, "classic", 2),
+            row(1093, "calm", 9),
+            row(1440, "calm", 0),
+            row(360, "classic", None),  # no baseline yet
+        ]
+        counts = verdict(rows)
+        self.assertEqual(counts, {"phone": 2, "classic": 2, "calm": 1, "not_compared": 1})
+        self.assertEqual(
+            verdict_line(counts),
+            "phone frames changed: 2 · classic desktop changed: 2 · calm frames changed: 1"
+            " · not compared: 1",
+        )
+
+    def test_report_prints_the_verdict(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output, baseline = root / "output", root / "baseline"
+            output.mkdir()
+            baseline.mkdir()
+            name = "desk-home-calm-1280x800.png"
+            Image.new("RGB", (1280, 800), "white").save(output / name)
+            Image.new("RGB", (1280, 800), "black").save(baseline / name)
+            row = {
+                "id": "desk-home-calm-1280x800",
+                "screenshot": name,
+                "capture_status": "measured",
+                "viewport": {"width": 1280, "height": 800},
+                "ui": "calm",
+                "overflow_px": 0,
+                "overflow_count": 0,
+                "console_error_count": 0,
+                "uncaught_exception_count": 0,
+                "axe_critical_count": 0,
+                "axe_incomplete_count": 0,
+            }
+            (output / "receipt.json").write_text(json.dumps({"source_sha": SHA, "rows": [row]}))
+            (baseline / "baseline.json").write_text(
+                json.dumps(
+                    {
+                        "status": "available",
+                        "run_id": "1",
+                        "source_sha": SHA,
+                        "screenshots": [name],
+                    }
+                )
+            )
+            result = report(output, baseline)
+            self.assertEqual(result["verdict"]["calm"], 1)
+            self.assertIn(
+                "phone frames changed: 0 · classic desktop changed: 0 · calm frames changed: 1",
+                (output / "report.md").read_text(),
+            )

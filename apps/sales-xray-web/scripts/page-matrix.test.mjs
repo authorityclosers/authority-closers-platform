@@ -75,7 +75,20 @@ describe("page matrix (AUT-1663)", () => {
         true,
       );
     }
-    expect(ROLES).toEqual(["guest", "member", "admin", "owner", "personal"]);
+    expect(ROLES).toEqual([
+      "guest",
+      "member",
+      "admin",
+      "owner",
+      "personal",
+      "manager",
+      "viewer",
+      "finance",
+    ]);
+    // A manager and a viewer read the team's calls; finance only their own.
+    for (const role of ["manager", "viewer"])
+      expect(list(role).length).toBeGreaterThan(member.length);
+    expect(list("finance").every((row) => !("owner_name" in row))).toBe(true);
   });
 
   it("names where each known fault is tracked, matched by route and role", () => {

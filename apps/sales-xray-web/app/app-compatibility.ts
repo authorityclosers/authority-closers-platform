@@ -1,4 +1,4 @@
-export const FEATURE_KEYS = ["press_feedback"] as const;
+export const FEATURE_KEYS = ["press_feedback", "desktop_calm"] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 export type AppConfig = {
   min_app_version: Record<"android" | "ios" | "desktop", string>;

@@ -9,7 +9,7 @@ Settings (all prefixed `AC_`):
 
 - `APP_MIN_ANDROID_VERSION`, `APP_MIN_IOS_VERSION`, `APP_MIN_DESKTOP_VERSION`
 - `APP_RECOMMENDED_ANDROID_VERSION`, `APP_RECOMMENDED_IOS_VERSION`, `APP_RECOMMENDED_DESKTOP_VERSION`
-- `APP_FEATURES_OFF`: comma-separated registered keys, currently `press_feedback` (tap feedback and its keyboard focus helper).
+- `APP_FEATURES_OFF`: comma-separated registered keys, currently `press_feedback` (tap feedback and its keyboard focus helper) and `desktop_calm` (the new Sales X-Ray desktop layout: off here keeps every workspace and viewer on the classic desktop; per workspace it is the admin action `org.set_desktop_ui`, per viewer the `?ui=calm|classic|auto` cookie).
 - `APP_UPDATE_MESSAGE`: optional plain text, at most 280 characters.
 
 Versions are three numeric parts, e.g. `1.10.2`, no leading zeroes, suffixes or
