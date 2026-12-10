@@ -2,8 +2,8 @@ import Link from "next/link";
 import { FlaskConical } from "lucide-react";
 
 import { clock, languageLabel } from "@/app/calls/call-data";
-import { adminRead } from "@/app/lib/server-api";
 import { normalizeSyntheticIndex } from "@/app/synthetic/synthetic-data";
+import { syntheticRead } from "@/app/synthetic/synthetic-read";
 import styles from "@/app/synthetic/synthetic.module.css";
 import {
   Badge,
@@ -50,8 +50,8 @@ export default async function SyntheticPage({
       (entry): entry is [string, string] => !!entry[1],
     ),
   );
-  const result = await adminRead(
-    `/v1/admin/conversation/synthetic?${query.toString() ? `${query}&` : ""}offset=${offset}&limit=50`,
+  const result = await syntheticRead(
+    `?${query.toString() ? `${query}&` : ""}offset=${offset}&limit=50`,
     normalizeSyntheticIndex,
   );
   const data = result.ok ? result.data : null;
@@ -75,7 +75,9 @@ export default async function SyntheticPage({
       <PageHeader
         title="Synthetic data"
         context={[
-          "The fictional synthetic-v1 calls, read-only",
+          data?.source === "sandbox"
+            ? "The AC Sandbox's imported calls, read-only"
+            : "The fictional synthetic-v1 calls, read-only",
           data ? `${data.total} of ${data.datasetTotal}` : null,
         ]}
       />

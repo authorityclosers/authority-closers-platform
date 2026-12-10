@@ -15,7 +15,10 @@ export type SyntheticRow = {
   durationMs: number | null;
 };
 export type SyntheticFacet = { value: string; count: number };
+/** The dataset folder, or the AC Sandbox's imported calls in the database. */
+export type SyntheticSource = "folder" | "sandbox";
 export type SyntheticIndex = {
+  source: SyntheticSource;
   label: string;
   total: number;
   datasetTotal: number;
@@ -28,6 +31,7 @@ export type SyntheticIndex = {
   };
 };
 export type SyntheticCall = {
+  source: SyntheticSource;
   label: string;
   call: SyntheticRow;
   participants: { role: string; name: string }[];
@@ -60,6 +64,8 @@ function row(raw: unknown): SyntheticRow {
     durationMs: read.optionalNumber(body.duration_ms),
   };
 }
+const source = (raw: unknown): SyntheticSource =>
+  raw === "sandbox" ? "sandbox" : "folder";
 const facets = (raw: unknown): SyntheticFacet[] =>
   read.array(raw).map((item) => {
     const body = read.object(item);
@@ -70,6 +76,7 @@ export function normalizeSyntheticIndex(raw: unknown): SyntheticIndex {
   const body = read.object(raw);
   const facetBody = read.object(body.facets);
   return {
+    source: source(body.source),
     label: read.string(body.label, LABEL),
     total: read.number(body.total),
     datasetTotal: read.number(body.dataset_total),
@@ -89,6 +96,7 @@ export function normalizeSyntheticIndex(raw: unknown): SyntheticIndex {
 export function normalizeSyntheticCall(raw: unknown): SyntheticCall {
   const body = read.object(raw);
   return {
+    source: source(body.source),
     label: read.string(body.label, LABEL),
     call: row(body.call),
     participants: read.array(body.participants).map((item) => {

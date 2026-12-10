@@ -3,12 +3,12 @@ import { notFound } from "next/navigation";
 
 import { clock, languageLabel } from "@/app/calls/call-data";
 import { DEVANAGARI } from "@/app/lib/script";
-import { adminRead } from "@/app/lib/server-api";
 import { AnswerTree } from "@/app/synthetic/answer-tree";
 import {
   humanKey,
   normalizeSyntheticCall,
 } from "@/app/synthetic/synthetic-data";
+import { syntheticRead } from "@/app/synthetic/synthetic-read";
 import styles from "@/app/synthetic/synthetic.module.css";
 import { Badge, Page, PageHeader, Panel, Unavailable } from "@/app/ui/kit";
 
@@ -31,10 +31,7 @@ export default async function SyntheticCallPage({
 }) {
   const { callId } = await params;
   if (!CALL_ID.test(callId)) notFound();
-  const result = await adminRead(
-    `/v1/admin/conversation/synthetic/${callId}`,
-    normalizeSyntheticCall,
-  );
+  const result = await syntheticRead(`/${callId}`, normalizeSyntheticCall);
   if (!result.ok)
     return (
       <Page>
