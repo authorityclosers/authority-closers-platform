@@ -26,7 +26,12 @@ rclone --config /root/ac-drive/rclone.conf copy "$dir" "acdrive:AC Backups/postg
 remote=$(rclone --config /root/ac-drive/rclone.conf size "acdrive:AC Backups/postgres/$env/$ts-$label" --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["bytes"])')
 [ "$remote" -ge "$size" ] || { echo "Drive copy incomplete ($remote of $size bytes)" >&2; exit 1; }
 # Rotation of these snapshot copies only: newest 24 kept locally, 14 days kept on Drive.
+# Drive rotation deletes are permanent (owner decision 11 Dec 2026): expired copies skip the
+# Drive Trash, where they kept counting against the quota for another 30 days. Only these
+# rotation deletes change; the copy above and the retention counts are unchanged. Logs go
+# to stderr (journal); stdout stays the snapshot directory for callers such as ac-ship.
 ls -1dt "$root"/*/ 2>/dev/null | tail -n +25 | xargs -r rm -rf
-rclone --config /root/ac-drive/rclone.conf delete "acdrive:AC Backups/postgres/$env" --min-age 14d --quiet || true
-rclone --config /root/ac-drive/rclone.conf rmdirs "acdrive:AC Backups/postgres/$env" --leave-root --quiet || true
+echo "rotation: permanent delete (no Drive Trash) of $env Drive copies older than 14d" >&2
+rclone --config /root/ac-drive/rclone.conf delete "acdrive:AC Backups/postgres/$env" --min-age 14d --drive-use-trash=false -v || true
+rclone --config /root/ac-drive/rclone.conf rmdirs "acdrive:AC Backups/postgres/$env" --leave-root --drive-use-trash=false -v || true
 echo "$dir"
