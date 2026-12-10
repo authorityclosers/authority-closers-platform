@@ -2,6 +2,11 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DECLINED_LINE } from "../capture-setup/company-call-log";
+import {
+  WorkspaceAccessContext,
+  type WorkspaceAccessValue,
+} from "../workspace-access";
 import {
   announceWorkspaceChange,
   resetWorkspaceChangeForTests,
@@ -113,7 +118,9 @@ describe("logging work calls on the phone", () => {
     expect(host.textContent).toContain("Airtel · checks when you open the app");
   });
 
-  it("asks for call history access when the phone says no", async () => {
+  it("sends a seller who declines call history to Log a call, not to settings", async () => {
+    // Google Play Plan A (owner, 10 Dec 2026): a decline is an answer with a
+    // next step, never a dead end in Android's settings.
     fakePhone((message) =>
       message.method === "callLogSetup"
         ? status({ access: false })
@@ -122,8 +129,11 @@ describe("logging work calls on the phone", () => {
     await act(async () => root.render(<PhoneLogCard />));
     expect(host.querySelector('[role="group"]')).toBeNull();
     await act(async () => button("Turn on").click());
-    expect(host.textContent).toContain("Allow call history for Sales X-Ray");
+    expect(host.textContent).toContain(DECLINED_LINE);
+    expect(host.textContent).not.toContain("phone's settings");
+    expect(button("Log a call")).toBeTruthy();
     expect(host.querySelector('button[role="switch"]')).toBeNull();
+    await act(async () => button("Log a call").click());
   });
 
   it("waits for the work SIM once access is given on a two-SIM phone", async () => {
@@ -215,11 +225,44 @@ describe("logging work calls on the phone", () => {
     expect(host.textContent).toContain("Your phone didn't answer. Try again.");
   });
 
-  it("stays hidden after Not now until it is on", async () => {
+  it("can't be closed as optional, and an old Not now no longer hides it", async () => {
+    // Plan A: Google's reviewer read the closable card as an optional extra.
     localStorage.setItem("sx-leads-phone-log-card", "hidden");
     fakePhone(() => status());
     await act(async () => root.render(<PhoneLogCard />));
+    expect(host.textContent).toContain("Log work calls by themselves");
+    expect(host.querySelector('button[aria-label="Not now"]')).toBeNull();
+    expect(host.textContent).not.toMatch(/optional/i);
+  });
+
+  const workspace = (kind: "personal" | "organisation") =>
+    ({
+      status: "ready",
+      authenticated: true,
+      context: { personId: "p1", sessionId: "s1", tenantId: "t1" },
+      workspaces: [{ tenant_id: "t1", kind }],
+      retry: () => undefined,
+    }) as unknown as WorkspaceAccessValue;
+
+  it("offers nothing in a Personal workspace, only in a company's", async () => {
+    const sent = fakePhone(() => status());
+    await act(async () =>
+      root.render(
+        <WorkspaceAccessContext.Provider value={workspace("personal")}>
+          <PhoneLogCard />
+        </WorkspaceAccessContext.Provider>,
+      ),
+    );
     expect(host.innerHTML).toBe("");
+    expect(sent.some((item) => item.method === "callLogSetup")).toBe(false);
+    await act(async () =>
+      root.render(
+        <WorkspaceAccessContext.Provider value={workspace("organisation")}>
+          <PhoneLogCard />
+        </WorkspaceAccessContext.Provider>,
+      ),
+    );
+    expect(host.textContent).toContain("Log work calls by themselves");
   });
 });
 
@@ -265,6 +308,10 @@ describe("what the phone says", () => {
     expect(phoneLogLine(parsed)).toContain("Allow call history");
     expect(phoneLogLine({ ...parsed, access: true, state: "signed_out" })).toBe(
       "Sign in again to keep logging.",
+    );
+    // B02: the server refused this phone (an app too old for it): say what fixes it.
+    expect(phoneLogLine({ ...parsed, access: true, state: "refused" })).toBe(
+      "Update Sales X-Ray, or sign in again, to keep logging.",
     );
   });
 });

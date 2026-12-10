@@ -1,0 +1,79 @@
+/**
+ * Calls that stopped reaching their leads, said out loud (B02, 10 Dec 2026
+ * sweep: testers on old Android builds lost recordings without a word; one
+ * phone was signed out, so every upload failed, another was refused on the
+ * phone book, and its call logging switched itself off).
+ *
+ * The phone says why it is holding calls back (call logging's state, and the
+ * automatic uploads' held calls), and this turns that into one banner with the
+ * one thing that fixes it: sign in again, or update the app. The calls stay
+ * queued on the phone either way and go by themselves once it is fixed.
+ * Pure, so the shell decides without drawing anything.
+ */
+
+import type { AutoCaptureStatus, CallLogStatus } from "../leads/native-phone";
+
+export type UploadsBlocked = Readonly<{
+  /** sign_in: the phone has no session; update: the server refuses this app. */
+  kind: "sign_in" | "update";
+  /** Calls known to wait on the phone (0: not known, or call logging only). */
+  calls: number;
+}> | null;
+
+/** The pages the banner may show on: where sellers work, never a call report (the phone's report screens stay as they are). */
+export function bannerPage(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  return (
+    path === "/" ||
+    path === "/dashboard" ||
+    path === "/leads" ||
+    path.startsWith("/settings")
+  );
+}
+
+export function uploadsBlocked(
+  log: CallLogStatus | null,
+  capture: AutoCaptureStatus | null,
+): UploadsBlocked {
+  const held = capture?.held ?? {};
+  const signedOut =
+    (held.signed_out ?? 0) ||
+    (capture?.health === "signed_out" ? (capture.healthCalls ?? 0) : 0);
+  if (log?.on && log.state === "refused")
+    return { kind: "update", calls: signedOut };
+  if (
+    (log?.on && log.state === "signed_out") ||
+    signedOut > 0 ||
+    capture?.health === "signed_out"
+  )
+    return { kind: "sign_in", calls: signedOut };
+  return null;
+}
+
+export type BlockedWords = Readonly<{
+  title: string;
+  message: string;
+  action: string;
+}>;
+
+export function blockedWords(
+  blocked: NonNullable<UploadsBlocked>,
+): BlockedWords {
+  const waiting =
+    blocked.calls === 1
+      ? "1 lead call waits on this phone."
+      : blocked.calls > 1
+        ? `${blocked.calls} lead calls wait on this phone.`
+        : "Your lead calls wait on this phone.";
+  return blocked.kind === "update"
+    ? {
+        title: "Calls aren't reaching your leads",
+        message: `${waiting} Sales X-Ray was refused when it checked your leads. Update the app, or sign in again to your company workspace; they go by themselves after.`,
+        action: "Update the app",
+      }
+    : {
+        title: "Sign in again to send your calls",
+        message: `${waiting} Sales X-Ray is signed out on this phone. Sign in again; they go by themselves after.`,
+        action: "Try again",
+      };
+}

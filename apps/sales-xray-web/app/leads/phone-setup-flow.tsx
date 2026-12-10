@@ -26,6 +26,11 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import {
+  LOG_BY_HAND_ACTION,
+  inCompanyWorkspace,
+  logCallsByHand,
+} from "../capture-setup/company-call-log";
 import { WalkFrame } from "../capture-setup/setup-walk";
 import walk from "../capture-setup/setup-walk.module.css";
 import { batteryLines, folderPath } from "../capture-setup/setup-walk-words";
@@ -34,6 +39,7 @@ import { notify } from "../notice-center";
 import { useFlow } from "../telemetry-flows";
 import { useBackClose } from "../ui/back-close";
 import { Button } from "../ui/kit";
+import { useWorkspaceAccess } from "../workspace-access";
 import {
   askCallAccess,
   askNotifications,
@@ -295,6 +301,12 @@ export function PhoneSetupFlow({
   const [log, setLog] = useState<CallLogStatus | null>(null);
   const [sim, setSim] = useState("");
   const closed = useRef(false);
+  // Work-call logging only in a company workspace (Plan A); null: not known.
+  const company = inCompanyWorkspace(useWorkspaceAccess());
+  const companyRef = useRef(company);
+  useEffect(() => {
+    companyRef.current = company;
+  });
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -320,7 +332,9 @@ export function PhoneSetupFlow({
   const end = useCallback((status: SetupStatus | null, steps: FlowStep[]) => {
     if (closed.current) return;
     closed.current = true;
-    const left = status ? flowSteps(status, null).length : steps.length;
+    const left = status
+      ? flowSteps(status, null, companyRef.current).length
+      : steps.length;
     // Said also when nothing was left as it opened, so Phone setup is never a
     // silent tap (phone personas ph1-37, 1 Nov 2026: "Set up does nothing").
     if (!status && !steps.length)
@@ -364,7 +378,7 @@ export function PhoneSetupFlow({
         ? done(status, only)
           ? []
           : [only]
-        : flowSteps(status, recorder);
+        : flowSteps(status, recorder, companyRef.current);
       if (!steps.length) {
         end(status, []);
         return;
@@ -402,7 +416,7 @@ export function PhoneSetupFlow({
     answered(plan.steps[index], read);
     const status = read ?? plan.status;
     if (index + 1 >= plan.steps.length) {
-      flow.done({ left: flowSteps(status, null).length });
+      flow.done({ left: flowSteps(status, null, companyRef.current).length });
       end(status, plan.steps);
       return;
     }
@@ -460,6 +474,9 @@ export function PhoneSetupFlow({
     }
     ask.opened = opened;
     setBusy(false);
+    // Call history declined: logging by hand is the way on (Plan A).
+    if (step === "callLog" && !(opened as CallLogStatus | null)?.on)
+      logCallsByHand();
     // A settings screen that didn't open has no way back to wait for.
     if (screen.away && opened !== false) setAway(step);
     else await advance();
@@ -510,10 +527,12 @@ export function PhoneSetupFlow({
               disabled={busy}
               onClick={() => {
                 setAway(null);
+                // Declining work-call logging: log calls by hand (Plan A).
+                if (step === "callLog") logCallsByHand();
                 void advance();
               }}
             >
-              Not now
+              {step === "callLog" ? LOG_BY_HAND_ACTION : "Not now"}
             </Button>
           </>
         }

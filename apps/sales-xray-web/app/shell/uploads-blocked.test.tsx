@@ -1,0 +1,147 @@
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { AutoCaptureStatus, CallLogStatus } from "../leads/native-phone";
+import { UploadsBlockedBanner, UPLOADS_BLOCKED_ID } from "./uploads-blocked";
+import {
+  bannerPage,
+  blockedWords,
+  uploadsBlocked,
+} from "./uploads-blocked-rules";
+
+(
+  globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+const phone = vi.hoisted(() => ({
+  inApp: true,
+  log: null as CallLogStatus | null,
+  capture: null as AutoCaptureStatus | null,
+  notices: [] as { id: string; title: string; action?: { label: string } }[],
+  dismissed: [] as string[],
+}));
+
+vi.mock("../leads/native-phone", () => ({
+  inPhoneApp: () => phone.inApp,
+  callLogStatus: async () => phone.log,
+  autoCaptureStatus: async () => phone.capture,
+  callLogSyncNow: async () => phone.log,
+  autoCaptureRetry: async () => phone.capture,
+  onPhoneSignal: () => () => undefined,
+}));
+vi.mock("../notice-center", () => ({
+  notify: (notice: { id: string; title: string; action?: { label: string } }) =>
+    phone.notices.push(notice),
+  dismissNotice: (id: string) => phone.dismissed.push(id),
+}));
+vi.mock("../app-compatibility-provider", () => ({
+  PLAY_LISTING: "https://play.google.com/store/apps/details?id=x",
+}));
+
+const log = (extra: Partial<CallLogStatus>): CallLogStatus => ({
+  on: true,
+  access: true,
+  sims: [],
+  sim: "",
+  lastSyncMs: null,
+  lastLogged: 0,
+  state: "ok",
+  ...extra,
+});
+
+describe("which calls are held back, and why", () => {
+  it("says nothing while calls flow", () => {
+    expect(uploadsBlocked(null, null)).toBeNull();
+    expect(uploadsBlocked(log({}), null)).toBeNull();
+    expect(uploadsBlocked(log({ state: "offline" }), null)).toBeNull();
+    // Logging off by the seller's choice is not a fault.
+    expect(
+      uploadsBlocked(log({ on: false, state: "refused" }), null),
+    ).toBeNull();
+  });
+
+  it("asks for an update when the server refuses this app", () => {
+    expect(uploadsBlocked(log({ state: "refused" }), null)).toEqual({
+      kind: "update",
+      calls: 0,
+    });
+    const words = blockedWords({ kind: "update", calls: 0 });
+    expect(words.action).toBe("Update the app");
+    expect(words.message).toContain("wait on this phone");
+  });
+
+  it("asks to sign in again for a signed-out phone, counting waiting calls", () => {
+    expect(uploadsBlocked(log({ state: "signed_out" }), null)).toEqual({
+      kind: "sign_in",
+      calls: 0,
+    });
+    const capture = {
+      supported: true,
+      on: true,
+      wifiOnly: false,
+      held: { signed_out: 3 },
+    } as AutoCaptureStatus;
+    expect(uploadsBlocked(null, capture)).toEqual({
+      kind: "sign_in",
+      calls: 3,
+    });
+    expect(blockedWords({ kind: "sign_in", calls: 3 }).message).toContain(
+      "3 lead calls wait on this phone.",
+    );
+    expect(blockedWords({ kind: "sign_in", calls: 1 }).message).toContain(
+      "1 lead call waits",
+    );
+  });
+
+  it("shows only where sellers work, never on a call report", () => {
+    expect(bannerPage("/")).toBe(true);
+    expect(bannerPage("/dashboard")).toBe(true);
+    expect(bannerPage("/leads/")).toBe(true);
+    expect(bannerPage("/settings/privacy")).toBe(true);
+    expect(bannerPage("/calls")).toBe(false);
+    expect(bannerPage("/reports")).toBe(false);
+    expect(bannerPage("/xray-report")).toBe(false);
+  });
+});
+
+describe("the banner", () => {
+  let root: Root;
+  let host: HTMLDivElement;
+  beforeEach(() => {
+    phone.inApp = true;
+    phone.log = null;
+    phone.capture = null;
+    phone.notices = [];
+    phone.dismissed = [];
+    window.history.replaceState(null, "", "/leads");
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+  });
+
+  it("puts up one card with the fix, and nothing in a browser", async () => {
+    phone.log = log({ state: "refused" });
+    await act(async () => root.render(<UploadsBlockedBanner />));
+    expect(phone.notices).toHaveLength(1);
+    expect(phone.notices[0].id).toBe(UPLOADS_BLOCKED_ID);
+    expect(phone.notices[0].action?.label).toBe("Update the app");
+    act(() => root.unmount());
+    phone.inApp = false;
+    phone.notices = [];
+    root = createRoot(host);
+    await act(async () => root.render(<UploadsBlockedBanner />));
+    expect(phone.notices).toHaveLength(0);
+  });
+
+  it("stays off a call report page", async () => {
+    window.history.replaceState(null, "", "/calls");
+    phone.log = log({ state: "signed_out" });
+    await act(async () => root.render(<UploadsBlockedBanner />));
+    expect(phone.notices).toHaveLength(0);
+  });
+});

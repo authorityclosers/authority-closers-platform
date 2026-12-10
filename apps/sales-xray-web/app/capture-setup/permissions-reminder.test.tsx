@@ -17,6 +17,9 @@ import {
 import { PermissionsGate } from "./permissions-gate";
 import { PERMISSIONS_ATTRIBUTE } from "./permissions-rules";
 
+/** The calls screen's decline in a company workspace (Google Play Plan A): it puts call history off as Not now did. */
+const LOG_BY_HAND = "Log calls myself: open a lead, then Log a call";
+
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -201,7 +204,7 @@ it("keeps the reminder after Not now until Finish or its X, once per app open", 
   await mount();
   // It never leaves by itself: the clock runs from before it arrives.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  await act(async () => byLabel("Not now: Call log").click());
+  await act(async () => byLabel(LOG_BY_HAND).click());
   await settle();
   expect(reminder()).toBe(true);
   await act(async () => vi.advanceTimersByTime(60_000));
@@ -212,7 +215,7 @@ it("keeps the reminder after Not now until Finish or its X, once per app open", 
   await settle();
   expect(host.querySelector("dialog[data-permissions]")).not.toBeNull();
   expect(reminder()).toBe(false);
-  await act(async () => byLabel("Not now: Call log").click());
+  await act(async () => byLabel(LOG_BY_HAND).click());
   await settle();
   expect(host.querySelector("dialog")).toBeNull();
   expect(reminder()).toBe(false);
@@ -239,7 +242,7 @@ it("leaves once the put-off row is done", async () => {
   let callLog = false;
   fakePhone(() => ({ ...ALL, callLog }));
   await mount();
-  await act(async () => byLabel("Not now: Call log").click());
+  await act(async () => byLabel(LOG_BY_HAND).click());
   await settle();
   expect(reminder()).toBe(true);
   callLog = true;
@@ -251,7 +254,7 @@ it("waits while a first-run screen fills the page, so it never covers its button
   fakePhone(() => ({ ...ALL, callLog: false }));
   await mount();
   document.documentElement.setAttribute(CAPTURE_SETUP_ATTRIBUTE, "");
-  await act(async () => byLabel("Not now: Call log").click());
+  await act(async () => byLabel(LOG_BY_HAND).click());
   await settle();
   expect(host.querySelector("dialog")).toBeNull();
   expect(reminder()).toBe(false);
@@ -266,7 +269,7 @@ it("waits while Settings' Phone setup offers the same steps (tester report 217)"
   fakePhone(() => ({ ...ALL, callLog: false }));
   await mount();
   document.documentElement.setAttribute(PHONE_SETUP_PANEL_ATTRIBUTE, "");
-  await act(async () => byLabel("Not now: Call log").click());
+  await act(async () => byLabel(LOG_BY_HAND).click());
   await settle();
   expect(reminder()).toBe(false);
   await act(async () =>
@@ -287,7 +290,7 @@ it("is the line above the rows on a phone page with a dock, not a corner card ov
   );
   fakePhone(() => ({ ...ALL, callLog: false }));
   await mount({ dock: true });
-  await act(async () => byLabel("Not now: Call log").click());
+  await act(async () => byLabel(LOG_BY_HAND).click());
   await settle();
   const dock = host.querySelector("[data-notice-dock]");
   expect(dock?.textContent).toContain("Finish setting up");
@@ -299,7 +302,7 @@ it("waits while a sheet is up, so it never covers the sheet's buttons", async ()
   // account menu's Appearance, Add lead's footer, Notes, Remind me and Move.
   fakePhone(() => ({ ...ALL, callLog: false }));
   await mount();
-  await act(async () => byLabel("Not now: Call log").click());
+  await act(async () => byLabel(LOG_BY_HAND).click());
   await settle();
   expect(reminder()).toBe(true);
   const sheet = document.createElement("dialog");
@@ -318,7 +321,7 @@ it("stays away for the day after its X, even after the app opens again", async (
   // the next cold start.
   fakePhone(() => ({ ...ALL, callLog: false }));
   await mount();
-  await act(async () => byLabel("Not now: Call log").click());
+  await act(async () => byLabel(LOG_BY_HAND).click());
   await settle();
   expect(reminder()).toBe(true);
   await act(async () => byLabel("Dismiss").click());
@@ -333,7 +336,7 @@ it("steps aside while someone types, and comes back once they leave the field", 
   // details the reminder rode above the keyboard over the form.
   fakePhone(() => ({ ...ALL, callLog: false }));
   await mount();
-  await act(async () => byLabel("Not now: Call log").click());
+  await act(async () => byLabel(LOG_BY_HAND).click());
   await settle();
   expect(reminder()).toBe(true);
   const name = document.createElement("input");
@@ -366,7 +369,7 @@ it("waits while New analysis says the minutes are used up", async () => {
   // "Analysis minutes used up" at the foot of New analysis.
   fakePhone(() => ({ ...ALL, callLog: false }));
   await mount();
-  await act(async () => byLabel("Not now: Call log").click());
+  await act(async () => byLabel(LOG_BY_HAND).click());
   await settle();
   expect(reminder()).toBe(true);
   await act(async () =>
