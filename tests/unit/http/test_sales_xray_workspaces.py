@@ -130,13 +130,20 @@ async def test_exact_directory_is_read_only_and_hides_operations(state, selected
         assert identity.last_seen_at is None and identity.revision == 0
 
 
-@pytest.mark.parametrize("role", ["owner", "admin", "member", "learner", "support"])
+@pytest.mark.parametrize(
+    "role",
+    ["owner", "admin", "manager", "member", "viewer", "finance", "learner", "support"],
+)
 async def test_role_mapping_for_organisation_without_an_explicit_policy(state, role):
     state.intake.policy.tenant_ids = frozenset({state.tenants["Other"]})
     with Session(state.engine) as db, db.begin():
         db.get(Membership, (state.tenants["Alpha"], state.person)).role = role
     choice = (await get(state)).json()["workspaces"][1]
-    assert choice["role"] == (role if role in {"owner", "admin"} else "member")
+    # Every organisation role is passed through as it is (team audit B11/B12, 8 Dec
+    # 2026: Sales manager, Viewer and Finance read as Seller, and a manager's
+    # teammate's call answered 404); only a role outside the organisation's reads Seller.
+    org_roles = {"owner", "admin", "manager", "member", "viewer", "finance"}
+    assert choice["role"] == (role if role in org_roles else "member")
     assert choice["sales_xray_enabled"] is True
 
 

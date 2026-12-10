@@ -1117,6 +1117,26 @@ def make_opener(ctx: RouteContext) -> Any:
 
     async def caller_for(session: AsyncSession, key: keys.KeyContext, personal: bool) -> Caller:
         if not personal:
+            # An API key acts for the whole organisation, but only while the person who
+            # made it is still a member (team audit B15b, 8 Dec 2026): removal revokes
+            # their keys, and this also stops a key made by someone removed earlier.
+            if key.prefix.startswith("sxk_") and (
+                await session.scalar(
+                    select(Membership.person_id).where(
+                        Membership.tenant_id == key.tenant_id,
+                        Membership.person_id == key.acting_person_id,
+                        Membership.status == "active",
+                        Membership.ended_at.is_(None),
+                    )
+                )
+                is None
+            ):
+                raise ApiError(
+                    403,
+                    "access_ended",
+                    "The person who made this API key is no longer in this workspace. "
+                    "Ask an owner or admin for a new key.",
+                )
             return Caller(key=key, reach="organisation", role="owner")
         if key.tenant_id == settings.public_learner_tenant_id:
             return Caller(key=key, reach="person", role=None, personal_workspace=True)

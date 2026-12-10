@@ -88,6 +88,12 @@ Rules for the change:
 - **Lead deletion stays with Owner and Admin.**
 - **Invites can offer any role except Owner.** Only Owner and Admin change roles.
   An Admin cannot make another Admin into an Owner.
+- **As built (10 Dec 2026, team audit B2-B4):** one rule in `tenancy/roles.py`
+  (`roles_managed_by`), used by the server and the screen. The owner invites, changes
+  and removes every role but Owner. An Admin does so only for roles whose powers are a
+  strict part of their own: Sales manager, Seller and Viewer. Admin and Finance stay the
+  owner's until the owner decides otherwise. Removing someone also revokes their API
+  keys, ends apps acting as them and puts their open leads in the unassigned pool.
 - **Migration 0134**: widen the
   `memberships.role` and `organisation_invites.role` checks with `manager`,
   `viewer` and `finance`. Rollback while no row uses them.

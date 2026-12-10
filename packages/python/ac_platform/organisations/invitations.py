@@ -73,9 +73,9 @@ async def invitation_policies(
     return policies
 
 
-async def active_pending_invites(
-    database: AsyncSession, *, tenant_id: UUID, at: datetime | None = None
-) -> list[OrganisationInvite]:
+async def _pending_with_policies(
+    database: AsyncSession, tenant_id: UUID
+) -> tuple[list[OrganisationInvite], dict[UUID, InvitationPolicy]]:
     invites = list(
         await database.scalars(
             select(OrganisationInvite)
@@ -86,6 +86,27 @@ async def active_pending_invites(
             .order_by(OrganisationInvite.email_normalized)
         )
     )
-    policies = await invitation_policies(database, invites)
+    return invites, await invitation_policies(database, invites)
+
+
+async def active_pending_invites(
+    database: AsyncSession, *, tenant_id: UUID, at: datetime | None = None
+) -> list[OrganisationInvite]:
+    invites, policies = await _pending_with_policies(database, tenant_id)
     now = at or datetime.now(UTC)
     return [invite for invite in invites if not policies[invite.id].expired(now)]
+
+
+async def expired_pending_invites(
+    database: AsyncSession, *, tenant_id: UUID, at: datetime | None = None
+) -> list[tuple[OrganisationInvite, datetime]]:
+    """Invites whose link ran out before anyone accepted, revoked or replaced them, with
+    when they expired (team audit B5b, 8 Dec 2026): the Team list shows them as Expired,
+    with Resend, instead of letting them vanish. They hold no seat."""
+    invites, policies = await _pending_with_policies(database, tenant_id)
+    now = at or datetime.now(UTC)
+    return [
+        (invite, expires_at)
+        for invite in invites
+        if (expires_at := policies[invite.id].expires_at) is not None and expires_at <= now
+    ]

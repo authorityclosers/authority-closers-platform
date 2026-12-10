@@ -34,6 +34,7 @@ from ac_platform.organisations.invitations import (
     invitation_policies,
 )
 from ac_platform.organisations.invite_email import enqueue_invitation_email
+from ac_platform.organisations.member_exit import release_member_work
 from ac_platform.organisations.ownership_email import enqueue_ownership_emails
 from ac_platform.organisations.usage import invite_row, member_rows, organisation_seats
 from ac_platform.tenancy.models import (
@@ -46,7 +47,7 @@ from ac_platform.tenancy.models import (
     Tenant,
     TenantStatus,
 )
-from ac_platform.tenancy.roles import ASSIGNABLE_ROLES, ORG_ROLES, can
+from ac_platform.tenancy.roles import ASSIGNABLE_ROLES, ORG_ROLES, can, may_manage
 
 _FREE_EMAIL_DOMAINS = frozenset(
     {
@@ -641,15 +642,23 @@ class OrganisationService:
         prior = await self._replay(tenant_id, command_id, intent)
         if prior is not None:
             return cast(dict[str, object], prior.payload["result"])
-        if acting not in {"owner", "operator"}:
-            raise AuthorizationDenied("Only the owner can change a role.")
+        if acting != "operator" and not can(acting, "members.manage"):
+            raise AuthorizationDenied("Only the owner or an admin can change a role.")
         if acting == "owner" and person_id == actor_person_id:
             raise ResourceConflict("Transfer ownership first.")
+        if acting != "operator" and person_id == actor_person_id:
+            raise AuthorizationDenied("Ask the owner to change your own role.")
         target = (await self._lock_members(tenant_id, person_id)).get(person_id)
         if target is None:
             raise ResourceNotFound("Member not found.")
         if target.role == "owner":
             raise ResourceConflict("Transfer ownership first.")
+        # One rule (tenancy/roles.py roles_managed_by): an admin moves people between the
+        # roles below their own; Admin and Finance stay the owner's to give or take.
+        if acting != "operator" and not (
+            may_manage(acting, target.role) and may_manage(acting, role)
+        ):
+            raise AuthorizationDenied(_owner_only(target.role, role))
         before = {"role": target.role, "status": "active"}
         target.role = role
         target.revision += 1
@@ -701,14 +710,29 @@ class OrganisationService:
             raise ResourceNotFound("Member not found.")
         if target.role == "owner":
             raise ResourceConflict("Transfer ownership first.")
-        if acting == "admin" and person_id != actor_person_id and target.role != "member":
-            raise AuthorizationDenied("An admin can remove members only.")
+        if (
+            acting != "operator"
+            and person_id != actor_person_id
+            and not may_manage(acting, target.role)
+        ):
+            raise AuthorizationDenied(_owner_only(target.role))
         before = {"role": target.role, "status": "active"}
         # The membership row and its history stay; only its state ends.
+        now = datetime.now(UTC)
         target.status = MembershipStatus.INACTIVE.value
-        target.ended_at = datetime.now(UTC)
+        target.ended_at = now
         target.revision += 1
         await self.session.flush()
+        # Their API keys stop, apps acting as them disconnect and their open leads go back
+        # to the unassigned pool, in this same transaction (team audit B15, B15b).
+        released = await release_member_work(
+            self.session,
+            tenant_id,
+            person_id,
+            actor_person_id=actor_person_id,
+            actor_role=acting,
+            now=now,
+        )
         await self._audit(
             tenant_id,
             command_id,
@@ -720,6 +744,7 @@ class OrganisationService:
                 "result": None,
                 "before": before,
                 "after": {"role": target.role, "status": "inactive"},
+                "released": released.audit(),
             },
             operator_reference,
             actor_person_id=actor_person_id,
@@ -851,8 +876,8 @@ class OrganisationService:
             intent["invitation_policy"] = OPERATOR_INVITATION_POLICY_SCHEMA
         if acting != "operator" and not can(acting, "members.manage"):
             raise AuthorizationDenied("Organisation administration is required.")
-        if acting == "admin" and role != "member":
-            raise AuthorizationDenied("Only the owner can add an admin.")
+        if acting != "operator" and not may_manage(acting, role):
+            raise AuthorizationDenied(_owner_only(role))
         try:
             email = normalize_email(email)
             if require_acceptance or operator_auto_join:
@@ -892,8 +917,12 @@ class OrganisationService:
             )
         ):
             target = await self.session.get(Membership, (tenant_id, person.id))
-            if acting == "admin" and target is not None and target.role != "member":
-                raise AuthorizationDenied("An admin can add members only.")
+            if (
+                acting not in {"owner", "operator"}
+                and target is not None
+                and not may_manage(acting, target.role)
+            ):
+                raise AuthorizationDenied(_owner_only(target.role))
             await self.add_member(
                 tenant_id,
                 person.id,
@@ -910,8 +939,8 @@ class OrganisationService:
         if person is not None:
             target = await self.session.get(Membership, (tenant_id, person.id))
             if target is not None:
-                if acting == "admin" and target.role != "member":
-                    raise AuthorizationDenied("An admin can invite members only.")
+                if acting not in {"owner", "operator"} and not may_manage(acting, target.role):
+                    raise AuthorizationDenied(_owner_only(target.role))
                 if target.role == "owner" or (
                     target.status == "active" and target.ended_at is None
                 ):
@@ -1166,6 +1195,63 @@ class OrganisationService:
             {"before": {"status": "pending"}, "after": {"status": "revoked"}},
             operator_reference,
             actor_person_id=actor_person_id,
+        )
+
+    async def resend_invite(
+        self,
+        tenant_id: UUID,
+        invite_id: UUID,
+        command_id: UUID,
+        *,
+        actor_person_id: UUID,
+    ) -> dict[str, object]:
+        """Send a waiting or expired invite again (team audit B5, B5b, 8 Dec 2026).
+
+        As the admin API's resend: the old invite is revoked and a new one, for the same
+        email and role, is sent with a fresh 7-day link and email. A retry with the same
+        Idempotency-Key returns the first answer. Whoever resends must be allowed to give
+        that role, and the new invite needs a seat like any invite.
+        """
+        acting = await self._acting(tenant_id, actor_person_id, None, {})
+        if not can(acting, "members.manage"):
+            raise AuthorizationDenied("Organisation administration is required.")
+        renewed = uuid5(command_id, "invite")
+        invite = await self.session.get(OrganisationInvite, invite_id)
+        if invite is None or invite.tenant_id != tenant_id:
+            raise ResourceNotFound("Pending invite not found.")
+        prior = await self._command_audit(tenant_id, renewed, "organisation.member_invited")
+        if prior is not None:
+            # A retry: the same key already revoked this invite and sent it again.
+            revoked = await self._command_audit(
+                tenant_id, uuid5(command_id, "revoke"), "organisation.invite_revoked"
+            )
+            sent = prior.payload.get("http_intent", {})
+            same = (invite.email_normalized.lower(), invite.role)
+            if (
+                revoked is None
+                or revoked.resource_id != str(invite_id)
+                or (sent.get("email"), sent.get("role")) != same
+            ):
+                raise OrganisationCommandConflict(
+                    "Idempotency-Key already records a different request."
+                )
+            return cast(dict[str, object], prior.payload["result"])
+        if invite.status != "pending":
+            raise ResourceNotFound("Pending invite not found.")
+        if not may_manage(acting, invite.role):
+            raise AuthorizationDenied(_owner_only(invite.role))
+        email, role = invite.email_normalized, invite.role
+        await self.revoke_invite(
+            tenant_id, invite_id, uuid5(command_id, "revoke"), actor_person_id=actor_person_id
+        )
+        await self.session.flush()
+        return await self.request_member(
+            tenant_id,
+            email,
+            role,
+            renewed,
+            actor_person_id=actor_person_id,
+            require_acceptance=True,
         )
 
     async def list_members(self, tenant_id: UUID) -> tuple[MemberResult, ...]:
@@ -1445,6 +1531,25 @@ def _required_text(value: str, field: str, maximum: int) -> str:
     if not normalized or len(normalized) > maximum or any(ord(char) < 32 for char in normalized):
         raise OrganisationCommandError(f"{field} must contain 1 to {maximum} printable characters")
     return normalized
+
+
+_ROLE_WORDS = {
+    "owner": "the owner",
+    "admin": "an Admin",
+    "manager": "a Sales manager",
+    "member": "a Seller",
+    "viewer": "a Viewer",
+    "finance": "Finance",
+}
+
+
+def _owner_only(*roles: str) -> str:
+    """Why an admin was refused, naming the role only the owner gives or takes."""
+    kept = next((role for role in roles if role in {"admin", "finance"}), roles[0])
+    return (
+        f"Only the owner can give or change {_ROLE_WORDS.get(kept, 'that role')}. "
+        "Admins manage Sales managers, Sellers and Viewers."
+    )
 
 
 def _member_role(value: str) -> str:

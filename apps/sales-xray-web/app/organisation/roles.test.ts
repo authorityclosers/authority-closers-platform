@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { can, roleLabel, rolesToGive } from "./roles";
+import { can, mayManage, roleLabel, rolesToGive } from "./roles";
 
 it("says what each role may do, as the server does", () => {
   expect(can("owner", "billing.pay")).toBe(true);
@@ -23,17 +23,22 @@ it("names roles, and offers what owners and admins may give", () => {
   expect(roleLabel("member")).toBe("Seller");
   expect(roleLabel("manager")).toBe("Sales manager");
   expect(roleLabel("something new")).toBe("Seller");
-  expect(rolesToGive(true)).toEqual([
+  expect(rolesToGive("owner")).toEqual([
     "admin",
     "manager",
     "member",
     "viewer",
     "finance",
   ]);
-  expect(rolesToGive(false)).toEqual([
-    "manager",
-    "member",
-    "viewer",
-    "finance",
-  ]);
+  // The server's rule (tenancy/roles.py roles_managed_by; team audit B2-B4):
+  // an admin gives the roles below their own, never Admin or Finance.
+  expect(rolesToGive("admin")).toEqual(["manager", "member", "viewer"]);
+  for (const role of ["manager", "member", "viewer", "finance", null, "x"])
+    expect(rolesToGive(role)).toEqual([]);
+  expect(mayManage("admin", "manager")).toBe(true);
+  expect(mayManage("admin", "admin")).toBe(false);
+  expect(mayManage("admin", "finance")).toBe(false);
+  expect(mayManage("owner", "admin")).toBe(true);
+  expect(mayManage("owner", "owner")).toBe(false);
+  expect(mayManage("manager", "member")).toBe(false);
 });

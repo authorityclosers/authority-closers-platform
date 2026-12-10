@@ -1,6 +1,6 @@
 "use client";
 
-import { can, ROLE_HINT, roleLabel } from "../roles";
+import { can, mayManage, ROLE_HINT, roleLabel, rolesToGive } from "../roles";
 import {
   ArrowLeft,
   Building2,
@@ -305,22 +305,21 @@ function PersonPage({
     }
   };
 
+  // One rule with the server (roles.ts rolesToGive): an admin manages Sales
+  // managers, Sellers and Viewers; Admin and Finance stay the owner's.
   const manageable =
     !!member &&
     canManage &&
     !isYou &&
     member.role !== "owner" &&
-    (member.status === "invited" ||
-      viewerRole === "owner" ||
-      member.role === "member");
+    (member.status === "invited" || mayManage(viewerRole, member.role));
 
   const phone =
     personId && capture.team
       ? (capture.team.people.find((row) => row.person_id === personId) ?? null)
       : null;
   const phoneBadge = phone ? captureBadge(phone) : null;
-  const canChangeRole =
-    viewerRole === "owner" && manageable && member?.status === "active";
+  const canChangeRole = manageable && member?.status === "active";
   const firstName = (member ? memberName(member) : "This person").split(
     /\s+/,
   )[0];
@@ -369,6 +368,7 @@ function PersonPage({
           photoUrl={member.personId ? (photos[member.personId] ?? null) : null}
           test={isTestEmail(member.email)}
           canChangeRole={canChangeRole}
+          roleChoices={rolesToGive(viewerRole)}
           canRemove={manageable}
           onRename={
             isYou && member.status === "active"

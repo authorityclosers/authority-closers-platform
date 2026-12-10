@@ -40,6 +40,10 @@ const plural = (value: number, one: string, many = `${one}s`) =>
 /** Where the seats come from, in one plain line. */
 export function seatSource(seats: OrgSeats): string {
   const { paidSeats: paid, complimentarySeats: free } = seats;
+  // A new company's seats while its free trial runs (only when it has no others).
+  const trial = seats.trialSeats ?? 0;
+  if (trial && !paid && !free)
+    return `${plural(trial, "free seat")} during your trial`;
   if (paid && free)
     return `${plural(paid, "paid seat")} and ${plural(free, "free seat")} from Authority Closers`;
   if (free) return `${plural(free, "free seat")} from Authority Closers`;

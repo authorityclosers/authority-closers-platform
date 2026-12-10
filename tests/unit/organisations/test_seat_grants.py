@@ -82,6 +82,7 @@ async def test_four_free_seats_take_three_invites_and_a_removal_frees_one(state)
     assert await organisation_seats(state.adapter, tenant) == {
         "paid_seats": 0,
         "complimentary_seats": 4,
+        "trial_seats": 0,
         "total_seats": 4,
         "active_members": 1,
         "pending_invites": 3,

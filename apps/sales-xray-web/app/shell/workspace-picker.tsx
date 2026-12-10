@@ -47,7 +47,19 @@ export function workspaceTint(name: string): number {
 const ROLE: Record<string, string> = {
   owner: "Owner",
   admin: "Admin",
+  manager: "Sales manager",
   member: "Member",
+  viewer: "Viewer",
+  finance: "Finance",
+};
+
+/** How an invitation names its role: "Join Acme as a sales manager". */
+const INVITED_AS: Record<string, string> = {
+  admin: "an admin",
+  manager: "a sales manager",
+  member: "a member",
+  viewer: "a viewer",
+  finance: "finance",
 };
 
 /** "Personal · Just you", "Organisation · Admin". */
@@ -254,7 +266,7 @@ export function WorkspacePicker({
               className={styles.item}
               disabled={joining !== null}
               aria-label={`Join ${invite.organisationName} as ${
-                invite.role === "admin" ? "an admin" : "a member"
+                INVITED_AS[invite.role] ?? "a member"
               }`}
               onClick={() => onJoin(invite)}
             >

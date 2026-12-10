@@ -110,7 +110,10 @@ type Person = {
 const ROLE_WORDS: Record<string, string> = {
   owner: "Owner",
   admin: "Admin",
+  manager: "Sales manager",
   member: "Member",
+  viewer: "Viewer",
+  finance: "Finance",
 };
 
 /** Leads per workspace, or null: the choice works without the counts. */
