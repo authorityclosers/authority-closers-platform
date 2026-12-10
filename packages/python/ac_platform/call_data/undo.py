@@ -20,7 +20,7 @@ from ac_platform.call_data import facts
 from ac_platform.call_data.models import CallObject
 from ac_platform.lead_desk.contracts import LeadEdit
 from ac_platform.lead_desk.models import LeadEvent
-from ac_platform.lead_desk.store import UNDO_OF, DeskError, LeadDesk, Viewer
+from ac_platform.lead_desk.store import CALL_REVISION, UNDO_OF, DeskError, LeadDesk, Viewer
 
 
 async def undo_fill(
@@ -104,7 +104,13 @@ async def undo_fill(
             expected_revision=lead.revision,
             **{undo.field: undo.before or ""},
         ),
-        marks={"via": "undo_fill", UNDO_OF: str(undo.event_id)},
+        # Only a call's own fill is put back, on a column the after-call sheet never sets:
+        # the sheet opened before it still saves (store._only_call_writes).
+        marks={
+            "via": "undo_fill",
+            UNDO_OF: str(undo.event_id),
+            CALL_REVISION: lead.revision + 1,
+        },
     )
     await database.run_sync(
         lambda session: facts.save_decision(session.connection(), decided, lead_written=False)

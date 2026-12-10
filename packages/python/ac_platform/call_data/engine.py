@@ -30,6 +30,7 @@ from ac_platform.call_data.models import (
 from ac_platform.call_data.policy import PROFILE_FIELDS, Plan
 from ac_platform.call_data.settings import validate
 from ac_platform.lead_desk.models import Lead, LeadEvent
+from ac_platform.lead_desk.store import CALL_REVISION
 
 IST = ZoneInfo("Asia/Kolkata")
 FAST_VERSION = "fast/1"
@@ -806,6 +807,9 @@ def write_lead(
                 "object_id": str(object_id) if object_id else None,
                 "before": before,
                 "value": value,
+                # The call machinery's own revision: the after-call sheet, opened before
+                # it, still saves (store._only_call_writes; the sheet never sets this column).
+                CALL_REVISION: lead.revision,
             },
             created_at=now,
         )

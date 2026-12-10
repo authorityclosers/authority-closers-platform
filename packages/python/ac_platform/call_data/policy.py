@@ -8,7 +8,8 @@ The prospect profile (owner, 11 Dec 2026: "prospect profiles aren't being create
 updating isn't happening"): every call fills the profile's empty fields by itself
 when the call says them plainly (heard, not guessed, confidence 0.8 or more), with
 one-tap undo. Interest is what they want from us (the product discussed, else their
-goal); budget, timeline, objections and the next step are the profile's own fields.
+goal); budget, timeline, objections, the next step and family or personal notes are the
+profile's own fields.
 A heard name whose words are all in the stored name is never asked as a replace.
 """
 
@@ -34,6 +35,9 @@ PROFILE_FIELDS = MappingProxyType(
         "decision.timeline": "timeline",
         "friction.objection": "objections",
         "commitment.next_step": "next_step",
+        # Family and other personal notes the prospect shared ("daughter's exam next week",
+        # "travelling till Monday"): said, quoted, 0.8 or more (owner's after-call spec).
+        "person.personal_context": "family",
     }
 )
 

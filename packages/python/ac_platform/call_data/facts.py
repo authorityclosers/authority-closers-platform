@@ -170,6 +170,28 @@ def _items(connection: Any, where: Any, *, analysis: bool = False) -> list[Item]
     return items
 
 
+def quotes(item: Item, limit: int = 2) -> list[dict[str, Any]]:
+    """An item's quotes as said, who said them, and when in the recording (``start_ms`` and
+    ``end_ms``, left out when the fact does not carry them), so a phone can play that
+    moment."""
+    shown: list[dict[str, Any]] = []
+    for evidence in item.row.evidence or []:
+        if not isinstance(evidence.get("quote"), str):
+            continue
+        quote: dict[str, Any] = {
+            "quote": evidence["quote"],
+            "role": item.roles.get(str(evidence.get("speaker")), "unknown"),
+        }
+        for key in ("start_ms", "end_ms"):
+            moment = evidence.get(key)
+            if isinstance(moment, int) and not isinstance(moment, bool) and moment >= 0:
+                quote[key] = moment
+        shown.append(quote)
+        if len(shown) == limit:
+            break
+    return shown
+
+
 def _fact(item: Item) -> dict[str, Any]:
     obj = item.row
     kind_type = taxonomy.TYPES[obj.type_key]

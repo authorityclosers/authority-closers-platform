@@ -106,6 +106,10 @@ def test_budget_timeline_objections_and_next_step_fill_the_profile() -> None:
             "commitment.next_step", {"text": "Deepak will call Mandeep at 7 PM."}, confidence=0.99
         ),
         draft("decision.timeline", {"text": "Soon"}, confidence=0.7),
+        draft("person.personal_context", {"text": "Daughter's exam next week"}, confidence=0.85),
+        draft(
+            "person.personal_context", {"text": "Maybe unwell"}, confidence=0.9, basis="inferred"
+        ),
     ]
     plans = policy.plan(drafts, lead=LEAD, auto_filled={})
     assert [(p.action, p.profile_field) for p in plans[:4]] == [
@@ -115,6 +119,9 @@ def test_budget_timeline_objections_and_next_step_fill_the_profile() -> None:
         ("auto_fill", "next_step"),
     ]
     assert plans[4].profile_field is None  # under 0.8: asked or kept as before
+    # Family and personal notes: said plainly, never a guess.
+    assert (plans[5].action, plans[5].profile_field) == ("auto_fill", "family")
+    assert plans[6].profile_field is None
     # No lead: nothing to fill.
     assert all(p.profile_field is None for p in policy.plan(drafts, lead=None, auto_filled={}))
 
@@ -241,3 +248,34 @@ def test_answers_name_the_state() -> None:
     root = uuid4()
     assert commitments.task_command(root) == commitments.task_command(root)
     assert commitments.task_command(root) != commitments.task_command(uuid4())
+
+
+def test_quotes_carry_the_moment_they_were_said() -> None:
+    from ac_platform.call_data import facts
+
+    row = SimpleNamespace(
+        evidence=[
+            {
+                "segment_id": "s4",
+                "quote": "kal 10 baje",
+                "start_ms": 15100,
+                "end_ms": 20000,
+                "speaker": "speaker_1",
+            },
+            {"segment_id": "s5", "quote": "theek hai", "speaker": "speaker_0"},
+            {"segment_id": "s6", "quote": "third", "start_ms": 1, "speaker": "speaker_0"},
+            {"segment_id": "s7", "start_ms": 1},
+        ]
+    )
+    item = SimpleNamespace(row=row, roles={"speaker_1": "prospect", "speaker_0": "salesperson"})
+    assert facts.quotes(item) == [  # type: ignore[arg-type]
+        {"quote": "kal 10 baje", "role": "prospect", "start_ms": 15100, "end_ms": 20000},
+        {"quote": "theek hai", "role": "salesperson"},
+    ]
+    assert len(facts.quotes(item, limit=5)) == 3  # type: ignore[arg-type]
+
+
+def test_call_fills_carry_the_desks_call_revision_marker() -> None:
+    from ac_platform.lead_desk.store import CALL_REVISION
+
+    assert engine.CALL_REVISION == CALL_REVISION == "call_revision"
