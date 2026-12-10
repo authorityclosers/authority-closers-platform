@@ -800,6 +800,28 @@ def backups_step(r: Run) -> None:
                       dest=f"{cfg['DRIVE_EXISTING']}/{env}")
 
 
+SECRET_NAMES = {"id_rsa", "id_ed25519", "id_ecdsa", "credentials.json", "service-account.json",
+                ".netrc", ".npmrc", ".pypirc"}
+SECRET_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".token")
+
+
+def secret_or_repo(paths: list[Path], allow_repo: bool) -> str:
+    """27 Nov rule: lane archives never carry keys/.env files, and nested git repos stay put."""
+    for base in paths:
+        walk = [(str(base.parent), [], [base.name])] if not base.is_dir() else os.walk(base)
+        for root, dirs, files in walk:
+            if (".git" in dirs or ".git" in files) and not (allow_repo and Path(root) == base):
+                return "contains a git repository"
+            dirs[:] = [d for d in dirs if d not in SKIP_WALK and d != ".git"]
+            for name in files:
+                low = name.lower()
+                env_file = low == ".env" or (low.startswith(".env.") and not low.endswith(
+                    (".example", ".sample", ".template")))
+                if env_file or low in SECRET_NAMES or low.endswith(SECRET_SUFFIXES):
+                    return "contains a secret-looking file (.env, key, token)"
+    return ""
+
+
 def lane_groups(cfg: dict[str, str], top: Path) -> list[list[str]]:
     """Top-level items; in the workers dir NAME, NAME.md and NAME.md.* travel together."""
     names = sorted(p.name for p in top.iterdir())
@@ -851,6 +873,10 @@ def lanes_step(r: Run) -> None:
                     continue
                 if referenced(cfg, *paths):
                     r.skip(label, "named by a unit, script or worker brief")
+                    continue
+                why = secret_or_repo(paths, allow_repo=(top / ".git").exists())
+                if why:
+                    r.skip(label, why)
                     continue
                 if is_ea:
                     dest = f"{cfg['DRIVE_ARCHIVE']}/{date}/EA-VITALS-{top.name}/{group[0]}.tar.zst"

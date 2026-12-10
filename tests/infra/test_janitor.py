@@ -370,6 +370,9 @@ def make_lanes(box: dict) -> None:
     (orch / "named").mkdir()
     (orch / "named/c.txt").write_text("c")
     (orch / "PROTOCOL.md").write_text("protocol")
+    (orch / "keys/deep").mkdir(parents=True)
+    (orch / "keys/deep/.env").write_text("TOKEN=x")
+    (orch / "repo/.git").mkdir(parents=True)
     (workers / "W1").mkdir()
     (workers / "W1/NOTES.md").write_text("notes")
     (workers / "W1.md").write_text(f"brief: keep {workers}/W1/NOTES.md current")
@@ -380,6 +383,8 @@ def make_lanes(box: dict) -> None:
         orch / "old-out",
         orch / "named",
         orch / "PROTOCOL.md",
+        orch / "keys",
+        orch / "repo",
         workers / "W1",
         workers / "W1.md",
         workers / "RUN",
@@ -397,6 +402,8 @@ def test_lanes_queue_idle_unreferenced_items_and_roundtrip_through_stream(box: d
     assert set(queued) == {("old-out",), ("W1", "W1.md")}
     manifest = next(box["log"].glob("*.md")).read_text()
     assert "named: named by a unit, script or worker brief" in manifest
+    assert "keys: contains a secret-looking file" in manifest
+    assert "repo: contains a git repository" in manifest
     job = queued[("old-out",)]
     assert job["dest"].endswith("/home-acdev/orch/old-out.tar.zst")
     assert job["links"] == [{"path": "old-out/link", "target": "sub/a.txt"}]
@@ -424,7 +431,7 @@ def test_lanes_queue_idle_unreferenced_items_and_roundtrip_through_stream(box: d
     out = janitor(box, "apply", job["id"], stdin=receipt_for(job))
     assert out.returncode == 0, out.stdout
     assert not (box["orch"] / "old-out").exists()
-    for kept in ("new-out", "named", "PROTOCOL.md"):
+    for kept in ("new-out", "named", "PROTOCOL.md", "keys", "repo"):
         assert (box["orch"] / kept).exists()
     assert (box["workers"] / "RUN").exists()
 
@@ -602,7 +609,7 @@ def test_drive_roundtrip_copies_verifies_applies_and_posts_mac_line(box: dict) -
     run = next(t for t in reports.values() if "kind: janitor" in t)
     archive = next(t for t in reports.values() if "kind: archive" in t)
     assert "backups: removed=0 archived=0 queued=2 skipped=0" in run
-    assert "lanes: removed=0 archived=0 queued=2 skipped=1" in run
+    assert "lanes: removed=0 archived=0 queued=2 skipped=3" in run
     assert "backups: removed=0 archived=1 queued=0 skipped=1" in archive
     assert "lanes: removed=0 archived=2 queued=0 skipped=0" in archive
     assert "Drive copy not verified; kept" in archive
