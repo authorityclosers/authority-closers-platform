@@ -13,8 +13,11 @@
  *    stages, Connected apps, AI on calls): each two taps from anywhere;
  * 3. phones: the pages that are not tabs, then where you work (current
  *    first, others one tap away, Create an organisation apart);
- * 4. Settings, Plan & usage, What's new, Help & support;
- * 5. the phone app download (website only) and the first-call guide.
+ * 4. computers: Edit my profile first (UX research 11 Dec, R5: changing your
+ *    name or photo took 4 clicks), then the layout, Classic or New (owner,
+ *    11 Dec 2026), with "Back to classic" while the new one is on;
+ * 5. Settings, Plan & usage, What's new, Help & support;
+ * 6. the phone app download (website only) and the first-call guide.
  */
 import {
   BarChart3,
@@ -81,6 +84,7 @@ import { ActionList, ActionRow } from "../ui/kit";
 import { Sheet, SHEET_PHONE_QUERY } from "../ui/sheet";
 import { useShellUpdates } from "./updates-store";
 import { WorkspacePicker, type PickerWorkspace } from "./workspace-picker";
+import { LayoutChoice } from "./layout-choice/layout-choice";
 import { accountInitials } from "./account-initials";
 import styles from "./settings-menu.module.css";
 import { useBackClose } from "../ui/back-close";
@@ -594,6 +598,23 @@ export function SettingsMenu({
           ) : null}
         </section>
       ) : null}
+
+      {/* Computers, both layouts: your name and photo one click from You
+          (UX research 11 Dec, R5: it took 4 clicks; phones have it under
+          You already). One line, so the row stays short. */}
+      {phone ? null : (
+        <div className={styles.list}>
+          <Row
+            icon={<UserRound size={17} />}
+            label="Edit my profile"
+            href="/settings/profile"
+            onClick={onClose}
+          />
+        </div>
+      )}
+
+      {/* Computers only (it draws nothing below 900 px): Classic or New. */}
+      {phone ? null : <LayoutChoice variant="menu" onPicked={onClose} />}
 
       <div className={styles.list}>
         <Row

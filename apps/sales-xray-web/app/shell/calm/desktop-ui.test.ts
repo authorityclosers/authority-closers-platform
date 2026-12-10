@@ -7,7 +7,9 @@ import { AppCompatibilityProvider } from "../../app-compatibility-provider";
 import { FEATURE_KEYS, type AppConfig } from "../../app-compatibility";
 import { DESKTOP_UI_ATTRIBUTE, desktopUiInitScript } from "../shell-store";
 import {
+  chooseDesktopUi,
   readDesktopUiCookies,
+  rememberPersonDesktopUi,
   rememberWorkspaceDesktopUi,
   resolveDesktopUi,
   setViewerDesktopUi,
@@ -50,7 +52,7 @@ function stubWidth(isWide: boolean) {
 }
 
 function clearCookies() {
-  for (const name of ["sx-ui", "sx-ui-ws", "sx-ui-off"])
+  for (const name of ["sx-ui", "sx-ui-me", "sx-ui-ws", "sx-ui-off"])
     document.cookie = `${name}=; Max-Age=0; Path=/`;
 }
 
@@ -94,17 +96,45 @@ describe("resolution order", () => {
     ).toBe("classic");
   });
 
+  it("puts the person's own pick before the company default (owner, 11 Dec 2026)", () => {
+    const at = (
+      person: "calm" | "classic" | null,
+      workspace: "calm" | "classic" | null,
+      viewer: "calm" | "classic" | null = null,
+      killed = false,
+    ) => resolveDesktopUi({ killed, viewer, person, workspace });
+    expect(at(null, null)).toBe("classic");
+    expect(at(null, "calm")).toBe("calm");
+    expect(at("classic", "calm")).toBe("classic");
+    expect(at("calm", "classic")).toBe("calm");
+    expect(at("calm", null)).toBe("calm");
+    // The testing cookie still comes first, and the kill beats everything.
+    expect(at("calm", "calm", "classic")).toBe("classic");
+    expect(at("calm", "calm", "calm", true)).toBe("classic");
+  });
+
   it("reads only known values from the cookies", () => {
     expect(
-      readDesktopUiCookies("a=1; sx-ui=calm; sx-ui-ws=classic; sx-ui-off=1"),
-    ).toEqual({ viewer: "calm", workspace: "classic", off: true });
-    expect(readDesktopUiCookies("sx-ui=dark; sx-ui-ws=")).toEqual({
-      viewer: null,
-      workspace: null,
-      off: false,
+      readDesktopUiCookies(
+        "a=1; sx-ui=calm; sx-ui-me=classic; sx-ui-ws=classic; sx-ui-off=1",
+      ),
+    ).toEqual({
+      viewer: "calm",
+      person: "classic",
+      workspace: "classic",
+      off: true,
     });
-    expect(readDesktopUiCookies("xsx-ui=calm")).toEqual({
+    expect(readDesktopUiCookies("sx-ui=dark; sx-ui-ws=; sx-ui-me=new")).toEqual(
+      {
+        viewer: null,
+        person: null,
+        workspace: null,
+        off: false,
+      },
+    );
+    expect(readDesktopUiCookies("xsx-ui=calm; xsx-ui-me=calm")).toEqual({
       viewer: null,
+      person: null,
       workspace: null,
       off: false,
     });
@@ -147,6 +177,26 @@ describe("pre-paint script", () => {
     runInit();
     expect(readDesktopUiCookies(document.cookie).viewer).toBeNull();
     expect(attribute()).toBe("calm");
+  });
+
+  it("paints the person's own pick before the company default", () => {
+    document.cookie = "sx-ui-ws=calm; Path=/";
+    document.cookie = "sx-ui-me=classic; Path=/";
+    runInit();
+    expect(attribute()).toBe("classic");
+    document.cookie = "sx-ui-ws=classic; Path=/";
+    document.cookie = "sx-ui-me=calm; Path=/";
+    runInit();
+    expect(attribute()).toBe("calm");
+    // The testing cookie still comes first.
+    goTo("?ui=classic");
+    runInit();
+    expect(attribute()).toBe("classic");
+    // Never below 900 px.
+    goTo("?ui=auto");
+    stubWidth(false);
+    runInit();
+    expect(attribute()).toBe("classic");
   });
 
   it("paints classic when the kill was seen, whatever the cookies say", () => {
@@ -228,9 +278,31 @@ describe("useDesktopUi", () => {
     expect(last()).toBe(true);
   });
 
+  it("follows the person's pick at once, and a pick clears the testing cookie", async () => {
+    rememberWorkspaceDesktopUi("classic");
+    setViewerDesktopUi("classic");
+    await mount();
+    expect(last()).toBe(false);
+    await act(async () => chooseDesktopUi("calm"));
+    expect(last()).toBe(true);
+    expect(attribute()).toBe("calm");
+    expect(readDesktopUiCookies(document.cookie)).toMatchObject({
+      viewer: null,
+      person: "calm",
+    });
+    // Mirrored from the person's settings: another computer's pick arrives.
+    await act(async () => rememberPersonDesktopUi("classic"));
+    expect(last()).toBe(false);
+    // No pick of their own: the company default again.
+    await act(async () => rememberWorkspaceDesktopUi("calm"));
+    await act(async () => rememberPersonDesktopUi(null));
+    expect(last()).toBe(true);
+  });
+
   it("is false on a narrow window, whatever the switch says", async () => {
     stubWidth(false);
     setViewerDesktopUi("calm");
+    rememberPersonDesktopUi("calm");
     rememberWorkspaceDesktopUi("calm");
     await mount();
     expect(seen.every((value) => value === false)).toBe(true);

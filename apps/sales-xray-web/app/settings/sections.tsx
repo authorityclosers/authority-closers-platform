@@ -41,6 +41,7 @@ import { ProfileDetailsPanel } from "./profile-details";
 import { SellingSettings } from "./selling";
 import { ThemePills } from "./theme-pills";
 import { MySounds, TeamSounds } from "./sounds";
+import { TeamLayoutSetting } from "../shell/layout-choice/layout-choice";
 import type { SettingsSectionId } from "./settings-sections";
 import { useCanHere } from "../workspace-role";
 import styles from "./sections.module.css";
@@ -222,7 +223,16 @@ export function SettingsSectionView({
       return <AccountSettings only={["help"]} />;
     case "organisation":
       return (
-        <OrganisationView embedded headless={headless} sections={["company"]} />
+        <>
+          <OrganisationView
+            embedded
+            headless={headless}
+            sections={["company"]}
+          />
+          {/* Owners and admins, computers only (nothing below 900 px): the
+              layout everyone starts on (owner, 11 Dec 2026). */}
+          <TeamLayoutSetting />
+        </>
       );
     case "team":
       return (
