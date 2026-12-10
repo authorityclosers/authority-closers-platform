@@ -541,8 +541,11 @@ function TestForm({
   running: boolean;
   onRun: (body: Record<string, unknown>) => void;
 }) {
+  // Only the Pages that are on here can take a test (owner #254: the picker
+  // listed every Page, other businesses' too); the first one is picked.
+  const pages = app.connections.filter((item) => item.state !== "off");
   const [values, setValues] = useState<Record<string, string>>(() => ({
-    pageId: app.connections.length === 1 ? app.connections[0].id : "",
+    pageId: pages[0]?.id ?? "",
     numberId: app.connections.length === 1 ? app.connections[0].id : "",
   }));
   const [agreed, setAgreed] = useState(false);
@@ -591,7 +594,7 @@ function TestForm({
             mode="inline"
             title={NEED_LABELS.pageId}
             value={pageId || null}
-            options={app.connections.map((item) => ({
+            options={pages.map((item) => ({
               key: item.id,
               label: item.label,
             }))}

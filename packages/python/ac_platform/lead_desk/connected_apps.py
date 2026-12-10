@@ -378,7 +378,8 @@ SOURCES_PAGE: Final[str] = "/leads?tab=sources"
 
 
 def meta_review() -> Review:
-    """What the lead ads card says about Meta's review of Sales Xray, in plain words."""
+    """Meta's review of Sales Xray, in plain words. No longer sent on the lead ads card
+    (owner #254, 10 Dec 2026); kept with META_REVIEW, which meta_blockers reads."""
     state, since = META_REVIEW
     if state == "approved":
         return Review(
@@ -452,12 +453,26 @@ def messaging_blockers(channel: App, *, pages: int, accounts: int) -> list[Block
     return found
 
 
+def _live_page(source: LeadSource) -> bool:
+    """A Page this workspace has on: switched on, not removed by a manager, and with its
+    token (a disconnected Facebook account's Pages have none). Owner #254 (10 Dec 2026):
+    the sheet listed 6 Pages, other businesses' among them, while 1 was on."""
+    config = source.config or {}
+    return (
+        bool(source.active)
+        and config.get("removed") is not True
+        and isinstance(config.get("token"), dict)
+    )
+
+
 async def _meta_leads(db: AsyncSession, tenant_id: UUID) -> AppHealth:
     configured = meta.config() is not None
     sources = await _sources(db, tenant_id, "meta")
     active = [source for source in sources if source.active]
     connections = []
-    for source in sources:
+    # Only the Pages that are on here; off, removed and token-less ones are managed in
+    # Leads setup -> Sources, which reads /meta/status.
+    for source in filter(_live_page, sources):
         config = source.config or {}
         forms = config.get("forms", "all")
         problem = _source_problem(source)
@@ -474,8 +489,8 @@ async def _meta_leads(db: AsyncSession, tenant_id: UUID) -> AppHealth:
                         else ""
                     )
                 ),
-                state="off" if not source.active else "problem" if problem else "ready",
-                words=problem.words if problem else None if source.active else "Switched off.",
+                state="problem" if problem else "ready",
+                words=problem.words if problem else None,
             )
         )
     problems = [p for p in (_source_problem(s) for s in active) if p is not None]
@@ -506,7 +521,8 @@ async def _meta_leads(db: AsyncSession, tenant_id: UUID) -> AppHealth:
         tests=[TestOffer(kind="test_lead", label="Send a test lead", needs=["pageId", "formId"])]
         if active
         else [],
-        review=meta_review() if configured else None,
+        # The "Approved by Meta" note is no longer sent (owner #254, 10 Dec 2026: "Remove
+        # this no need now"); ``review`` stays in the shape, null, for older clients.
         blockers=meta_blockers() if configured else [],
     )
 
