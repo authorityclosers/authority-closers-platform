@@ -1,0 +1,1043 @@
+{
+  "source": "~/orch/boards/sx-uiux/IA.md §2 (IA v5 baseline), by tools/ia_routes.py",
+  "areas": [
+    "Home",
+    "Tasks",
+    "Leads",
+    "Chats",
+    "Calls",
+    "Ask Dipak",
+    "Results",
+    "Manage",
+    "You",
+    "Help",
+    "outside",
+    "public"
+  ],
+  "routes": [
+    {
+      "old": "/",
+      "path": "/",
+      "home": "Home; call report; + New › Upload calls; Calls › Your phone calls",
+      "area": "Home",
+      "behaviour": "same routing",
+      "to": null
+    },
+    {
+      "old": "/?call=<uuid>",
+      "path": "/",
+      "home": "Home; call report; + New › Upload calls; Calls › Your phone calls",
+      "area": "Calls",
+      "behaviour": "same routing",
+      "to": null
+    },
+    {
+      "old": "/?new=1",
+      "path": "/",
+      "home": "Home; call report; + New › Upload calls; Calls › Your phone calls",
+      "area": "Home",
+      "behaviour": "same routing",
+      "to": null
+    },
+    {
+      "old": "/calls",
+      "path": "/calls",
+      "home": "Home; call report; + New › Upload calls; Calls › Your phone calls",
+      "area": "Calls",
+      "behaviour": "same routing",
+      "to": null
+    },
+    {
+      "old": "/dashboard",
+      "path": "/dashboard",
+      "home": "Home (Team",
+      "area": "Home",
+      "behaviour": "Me, day, period, side, work queue)",
+      "to": null
+    },
+    {
+      "old": "/leads",
+      "path": "/leads",
+      "home": "Leads › Views + filter chips",
+      "area": "Leads",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/leads?tab=all&stage=open",
+      "path": "/leads",
+      "home": "Leads › All leads (open)",
+      "area": "Leads",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/leads?tab=all&stage=test",
+      "path": "/leads",
+      "home": "Leads › Test leads",
+      "area": "Leads",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/leads?tab=board&pipeline=&who=&q=",
+      "path": "/leads",
+      "home": "Leads › Board",
+      "area": "Leads",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/leads?lead=<id>",
+      "path": "/leads",
+      "home": "Lead page beside the list (≥1100 px), Call armed",
+      "area": "Leads",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/leads#lead=<id>&call=1",
+      "path": "/leads",
+      "home": "Lead page beside the list (≥1100 px), Call armed",
+      "area": "Leads",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/leads#add=lead&name=&phone=&email=&note=",
+      "path": "/leads",
+      "home": "+ New › Add lead, filled in",
+      "area": "Leads",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/leads?import=file",
+      "path": "/leads",
+      "home": "Leads › Import (full page)",
+      "area": "Leads",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/leads?import=google",
+      "path": "/leads",
+      "home": "Leads › Import (full page)",
+      "area": "Leads",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/leads?app=1",
+      "path": "/leads",
+      "home": "You › Get the phone app",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/leads?tab=tasks",
+      "path": "/leads",
+      "home": "Tasks",
+      "area": "Tasks",
+      "behaviour": "→ /tasks (≥900 px)",
+      "to": "/tasks"
+    },
+    {
+      "old": "/leads?tab=work",
+      "path": "/leads",
+      "home": "Tasks › My work",
+      "area": "Tasks",
+      "behaviour": "→ /tasks?view=work",
+      "to": "/tasks"
+    },
+    {
+      "old": "/leads?tab=numbers",
+      "path": "/leads",
+      "home": "Results › Numbers › Leads",
+      "area": "Results",
+      "behaviour": "same, lights Results",
+      "to": null
+    },
+    {
+      "old": "/leads/summary",
+      "path": "/leads/summary",
+      "home": "Results › Numbers › Today's summary",
+      "area": "Results",
+      "behaviour": "same, lights Results",
+      "to": null
+    },
+    {
+      "old": "/leads?tab=team",
+      "path": "/leads",
+      "home": "Manage › Leads (Who gets which leads / Sources / Stages)",
+      "area": "Manage",
+      "behaviour": "existing redirect kept",
+      "to": null
+    },
+    {
+      "old": "/leads?tab=sources",
+      "path": "/leads",
+      "home": "Manage › Leads (Who gets which leads / Sources / Stages)",
+      "area": "Manage",
+      "behaviour": "existing redirect kept",
+      "to": null
+    },
+    {
+      "old": "/leads?tab=stages",
+      "path": "/leads",
+      "home": "Manage › Leads (Who gets which leads / Sources / Stages)",
+      "area": "Manage",
+      "behaviour": "existing redirect kept",
+      "to": null
+    },
+    {
+      "old": "/leads/notes",
+      "path": "/leads/notes",
+      "home": "Leads › Notes",
+      "area": "Leads",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/leads/shelf?shelf=archived",
+      "path": "/leads/shelf",
+      "home": "Leads › Archived & Bin",
+      "area": "Leads",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/leads/shelf?shelf=bin",
+      "path": "/leads/shelf",
+      "home": "Leads › Archived & Bin",
+      "area": "Leads",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/leads/alerts?kind=first_call",
+      "path": "/leads/alerts",
+      "home": "Home › Needs you now › list",
+      "area": "Home",
+      "behaviour": "same, lights Home",
+      "to": null
+    },
+    {
+      "old": "/leads/alerts?kind=missed_call",
+      "path": "/leads/alerts",
+      "home": "Home › Needs you now › list",
+      "area": "Home",
+      "behaviour": "same, lights Home",
+      "to": null
+    },
+    {
+      "old": "/leads/alerts?kind=no_follow_up",
+      "path": "/leads/alerts",
+      "home": "Home › Needs you now › list",
+      "area": "Home",
+      "behaviour": "same, lights Home",
+      "to": null
+    },
+    {
+      "old": "/leads/alerts?kind=seller_idle",
+      "path": "/leads/alerts",
+      "home": "Home › Needs you now › list",
+      "area": "Home",
+      "behaviour": "same, lights Home",
+      "to": null
+    },
+    {
+      "old": "/prospects",
+      "path": "/prospects",
+      "home": "Leads › Found in calls",
+      "area": "Leads",
+      "behaviour": "→ /leads?from=calls",
+      "to": "/leads"
+    },
+    {
+      "old": "/prospects/<id>",
+      "path": "/prospects/<id>",
+      "home": "Lead page frame (Found in calls record; if linked to a lead, that lead)",
+      "area": "Leads",
+      "behaviour": "→ /leads?prospect=<id>",
+      "to": "/leads"
+    },
+    {
+      "old": "/chats",
+      "path": "/chats",
+      "home": "Chats",
+      "area": "Chats",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/chats#chat=<channel>:<lead>",
+      "path": "/chats",
+      "home": "Chats",
+      "area": "Chats",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/analysis/calls",
+      "path": "/analysis/calls",
+      "home": "Calls › views + filters",
+      "area": "Calls",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/analysis/calls?status=attention",
+      "path": "/analysis/calls",
+      "home": "Calls › Needs review",
+      "area": "Calls",
+      "behaviour": "alias → ?tab=review (fixes the ignored filter, §5)",
+      "to": null
+    },
+    {
+      "old": "/analysis/calls?view=calls",
+      "path": "/analysis/calls",
+      "home": "Calls › Your phone calls",
+      "area": "Calls",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/analysis/calls?view=analyse",
+      "path": "/analysis/calls",
+      "home": "+ New › Upload calls",
+      "area": "Calls",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/analysis",
+      "path": "/analysis",
+      "home": "Calls › ⋯ › Classic saved-calls list",
+      "area": "Calls",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/analysis/new",
+      "path": "/analysis/new",
+      "home": "Upload calls (dialog on desktop over the current page; full page kept for guests and deep links)",
+      "area": "Calls",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/analysis/sample",
+      "path": "/analysis/sample",
+      "home": "Calls › ⋯ › Sample report; Help › Sample report",
+      "area": "Calls",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/analysis/calls/<id>",
+      "path": "/analysis/calls/<id>",
+      "home": "Call report",
+      "area": "Calls",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/analysis/calls/<id>?view=tabs&section=…",
+      "path": "/analysis/calls/<id>",
+      "home": "Call report › ⋯ › Classic tabs view",
+      "area": "Calls",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/analysis/calls/<id>?view=reading&section=…",
+      "path": "/analysis/calls/<id>",
+      "home": "Call report › ⋯ › Classic tabs view",
+      "area": "Calls",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/analysis/calls/<id>?view=document",
+      "path": "/analysis/calls/<id>",
+      "home": "Call report › ⋯ › Print / Download Word",
+      "area": "Calls",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/provider-review?call=<id>",
+      "path": "/provider-review",
+      "home": "Call report › ⋯ › Compare providers (platform owner, staging host only)",
+      "area": "Calls",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/ask-dipak",
+      "path": "/ask-dipak",
+      "home": "Ask Dipak › Chat / Lessons / Missions / Saved",
+      "area": "Ask Dipak",
+      "behaviour": "same; lights Ask Dipak (not Coaching)",
+      "to": null
+    },
+    {
+      "old": "/reports",
+      "path": "/reports",
+      "home": "Results › Overview",
+      "area": "Results",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/growth",
+      "path": "/growth",
+      "home": "Results › Growth › Me (Team for team viewers)",
+      "area": "Results",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/performance",
+      "path": "/performance",
+      "home": "Results › Growth › Team",
+      "area": "Results",
+      "behaviour": "same URL, lights Growth (phone unchanged)",
+      "to": null
+    },
+    {
+      "old": "/coaching",
+      "path": "/coaching",
+      "home": "Results › Coaching",
+      "area": "Results",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/coaching/guide?q=<id>",
+      "path": "/coaching/guide",
+      "home": "Results › Coaching › Dipak's answers",
+      "area": "Results",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/organisation/insights",
+      "path": "/organisation/insights",
+      "home": "Results › Insights",
+      "area": "Results",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/organisation?tab=analytics",
+      "path": "/organisation",
+      "home": "Results › Numbers › Team activity",
+      "area": "Results",
+      "behaviour": "same URL, lights Results",
+      "to": null
+    },
+    {
+      "old": "/outreach",
+      "path": "/outreach",
+      "home": "Results › Messages sent",
+      "area": "Results",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/review",
+      "path": "/review",
+      "home": "Results › Review",
+      "area": "Results",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/review#call=<id>",
+      "path": "/review",
+      "home": "Results › Review",
+      "area": "Results",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/review/figures",
+      "path": "/review/figures",
+      "home": "Results › Review",
+      "area": "Results",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/tasks",
+      "path": "/tasks",
+      "home": "new canonical pages (§1.3, §1.5)",
+      "area": "Tasks",
+      "behaviour": "new",
+      "to": null
+    },
+    {
+      "old": "/results/numbers",
+      "path": "/results/numbers",
+      "home": "new canonical pages (§1.3, §1.5)",
+      "area": "Results",
+      "behaviour": "new",
+      "to": null
+    },
+    {
+      "old": "/manage",
+      "path": "/manage",
+      "home": "new canonical pages (§1.3, §1.5)",
+      "area": "Manage",
+      "behaviour": "new",
+      "to": null
+    },
+    {
+      "old": "/manage/setup",
+      "path": "/manage/setup",
+      "home": "new canonical pages (§1.3, §1.5)",
+      "area": "Manage",
+      "behaviour": "new",
+      "to": null
+    },
+    {
+      "old": "/organisation",
+      "path": "/organisation",
+      "home": "Manage home (team viewers); Home for others",
+      "area": "Manage",
+      "behaviour": "→ /manage (≥900 px)",
+      "to": "/manage"
+    },
+    {
+      "old": "/organisation?tab=<x>&part=<y>",
+      "path": "/organisation",
+      "home": "matching Manage section",
+      "area": "Manage",
+      "behaviour": "existing hubTabSetting redirect, retargeted",
+      "to": null
+    },
+    {
+      "old": "/organisation?tab=members",
+      "path": "/organisation",
+      "home": "Manage › People › Team & roles / Company › Developers",
+      "area": "Manage",
+      "behaviour": "existing redirect kept",
+      "to": null
+    },
+    {
+      "old": "/organisation/people/<id>",
+      "path": "/organisation/people/<id>",
+      "home": "Manage › People › Person page",
+      "area": "Manage",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/organisation/stages",
+      "path": "/organisation/stages",
+      "home": "Manage › Leads › Stages (full screen)",
+      "area": "Manage",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/organisation/invites?invite_id=<id>",
+      "path": "/organisation/invites",
+      "home": "Workspace switcher › Invitations page",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/settings",
+      "path": "/settings",
+      "home": "You › Your settings (personal hub). People with Manage see a \"Company settings → Manage\" row first",
+      "area": "You",
+      "behaviour": "same URL, new content split",
+      "to": null
+    },
+    {
+      "old": "/settings/group/team",
+      "path": "/settings/group/team",
+      "home": "Manage › People / Leads / Calls / Company group",
+      "area": "Manage",
+      "behaviour": "→ /manage#<group>",
+      "to": "/manage"
+    },
+    {
+      "old": "/settings/group/leads",
+      "path": "/settings/group/leads",
+      "home": "Manage › People / Leads / Calls / Company group",
+      "area": "Manage",
+      "behaviour": "→ /manage#<group>",
+      "to": "/manage"
+    },
+    {
+      "old": "/settings/group/calls-phones",
+      "path": "/settings/group/calls-phones",
+      "home": "Manage › People / Leads / Calls / Company group",
+      "area": "Manage",
+      "behaviour": "→ /manage#<group>",
+      "to": "/manage"
+    },
+    {
+      "old": "/settings/group/connections",
+      "path": "/settings/group/connections",
+      "home": "Manage › People / Leads / Calls / Company group",
+      "area": "Manage",
+      "behaviour": "→ /manage#<group>",
+      "to": "/manage"
+    },
+    {
+      "old": "/settings/group/company",
+      "path": "/settings/group/company",
+      "home": "Manage › People / Leads / Calls / Company group",
+      "area": "Manage",
+      "behaviour": "→ /manage#<group>",
+      "to": "/manage"
+    },
+    {
+      "old": "/settings/group/plan-billing",
+      "path": "/settings/group/plan-billing",
+      "home": "Manage › People / Leads / Calls / Company group",
+      "area": "Manage",
+      "behaviour": "→ /manage#<group>",
+      "to": "/manage"
+    },
+    {
+      "old": "/settings/group/just-me",
+      "path": "/settings/group/just-me",
+      "home": "You › Your settings",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/settings/group/this-phone",
+      "path": "/settings/group/this-phone",
+      "home": "You › Your settings",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/settings/team",
+      "path": "/settings/team",
+      "home": "Manage sections (§1.5)",
+      "area": "Manage",
+      "behaviour": "same, rendered in the Manage frame",
+      "to": null
+    },
+    {
+      "old": "/settings/lead-rules",
+      "path": "/settings/lead-rules",
+      "home": "Manage sections (§1.5)",
+      "area": "Manage",
+      "behaviour": "same, rendered in the Manage frame",
+      "to": null
+    },
+    {
+      "old": "/settings/stages",
+      "path": "/settings/stages",
+      "home": "Manage sections (§1.5)",
+      "area": "Manage",
+      "behaviour": "same, rendered in the Manage frame",
+      "to": null
+    },
+    {
+      "old": "/settings/sources",
+      "path": "/settings/sources",
+      "home": "Manage sections (§1.5)",
+      "area": "Manage",
+      "behaviour": "same, rendered in the Manage frame",
+      "to": null
+    },
+    {
+      "old": "/settings/phones",
+      "path": "/settings/phones",
+      "home": "Manage sections (§1.5)",
+      "area": "Manage",
+      "behaviour": "same, rendered in the Manage frame",
+      "to": null
+    },
+    {
+      "old": "/settings/call-ai",
+      "path": "/settings/call-ai",
+      "home": "Manage sections (§1.5)",
+      "area": "Manage",
+      "behaviour": "same, rendered in the Manage frame",
+      "to": null
+    },
+    {
+      "old": "/settings/team-sounds",
+      "path": "/settings/team-sounds",
+      "home": "Manage sections (§1.5)",
+      "area": "Manage",
+      "behaviour": "same, rendered in the Manage frame",
+      "to": null
+    },
+    {
+      "old": "/settings/apps",
+      "path": "/settings/apps",
+      "home": "Manage sections (§1.5)",
+      "area": "Manage",
+      "behaviour": "same, rendered in the Manage frame",
+      "to": null
+    },
+    {
+      "old": "/settings/ai-replies",
+      "path": "/settings/ai-replies",
+      "home": "Manage sections (§1.5)",
+      "area": "Manage",
+      "behaviour": "same, rendered in the Manage frame",
+      "to": null
+    },
+    {
+      "old": "/settings/developers",
+      "path": "/settings/developers",
+      "home": "Manage sections (§1.5)",
+      "area": "Manage",
+      "behaviour": "same, rendered in the Manage frame",
+      "to": null
+    },
+    {
+      "old": "/settings/pulse",
+      "path": "/settings/pulse",
+      "home": "Manage sections (§1.5)",
+      "area": "Manage",
+      "behaviour": "same, rendered in the Manage frame",
+      "to": null
+    },
+    {
+      "old": "/settings/organisation",
+      "path": "/settings/organisation",
+      "home": "Manage sections (§1.5)",
+      "area": "Manage",
+      "behaviour": "same, rendered in the Manage frame",
+      "to": null
+    },
+    {
+      "old": "/settings/plan",
+      "path": "/settings/plan",
+      "home": "Manage sections (§1.5)",
+      "area": "Manage",
+      "behaviour": "same, rendered in the Manage frame",
+      "to": null
+    },
+    {
+      "old": "/settings/email",
+      "path": "/settings/email",
+      "home": "You › Email (mailbox). Managers also see a link to Manage › Leads › Messages",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/settings/profile",
+      "path": "/settings/profile",
+      "home": "You › Your settings sections",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/settings/selling",
+      "path": "/settings/selling",
+      "home": "You › Your settings sections",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/settings/sounds",
+      "path": "/settings/sounds",
+      "home": "You › Your settings sections",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/settings/security",
+      "path": "/settings/security",
+      "home": "You › Your settings sections",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/settings/ai-apps",
+      "path": "/settings/ai-apps",
+      "home": "You › Your settings sections",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/settings/privacy",
+      "path": "/settings/privacy",
+      "home": "You › Your settings sections",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/settings/notifications",
+      "path": "/settings/notifications",
+      "home": "You › Your settings sections",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/settings/call-uploads",
+      "path": "/settings/call-uploads",
+      "home": "You › Your settings sections",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/settings/devices",
+      "path": "/settings/devices",
+      "home": "You › Your settings sections",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/settings/analysis-time",
+      "path": "/settings/analysis-time",
+      "home": "You › Your settings sections",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/settings/help",
+      "path": "/settings/help",
+      "home": "You › Your settings sections",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "#settings",
+      "path": null,
+      "home": "opens that section (Manage or You frame), keeps `?connected=`",
+      "area": "any",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "#settings/<name>",
+      "path": null,
+      "home": "opens that section (Manage or You frame), keeps `?connected=`",
+      "area": "any",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/account",
+      "path": "/account",
+      "home": "matching Settings section",
+      "area": "You",
+      "behaviour": "existing redirect kept",
+      "to": null
+    },
+    {
+      "old": "/account#<section>",
+      "path": "/account",
+      "home": "matching Settings section",
+      "area": "You",
+      "behaviour": "existing redirect kept",
+      "to": null
+    },
+    {
+      "old": "/account?section=",
+      "path": "/account",
+      "home": "matching Settings section",
+      "area": "You",
+      "behaviour": "existing redirect kept",
+      "to": null
+    },
+    {
+      "old": "/billing",
+      "path": "/billing",
+      "home": "Manage › Company › Plan & billing",
+      "area": "Manage",
+      "behaviour": "existing redirect kept",
+      "to": null
+    },
+    {
+      "old": "/account/billing",
+      "path": "/account/billing",
+      "home": "Manage › Company › Plan & billing",
+      "area": "Manage",
+      "behaviour": "existing redirect kept",
+      "to": null
+    },
+    {
+      "old": "/account/billing/return?order=<id>",
+      "path": "/account/billing/return",
+      "home": "payment return page, then back to Plan & billing",
+      "area": "Manage",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/plans",
+      "path": "/plans",
+      "home": "Plan & billing › Change plan (drawer)",
+      "area": "Manage",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/apps",
+      "path": "/apps",
+      "home": "You › Get the phone app",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/download",
+      "path": "/download",
+      "home": "You › Get the phone app",
+      "area": "You",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/welcome",
+      "path": "/welcome",
+      "home": "outside the chrome",
+      "area": "outside",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/welcome?pick=1",
+      "path": "/welcome",
+      "home": "outside the chrome",
+      "area": "outside",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/login?next=",
+      "path": "/login",
+      "home": "outside the chrome",
+      "area": "outside",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/auth/complete",
+      "path": "/auth/complete",
+      "home": "outside the chrome",
+      "area": "outside",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/account-closed",
+      "path": "/account-closed",
+      "home": "outside the chrome",
+      "area": "outside",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/connect?client_id=",
+      "path": "/connect",
+      "home": "outside the chrome",
+      "area": "outside",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/connect/reflex?challenge=&return=",
+      "path": "/connect/reflex",
+      "home": "outside the chrome",
+      "area": "outside",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/pricing",
+      "path": "/pricing",
+      "home": "public site; linked from Help › Legal and You menu",
+      "area": "public",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/privacy",
+      "path": "/privacy",
+      "home": "public site; linked from Help › Legal and You menu",
+      "area": "public",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/terms",
+      "path": "/terms",
+      "home": "public site; linked from Help › Legal and You menu",
+      "area": "public",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/refunds",
+      "path": "/refunds",
+      "home": "public site; linked from Help › Legal and You menu",
+      "area": "public",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/contact",
+      "path": "/contact",
+      "home": "public site; linked from Help › Legal and You menu",
+      "area": "public",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/delivery",
+      "path": "/delivery",
+      "home": "public site; linked from Help › Legal and You menu",
+      "area": "public",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/data-deletion",
+      "path": "/data-deletion",
+      "home": "public site; linked from Help › Legal and You menu",
+      "area": "public",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/developers#…",
+      "path": "/developers",
+      "home": "public site; linked from Help › Legal and You menu",
+      "area": "public",
+      "behaviour": "same",
+      "to": null
+    },
+    {
+      "old": "/testers",
+      "path": "/testers",
+      "home": "public site; linked from Help › Legal and You menu",
+      "area": "public",
+      "behaviour": "same",
+      "to": null
+    }
+  ]
+}

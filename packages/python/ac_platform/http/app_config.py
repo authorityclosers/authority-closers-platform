@@ -12,7 +12,9 @@ from ac_platform.application.settings import Settings
 
 logger = logging.getLogger(__name__)
 PLATFORMS = ("android", "ios", "desktop")
-KNOWN_FEATURES = frozenset({"press_feedback"})
+# desktop_calm: the new desktop layout (Sales X-Ray "Calm Command"); off here turns it off for
+# every workspace and viewer, whatever their own switch says.
+KNOWN_FEATURES = frozenset({"press_feedback", "desktop_calm"})
 VERSION = re.compile(
     r"(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})", re.ASCII
 )

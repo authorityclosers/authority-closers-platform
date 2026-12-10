@@ -337,7 +337,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # Sellers can give their own leads to a colleague, with a reason (owner, Wise Life,
     # 19 Nov 2026: a workspace switch; owners and admins always can).
     "sellers_reassign": False,
+    # The desktop layout (switch desktop_calm, BUILD-PLAN S0): "classic" until a platform admin
+    # action (org.set_desktop_ui) turns a workspace on. Phones never change with it.
+    "desktop_ui": "classic",
 }
+DESKTOP_UIS = ("classic", "calm")
 IST = ZoneInfo("Asia/Kolkata")
 # The pipeline board (Lead OS): cards per column per page.
 BOARD_CARDS = 25
@@ -378,6 +382,11 @@ class _Rep:
     state: allocation.RepState
     role: str
     row: LeadRep | None
+
+
+def desktop_ui(config: Mapping[str, Any]) -> Literal["classic", "calm"]:
+    """A workspace's desktop layout from its settings; anything unknown is classic."""
+    return "calm" if config.get("desktop_ui") == "calm" else "classic"
 
 
 def utcnow() -> datetime:
@@ -6880,6 +6889,28 @@ class LeadDesk:
 
     # ----- team, rules and settings ------------------------------------------------
 
+    async def set_desktop_ui(self, ui: str) -> str:
+        """The workspace's desktop layout, "classic" or "calm" (switch desktop_calm). Only the
+        platform admin action org.set_desktop_ui calls it; nothing else in the settings changes.
+        Returns the layout before."""
+        self._require_manager()
+        if ui not in DESKTOP_UIS:
+            raise DeskError(422, "The desktop layout is classic or calm.")
+        row = await self.db.get(LeadDeskSettings, self.tenant_id, with_for_update=True)
+        config = {**DEFAULT_SETTINGS, **(row.config if row else {})}
+        before = desktop_ui(config)
+        if before == ui:
+            return before
+        if row is None:
+            row = LeadDeskSettings(tenant_id=self.tenant_id, revision=0, config={})
+            self.db.add(row)
+        row.revision = (row.revision or 0) + 1
+        row.config = {**config, "desktop_ui": ui}
+        row.updated_by_person_id = self.viewer.person_id
+        row.updated_at = self.now
+        await self.db.flush()
+        return before
+
     def _require_manager(self) -> None:
         if not self.viewer.can_manage:
             raise DeskError(403, "Only owners and admins manage the team's lead rules.")
@@ -7470,6 +7501,7 @@ class LeadDesk:
                 ),
                 strict_language=bool(config.get("strict_language")),
                 sellers_reassign=bool(config.get("sellers_reassign")),
+                desktop_ui=desktop_ui(config),
             ),
             by_stage={stage: int(count) for stage, count in by_stage.items()},
             by_source={source: int(count) for source, count in by_source.items()},

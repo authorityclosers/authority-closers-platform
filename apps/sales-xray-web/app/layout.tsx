@@ -12,7 +12,7 @@ import { UploadIndicator } from "./shell/upload-indicator";
 import { themeControlEnabled, themeInitScript } from "./lightbox/theme";
 import { earlyReadsScript } from "./early-reads";
 import { uuidInitScript } from "./random-uuid";
-import { sidebarInitScript } from "./shell/shell-store";
+import { desktopUiInitScript, sidebarInitScript } from "./shell/shell-store";
 import { inAppInitScript } from "./in-app";
 import {
   glassInitScript,
@@ -122,6 +122,9 @@ export default async function Layout({
           id="sales-xray-sidebar-init"
           code={sidebarInitScript()}
         />
+        {/* The desktop layout switch (desktop_calm): html[data-ui], calm only
+            at 900 px and wider (shell/calm/desktop-ui.ts). */}
+        <PrePaintScript id="sales-xray-ui-init" code={desktopUiInitScript()} />
         {/* Inside the phone app, website-only chrome is hidden from the
             first paint (html[data-sx-app], styles.css). */}
         <PrePaintScript id="sales-xray-app-init" code={inAppInitScript()} />

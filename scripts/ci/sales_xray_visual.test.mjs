@@ -8,14 +8,19 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import {
   allowedRequest,
+  baseViewports,
   routeFixtureRequest,
   capture,
+  capturePlan,
+  desktopFixtures,
   fetchWithRetry,
   frames,
+  renderDeadline,
   selectFrames,
   transientNetworkError,
   unavailable,
   viewports,
+  viewportsFor,
   waitForFixtureServer,
 } from "./sales_xray_visual.mjs";
 import {
@@ -329,4 +334,80 @@ test("the phone checks find each fault, and say nothing they cannot measure", as
   } finally {
     await browser.close();
   }
+});
+
+test("desktop switch frames: each fixture classic and calm, at all seven sizes", () => {
+  const desktop = frames.filter((item) => item.group === "desktop");
+  assert.equal(desktop.length, desktopFixtures.length * 2);
+  for (const name of [
+    "home",
+    "leads",
+    "hub",
+    "settings",
+    "calls",
+    "billing-journey",
+  ])
+    for (const ui of ["classic", "calm"]) {
+      const item = desktop.find((entry) => entry.id === `desk-${name}-${ui}`);
+      assert.ok(item, `${name} ${ui}`);
+      assert.equal(item.route, `/review-fixture/${name}?ui=${ui}`);
+      assert.equal(item.ui, ui);
+      assert.equal(viewportsFor(item).length, 7);
+    }
+  assert.equal(new Set(frames.map((item) => item.id)).size, frames.length);
+  const sizes = viewports.map(({ width, height }) => `${width}x${height}`);
+  for (const size of ["1280x800", "1093x614", "768x1024"])
+    assert.ok(sizes.includes(size), size);
+  // The older frames keep their four sizes (and their baselines).
+  for (const item of frames.filter((entry) => entry.group !== "desktop"))
+    assert.deepEqual(viewportsFor(item), baseViewports);
+  assert.equal(
+    capturePlan(frames).length,
+    (frames.length - desktop.length) * 4 + desktop.length * 7,
+  );
+});
+
+test("desktop switch frames run on dispatch and on shell or calm changes, not backend ones", () => {
+  const groups = (paths, all = false) =>
+    new Set(selectFrames(paths, all).map((item) => item.group));
+  assert.ok(groups([], true).has("desktop"));
+  assert.ok(
+    groups(["apps/sales-xray-web/app/shell/calm/rail.tsx"]).has("desktop"),
+  );
+  assert.ok(
+    groups(["apps/sales-xray-web/app/shell/lightbox-shell.tsx"]).has("desktop"),
+  );
+  assert.ok(
+    !groups(["packages/python/ac_platform/lead_desk/store.py"]).has("desktop"),
+  );
+  assert.ok(
+    !groups(["apps/sales-xray-web/app/shell/calm/rail.test.tsx"]).has(
+      "desktop",
+    ),
+  );
+});
+
+test("the renderer's deadline grows with the captures, within bounds", () => {
+  assert.equal(renderDeadline(60, 2), 270000);
+  assert.equal(renderDeadline(156, 2), 60000 + 78 * 6000);
+  assert.equal(renderDeadline(10000, 1), 900000);
+});
+
+test("desktop switch routes are allowed, other ui values are not", () => {
+  const origin = "http://127.0.0.1:18216";
+  const routes = new Set(
+    frames.filter((item) => item.group === "desktop").map((item) => item.route),
+  );
+  const allowed = (path) =>
+    allowedRequest({ url: () => path, method: () => "GET" }, origin, routes);
+  assert.ok(allowed(`${origin}/review-fixture/home?ui=calm`));
+  assert.ok(allowed(`${origin}/review-fixture/leads?ui=classic`));
+  assert.ok(!allowed(`${origin}/review-fixture/home?ui=other`));
+  const row = unavailable(
+    frames.find((item) => item.id === "desk-home-calm"),
+    viewports[4],
+  );
+  assert.equal(row.id, "desk-home-calm-1280x800");
+  assert.equal(row.ui, "calm");
+  assert.equal(unavailable(frames[0], viewports[0]).ui, null);
 });
