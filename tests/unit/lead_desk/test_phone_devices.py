@@ -2,11 +2,19 @@
 one report per seller hid their second phone from Team and Connections)."""
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import MagicMock
+from uuid import uuid4
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ac_platform.lead_desk.contracts import PhoneReport
+from ac_platform.lead_desk.models import LeadDeskSettings
 from ac_platform.lead_desk.store import (
     PHONE_DEVICES_KEPT,
     PHONE_DEVICES_KEY,
     PHONES_KEY,
+    LeadDesk,
+    Viewer,
     keep_device,
     phone_devices,
 )
@@ -66,3 +74,37 @@ def test_a_sellers_phones_newest_first_or_their_one_report_before():
     # A phone that hasn't reported since installs were kept apart: its one report.
     assert [entry["device_id"] for entry in phone_devices(config, "other", NOW)] == ["install-c"]
     assert phone_devices(config, "nobody", NOW) == []
+
+
+async def test_other_phones_call_history_does_not_take_over_the_checklist():
+    person, tenant, first, other = (uuid4() for _ in range(4))
+    saved = LeadDeskSettings(tenant_id=tenant, config={})
+    session = MagicMock(spec=AsyncSession)
+    session.get.return_value = saved
+    viewer = Viewer(person_id=person, tenant_id=tenant, role="member", name="Synthetic Seller")
+    await LeadDesk(session, viewer, now=NOW).report_phone(
+        PhoneReport(device_id=first, checks={"callLog": True})
+    )
+
+    synced_at = NOW + timedelta(minutes=1)
+    desk = LeadDesk(session, viewer, now=synced_at)
+    await desk._phone_seen(other)
+
+    latest = saved.config[PHONES_KEY][str(person)]
+    assert latest["device_id"] == str(first)
+    assert latest["checks"] == {"callLog": True}
+    assert latest.get("synced_at") is None
+    devices = {entry["device_id"]: entry for entry in phone_devices(saved.config, str(person), NOW)}
+    assert "checks" not in devices[str(other)]
+    assert await desk._phones_synced() == {person: synced_at}
+
+    result = await LeadDesk(session, viewer, now=synced_at + timedelta(minutes=1)).report_phone(
+        PhoneReport(device_id=other, checks={"callLog": False})
+    )
+    assert not result.call_log_on
+    assert result.synced_at == synced_at
+    assert saved.config[PHONES_KEY][str(person)]["device_id"] == str(other)
+
+    first_again = await desk.report_phone(PhoneReport(device_id=first, checks={"callLog": True}))
+    assert first_again.synced_at is None
+    assert await desk._phones_synced() == {person: synced_at}

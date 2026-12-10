@@ -1749,7 +1749,11 @@ class LeadDesk:
         phones = row.config.get(PHONES_KEY) if row is not None else None
         found: dict[UUID, datetime] = {}
         for person, entry in (phones or {}).items() if isinstance(phones, dict) else ():
-            at = entry.get("synced_at") if isinstance(entry, dict) else None
+            at = (
+                entry.get("last_history_sync_at", entry.get("synced_at"))
+                if isinstance(entry, dict)
+                else None
+            )
             if isinstance(at, str):
                 with contextlib.suppress(ValueError):
                     found[UUID(person)] = datetime.fromisoformat(at)
@@ -6829,36 +6833,48 @@ class LeadDesk:
         self,
         row: LeadDeskSettings,
         phones: dict[str, Any],
-        entry: dict[str, Any],
-        device: dict[str, Any] | None = None,
-    ) -> None:
+        report: dict[str, Any],
+    ) -> dict[str, Any]:
         person = str(self.viewer.person_id)
-        phones[person] = entry
-        # The same report kept for its own install too (``device``: just what this one
-        # said), beside the seller's other phones (ph1-55, ph1-46).
+        previous = phones.get(person)
+        previous = previous if isinstance(previous, dict) else {}
         stored = row.config.get(PHONE_DEVICES_KEY)
         every = dict(stored) if isinstance(stored, dict) else {}
-        every[person] = keep_device(every.get(person), device or entry, self.now)
-        # A new dict, so the change is saved; the revision stays (not a manager's edit).
+        mine = every.get(person)
+        # Older settings have only the seller's single phone entry.
+        previous_id = previous.get("device_id")
+        if isinstance(previous_id, str) and (not isinstance(mine, dict) or previous_id not in mine):
+            mine = {**(mine if isinstance(mine, dict) else {}), previous_id: previous}
+        devices = keep_device(mine, report, self.now)
+        every[person] = devices
+        current: dict[str, Any] = devices.get(report["device_id"], report)
+        # Team reads the latest checklist. A history-only sync on a second phone
+        # updates that install and the seller's sync time, not the checklist.
+        summary = current
+        if (
+            "reported_at" not in report
+            and previous.get("reported_at")
+            and previous_id != report["device_id"]
+        ):
+            summary = previous
+        last_sync = report.get("synced_at") or previous.get(
+            "last_history_sync_at", previous.get("synced_at")
+        )
+        phones[person] = {**summary, "last_history_sync_at": last_sync} if last_sync else summary
         row.config = {**row.config, PHONES_KEY: phones, PHONE_DEVICES_KEY: every}
         await self.db.flush()
+        return current
 
     async def _phone_seen(self, device_id: UUID) -> None:
         """The phone's call history reached Sales Xray just now (its 15-minute look)."""
         row, phones = await self._phones()
-        entry = dict(phones.get(str(self.viewer.person_id)) or {})
-        entry.update(device_id=str(device_id), synced_at=self.now.isoformat())
         await self._save_phone(
-            row,
-            phones,
-            entry,
-            {"device_id": str(device_id), "synced_at": self.now.isoformat()},
+            row, phones, {"device_id": str(device_id), "synced_at": self.now.isoformat()}
         )
 
     async def report_phone(self, command: PhoneReport) -> PhoneHealth:
         """The seller's phone app reports its setup checklist; managers see it on Team."""
         row, phones = await self._phones()
-        previous = phones.get(str(self.viewer.person_id))
         entry = {
             "device_id": str(command.device_id),
             "app_version": command.app_version,
@@ -6869,11 +6885,7 @@ class LeadDesk:
         # The phone's own model (newer pages send it), so Team names each phone.
         if command.model:
             entry["model"] = command.model
-        # The last call-history look stays when it came from this same phone.
-        if isinstance(previous, dict) and previous.get("device_id") == str(command.device_id):
-            entry["synced_at"] = previous.get("synced_at")
-        await self._save_phone(row, phones, entry)
-        health = phone_health(entry)
+        health = phone_health(await self._save_phone(row, phones, entry))
         if health is None:  # pragma: no cover - the entry above always has its report time
             raise DeskError(500, "The phone's report wasn't saved. Try again.")
         return health
