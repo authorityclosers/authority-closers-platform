@@ -48,6 +48,7 @@ export function LoadAssignSheet({
   selection,
   side,
   owners,
+  explicitPerson = false,
   onClose,
   onDone,
 }: {
@@ -56,6 +57,7 @@ export function LoadAssignSheet({
   side: "inbound" | "cold";
   /** Each ticked lead's owner, as listed: the preview's "already with". */
   owners: ReadonlyMap<string, string | null>;
+  explicitPerson?: boolean;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -204,8 +206,12 @@ export function LoadAssignSheet({
             <Search size={20} aria-hidden="true" />
             <input
               type="search"
-              placeholder="Find a seller"
-              aria-label="Find a seller"
+              placeholder={
+                explicitPerson ? "Find a salesperson" : "Find a seller"
+              }
+              aria-label={
+                explicitPerson ? "Find a salesperson" : "Find a seller"
+              }
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -220,32 +226,37 @@ export function LoadAssignSheet({
             ))}
           </ul>
         ) : (
-          <ul className={styles.list} aria-label="Sellers">
+          <ul
+            className={styles.list}
+            aria-label={explicitPerson ? "Salespeople" : "Sellers"}
+          >
             {shown.map(row)}
             {words && !shown.length ? (
               <li className={styles.note}>{`Nobody called “${query}”`}</li>
             ) : null}
-            <li>
-              <label
-                className={styles.seller}
-                data-on={pick === RULES ? "" : undefined}
-              >
-                <span className={styles.rulesMark} aria-hidden="true">
-                  <Shuffle size={20} />
-                </span>
-                <span className={styles.who}>
-                  <span className={styles.name}>Share between sellers</span>
-                  <span className={styles.load}>By your lead rules</span>
-                </span>
-                <input
-                  type="radio"
-                  name="give-to"
-                  className={styles.radio}
-                  checked={pick === RULES}
-                  onChange={() => setPick(RULES)}
-                />
-              </label>
-            </li>
+            {explicitPerson ? null : (
+              <li>
+                <label
+                  className={styles.seller}
+                  data-on={pick === RULES ? "" : undefined}
+                >
+                  <span className={styles.rulesMark} aria-hidden="true">
+                    <Shuffle size={20} />
+                  </span>
+                  <span className={styles.who}>
+                    <span className={styles.name}>Share between sellers</span>
+                    <span className={styles.load}>By your lead rules</span>
+                  </span>
+                  <input
+                    type="radio"
+                    name="give-to"
+                    className={styles.radio}
+                    checked={pick === RULES}
+                    onChange={() => setPick(RULES)}
+                  />
+                </label>
+              </li>
+            )}
           </ul>
         )}
       </div>

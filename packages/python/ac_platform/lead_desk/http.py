@@ -966,13 +966,14 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         async with desk_for(request, response) as lead_desk:
             return await lead_desk.detail(lead_id, mark_older=older_marks == "1")
 
-    @router.post("/leads/{lead_id}/bring-back", status_code=204)
+    @router.post("/leads/{lead_id}/bring-back")
     async def bring_back(
         lead_id: UUID, command: BringBack, request: Request, response: Response
-    ) -> None:
+    ) -> dict[str, bool]:
         no_query(request)
         async with desk_for(request, response, write=True) as lead_desk:
             await lead_desk.bring_back(lead_id, command)
+        return {"scheduled": True}
 
     @router.post(
         "/leads/{lead_id}/delete", response_model=LeadsDeleted, response_model_by_alias=True
@@ -1110,10 +1111,12 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
             return await response_ladder.save(lead_desk, command)
 
     @router.get("/work-queue", response_model=response_queue.View)
-    async def response_queue_read(request: Request, response: Response) -> response_queue.View:
-        no_query(request)
+    async def response_queue_read(
+        request: Request, response: Response, fresh: Literal["1"] | None = None
+    ) -> response_queue.View:
+        no_query(request, frozenset({"fresh"}))
         async with desk_for(request, response) as lead_desk:
-            return await response_queue.view(lead_desk)
+            return await response_queue.view(lead_desk, fresh_only=fresh == "1")
 
     @router.get("/my-day", response_model=MyDayView, response_model_by_alias=True)
     async def read_my_day(

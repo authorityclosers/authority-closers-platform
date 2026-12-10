@@ -95,6 +95,14 @@ export const MANAGE_SECTIONS: readonly Section[] = [
   },
   {
     group: "leads",
+    key: "keep-fresh",
+    label: "Keep lists fresh",
+    href: "/settings/keep-lists-fresh",
+    edit: ["org.manage"],
+    read: ["leads.manage"],
+  },
+  {
+    group: "leads",
     key: "sources",
     label: "Other lead sources",
     href: "/settings/sources",

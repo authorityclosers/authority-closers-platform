@@ -2310,6 +2310,7 @@ class LeadDesk:
             raise DeskError(403, "Your role sees your own leads only.")
         where: list[Any] = [self._seen()]
         older_count = None
+        age_counts: dict[str, int] | None = None
         threshold = None
         if fresh or inactive_only:
             _, config = await self.settings()
@@ -2327,8 +2328,6 @@ class LeadDesk:
             older_count = await self.older_count(*older_scope, predicate=older)
             if inactive_only:
                 where.append(older)
-                if age is not None:
-                    where.append(older_leads.age_band(self.now, age))
                 if owner_state == "none":
                     where.append(Lead.owner_person_id.is_(None))
                 elif owner_state == "left":
@@ -2464,6 +2463,24 @@ class LeadDesk:
                 }
             )
         )
+        if inactive_only:
+            if offset == 0:
+                activity = select(older_leads.last_touched().label("at")).where(*where).subquery()
+                bands = (
+                    await self.db.execute(
+                        select(
+                            *(
+                                func.count().filter(
+                                    older_leads.age_band(self.now, band, activity.c.at)
+                                )
+                                for band in older_leads.AGE_BANDS
+                            )
+                        ).select_from(activity)
+                    )
+                ).one()
+                age_counts = dict(zip(older_leads.AGE_BANDS, map(int, bands), strict=True))
+            if age is not None:
+                where.append(older_leads.age_band(self.now, age, older_leads.last_touched()))
         # Each of the owner's stages' count for the same filters, before the stage pick:
         # the Pipeline stage picker's numbers (owner, 31 Oct 2026).
         step_counts: dict[str, int] = {}
@@ -2616,6 +2633,7 @@ class LeadDesk:
             owner_counts=owner_counts,
             view_counts=view_counts,
             older=older_count,
+            age_counts=age_counts,
             older_after_days=(threshold or "never") if inactive_only else None,
         )
 

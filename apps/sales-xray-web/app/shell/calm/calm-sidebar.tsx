@@ -1,8 +1,11 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 
+import { readSides } from "../../leads/leads-client";
+import { useWorkspaceAccess } from "../../workspace-access";
+import { OLDER_CHANGED } from "./older/older-client";
 import { can } from "../../organisation/roles";
 import { ReviewRailLink } from "../../review/review-badge";
 import {
@@ -55,6 +58,40 @@ function Sidebar({
   const lit: CalmAreaKey | null = areas.some((item) => item.key === area)
     ? area
     : null;
+  const access = useWorkspaceAccess();
+  const tenant = access?.context?.tenantId;
+  const person = access?.context?.personId;
+  const scope =
+    viewer.kind === "organisation" && can(viewer.role, "team.view")
+      ? "team"
+      : "mine";
+  const key =
+    lit === "leads" && tenant && person ? `${tenant}:${person}:${scope}` : null;
+  const [older, setOlder] = useState<{
+    key: string;
+    count: number | undefined;
+  } | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    let current: AbortController | undefined;
+    const read = () => {
+      current?.abort();
+      const next = new AbortController();
+      current = next;
+      void readSides(scope, next.signal, true).then(
+        (value) => {
+          if (!next.signal.aborted) setOlder({ key, count: value.older });
+        },
+        () => undefined,
+      );
+    };
+    read();
+    window.addEventListener(OLDER_CHANGED, read);
+    return () => {
+      current?.abort();
+      window.removeEventListener(OLDER_CHANGED, read);
+    };
+  }, [key, scope]);
   const manages =
     viewer.kind === "organisation" && can(viewer.role, "leads.manage");
   return (
@@ -88,6 +125,7 @@ function Sidebar({
           manages && lit !== "home" && lit !== null ? "/settings" : null
         }
         onAddLead={onAddLead}
+        older={older?.key === key ? older.count : undefined}
       />
     </>
   );

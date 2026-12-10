@@ -94,9 +94,8 @@ def predicate(now: datetime, threshold: OlderDays | None) -> Any:
     return and_(open_lead(), no_follow_up(now), last_touched() < now - timedelta(days=threshold))
 
 
-def age_band(now: datetime, band: AgeBand) -> Any:
+def age_band(now: datetime, band: AgeBand, at: Any) -> Any:
     lower, upper = AGE_BANDS[band]
-    at = last_touched()
     clause = at < now - timedelta(days=lower)
     return clause if upper is None else and_(clause, at >= now - timedelta(days=upper))
 

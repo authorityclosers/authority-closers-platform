@@ -468,6 +468,7 @@ class LeadPage(Model):
     # side's first page: the work views' tabs (competitor teardown #9).
     view_counts: dict[str, int] = Field(default_factory=dict)
     older: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    age_counts: dict[str, int] | None = Field(default=None, exclude_if=lambda v: v is None)
     older_after_days: int | Literal["never"] | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
@@ -1994,6 +1995,7 @@ class LeadFilter(Command):
     until: date | None = None
     test: bool = False
     older: bool = False
+    fresh: bool = Field(default=False, exclude_if=lambda v: not v)
     duplicates: bool = False
     shelf: Literal["archived", "bin"] | None = None
     # The leads carrying this tag (migration 0165, tags.py).

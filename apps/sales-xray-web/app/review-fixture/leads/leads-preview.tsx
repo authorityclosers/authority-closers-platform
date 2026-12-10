@@ -31,6 +31,7 @@
  * twelve open leads wait with no owner (one unless set), `&unassigned=0` none.
  */
 
+import type { LeadRow } from "../../leads/leads-client";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 
 import { rememberCall } from "../../leads/leads-client";
@@ -500,9 +501,95 @@ function sharePlan(command: {
   };
 }
 
+const OLDER_NAMES = [
+  "Aruna Example",
+  "Milan Sample",
+  "Kavya Fictional",
+  "Nikhil Example",
+  "Dev Sample",
+  "Anita Fictional",
+  "Neha Example",
+  "Asha Sample",
+  "Vikram Fictional",
+  "Tarun Example",
+  "Meera Sample",
+];
+
+function olderRows(now: number): LeadRow[] {
+  const examples = rows(now);
+  return OLDER_NAMES.map((name, index) => {
+    const example = examples[index % examples.length];
+    const at = new Date(now - (142 - index * 9) * 86_400_000).toISOString();
+    return {
+      ...example,
+      lead_id: `00000000-0000-4000-8000-000000009${String(index).padStart(3, "0")}`,
+      name,
+      phone: null,
+      last_activity_at: at,
+      last_activity_kind: (
+        ["came_in", "call", "stage_change", "given_to"] as const
+      )[index % 4],
+      owner_left: index === 0,
+      owner_person_id: index === 5 ? null : index % 2 ? SELLER : SECOND,
+      owner_name:
+        index === 5 ? null : index % 2 ? "Nisha Example" : "Rahul Example",
+      next_action_at: null,
+      stage: index % 2 ? "interested" : "new",
+      stage_label: index % 2 ? "Site visit booked" : "Enquiry",
+      source: index % 2 ? "meta" : "webhook",
+      source_label: index % 2 ? "Home enquiry form" : "Website inquiry",
+    };
+  });
+}
+
 function answers(now: number, path: string): unknown {
   // To call's ?pipeline=: that pipeline's leads only, as the server answers.
   const [bare, query = ""] = path.split("?");
+  const queryParams = new URLSearchParams(query);
+  const freshOnly = queryParams.get("fresh") === "1";
+  if (bare === "/v1/lead-desk/older-settings")
+    return {
+      older_after_days: 30,
+      open: 1280,
+      by_days: { 14: 586, 30: 412, 60: 224, 90: 93 },
+      can_edit: true,
+    };
+  if (bare === "/v1/lead-desk/me")
+    return {
+      person_id: OWNER,
+      name: "Priya Example",
+      role: "owner",
+      can_manage: true,
+      can_see_team: true,
+    };
+  if (bare === "/v1/lead-desk/badge" && freshOnly)
+    return { overdue: 6, to_call: 12, older: 412 };
+  if (bare === "/v1/lead-desk/sides" && freshOnly)
+    return {
+      inbound: { leads: 12, new: 6, to_call: 12, follow_ups: 6 },
+      cold: { imported: 0, unworked: 0, attempted: 0 },
+      older: 412,
+    };
+  if (bare === "/v1/lead-desk/leads" && queryParams.get("view") === "older") {
+    const words = queryParams.get("search")?.toLowerCase();
+    const ownerState = queryParams.get("owner_state");
+    const source = queryParams.get("source");
+    const leads = olderRows(now).filter(
+      (row) =>
+        (!words || row.name.toLowerCase().includes(words)) &&
+        (!source || row.source === source) &&
+        (ownerState !== "left" || row.owner_left) &&
+        (ownerState !== "none" || !row.owner_person_id),
+    );
+    return {
+      leads,
+      total: leads.length,
+      next_offset: null,
+      older: 412,
+      older_after_days: 30,
+      age_counts: { "14-30": 0, "30-60": 188, "60-90": 131, "90+": 93 },
+    };
+  }
   // Lead OS: the board and Pipeline numbers (?tab=board, ?tab=numbers).
   if (bare.startsWith("/v1/lead-desk/board")) return fixtureBoard();
   if (bare === "/v1/lead-desk/reports/pipeline") return fixtureReport();
@@ -555,6 +642,7 @@ function answers(now: number, path: string): unknown {
         taking_leads: true,
         paused_until: null,
       },
+      ...(freshOnly ? { older: 412 } : {}),
       numbers: {
         calls: 14,
         connected: 6,
@@ -600,7 +688,13 @@ function answers(now: number, path: string): unknown {
     const stage_counts: Record<string, number> = {};
     for (const row of inPipeline)
       stage_counts[row.stage] = (stage_counts[row.stage] ?? 0) + 1;
-    return { leads, total: leads.length, next_offset: null, stage_counts };
+    return {
+      leads,
+      total: leads.length,
+      next_offset: null,
+      stage_counts,
+      ...(freshOnly ? { older: 412 } : {}),
+    };
   }
   if (path === "/v1/lead-desk/whatsapp/status")
     return {
@@ -653,9 +747,14 @@ function answers(now: number, path: string): unknown {
       ? hubChat(Date.now())
       : { configured: false, connected: false, threads: [], messages: [] };
   const one = /^\/v1\/lead-desk\/leads\/([0-9a-f-]{36})(\/dispose)?$/.exec(
-    path,
+    bare,
   );
-  const row = one ? all.find((item) => item.lead_id === one[1]) : undefined;
+  const row = one
+    ? [
+        ...all,
+        ...(queryParams.get("older_marks") === "1" ? olderRows(now) : []),
+      ].find((item) => item.lead_id === one[1])
+    : undefined;
   if (row)
     return {
       // `&hub=1`: the first lead's record agrees with its day of history.
@@ -783,7 +882,10 @@ function answers(now: number, path: string): unknown {
         leads: 1,
       })),
     };
-  if (path === "/v1/lead-desk/journey")
+  if (
+    path === "/v1/lead-desk/journey" ||
+    path === "/v1/lead-desk/journey?pipeline=main"
+  )
     return {
       version: 2,
       industry: "real_estate",
