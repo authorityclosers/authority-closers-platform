@@ -20,8 +20,9 @@ credentials never live here for this purpose). nivi verifies every file's sha256
 and sends a receipt to `ac-janitor apply JOB`, which re-checks that nothing changed and
 only then deletes exactly the verified files. Anything uncertain is skipped and listed.
 
-Commands: run | jobs | stream JOB | apply JOB (receipt JSON on stdin) | flush (Drive skips
-JSON on stdin) | status [--line]
+Commands: run [--dry-run] | jobs | stream JOB | apply JOB (receipt JSON on stdin) |
+flush (Drive skips JSON on stdin) | status [--line]. --dry-run lists what would go and
+changes nothing.
 
 Every run (and every Drive pass that archived or skipped something) leaves one steward file,
 steward-<HOST>-<YYYYMMDD>-<hhmm>.md, in SPOOL/outbox; nivi relays it to the Mac. Fields:
@@ -260,6 +261,7 @@ class Run:
         self.steps: list[dict] = []
         self.notes: list[str] = []
         self.step = ""
+        self.dry = False
         self.counts: dict[str, dict[str, int]] = {s: dict.fromkeys(COUNT_KEYS, 0) for s in STEPS}
 
     def count(self, key: str) -> None:
@@ -547,6 +549,9 @@ def check_repo(r: Run, path: Path, idle: int, fetched: set[str]) -> str:
         if why:
             return why
         size = tree_bytes(path)
+        if r.dry:
+            r.remove("would remove worktree", f"src/{path.name}", size, "dry run", "")
+            return ""
         rm = git(cfg, owner, repo, "worktree", "remove", str(path))
         if rm.returncode != 0 or path.exists():
             return "git worktree remove refused"
@@ -581,6 +586,9 @@ def check_repo(r: Run, path: Path, idle: int, fetched: set[str]) -> str:
     size = tree_bytes(path)
     if path.parent != Path(cfg["SRC"]) or hard_protected(path):
         return "outside the source root"
+    if r.dry:
+        r.remove("would remove clone", f"src/{path.name}", size, "dry run", "")
+        return ""
     shutil.rmtree(path)
     r.remove("clone", f"src/{path.name}", size,
              "clean; no stash; no linked worktrees; every branch pushed or in main; idle; unused",
@@ -671,6 +679,9 @@ def docker_step(r: Run) -> None:
                 why = why or "named by a unit or script"
             if why:
                 continue
+            if r.dry:
+                r.remove("would remove image", tag, 0, "dry run", "")
+                continue
             size_before = free_bytes()
             rm = run([d, "image", "rm", tag], timeout=600)
             if rm.returncode != 0:
@@ -746,6 +757,11 @@ def queue_job(r: Run, *, slug: str, kind: str, parent: Path, items: list[str], d
         "remote_root": remote_root, "created": r.stamp,
         "bytes": sum(f["size"] for f in files), "files": files, "links": links,
     }
+    if r.dry:
+        r.queued.append({"id": f"(dry) {job_id}", "kind": kind,
+                         "items": [str(parent / i) for i in items], "bytes": job["bytes"], "dest": dest})
+        r.count("queued")
+        return
     target = job_dir(cfg, job_id)
     tmp = target.with_name("." + target.name + ".tmp")
     tmp.mkdir(parents=True, mode=0o700)
@@ -919,6 +935,9 @@ def tmp_step(r: Run) -> None:
                     r.skip(str(p), why)
                     continue
                 size = tree_bytes(p)
+                if r.dry:
+                    r.remove("would remove tmp", str(p), size, "dry run", "")
+                    continue
                 if p.is_dir() and not p.is_symlink():
                     shutil.rmtree(p)
                 else:
@@ -972,10 +991,14 @@ def write_manifest(r: Run) -> str:
         md += ["", "Skipped:", ""] + [f"- {w}: {why}" for w, why in r.skips]
     if r.notes:
         md += ["", "Notes:", ""] + [f"- {n}" for n in r.notes]
-    with (logdir / f"{r.started:%Y-%m-%d}.md").open("a", encoding="utf-8") as f:
-        f.write("\n".join(md) + "\n")
+    if not r.dry:
+        with (logdir / f"{r.started:%Y-%m-%d}.md").open("a", encoding="utf-8") as f:
+            f.write("\n".join(md) + "\n")
     summary = {"stamp": r.stamp, "line": line, "free_before": r.free_before, "free_after": after,
                "removed": r.removed, "queued": r.queued, "skips": r.skips, "steps": r.steps}
+    if r.dry:
+        print("\n".join(md))
+        return line
     (logdir / "last-run.json").write_text(json.dumps(summary, indent=1))
     name, text = steward_report(
         cfg, run_time=r.started, kind="janitor", free_before=r.free_before, free_after=after,
@@ -1003,10 +1026,12 @@ def drop_obsolete_jobs(r: Run) -> None:
                 r.notes.append(f"dropped job {jd.name}: its items are already gone")
 
 
-def cmd_run(cfg: dict[str, str]) -> int:
+def cmd_run(cfg: dict[str, str], dry: bool = False) -> int:
     with locked(cfg, wait=False):
         r = Run(cfg)
-        drop_obsolete_jobs(r)
+        r.dry = dry
+        if not dry:
+            drop_obsolete_jobs(r)
         steps = [("worktrees", "STEP_WORKTREES", worktree_step), ("docker", "STEP_DOCKER", docker_step),
                  ("backups", "STEP_BACKUPS", backups_step), ("lanes", "STEP_LANES", lanes_step),
                  ("tmp", "STEP_TMP", tmp_step)]
@@ -1214,7 +1239,7 @@ def main(argv: list[str]) -> int:
     try:
         cfg = load_config()
         if not argv or argv[0] == "run":
-            return cmd_run(cfg)
+            return cmd_run(cfg, dry="--dry-run" in argv)
         if argv[0] == "jobs":
             return cmd_jobs(cfg)
         if argv[0] == "stream" and len(argv) == 2:

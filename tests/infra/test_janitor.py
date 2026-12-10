@@ -349,6 +349,19 @@ def test_apply_with_matching_receipt_deletes_and_logs(box: dict) -> None:
     assert "deleted 2 verified file(s)" in log and "deleted 4 verified file(s)" in log
 
 
+def test_dry_run_changes_nothing(box: dict) -> None:
+    prod = make_backups(box)
+    tmp = box["tmp"]
+    (tmp / "old.log").write_text("x")
+    age(tmp / "old.log", 10)
+    out = janitor(box, "run", "--dry-run", steps=("BACKUPS", "TMP"))
+    assert out.returncode == 0, out.stderr
+    assert "would remove tmp" in out.stdout and "(dry) " in out.stdout
+    assert (tmp / "old.log").exists() and len(list(prod.glob("*.dump"))) == 5
+    assert jobs(box) == [] and not list(box["log"].glob("*.md"))
+    assert not list(box["spool"].glob("outbox/*"))
+
+
 def test_jobs_whose_items_are_gone_are_dropped(box: dict) -> None:
     prod = make_backups(box)
     janitor(box, "run", steps=("BACKUPS",))
