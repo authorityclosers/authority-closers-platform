@@ -1012,3 +1012,82 @@ it("says a Messenger connect stopped in the phone's browser wasn't made", async 
     "?connect_error=failed",
   );
 });
+
+// IA-fix (11 Dec 2026): a new admin's rage clicks (9 Dec) landed on these
+// cards' words. Every card on the page opens on any click on its own area,
+// to the same place as its main link or button; its other buttons stay theirs.
+it("opens a sign-in card from anywhere on it, to its own Manage or Connect", async () => {
+  await act(async () => root.render(<ConnectedApps />));
+  await flush();
+  for (const kind of ["google", "facebook"]) {
+    const signIn = card(`sign-in-${kind}`);
+    const link = signIn.querySelector<HTMLAnchorElement>("a[href]")!;
+    // One link on the card, the one keyboards and screen readers reach.
+    expect(signIn.querySelectorAll("a, button")).toHaveLength(1);
+    const opened: string[] = [];
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      opened.push(link.getAttribute("href")!);
+    });
+    for (const part of [
+      signIn.querySelector("h3")!,
+      signIn.querySelector("p")!,
+      signIn,
+    ])
+      await act(async () => (part as HTMLElement).click());
+    expect(opened).toEqual([
+      "/settings/security",
+      "/settings/security",
+      "/settings/security",
+    ]);
+    // Its own link opens once, not twice.
+    opened.length = 0;
+    await act(async () => link.click());
+    expect(opened).toEqual(["/settings/security"]);
+  }
+});
+
+it("opens an app card from its edges too, and leaves its own buttons theirs", async () => {
+  routes["POST /v1/lead-desk/integrations/phone_calls/test"] = () =>
+    Response.json({
+      testId: null,
+      app: "phone_calls",
+      status: "passed",
+      words: "Phones fine.",
+      steps: [],
+    });
+  await act(async () => root.render(<ConnectedApps />));
+  await flush();
+  // Its test button runs the test; the sheet stays shut.
+  await act(async () =>
+    button(card("phone_calls"), "Check the phones")!.click(),
+  );
+  await flush();
+  expect(calls.some((call) => call.key.endsWith("/phone_calls/test"))).toBe(
+    true,
+  );
+  expect(host.querySelector("dialog")).toBeNull();
+  // A click on the card itself (its padding, past the cover's grid area)
+  // opens it as the cover does.
+  await act(async () => card("phone_calls").click());
+  expect(host.querySelector("dialog")).not.toBeNull();
+  // A card set up on its own page goes there, as its cover link does.
+  const stages = card("lead_stages");
+  const cover = stages.querySelector<HTMLAnchorElement>("a[data-card-main]")!;
+  expect(cover.getAttribute("href")).toBe("/leads?tab=stages");
+  const opened: string[] = [];
+  cover.addEventListener("click", (event) => {
+    event.preventDefault();
+    opened.push(cover.getAttribute("href")!);
+  });
+  await act(async () => stages.click());
+  expect(opened).toEqual(["/leads?tab=stages"]);
+  // Its Set up link is its own (the same page), never a second click.
+  const setUp = [...stages.querySelectorAll<HTMLAnchorElement>("a")].find(
+    (item) => item.textContent === "Set up",
+  )!;
+  setUp.addEventListener("click", (event) => event.preventDefault());
+  opened.length = 0;
+  await act(async () => setUp.click());
+  expect(opened).toEqual([]);
+});

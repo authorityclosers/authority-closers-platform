@@ -8,6 +8,7 @@
  */
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import {
   CloudOff,
   List,
@@ -96,6 +97,8 @@ import {
   rowWindow,
   scrollParent,
 } from "./row-window";
+import { LEAD_SPLIT_HREF } from "../settings/lead-split-line";
+import { useDesk } from "../ui/desk";
 import styles from "./leads.module.css";
 
 /** A listed lead as the Call band names it: "Rahul Joshi · New Lead". */
@@ -520,6 +523,9 @@ export function ListView({
   // M2-A, 17 Nov 2026: "a huge requirement for this update"); List stays one
   // click away and is remembered once chosen.
   const wideList = useWideList();
+  // A computer's Assign leads list (who=unassigned) says where new leads can
+  // go by themselves (IA-fix R4, 11 Dec 2026: rule-changers came here first).
+  const onComputer = useDesk();
   const tableChosen =
     hydrated &&
     (layout.value === "table" || (layout.value === null && wideList));
@@ -1421,6 +1427,12 @@ export function ListView({
           />
         ) : null}
         {heading ? <h2 className={styles.listHeading}>{heading}</h2> : null}
+        {onComputer && canManage && scope === "unassigned" && stage !== TEST ? (
+          <p className={styles.whoGetsLeads} data-who-gets-leads="">
+            Want new leads to go to someone automatically?{" "}
+            <Link href={LEAD_SPLIT_HREF}>Who gets new leads ›</Link>
+          </p>
+        ) : null}
         {layoutSlot && rows.length && !selecting
           ? createPortal(layoutSwitch, layoutSlot)
           : null}

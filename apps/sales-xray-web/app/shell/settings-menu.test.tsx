@@ -607,6 +607,45 @@ it("gives whoever manages leads a row to the split, saying how leads go now (v1.
   expect(routing.read).not.toHaveBeenCalled();
 });
 
+// IA-fix R7 (11 Dec 2026): a computer's gear card has the organisation's rows
+// the phone's menu has, in the same order; the phone's own rows stay its own.
+it("gives a computer's card the organisation's rows the phone menu has", async () => {
+  asPhone(false);
+  const card = await open(
+    { organisation: true, insights: true },
+    orgAccess("owner"),
+  );
+  await until(() =>
+    Boolean(card.querySelector('ul[aria-label="Organisation settings"]')),
+  );
+  expect(
+    [
+      ...card.querySelectorAll<HTMLAnchorElement>(
+        'ul[aria-label="Organisation settings"] a',
+      ),
+    ].map((link) => [link.getAttribute("href"), link.textContent]),
+  ).toEqual([
+    ["/settings/lead-rules", expect.stringContaining("Who gets new leads")],
+    ["/settings", expect.stringContaining("All company settings")],
+    ["/settings/team", expect.stringContaining("Team & roles")],
+  ]);
+  // Its reads: the split's line, as on a phone.
+  expect(routing.read).toHaveBeenCalled();
+  // The phone's own rows stay off the computer's card.
+  expect(card.querySelector('ul[aria-label="Your settings"]')).toBeNull();
+  expect(card.querySelector('nav[aria-label="More pages"]')).toBeNull();
+  await act(async () => root.unmount());
+  host.remove();
+  // A seller's card: none of them.
+  const seller = await open(
+    { organisation: true, insights: false },
+    orgAccess("member"),
+  );
+  expect(
+    seller.querySelector('[aria-label="Organisation settings"]'),
+  ).toBeNull();
+});
+
 // Shell sweep, 23 Oct 2026: with nothing to take initials from, the avatar
 // shows a person, never a lone dot.
 it("takes initials from the name, then the email, else none", () => {

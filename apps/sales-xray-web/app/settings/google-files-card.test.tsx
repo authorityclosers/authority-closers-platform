@@ -152,3 +152,71 @@ it("keeps a copy in Google Sheets with one switch, and disconnects in two taps",
   expect(sent).toContain("POST /v1/lead-desk/google/files/disconnect");
   expect(host.textContent).toContain("Not connected");
 });
+
+// IA-fix (11 Dec 2026): the card has the apps' card look and hover, so a click
+// anywhere on its own area opens its main link; its switch and buttons stay
+// theirs.
+const follow = (link: HTMLAnchorElement, opened: string[]) =>
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    opened.push(link.getAttribute("href")!);
+  });
+const card = () => host.querySelector<HTMLElement>("article")!;
+
+it("connects from anywhere on the card when it isn't connected", async () => {
+  state = files({
+    connected: false,
+    email: null,
+    connected_by: null,
+    copy: null,
+  });
+  await show();
+  const opened: string[] = [];
+  follow(host.querySelector<HTMLAnchorElement>("a[data-variant]")!, opened);
+  for (const part of [card().querySelector("h3")!, card().querySelector("p")!])
+    await act(async () => (part as HTMLElement).click());
+  expect(opened).toEqual([GOOGLE_FILES_CONNECT, GOOGLE_FILES_CONNECT]);
+});
+
+it("opens the Sheet, else the Drive folder, and leaves the switch and Disconnect theirs", async () => {
+  await show();
+  const opened: string[] = [];
+  for (const link of host.querySelectorAll<HTMLAnchorElement>("a"))
+    follow(link, opened);
+  // Connected, no copy yet: the Drive folder.
+  await act(async () => card().querySelector("h3")!.click());
+  expect(opened).toEqual(["https://drive.google.com/drive/folders/fictional"]);
+  // The switch's own row turns the copy on and opens nothing.
+  opened.length = 0;
+  const row = host.querySelector<HTMLInputElement>('input[role="switch"]')!
+    .parentElement!.parentElement!;
+  await act(async () => row.click());
+  expect(opened).toEqual([]);
+  await act(async () =>
+    host.querySelector<HTMLInputElement>('input[role="switch"]')!.click(),
+  );
+  await settle();
+  expect(sent).toContain("POST /v1/lead-desk/google/sheet-copy");
+  expect(opened).toEqual([]);
+  // With the copy on: the Sheet.
+  for (const link of host.querySelectorAll<HTMLAnchorElement>("a"))
+    follow(link, opened);
+  await act(async () => card().querySelector("h3")!.click());
+  expect(opened).toEqual(["https://docs.google.com/spreadsheets/d/fictional"]);
+  // Disconnect asks first, and while it asks the card opens nothing.
+  opened.length = 0;
+  await act(async () => button("Disconnect")!.click());
+  expect(opened).toEqual([]);
+  await act(async () => card().querySelector("h3")!.click());
+  expect(opened).toEqual([]);
+  await act(async () => button("Keep it")!.click());
+  await act(async () => card().querySelector("h3")!.click());
+  expect(opened).toHaveLength(1);
+});
+
+it("opens nothing while it's coming soon", async () => {
+  state = files({ configured: false, connected: false, copy: null });
+  await show();
+  await act(async () => card().querySelector("h3")!.click());
+  expect(card().querySelector("[data-card-main]")).toBeNull();
+});

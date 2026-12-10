@@ -324,3 +324,50 @@ it("never shows a seller the split card, nor reads the rules", async () => {
   expect(host.textContent).not.toContain("Who gets new leads");
   expect(reads.routing).not.toHaveBeenCalled();
 });
+
+// IA-fix R1 (11 Dec 2026): on a computer the Connections card opens Connected
+// apps itself, with no list in between; a phone keeps its list (the phone UI
+// is final).
+it("opens Connected apps from the Connections card on a computer only", async () => {
+  const width = (desk: boolean) =>
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: desk && query === "(min-width: 900px)",
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+  const href = (slug: string) =>
+    host.querySelector(`a[data-group="${slug}"]`)?.getAttribute("href");
+  try {
+    width(false);
+    await act(async () => root.render(inOrg("owner")));
+    await settle();
+    expect(href("connections")).toBe("/settings/group/connections");
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    width(true);
+    await act(async () => root.render(inOrg("owner")));
+    await settle();
+    expect(href("connections")).toBe("/settings/apps");
+    // Every other card goes where it went.
+    expect(href("leads")).toBe("/settings/group/leads");
+    expect(href("team")).toBe("/settings/team");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  const sections = SETTINGS_SECTIONS.filter(
+    (item) => item.group === "Connections",
+  );
+  expect(groupHref("Connections", sections)).toBe(
+    "/settings/group/connections",
+  );
+  expect(groupHref("Connections", sections, true)).toBe("/settings/apps");
+  // Someone who can't open Connected apps keeps the list.
+  expect(
+    groupHref(
+      "Connections",
+      sections.filter((item) => item.id !== "apps"),
+      true,
+    ),
+  ).toBe("/settings/group/connections");
+});

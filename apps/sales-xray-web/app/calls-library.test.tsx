@@ -525,9 +525,11 @@ it("starts New analysis as a fresh call without cancelling the remembered one", 
   );
   await act(async () => renderLibrary());
   await flush();
-  // One primary per page: the shell's New analysis, never a second copy here.
+  // One primary per page: the shell's New analysis (a computer's sidebar
+  // says Upload calls, IA-fix R11), never a second copy here.
   const newAnalysis = [...host.querySelectorAll<HTMLAnchorElement>("a")].filter(
-    (link) => link.textContent?.trim() === "New analysis",
+    (link) =>
+      ["New analysis", "Upload calls"].includes(link.textContent?.trim() ?? ""),
   );
   expect(newAnalysis.length).toBeGreaterThan(0);
   const view = host.querySelector("[data-variant]")!;

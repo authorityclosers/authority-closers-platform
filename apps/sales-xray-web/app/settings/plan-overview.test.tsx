@@ -12,6 +12,14 @@ vi.mock("./analysis-time", () => ({
 vi.mock("../organisation/organisation-api", () => ({
   readSeats: vi.fn(() => new Promise(() => undefined)),
 }));
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
+    <a {...props} href={href} />
+  ),
+}));
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -120,4 +128,67 @@ it("promises no month while the trial has no end (trial v1)", async () => {
   expect(text).toContain("Free trial · 3 hours of call analysis");
   expect(text).toContain("2 h 10 min left");
   expect(text).not.toContain("1 month");
+});
+
+// IA-fix (11 Dec 2026): "Add minutes" looks like the rows around it, which
+// open on any click; a click on its words now opens the same top-up as Add.
+it("opens the top-up from anywhere on the Add minutes card, once", async () => {
+  const bought: string[] = [];
+  const pack = {
+    key: "topup_500",
+    planKey: "organisation",
+    title: "Organisation Top-up",
+    audience: "Shared pool for your sales team",
+    minutes: 500,
+    pricePaise: 129900,
+    gstInclusive: false,
+  };
+  const render = (available: number) =>
+    act(async () =>
+      root.render(
+        <PlanOverview
+          allowance={{
+            state: "ready",
+            value: {
+              allowance_seconds: 36_000,
+              committed_seconds: 0,
+              available_seconds: available,
+            },
+          }}
+          mePlan={plan(null)}
+          subs={{ current: null } as never}
+          documents={[]}
+          status="ready"
+          invoicesStatus="ready"
+          busy={false}
+          packs={[pack]}
+          onBuyTopUp={(chosen) => bought.push(chosen.key)}
+          purchasesAllowed
+          plansOnWeb={null}
+          seesSeats={false}
+        />,
+      ),
+    );
+  await render(30_000);
+  const card = host.querySelector<HTMLElement>("#add-minutes")!;
+  const add = card.querySelector<HTMLButtonElement>("button")!;
+  expect(add.getAttribute("aria-label")).toBe("Top up 500 min");
+  // The card's title, its line and its tile each open the top-up.
+  for (const part of card.querySelectorAll("span"))
+    if (!part.contains(add)) {
+      bought.length = 0;
+      await act(async () => (part as HTMLElement).click());
+      expect(bought).toEqual(["topup_500"]);
+    }
+  // Its own button still adds, once.
+  bought.length = 0;
+  await act(async () => add.click());
+  expect(bought).toEqual(["topup_500"]);
+  // Under 20% left the hero adds minutes: this card has nothing to open.
+  await render(3_000);
+  bought.length = 0;
+  const low = host.querySelector<HTMLElement>("#add-minutes")!;
+  expect(low.querySelector("button")).toBeNull();
+  await act(async () => low.querySelector("span")!.click());
+  expect(bought).toEqual([]);
 });

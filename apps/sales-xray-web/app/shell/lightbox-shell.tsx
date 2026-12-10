@@ -275,6 +275,8 @@ const subscribeNothing = () => () => {};
 // the visible label floats above every layer on hover or focus (rail-tip.tsx).
 /** The organisation hub's Team tab: members, invites and roles. */
 const TEAM_HREF = "/organisation?tab=team";
+/** New analysis, as a computer's sidebar and top bar name it (IA-fix R11). */
+const UPLOAD_CALLS = "Upload calls";
 // A tapped workspace (owner bug #17): its tick shows before the list closes,
 // and the new workspace lands once the list has slid away (or later, when the
 // server takes longer), never in the middle of the motion.
@@ -1744,19 +1746,28 @@ function LightboxShellFrame({
                   )}
                 </button>
                 {bell}
+                {/* Signed in, the gear says its name under it, as the areas
+                    above it do (IA-fix R7, 11 Dec 2026: settings jobs started
+                    at a nameless gear); the rail is a computer's only. */}
                 <Link
-                  className={`${styles.stripBtn}${place === "account" ? ` ${styles.stripBtnActive}` : ""}`}
+                  className={`${styles.stripBtn}${authenticated ? ` ${styles.stripNamed}` : ""}${place === "account" ? ` ${styles.stripBtnActive}` : ""}`}
                   href={accountHref}
                   onClick={openAccount}
                   aria-label={accountLabel}
-                  data-rail-tip={accountLabel}
+                  data-rail-tip={authenticated ? undefined : accountLabel}
                   aria-haspopup={authenticated ? "dialog" : undefined}
                   aria-expanded={authenticated ? accountCardOpen : undefined}
                   aria-current={place === "account" ? "page" : undefined}
                   data-news={authenticated && unseenNews > 0 ? "" : undefined}
                 >
                   <Settings size={20} strokeWidth={1.75} aria-hidden="true" />
-                  <span style={RAIL_NAME_STYLE}>{accountLabel}</span>
+                  {authenticated ? (
+                    <span className={styles.stripName} aria-hidden="true">
+                      {accountLabel}
+                    </span>
+                  ) : (
+                    <span style={RAIL_NAME_STYLE}>{accountLabel}</span>
+                  )}
                 </Link>
               </div>
             </div>
@@ -1777,16 +1788,19 @@ function LightboxShellFrame({
               </Suspense>
               <div className={styles.panelHeader}>{workspaceSwitch}</div>
 
-              {/* A quiet row like the others (owner bug #26), its + in teal. */}
+              {/* A quiet row like the others (owner bug #26), its + in teal.
+                  It says the job, not the system (IA-fix R11, 11 Dec 2026:
+                  "analysis" read as jargon); the sidebar is a computer's
+                  only, so the phone's words stay. */}
               <ScreenLink
                 className={styles.panelNew}
                 href={newAnalysisHref}
-                aria-label="New analysis"
+                aria-label={UPLOAD_CALLS}
                 aria-current={place === "analyse" ? "page" : undefined}
               >
                 <span className={styles.placePill} aria-hidden="true" />
                 <Plus size={16} strokeWidth={2} aria-hidden="true" />
-                New analysis
+                {UPLOAD_CALLS}
               </ScreenLink>
               {/* One search (owner, dev #8), a quiet row too (owner bug #26:
               the filled pill was clutter): it opens the command bar, which
@@ -2289,7 +2303,7 @@ function LightboxShellFrame({
             ) : sessionPending && place !== "analyse" ? (
               <Link className={styles.newAnalysisButton} href={newAnalysisHref}>
                 <Plus size={15} aria-hidden="true" />
-                New analysis
+                {UPLOAD_CALLS}
               </Link>
             ) : null}
             <ThemeToggle />

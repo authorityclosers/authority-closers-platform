@@ -43,6 +43,7 @@ import { parseSignInMethods, type ConnectOption } from "../sign-in-methods";
 import { Badge, Button, Empty, Skeleton, type Tone } from "../ui/kit";
 import { BrandTile } from "../ui/brand-tile";
 import { SideScroll } from "../ui/side-scroll";
+import { wholeCard } from "../ui/whole-card";
 import {
   ago,
   AppsError,
@@ -409,6 +410,9 @@ function AppCard({
   const testable = offer && app.state !== "not_set_up";
   const passed = result?.status === "passed";
   return (
+    // Its cover below opens it; the card passes on the clicks the cover
+    // leaves out (IA-fix, 11 Dec 2026): from 600 px the cover's grid area
+    // stops at the side padding, so the card's 16 px side edges opened nothing.
     <article
       className={styles.card}
       data-app={app.app}
@@ -416,6 +420,7 @@ function AppCard({
       data-passed={passed ? "" : undefined}
       data-lead={lead ? "" : undefined}
       aria-labelledby={titleId}
+      {...wholeCard}
     >
       <div className={styles.cardHead}>
         <BrandTile {...LOGOS[app.app]} size={40} />
@@ -463,9 +468,15 @@ function AppCard({
           href={app.page}
           className={styles.open}
           aria-label={`Manage ${app.name}`}
+          data-card-main=""
         />
       ) : (
-        <button type="button" className={styles.open} onClick={onManage}>
+        <button
+          type="button"
+          className={styles.open}
+          onClick={onManage}
+          data-card-main=""
+        >
           <span className={styles.hidden}>Manage {app.name}</span>
         </button>
       )}
@@ -476,10 +487,14 @@ function AppCard({
 function SignInCard({ option }: { option: ConnectOption }) {
   const titleId = useId();
   return (
+    // A card like the apps above it (and their hover), so a click anywhere on
+    // it opens its Manage or Connect (IA-fix, 11 Dec 2026: a new admin's rage
+    // clicks landed on these cards' words).
     <article
       className={styles.card}
       data-app={`sign-in-${option.kind}`}
       aria-labelledby={titleId}
+      {...wholeCard}
     >
       <div className={styles.cardHead}>
         <BrandTile brands={[option.kind]} size={40} />
@@ -500,6 +515,7 @@ function SignInCard({ option }: { option: ConnectOption }) {
           href="/settings/security"
           className={styles.linkButton}
           data-variant={option.connected ? "secondary" : "tinted"}
+          data-card-main=""
         >
           {option.connected ? "Manage" : "Connect"}
         </Link>

@@ -185,7 +185,9 @@ it("shows the hub: a card for each group, every section still in the side list",
     ["Team", "/settings/team"],
     ["Leads", "/settings/group/leads"],
     ["Calls & phones", "/settings/group/calls-phones"],
-    ["Connections", "/settings/group/connections"],
+    // This window is a computer's (1024 px): Connections opens Connected
+    // apps itself (IA-fix R1, 11 Dec 2026); phones keep its list.
+    ["Connections", "/settings/apps"],
     ["Company", "/settings/organisation"],
     ["Plan & billing", "/settings/group/plan-billing"],
   ]);

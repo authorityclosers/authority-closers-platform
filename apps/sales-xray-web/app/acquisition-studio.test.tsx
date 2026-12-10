@@ -636,7 +636,8 @@ it("keeps the new account home clear of empty recent-call panels", async () => {
     container.querySelector(
       '[aria-label="Sales Xray navigation"] [aria-current="page"]',
     )?.textContent,
-  ).toBe("New analysis");
+    // A computer's sidebar says the job (IA-fix R11, 11 Dec 2026).
+  ).toBe("Upload calls");
   expect(container.querySelector(".calls-library-preview")).toBeNull();
   expect(container.textContent).not.toContain("No saved calls yet");
   expect(container.textContent).not.toContain("No recent activity");
@@ -1743,7 +1744,7 @@ it("a stale saved-call read that settles after New analysis cannot restore its r
 it("desktop and mobile Analyse navigation explicitly starts a new call", async () => {
   await mount();
   const desktop = container.querySelector<HTMLAnchorElement>(
-    'aside[aria-label="Sales Xray navigation"] a[aria-label="New analysis"]',
+    'aside[aria-label="Sales Xray navigation"] a[aria-label="Upload calls"]',
   );
   expect(desktop?.getAttribute("href")).toBe("/analysis/new");
   // Phones: a visitor's New goes straight there; a signed-in + (in the top

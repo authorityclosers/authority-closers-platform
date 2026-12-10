@@ -41,6 +41,7 @@ import { useShellProfile } from "../shell/profile-store";
 import { AccountAvatarImage } from "../speaker-avatar";
 import { useWorkspaceAccess } from "../workspace-access";
 import { useCanHere } from "../workspace-role";
+import { useDesk } from "../ui/desk";
 import { readAiApps } from "./ai-apps-client";
 import {
   LEAD_SPLIT_HREF,
@@ -151,11 +152,24 @@ function HubOutline() {
   );
 }
 
-/** Where a group's card goes: its one section, or its own page. */
+/**
+ * Where a group's card goes: its one section, or its own page. On a computer
+ * (`desk`) Connections opens Connected apps itself (IA-fix R1, 11 Dec 2026: a
+ * new admin's Facebook and WhatsApp went Settings → Connections → a list →
+ * Connected apps); its other sections stay in the Settings list beside it.
+ * Phones keep the group's page (the phone UI is final).
+ */
 export function groupHref(
   group: SettingsGroup,
   sections: readonly SettingsSection[],
+  desk = false,
 ): string {
+  if (
+    desk &&
+    group === "Connections" &&
+    sections.some((section) => section.id === "apps")
+  )
+    return "/settings/apps";
   return sections.length === 1 && !PERSONAL_GROUPS.includes(group)
     ? `/settings/${sections[0].id}`
     : `/settings/group/${GROUP_SLUG[group]}`;
@@ -212,9 +226,10 @@ function GroupCard({
   sections: readonly SettingsSection[];
   line: string;
 }) {
+  const desk = useDesk();
   return (
     <Link
-      href={groupHref(group, sections)}
+      href={groupHref(group, sections, desk)}
       className={styles.card}
       data-group={GROUP_SLUG[group]}
     >
