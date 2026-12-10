@@ -294,6 +294,19 @@ def _reply(items: list[Item], lead_columns: dict[str, str | None]) -> dict[str, 
     }
 
 
+def _question_display(item: Item) -> str:
+    shown = item.shown_display
+    if item.row.type_key != FOLLOW_UP:
+        return shown
+    value = item.shown_value
+    day = value.get("date")
+    if not isinstance(day, str) or not day:
+        return shown
+    clock = value.get("time")
+    when = f"{day} {clock}" if isinstance(clock, str) and clock else day
+    return shown if when in shown else f"{shown} · {when}"
+
+
 def lead_facts(
     connection: Any, tenant_id: UUID, lead_id: UUID, lead_columns: dict[str, str | None]
 ) -> dict[str, Any]:
@@ -310,6 +323,7 @@ def lead_facts(
         questions.append(
             {
                 **_fact(item),
+                "display": _question_display(item),
                 "question": decision.question,
                 "lead_field": decision.lead_field,
                 "lead_value": lead_columns.get(decision.lead_field or ""),
@@ -385,6 +399,7 @@ class Decided:
     replayed: bool
     row: dict[str, Any] | None = None  # the decision to insert (None on a replay)
     next_call: datetime | None = None  # a kept follow-up, as the lead's next call
+    next_call_note: str | None = None
 
 
 # A follow-up day without a time: 10:00 India time, as onboarding sets next calls.
@@ -464,11 +479,9 @@ def plan_decision(
         kind_type.lead_field if obj.lead_id is not None and decision != "rejected" else None
     )
     kept_follow_up = obj.type_key == FOLLOW_UP and obj.lead_id is not None
-    next_at = (
-        next_call(stored_value if decision == "edited" else obj.value, now)
-        if kept_follow_up and decision != "rejected"
-        else None
-    )
+    chosen = stored_value if decision == "edited" else obj.value
+    next_at = next_call(chosen, now) if kept_follow_up and decision != "rejected" else None
+    next_note = (chosen.get("purpose") or chosen.get("text")) if next_at and chosen else None
     row = {
         "id": uuid4(),
         "tenant_id": tenant_id,
@@ -494,6 +507,7 @@ def plan_decision(
         False,
         row,
         next_at,
+        next_note,
     )
 
 

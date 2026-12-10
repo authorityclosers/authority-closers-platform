@@ -216,6 +216,7 @@ def install_call_data_http(application: FastAPI, ctx: RouteContext) -> None:
                                 expected_revision=lead.revision,
                                 at=decided.next_call,
                             ),
+                            note=decided.next_call_note,
                         )
             try:
                 await database.run_sync(

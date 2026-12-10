@@ -221,6 +221,8 @@ def test_a_call_fills_its_lead_and_asks_the_seller(postgres_harness: Any, tmp_pa
 
                 # The follow-up kept in one tap becomes the lead's next call.
                 follow = next(q for q in body["questions"] if q["type"] == "commitment.follow_up")
+                assert AHEAD in follow["display"]
+                assert "16:00" in follow["display"]
                 kept_follow = await client.post(
                     f"{BASE}/objects/{follow['object_id']}/decision",
                     json={"command_id": str(uuid4()), "decision": "accepted"},
@@ -231,6 +233,7 @@ def test_a_call_fills_its_lead_and_asks_the_seller(postgres_harness: Any, tmp_pa
                 assert datetime.fromisoformat(desk["lead"]["next_action_at"]) == (
                     datetime.fromisoformat(f"{AHEAD}T16:00:00+05:30")
                 )
+                assert desk["lead"]["next_action_note"] == "Decision after partner talk"
 
                 # One tap puts back what the call filled: the company was empty before.
                 now_view = (await client.get(f"{BASE}/leads/{lead_id}")).json()

@@ -5555,7 +5555,9 @@ class LeadDesk:
         )
         return frozenset(str(row) for row in rows if row)
 
-    async def follow_up(self, lead_id: UUID, command: FollowUp) -> LeadDetail:
+    async def follow_up(
+        self, lead_id: UUID, command: FollowUp, *, note: str | None = None
+    ) -> LeadDetail:
         """When to call next, set from the list without a call (long-press)."""
         seen = await self._command_seen(command.command_id)
         if seen is not None:
@@ -5574,6 +5576,8 @@ class LeadDesk:
             raise DeskError(422, "Pick a time in the next year that's still ahead.")
         previous = lead.next_action_at
         lead.next_action_at = at
+        if note and not lead.next_action_note:
+            lead.next_action_note = note[:500]
         lead.revision += 1
         lead.updated_at = self.now
         self._event(
