@@ -266,7 +266,7 @@ export function PersonHeader({
                   {confirming.kind === "remove"
                     ? invited
                       ? `Revoke ${name}'s invitation?`
-                      : `Remove ${name}? Their open leads go back to Unassigned and their API keys stop working. Their calls stay with the organisation.`
+                      : `Remove ${name}? Their API keys stop working; their leads stay as they are. Their calls stay with the organisation.`
                     : `Make ${name} ${ROLE_LABEL[confirming.role].toLowerCase()}?`}
                 </p>
                 <button type="button" onClick={() => setStep("menu")}>

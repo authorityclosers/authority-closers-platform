@@ -190,15 +190,12 @@ async def release_member_work(
         database, tenant_id, person_id, actor_person_id=actor_person_id, now=now
     )
     grants = await end_member_app_connections(database, tenant_id, person_id, now=now)
-    leads = await unassign_open_leads(
-        database,
-        tenant_id,
-        person_id,
-        actor_person_id=actor_person_id,
-        actor_role=actor_role,
-        now=now,
-    )
-    return ReleasedWork(keys, grants, leads)
+    # Owner, 11 Dec 2026: a removed member's leads stay exactly as they are ("leave it, don't
+    # touch those leads"; they are as good as archived and the team works fresh leads).
+    # unassign_open_leads stays available for a future per-company choice; removal never
+    # calls it.
+    del actor_role
+    return ReleasedWork(keys, grants, 0)
 
 
 __all__ = [

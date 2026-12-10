@@ -2068,7 +2068,7 @@ function MembersPanel({
                       tone: "bad",
                       run: () =>
                         setConfirming({
-                          message: `Remove ${name} from the organisation? Their open leads go back to Unassigned, their API keys stop working, and their seat becomes free. Their calls stay with the organisation.`,
+                          message: `Remove ${name} from the organisation? Their API keys stop working and their seat becomes free; their leads stay as they are. Their calls stay with the organisation.`,
                           verb: "Remove",
                           danger: true,
                           action: () => removeMember(member.personId),

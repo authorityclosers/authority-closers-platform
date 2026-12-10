@@ -1,6 +1,6 @@
 """Team management fixes on PostgreSQL (Sales X-Ray bugs B05, B06, B15; team audit 8 Dec).
 
-- A removed member's open leads go back to the unassigned pool through the lead desk's
+- A removed member's leads stay exactly as they are (owner, 11 Dec 2026); before: the lead desk's
   own owner change, with a history line each; closed, binned and others' leads stay.
 - A new self-created company has trial seats, so its owner can invite during the trial.
 - An invite can be sent again (waiting or expired), and expired invites are listed.
@@ -37,7 +37,6 @@ from ac_platform.organisations.invitations import (
     active_pending_invites,
     expired_pending_invites,
 )
-from ac_platform.organisations.member_exit import LEFT_REASON
 from ac_platform.organisations.service import OrganisationSeatsFull, OrganisationService
 from ac_platform.organisations.usage import TRIAL_SEATS, organisation_seats, trial_seats
 from ac_platform.outbox.models import OutboxEvent
@@ -102,7 +101,7 @@ def lead(tenant_id: UUID, owner_id: UUID | None, stage: str = "new", **extra: An
     )
 
 
-def test_removed_members_open_leads_return_to_the_unassigned_pool(postgres_harness):
+def test_removed_members_leads_stay_as_they_are(postgres_harness):
     async def exercise():
         engine = create_async_engine(postgres_harness.url)
         try:
@@ -133,35 +132,25 @@ def test_removed_members_open_leads_return_to_the_unassigned_pool(postgres_harne
                     key: await database.get(Lead, lead_id, populate_existing=True)
                     for key, lead_id in ids.items()
                 }
-                for key in ("new", "follow_up"):
-                    assert found[key].owner_person_id is None
-                    assert found[key].assigned_at is None
-                    assert found[key].owner_reason == LEFT_REASON
-                    assert found[key].revision == 2
-                assert found["won"].owner_person_id == seller.person_id
-                assert found["binned"].owner_person_id == seller.person_id
+                # Owner, 11 Dec 2026: a removed member's leads are left exactly as they are.
+                for key in ("new", "follow_up", "won", "binned"):
+                    assert found[key].owner_person_id == seller.person_id
+                    assert found[key].revision == 1
                 assert found["owners"].owner_person_id == owner.person_id
-                events = (
+                assert not (
                     await database.scalars(
                         select(LeadEvent).where(
                             LeadEvent.tenant_id == tenant_id, LeadEvent.kind == "reassigned"
                         )
                     )
                 ).all()
-                assert sorted(str(event.lead_id) for event in events) == sorted(
-                    str(ids[key]) for key in ("new", "follow_up")
-                )
-                assert {event.data["rule"] for event in events} == {"member_removed"}
-                assert {event.data["from"] for event in events} == {str(seller.person_id)}
-                assert {event.data["to"] for event in events} == {None}
-                assert {event.actor_person_id for event in events} == {admin.person_id}
                 audit = await database.scalar(
                     select(AuditEvent).where(
                         AuditEvent.request_id == str(command),
                         AuditEvent.action == "organisation.member_removed",
                     )
                 )
-                assert audit.payload["released"]["open_leads_unassigned"] == 2
+                assert audit.payload["released"]["open_leads_unassigned"] == 0
                 membership = await database.get(Membership, (tenant_id, seller.person_id))
                 assert membership.status == "inactive"
                 assert (await verify_audit_chain(database, tenant_id)).valid
