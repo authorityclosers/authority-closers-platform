@@ -6,6 +6,7 @@ Start calling serves it, and NeoDove's dispose screen moves it on. Managers
 alone see the team; a website form posts with its own key; files import.
 """
 
+import asyncio
 import io
 import zipfile
 from datetime import UTC, date, datetime, timedelta
@@ -18,8 +19,10 @@ import pytest
 from sqlalchemy import func, select, update
 
 from ac_platform.http.routes import RouteContext
+from ac_platform.lead_desk.contracts import PhoneReport
 from ac_platform.lead_desk.http import install_lead_desk_http
-from ac_platform.lead_desk.models import Lead, LeadEvent, LeadRep
+from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent, LeadRep
+from ac_platform.lead_desk.store import PHONE_DEVICES_KEY, LeadDesk, Viewer
 from ac_platform.tenancy.models import Membership, Organisation
 from tests.database.test_conversation_account_library_postgresql import _session
 from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
@@ -1157,6 +1160,67 @@ def test_a_sellers_phone_setup_shows_on_team(postgres_harness: Any, tmp_path: Pa
                 assert (await client.get(f"{BASE}/team")).json()["settings"][
                     "revision"
                 ] == revision + 1
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_team_keeps_newest_phone_report_across_transactions(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            await _organisation(setup)
+            tenant = setup.state.tenant_id
+            seller = await seed(setup.engine, tenant_id=tenant, role="member")
+            viewer = Viewer(person_id=seller.person_id, tenant_id=tenant, role="member", name="")
+            first, second = uuid4(), uuid4()
+            at = datetime.now(UTC)
+
+            async def sync(device: UUID, when: datetime) -> None:
+                async with setup.sessions() as db, db.begin():
+                    await LeadDesk(db, viewer, now=when)._phone_seen(device)
+
+            # Concurrent first reports create one settings row and retain both installs.
+            async with setup.sessions() as db:
+                assert await db.get(LeadDeskSettings, tenant) is None
+            await asyncio.gather(sync(first, at), sync(second, at + timedelta(seconds=1)))
+
+            async with setup.sessions() as delayed_db, delayed_db.begin():
+                cached = await delayed_db.get(LeadDeskSettings, tenant)
+                assert cached is not None
+                assert set(cached.config[PHONE_DEVICES_KEY][str(seller.person_id)]) == {
+                    str(first),
+                    str(second),
+                }
+                newer = at + timedelta(minutes=1)
+                async with setup.sessions() as db, db.begin():
+                    desk = LeadDesk(db, viewer, now=newer)
+                    await desk.report_phone(PhoneReport(device_id=second, checks={"callLog": True}))
+                    await desk._phone_seen(second)
+
+                # The delayed writer already read the row before the other transaction committed.
+                delayed = LeadDesk(delayed_db, viewer, now=at)
+                await delayed.report_phone(PhoneReport(device_id=first, checks={"callLog": False}))
+                await delayed._phone_seen(second)
+                assert await delayed._phones_synced() == {seller.person_id: newer}
+
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+                response = await client.get(f"{BASE}/team")
+                assert response.status_code == 200
+                phone = next(
+                    rep["phone"]
+                    for rep in response.json()["reps"]
+                    if rep["person_id"] == str(seller.person_id)
+                )
+                assert phone["checks"] == {"callLog": True}
+                assert datetime.fromisoformat(phone["reported_at"]) == newer
+                assert datetime.fromisoformat(phone["synced_at"]) == newer
         finally:
             await setup.engine.dispose()
 

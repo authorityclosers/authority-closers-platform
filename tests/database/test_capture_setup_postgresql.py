@@ -354,17 +354,21 @@ def test_a_seller_agrees_finishes_on_a_phone_and_team_sees_it(
                 assert devices["Samsung SM-A155F"]["recording"]["state"] == "off"
                 assert devices["Samsung SM-A155F"]["recording"]["phone"] == "Samsung SM-A155F"
                 assert devices["Redmi 13 5G"]["recording"]["state"] == "late"
-                assert devices["Redmi 13"]["recording"]["state"] == "ok"
+                # Other installs reporting cannot clear this phone's last recorder-off check.
+                original = devices["Redmi 13"]["recording"]
+                assert original["state"] == "off" and original["fix"] == "recorder"
+                assert datetime.fromisoformat(original["last_at"]) == last
                 assert row["state"] == "recording_off"
                 assert "number" not in str(row["devices"])
                 async with setup.sessions() as db:
                     health = await connected_apps._phones(db, setup.state.tenant_id)
-                assert health.words == "2 phones logging calls."
+                assert health.words == "3 phones logging calls."
                 assert sorted(line.label for line in health.connections) == [
+                    f"{name} · Redmi 13",
                     f"{name} · Redmi 13 5G",
                     f"{name} · Samsung SM-A155F",
                 ]
-                assert len({line.id for line in health.connections}) == 2
+                assert len({line.id for line in health.connections}) == 3
                 as_(seller_token)
                 mine = await client.get(SETUP + "/missing")
                 assert mine.status_code == 200, mine.text

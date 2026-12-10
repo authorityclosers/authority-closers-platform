@@ -20,6 +20,7 @@ from uuid import UUID, uuid4, uuid5
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, case, delete, false, func, or_, select, text, true
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -444,32 +445,67 @@ def counted_phone_call(data: Any) -> bool:
     )
 
 
-def _heard_at(entry: Mapping[str, Any]) -> datetime | None:
-    """When an install last reported anything: its checklist, its call history or its
-    newest recording."""
+def _latest_phone_time(*values: object) -> datetime | None:
+    """Compare stored phone times as instants. Older entries can omit the UTC offset."""
     moments: list[datetime] = []
-    for name in ("reported_at", "synced_at", "recording_reported_at"):
-        value = entry.get(name)
+    for value in values:
         if isinstance(value, str):
             with contextlib.suppress(ValueError):
                 at = datetime.fromisoformat(value)
                 moments.append(at if at.tzinfo else at.replace(tzinfo=UTC))
-    return max(moments) if moments else None
+    return max(moments, default=None)
 
 
-def keep_device(mine: Any, report: Mapping[str, Any], now: datetime) -> dict[str, Any]:
-    """A seller's installs with this report merged into its own (``device_id``): a checklist
-    keeps the install's call-history look, and a look keeps its checklist. Installs not
-    heard from in PHONE_DEVICE_STALE drop out; at most PHONE_DEVICES_KEPT stay, newest
-    first. Read only by Team and Connections; nothing about a call or a number."""
-    kept = {
+def _heard_at(entry: Mapping[str, Any]) -> datetime | None:
+    """When an install last reported anything: its checklist, call history or recording."""
+    return _latest_phone_time(
+        entry.get("reported_at"), entry.get("synced_at"), entry.get("recording_reported_at")
+    )
+
+
+def _device_map(mine: Any) -> dict[str, dict[str, Any]]:
+    return {
         install: dict(entry)
         for install, entry in (mine.items() if isinstance(mine, dict) else ())
         if isinstance(install, str) and isinstance(entry, dict)
     }
-    device = report.get("device_id")
-    if isinstance(device, str) and device:
-        kept[device] = {**kept.get(device, {}), **report, "device_id": device}
+
+
+def _phone_summary_order(entry: Mapping[str, Any]) -> tuple[bool, datetime]:
+    reported = _latest_phone_time(entry.get("reported_at"))
+    if reported is not None:
+        return True, reported
+    synced = _latest_phone_time(entry.get("synced_at"))
+    return False, synced or datetime.min.replace(tzinfo=UTC)
+
+
+def _devices_with_legacy_report(
+    stored: Any, previous: Mapping[str, Any]
+) -> dict[str, dict[str, Any]]:
+    devices = _device_map(stored)
+    device = previous.get("device_id")
+    if not isinstance(device, str):
+        return devices
+    known = devices.get(device)
+    if known is None:
+        devices[device] = {k: v for k, v in previous.items() if k != "last_history_sync_at"}
+        return devices
+
+    # Old settings can have the checklist only on the seller. A history sync could
+    # also relabel that copy, so prefer the install that reported it when times tie.
+    legacy_at = _latest_phone_time(previous.get("reported_at"))
+    saved_at = _latest_phone_time(*(entry.get("reported_at") for entry in devices.values()))
+    if legacy_at is not None and (saved_at is None or legacy_at > saved_at):
+        for field in ("reported_at", "checks", "family", "app_version", "model"):
+            if field in previous:
+                known[field] = previous[field]
+    sync = _latest_phone_time(known.get("synced_at"), previous.get("synced_at"))
+    if sync is not None:
+        known["synced_at"] = sync.isoformat()
+    return devices
+
+
+def _recent_devices(kept: dict[str, dict[str, Any]], now: datetime) -> dict[str, Any]:
     fresh = [
         (heard, install)
         for install, entry in kept.items()
@@ -479,17 +515,38 @@ def keep_device(mine: Any, report: Mapping[str, Any], now: datetime) -> dict[str
     return {install: kept[install] for _, install in fresh[:PHONE_DEVICES_KEPT]}
 
 
+def _merge_device_report(saved: Mapping[str, Any], report: Mapping[str, Any]) -> dict[str, Any]:
+    current = {**saved, "device_id": report["device_id"]}
+    saved_at = _latest_phone_time(saved.get("reported_at"))
+    incoming_at = _latest_phone_time(report.get("reported_at"))
+    if "reported_at" not in report or (
+        incoming_at is not None and (saved_at is None or incoming_at >= saved_at)
+    ):
+        current.update(report)
+    synced = _latest_phone_time(saved.get("synced_at"), report.get("synced_at"))
+    if synced is not None:
+        current["synced_at"] = synced.isoformat()
+    else:
+        current.pop("synced_at", None)
+    return current
+
+
+def keep_device(mine: Any, report: Mapping[str, Any], now: datetime) -> dict[str, Any]:
+    """Merge one install's report and retain the most recently heard-from installs."""
+    kept = _device_map(mine)
+    device = report.get("device_id")
+    if isinstance(device, str) and device:
+        kept[device] = _merge_device_report(kept.get(device, {}), report)
+    return _recent_devices(kept, now)
+
+
 def phone_devices(config: Mapping[str, Any], person: str, now: datetime) -> list[dict[str, Any]]:
     """A seller's phones, newest first: each install's own report. Their newest report
     (PHONES_KEY, all there was before installs were kept apart) lies under its install's
     own and always shows; another install not heard from in PHONE_DEVICE_STALE doesn't."""
     stored = config.get(PHONE_DEVICES_KEY)
     mine = stored.get(person) if isinstance(stored, dict) else None
-    kept: dict[str, dict[str, Any]] = {
-        install: dict(entry)
-        for install, entry in (mine.items() if isinstance(mine, dict) else ())
-        if isinstance(install, str) and isinstance(entry, dict)
-    }
+    kept = _device_map(mine)
     legacy = config.get(PHONES_KEY)
     newest = legacy.get(person) if isinstance(legacy, dict) else None
     current: str | None = None
@@ -509,22 +566,24 @@ def phone_devices(config: Mapping[str, Any], person: str, now: datetime) -> list
 
 def phone_health(entry: Any) -> PhoneHealth | None:
     """A seller's phone from its stored report, or None when it never reported."""
-    if not isinstance(entry, dict) or not isinstance(entry.get("reported_at"), str):
+    if (
+        not isinstance(entry, dict)
+        or (reported := _latest_phone_time(entry.get("reported_at"))) is None
+    ):
         return None
     raw = entry.get("checks")
     checks = {
         name: bool(raw[name]) for name in PHONE_CHECKS if isinstance(raw, dict) and name in raw
     }
-    synced = entry.get("synced_at")
     return PhoneHealth(
-        reported_at=datetime.fromisoformat(entry["reported_at"]),
+        reported_at=reported,
         app_version=entry.get("app_version") if isinstance(entry.get("app_version"), str) else None,
         family=entry.get("family") if isinstance(entry.get("family"), str) else None,
         checks=checks,
         done=sum(checks.values()),
         total=len(checks),
         call_log_on=checks.get("callLog", False),
-        synced_at=datetime.fromisoformat(synced) if isinstance(synced, str) else None,
+        synced_at=_latest_phone_time(entry.get("synced_at")),
     )
 
 
@@ -1749,14 +1808,12 @@ class LeadDesk:
         phones = row.config.get(PHONES_KEY) if row is not None else None
         found: dict[UUID, datetime] = {}
         for person, entry in (phones or {}).items() if isinstance(phones, dict) else ():
-            at = (
-                entry.get("last_history_sync_at", entry.get("synced_at"))
-                if isinstance(entry, dict)
-                else None
-            )
-            if isinstance(at, str):
+            if isinstance(entry, dict):
+                at = _latest_phone_time(entry.get("last_history_sync_at"), entry.get("synced_at"))
+                if at is None:
+                    continue
                 with contextlib.suppress(ValueError):
-                    found[UUID(person)] = datetime.fromisoformat(at)
+                    found[UUID(person)] = at
         return found
 
     async def _dials_talked(self, dials: list[CallRow]) -> dict[UUID, bool]:
@@ -6816,16 +6873,17 @@ class LeadDesk:
 
     async def _phones(self) -> tuple[LeadDeskSettings, dict[str, Any]]:
         """The settings row, locked, and a copy of every seller's phone entry."""
-        row = await self.db.get(LeadDeskSettings, self.tenant_id, with_for_update=True)
+        row = await self.db.get(
+            LeadDeskSettings, self.tenant_id, with_for_update=True, populate_existing=True
+        )
         if row is None:
-            row = LeadDeskSettings(
-                tenant_id=self.tenant_id,
-                revision=1,
-                config={},
-                updated_by_person_id=None,
-                updated_at=self.now,
+            # Two first reports can both see a missing row. Serialize on the same tenant key.
+            await self.db.execute(
+                pg_insert(LeadDeskSettings)
+                .values(tenant_id=self.tenant_id, revision=1, config={}, updated_at=self.now)
+                .on_conflict_do_nothing(index_elements=[LeadDeskSettings.tenant_id])
             )
-            self.db.add(row)
+            row = await self.db.get_one(LeadDeskSettings, self.tenant_id, with_for_update=True)
         phones = row.config.get(PHONES_KEY)
         return row, dict(phones) if isinstance(phones, dict) else {}
 
@@ -6840,27 +6898,23 @@ class LeadDesk:
         previous = previous if isinstance(previous, dict) else {}
         stored = row.config.get(PHONE_DEVICES_KEY)
         every = dict(stored) if isinstance(stored, dict) else {}
-        mine = every.get(person)
-        # Older settings have only the seller's single phone entry.
-        previous_id = previous.get("device_id")
-        if isinstance(previous_id, str) and (not isinstance(mine, dict) or previous_id not in mine):
-            mine = {**(mine if isinstance(mine, dict) else {}), previous_id: previous}
-        devices = keep_device(mine, report, self.now)
-        every[person] = devices
-        current: dict[str, Any] = devices.get(report["device_id"], report)
-        # Team reads the latest checklist. A history-only sync on a second phone
-        # updates that install and the seller's sync time, not the checklist.
-        summary = current
-        if (
-            "reported_at" not in report
-            and previous.get("reported_at")
-            and previous_id != report["device_id"]
-        ):
-            summary = previous
-        last_sync = report.get("synced_at") or previous.get(
-            "last_history_sync_at", previous.get("synced_at")
+        mine = _devices_with_legacy_report(every.get(person), previous)
+
+        device = report["device_id"]
+        current = _merge_device_report(mine.get(device, {}), report)
+        mine[device] = current
+
+        # Team shows the newest checklist, even if that phone has fallen out of the install list.
+        summary = max((current, *mine.values(), previous), key=_phone_summary_order)
+        last_sync = _latest_phone_time(
+            previous.get("last_history_sync_at"),
+            previous.get("synced_at"),
+            *(entry.get("synced_at") for entry in mine.values()),
         )
-        phones[person] = {**summary, "last_history_sync_at": last_sync} if last_sync else summary
+        phones[person] = dict(summary)
+        if last_sync is not None:
+            phones[person]["last_history_sync_at"] = last_sync.isoformat()
+        every[person] = _recent_devices(mine, self.now)
         row.config = {**row.config, PHONES_KEY: phones, PHONE_DEVICES_KEY: every}
         await self.db.flush()
         return current
