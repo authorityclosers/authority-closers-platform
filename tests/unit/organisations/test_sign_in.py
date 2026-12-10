@@ -81,6 +81,7 @@ async def test_domain_join_is_member_and_replay_has_no_command_id_scan(state, mo
         "inactive_person",
         "inactive_tenant",
         "wrong_domain",
+        "plus_alias",
         "mismatched_hd",
         "unverified_assertion",
         "missing_assertion_email",
@@ -110,6 +111,8 @@ async def test_domain_join_fails_closed(state, case):  # noqa: F811
         state.session.get(Tenant, org.tenant_id).status = "suspended"
     elif case == "wrong_domain":
         state.session.get(Person, state.worker_id).email = "worker@other.test"
+    elif case == "plus_alias":
+        state.session.get(Person, state.worker_id).email = "worker+test@example.test"
     elif case in {
         "mismatched_hd",
         "unverified_assertion",
@@ -258,6 +261,28 @@ async def test_accepts_all_pending_invites_and_restores_only_explicit_invite(sta
         )
     )
     assert len(events) == 2 and all(event.reason == "invite_accepted" for event in events)
+
+
+async def test_plus_alias_can_join_only_the_workspace_that_invited_it(state):  # noqa: F811
+    invited = await create_org(state)
+    domain_only = await create_org(state, name="Domain Only Group")
+    await set_domains(state, domain_only.tenant_id)
+    alias = "worker+invited@example.test"
+    state.session.get(Person, state.worker_id).email = alias
+    invite = OrganisationInvite(
+        tenant_id=invited.tenant_id,
+        email_normalized=alias,
+        role="admin",
+        command_id=uuid4(),
+    )
+    state.session.add(invite)
+    state.session.flush()
+
+    await join(state)
+
+    assert invite.status == "accepted"
+    assert state.session.get(Membership, (invited.tenant_id, state.worker_id)).role == "admin"
+    assert state.session.get(Membership, (domain_only.tenant_id, state.worker_id)) is None
 
 
 async def test_audit_failure_rolls_back_both_invite_and_membership(state, monkeypatch, caplog):  # noqa: F811

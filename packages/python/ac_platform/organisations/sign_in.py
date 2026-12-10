@@ -52,7 +52,7 @@ async def _join(
     if person is None or person.status != "active" or person.email_verified_at is None:
         return
     email = normalize_email(person.email or "")
-    domain = email.rsplit("@", 1)[1]
+    local_part, domain = email.rsplit("@", 1)
     if assertion is not None and (
         not assertion.email_verified
         or not assertion.email
@@ -69,17 +69,20 @@ async def _join(
         .group_by(OrganisationDomainSetting.tenant_id)
         .subquery()
     )
-    domain_tenants = {
-        row.tenant_id
-        for row in await database.scalars(
-            select(OrganisationDomainSetting).join(
-                latest,
-                (OrganisationDomainSetting.tenant_id == latest.c.tenant_id)
-                & (OrganisationDomainSetting.version == latest.c.version),
+    # An address with a plus tag can still accept an invite for that exact address.
+    domain_tenants: set[UUID] = set()
+    if "+" not in local_part:
+        domain_tenants = {
+            row.tenant_id
+            for row in await database.scalars(
+                select(OrganisationDomainSetting).join(
+                    latest,
+                    (OrganisationDomainSetting.tenant_id == latest.c.tenant_id)
+                    & (OrganisationDomainSetting.version == latest.c.version),
+                )
             )
-        )
-        if row.auto_join and domain in row.verified_domains
-    }
+            if row.auto_join and domain in row.verified_domains
+        }
     invite_tenants = set(
         await database.scalars(
             select(OrganisationInvite.tenant_id).where(
@@ -123,6 +126,8 @@ async def _join(
                 # auto-join cannot bypass that choice or its reserved seat.
                 continue
         if invite is None:
+            if tenant_id not in domain_tenants:
+                continue
             current = await database.scalar(
                 select(OrganisationDomainSetting)
                 .where(OrganisationDomainSetting.tenant_id == tenant_id)
