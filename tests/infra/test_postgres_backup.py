@@ -1297,7 +1297,7 @@ def test_logical_restic_retention_groups_changing_paths_by_tag() -> None:
 
     assert "--tag authority-closers-postgres-logical" in retention
     assert "--group-by host,tags" in retention
-    assert "--keep-within 27h" in retention
+    assert "--keep-within 27h --keep-daily 14 --keep-weekly 8 --keep-monthly 6" in retention
     assert "os.fsync(destination.fileno())" in source
     command = backup.upload_command(
         Path("/srv/authority-closers/backups/application/staging/logical/test.dump"),
@@ -1583,6 +1583,12 @@ class TestResticCacheAndRetention:
             "host,tags",
             "--keep-within",
             "27h",
+            "--keep-daily",
+            "14",
+            "--keep-weekly",
+            "8",
+            "--keep-monthly",
+            "6",
         ]
         assert calls[3] == [
             "forget",

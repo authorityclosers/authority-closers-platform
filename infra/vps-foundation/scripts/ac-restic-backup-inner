@@ -128,7 +128,9 @@ fi
 # Admit maintenance first: snapshot refusal must not suspend logical retention.
 R2_PROJECTED_ADDITIONAL_BYTES=0 /usr/local/libexec/authority-closers/r2-usage-guard
 restic unlock
-restic forget --tag authority-closers-postgres-logical --group-by host,tags --keep-within 27h
+# Logical PostgreSQL ladder (11 Dec 2026): every 5-minute point for 27 h (unchanged), plus the
+# newest point of each of the last 14 days, 8 weeks and 6 months, per host and environment tag.
+restic forget --tag authority-closers-postgres-logical --group-by host,tags --keep-within 27h --keep-daily 14 --keep-weekly 8 --keep-monthly 6
 restic forget --tag authority-closers-foundation --keep-daily 7 --keep-weekly 4 --keep-monthly 6
 # Prune lists packs and reads metadata; repacking reads old packs and writes new
 # packs/indexes (Class B GETs, Class A LIST/PUTs); obsolete objects are deleted.
