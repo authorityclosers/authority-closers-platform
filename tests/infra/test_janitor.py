@@ -349,6 +349,17 @@ def test_apply_with_matching_receipt_deletes_and_logs(box: dict) -> None:
     assert "deleted 2 verified file(s)" in log and "deleted 4 verified file(s)" in log
 
 
+def test_jobs_whose_items_are_gone_are_dropped(box: dict) -> None:
+    prod = make_backups(box)
+    janitor(box, "run", steps=("BACKUPS",))
+    job = next(j for j in jobs(box) if j["kind"] == "files")
+    for item in job["items"]:
+        (prod / item).unlink()
+    janitor(box, "run")
+    assert [j["kind"] for j in jobs(box)] == ["existing"]
+    assert list((box["spool"] / "done").glob("*.obsolete"))
+
+
 def make_lanes(box: dict) -> None:
     orch, workers = box["orch"], box["workers"]
     (orch / "old-out/sub").mkdir(parents=True)

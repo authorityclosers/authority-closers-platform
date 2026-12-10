@@ -952,9 +952,28 @@ def write_manifest(r: Run) -> str:
     return line
 
 
+def drop_obsolete_jobs(r: Run) -> None:
+    """A job whose items are all gone (removed by hand or by an earlier clean) can never apply."""
+    jobs = Path(r.cfg["SPOOL"]) / "jobs"
+    if not jobs.is_dir():
+        return
+    for jd in sorted(jobs.iterdir()):
+        if jd.name.startswith("."):
+            continue
+        with contextlib.suppress(OSError, ValueError, KeyError):
+            job = json.loads((jd / "job.json").read_text())
+            parent = Path(job["parent"])
+            if not any((parent / i).exists() or (parent / i).is_symlink() for i in job["items"]):
+                done = Path(r.cfg["SPOOL"]) / "done"
+                done.mkdir(parents=True, exist_ok=True, mode=0o700)
+                jd.rename(done / f"{jd.name}.obsolete")
+                r.notes.append(f"dropped job {jd.name}: its items are already gone")
+
+
 def cmd_run(cfg: dict[str, str]) -> int:
     with locked(cfg, wait=False):
         r = Run(cfg)
+        drop_obsolete_jobs(r)
         steps = [("worktrees", "STEP_WORKTREES", worktree_step), ("docker", "STEP_DOCKER", docker_step),
                  ("backups", "STEP_BACKUPS", backups_step), ("lanes", "STEP_LANES", lanes_step),
                  ("tmp", "STEP_TMP", tmp_step)]
