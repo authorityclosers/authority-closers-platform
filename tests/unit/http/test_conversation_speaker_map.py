@@ -73,6 +73,15 @@ def test_http_predictions_confirmations_fences_and_no_analysis_side_effects(
                 assert unavailable.status_code == 200 and unavailable.json()["speakers"] == []
                 assert unavailable.json()["unavailable_reason"] == "transcript_not_ready"
                 assert unavailable.headers["etag"] == '"call-label-0"'
+                waiting = await owner.put(
+                    path,
+                    json={"transcript_revision": "previous-c2", "speakers": CHOICES},
+                    headers=HEADERS,
+                )
+                assert waiting.status_code == 409
+                assert waiting.json()["detail"] == (
+                    "The transcript is unavailable. Reload the call before saving speakers."
+                )
                 transcript = deepcopy(TRANSCRIPT)
 
                 async def render(_self, recording):
@@ -300,7 +309,9 @@ def test_http_predictions_confirmations_fences_and_no_analysis_side_effects(
                 async with httpx.AsyncClient(transport=transport, base_url=ORIGIN) as other:
                     other.cookies.set(setup.settings.session_cookie_name, token)
                     assert (await other.get(path)).status_code == 404
-                    assert (await other.put(path, json=payload, headers=HEADERS)).status_code == 404
+                    # A teammate in the same workspace is refused plainly (G9, 11 Dec 2026).
+                    refused = await other.put(path, json=payload, headers=HEADERS)
+                    assert refused.status_code == (404 if foreign else 403), refused.text
             async with httpx.AsyncClient(transport=transport, base_url=ORIGIN) as guest:
                 guest.cookies.set("ac_xray_guest", setup.guest.token)
                 assert (await guest.get(path)).status_code == 404

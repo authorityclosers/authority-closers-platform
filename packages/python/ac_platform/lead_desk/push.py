@@ -32,6 +32,8 @@ with no lead in it (``nudge_push``).
 So do the day's 10:00 digest and the two-hourly sweep, counts only (``digest_push``).
 So do revenue milestones, half and all of the month's target (``revenue_push``).
 So do owners' and admins' alerts and their 7 PM summary, counts only (``owner_alerts``).
+So does "Report ready" for the seller who made a call, once per call (``report_push``).
+So do a call's commitments: ready and unanswered, then added by themselves (``commitment_push``).
 
 A second run of the same loop sends gold review alerts to the same phones (``review_push``).
 
@@ -60,12 +62,14 @@ from sqlalchemy import and_, delete, exists, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ac_platform.lead_desk import (
+    commitment_push,
     digest_push,
     hours,
     notify_prefs,
     nudge_push,
     outreach,
     reassign,
+    report_push,
     revenue_push,
     sheet_sync,
     task_push,
@@ -485,6 +489,8 @@ async def send(
         | digest_push.DigestAlert
         | revenue_push.RevenueAlert
         | owner_alerts.OwnerAlert
+        | report_push.ReportAlert
+        | commitment_push.CommitmentAlert
     ],
     fcm: Fcm,
     client: httpx.AsyncClient,
@@ -524,12 +530,16 @@ async def tick(
             | digest_push.DigestAlert
             | revenue_push.RevenueAlert
             | owner_alerts.OwnerAlert
+            | report_push.ReportAlert
+            | commitment_push.CommitmentAlert
         ] = [
             *await collect(database, now),
             *await nudge_push.collect(database, now),
             *await digest_push.collect(database, now),
             *await revenue_push.collect(database, now),
             *await owner_alerts.collect(database, now),
+            *await report_push.collect(database, now),
+            *await commitment_push.collect(database, now),
         ]
     if not alerts:
         return 0

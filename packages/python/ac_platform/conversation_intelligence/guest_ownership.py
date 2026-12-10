@@ -58,6 +58,15 @@ from ac_platform.tenancy.models import Membership, Organisation
 # How long a retry's owner continuation grant lasts (orchestrator, 19 Oct 2026).
 CONTINUATION_VALIDITY = timedelta(hours=24)
 
+# A teammate's call that this member may read about but not change (G9, 11 Dec 2026).
+ORGANISATION_EDIT_DENIED = (
+    "Only the seller who made this call or a workspace owner or admin can change it."
+)
+
+
+class ConversationEditDenied(ConversationDenied):
+    """A signed-in teammate asked to change a call in their workspace they may not change."""
+
 
 @dataclass(frozen=True, slots=True)
 class SubmissionScope:
@@ -69,6 +78,19 @@ class SubmissionScope:
     usage_id: UUID
     source_sha256: str
     claimed_account: bool
+
+
+async def teammate_edit_audit(
+    ownership: GuestOwnership, submission_id: UUID, actor: ActorContext | None
+) -> dict[str, str]:
+    """Content-free audit fields when someone other than the call's owner changes it.
+
+    Empty for the owner's own edits, so their audit payloads stay exactly as before.
+    """
+    owner = await ownership.call_owner_person_id(submission_id)
+    if actor is None or owner is None or owner == actor.person_id:
+        return {}
+    return {"edited_as": "workspace_admin", "call_owner_person_id": str(owner)}
 
 
 class GuestOwnership:
@@ -221,6 +243,7 @@ class GuestOwnership:
         shared_identity_locks: bool = False,
         allow_organisation_read: bool = False,
         allow_organisation_start: bool = False,
+        allow_organisation_edit: bool = False,
     ) -> tuple[ConversationAcquisitionUsage, datetime, bool]:
         if actor is not None:
             await ConversationApplication(self.database, clock=self.clock).admit(
@@ -252,16 +275,15 @@ class GuestOwnership:
             owner_matches = claim is not None and claim.person_id == person_id
         if not owner_matches:
             # Organisation owners/admins may read members' calls, and may start
-            # their analysis (owner, 16 Oct) where a route opts in; no other
-            # change (rename, delete, retry) is ever opened to them.
-            organisation_path = allow_organisation_start or (
-                not mutation and allow_organisation_read
+            # their analysis (owner, 16 Oct) where a route opts in. They may also
+            # name a teammate's call and confirm its speakers where a route opts
+            # in (G9, 11 Dec 2026); delete and retry stay with the call's owner.
+            organisation_path = (
+                allow_organisation_start
+                or allow_organisation_edit
+                or (not mutation and allow_organisation_read)
             )
-            if (
-                not organisation_path
-                or actor is None
-                or not await self.organisation_call_reader(actor)
-            ):
+            if not organisation_path or actor is None:
                 raise ConversationNotFound("This upload is unavailable.")
             # The activity/library scope also excludes unclaimed guests and
             # canaries, and verifies the immutable processing/source binding.
@@ -269,6 +291,22 @@ class GuestOwnership:
                 _account_library_query,
             )
 
+            if not await self.organisation_call_reader(actor):
+                # A teammate's real call in this workspace is refused plainly;
+                # anything outside the team library stays unavailable (404).
+                if (
+                    allow_organisation_edit
+                    and actor.tenant_id == self.tenant_id
+                    and self.tenant_id != self.sessions.operations_tenant_id
+                    and await self.database.scalar(
+                        _account_library_query(actor, now, every_owner=True).where(
+                            ConversationAcquisitionUsage.submission_id == submission_id
+                        )
+                    )
+                    is not None
+                ):
+                    raise ConversationEditDenied(ORGANISATION_EDIT_DENIED)
+                raise ConversationNotFound("This upload is unavailable.")
             readable = await self.database.scalar(
                 _account_library_query(actor, now, every_owner=True).where(
                     ConversationAcquisitionUsage.submission_id == submission_id
@@ -552,6 +590,7 @@ class GuestOwnership:
         shared_identity_locks: bool = False,
         allow_organisation_read: bool = False,
         allow_organisation_start: bool = False,
+        allow_organisation_edit: bool = False,
     ) -> SubmissionScope:
         usage, now, claimed = await self._owned_usage(
             submission_id,
@@ -561,6 +600,7 @@ class GuestOwnership:
             shared_identity_locks=shared_identity_locks,
             allow_organisation_read=allow_organisation_read,
             allow_organisation_start=allow_organisation_start,
+            allow_organisation_edit=allow_organisation_edit,
         )
         if usage.visitor_id is not None:
             await self.sessions.fence_visitor(usage.visitor_id, shared=True)
@@ -572,6 +612,7 @@ class GuestOwnership:
                 shared_identity_locks=shared_identity_locks,
                 allow_organisation_read=allow_organisation_read,
                 allow_organisation_start=allow_organisation_start,
+                allow_organisation_edit=allow_organisation_edit,
             )
         link = await self.database.get(ConversationGuestSubmission, (self.tenant_id, submission_id))
         if link is None or link.usage_id != usage.id or link.source_sha256 != usage.source_sha256:

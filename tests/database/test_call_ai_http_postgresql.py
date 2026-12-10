@@ -413,6 +413,56 @@ def test_a_stopped_call_keeps_its_transcript_and_an_admin_gets_its_full_report(
                 as_(setup.token)
                 seen = (await client.get(path)).json()
                 assert seen["ai_skip"]["can_upgrade"] is True
+                if why == "short_call":
+                    # The 1 s fixture is no conversation: a full report, a new plan, its
+                    # acceptance and a retry are refused before any work, every time
+                    # (orchestrator, 11 Dec 2026); the read above is unchanged.
+                    words = "This call has no conversation to report on."
+                    for _ in range(2):
+                        refused = await client.post(
+                            path + "/full-report",
+                            headers={"Origin": ORIGIN, "Idempotency-Key": "admin-full"},
+                        )
+                        assert refused.status_code == 409, refused.text
+                        assert refused.json()["detail"] == words
+                    quote = await client.post(
+                        path + "/plan/quote",
+                        headers={"Origin": ORIGIN, "Idempotency-Key": "admin-quote"},
+                    )
+                    assert (quote.status_code, quote.json()["detail"]) == (409, words)
+                    again = await accept(first, "admin:accept")
+                    assert (again.status_code, again.json()["detail"]) == (409, words)
+                    as_(seller_token)
+                    retried = await client.post(
+                        path + "/retry", headers={"Origin": ORIGIN, "Idempotency-Key": "s-retry"}
+                    )
+                    assert (retried.status_code, retried.json()["detail"]) == (409, words)
+                    assert broker.calls == 1
+                    async with setup.sessions() as db:
+                        plans = (
+                            await db.scalars(
+                                select(ConversationProcessingPlan.state).where(
+                                    ConversationProcessingPlan.recording_id == recording_id
+                                )
+                            )
+                        ).all()
+                        assert list(plans) == ["held"]
+                        decisions = (
+                            await db.scalars(
+                                select(CallAiDecision.decision).where(
+                                    CallAiDecision.recording_id == recording_id
+                                )
+                            )
+                        ).all()
+                        assert list(decisions) == ["skipped"]
+                        assert (
+                            await db.scalar(
+                                select(AuditEvent).where(
+                                    AuditEvent.action == "sales_xray.call_ai.full_report"
+                                )
+                            )
+                        ) is None
+                    return
                 prepared, again = [
                     await client.post(
                         path + "/full-report",

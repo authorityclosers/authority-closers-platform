@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Final, Literal
 from uuid import UUID
 
 from sqlalchemy import Select, and_, bindparam, case, func, or_, select, text, tuple_
@@ -216,6 +216,7 @@ async def account_library(
     include_kind: bool = False,
     include_saved: bool = False,
     include_outcome: bool = False,
+    include_report: bool = False,
     limit: int | None = None,
 ) -> dict[str, Any]:
     """Read retained direct/claimed uploads without renewing or assigning ownership.
@@ -250,6 +251,10 @@ async def account_library(
     ``include_outcome`` adds ``outcome``: "no_conversation" when the AI held the call as no
     conversation (a voicemail or a network message; B07, 10 Dec 2026), else null. Opt-in for
     the desktop and list readers: the phone's list and report read exactly what they did.
+
+    ``include_report`` adds ``report``: ``{"id", "state", "eta_s"}`` (``report_state``), so
+    a calls row can open its report in one tap or say it is being read (after-call spec,
+    11 Dec 2026). Opt-in like ``outcome``: the list's strict readers see what they did.
 
     ``limit`` is the page size, from 1 to ``MAX_PAGE_SIZE`` (none: ``PAGE_SIZE``).
     """
@@ -366,10 +371,118 @@ async def account_library(
             entry["saved"] = row.submission_id in saved
         if include_outcome:
             entry["outcome"] = "no_conversation" if found.recording_id in silent else None
+        if include_report:
+            entry["report"] = report_state(
+                row.submission_id,
+                has_report=bool(found.has_report),
+                plan_state=found.plan_state,
+                seconds=row.reserved_seconds,
+                since=row.created_at,
+                now=now,
+            )
         entries.append(entry)
     return {
         "submissions": entries,
         "next_cursor": str(rows[limit - 1].submission_id) if len(rows) > limit else None,
+    }
+
+
+# A full report takes about 1.5 min (production, 30 days to 11 Dec 2026: median 83 s,
+# 90th percentile 108 s from its plan to its report); longer calls take a little longer.
+REPORT_BASE_SECONDS: Final = 90
+REPORT_SECONDS_PER_CALL_SECOND: Final = 0.3
+REPORT_MIN_ETA: Final = 15
+
+
+def report_state(
+    submission_id: UUID | None,
+    *,
+    has_report: bool,
+    plan_state: str | None,
+    seconds: int | None,
+    since: datetime | None,
+    now: datetime,
+) -> dict[str, Any]:
+    """A call's report as a calls row shows it: ``ready`` (open it), ``reading`` (being
+    made; ``eta_s`` is a calm estimate of the seconds left), ``short`` (a short call or no
+    conversation: no full report by design), ``no_recording`` (talked, nothing uploaded) or
+    ``none`` (not analysed: AI off, data only, stopped, never started)."""
+    eta: int | None = None
+    if submission_id is None:
+        state = "no_recording"
+    elif has_report:
+        state = "ready"
+    elif plan_state == "active":
+        state = "reading"
+        total = REPORT_BASE_SECONDS + REPORT_SECONDS_PER_CALL_SECOND * max(0, seconds or 0)
+        spent = max(0.0, (now - since).total_seconds()) if since is not None else 0.0
+        eta = max(REPORT_MIN_ETA, round(total - spent))
+    elif plan_state == "short_call":
+        state = "short"
+    else:
+        state = "none"
+    return {
+        "id": str(submission_id) if submission_id is not None else None,
+        "state": state,
+        "eta_s": eta,
+    }
+
+
+async def report_states(
+    database: AsyncSession, tenant_id: UUID, submission_ids: list[UUID], now: datetime
+) -> dict[UUID, dict[str, Any]]:
+    """``report_state`` for calls the caller may already show (the phone's call rows), in
+    one statement; a call gone (deleted) is left out. Reads only."""
+    if not submission_ids:
+        return {}
+    usage, link, recording = (
+        ConversationAcquisitionUsage,
+        ConversationGuestSubmission,
+        ConversationRecording,
+    )
+    has_report, latest_plan = _report_columns()
+    rows = await database.execute(
+        select(
+            link.submission_id,
+            has_report.label("has_report"),
+            latest_plan.label("plan_state"),
+            usage.reserved_seconds,
+            usage.created_at,
+        )
+        .select_from(link)
+        .join(
+            recording,
+            and_(
+                recording.id == link.recording_id,
+                recording.tenant_id == link.tenant_id,
+                recording.person_id == link.person_id,
+                recording.source_sha256 == link.source_sha256,
+            ),
+        )
+        .join(
+            usage,
+            and_(
+                usage.id == link.usage_id,
+                usage.tenant_id == link.tenant_id,
+                usage.submission_id == link.submission_id,
+            ),
+        )
+        .where(
+            link.tenant_id == tenant_id,
+            link.submission_id.in_(submission_ids),
+            recording.state.not_in(("deleting", "deleted")),
+        )
+    )
+    return {
+        row.submission_id: report_state(
+            row.submission_id,
+            has_report=bool(row.has_report),
+            plan_state=row.plan_state,
+            seconds=row.reserved_seconds,
+            since=row.created_at,
+            now=now,
+        )
+        for row in rows
     }
 
 

@@ -72,6 +72,7 @@ from ac_platform.conversation_intelligence.capture_source import capture_source_
 from ac_platform.conversation_intelligence.contracts import QuoteAcceptance
 from ac_platform.conversation_intelligence.guest_ownership import (
     UPLOAD_CAPTURE_SOURCE,
+    ConversationEditDenied,
     GuestOwnership,
 )
 from ac_platform.conversation_intelligence.inference import ConversationInference
@@ -250,6 +251,17 @@ def _preflight_with_deadline(
     )
 
 
+async def refuse_no_conversation(database: Any, scope: Any) -> None:
+    """409 before any provider work when the AI held the call as no conversation."""
+    from ac_platform.conversation_intelligence.acquisition_retry import (
+        NO_CONVERSATION,
+        heard_no_conversation,
+    )
+
+    if await heard_no_conversation(database, scope):
+        raise HTTPException(409, NO_CONVERSATION, headers=_PRIVATE)
+
+
 def install_submission_http(
     application: FastAPI,
     *,
@@ -308,6 +320,8 @@ def install_submission_http(
                 "include_leads",
                 "include_kind",
                 "include_saved",
+                "include_outcome",
+                "include_report",
                 "limit",
             }
             if library
@@ -641,6 +655,7 @@ def install_submission_http(
         include_kind: bool = False,
         include_saved: bool = False,
         include_outcome: bool = False,
+        include_report: bool = False,
         limit: int | None = Query(default=None, ge=1, le=LIBRARY_MAX_PAGE_SIZE),
     ) -> dict[str, Any]:
         host = guard(request, response, library=True)
@@ -665,6 +680,7 @@ def install_submission_http(
                     include_kind=include_kind,
                     include_saved=include_saved,
                     include_outcome=include_outcome,
+                    include_report=include_report,
                     limit=limit,
                 )
         except ConversationError as error:
@@ -1100,6 +1116,9 @@ def install_submission_http(
         return {"saved": saved}
 
     def speaker_map_failure(error: ConversationError) -> HTTPException:
+        if isinstance(error, ConversationEditDenied):
+            # A teammate's call this member may read about but not change (G9).
+            return fail(403, str(error))
         if error.status in (403, 404):
             return fail(404, "This saved call is unavailable.")
         message = str(error).replace("A call name", "A speaker name")
@@ -1285,6 +1304,8 @@ def install_submission_http(
         scope = await owner.ownership.require_submission_owner(
             submission_id, **owner.arguments, allow_organisation_start=True
         )
+        # Before anything is recorded: no upgrade, no audit, no plan (11 Dec 2026).
+        await refuse_no_conversation(database, scope)
         latest = await database.scalar(
             select(ConversationProcessingPlan)
             .where(
@@ -1368,6 +1389,7 @@ def install_submission_http(
         )
         if not scope.claimed_account:
             raise fail(403, "Claim this saved call with the same AC account before processing it.")
+        await refuse_no_conversation(owner.ownership.database, scope)
         continuation_grant_id = await owner.ownership.ensure_processing_continuation(
             submission_id, key=key, **owner.arguments, allow_organisation_start=True
         )
@@ -1440,6 +1462,7 @@ def install_submission_http(
         )
         if not scope.claimed_account:
             raise fail(403, "Claim this saved call with the same AC account before processing it.")
+        await refuse_no_conversation(owner.ownership.database, scope)
         call_owner = await owner.ownership.call_owner_person_id(submission_id)
         standing_consent: UUID | None = None
         if consents == ["standing"]:

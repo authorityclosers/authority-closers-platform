@@ -139,6 +139,7 @@ def _ownership(scope: SubmissionScope, *, scalar_values: list[object]):
         tenant_id=scope.tenant_id,
         database=database,
         require_submission_owner=AsyncMock(return_value=scope),
+        call_owner_person_id=AsyncMock(return_value=None),
     )
     return ownership
 
@@ -182,6 +183,40 @@ async def test_update_appends_revision_and_audits_ids_without_label_text(monkeyp
     assert audit["resource_id"] == scope.submission_id
     assert audit["payload"] == {"old_revision": 0, "new_revision": 1}
     assert "Discovery with Asha" not in repr(audit)
+
+
+@pytest.mark.asyncio
+async def test_workspace_admin_rename_is_audited_for_the_call_owner(monkeypatch) -> None:
+    """G9 (11 Dec 2026): an owner or admin may name a teammate's call; the audit says so."""
+    scope = _scope()
+    actor = _actor(tenant_id=scope.tenant_id)
+    call_owner = uuid4()
+    ownership = _ownership(scope, scalar_values=[SimpleNamespace(id=scope.recording_id), None])
+    ownership.call_owner_person_id = AsyncMock(return_value=call_owner)
+    _Audit.rows = []
+    monkeypatch.setattr(
+        "ac_platform.conversation_intelligence.submission_labels.AuditRepository", _Audit
+    )
+
+    result = await update_submission_label(
+        ownership,  # type: ignore[arg-type]
+        scope.submission_id,
+        actor=actor,
+        expected_revision=0,
+        display_name="Coached call",
+    )
+
+    assert result.revision == 1
+    for call in ownership.require_submission_owner.await_args_list:
+        assert call.kwargs["allow_organisation_edit"] is True
+    assert ownership.database.add.call_args.args[0].actor_person_id == actor.person_id
+    assert _Audit.rows[0]["actor_person_id"] == actor.person_id
+    assert _Audit.rows[0]["payload"] == {
+        "old_revision": 0,
+        "new_revision": 1,
+        "edited_as": "workspace_admin",
+        "call_owner_person_id": str(call_owner),
+    }
 
 
 @pytest.mark.asyncio

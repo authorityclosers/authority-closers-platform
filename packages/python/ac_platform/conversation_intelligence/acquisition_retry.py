@@ -37,6 +37,33 @@ if TYPE_CHECKING:
     from ac_platform.http.conversation_intake import ConversationIntakeRuntime
 
 
+NO_CONVERSATION = "This call has no conversation to report on."
+
+
+async def heard_no_conversation(database: Any, scope: Any) -> bool:
+    """The AI held this call's recording as no conversation (a voicemail or a network
+    message, ``ai_no_conversation``): a full report, a new plan or its acceptance would
+    spend provider work on nothing, so they are refused (orchestrator, 11 Dec 2026). The
+    hold reads the saved transcript, which a retry does not change. Short calls with real
+    dialogue and data-only or AI-off holds are not this."""
+    plan = ConversationProcessingPlan
+    return (
+        await database.scalar(
+            select(plan.id)
+            .where(
+                plan.tenant_id == scope.tenant_id,
+                plan.recording_id == scope.recording_id,
+                plan.processing_lease_id == scope.processing_lease_id,
+                plan.erased_at.is_(None),
+                plan.state == "held",
+                plan.progress["failure_code"].as_string() == "ai_no_conversation",
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
 async def prepare_analysis_retry(
     ownership: GuestOwnership,
     runtime: ConversationIntakeRuntime,
@@ -58,6 +85,8 @@ async def prepare_analysis_retry(
         raise ConversationDenied(
             "Claim this saved call with the same AC account before processing it."
         )
+    if await heard_no_conversation(ownership.database, scope):
+        raise ConversationConflict(NO_CONVERSATION)
     app = ConversationApplication(ownership.database, clock=ownership.clock)
     processing = ProcessingActor(
         scope.processing_person_id, scope.tenant_id, scope.processing_lease_id
