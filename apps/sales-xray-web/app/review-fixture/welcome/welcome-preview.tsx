@@ -3,7 +3,9 @@
 /**
  * /welcome (first-run setup) with a fictional person and business, for
  * screenshots on GitHub (wb-ci --visual). Nothing is read or sent.
- * `?step=start|name|business|team|first` and `&path=business|solo|join`;
+ * `?step=start|name|business|role|photo|team|first` and
+ * `&path=business|solo|join|about` (about: someone already in a business,
+ * role and photo only; `&title=1` shows a saved role on the photo step);
  * `?path=pick`: where to work right after a sign-in (two organisations and
  * the person's own calls; `&invite=1` adds an invite to join).
  */
@@ -53,10 +55,18 @@ const STEPS: readonly SetupStep[] = [
   "start",
   "name",
   "business",
+  "role",
+  "photo",
   "team",
   "first",
 ];
-const PATHS: readonly SetupPath[] = ["business", "solo", "join", "pick"];
+const PATHS: readonly SetupPath[] = [
+  "business",
+  "solo",
+  "join",
+  "pick",
+  "about",
+];
 
 const PERSONAL = "00000000-0000-4000-8000-000000000002";
 const HOMES = "00000000-0000-4000-8000-000000000004";
@@ -114,6 +124,17 @@ export function WelcomePreview() {
           email: "asha@fictional-homes.example",
           name: "Asha Example",
           personalId: PERSONAL,
+          profile: {
+            name: "Asha Example",
+            email: "asha@fictional-homes.example",
+            phone_number_e164: null,
+            phone_verified: false,
+            profile_complete: false,
+            revision: 1,
+            photo_url: null,
+            ...(query.get("title") === "1" ? { title: "Sales manager" } : {}),
+          },
+          ...(path === "about" ? { business: "Fictional Homes" } : {}),
           pick: path === "pick" ? PICK : undefined,
           invite: invited
             ? {

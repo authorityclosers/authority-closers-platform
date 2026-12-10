@@ -17,6 +17,15 @@ const subscribeToGreetingHour = () => () => {};
 const readGreetingHour = () => Number(IST_HOUR.format(new Date()));
 const readServerGreetingHour = readGreetingHour;
 
+/** The hour in India, the same on the server and in the browser. */
+export function useGreetingHour(): number {
+  return useSyncExternalStore(
+    subscribeToGreetingHour,
+    readGreetingHour,
+    readServerGreetingHour,
+  );
+}
+
 /** One steady greeting by time of day; it never rotates or moves the page. */
 export function greetingFor(hour: number | null): string {
   if (hour === null) return "Welcome back";
@@ -34,11 +43,7 @@ export function DashboardGreeting({
   /** While the page loads: the title's line, without words that may change. */
   placeholder?: boolean;
 }) {
-  const hour = useSyncExternalStore(
-    subscribeToGreetingHour,
-    readGreetingHour,
-    readServerGreetingHour,
-  );
+  const hour = useGreetingHour();
   const name = useProfileFirstName();
   return (
     <div className={styles.greeting}>

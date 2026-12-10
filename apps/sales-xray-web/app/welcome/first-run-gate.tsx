@@ -2,13 +2,17 @@
 
 import { useEffect } from "react";
 
+import { readAccountProfile } from "../account-profile-client";
 import { readCallSummary } from "../dashboard/dashboard-data";
+import { profileDetails } from "../settings/profile-details-client";
 import { useWorkspaceAccess } from "../workspace-access";
 import {
+  ABOUT_PATH,
   forgetFreshSignIn,
   freshSignIn,
   holdFirstRun,
   markSetup,
+  needsAbout,
   needsPick,
   needsSetup,
   PICK_PATH,
@@ -19,7 +23,9 @@ import {
 /**
  * On Home, right after a sign-in: someone with two or more workspaces is asked
  * where to work (/welcome?pick=1); a brand-new account (no organisation, no
- * calls) goes to /welcome once. Everyone else, and every later visit, stays.
+ * calls) goes to /welcome once; someone already in a business who has never
+ * added a role or a photo is asked for those two (/welcome?about=1, owner,
+ * 10 Dec 2026). Everyone else, and every later visit, stays.
  * While it decides, the page carries data-sx-first-run, so "Set up this phone"
  * waits and the two never open together (one flow, owner 25 Oct 2026).
  */
@@ -44,13 +50,36 @@ export function FirstRunGate() {
       window.location.replace(PICK_PATH);
       return;
     }
-    if (readSetupMark(personId) !== null || organisations > 0) {
-      if (organisations > 0) markSetup(personId, "not-needed");
+    if (readSetupMark(personId) !== null) {
       forgetFreshSignIn();
       holdFirstRun(false);
       return;
     }
     const controller = new AbortController();
+    if (organisations > 0) {
+      void readAccountProfile(controller.signal)
+        .then((profile) => {
+          if (controller.signal.aborted) return;
+          forgetFreshSignIn();
+          if (needsAbout(profileDetails(profile))) {
+            window.location.replace(ABOUT_PATH);
+            return;
+          }
+          markSetup(personId, "not-needed");
+          holdFirstRun(false);
+        })
+        .catch(() => {
+          // Unread: nothing is asked, and the app opens as before.
+          if (controller.signal.aborted) return;
+          forgetFreshSignIn();
+          markSetup(personId, "not-needed");
+          holdFirstRun(false);
+        });
+      return () => {
+        controller.abort();
+        holdFirstRun(false);
+      };
+    }
     void readCallSummary(controller.signal)
       .then((summary) => {
         if (controller.signal.aborted) return;
