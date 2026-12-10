@@ -168,6 +168,12 @@ def steward_report(cfg: dict[str, str], *, run_time: dt.datetime, kind: str, fre
     return f"steward-{cfg['HOST']}-{local:%Y%m%d-%H%M}.md", "\n".join(lines) + "\n"
 
 
+def owner_date(r: Run) -> str:
+    """Drive archive folders are dated on the owner's clock, like the steward file names."""
+    local = r.started + dt.timedelta(minutes=int(r.cfg["STEWARD_UTC_OFFSET_MINUTES"]))
+    return local.strftime("%Y-%m-%d")
+
+
 def put_outbox(cfg: dict[str, str], name: str, text: str) -> Path:
     """Write a steward file for the relay; never overwrite an earlier one from the same minute."""
     outbox = Path(cfg["SPOOL"]) / "outbox"
@@ -791,7 +797,7 @@ def backups_step(r: Run) -> None:
     root = Path(cfg["BACKUPS"])
     keep = int(cfg["KEEP_BACKUPS"])
     queued = pending_items(cfg)
-    date = r.started.strftime("%Y-%m-%d")
+    date = owner_date(r)
     for spec in words(cfg["BACKUP_FAMILIES"]):
         family, selector, mode = (spec.split(":") + ["", ""])[:3]
         fdir = root / family
@@ -871,7 +877,7 @@ def lanes_step(r: Run) -> None:
     ea = words(cfg["EA_DIRS"])
     running = {w.upper() for w in running_workers(cfg)}
     queued = pending_items(cfg)
-    date = r.started.strftime("%Y-%m-%d")
+    date = owner_date(r)
     for top_s in words(cfg["LANE_DIRS"]):
         top = Path(top_s)
         if not top.is_dir() or top.is_symlink():
