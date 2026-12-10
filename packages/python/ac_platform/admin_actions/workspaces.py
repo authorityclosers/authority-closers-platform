@@ -25,6 +25,8 @@ from ac_platform.admin_actions.people import (
 )
 from ac_platform.admin_actions.profile import PersonEditInput, _audit_tenant, _editable_person
 from ac_platform.identity.models import Person
+from ac_platform.lead_desk.older_leads import KEY as OLDER_KEY
+from ac_platform.lead_desk.older_leads import OlderDays
 from ac_platform.tenancy.models import Membership, Organisation, Tenant, TenantStatus
 
 AREA = "Org & user profile"
@@ -306,5 +308,36 @@ async def org_set_desktop_ui(ctx: Ctx, data: DesktopUiInput) -> Outcome:
         undo={
             "action": "org.set_desktop_ui",
             "input": {"tenant_id": str(ctx.tenant_id), "ui": before},
+        },
+    )
+
+
+class OlderAfterInput(TenantInput):
+    older_after_days: OlderDays | None = Field(description="Days of inactivity. Null means never.")
+
+
+@action(
+    "org.set_older_after",
+    area=AREA,
+    title="Choose when inactive leads move to Older on the new desktop",
+    input=OlderAfterInput,
+    writes=True,
+    tier="org_admin",
+    org_scope="org:manage",
+    example={"tenant_id": EXAMPLE_TENANT, OLDER_KEY: 30},
+    notes="Changes only what the new desktop lists on read. No lead is updated.",
+)
+async def org_set_older_after(ctx: Ctx, data: OlderAfterInput) -> Outcome:
+    before = await lead_desk_call(desk(ctx).set_older_after(data.older_after_days))
+    previous = {OLDER_KEY: before}
+    if before == data.older_after_days:
+        return Outcome(before=previous, after=previous, summary="No change", changed=False)
+    return Outcome(
+        before=previous,
+        after={OLDER_KEY: data.older_after_days},
+        summary="Updated when leads move to Older",
+        undo={
+            "action": "org.set_older_after",
+            "input": {"tenant_id": str(ctx.tenant_id), **previous},
         },
     )

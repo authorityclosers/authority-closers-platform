@@ -47,6 +47,7 @@ from ac_platform.lead_desk import (
     load,
     merging,
     notify_prefs,
+    older_leads,
     outreach,
     owner_alerts,
     push,
@@ -68,6 +69,7 @@ from ac_platform.lead_desk.contracts import (
     ActivityPage,
     AlertText,
     Badge,
+    BringBack,
     BulkDone,
     BulkGuard,
     BulkGuardCommand,
@@ -314,19 +316,28 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         return pipeline
 
     @router.get("", response_model=Desk, response_model_by_alias=True)
-    async def desk(request: Request, response: Response, pipeline: str | None = None) -> Desk:
+    async def desk(
+        request: Request,
+        response: Response,
+        pipeline: str | None = None,
+        fresh: Literal["1"] | None = None,
+    ) -> Desk:
         # ?pipeline=: one pipeline's day, so Start calling works one at a time.
-        no_query(request, frozenset({"pipeline"}))
+        no_query(request, frozenset({"pipeline", "fresh"}))
         async with desk_for(request, response) as lead_desk:
-            return await lead_desk.desk(pipeline_key(pipeline))
+            return await lead_desk.desk(pipeline_key(pipeline), fresh=fresh == "1")
 
     @router.get("/next", response_model=LeadDetail | None, response_model_by_alias=True)
     async def next_lead(
-        request: Request, response: Response, skip: UUID | None = None, pipeline: str | None = None
+        request: Request,
+        response: Response,
+        skip: UUID | None = None,
+        pipeline: str | None = None,
+        fresh: Literal["1"] | None = None,
     ) -> LeadDetail | None:
-        no_query(request, frozenset({"skip", "pipeline"}))
+        no_query(request, frozenset({"skip", "pipeline", "fresh"}))
         async with desk_for(request, response) as lead_desk:
-            return await lead_desk.next_lead(skip, pipeline_key(pipeline))
+            return await lead_desk.next_lead(skip, pipeline_key(pipeline), fresh=fresh == "1")
 
     @router.get("/leads", response_model=LeadPage, response_model_by_alias=True)
     async def leads(
@@ -347,7 +358,10 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         created: LeadMade | None = None,
         duplicates: Literal["review"] | None = None,
         side: Side | None = None,
-        view: WorkView | None = None,
+        view: WorkView | Literal["older"] | None = None,
+        fresh: Literal["1"] | None = None,
+        age: older_leads.AgeBand | None = None,
+        owner_state: older_leads.OwnerState | None = None,
         step: str | None = Query(default=None, max_length=40),
         when: FollowUpWhen | None = None,
         older: Literal["only"] | None = None,
@@ -382,6 +396,9 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                     "offset",
                     "test",
                     "older",
+                    "fresh",
+                    "age",
+                    "owner_state",
                     "owner",
                     "pipeline",
                     "sort",
@@ -426,7 +443,11 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                 created=created,
                 duplicates=duplicates == "review",
                 side=side,
-                view=view,
+                view=None if view == "older" else view,
+                inactive_only=view == "older",
+                fresh=fresh == "1",
+                age=age,
+                owner_state=owner_state,
                 step=step,
                 when=when,
                 since=since,
@@ -447,12 +468,13 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         request: Request,
         response: Response,
         scope: Literal["mine", "team"] = "mine",
+        fresh: Literal["1"] | None = None,
     ) -> SideNumbers:
         """Inbound Leads and Cold Leads: each side's three header numbers, for the same
         people as the list (Dipak, 30 Oct 2026)."""
-        no_query(request, frozenset({"scope"}))
+        no_query(request, frozenset({"scope", "fresh"}))
         async with desk_for(request, response) as lead_desk:
-            return await side_numbers(lead_desk, scope=scope)
+            return await side_numbers(lead_desk, scope=scope, fresh=fresh == "1")
 
     @router.get("/activity", response_model=ActivityPage, response_model_by_alias=True)
     async def activity(
@@ -498,11 +520,13 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
             return await finder.notes(lead_desk, q=q, before=before)
 
     @router.get("/search", response_model=SearchResult, response_model_by_alias=True)
-    async def search_desk(request: Request, response: Response, q: str = "") -> SearchResult:
+    async def search_desk(
+        request: Request, response: Response, q: str = "", older_marks: Literal["1"] | None = None
+    ) -> SearchResult:
         """A few words across leads, notes and open tasks."""
-        no_query(request, frozenset({"q"}))
+        no_query(request, frozenset({"q", "older_marks"}))
         async with desk_for(request, response) as lead_desk:
-            return await finder.search(lead_desk, q)
+            return await finder.search(lead_desk, q, mark_older=older_marks == "1")
 
     @router.get("/leads/source-options")
     async def lead_source_options(
@@ -935,10 +959,20 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
             return await lead_desk.add(command)
 
     @router.get("/leads/{lead_id}", response_model=LeadDetail, response_model_by_alias=True)
-    async def lead(lead_id: UUID, request: Request, response: Response) -> LeadDetail:
-        no_query(request)
+    async def lead(
+        lead_id: UUID, request: Request, response: Response, older_marks: Literal["1"] | None = None
+    ) -> LeadDetail:
+        no_query(request, frozenset({"older_marks"}))
         async with desk_for(request, response) as lead_desk:
-            return await lead_desk.detail(lead_id)
+            return await lead_desk.detail(lead_id, mark_older=older_marks == "1")
+
+    @router.post("/leads/{lead_id}/bring-back", status_code=204)
+    async def bring_back(
+        lead_id: UUID, command: BringBack, request: Request, response: Response
+    ) -> None:
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            await lead_desk.bring_back(lead_id, command)
 
     @router.post(
         "/leads/{lead_id}/delete", response_model=LeadsDeleted, response_model_by_alias=True
@@ -1237,10 +1271,12 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
             return await capture_guard.read(lead_desk, days=days, event_id=event_id)
 
     @router.get("/badge", response_model=Badge, response_model_by_alias=True)
-    async def badge(request: Request, response: Response) -> Badge:
-        no_query(request)
+    async def badge(
+        request: Request, response: Response, fresh: Literal["1"] | None = None
+    ) -> Badge:
+        no_query(request, frozenset({"fresh"}))
         async with desk_for(request, response) as lead_desk:
-            return await lead_desk.badge()
+            return await lead_desk.badge(fresh=fresh == "1")
 
     @router.get("/alert", response_model=AlertText, response_model_by_alias=True)
     async def alert_summary(
@@ -1748,6 +1784,20 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         no_query(request)
         async with desk_for(request, response, write=True) as lead_desk:
             return await ImportBook(lead_desk).undo(import_id, command)
+
+    @router.get("/older-settings", response_model=older_leads.Preview)
+    async def older_settings(request: Request, response: Response) -> older_leads.Preview:
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return await older_leads.preview(lead_desk)
+
+    @router.put("/older-settings")
+    async def save_older_settings(
+        command: older_leads.SaveSetting, request: Request, response: Response
+    ) -> dict[str, Any]:
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return await older_leads.save(lead_desk, command, settings)
 
     @router.get("/sources", response_model=Sources, response_model_by_alias=True)
     async def sources(request: Request, response: Response) -> Sources:

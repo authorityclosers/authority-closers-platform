@@ -36,6 +36,7 @@ from ac_platform.lead_desk import (
     choices,
     deletion,
     duplicate_queue,
+    older_leads,
     outreach,
     owner_words,
     reassign_guard,
@@ -64,6 +65,7 @@ from ac_platform.lead_desk.contracts import (
     PHONE_CHECKS,
     REASSIGN_REASONS,
     ActivityItem,
+    ActivityKind,
     ActivityPage,
     AlertText,
     Badge,
@@ -72,6 +74,7 @@ from ac_platform.lead_desk.contracts import (
     BoardGroup,
     BreakTime,
     BreakView,
+    BringBack,
     BulkDone,
     BulkLeads,
     CallOutcome,
@@ -353,7 +356,7 @@ REOPEN_NC_REASON = "other"
 # Since 21 Oct 2026 capture files such leads as test data (connectors.meta.is_test_lead);
 # leads captured before that came in with test_data false, and the Test data filter
 # still finds them by this name.
-META_TEST_LEAD = "<test lead:%"
+META_TEST_LEAD = older_leads.META_TEST_LEAD
 
 
 @dataclass(frozen=True, slots=True)
@@ -944,6 +947,47 @@ class LeadDesk:
             return 0, dict(DEFAULT_SETTINGS)
         return row.revision, {**DEFAULT_SETTINGS, **row.config}
 
+    async def older_predicate(self) -> Any:
+        _, config = await self.settings()
+        return older_leads.predicate(self.now, older_leads.days(config))
+
+    async def older_count(self, *where: Any, predicate: Any) -> int:
+        return int(await self.db.scalar(select(func.count()).where(*where, predicate)) or 0)
+
+    async def mark_older(self, rows: tuple[LeadRow, ...]) -> tuple[LeadRow, ...]:
+        if not rows:
+            return rows
+        predicate = await self.older_predicate()
+        found = await self.db.execute(
+            select(Lead.id, *older_leads.last_activity(), older_leads.active_owner()).where(
+                self._seen(), Lead.id.in_([row.lead_id for row in rows]), predicate
+            )
+        )
+        kinds: tuple[ActivityKind, ...] = ("came_in", "call", "stage_change", "given_to")
+        facts = {}
+        for lead_id, came, called, moved, assigned, owner_active in found:
+            latest, kind = max(
+                (at, kind)
+                for at, kind in zip((came, called, moved, assigned), kinds, strict=True)
+                if at is not None
+            )
+            facts[lead_id] = {
+                "last_activity_at": latest,
+                "last_activity_kind": kind,
+                "owner_left": not owner_active,
+            }
+        return tuple(
+            row.model_copy(
+                update={
+                    **facts[row.lead_id],
+                    "owner_left": bool(row.owner_person_id and facts[row.lead_id]["owner_left"]),
+                }
+            )
+            if row.lead_id in facts
+            else row
+            for row in rows
+        )
+
     async def _names(self, person_ids: Iterable[UUID | None]) -> dict[UUID, str]:
         ids = {person_id for person_id in person_ids if person_id is not None}
         if not ids:
@@ -1383,7 +1427,7 @@ class LeadDesk:
 
     # ----- the desk --------------------------------------------------------------
 
-    async def desk(self, pipeline: str | None = None) -> Desk:
+    async def desk(self, pipeline: str | None = None, *, fresh: bool = False) -> Desk:
         """My day. With ``pipeline``, its leads only (orchestrator, 23 Oct 2026: calling
         one pipeline at a time, cold partner outreach apart from enquiries); today's
         numbers stay the whole day's."""
@@ -1397,6 +1441,16 @@ class LeadDesk:
             # Old leads kept as history are nobody's work today (2 Nov 2026).
             worked(),
         )
+        older = await self.older_predicate() if fresh else None
+        older_count = None
+        if older is not None:
+            older_count = await self.older_count(
+                self._seen(),
+                in_pipeline,
+                *(() if self.viewer.can_see_team else (Lead.owner_person_id == me,)),
+                predicate=older,
+            )
+            in_pipeline = and_(in_pipeline, ~older)
         mine = and_(
             Lead.tenant_id == self.tenant_id,
             Lead.owner_person_id == me,
@@ -1555,6 +1609,7 @@ class LeadDesk:
         )
         return Desk(
             file_sources=file_sources,
+            older=older_count,
             me=who,
             numbers=numbers[("today", None)],
             numbers_yesterday=numbers[("yesterday", None)],
@@ -1588,7 +1643,7 @@ class LeadDesk:
             breaks=await self._breaks_today(today_calls),
             unanswered=await self._unanswered(calls),
             # The badge as the Leads page hands it over (the whole day's, never one pipeline's).
-            badge=await self.badge(waiting) if pipeline is None else None,
+            badge=await self.badge(waiting, fresh=fresh) if pipeline is None else None,
         )
 
     async def _unanswered(self, calls: Sequence[CallRow]) -> tuple[Unanswered, ...]:
@@ -2137,7 +2192,9 @@ class LeadDesk:
                 waiting.pop(lead_id, None)
         return waiting
 
-    async def badge(self, waiting: dict[UUID, tuple[datetime, int]] | None = None) -> Badge:
+    async def badge(
+        self, waiting: dict[UUID, tuple[datetime, int]] | None = None, *, fresh: bool = False
+    ) -> Badge:
         """What is due for me: the Leads tab's badge and the phone's icon count. It counts
         exactly the rows of my Inbound To Call list (orchestrator, 1 Nov 2026, #9 option A:
         the badge said 4 over a list of 8), a lead who called and wasn't reached among them,
@@ -2151,6 +2208,11 @@ class LeadDesk:
             # As its To Call list: test leads aren't due for anyone.
             *await self._counted_leads(),
         )
+        older_count = None
+        if fresh:
+            older = await self.older_predicate()
+            older_count = await self.older_count(mine, predicate=older)
+            mine = and_(mine, ~older)
         if waiting is None:
             waiting = await self._waiting_call_back()
         day_end = self._day_start() + timedelta(days=1)
@@ -2162,10 +2224,12 @@ class LeadDesk:
                 ).where(mine)
             )
         ).one()
-        return Badge(overdue=int(row[0]), to_call=int(row[1]), generated_at=self.now)
+        return Badge(
+            overdue=int(row[0]), to_call=int(row[1]), generated_at=self.now, older=older_count
+        )
 
     async def next_lead(
-        self, skip: UUID | None = None, pipeline: str | None = None
+        self, skip: UUID | None = None, pipeline: str | None = None, *, fresh: bool = False
     ) -> LeadDetail | None:
         """'Start calling': the one lead to call now (follow-ups due, then new leads), in
         one pipeline when ``pipeline`` is given."""
@@ -2182,6 +2246,8 @@ class LeadDesk:
             mine = and_(mine, journeys.lead_in((await self._pipeline(pipeline)).key))
         if skip is not None:
             mine = and_(mine, Lead.id != skip)
+        if fresh:
+            mine = and_(mine, ~await self.older_predicate())
         lead = await self.db.scalar(
             select(Lead)
             .where(mine, Lead.next_action_at <= self.now)
@@ -2205,6 +2271,11 @@ class LeadDesk:
         limit: int = PAGE_SIZE,
         test_only: bool = False,
         older_only: bool = False,
+        inactive_only: bool = False,
+        fresh: bool = False,
+        mark_older: bool = False,
+        age: older_leads.AgeBand | None = None,
+        owner_state: older_leads.OwnerState | None = None,
         owner: UUID | None = None,
         pipeline: str | None = None,
         sort: LeadSort | None = None,
@@ -2238,6 +2309,32 @@ class LeadDesk:
         if scope != "mine" and not self.viewer.can_see_team:
             raise DeskError(403, "Your role sees your own leads only.")
         where: list[Any] = [self._seen()]
+        older_count = None
+        threshold = None
+        if fresh or inactive_only:
+            _, config = await self.settings()
+            threshold = older_leads.days(config)
+            older = older_leads.predicate(self.now, threshold)
+            older_scope = list(where)
+            if scope == "mine":
+                older_scope.append(Lead.owner_person_id == self.viewer.person_id)
+            elif scope == "unassigned":
+                older_scope.append(Lead.owner_person_id.is_(None))
+            if side is not None:
+                older_scope.append(on_side(side))
+            if pipeline is not None:
+                older_scope.append(journeys.lead_in((await self._pipeline(pipeline)).key))
+            older_count = await self.older_count(*older_scope, predicate=older)
+            if inactive_only:
+                where.append(older)
+                if age is not None:
+                    where.append(older_leads.age_band(self.now, age))
+                if owner_state == "none":
+                    where.append(Lead.owner_person_id.is_(None))
+                elif owner_state == "left":
+                    where.extend((Lead.owner_person_id.is_not(None), ~older_leads.active_owner()))
+            elif not search:
+                where.append(~older)
         if shelf is not None:
             # The Archived list and the Bin (shelf.py): every side, no work view; the Bin
             # is for owners and admins only.
@@ -2476,7 +2573,9 @@ class LeadDesk:
             if stage == "open" or stage in OPEN_STAGES or view in ("to_call", "follow_ups")
             else (Lead.updated_at.desc(), Lead.id)
         )
-        if sort is not None:
+        if inactive_only:
+            order = (older_leads.last_touched(), Lead.id)
+        elif sort is not None:
             order = self._list_order(sort, descending)
         elif (
             step is not None
@@ -2493,6 +2592,8 @@ class LeadDesk:
             )
         ).all()
         rows = await self._rows(leads)
+        if inactive_only or mark_older or (fresh and search):
+            rows = await self.mark_older(rows)
         if view == "to_call" and waiting:
             # A missed call's row says so: "Missed call 4 min ago · 2 calls".
             rows = tuple(
@@ -2514,6 +2615,8 @@ class LeadDesk:
             step_counts=step_counts,
             owner_counts=owner_counts,
             view_counts=view_counts,
+            older=older_count,
+            older_after_days=(threshold or "never") if inactive_only else None,
         )
 
     def _list_filters(
@@ -2865,7 +2968,7 @@ class LeadDesk:
         except DeskError:
             return None
 
-    async def detail(self, lead_id: UUID) -> LeadDetail:
+    async def detail(self, lead_id: UUID, *, mark_older: bool = False) -> LeadDetail:
         lead, worked_before = await self._readable(lead_id)
         _, config = await self.settings()
         journey = await self._labels(journeys.pipeline_of(lead))
@@ -2955,7 +3058,8 @@ class LeadDesk:
             )
             if value
         )
-        row = (await self._rows([lead]))[0]
+        rows = await self._rows([lead])
+        row = (await self.mark_older(rows) if mark_older else rows)[0]
         # After-call answers their seller undid: marked, so they count nowhere (ph2-37).
         answers_undone = frozenset(
             str(event.data[transitions.UNDONE_RESULT])
@@ -4400,12 +4504,18 @@ class LeadDesk:
         step: str | None = None,
         cursor: int = 0,
         limit: int = BOARD_CARDS,
+        fresh: bool = False,
     ) -> Board:
         """Every live stage as a column, each lead in exactly one (spec section 4). With
         ``step``, that column alone, from ``cursor``."""
         key = (await self._pipeline(pipeline or journeys.MAIN_PIPELINE)).key
         journey = await self._labels(key)
         where = self._board_where(key, owner, source, search)
+        older_count = None
+        if fresh:
+            older = await self.older_predicate()
+            older_count = await self.older_count(*where, predicate=older)
+            where.append(~older)
         rows = (
             await self.db.execute(
                 select(
@@ -4474,6 +4584,7 @@ class LeadDesk:
             pipeline=key,
             version=journey.version,
             total=total,
+            older=older_count,
             groups=tuple(
                 BoardGroup(
                     group=name,
@@ -5603,6 +5714,44 @@ class LeadDesk:
         at = command.at
         if at < self.now - timedelta(minutes=5) or at > self.now + timedelta(days=366):
             raise DeskError(422, "Pick a time in the next year that's still ahead.")
+        await self._set_follow_up(lead, at, command.command_id)
+        return await self.detail(lead.id)
+
+    async def bring_back(self, lead_id: UUID, command: BringBack) -> None:
+        lead = await self._lead(lead_id, lock=True)
+        seen = await self._command_seen(command.command_id)
+        if seen is not None:
+            if seen.lead_id != lead_id or seen.kind != "scheduled":
+                raise DeskError(409, "That request was already used.")
+            return
+        if not (self.viewer.can_manage or lead.owner_person_id == self.viewer.person_id):
+            raise DeskError(403, "Only the lead's owner or a manager can set its next call.")
+        if lead.revision != command.expected_revision:
+            raise DeskError(409, "This lead changed. Check it and try again.")
+        if not await self.db.scalar(
+            select(Lead.id).where(Lead.id == lead.id, await self.older_predicate())
+        ):
+            raise DeskError(409, "This lead is already out of Older.")
+        owner = lead.owner_person_id
+        if owner is None or not await self._on_team(owner):
+            if command.person_id is None:
+                raise DeskError(409, "Choose who should call.")
+            if not self.viewer.can_delete:
+                raise DeskError(403, "Only owners and admins can choose who should call.")
+            await self._require_seller(command.person_id)
+            await self._set_owner(
+                lead,
+                command.person_id,
+                "Bring back",
+                "manual",
+                kind="reassigned",
+                actor=self.viewer.person_id,
+            )
+        # The next call is still today, including in the request immediately after this one.
+        at = self._day_start() + timedelta(days=1, microseconds=-1)
+        await self._set_follow_up(lead, at, command.command_id)
+
+    async def _set_follow_up(self, lead: Lead, at: datetime, command_id: UUID) -> None:
         previous = lead.next_action_at
         lead.next_action_at = at
         lead.revision += 1
@@ -5615,10 +5764,9 @@ class LeadDesk:
                 "previous_at": previous.isoformat() if previous else None,
             },
             actor=self.viewer.person_id,
-            command_id=command.command_id,
+            command_id=command_id,
         )
         await self.db.flush()
-        return await self.detail(lead.id)
 
     async def message(self, lead_id: UUID, command: MessageSent) -> LeadDetail:
         """A WhatsApp or SMS the seller opened with a ready message (the text isn't kept)."""
@@ -6952,6 +7100,26 @@ class LeadDesk:
             self.db.add(row)
         row.revision = (row.revision or 0) + 1
         row.config = {**config, "desktop_ui": ui}
+        row.updated_by_person_id = self.viewer.person_id
+        row.updated_at = self.now
+        await self.db.flush()
+        return before
+
+    async def set_older_after(
+        self, days: older_leads.OlderDays | None
+    ) -> older_leads.OlderDays | None:
+        if self.viewer.role not in roles_with("org.manage"):
+            raise DeskError(403, "Only owners and admins change this setting.")
+        row = await self.db.get(LeadDeskSettings, self.tenant_id, with_for_update=True)
+        config = row.config if row is not None else {}
+        before = older_leads.days(config)
+        if before == days:
+            return before
+        if row is None:
+            row = LeadDeskSettings(tenant_id=self.tenant_id, revision=0, config={})
+            self.db.add(row)
+        row.revision += 1
+        row.config = {**config, older_leads.KEY: days}
         row.updated_by_person_id = self.viewer.person_id
         row.updated_at = self.now
         await self.db.flush()

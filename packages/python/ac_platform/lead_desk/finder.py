@@ -122,13 +122,15 @@ async def notes(
     )
 
 
-async def search(desk: LeadDesk, q: str | None) -> SearchResult:
+async def search(desk: LeadDesk, q: str | None, *, mark_older: bool = False) -> SearchResult:
     """A few words, everywhere a seller looks: leads, notes and open tasks."""
     needle = words(q)
     if needle is None:
         return SearchResult(leads=(), notes=(), tasks=())
     scope: Literal["mine", "team"] = "team" if desk.viewer.can_manage else "mine"
-    leads = await desk.leads(scope=scope, stage=None, search=needle, offset=0, limit=FOUND)
+    leads = await desk.leads(
+        scope=scope, stage=None, search=needle, offset=0, limit=FOUND, mark_older=mark_older
+    )
     written = await notes(desk, q=needle, limit=FOUND)
     like = _like(needle)
     found = (
