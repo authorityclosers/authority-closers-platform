@@ -85,6 +85,14 @@ import {
   releaseCallToAnswer,
   useCallToAnswer,
 } from "./pending-answer";
+import {
+  ANSWER_STATE_EVENT,
+  answerKey,
+  clearAnswerState,
+  keepAnswerState,
+  readAnswerState,
+  type AnswerPicks,
+} from "./after-call-draft";
 import { haptic } from "../ui/haptics";
 import { useFlow } from "../telemetry-flows";
 import { CallFacts } from "../call-engine/call-facts";
@@ -852,6 +860,84 @@ function NoteWrap({ on, children }: { on: boolean; children: ReactNode }) {
   return on ? <div className={wrap.note}>{children}</div> : <>{children}</>;
 }
 
+/** The follow-up times a kept pick may hold (Pick). */
+const KEPT_PICKS: ReadonlySet<string> = new Set([
+  "hour",
+  "evening",
+  "morning",
+  "week",
+  "someday",
+  "m1",
+  "m2",
+  "m5",
+  "m15",
+  "m30",
+  "custom",
+]);
+const KEPT_MEETING_PICKS: ReadonlySet<string> = new Set([
+  "tomorrow_11",
+  "tomorrow_17",
+  "in_2_days",
+  "custom",
+]);
+
+/**
+ * The picks kept for this call (B03, after-call-draft.ts), when they still fit
+ * this lead: the lead hasn't moved since, no answer was saved since, and each
+ * pick is one this question offers. Anything else starts fresh.
+ */
+function keptPicks(
+  found: (AnswerPicks & { savedAt: number }) | null,
+  detail: LeadDetail,
+): AnswerPicks | null {
+  if (!found) return null;
+  if (
+    (found.leadStage ?? null) !== (detail.lead.stage ?? null) ||
+    (found.leadStep ?? null) !== (detail.lead.step ?? null)
+  )
+    return null;
+  if (
+    detail.events.some(
+      (event) =>
+        event.kind === "result" && (Date.parse(event.at) || 0) >= found.savedAt,
+    )
+  )
+    return null;
+  const choices = stageChoices(detail);
+  const stageOk =
+    found.stage === undefined ||
+    found.stage === null ||
+    choices.some(
+      (item) =>
+        item.key === found.stage &&
+        (item.step ?? null) === (found.step ?? null),
+    );
+  return {
+    ...found,
+    reason:
+      found.reason && MISSED.some((item) => item.key === found.reason)
+        ? found.reason
+        : found.reason === null
+          ? null
+          : undefined,
+    stage: stageOk ? found.stage : undefined,
+    step: stageOk ? found.step : undefined,
+    next: found.next && KEPT_PICKS.has(found.next) ? found.next : undefined,
+    retry:
+      found.retry === null
+        ? null
+        : found.retry && KEPT_PICKS.has(found.retry)
+          ? found.retry
+          : undefined,
+    meeting:
+      found.meeting &&
+      (found.meeting.pick === null ||
+        KEPT_MEETING_PICKS.has(found.meeting.pick))
+        ? found.meeting
+        : undefined,
+  };
+}
+
 export function CallOutcome({
   detail,
   submitLabel,
@@ -892,28 +978,49 @@ export function CallOutcome({
   const id = useId();
   const ref = useRef<HTMLElement>(null);
   const context = lastWord(detail);
+  // B03 (10 Dec 2026 sweep): the picks this seller had made on this call's
+  // question before Android killed the app or the lead reloaded, kept per
+  // person, workspace and call; the question opens where they were.
+  const keepIdentity = answerAccount(useWorkspaceAccess()?.context ?? null);
+  const keepKey = answerKey(detail.lead.lead_id, heard);
+  const [restored] = useState(() =>
+    keptPicks(readAnswerState(keepIdentity, keepKey), detail),
+  );
   const [talk, setTalk] = useState<Talk>(
-    heard?.connected === true
-      ? "talked"
-      : heard?.connected === false
-        ? "missed"
-        : null,
+    restored?.talk !== undefined
+      ? restored.talk
+      : heard?.connected === true
+        ? "talked"
+        : heard?.connected === false
+          ? "missed"
+          : null,
   );
   // Open Leads: why it is still open, if the seller says (Dipak's handoff).
-  const [openReason, setOpenReason] = useState<string | null>(null);
+  const [openReason, setOpenReason] = useState<string | null>(
+    restored?.openReason ?? null,
+  );
   // Meeting Scheduled asks when; Lost or Junk asks why (persona QA, 31 Oct 2026).
-  const [meeting, setMeeting] = useState<MeetingDraft>(EMPTY_MEETING);
-  const [closeReason, setCloseReason] = useState<string | null>(null);
-  const [closeNote, setCloseNote] = useState("");
+  const [meeting, setMeeting] = useState<MeetingDraft>(
+    (restored?.meeting as MeetingDraft | undefined) ?? EMPTY_MEETING,
+  );
+  const [closeReason, setCloseReason] = useState<string | null>(
+    restored?.closeReason ?? null,
+  );
+  const [closeNote, setCloseNote] = useState(restored?.closeNote ?? "");
   const [reason, setReason] = useState<string | null>(
-    heard?.connected === false ? missedReason(heard.result) : null,
+    restored?.reason !== undefined
+      ? restored.reason
+      : heard?.connected === false
+        ? missedReason(heard.result)
+        : null,
   );
   // "No answer" from its own tile: the other reasons stay folded away, so
   // Save is right below (Call mode, 22 Oct 2026).
-  const [quick, setQuick] = useState(
-    () =>
-      heard?.connected === false &&
-      missedReason(heard.result) === "did_not_pick",
+  const [quick, setQuick] = useState(() =>
+    restored?.quick !== undefined
+      ? restored.quick
+      : heard?.connected === false &&
+        missedReason(heard.result) === "did_not_pick",
   );
   const lastStage = stageAfterTalk(detail.lead.stage);
   const choices = stageChoices(detail);
@@ -940,16 +1047,33 @@ export function CallOutcome({
       })
     : null;
   const talkedFirst = heard?.connected === true;
+  const keptNext =
+    restored?.nextId === null ||
+    nexts.some((item) => item.id === restored?.nextId)
+      ? (restored?.nextId as WrapNext["id"] | null | undefined)
+      : undefined;
   const [nextId, setNextId] = useState<WrapNext["id"] | null>(
-    talkedFirst ? (firstNext?.id ?? null) : null,
+    keptNext !== undefined
+      ? keptNext
+      : talkedFirst
+        ? (firstNext?.id ?? null)
+        : null,
   );
   // The organisation's other stages, one tap down (Change stage).
-  const [allStages, setAllStages] = useState(false);
+  const [allStages, setAllStages] = useState(restored?.allStages ?? false);
   const [stage, setStage] = useState<Stage | null>(
-    talkedFirst && firstNext ? firstNext.stage : lastStage,
+    restored?.stage !== undefined
+      ? (restored.stage as Stage | null)
+      : talkedFirst && firstNext
+        ? firstNext.stage
+        : lastStage,
   );
   const [step, setStep] = useState<string | null>(
-    talkedFirst && firstNext ? firstNext.step : lastStep,
+    restored?.step !== undefined
+      ? restored.step
+      : talkedFirst && firstNext
+        ? firstNext.step
+        : lastStep,
   );
   // The team's hours, read on the lead (v1.93.1): the wrap-up's next try falls
   // in them, skipping days off; none set, the common working day.
@@ -959,7 +1083,9 @@ export function CallOutcome({
   const [firstTalked] = useState(() =>
     wrapUp ? talkedNext(new Date(), teamHours) : null,
   );
-  const [next, setNext] = useState<Pick>(firstTalked?.pick ?? "morning");
+  const [next, setNext] = useState<Pick>(
+    (restored?.next as Pick | undefined) ?? firstTalked?.pick ?? "morning",
+  );
   // The wrap-up chooses a missed call's next try in the working day (v1.93).
   const [firstRetry] = useState(() => {
     const said = heard?.connected === false ? missedReason(heard.result) : null;
@@ -967,9 +1093,14 @@ export function CallOutcome({
       ? daytimeRetry(detail.lead.attempts ?? 0, new Date(), teamHours)
       : null;
   });
-  const [retry, setRetry] = useState<Pick | null>(firstRetry?.pick ?? null);
+  const [retry, setRetry] = useState<Pick | null>(
+    restored?.retry !== undefined
+      ? (restored.retry as Pick | null)
+      : (firstRetry?.pick ?? null),
+  );
   const [custom, setCustom] = useState(
     () =>
+      restored?.custom ??
       firstRetry?.custom ??
       firstTalked?.custom ??
       localInputValue(nextCallTime("morning")),
@@ -990,14 +1121,140 @@ export function CallOutcome({
   };
   // The after-call note, kept on the phone until saved (ph2-19).
   const draftKey = `after-call:${detail.lead.lead_id}`;
-  const [note, setNoteState] = useState(() => readDraft(draftKey));
+  const [note, setNoteState] = useState(
+    () => readDraft(draftKey) || restored?.note || "",
+  );
   const setNote = (next: string | ((current: string) => string)) =>
     setNoteState((current) => {
       const text = typeof next === "function" ? next(current) : next;
       keepDraft(draftKey, text);
       return text;
     });
-  const [deal, setDeal] = useState("");
+  const [deal, setDeal] = useState(restored?.deal ?? "");
+  // Every change to the picks is kept (B03): here at once, and on the phone,
+  // on disk, a moment later (a note is typed letter by letter). Not the picks
+  // the question opened with: only what the seller changed.
+  const keepTimer = useRef<number | null>(null);
+  const keepNow = useRef<(() => void) | null>(null);
+  const opened = useRef(true);
+  // Something was picked on this question since it opened.
+  const changed = useRef(false);
+  const leadStage = detail.lead.stage ?? null;
+  const leadStep = detail.lead.step ?? null;
+  const leadId = detail.lead.lead_id;
+  const appCallId = heard?.appCallId;
+  const startedMs = heard?.startedMs;
+  useEffect(() => {
+    if (opened.current) {
+      opened.current = false;
+      return;
+    }
+    changed.current = true;
+    if (keepTimer.current !== null) window.clearTimeout(keepTimer.current);
+    keepNow.current = () =>
+      keepAnswerState(
+        keepIdentity,
+        { key: keepKey, leadId, appCallId, startedMs },
+        {
+          talk,
+          reason,
+          quick,
+          nextId,
+          allStages,
+          stage,
+          step,
+          next,
+          retry,
+          custom,
+          closeReason,
+          closeNote,
+          openReason,
+          meeting,
+          deal,
+          note,
+          leadStage,
+          leadStep,
+        },
+      );
+    keepTimer.current = window.setTimeout(() => {
+      keepTimer.current = null;
+      keepNow.current?.();
+      keepNow.current = null;
+    }, 250);
+  }, [
+    keepIdentity,
+    keepKey,
+    leadId,
+    appCallId,
+    startedMs,
+    talk,
+    reason,
+    quick,
+    nextId,
+    allStages,
+    stage,
+    step,
+    next,
+    retry,
+    custom,
+    closeReason,
+    closeNote,
+    openReason,
+    meeting,
+    deal,
+    note,
+    leadStage,
+    leadStep,
+  ]);
+  useEffect(
+    () => () => {
+      // Leaving the question (closed, or the lead reloaded): what was picked
+      // is kept now, not lost with the timer.
+      if (keepTimer.current !== null) window.clearTimeout(keepTimer.current);
+      keepTimer.current = null;
+      keepNow.current?.();
+      keepNow.current = null;
+    },
+    [],
+  );
+  // Saved, queued or skipped: nothing more to keep for this call.
+  const forgetKept = () => {
+    if (keepTimer.current !== null) window.clearTimeout(keepTimer.current);
+    keepTimer.current = null;
+    keepNow.current = null;
+    clearAnswerState(keepIdentity, keepKey);
+  };
+  // "I didn't call": nothing saved, and nothing kept for this call either.
+  const skipCall = () => {
+    forgetKept();
+    onSkip?.();
+  };
+  // A copy from the phone arrived after the question opened (the next launch
+  // after a kill): taken only while nothing was picked here yet.
+  useEffect(() => {
+    const take = () => {
+      if (changed.current) return;
+      const found = keptPicks(readAnswerState(keepIdentity, keepKey), detail);
+      if (!found) return;
+      if (found.talk !== undefined) setTalk(found.talk);
+      if (found.reason !== undefined) setReason(found.reason);
+      if (found.quick !== undefined) setQuick(found.quick);
+      if (found.stage !== undefined) setStage(found.stage as Stage | null);
+      if (found.step !== undefined) setStep(found.step);
+      if (found.next !== undefined) setNext(found.next as Pick);
+      if (found.retry !== undefined) setRetry(found.retry as Pick | null);
+      if (found.custom !== undefined) setCustom(found.custom);
+      if (found.closeReason !== undefined) setCloseReason(found.closeReason);
+      if (found.closeNote !== undefined) setCloseNote(found.closeNote);
+      if (found.openReason !== undefined) setOpenReason(found.openReason);
+      if (found.meeting !== undefined)
+        setMeeting(found.meeting as MeetingDraft);
+      if (found.deal !== undefined) setDeal(found.deal);
+      if (found.note && !readDraft(draftKey)) setNoteState(found.note);
+    };
+    window.addEventListener(ANSWER_STATE_EVENT, take);
+    return () => window.removeEventListener(ANSWER_STATE_EVENT, take);
+  }, [keepIdentity, keepKey, detail, draftKey]);
   // A next step chosen in the wrap-up: its stage, and what it says for itself.
   const chooseNext = (item: WrapNext, tapped: boolean) => {
     setNextId(item.id);
@@ -1233,6 +1490,7 @@ export function CallOutcome({
     buzz("done");
     flow.done({ step: "save" });
     keepDraft(draftKey, "");
+    forgetKept();
     // Says where the lead went and when the next call is (persona QA, 31 Oct
     // 2026: "All changes saved" didn't say where the lead went).
     const moved =
@@ -1387,8 +1645,11 @@ export function CallOutcome({
       finish(saved, current.lead, after);
     } catch (failure) {
       // Kept on this phone: it ends here once it arrives (`kept` above).
-      if (failure instanceof LeadsError && failure.kept && current)
+      if (failure instanceof LeadsError && failure.kept && current) {
         setKept({ before: current.lead, at: Date.now(), after });
+        // The write queue holds the answer itself now (sync/write-queue.ts).
+        forgetKept();
+      }
       setError(
         failure instanceof LeadsError
           ? failure.message
@@ -1554,7 +1815,7 @@ export function CallOutcome({
                 type="button"
                 className={wrap.didntCall}
                 data-sx-feature="wrap_up_didnt_call"
-                onClick={onSkip}
+                onClick={skipCall}
               >
                 I didn&apos;t call
               </button>
@@ -1620,7 +1881,7 @@ export function CallOutcome({
         </div>
       )}
       {!wrapUp && onSkip && talk === null ? (
-        <button type="button" className={styles.skipLink} onClick={onSkip}>
+        <button type="button" className={styles.skipLink} onClick={skipCall}>
           I didn&apos;t call
         </button>
       ) : null}

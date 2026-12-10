@@ -67,6 +67,12 @@ export const blocked = (step: FlowStep, status: SetupStatus) =>
 export function flowSteps(
   status: SetupStatus,
   recorder: CallRecorderStatus | null,
+  /**
+   * In a company workspace (true), Personal (false) or not known (null).
+   * Work-call logging is a company feature (Google Play Plan A, owner 10 Dec
+   * 2026): Personal never sees its step.
+   */
+  company: boolean | null = null,
 ): FlowStep[] {
   const steps: FlowStep[] = [];
   if (!done(status, "calls")) steps.push("calls");
@@ -82,7 +88,7 @@ export function flowSteps(
   if (!done(status, "battery")) steps.push("battery");
   if (status.autostartNeeded && !done(status, "autostart"))
     steps.push("autostart");
-  if (status.callLogSupported && !done(status, "callLog"))
+  if (status.callLogSupported && company !== false && !done(status, "callLog"))
     steps.push("callLog");
   const dialerOff =
     status.recorder?.kind === "folder" && status.recorder.recording !== "on";

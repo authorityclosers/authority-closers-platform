@@ -15,6 +15,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 
+import { restoreAnswerStates } from "../leads/after-call-draft";
 import { handOverAnswer } from "../leads/lead-handoff";
 import {
   inPhoneApp,
@@ -96,8 +97,11 @@ export function AfterCallGuard({
       if (rememberCallToAnswer(account, call)) hold();
     };
     // Back in the app: a call whose end this page never heard (Android closed
-    // it during the call) is read from the phone.
+    // it during the call) is read from the phone, and so are the picks made on
+    // its question before Android killed the app (B03): the phone's copy is
+    // on disk even when this page's own storage hadn't caught up.
     const catchUp = () => {
+      void restoreAnswerStates(account).catch(() => 0);
       void readPendingCalls(account).then((calls) => {
         if (live && !callToAnswer(account)) {
           for (const call of calls) {

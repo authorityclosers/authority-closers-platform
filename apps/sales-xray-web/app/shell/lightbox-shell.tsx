@@ -162,6 +162,7 @@ import { haptic, tick } from "../ui/haptics";
 import { DueSoonWatch } from "../leads/due-soon";
 import { PushKeeper } from "./push-keeper";
 import { AfterCallGuard } from "./after-call-guard";
+import { UploadsBlockedBanner } from "./uploads-blocked";
 import { MissedAlert } from "./missed-alert";
 import { UploadReask } from "./upload-reask";
 import { LeadsTabIcon, useLeadsBadgeWords } from "../leads/leads-badge";
@@ -2473,7 +2474,14 @@ function LightboxShellFrame({
       {/* Lead alerts reach every signed-in phone, not only from Leads (17 Nov 2026). */}
       <PushKeeper accountKey={updatesContextKey} />
       {/* After a call the phone placed, its lead's question stays until answered (owner, 19 Nov 2026). */}
-      {updatesContextKey ? <AfterCallGuard openLead={navigateEvent} /> : null}
+      {updatesContextKey ? (
+        // One slot for both (B02 banner beside the after-call guard), so the
+        // shell's other ids, and its byte-identical snapshot, stay as they were.
+        <>
+          <AfterCallGuard openLead={navigateEvent} />
+          <UploadsBlockedBanner />
+        </>
+      ) : null}
       {/* "Missed alert, come back" (owner, 17 Nov 2026): a lead rang the bell while this phone's alerts were off. */}
       <MissedAlert
         lines={updates.notifications}

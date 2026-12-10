@@ -647,13 +647,27 @@ describe("PermissionsGate", () => {
     ]);
   });
 
-  it("puts call history off with Not now, and keeps one slim reminder instead", async () => {
+  it("offers logging calls by hand instead of Not now, and keeps one slim reminder", async () => {
+    // Google Play Plan A (owner, 10 Dec 2026): in a company workspace call
+    // history is not an optional extra; declining it means Log a call.
     fakePhone(() => ({ ...ALL, callLog: false }));
     await mount();
     expect(host.querySelector("dialog")).not.toBeNull();
-    await act(async () => button("Not now: Call log").click());
+    expect(host.querySelector("dialog")?.textContent).not.toContain("Not now");
+    expect(host.querySelector("dialog")?.textContent).toContain(
+      "Log calls myself",
+    );
+    await act(async () =>
+      button("Log calls myself: open a lead, then Log a call").click(),
+    );
     await settle();
     expect(host.querySelector("dialog")).toBeNull();
+    expect(mocks.notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "log-calls-by-hand",
+        action: expect.objectContaining({ href: "/leads" }),
+      }),
+    );
     expect(mocks.notify).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "permissions-later",
@@ -664,6 +678,34 @@ describe("PermissionsGate", () => {
     // Not asked again at the next return.
     await resume();
     expect(host.querySelector("dialog")).toBeNull();
+  });
+
+  it("says how to log by hand when call history is declined, not where Android's settings are", async () => {
+    fakePhone(
+      () => ({ ...ALL, callLog: false }),
+      "oppo",
+      true,
+      (method) =>
+        method === "callLogStatus" || method === "callLogSetup"
+          ? { on: false, access: false, sims: [] }
+          : undefined,
+    );
+    await mount();
+    await act(async () => tap("Continue").click());
+    await settle();
+    const text = host.querySelector("dialog")?.textContent ?? "";
+    expect(text).toContain(
+      "Log each call yourself: open a lead, then Log a call.",
+    );
+    expect(text).toContain("Log calls myself");
+  });
+
+  it("never shows the call history step in Personal", async () => {
+    fakePhone(() => ({ ...ALL, callLog: false }));
+    await mount("personal");
+    expect(host.querySelector("dialog")?.textContent ?? "").not.toContain(
+      "Log calls myself",
+    );
   });
 
   it("asks for the consent once with its sealed words in full, then uploads follow, and never asks again", async () => {
@@ -755,8 +797,11 @@ describe("PermissionsGate", () => {
     const seen: (string | null | undefined)[][] = [];
     for (let i = 0; i < 4; i++) {
       seen.push([progress(), heading()]);
-      const later = [...host.querySelectorAll("button")].find((item) =>
-        item.getAttribute("aria-label")?.startsWith("Not now"),
+      // The calls screen's decline is "Log calls myself" (Plan A); the rest say Not now.
+      const later = [...host.querySelectorAll("button")].find(
+        (item) =>
+          item.getAttribute("aria-label")?.startsWith("Not now") ||
+          item.getAttribute("aria-label")?.startsWith("Log calls myself"),
       );
       await act(async () => later!.click());
       await settle();

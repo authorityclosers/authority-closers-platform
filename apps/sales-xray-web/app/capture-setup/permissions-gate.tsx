@@ -84,6 +84,7 @@ import { useBackClose } from "../ui/back-close";
 import { FIRST_RUN_ATTRIBUTE } from "../welcome/setup-state";
 import { useWorkspaceAccess } from "../workspace-access";
 import { recordCaptureSetup } from "./capture-setup-client";
+import { DECLINED_LINE, logCallsByHand } from "./company-call-log";
 import {
   CAPTURE_SETUP_ATTRIBUTE,
   PHONE_SETUP_PANEL_ATTRIBUTE,
@@ -841,6 +842,11 @@ export function PermissionsGate() {
       });
   };
 
+  // A company workspace with call history still to allow: its decline is
+  // logging calls by hand (owner, 10 Dec 2026, Google Play Plan A).
+  const logByHand =
+    organisation && status.callLogSupported && pending.has("callLog");
+
   const onAsk = async (step: AskStep) => {
     setNote(null);
     const settings = settingsFor(step);
@@ -920,6 +926,16 @@ export function PermissionsGate() {
     answered(next);
     if (step === "alerts") refused(next, ["notifications"]);
     if (step === "calls") refused(next, ["phone", "contacts"]);
+    // Call history declined in a company workspace (the disclosure's Not now or
+    // Android's Don't allow): say what logging by hand is (Google Play Plan A).
+    if (
+      step === "calls" &&
+      organisation &&
+      next?.callLogSupported &&
+      pending.has("callLog") &&
+      next.checks.callLog !== true
+    )
+      setNote(DECLINED_LINE);
     if (step === "recordings" && next && !next.folderPicked)
       setNote(
         "No folder chosen yet. Tap Choose folder and pick the one above.",
@@ -950,14 +966,18 @@ export function PermissionsGate() {
     if (step === "analyse")
       void recordCaptureSetup({ outcome: "declined" }).catch(() => null);
     putAway(stepItems(step));
+    // Plan A: declining call history leads to Log a call, never a dead end.
+    if (step === "calls" && logByHand) logCallsByHand();
   };
 
   const laterLabel = (step: AskStep) =>
     step === "test_call"
       ? "Skip the test call"
-      : `Not now: ${stepItems(step)
-          .map((item) => item.label)
-          .join(" and ")}`;
+      : step === "calls" && logByHand
+        ? "Log calls myself: open a lead, then Log a call"
+        : `Not now: ${stepItems(step)
+            .map((item) => item.label)
+            .join(" and ")}`;
 
   const notice = consent?.view.notice;
   return (
@@ -989,6 +1009,7 @@ export function PermissionsGate() {
         busy={busy}
         note={note}
         laterLabel={laterLabel}
+        logByHand={logByHand}
         onAsk={(step) => void onAsk(step)}
         onLater={onLater}
         onNoCalls={() => {

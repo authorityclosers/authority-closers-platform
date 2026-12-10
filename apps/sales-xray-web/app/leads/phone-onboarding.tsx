@@ -12,9 +12,10 @@
  */
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { CAPTURE_SETUP_ATTRIBUTE } from "../capture-setup/capture-setup-rules";
+import { inCompanyWorkspace } from "../capture-setup/company-call-log";
 import { PERMISSIONS_ATTRIBUTE } from "../capture-setup/permissions-rules";
 import { readConsent } from "../consent-renewal-client";
 import { FIRST_RUN_ATTRIBUTE } from "../welcome/setup-state";
@@ -80,6 +81,11 @@ export function PhoneOnboarding() {
   const access = useWorkspaceAccess();
   const signedIn = access?.authenticated === true;
   const [open, setOpen] = useState(false);
+  // Personal has no work-call logging step (Google Play Plan A).
+  const company = useRef(inCompanyWorkspace(access));
+  useEffect(() => {
+    company.current = inCompanyWorkspace(access);
+  });
 
   // Asked for from anywhere in the app (openPhoneSetup).
   useEffect(() => {
@@ -113,7 +119,7 @@ export function PhoneOnboarding() {
       if (stopped || !status) return; // an app too old to say
       const recorder = await callRecorderStatus();
       if (stopped) return;
-      if (!flowSteps(status, recorder).length) {
+      if (!flowSteps(status, recorder, company.current).length) {
         markPhoneOnboarded();
         return;
       }
