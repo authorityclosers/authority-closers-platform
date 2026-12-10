@@ -996,6 +996,95 @@ def test_explicit_shrink_still_refuses_an_unsafe_ring(local_backup_run) -> None:
     assert run.sequence[0] == 3
 
 
+def test_committed_local_rings_are_per_environment() -> None:
+    policy_path = FOUNDATION / "config/r2/free-tier-policy.conf"
+    rings = backup.read_local_ring_policy(policy_path, 72)
+    # Owner decision 11 Dec 2026: production 12 points every 5 minutes; staging daily, 1 kept.
+    assert rings["production"] == backup.LocalRing(12, 0)
+    assert rings["staging"] == backup.LocalRing(1, 86100)
+
+
+def _ring_file(tmp_path: Path, text: str) -> Path:
+    policy_path = tmp_path / "config/r2/free-tier-policy.conf"
+    policy_path.parent.mkdir(parents=True)
+    ring = tmp_path / "config/backup/postgres-local-ring.conf"
+    ring.parent.mkdir(parents=True)
+    ring.write_text(text, encoding="utf-8")
+    return policy_path
+
+
+def test_missing_local_ring_file_keeps_the_historical_shared_count(tmp_path: Path) -> None:
+    rings = backup.read_local_ring_policy(tmp_path / "config/r2/free-tier-policy.conf", 72)
+    assert rings == {env: backup.LocalRing(72, 0) for env in backup.ENVIRONMENTS}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "LOCAL_RING_POINTS_PRODUCTION=12\n",
+        "LOCAL_RING_POINTS_PRODUCTION=12\nLOCAL_RING_POINTS_STAGING=1\n"
+        "LOCAL_CAPTURE_INTERVAL_SECONDS_PRODUCTION=0\nLOCAL_CAPTURE_INTERVAL_SECONDS_STAGING=1\n"
+        "LOCAL_RING_POINTS_STAGING=2\n",
+        "LOCAL_RING_POINTS_PRODUCTION=0\nLOCAL_RING_POINTS_STAGING=1\n"
+        "LOCAL_CAPTURE_INTERVAL_SECONDS_PRODUCTION=0\nLOCAL_CAPTURE_INTERVAL_SECONDS_STAGING=1\n",
+        "LOCAL_RING_POINTS_PRODUCTION=73\nLOCAL_RING_POINTS_STAGING=1\n"
+        "LOCAL_CAPTURE_INTERVAL_SECONDS_PRODUCTION=0\nLOCAL_CAPTURE_INTERVAL_SECONDS_STAGING=1\n",
+        "LOCAL_RING_POINTS_PRODUCTION=12\nLOCAL_RING_POINTS_STAGING=1\n"
+        "LOCAL_CAPTURE_INTERVAL_SECONDS_PRODUCTION=0\nLOCAL_CAPTURE_INTERVAL_SECONDS_STAGING=-1\n",
+        "LOCAL_RING_POINTS_PRODUCTION=12\nLOCAL_RING_POINTS_STAGING=1\nOTHER=1\n"
+        "LOCAL_CAPTURE_INTERVAL_SECONDS_PRODUCTION=0\nLOCAL_CAPTURE_INTERVAL_SECONDS_STAGING=1\n",
+    ],
+)
+def test_local_ring_policy_fails_closed(tmp_path: Path, text: str) -> None:
+    with pytest.raises(backup.BackupError):
+        backup.read_local_ring_policy(_ring_file(tmp_path, text), 72)
+
+
+def test_scheduled_capture_interval_and_backward_clock(tmp_path: Path) -> None:
+    import datetime as dt
+
+    logical = tmp_path / "staging/logical"
+    logical.mkdir(parents=True)
+    (logical / "20261211T000000.000000Z-1-staging").mkdir()
+    now = dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.timezone.utc)
+    assert backup.scheduled_capture_due(logical, "staging", 0, now)
+    assert not backup.scheduled_capture_due(logical, "staging", 86100, now)
+    assert backup.scheduled_capture_due(logical, "staging", 86100, now + dt.timedelta(hours=12))
+    # A newest pair stamped in the future never suppresses a capture.
+    assert backup.scheduled_capture_due(logical, "staging", 86100, now - dt.timedelta(days=1))
+    assert backup.scheduled_capture_due(tmp_path / "missing", "staging", 86100, now)
+
+
+def test_per_environment_rings_and_daily_staging_in_scheduled_runs(
+    local_backup_run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = local_backup_run
+    rings = {"production": backup.LocalRing(3, 0), "staging": backup.LocalRing(1, 86100)}
+    monkeypatch.setattr(backup, "read_local_ring_policy", lambda _path, _points: rings)
+    import datetime as dt
+
+    # The fixture names pairs 2026-09-11T00:00:00.<n>Z; ten minutes later a day has not passed.
+    monkeypatch.setattr(
+        backup, "utc_now", lambda: dt.datetime(2026, 9, 11, 0, 10, tzinfo=dt.timezone.utc)
+    )
+    run.args.capture_only = True
+    for _attempt in range(5):
+        backup.run(run.args)
+    staging = list((run.root / "srv").rglob("*-staging/backup.dump"))
+    production = list((run.root / "srv").rglob("*-production/backup.dump"))
+    # Staging captured once (its newest pair is younger than a day); production every run.
+    assert len(staging) == 1
+    assert len(production) == 3
+    assert run.events.count("capture:staging") == 1
+    assert run.events.count("capture:production") == 5
+    # An explicit environment request always captures and keeps only one staging pair.
+    run.args.environment = "staging"
+    run.targets.pop()
+    backup.run(run.args)
+    assert run.events.count("capture:staging") == 2
+    assert len(list((run.root / "srv").rglob("*-staging/backup.dump"))) == 1
+
+
 def test_shrink_ring_is_an_explicit_command_line_choice() -> None:
     assert backup.parser().parse_args([]).shrink_ring is False
     assert backup.parser().parse_args(["--shrink-ring"]).shrink_ring is True

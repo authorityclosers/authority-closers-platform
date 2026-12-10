@@ -1798,6 +1798,96 @@ def foundation_policy_path(host_root: Path) -> Path:
     return host_path(host_root, FOUNDATION_CURRENT) / "config/r2/free-tier-policy.conf"
 
 
+LOCAL_RING_KEYS = {
+    "LOCAL_RING_POINTS_PRODUCTION": ("production", "points"),
+    "LOCAL_RING_POINTS_STAGING": ("staging", "points"),
+    "LOCAL_CAPTURE_INTERVAL_SECONDS_PRODUCTION": ("production", "interval"),
+    "LOCAL_CAPTURE_INTERVAL_SECONDS_STAGING": ("staging", "interval"),
+}
+MAX_LOCAL_CAPTURE_INTERVAL_SECONDS = 7 * 24 * 3600
+
+
+@dataclass(frozen=True)
+class LocalRing:
+    points: int
+    interval_seconds: int
+
+
+def local_ring_policy_path(policy_path: Path) -> Path:
+    """config/backup/postgres-local-ring.conf beside config/r2/ in the same release."""
+    return policy_path.parent.parent / "backup" / "postgres-local-ring.conf"
+
+
+def read_local_ring_policy(policy_path: Path, r2_points: int) -> dict[str, LocalRing]:
+    """Per-environment local ring size and scheduled capture interval.
+
+    A release without the file keeps the historical behaviour: every environment keeps
+    the R2 point count and captures on every timer run. A present file must assign all
+    four values exactly once; no local ring may exceed the R2 point count.
+    """
+    path = local_ring_policy_path(policy_path)
+    if not path.exists() and not path.is_symlink():
+        return {environment: LocalRing(r2_points, 0) for environment in ENVIRONMENTS}
+    if path.is_symlink() or not path.is_file():
+        raise BackupError("The local ring policy is unsafe.")
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        raise BackupError("The local ring policy is unreadable.") from exc
+    values: dict[str, int] = {}
+    for line in lines:
+        if not line or line.startswith("#"):
+            continue
+        key, separator, value = line.partition("=")
+        if not separator or key not in LOCAL_RING_KEYS or key in values or not value.isdigit():
+            raise BackupError("The local ring policy contains an invalid assignment.")
+        values[key] = int(value)
+    if set(values) != set(LOCAL_RING_KEYS):
+        raise BackupError("The local ring policy is incomplete.")
+    result: dict[str, LocalRing] = {}
+    for environment in ENVIRONMENTS:
+        suffix = environment.upper()
+        points = values[f"LOCAL_RING_POINTS_{suffix}"]
+        interval = values[f"LOCAL_CAPTURE_INTERVAL_SECONDS_{suffix}"]
+        if not 1 <= points <= r2_points or interval > MAX_LOCAL_CAPTURE_INTERVAL_SECONDS:
+            raise BackupError("The local ring policy is outside its bounds.")
+        result[environment] = LocalRing(points, interval)
+    return result
+
+
+def newest_capture_time(logical_dir: Path, environment: str) -> dt.datetime | None:
+    newest: dt.datetime | None = None
+    if not logical_dir.is_dir():
+        return None
+    for candidate in logical_dir.iterdir():
+        match = CAPTURE_DIR_RE.fullmatch(candidate.name)
+        if match is None or match.group(1) != environment:
+            continue
+        captured = dt.datetime.strptime(candidate.name[:23], "%Y%m%dT%H%M%S.%fZ").replace(
+            tzinfo=dt.timezone.utc
+        )
+        if newest is None or captured > newest:
+            newest = captured
+    return newest
+
+
+def scheduled_capture_due(
+    logical_dir: Path, environment: str, interval_seconds: int, now: dt.datetime | None = None
+) -> bool:
+    """A scheduled run captures when the newest pair is at least the interval old.
+
+    A newest pair stamped in the future (clock moved backward) never suppresses a
+    capture, so a clock step cannot silently stop recovery points.
+    """
+    if interval_seconds <= 0:
+        return True
+    newest = newest_capture_time(logical_dir, environment)
+    if newest is None:
+        return True
+    age = ((now or utc_now()) - newest).total_seconds()
+    return age < 0 or age >= interval_seconds
+
+
 def parse_env_file(path: Path) -> dict[str, str]:
     values: dict[str, str] = {}
     try:
@@ -2803,7 +2893,9 @@ def run(args: argparse.Namespace) -> None:
     policy_path = foundation_policy_path(host_root)
     policy = read_policy(policy_path)
     max_dump_bytes = int(policy["R2_POSTGRES_LOGICAL_MAX_DUMP_BYTES"])
-    keep_points = int(policy["R2_POSTGRES_LOGICAL_RETENTION_POINTS_PER_ENVIRONMENT"])
+    rings = read_local_ring_policy(
+        policy_path, int(policy["R2_POSTGRES_LOGICAL_RETENTION_POINTS_PER_ENVIRONMENT"])
+    )
     projected_bytes = projected_logical_bytes(policy)
     targets = resolve_targets(host_root=host_root, requested_environment=args.environment)
     for target in targets:
@@ -2815,8 +2907,15 @@ def run(args: argparse.Namespace) -> None:
     failures: list[tuple[str, str]] = []
     for target in targets:
         logical_dir = host_path(host_root, BACKUP_ROOT) / target.environment / "logical"
+        keep_points = rings[target.environment].points
         try:
             with environment_lock(target.environment, host_root):
+                # Only the timer's all-environment run follows the capture interval;
+                # an explicit --environment request (ac-ship, an operator) always captures.
+                if args.environment is None and not scheduled_capture_due(
+                    logical_dir, target.environment, rings[target.environment].interval_seconds
+                ):
+                    continue
                 # A failed upload must not prevent the next local recovery point.
                 # A failed retention pass must prevent another capture from
                 # accumulating beyond the ring plus one in-flight pair.
