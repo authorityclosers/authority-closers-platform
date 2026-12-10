@@ -300,6 +300,8 @@ class TaskBook:
         action: Action,
         command_id: UUID | None,
         client_at: datetime | None,
+        *,
+        actor: UUID | None | Literal["viewer"] = "viewer",
         **extra: Any,
     ) -> None:
         self.desk._event(
@@ -317,7 +319,7 @@ class TaskBook:
                 "client_at": client_at.isoformat() if client_at else None,
                 **extra,
             },
-            actor=self.desk.viewer.person_id,
+            actor=self.desk.viewer.person_id if actor == "viewer" else actor,
             command_id=command_id,
         )
 
@@ -373,8 +375,14 @@ class TaskBook:
         command: TaskCommand,
         *,
         by_app: Mapping[str, Any] | None = None,
+        marks: Mapping[str, Any] | None = None,
+        by_system: bool = False,
     ) -> TaskView:
-        """A task on a lead, or of your own with no lead (``lead_id`` None)."""
+        """A task on a lead, or of your own with no lead (``lead_id`` None).
+
+        ``marks``: more words for its history line (where it came from). ``by_system``:
+        Sales X-Ray made it by itself (a call's commitment nobody answered in time): nobody
+        is named as its maker."""
         same = await self.db.scalar(
             select(LeadTask).where(
                 LeadTask.tenant_id == self.tenant_id, LeadTask.command_id == command.command_id
@@ -402,7 +410,7 @@ class TaskBook:
             tenant_id=self.tenant_id,
             lead_id=lead.id,
             owner_person_id=lead.owner_person_id,
-            created_by_person_id=self.desk.viewer.person_id,
+            created_by_person_id=None if by_system else self.desk.viewer.person_id,
             command_id=command.command_id,
             revision=1,
             kind=command.kind,
@@ -430,7 +438,9 @@ class TaskBook:
             "created",
             command.command_id,
             command.client_at,
+            actor=None if by_system else "viewer",
             **({"by_app": dict(by_app)} if by_app else {}),
+            **dict(marks or {}),
         )
         await self.db.flush()
         await self.project(lead)
