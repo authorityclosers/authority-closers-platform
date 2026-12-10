@@ -540,6 +540,14 @@ def test_organisation_call_policy_on_postgresql(postgres_harness, tmp_path, monk
                     "eta_s": None,
                 }
                 assert {row["state"] for row in stated.values()} <= {"ready", "none"}
+                # Both opt-ins together (the voicemail outcome came in v1.114.0).
+                both = await request(
+                    member, path=PREFIX + "?include_outcome=true&include_report=true"
+                )
+                assert both.status_code == 200, both.json()
+                for row in both.json()["submissions"]:
+                    assert row["outcome"] is None
+                    assert row["report"] == stated[row["submission_id"]]
                 assert (
                     await request(owner, path=PREFIX + "?include_owners=true&include_owners=false")
                 ).status_code == 422

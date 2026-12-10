@@ -251,6 +251,17 @@ def _preflight_with_deadline(
     )
 
 
+async def refuse_no_conversation(database: Any, scope: Any) -> None:
+    """409 before any provider work when the AI held the call as no conversation."""
+    from ac_platform.conversation_intelligence.acquisition_retry import (
+        NO_CONVERSATION,
+        heard_no_conversation,
+    )
+
+    if await heard_no_conversation(database, scope):
+        raise HTTPException(409, NO_CONVERSATION, headers=_PRIVATE)
+
+
 def install_submission_http(
     application: FastAPI,
     *,
@@ -309,6 +320,7 @@ def install_submission_http(
                 "include_leads",
                 "include_kind",
                 "include_saved",
+                "include_outcome",
                 "include_report",
                 "limit",
             }
@@ -1292,6 +1304,8 @@ def install_submission_http(
         scope = await owner.ownership.require_submission_owner(
             submission_id, **owner.arguments, allow_organisation_start=True
         )
+        # Before anything is recorded: no upgrade, no audit, no plan (11 Dec 2026).
+        await refuse_no_conversation(database, scope)
         latest = await database.scalar(
             select(ConversationProcessingPlan)
             .where(
@@ -1375,6 +1389,7 @@ def install_submission_http(
         )
         if not scope.claimed_account:
             raise fail(403, "Claim this saved call with the same AC account before processing it.")
+        await refuse_no_conversation(owner.ownership.database, scope)
         continuation_grant_id = await owner.ownership.ensure_processing_continuation(
             submission_id, key=key, **owner.arguments, allow_organisation_start=True
         )
@@ -1447,6 +1462,7 @@ def install_submission_http(
         )
         if not scope.claimed_account:
             raise fail(403, "Claim this saved call with the same AC account before processing it.")
+        await refuse_no_conversation(owner.ownership.database, scope)
         call_owner = await owner.ownership.call_owner_person_id(submission_id)
         standing_consent: UUID | None = None
         if consents == ["standing"]:

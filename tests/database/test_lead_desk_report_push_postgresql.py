@@ -9,11 +9,12 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine
+from sqlalchemy import Engine, select
 
 from ac_platform.conversation_intelligence.acquisition_library import report_state
 from ac_platform.lead_desk import report_push
@@ -216,6 +217,49 @@ def test_report_state_on_call_rows(postgres_harness: Any, tmp_path: Path) -> Non
             assert reports[2]["id"] == str(ready) and reports[2]["eta_s"] is None
             assert reports[1] == {"id": str(waiting), "state": "none", "eta_s": None}
             assert reports[0]["id"] is None
+
+    run(exercise())
+
+
+def test_no_conversation_guard_reads_only_that_hold(postgres_harness: Any, tmp_path: Path) -> None:
+    """The full-report guard (11 Dec 2026) refuses only a call held as no conversation;
+    a short call with dialogue and a data-only or AI-off hold stay allowed."""
+    from sqlalchemy import update
+
+    from ac_platform.conversation_intelligence.acquisition_retry import heard_no_conversation
+    from ac_platform.conversation_intelligence.guest_models import ConversationGuestSubmission
+    from ac_platform.conversation_intelligence.models import ConversationProcessingPlan
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            now = datetime.now(UTC)
+            for code, refused in (
+                ("ai_no_conversation", True),
+                ("ai_short_call", False),
+                ("ai_data_only", False),
+                ("ai_off", False),
+                (None, False),
+            ):
+                call = await report(here, now, seconds=40, plan_state="held")
+                async with here.setup.sessions() as db, db.begin():
+                    link = await db.scalar(
+                        select(ConversationGuestSubmission).where(
+                            ConversationGuestSubmission.submission_id == call
+                        )
+                    )
+                    assert link is not None
+                    await db.execute(
+                        update(ConversationProcessingPlan)
+                        .where(ConversationProcessingPlan.recording_id == link.recording_id)
+                        .values(progress={} if code is None else {"failure_code": code})
+                    )
+                    scope = SimpleNamespace(
+                        tenant_id=link.tenant_id,
+                        recording_id=link.recording_id,
+                        processing_lease_id=link.processing_lease_id,
+                    )
+                    for _ in range(2):  # a repeat reads the same
+                        assert await heard_no_conversation(db, scope) is refused, code
 
     run(exercise())
 

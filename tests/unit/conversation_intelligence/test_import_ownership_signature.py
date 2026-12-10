@@ -16,5 +16,9 @@ def test_import_override_accepts_every_base_keyword() -> None:
 
 def test_import_override_never_forwards_organisation_paths() -> None:
     source = inspect.getsource(ImportOwnership._owned_usage)
-    assert "del allow_organisation_read, allow_organisation_start" in source
-    assert "allow_organisation_start=" not in source.split("super()._owned_usage(")[1]
+    assert (
+        "del allow_organisation_read, allow_organisation_start, allow_organisation_edit" in source
+    )
+    forwarded = source.split("super()._owned_usage(")[1]
+    assert "allow_organisation_start=" not in forwarded
+    assert "allow_organisation_edit=" not in forwarded
