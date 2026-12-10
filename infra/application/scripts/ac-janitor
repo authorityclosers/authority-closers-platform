@@ -661,8 +661,9 @@ def running_workers(cfg: dict[str, str]) -> list[str]:
     return names
 
 
-def referenced(cfg: dict[str, str], *paths: Path) -> bool:
-    """True when any path is named in a reference file that is not itself one of the paths."""
+def referenced(cfg: dict[str, str], *paths: Path, exclude: tuple[Path, ...] = ()) -> bool:
+    """True when any path is named in a reference file that is not itself one of the paths
+    (or inside `exclude`: items archived together, e.g. a DONE lane's output and its brief)."""
     needles = []
     for path in paths:
         p = str(path)
@@ -670,7 +671,7 @@ def referenced(cfg: dict[str, str], *paths: Path) -> bool:
         if p.startswith("/home/acdev/"):
             needles.append("~/" + p[len("/home/acdev/"):])
     for file, text in reference_sources(cfg):
-        if any(file == str(p) or file.startswith(str(p) + "/") for p in paths):
+        if any(file == str(p) or file.startswith(str(p) + "/") for p in (*paths, *exclude)):
             continue
         for needle in needles:
             i = text.find(needle)
@@ -2150,11 +2151,20 @@ def cmd_archive(cfg: dict[str, str], paths: list[str], dry: bool) -> int:
                 if str(p) in queued:
                     r.skip(label, "already queued or held")
                     continue
+                if str(p) in keep_list(cfg):
+                    r.skip(label, "on the keep list (ac-janitor keep)")
+                    continue
                 if time.time() - newest_mtime(p) < idle:
                     r.skip(label, "changed within done_idle_days")
                     continue
+                together = tuple(Path(x) for x in paths)
+                stem = p.name.split(".md", 1)[0]
                 why = in_use(cfg, p) or (
-                    "named by a unit, script or worker brief" if referenced(cfg, p) else "")
+                    "named by a unit, script or worker brief (not archived with it)"
+                    if referenced(cfg, p, exclude=together) else "")
+                if not why and str(p.parent) == cfg["WORKERS_DIR"] and (
+                        stem.upper() in running_workers(cfg) or worker_named(cfg, stem)):
+                    why = "worker is running or a unit/script starts it by name"
                 why = why or secret_or_repo([p], allow_repo=False)
                 if why:
                     r.skip(label, why)

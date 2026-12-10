@@ -1245,3 +1245,37 @@ def test_archive_quarantines_named_done_outputs_only(box: dict) -> None:
     assert "elsewhere: not a lane output inside LANE_DIRS" in manifest
     out = janitor(box, "apply", queued[0]["id"], stdin=receipt_for(queued[0]))
     assert json.loads(out.stdout)["quarantined"] and (out_dir / "done-lane").exists()
+
+
+def test_archive_takes_a_done_output_together_with_its_own_brief(box: dict) -> None:
+    write_policy(
+        box,
+        extra=f"[class:lane-outputs]\npaths = {box['orch']}\nbudget_gb = 1\naction = clean\n"
+        "idle_days = 14\ndone_idle_days = 7\nenforced_by = j\nretention = r\n",
+    )
+    out_dir = box["orch"] / "out" / "done-lane"
+    out_dir.mkdir(parents=True)
+    (out_dir / "RESULT.md").write_text("done")
+    brief = box["workers"] / "DONE-LANE.md"
+    brief.write_text(f"write results to {out_dir}\n")
+    other = box["workers"] / "OPEN-LANE.md"
+    for p in (out_dir, brief):
+        age(p, 9)
+    out = janitor(box, "archive", str(out_dir))
+    assert jobs(box) == [], out.stdout  # its brief still names it
+    out = janitor(box, "archive", str(out_dir), str(brief))
+    assert out.returncode == 0, out.stderr
+    assert sorted(j["items"][0] for j in jobs(box)) == ["DONE-LANE.md", "done-lane"]
+    # A kept item is never queued again; another (open) lane naming an output keeps it too.
+    for j in jobs(box):
+        janitor(box, "keep", j["id"])
+    out = janitor(box, "archive", str(out_dir), str(brief))
+    assert jobs(box) == [] and "on the keep list" in out.stdout
+    second = box["orch"] / "out" / "done-lane-2"
+    second.mkdir()
+    (second / "RESULT.md").write_text("done")
+    other.write_text(f"see {second}\n")
+    for p in (second, other):
+        age(p, 9)
+    out = janitor(box, "archive", str(second))
+    assert jobs(box) == [] and "not archived with it" in out.stdout
