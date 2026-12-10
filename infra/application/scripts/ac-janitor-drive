@@ -14,6 +14,11 @@ job that `ac-janitor run` queued on ac, this:
 It then asks ac for one archive report (`ac-janitor flush`) and moves every steward file in
 ac:/var/spool/ac-janitor/outbox (steward-ac-<YYYYMMDD>-<hhmm>.md, one per run) unchanged into
 MAC_SPOOL, which the Mac's orch-pull copies to ~/orch/to-mac-orch every minute.
+
+`ac-janitor-drive relay` (ac-janitor-relay.timer, every 5 minutes) only moves the outbox files:
+steward reports and disk alerts (ALERT-ac-disk-<YYYYMMDD>-<hhmm>.md, storage policy 11 Dec 2026).
+Quarantine jobs (hold_days in the job) are verified the same way; ac then holds the data for the
+hold period instead of deleting it at once.
 """
 
 from __future__ import annotations
@@ -47,8 +52,19 @@ GIB = 1024**3
 JOB_ID_RE = re.compile(r"^[0-9]{8}T[0-9]{6}Z-[a-z0-9-]{1,80}$")
 
 
+RELAY_NAME_RE = re.compile(
+    r"(steward-[a-z0-9]+|ALERT-[a-z0-9]+-disk)-[0-9]{8}-[0-9]{4}(-[0-9]+)?\.md")
+
+
 class Fail(Exception):
     pass
+
+
+def job_step(jid: str) -> str:
+    for marker, step in (("-bk-", "backups"), ("-qv-", "volumes"), ("-qx-", "quarantine")):
+        if marker in jid:
+            return step
+    return "lanes"
 
 
 def load_config() -> dict[str, str]:
@@ -198,19 +214,29 @@ def do_existing(cfg: dict[str, str], job: dict) -> dict:
 
 
 def relay_steward_files(cfg: dict[str, str]) -> list[str]:
-    """Move ac's steward-*.md files (one per run) into the Mac spool, unchanged."""
+    """Move ac's steward-*.md and ALERT-*-disk-*.md files into the Mac spool, unchanged. One
+    relay at a time (the 5-minute relay timer and the hourly pass), so a file moves only once."""
+    fd = os.open(cfg["LOCK"] + ".relay", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        return _relay(cfg)
+    finally:
+        os.close(fd)
+
+
+def _relay(cfg: dict[str, str]) -> list[str]:
     listing = subprocess.run(ssh_cmd(cfg, "ls -1 /var/spool/ac-janitor/outbox 2>/dev/null"),
                              capture_output=True, text=True, timeout=120, check=False)
     spool = Path(cfg["MAC_SPOOL"])
     spool.mkdir(parents=True, exist_ok=True)
     moved = []
     for name in sorted(listing.stdout.split()):
-        if not re.fullmatch(r"steward-[a-z0-9]+-[0-9]{8}-[0-9]{4}(-[0-9]+)?\.md", name):
+        if not RELAY_NAME_RE.fullmatch(name):
             continue
         path = f"/var/spool/ac-janitor/outbox/{name}"
         got = subprocess.run(ssh_cmd(cfg, "cat", path), capture_output=True, text=True,
                              timeout=120, check=False)
-        if got.returncode != 0 or not got.stdout.startswith("# steward "):
+        if got.returncode != 0 or not got.stdout.startswith(("# steward ", "# ALERT ")):
             continue
         tmp = spool / f".{name}.tmp"
         tmp.write_text(got.stdout, encoding="utf-8")
@@ -220,12 +246,18 @@ def relay_steward_files(cfg: dict[str, str]) -> list[str]:
     return moved
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
     try:
         cfg = load_config()
     except Fail as exc:
         print(f"ac-janitor-drive: {exc}", file=sys.stderr)
         return 1
+    if argv[:1] == ["relay"]:
+        moved = relay_steward_files(cfg)
+        lines = [f"relayed {name}" for name in moved]
+        print("\n".join(lines) or "ac-janitor-drive relay: nothing to relay")
+        return 0
     Path(cfg["LOCK"]).parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(cfg["LOCK"], os.O_RDWR | os.O_CREAT, 0o600)
     try:
@@ -252,7 +284,7 @@ def main() -> int:
         jobs = []
     for job in jobs[: int(cfg["MAX_JOBS_PER_RUN"])]:
         jid = job.get("id", "")
-        step = "backups" if "-bk-" in jid else "lanes"
+        step = job_step(jid)
         if not JOB_ID_RE.fullmatch(jid) or job.get("kind") not in ("tar", "files", "existing"):
             lines.append(f"ac-janitor-drive: ignored malformed job {jid[:40]}")
             continue
@@ -282,7 +314,10 @@ def main() -> int:
             result = {}
             with contextlib.suppress(ValueError):
                 result = json.loads(applied.stdout.strip().splitlines()[-1])
-            if not result.get("deleted"):
+            if result.get("quarantined"):
+                lines.append(f"ac-janitor-drive: {jid} verified on Drive; held on ac until "
+                             f"{result.get('delete_after')} (quarantine)")
+            elif not result.get("deleted"):
                 why = result.get("error", "no answer")
                 lines.append(f"ac-janitor-drive: {jid} verified on Drive, ac kept it: {why}")
         except (Fail, OSError, subprocess.SubprocessError, KeyError, ValueError) as exc:

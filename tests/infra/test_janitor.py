@@ -55,9 +55,34 @@ with open(state_path + ".calls", "a") as log:
     log.write(json.dumps(a) + "\\n")
 if a[:2] in (["builder", "prune"], ["container", "prune"]):
     print("Total reclaimed space: 0B")
+elif a[:1] == ["ps"] and "-q" in a:
+    vol = next((x.split("=", 1)[1] for x in a if x.startswith("volume=")), None)
+    for c in state["containers"]:
+        if vol is None or vol in c.get("volumes", []):
+            print(c["id"])
 elif a[:1] == ["ps"]:
     for c in state["containers"]:
         print(json.dumps({"ID": c["id"]}))
+elif a[:2] == ["container", "inspect"]:
+    print(json.dumps([{"Name": "/" + c["id"], "State": {"Running": c.get("running", True),
+                       "StartedAt": c.get("started", "2026-12-10T00:00:00.1Z")},
+                       "Mounts": [{"Source": m} for m in c.get("mounts", [])]}
+                      for c in state["containers"] if c["id"] in a[2:]]))
+elif a[:2] == ["volume", "ls"]:
+    for v in state.get("volumes", []):
+        print(v["name"])
+elif a[:2] == ["volume", "inspect"]:
+    v = next((v for v in state.get("volumes", []) if v["name"] == a[2]), None)
+    if v is None:
+        sys.exit(1)
+    print(json.dumps([{"Name": v["name"], "Driver": "local", "Options": None,
+                       "Mountpoint": v["mount"]}]))
+elif a[:2] == ["volume", "rm"]:
+    import shutil
+    v = next(v for v in state["volumes"] if v["name"] == a[2])
+    shutil.rmtree(os.path.dirname(v["mount"]))
+    state["volumes"] = [x for x in state["volumes"] if x["name"] != a[2]]
+    json.dump(state, open(state_path, "w"))
 elif a[:1] == ["inspect"]:
     print(next(c["image"] for c in state["containers"] if c["id"] == a[-1]))
 elif a[:2] == ["image", "ls"]:
@@ -215,8 +240,24 @@ def box(tmp_path: Path) -> dict:
         PATH=f"{bin_dir}:{os.environ.get('PATH', '')}",
     )
     (tmp_path / "gitconfig").write_text("[init]\n\tdefaultBranch = main\n")
-    for step in ("WORKTREES", "DOCKER", "BACKUPS", "LANES", "TMP"):
+    for step in (
+        "WORKTREES",
+        "DOCKER",
+        "BACKUPS",
+        "LANES",
+        "TMP",
+        "SIZES",
+        "REBUILD",
+        "VOLUMES",
+        "RELEASES",
+        "CRASH",
+        "QUARANTINE",
+    ):
         env[f"AC_JANITOR_STEP_{step}"] = "0"
+    env["AC_JANITOR_POLICY"] = str(tmp_path / "policy.conf")
+    env["AC_JANITOR_STATE"] = str(tmp_path / "state")
+    env["AC_JANITOR_DOCKER_VOLUMES"] = str(tmp_path / "volumes")
+    env["AC_JANITOR_USED_PCT"] = "50"
     return {"root": tmp_path, "env": env, **dirs}
 
 
@@ -641,11 +682,29 @@ STEWARD_FIELDS = (
     r"free_gb: \d+\.\d -> \d+\.\d",
     *(
         rf"{step}: removed=\d+ archived=\d+ queued=\d+ skipped=\d+"
-        for step in ("worktrees", "docker", "backups", "lanes", "tmp")
+        for step in (
+            "worktrees",
+            "docker",
+            "backups",
+            "lanes",
+            "tmp",
+            "rebuild",
+            "volumes",
+            "releases",
+            "crash",
+            "quarantine",
+        )
     ),
     r"freed_gb: \d+\.\d\d",
     r"skip_reasons: .+",
     r"manifest: ac:/\S+\.md",
+    r"used_pct: \d+\.\d \(free \d+\.\d GB; target <= 70, warn 75, act 85\)",
+    r"growers_24h: .+",
+    r"over_budget: .+",
+    r"unbudgeted_growth: .+",
+    r"cleaned: .+",
+    r"quarantine: queued \d+ \(\d+\.\d\d GB\); held \d+ .+",
+    r"policy: \S+ .+",
 )
 
 
@@ -699,3 +758,413 @@ def test_units_and_timers() -> None:
     assert "OnCalendar=*-*-* *:45:00" in (UNITS / "ac-janitor-drive.timer").read_text()
     for script in (SCRIPT, DRIVE):
         assert script.stat().st_mode & stat.S_IXUSR
+
+
+# ---------------------------------------------------------------- storage policy (11 Dec 2026)
+
+POLICY_FILE = ROOT / "infra/application/config/ac-storage-policy.conf"
+
+
+def write_policy(box: dict, extra: str = "", **disk: str) -> Path:
+    root = box["root"]
+    d = {
+        "target_used_pct": "70",
+        "warn_used_pct": "75",
+        "act_used_pct": "85",
+        "alert_repeat_hours": "6",
+        "growth_window_hours": "24",
+        "size_depth": "4",
+        "size_min_mb": "0",
+        **disk,
+    }
+    text = "[disk]\n" + "".join(f"{k} = {v}\n" for k, v in d.items())
+    text += (
+        "[quarantine]\nhold_days = 7\ngrowth_mb = 1\nmin_mb = 0\nidle_hours = 48\n"
+        f"roots = {root / 'home'}\nexclude = .*\n"
+        f"[class:worktrees]\npaths = {box['src']} {root / 'home/src'}\nbudget_gb = 1\n"
+        "action = clean\n"
+        "idle_hours = 24\nrebuild_idle_days = 3\nrebuild_names = .next .mypy_cache test-results\n"
+        "enforced_by = janitor\nretention = test\n"
+        "[class:release-artifacts]\npaths = /nonexistent/artifacts\nbudget_gb = 1\naction = clean\n"
+        "keep = 3\nenforced_by = engine\nretention = current + 2\n" + extra
+    )
+    path = Path(box["env"]["AC_JANITOR_POLICY"])
+    path.write_text(text)
+    path.chmod(0o600)
+    return path
+
+
+def newest_steward(box: dict) -> str:
+    files = box["spool"].glob("outbox/steward-*.md")
+    return max(files, key=lambda p: p.stat().st_mtime_ns).read_text()
+
+
+def test_repo_policy_is_valid_and_drives_janitor_settings(box: dict) -> None:
+    path = Path(box["env"]["AC_JANITOR_POLICY"])
+    path.write_text(POLICY_FILE.read_text())
+    path.chmod(0o600)
+    out = janitor(box, "policy")
+    assert out.returncode == 0, out.stdout + out.stderr
+    data = json.loads(out.stdout)
+    assert data["ok"] and data["disk"]["warn_used_pct"] == "75"
+    assert data["disk"]["act_used_pct"] == "85"
+    assert data["janitor_settings"]["RELEASE_KEEP"] == "3"
+    assert data["janitor_settings"]["DOCKER_KEEP_PER_REPO"] == "3"
+    overlap = {"crash-temp", "orphan-volumes"}  # sub-paths of live-data and docker-volumes
+    total = sum(float(c["budget_gb"]) for n, c in data["classes"].items() if n not in overlap)
+    assert total <= 0.70 * 193, total  # every class inside its budget = disk at most 70 %
+    for name in (
+        "backups",
+        "release-artifacts",
+        "docker-images",
+        "logs",
+        "tmp",
+        "worktrees",
+        "lane-outputs",
+        "crash-temp",
+        "orphan-volumes",
+        "telemetry-spool",
+        "dev-caches",
+    ):
+        assert name in data["classes"], name
+
+
+def test_bad_policy_turns_policy_steps_off_and_says_so(box: dict) -> None:
+    path = write_policy(
+        box,
+        extra="[class:x]\npaths = /x\nbudget_gb = 1\naction = delete\n"
+        "enforced_by = x\nretention = x\n",
+    )
+    out = janitor(box, "run", steps=("VOLUMES",))
+    assert out.returncode == 0, out.stderr
+    manifest = next(box["log"].glob("*.md")).read_text()
+    assert "| volumes | off: policy" in manifest
+    steward = next(box["spool"].glob("outbox/steward-*.md")).read_text()
+    assert "policy: " + str(path) + " INVALID" in steward
+    path.chmod(0o666)
+    assert janitor(box, "policy").returncode == 1
+
+
+def test_alerts_warn_act_once_per_window_and_forced_test(box: dict) -> None:
+    write_policy(box)
+    outbox = box["spool"] / "outbox"
+    assert "below the warn line" in janitor(box, "alert", AC_JANITOR_USED_PCT="60").stdout
+    assert not list(outbox.glob("ALERT-*"))
+    out = janitor(box, "alert", AC_JANITOR_USED_PCT="80", AC_JANITOR_NOW="1796934960")
+    assert "warn alert written ALERT-ac-disk-20261211-0206.md" in out.stdout, out.stderr
+    text = (outbox / "ALERT-ac-disk-20261211-0206.md").read_text()
+    assert text.startswith("# ALERT ac disk WARNING: 80.0% used\n") and "level: warn" in text
+    out = janitor(box, "alert", AC_JANITOR_USED_PCT="80", AC_JANITOR_NOW=str(1796934960 + 3600))
+    assert "already sent" in out.stdout
+    out = janitor(box, "alert", AC_JANITOR_USED_PCT="90", AC_JANITOR_NOW=str(1796934960 + 3600))
+    assert "act alert written" in out.stdout
+    out = janitor(box, "alert", AC_JANITOR_USED_PCT="80", AC_JANITOR_NOW=str(1796934960 + 7 * 3600))
+    assert "warn alert written" in out.stdout
+    out = janitor(box, "alert", "--force", "warn", AC_JANITOR_USED_PCT="10")
+    assert "warn alert written" in out.stdout
+    assert any("(TEST)" in p.read_text() for p in outbox.glob("ALERT-*.md"))
+    # A run ends with the same check (rate limit shared).
+    out = janitor(box, "run", AC_JANITOR_USED_PCT="90", AC_JANITOR_NOW=str(1796934960 + 3 * 3600))
+    assert "act alert already sent" in out.stdout
+
+
+def test_relay_moves_alerts_and_steward_files_only(box: dict) -> None:
+    outbox = box["spool"] / "outbox"
+    outbox.mkdir(parents=True)
+    (outbox / "ALERT-ac-disk-20261211-0206.md").write_text("# ALERT ac disk WARNING: 80.0% used\n")
+    (outbox / "steward-ac-20261211-0206.md").write_text("# steward ac 2026-12-11 02:06 IST\n")
+    (outbox / "ALERT-ac-disk-20261211-0207.md").write_text("not an alert\n")
+    (outbox / "notes.md").write_text("# steward fake\n")
+    out = subprocess.run(  # noqa: S603
+        [sys.executable, str(DRIVE), "relay"],
+        env=box["env"],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert out.returncode == 0, out.stderr
+    assert sorted(p.name for p in box["mac"].iterdir()) == [
+        "ALERT-ac-disk-20261211-0206.md",
+        "steward-ac-20261211-0206.md",
+    ]
+    left = sorted(p.name for p in outbox.iterdir())
+    assert left == ["ALERT-ac-disk-20261211-0207.md", "notes.md"]
+
+
+def volume_box(box: dict) -> dict:
+    vroot = Path(box["env"]["AC_JANITOR_DOCKER_VOLUMES"])
+    names = {k: k * 64 for k in ("a", "b", "c")}
+    vols = []
+    for key, name in names.items():
+        data = vroot / name / "_data"
+        (data / "18/docker").mkdir(parents=True)
+        (data / "18/docker/PG_VERSION").write_text("18\n")
+        (data / "18/docker/base.bin").write_bytes(os.urandom(2048))
+        if key != "c":
+            age(vroot / name, 3)
+        vols.append({"name": name, "mount": str(data)})
+    state = {
+        "containers": [{"id": "c9", "image": "sha256:x", "volumes": [names["b"]]}],
+        "images": [],
+        "volumes": vols,
+    }
+    Path(box["env"]["FAKE_DOCKER"]).write_text(json.dumps(state))
+    return {"root": vroot, **names}
+
+
+def test_orphan_volumes_are_archived_held_seven_days_then_removed(box: dict) -> None:
+    write_policy(
+        box,
+        extra="[class:orphan-volumes]\npaths = /v/*\nbudget_gb = 1\n"
+        "action = quarantine\nidle_hours = 24\nenforced_by = j\nretention = q\n",
+    )
+    v = volume_box(box)
+    out = janitor(box, "run", steps=("VOLUMES",))
+    assert out.returncode == 0, out.stderr
+    queued = jobs(box)
+    assert [j["items"] for j in queued] == [["_data"]]
+    job = queued[0]
+    assert job["parent"] == str(v["root"] / v["a"])
+    assert job["dest"].endswith(f"/docker-volumes/{v['a']}.tar.zst")
+    manifest = next(box["log"].glob("*.md")).read_text()
+    assert "a container (running or stopped) uses it" in manifest and "changed recently" in manifest
+    # nivi verified the Drive copy: ac holds the data instead of deleting it.
+    out = janitor(box, "apply", job["id"], stdin=receipt_for(job))
+    assert out.returncode == 0 and json.loads(out.stdout)["quarantined"], out.stdout
+    assert (v["root"] / v["a"] / "_data/18/docker/PG_VERSION").exists()
+    assert jobs(box) == [] and (box["spool"] / "quarantine" / job["id"] / "held.json").exists()
+    out = janitor(box, "run", steps=("VOLUMES", "QUARANTINE"))
+    assert (v["root"] / v["a"]).exists() and jobs(box) == []  # held, not queued again
+    steward = newest_steward(box)
+    assert "quarantine: queued 0 (0.00 GB); held 1" in steward
+    later = str(time.time() + 8 * DAY)
+    out = janitor(box, "run", steps=("QUARANTINE",), AC_JANITOR_NOW=later)
+    assert out.returncode == 0, out.stderr
+    assert not (v["root"] / v["a"]).exists()
+    assert (v["root"] / v["b"]).exists() and (v["root"] / v["c"]).exists()
+    assert list((box["spool"] / "done").glob("*.deleted"))
+
+
+def test_quarantine_released_when_data_changed_during_hold(box: dict) -> None:
+    write_policy(
+        box,
+        extra="[class:orphan-volumes]\npaths = /v/*\nbudget_gb = 1\n"
+        "action = quarantine\nidle_hours = 24\nenforced_by = j\nretention = q\n",
+    )
+    v = volume_box(box)
+    janitor(box, "run", steps=("VOLUMES",))
+    job = jobs(box)[0]
+    janitor(box, "apply", job["id"], stdin=receipt_for(job))
+    (v["root"] / v["a"] / "_data/18/docker/base.bin").write_bytes(b"new writes")
+    janitor(box, "run", steps=("QUARANTINE",), AC_JANITOR_NOW=str(time.time() + 8 * DAY))
+    assert (v["root"] / v["a"] / "_data/18/docker/base.bin").exists()
+    assert list((box["spool"] / "done").glob("*.released"))
+
+
+def test_keep_cancels_a_quarantine_for_good(box: dict) -> None:
+    write_policy(
+        box,
+        extra="[class:orphan-volumes]\npaths = /v/*\nbudget_gb = 1\n"
+        "action = quarantine\nidle_hours = 24\nenforced_by = j\nretention = q\n",
+    )
+    v = volume_box(box)
+    janitor(box, "run", steps=("VOLUMES",))
+    job = jobs(box)[0]
+    out = janitor(box, "keep", job["id"])
+    assert out.returncode == 0 and "never quarantined again" in out.stdout
+    janitor(box, "run", steps=("VOLUMES",))
+    assert jobs(box) == [] and (v["root"] / v["a"]).exists()
+
+
+def test_crash_temp_removes_only_dead_ffmpeg_dirs(box: dict) -> None:
+    mount = box["root"] / "media-video/staging"
+    tmp = mount / "tmp"
+    (tmp / "ac-media-ffmpeg-dead/x").mkdir(parents=True)
+    (tmp / "ac-media-ffmpeg-dead/x/seg.ts").write_bytes(b"0" * 4096)
+    (tmp / "ac-media-ffmpeg-live").mkdir()
+    (tmp / "ac-media-ffmpeg-live/seg.ts").write_bytes(b"1")
+    (tmp / "other-dead").mkdir()
+    age(tmp / "ac-media-ffmpeg-dead", 30)
+    age(tmp / "other-dead", 30)
+    me = pwd.getpwuid(os.getuid()).pw_name
+    write_policy(
+        box,
+        extra=f"[class:crash-temp]\npaths = {tmp}\nbudget_gb = 1\naction = clean\n"
+        f"entries = {tmp}:ac-media-ffmpeg-*:{me}:{mount}\n"
+        "enforced_by = j\nretention = r\n",
+    )
+    started = time.strftime("%Y-%m-%dT%H:%M:%S.5Z", time.gmtime(time.time() - DAY))
+    state = {
+        "containers": [
+            {"id": "w1", "image": "i", "started": started, "mounts": [str(mount)], "running": False}
+        ],
+        "images": [],
+    }
+    Path(box["env"]["FAKE_DOCKER"]).write_text(json.dumps(state))
+    janitor(box, "run", steps=("CRASH",))
+    assert (tmp / "ac-media-ffmpeg-dead").exists()  # its container is down: cannot prove dead
+    state["containers"][0]["running"] = True
+    Path(box["env"]["FAKE_DOCKER"]).write_text(json.dumps(state))
+    out = janitor(box, "run", steps=("CRASH",), FAKE_OPEN=str(tmp / "ac-media-ffmpeg-live"))
+    assert out.returncode == 0, out.stderr
+    assert not (tmp / "ac-media-ffmpeg-dead").exists()
+    assert (tmp / "ac-media-ffmpeg-live").exists() and (tmp / "other-dead").exists()
+    assert "| crash temp |" in next(box["log"].glob("*.md")).read_text()
+
+
+FAKE_ENGINE = """
+import contextlib, json, os, re
+from pathlib import Path
+ENVIRONMENTS = ("staging", "production")
+SHA_RE = re.compile(r"[0-9a-f]{40}")
+class Paths:
+    store = Path(os.environ["FAKE_STORE"])
+class Engine:
+    def __init__(self, paths):
+        self.paths = paths
+    @contextlib.contextmanager
+    def locked(self, *, wait):
+        yield os.environ.get("FAKE_ENGINE_BUSY") != "1"
+    @contextlib.contextmanager
+    def deployment_lock(self):
+        yield
+    def current_core(self, env):
+        return f"{5:040x}" if env == "production" else None
+    def current_web(self, env):
+        return (None, None)
+    def history(self, n):
+        return [{"sha": f"{k:040x}", "result": "success", "environment": "production",
+                 "component": "core"} for k in range(6)]
+    def native_rollback_pins(self):
+        return {f"{0:040x}"}
+    def production_releases(self):
+        return (None, None)
+"""
+
+
+def test_releases_step_runs_the_engine_prune_with_current_plus_two_daily(box: dict) -> None:
+    write_policy(box)
+    engine = box["root"] / "engine"
+    engine.mkdir()
+    (engine / "ac_release.py").write_text(FAKE_ENGINE)
+    store = box["root"] / "store"
+    for n in range(6):
+        (store / f"{n:040x}").mkdir(parents=True)
+        (store / f"{n:040x}/core.tar.gz").write_bytes(b"x" * 100)
+    Path(box["env"]["FAKE_RELEASE_JSON"]).write_text(
+        json.dumps(
+            {
+                "artifacts": [
+                    {"sha": "a" * 40, "bytes": 7, "keep": []},
+                    {"sha": "b" * 40, "bytes": 9, "keep": ["running in production"]},
+                ],
+                "images": [],
+                "removed": ["artifacts/" + "a" * 40],
+                "errors": [],
+            }
+        )
+    )
+    extra = dict(
+        AC_JANITOR_RELEASE_ENGINE_DIR=str(engine),
+        AC_JANITOR_RELEASE_STORE=str(store),
+        AC_JANITOR_PYTHON=sys.executable,
+        FAKE_STORE=str(store),
+    )
+    out = janitor(box, "run", "--dry-run", steps=("RELEASES",), **extra)
+    assert "would remove store bundle" in out.stdout and len(list(store.iterdir())) == 6
+    out = janitor(box, "run", steps=("RELEASES",), **extra)
+    assert out.returncode == 0, out.stderr
+    # Kept: production core current (5) + 2 rollbacks (4, 3) + native pin (0) = current + 2.
+    assert sorted(p.name for p in store.iterdir()) == [f"{n:040x}" for n in (0, 3, 4, 5)]
+    manifest = next(box["log"].glob("*.md")).read_text()
+    assert "| release artifact | artifacts/" + "a" * 40 + " | 7 |" in manifest
+    assert manifest.count("| store bundle |") == 2
+    out = janitor(box, "run", steps=("RELEASES",), **extra)
+    assert "pruned within the last 20 h" in next(box["log"].glob("*.md")).read_text()
+
+
+def test_unbudgeted_growth_is_reported_then_quarantined_once_idle(box: dict) -> None:
+    home = box["root"] / "home"
+    (home / "src").mkdir(parents=True)
+    (home / "bigthing").mkdir()
+    (home / "bigthing/blob.bin").write_bytes(os.urandom(4096))
+    (home / ".config").mkdir()
+    age(home / "bigthing", 3)
+    write_policy(box)
+    sizes = box["root"] / "sizes.json"
+    g = 1024**3
+
+    def snap(big: int, src: int, conf: int) -> None:
+        sizes.write_text(
+            json.dumps(
+                {
+                    str(home): big + src + conf,
+                    str(home / "src"): src,
+                    str(home / "bigthing"): big,
+                    str(home / ".config"): conf,
+                }
+            )
+        )
+
+    t0 = 1796934960
+    snap(1, 1, 1)
+    out = janitor(
+        box,
+        "run",
+        steps=("SIZES", "QUARANTINE"),
+        AC_JANITOR_FAKE_SIZES=str(sizes),
+        AC_JANITOR_NOW=str(t0),
+    )
+    assert out.returncode == 0, out.stderr
+    snap(2 * g, 3 * g, 2 * g)
+    out = janitor(
+        box,
+        "run",
+        steps=("SIZES", "QUARANTINE"),
+        AC_JANITOR_FAKE_SIZES=str(sizes),
+        AC_JANITOR_NOW=str(t0 + 25 * 3600),
+    )
+    assert out.returncode == 0, out.stderr
+    steward = newest_steward(box)
+    assert "growers_25h: +3.00 GB " + str(home / "src") in steward
+    assert "unbudgeted_growth: +2.00 GB " + str(home / "bigthing") in steward
+    queued = jobs(box)
+    assert [j["items"] for j in queued] == [["bigthing"]] and queued[0]["dest"].endswith(".tar.zst")
+    manifest = "\n".join(p.read_text() for p in sorted(box["log"].glob("*.md")))
+    assert ".config (unbudgeted growth): excluded from quarantine" in manifest
+    assert "| worktrees |" in manifest  # budget table
+
+
+def test_rebuild_removes_caches_only_in_idle_unprotected_worktrees(box: dict) -> None:
+    env, src = box["env"], box["src"]
+    write_policy(box)
+    for name in ("wt-old", "dev-live"):
+        repo = src / name
+        repo.mkdir()
+        git("init", "-q", cwd=repo, env=env)
+        (repo / "app.py").write_text("x\n")
+        (repo / "test-results").mkdir()
+        (repo / "test-results/tracked.txt").write_text("kept\n")
+        git("add", ".", cwd=repo, env=env)
+        git("commit", "-qm", "c", cwd=repo, env=env)
+        (repo / "apps/web/.next/cache").mkdir(parents=True)
+        (repo / "apps/web/.next/cache/blob").write_bytes(b"z" * 1000)
+        (repo / ".mypy_cache").mkdir()
+        age(repo, 5)
+    out = janitor(box, "run", steps=("REBUILD",))
+    assert out.returncode == 0, out.stderr
+    assert not (src / "wt-old/apps/web/.next").exists()
+    assert not (src / "wt-old/.mypy_cache").exists()
+    assert (src / "wt-old/app.py").exists() and (src / "wt-old/test-results/tracked.txt").exists()
+    assert (src / "dev-live/apps/web/.next").exists()  # protected source tree
+    assert "git tracks files inside" in next(box["log"].glob("*.md")).read_text()
+
+
+def test_policy_units_and_timers() -> None:
+    alert = (UNITS / "ac-janitor-alert.service").read_text()
+    assert "ExecStart=/usr/local/sbin/ac-janitor alert" in alert and "%%" in alert
+    assert "OnCalendar=*-*-* *:00/15:30" in (UNITS / "ac-janitor-alert.timer").read_text()
+    relay = (UNITS / "ac-janitor-relay.service").read_text()
+    assert "ExecStart=/usr/local/sbin/ac-janitor-drive relay" in relay
+    assert "OnCalendar=*-*-* *:00/5:20" in (UNITS / "ac-janitor-relay.timer").read_text()

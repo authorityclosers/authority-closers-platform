@@ -1,0 +1,11 @@
+[Unit]
+Description=ac-janitor alert: disk used % against the storage policy (warn 75 %%, act 85 %%) -> ALERT file for the Mac
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ac-janitor alert
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=5min
+UMask=0077

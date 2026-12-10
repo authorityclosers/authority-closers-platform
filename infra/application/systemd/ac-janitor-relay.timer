@@ -1,0 +1,9 @@
+[Unit]
+Description=Relay ac's steward reports and disk alerts every 5 minutes
+
+[Timer]
+OnCalendar=*-*-* *:00/5:20
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=ac-janitor relay (nivi): move ac's steward reports and disk alerts to the Mac spool
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ac-janitor-drive relay
+Nice=10
+TimeoutStartSec=10min
+UMask=0077

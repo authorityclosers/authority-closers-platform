@@ -15,14 +15,29 @@ ac-janitor.timer every 6 hours, never calls an LLM, and repeats the steps proven
   lanes      top-level lane/worker outputs idle > N days and unused -> archive jobs.
   tmp        /tmp and /var/tmp entries of non-root users idle > N days and not open.
 
+Storage policy (owner order 11 Dec 2026: "make sure this does not ever happen"): every run also
+reads /etc/ac-storage-policy.conf (human brief: /etc/ac-janitor/POLICY.md), which gives every
+growing thing on the host a budget and a retention, and adds:
+  sizes      one `du` map of the disk (state file) -> free %, top growers in 24 h, budgets.
+  rebuild    .next/.mypy_cache/test-results/... inside worktrees idle > N days (rebuildable).
+  volumes    anonymous Docker volumes no container (running or stopped) uses -> QUARANTINE.
+  releases   daily: the release engine's own prune keeps current + 2 (store and installer copies).
+  crash      known crash-temp dirs (ffmpeg work dirs) older than the start of every container
+             that mounts them -> removed (pattern + owner + age + not-open checks).
+  quarantine unknown big growth outside every policy class, once idle -> QUARANTINE.
+QUARANTINE = archive to the AC Drive (nivi verifies every sha256), hold HOLD_DAYS, then delete
+only if still unchanged and unused. `ac-janitor keep JOB` cancels one. Disk alerts (75 % warn,
+85 % act now, at most once per level per 6 h) go to the Mac as ALERT-<HOST>-disk-<date>-<hhmm>.md
+through the same relay (`ac-janitor alert`, every 15 min, and at the end of every run).
+
 Archive jobs are copied to the AC Google Drive by ac-janitor-drive on nivi (the Drive
 credentials never live here for this purpose). nivi verifies every file's sha256 on Drive
 and sends a receipt to `ac-janitor apply JOB`, which re-checks that nothing changed and
 only then deletes exactly the verified files. Anything uncertain is skipped and listed.
 
 Commands: run [--dry-run] | jobs | stream JOB | apply JOB (receipt JSON on stdin) |
-flush (Drive skips JSON on stdin) | status [--line]. --dry-run lists what would go and
-changes nothing.
+flush (Drive skips JSON on stdin) | status [--line] | alert [--force warn|act] | keep JOB |
+policy. --dry-run lists what would go and changes nothing.
 
 Every run (and every Drive pass that archived or skipped something) leaves one steward file,
 steward-<HOST>-<YYYYMMDD>-<hhmm>.md, in SPOOL/outbox; nivi relays it to the Mac. Fields:
@@ -112,12 +127,28 @@ DEFAULTS: dict[str, str] = {
     "UNIT_DIR": "/etc/systemd/system",
     "TAR": "tar",
     "ZSTD": "zstd",
+    # Storage policy (11 Dec 2026). The policy file is root-owned like this config.
+    "POLICY": "/etc/ac-storage-policy.conf",
+    "STATE": "/var/lib/ac-janitor",
+    "STEP_SIZES": "1",
+    "STEP_REBUILD": "1",
+    "STEP_VOLUMES": "1",
+    "STEP_RELEASES": "1",
+    "STEP_CRASH": "1",
+    "STEP_QUARANTINE": "1",
+    "DU": "du",
+    "DISK_ROOT": "/",
+    "DOCKER_VOLUMES": "/var/lib/docker/volumes",
+    "RELEASE_ENGINE_DIR": "/opt/ac-release/current",
+    "RELEASE_STORE": "/srv/authority-closers/release-store",
+    "PYTHON": "/usr/bin/python3",
 }
 NUMERIC = {
     "STEP_WORKTREES", "STEP_DOCKER", "STEP_BACKUPS", "STEP_LANES", "STEP_TMP",
     "WORKTREE_IDLE_HOURS", "FETCH_MAIN", "DOCKER_KEEP_PER_REPO", "DOCKER_MIN_AGE_HOURS",
     "RELEASE_KEEP", "KEEP_BACKUPS", "LANE_IDLE_DAYS", "TMP_DAYS", "MAX_LOAD",
     "LOAD_WAIT_MINUTES", "STEWARD_UTC_OFFSET_MINUTES",
+    "STEP_SIZES", "STEP_REBUILD", "STEP_VOLUMES", "STEP_RELEASES", "STEP_CRASH", "STEP_QUARANTINE",
 }
 # Never touched, whatever the configuration says.
 HARD_PROTECT = (
@@ -140,13 +171,22 @@ class Fail(Exception):
     """A curated, fail-closed reason."""
 
 
-STEPS = ("worktrees", "docker", "backups", "lanes", "tmp")
+STEPS = ("worktrees", "docker", "backups", "lanes", "tmp", "rebuild", "volumes", "releases",
+         "crash", "quarantine")
 COUNT_KEYS = ("removed", "archived", "queued", "skipped")
+# Job id slug prefix -> the step it belongs to (counts in the archive reports).
+SLUG_STEP = (("bk-", "backups"), ("qv-", "volumes"), ("qx-", "quarantine"))
+
+
+def step_of(job_id: str) -> str:
+    slug = job_id.split("-", 1)[1] if "-" in job_id else ""
+    return next((step for prefix, step in SLUG_STEP if slug.startswith(prefix)), "lanes")
 
 
 def steward_report(cfg: dict[str, str], *, run_time: dt.datetime, kind: str, free_before: int,
                    free_after: int, counts: dict[str, dict[str, int]], freed: int,
-                   reasons: list[str], manifest: str) -> tuple[str, str]:
+                   reasons: list[str], manifest: str,
+                   extra: list[str] | None = None) -> tuple[str, str]:
     """The shared steward line format (same fields on every host). Returns (file name, text)."""
     tally: dict[str, int] = {}
     for why in reasons:
@@ -164,6 +204,7 @@ def steward_report(cfg: dict[str, str], *, run_time: dt.datetime, kind: str, fre
         f"freed_gb: {freed / GIB:.2f}",
         f"skip_reasons: {top or 'none'}",
         f"manifest: {cfg['HOST']}:{manifest}",
+        *(extra or []),
     ]
     return f"steward-{cfg['HOST']}-{local:%Y%m%d-%H%M}.md", "\n".join(lines) + "\n"
 
@@ -224,6 +265,159 @@ def words(value: str) -> list[str]:
     return [w for w in value.split() if w]
 
 
+# ---------------------------------------------------------------- storage policy
+
+POLICY_SECTIONS = {
+    "disk": {"target_used_pct": "70", "warn_used_pct": "75", "act_used_pct": "85",
+             "alert_repeat_hours": "6", "growth_window_hours": "24", "size_depth": "4",
+             "size_min_mb": "50"},
+    "quarantine": {"hold_days": "7", "min_mb": "500", "idle_hours": "48", "growth_mb": "1024",
+                   "roots": "", "exclude": ".* *.sock"},
+}
+CLASS_KEYS = {"paths", "budget_gb", "action", "enforced_by", "retention", "keep", "keep_local",
+              "idle_days", "idle_hours", "rebuild_idle_days", "rebuild_names", "entries", "note"}
+CLASS_ACTIONS = ("clean", "monitor", "quarantine")
+# Policy class key -> janitor setting it drives (the policy is the single source of retention).
+CLASS_SETTINGS = {
+    ("worktrees", "idle_hours"): ("WORKTREE_IDLE_HOURS", 1),
+    ("docker-images", "keep"): ("DOCKER_KEEP_PER_REPO", 1),
+    ("release-artifacts", "keep"): ("RELEASE_KEEP", 3),
+    ("backups", "keep_local"): ("KEEP_BACKUPS", 1),
+    ("lane-outputs", "idle_days"): ("LANE_IDLE_DAYS", 1),
+    ("tmp", "idle_days"): ("TMP_DAYS", 1),
+}
+CRASH_GLOB_RE = re.compile(r"[A-Za-z0-9._-]{4,}\*")
+
+
+def policy_defaults() -> dict:
+    return {"ok": False, "error": "not read", "path": "", "classes": {},
+            **{sec: dict(vals) for sec, vals in POLICY_SECTIONS.items()}}
+
+
+def load_policy(cfg: dict[str, str]) -> dict:
+    """Read the storage policy. Never raises: a bad policy leaves ok=False with the reason, and
+    every policy-driven removal (rebuild, volumes, releases, crash, quarantine) then stays off."""
+    import configparser
+    pol = policy_defaults()
+    path = Path(cfg["POLICY"])
+    pol["path"] = str(path)
+    try:
+        if not path.exists():
+            raise Fail("policy file missing")
+        st = path.stat()
+        if st.st_uid != os.getuid() or st.st_mode & 0o022:
+            raise Fail("policy must be owned by the running user and not group/world writable")
+        parser = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=("#",))
+        parser.optionxform = str  # keys are lower-case by convention; keep them exact
+        parser.read_string(path.read_text(encoding="utf-8"))
+        for sec in parser.sections():
+            vals = dict(parser.items(sec))
+            if sec in POLICY_SECTIONS:
+                bad = set(vals) - set(POLICY_SECTIONS[sec])
+                if bad:
+                    raise Fail(f"unknown key {sorted(bad)[0]} in [{sec}]")
+                pol[sec].update(vals)
+            elif sec.startswith("class:") and re.fullmatch(r"class:[a-z0-9-]{1,40}", sec):
+                bad = set(vals) - CLASS_KEYS
+                if bad:
+                    raise Fail(f"unknown key {sorted(bad)[0]} in [{sec}]")
+                for need in ("paths", "budget_gb", "action", "enforced_by", "retention"):
+                    if not vals.get(need):
+                        raise Fail(f"[{sec}] needs {need}")
+                if vals["action"] not in CLASS_ACTIONS:
+                    raise Fail(f"[{sec}] action must be one of {', '.join(CLASS_ACTIONS)}")
+                if not re.fullmatch(r"[0-9]{1,5}(\.[0-9]{1,2})?", vals["budget_gb"]):
+                    raise Fail(f"[{sec}] budget_gb must be a number")
+                for p in words(vals["paths"]):
+                    if not p.startswith("/") or ".." in p.split("/"):
+                        raise Fail(f"[{sec}] paths must be absolute")
+                for key in ("keep", "keep_local", "idle_days", "idle_hours", "rebuild_idle_days"):
+                    if key in vals and not re.fullmatch(r"[0-9]{1,6}", vals[key]):
+                        raise Fail(f"[{sec}] {key} must be a whole number")
+                pol["classes"][sec[6:]] = vals
+            else:
+                raise Fail(f"unknown section [{sec[:40]}]")
+        for sec in POLICY_SECTIONS:
+            for key, value in pol[sec].items():
+                if key not in ("roots", "exclude") and not re.fullmatch(r"[0-9]{1,6}", value):
+                    raise Fail(f"[{sec}] {key} must be a whole number")
+        d = {k: int(v) for k, v in pol["disk"].items()}
+        if not 0 < d["target_used_pct"] <= d["warn_used_pct"] < d["act_used_pct"] < 100:
+            raise Fail("[disk] needs 0 < target <= warn < act < 100")
+        if int(pol["quarantine"]["hold_days"]) < 1 or int(pol["quarantine"]["idle_hours"]) < 1:
+            raise Fail("[quarantine] hold_days and idle_hours must be >= 1")
+        for root in words(pol["quarantine"]["roots"]):
+            if not root.startswith("/") or root == "/" or hard_protected(Path(root)):
+                raise Fail("[quarantine] roots must be absolute, not / and not hard-protected")
+        for (cls, key), (setting, minimum) in CLASS_SETTINGS.items():
+            value = pol["classes"].get(cls, {}).get(key)
+            if value is not None:
+                if int(value) < minimum:
+                    raise Fail(f"[class:{cls}] {key} must be >= {minimum}")
+                cfg[setting] = value
+        pol["ok"], pol["error"] = True, ""
+    except (Fail, OSError, ValueError, UnicodeDecodeError) as exc:
+        keep_path = pol["path"]
+        pol = policy_defaults()
+        pol["path"], pol["error"] = keep_path, str(exc)[:160]
+    return pol
+
+
+def class_paths(pol: dict) -> list[str]:
+    return [p for vals in pol.get("classes", {}).values() for p in words(vals["paths"])]
+
+
+def covered(pol: dict, path: str) -> str:
+    """The policy class whose paths hold this path, or ''."""
+    for name, vals in pol.get("classes", {}).items():
+        for p in words(vals["paths"]):
+            if path == p or path.startswith(p.rstrip("/") + "/") or fnmatch.fnmatch(path, p):
+                return name
+    return ""
+
+
+def disk_usage(cfg: dict[str, str]) -> tuple[float, int]:
+    """(used %, free bytes) the way df reports Use% (used / (used + available))."""
+    fake = ENV.get("AC_JANITOR_USED_PCT")
+    if fake:
+        return float(fake), free_bytes()
+    st = os.statvfs(cfg["DISK_ROOT"])
+    used = (st.f_blocks - st.f_bfree) * st.f_frsize
+    avail = st.f_bavail * st.f_frsize
+    return (100.0 * used / (used + avail) if used + avail else 0.0), avail
+
+
+def state_dir(cfg: dict[str, str]) -> Path:
+    path = Path(cfg["STATE"])
+    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return path
+
+
+def read_json(path: Path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path: Path, data) -> None:
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
+    tmp.rename(path)
+
+
+def keep_list(cfg: dict[str, str]) -> set[str]:
+    path = Path(cfg["STATE"]) / "keep.list"
+    try:
+        return {x.strip() for x in path.read_text(encoding="utf-8").splitlines() if x.strip()}
+    except OSError:
+        return set()
+
+
+def gb(n: float) -> str:
+    return f"{n / GIB:.2f} GB"
+
+
 def now_utc() -> dt.datetime:
     fake = ENV.get("AC_JANITOR_NOW")
     if fake:
@@ -273,6 +467,12 @@ class Run:
         self.step = ""
         self.dry = False
         self.counts: dict[str, dict[str, int]] = {s: dict.fromkeys(COUNT_KEYS, 0) for s in STEPS}
+        self.policy: dict = {}
+        self.sizes: dict[str, int] = {}
+        self.growth: dict = {}
+        self.held: list[dict] = []
+        self.flagged: list[dict] = []
+        self.budgets: list[dict] | None = None
 
     def count(self, key: str) -> None:
         if self.step in self.counts:
@@ -757,18 +957,22 @@ def job_dir(cfg: dict[str, str], job_id: str) -> Path:
 
 
 def pending_items(cfg: dict[str, str]) -> set[str]:
-    jobs = Path(cfg["SPOOL"]) / "jobs"
+    """Items of every queued job and every held quarantine (never queued twice)."""
     items: set[str] = set()
-    if jobs.is_dir():
-        for j in jobs.iterdir():
-            with contextlib.suppress(OSError, ValueError):
-                job = json.loads((j / "job.json").read_text())
-                items.update(str(Path(job["parent"]) / i) for i in job["items"])
+    for sub in ("jobs", "quarantine"):
+        jobs = Path(cfg["SPOOL"]) / sub
+        if jobs.is_dir():
+            for j in jobs.iterdir():
+                with contextlib.suppress(OSError, ValueError, KeyError):
+                    job = json.loads((j / "job.json").read_text())
+                    items.update(str(Path(job["parent"]) / i) for i in job["items"])
+                    if job.get("volume"):
+                        items.add(f"volume:{job['volume']}")
     return items
 
 
 def queue_job(r: Run, *, slug: str, kind: str, parent: Path, items: list[str], dest: str,
-              remote_root: str = "") -> None:
+              remote_root: str = "", hold_days: int = 0, volume: str = "") -> None:
     cfg = r.cfg
     job_id = f"{r.stamp}-{slug}"[:96]
     files, links = file_records(parent, items)
@@ -777,8 +981,12 @@ def queue_job(r: Run, *, slug: str, kind: str, parent: Path, items: list[str], d
         "remote_root": remote_root, "created": r.stamp,
         "bytes": sum(f["size"] for f in files), "files": files, "links": links,
     }
+    if hold_days:
+        job["hold_days"] = hold_days  # QUARANTINE: verified on Drive, held, then deleted
+    if volume:
+        job["volume"] = volume
     if r.dry:
-        r.queued.append({"id": f"(dry) {job_id}", "kind": kind,
+        r.queued.append({"id": f"(dry) {job_id}", "kind": kind, "hold_days": hold_days,
                          "items": [str(parent / i) for i in items], "bytes": job["bytes"], "dest": dest})
         r.count("queued")
         return
@@ -788,7 +996,7 @@ def queue_job(r: Run, *, slug: str, kind: str, parent: Path, items: list[str], d
     (tmp / "job.json").write_text(json.dumps(job, indent=1, sort_keys=True))
     tmp.rename(target)
     r.queued.append({"id": job_id, "kind": kind, "items": [str(parent / i) for i in items],
-                     "bytes": job["bytes"], "dest": dest})
+                     "bytes": job["bytes"], "dest": dest, "hold_days": hold_days})
     r.count("queued")
 
 
@@ -968,6 +1176,728 @@ def tmp_step(r: Run) -> None:
                 r.skip(str(p), f"tmp check failed: {exc}"[:160])
 
 
+# ---------------------------------------------------------------- safe removal
+
+def remove_entry(root: Path, item: Path) -> int:
+    """Remove one entry that sits directly in root: files by unlink, trees bottom-up without
+    following links or leaving the filesystem. No shell, no rm -rf. Returns bytes removed."""
+    if item.parent != root or os.path.realpath(root) != str(root) or item.name in ("", ".", ".."):
+        raise Fail("entry is not directly inside its canonical root")
+    dev = os.lstat(root).st_dev
+    st = os.lstat(item)
+    if st.st_dev != dev:
+        raise Fail("entry is on another filesystem")
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+        item.unlink()
+        return st.st_size
+    total = 0
+    for dirpath, dirs, files in os.walk(item, topdown=False, onerror=_raise):
+        for name in files:
+            p = os.path.join(dirpath, name)
+            fst = os.lstat(p)
+            if fst.st_dev != dev:
+                raise Fail("a file inside is on another filesystem")
+            total += fst.st_size
+            os.unlink(p)
+        for name in dirs:
+            p = os.path.join(dirpath, name)
+            if os.path.islink(p):
+                os.unlink(p)
+            else:
+                os.rmdir(p)
+    os.rmdir(item)
+    return total
+
+
+def delete_manifest(job: dict) -> list[str]:
+    """Delete exactly the files and links a verified job lists, then its now-empty dirs."""
+    parent = Path(job["parent"])
+    for f in job["files"]:
+        (parent / f["path"]).unlink()
+    for x in job["links"]:
+        (parent / x["path"]).unlink()
+    leftovers = []
+    for item in job["items"]:
+        p = parent / item
+        if p.is_dir() and not p.is_symlink():
+            for root, _dirs, _names in os.walk(p, topdown=False):
+                with contextlib.suppress(OSError):
+                    os.rmdir(root)
+            if p.exists():
+                leftovers.append(item)
+    return leftovers
+
+
+# ---------------------------------------------------------------- sizes, budgets, growth
+
+def du_map(cfg: dict[str, str], depth: int, min_bytes: int) -> dict[str, int]:
+    """One `du` pass over the root filesystem: every directory down to depth, >= min_bytes."""
+    result = subprocess.run(
+        ["nice", "-n", "19", "ionice", "-c3", cfg["DU"], "-x", "-B1", "-0", "-d", str(depth),
+         cfg["DISK_ROOT"]], capture_output=True, timeout=5400, check=False)
+    if result.returncode not in (0, 1) or not result.stdout:
+        raise Fail(f"du failed rc={result.returncode}")
+    sizes: dict[str, int] = {}
+    for rec in result.stdout.split(b"\0"):
+        size, sep, path = rec.decode("utf-8", "replace").partition("\t")
+        if sep and size.isdigit() and int(size) >= min_bytes:
+            sizes[path] = int(size)
+    return sizes
+
+
+def leaf_sizes(sizes: dict[str, int], min_bytes: int) -> dict[str, int]:
+    """Leaves of the map plus '<dir>/*' for what a parent holds outside its listed children."""
+    children: dict[str, int] = {}
+    for path, size in sizes.items():
+        parent = os.path.dirname(path)
+        if parent in sizes and parent != path:
+            children[parent] = children.get(parent, 0) + size
+    out = {}
+    for path, size in sizes.items():
+        if path not in children:
+            out[path] = size
+        elif size - children[path] >= min_bytes:
+            out[path.rstrip("/") + "/*"] = size - children[path]
+    return out
+
+
+def sizes_step(r: Run) -> None:
+    cfg, pol = r.cfg, r.policy
+    disk = {k: int(v) for k, v in pol["disk"].items()}
+    min_b = disk["size_min_mb"] * 1024 * 1024
+    fake = ENV.get("AC_JANITOR_FAKE_SIZES")
+    sizes = read_json(Path(fake), {}) if fake else du_map(cfg, disk["size_depth"], min_b)
+    if not sizes:
+        raise Fail("size map is empty")
+    r.sizes = sizes
+    sdir = state_dir(cfg) / "sizes"
+    sdir.mkdir(exist_ok=True, mode=0o700)
+    now = r.started.timestamp()
+    snaps = []
+    for p in sdir.glob("*.json"):
+        data = read_json(p, None)
+        if isinstance(data, dict) and isinstance(data.get("at"), (int, float)):
+            snaps.append((data["at"], p, data))
+    window = disk["growth_window_hours"] * 3600
+    older = [s for s in snaps if s[0] <= now - window]
+    base = max(older, key=lambda s: s[0]) if older else (
+        min((s for s in snaps if s[0] <= now - 3600), key=lambda s: s[0], default=None))
+    growth = {"window_h": 0.0, "top": [], "unknown": []}
+    if base:
+        growth["window_h"] = round((now - base[0]) / 3600, 1)
+        then = leaf_sizes(base[2]["sizes"], min_b)
+        now_leaves = leaf_sizes(sizes, min_b)
+        deltas = sorted(((size - then.get(p, 0), p) for p, size in now_leaves.items()),
+                        reverse=True)
+        growth["top"] = [{"path": p, "delta": d, "policy": covered(pol, p.removesuffix("/*"))}
+                         for d, p in deltas[:5] if d > 0]
+        limit = int(pol["quarantine"]["growth_mb"]) * 1024 * 1024
+        growth["unknown"] = [{"path": p, "delta": d} for d, p in deltas
+                             if d >= limit and not covered(pol, p.removesuffix("/*"))
+                             and not hard_protected(Path(p.removesuffix("/*")))]
+    r.growth = growth
+    if not r.dry:
+        write_json(sdir / f"{r.stamp}.json", {"at": now, "sizes": sizes})
+        for at, p, _data in snaps:
+            if at < now - 4 * 86400:
+                p.unlink()
+        write_json(state_dir(cfg) / "growth.json", {"at": now, **growth,
+                                                    "budgets": budget_lines(r)})
+
+
+def class_bytes(r: Run, vals: dict) -> int:
+    total = 0
+    for p in words(vals["paths"]):
+        if "*" in p or "?" in p:
+            hits = [k for k in r.sizes if fnmatch.fnmatch(k, p)]
+            total += sum(r.sizes[k] for k in hits
+                         if not any(k.startswith(h + "/") for h in hits if h != k))
+        elif p in r.sizes:
+            total += r.sizes[p]
+        elif Path(p).is_file() and not Path(p).is_symlink():
+            total += os.lstat(p).st_blocks * 512
+        elif Path(p).exists() and p.count("/") > int(r.policy["disk"]["size_depth"]):
+            out = run(["nice", "-n", "19", "ionice", "-c3", r.cfg["DU"], "-sxB1", p], timeout=1800)
+            if out.returncode == 0 and out.stdout.split()[:1] and out.stdout.split()[0].isdigit():
+                total += int(out.stdout.split()[0])
+    return total
+
+
+def budget_lines(r: Run) -> list[dict]:
+    """Use vs budget per policy class (cached per run: the map is taken once, before cleaning)."""
+    out: list[dict] = []
+    if not r.sizes:
+        return out
+    if getattr(r, "budgets", None) is not None:
+        return r.budgets
+    r.budgets = out
+    for name, vals in r.policy.get("classes", {}).items():
+        used = class_bytes(r, vals)
+        budget = float(vals["budget_gb"]) * GIB
+        out.append({"class": name, "bytes": used, "budget": budget, "over": used > budget,
+                    "action": vals["action"]})
+    return out
+
+
+# ---------------------------------------------------------------- rebuild (worktree caches)
+
+def rebuild_step(r: Run) -> None:
+    cfg, pol = r.cfg, r.policy
+    vals = pol["classes"].get("worktrees", {})
+    names = set(words(vals.get("rebuild_names", "")))
+    if not names:
+        r.notes.append("rebuild: no rebuild_names in [class:worktrees]")
+        return
+    idle = int(vals.get("rebuild_idle_days", "3")) * 86400
+    protect = words(cfg["PROTECT_SRC"])
+    src = Path(cfg["SRC"])
+    for entry in sorted(src.iterdir()):
+        if entry.is_symlink() or not entry.is_dir() or not (entry / ".git").exists():
+            continue
+        if any(fnmatch.fnmatch(entry.name, pat) for pat in protect):
+            continue
+        try:
+            if time.time() - newest_mtime(entry, skip_rebuildable=True) < idle:
+                continue
+            found = []
+            for root, dirs, _files in os.walk(entry):
+                depth = root[len(str(entry)):].count("/")
+                hits = [d for d in dirs if d in names]
+                found += [Path(root) / d for d in hits]
+                dirs[:] = [d for d in dirs if d not in names and d not in SKIP_WALK
+                           and d != ".git" and depth < 4]
+            if not found:
+                continue
+            if cwd_users(entry) or named_by_process(entry):
+                r.skip(f"src/{entry.name} caches", "a process uses the worktree")
+                continue
+            for d in found:
+                rel = str(d.relative_to(entry))
+                tracked = git(cfg, owner_of(entry), entry, "ls-files", "--", rel)
+                if tracked.returncode != 0 or tracked.stdout.strip():
+                    r.skip(str(d), "git tracks files inside (or git failed)")
+                    continue
+                if open_files(cfg, d):
+                    r.skip(str(d), "open files inside")
+                    continue
+                if r.dry:
+                    r.remove("would remove rebuildable", str(d), tree_bytes(d), "dry run")
+                    continue
+                size = remove_entry(d.parent, d)
+                days = vals.get("rebuild_idle_days", "3")
+                r.remove("rebuildable", str(d), size,
+                         f"worktree idle > {days} d; untracked; not open",
+                         "rebuilt by the next build/test")
+        except (Fail, OSError, subprocess.SubprocessError) as exc:
+            r.skip(f"src/{entry.name} caches", f"check failed: {exc}"[:160])
+
+
+# ---------------------------------------------------------------- orphan docker volumes
+
+def volumes_step(r: Run) -> None:
+    cfg, pol = r.cfg, r.policy
+    d = cfg["DOCKER"]
+    vals = pol["classes"].get("orphan-volumes", {})
+    idle = int(vals.get("idle_hours", "24")) * 3600
+    hold = int(pol["quarantine"]["hold_days"])
+    queued, kept = pending_items(cfg), keep_list(cfg)
+    vroot = Path(cfg["DOCKER_VOLUMES"])
+    listing = run([d, "volume", "ls", "-q", "--filter", "dangling=true"], timeout=120)
+    if listing.returncode != 0:
+        raise Fail("docker volume ls failed")
+    date = owner_date(r)
+    for name in listing.stdout.split():
+        label = f"volume {name[:12]}"
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", name):
+            r.skip(label, "unexpected volume name")
+            continue
+        if f"volume:{name}" in queued or f"volume:{name}" in kept:
+            continue
+        try:
+            ins = run([d, "volume", "inspect", name], timeout=60)
+            info = json.loads(ins.stdout)[0] if ins.returncode == 0 else None
+            users = run([d, "ps", "-a", "-q", "--filter", f"volume={name}"], timeout=60)
+            if info is None or users.returncode != 0:
+                r.skip(label, "docker could not describe it")
+                continue
+            if users.stdout.strip():
+                r.skip(label, "a container (running or stopped) uses it")
+                continue
+            mount = Path(info.get("Mountpoint", ""))
+            if (info.get("Driver") != "local" or info.get("Options")
+                    or mount != vroot / name / "_data"
+                    or os.path.realpath(mount) != str(mount) or hard_protected(mount)):
+                r.skip(label, "not a plain local volume under the Docker volume root")
+                continue
+            if time.time() - newest_mtime(mount) < idle:
+                r.skip(label, "changed recently")
+                continue
+            if open_files(cfg, mount) or cwd_users(mount):
+                r.skip(label, "open files inside")
+                continue
+            dest = f"{cfg['DRIVE_ARCHIVE']}/{date}/docker-volumes/{name}.tar.zst"
+            queue_job(r, slug=f"qv-{name[:24].lower()}", kind="tar", parent=mount.parent,
+                      items=["_data"], dest=dest, hold_days=hold, volume=name)
+        except (Fail, OSError, ValueError, KeyError, IndexError) as exc:
+            r.skip(label, f"check failed: {exc}"[:160])
+
+
+# ---------------------------------------------------------------- releases (current + 2)
+
+STORE_PRUNE = r"""
+import json, secrets, shutil, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import ac_release as a
+keep_n, dry = int(sys.argv[2]), sys.argv[3] == "1"
+api = ("current_core", "current_web", "history", "native_rollback_pins", "production_releases",
+       "locked", "deployment_lock")
+if not all(hasattr(a, n) for n in ("Engine", "Paths", "ENVIRONMENTS", "SHA_RE")) or not all(
+        hasattr(a.Engine, m) for m in api):
+    print(json.dumps({"skipped": "release engine API changed; store left alone"})); sys.exit(0)
+e = a.Engine(paths=a.Paths())
+
+
+def keep_set():
+    # The engine's own prune_store rules with keep_n recent builds, PLUS current + (keep_n - 1)
+    # rollbacks per environment x component (core, web): "current + 2 per service".
+    keep = {}
+    def add(sha, why):
+        if sha:
+            keep.setdefault(sha, []).append(why)
+    for env in a.ENVIRONMENTS:
+        add(e.current_core(env), f"current core {env}")
+        add(e.current_web(env)[0], f"current web {env}")
+    hist = e.history(10_000)
+    recent = []
+    for entry in reversed(hist):
+        sha = entry.get("sha")
+        if entry.get("result") == "success" and sha and sha not in recent:
+            recent.append(sha)
+            if len(recent) >= keep_n:
+                break
+    for sha in recent:
+        add(sha, f"one of the {keep_n} most recent successful deploys")
+    for sha in e.native_rollback_pins():
+        add(sha, "native transition rollback pin")
+    for rel in e.production_releases():
+        if rel:
+            add(rel.get("core_sha"), "production release core")
+            add(rel.get("web_sha"), "production release web")
+    for env in a.ENVIRONMENTS:
+        for comp in ("core", "web"):
+            seq = []
+            for entry in reversed(hist):
+                if (entry.get("environment") == env and entry.get("component") == comp
+                        and entry.get("result") == "success" and entry.get("sha")
+                        and entry["sha"] not in seq):
+                    seq.append(entry["sha"])
+                if len(seq) >= keep_n:
+                    break
+            for i, sha in enumerate(seq):
+                add(sha, f"{env} {comp} " + ("current" if i == 0 else f"rollback {i}"))
+    return keep
+
+
+with e.locked(wait=False) as ok:
+    if not ok:
+        print(json.dumps({"skipped": "release engine lock busy"})); sys.exit(0)
+    with e.deployment_lock():
+        try:
+            keep = keep_set()
+        except Exception as exc:  # a damaged ledger: keep everything, like the engine does
+            print(json.dumps({"skipped": f"keep set unknown ({type(exc).__name__})"})); sys.exit(0)
+        store, removed = e.paths.store, []
+        for p in sorted(store.iterdir()):
+            if (a.SHA_RE.fullmatch(p.name) and p.name not in keep and p.is_dir()
+                    and not p.is_symlink()):
+                if not dry:
+                    target = store / f".prune-{p.name}.{secrets.token_hex(4)}"
+                    p.rename(target)  # the engine's way: an install never sees half a bundle
+                    shutil.rmtree(target)
+                removed.append(p.name)
+print(json.dumps({"removed": removed, "kept": keep, "dry": dry}))
+"""
+
+
+def releases_step(r: Run) -> None:
+    """Daily: the release engine's own retention with current + 2 (policy keep)."""
+    cfg = r.cfg
+    keep = cfg["RELEASE_KEEP"]
+    mark = state_dir(cfg) / "releases.last"
+    if not r.dry and mark.exists() and time.time() - mark.stat().st_mtime < 20 * 3600:
+        r.notes.append("releases: pruned within the last 20 h; next daily run later")
+        return
+    if release_active(cfg):
+        r.skip("releases", "a release is running")
+        return
+    args = [cfg["RELEASE"], "prune-artifacts", "--keep-recent", keep, "--json"]
+    out = run(args if r.dry else [*args[:2], "--apply", *args[2:]], timeout=1800)
+    if out.returncode != 0:
+        r.skip("installer artifacts", f"ac-release prune-artifacts failed rc={out.returncode}")
+    else:
+        report = json.loads(out.stdout)
+        sizes = {f"artifacts/{a['sha']}": a.get("bytes", 0) for a in report.get("artifacts", [])}
+        doomed = report.get("removed") if not r.dry else [
+            f"artifacts/{a['sha']}" for a in report.get("artifacts", []) if not a.get("keep")]
+        for label in doomed or []:
+            r.remove("would remove release artifact" if r.dry else "release artifact", label,
+                     sizes.get(label, 0), f"release engine prune-artifacts --keep-recent {keep}",
+                     "GHCR / GitHub (re-pull by digest)")
+        for err in report.get("errors", []) or []:
+            r.skip("installer artifacts", f"engine: {err}"[:160])
+    store = Path(cfg["RELEASE_STORE"])
+    before = {p.name: tree_bytes(p) for p in store.iterdir()} if store.is_dir() else {}
+    out = run([cfg["PYTHON"], "-I", "-c", STORE_PRUNE, cfg["RELEASE_ENGINE_DIR"], keep,
+               "1" if r.dry else "0"], timeout=1800)
+    try:
+        res = json.loads(out.stdout.strip().splitlines()[-1]) if out.returncode == 0 else {}
+    except (ValueError, IndexError):
+        res = {}
+    if out.returncode != 0 or not res:
+        r.skip("release store", f"engine store prune failed rc={out.returncode}")
+    elif res.get("skipped"):
+        r.skip("release store", res["skipped"])
+    else:
+        for name in res.get("removed", []):
+            r.remove("would remove store bundle" if r.dry else "store bundle",
+                     f"release-store/{name}", before.get(name, 0),
+                     f"outside the engine keep set: current + {int(keep) - 1} per environment and "
+                     "component, production pair, native pins, recent builds",
+                     "GHCR / GitHub (re-pull by digest)")
+        r.notes.append(f"release store keeps {len(res.get('kept', {}))} bundle(s) + native/")
+    if not r.dry:
+        mark.touch()
+
+
+# ---------------------------------------------------------------- crash temp
+
+def crash_specs(pol: dict) -> list[tuple[Path, str, str, Path]]:
+    """[class:crash-temp] entries = <tmp dir>:<name glob>:<owner>:<container mount source> ..."""
+    specs = []
+    for entry in words(pol["classes"].get("crash-temp", {}).get("entries", "")):
+        parts = entry.split(":")
+        if len(parts) != 4:
+            raise Fail("crash-temp entry needs dir:glob:owner:mount")
+        tmp, glob, owner, mount = Path(parts[0]), parts[1], parts[2], Path(parts[3])
+        inside = str(tmp).startswith(str(mount).rstrip("/") + "/")
+        if (not tmp.is_absolute() or tmp.name != "tmp" or not CRASH_GLOB_RE.fullmatch(glob)
+                or not mount.is_absolute() or not inside):
+            raise Fail(f"crash-temp entry refused: {entry[:80]}")
+        specs.append((tmp, glob, owner, mount))
+    return specs
+
+
+def container_starts(cfg: dict[str, str]) -> list[dict]:
+    d = cfg["DOCKER"]
+    ids = [c["ID"] for c in docker_json_lines(cfg, "ps", "-a", "--no-trunc")]
+    if not ids:
+        return []
+    out = run([d, "container", "inspect", *ids], timeout=300)
+    if out.returncode != 0:
+        raise Fail("docker container inspect failed")
+    found = []
+    for c in json.loads(out.stdout):
+        started = c.get("State", {}).get("StartedAt", "")
+        m = re.match(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})", started)
+        when = (dt.datetime.fromisoformat(m.group(1)).replace(tzinfo=dt.UTC).timestamp()
+                if m else None)
+        found.append({"name": c.get("Name", "?"),
+                      "running": bool(c.get("State", {}).get("Running")), "started": when,
+                      "sources": [x.get("Source", "") for x in c.get("Mounts", [])]})
+    return found
+
+
+def crash_step(r: Run) -> None:
+    import pwd
+    cfg = r.cfg
+    specs = crash_specs(r.policy)
+    if not specs:
+        return
+    containers = container_starts(cfg)
+    for tmp, glob, owner, mount in specs:
+        label = str(tmp)
+        try:
+            uid = pwd.getpwnam(owner).pw_uid if not ENV.get("AC_JANITOR_OWNER") else os.getuid()
+        except KeyError:
+            r.skip(label, f"owner {owner} unknown")
+            continue
+        if not tmp.is_dir() or tmp.is_symlink() or os.path.realpath(tmp) != str(tmp):
+            continue
+        users = [c for c in containers if any(
+            s == str(mount) or str(tmp).startswith(s.rstrip("/") + "/") for s in c["sources"] if s)]
+        if not users or not all(c["running"] and c["started"] for c in users):
+            r.skip(label, "no running container mounts it (cannot prove a temp dir is dead)")
+            continue
+        start = min(c["started"] for c in users)
+        for p in sorted(tmp.iterdir()):
+            if not fnmatch.fnmatch(p.name, glob):
+                continue
+            try:
+                st = p.lstat()
+                if st.st_uid != uid:
+                    r.skip(str(p), f"not owned by {owner}")
+                    continue
+                newest = newest_mtime(p)
+                if newest >= start - 60 or time.time() - newest < 3600:
+                    continue  # may belong to a job of the current container start
+                why = in_use(cfg, p)
+                if why:
+                    r.skip(str(p), why)
+                    continue
+                if r.dry:
+                    r.remove("would remove crash temp", str(p), tree_bytes(p), "dry run")
+                    continue
+                size = remove_entry(tmp, p)
+                when = dt.datetime.fromtimestamp(start, dt.UTC).strftime("%Y-%m-%d %H:%MZ")
+                r.remove("crash temp", str(p), size,
+                         f"matches {glob}, owned by {owner}, last written before every mounting "
+                         f"container started ({when}), not open", "none (scratch of a dead run)")
+            except (Fail, OSError) as exc:
+                r.skip(str(p), f"check failed: {exc}"[:160])
+
+
+# ---------------------------------------------------------------- quarantine
+
+def quarantine_step(r: Run) -> None:
+    held_step(r)
+    unknown_growth_step(r)
+    housekeeping(r)
+
+
+def held_step(r: Run) -> None:
+    """Held items whose hold ended: delete only if still unchanged and unused."""
+    cfg = r.cfg
+    qroot = Path(cfg["SPOOL"]) / "quarantine"
+    if not qroot.is_dir():
+        return
+    now = now_utc().timestamp()
+    done = Path(cfg["SPOOL"]) / "done"
+    for qd in sorted(qroot.iterdir()):
+        if qd.name.startswith("."):
+            continue
+        try:
+            job = json.loads((qd / "job.json").read_text())
+            held = json.loads((qd / "held.json").read_text())
+        except (OSError, ValueError) as exc:
+            r.skip(f"quarantine {qd.name}", f"unreadable: {exc}"[:120])
+            continue
+        entry = {"id": qd.name, "bytes": job["bytes"], "delete_after": held["delete_after"],
+                 "items": [str(Path(job["parent"]) / i) for i in job["items"]], "dest": job["dest"]}
+        if now < held["delete_after"]:
+            r.held.append(entry)
+            continue
+        label = job.get("volume") and f"volume {job['volume'][:12]}" or entry["items"][0]
+        why = ""
+        try:
+            parent = Path(job["parent"])
+            for item in job["items"]:
+                if hard_protected(parent / item) or "/" in item.strip("/") or ".." in item:
+                    raise Fail("unsafe item")
+            why = unchanged(job)
+            if not why:
+                why = next((w for w in (in_use(cfg, parent / i) for i in job["items"]) if w), "")
+            if not why and job.get("volume"):
+                users = run([cfg["DOCKER"], "ps", "-a", "-q", "--filter",
+                             f"volume={job['volume']}"], timeout=60)
+                if users.returncode != 0 or users.stdout.strip():
+                    why = "a container uses the volume now"
+        except Fail as exc:
+            why = str(exc)
+        if why:
+            if "changed" in why or "gone" in why:
+                if not r.dry:
+                    done.mkdir(parents=True, exist_ok=True, mode=0o700)
+                    qd.rename(done / f"{qd.name}.released")
+                r.skip(label, f"quarantine released, data kept: {why}"[:160])
+            else:
+                r.held.append(entry)
+                r.skip(label, f"quarantine due but {why}; retry next run"[:160])
+            continue
+        if r.dry:
+            r.remove("would delete quarantined", label, job["bytes"], "dry run", job["dest"])
+            continue
+        try:
+            if job.get("volume"):
+                rm = run([cfg["DOCKER"], "volume", "rm", job["volume"]], timeout=300)
+                if rm.returncode != 0:
+                    raise Fail("docker volume rm refused")
+            else:
+                delete_manifest(job)
+        except (Fail, OSError) as exc:
+            r.skip(label, f"quarantine delete failed: {exc}"[:160])
+            continue
+        done.mkdir(parents=True, exist_ok=True, mode=0o700)
+        qd.rename(done / f"{qd.name}.deleted")
+        verified = dt.datetime.fromtimestamp(held["verified_at"], dt.UTC).strftime("%Y-%m-%d")
+        days = held.get("hold_days", "?")
+        r.remove("quarantine", label, job["bytes"],
+                 f"Drive copy verified {verified}; held {days} d; unchanged; unused", job["dest"])
+
+
+def quarantine_units(r: Run, path: str) -> list[Path]:
+    """The top-level entries of a quarantine root that a flagged path belongs to."""
+    roots = words(r.policy["quarantine"]["roots"])
+    star = path.endswith("/*")
+    base = path.removesuffix("/*")
+    min_b = int(r.policy["quarantine"]["min_mb"]) * 1024 * 1024
+    for root in roots:
+        if base == root:
+            # Growth in the root's own entries: its big direct children. A directory too small
+            # for the size map is below min_mb anyway; '<root>/*' growth can only be files.
+            units = []
+            for p in Path(root).iterdir():
+                with contextlib.suppress(OSError):
+                    is_dir = p.is_dir() and not p.is_symlink()
+                    if star and is_dir:
+                        continue
+                    size = r.sizes.get(str(p), 0) if is_dir else p.lstat().st_size
+                    if size >= min_b:
+                        units.append(p)
+            return units
+        if base.startswith(root.rstrip("/") + "/"):
+            return [Path(root) / base[len(root.rstrip("/")) + 1:].split("/")[0]]
+    return []
+
+
+def unknown_growth_step(r: Run) -> None:
+    """Big growth no policy class covers: report it; once idle, archive -> hold -> delete."""
+    cfg, pol = r.cfg, r.policy
+    q = pol["quarantine"]
+    watch_path = state_dir(cfg) / "watch.json"
+    watch = read_json(watch_path, {})
+    now = now_utc().timestamp()
+    for g in r.growth.get("unknown", []):
+        units = quarantine_units(r, g["path"])
+        r.flagged.append({"path": g["path"], "delta": g["delta"],
+                          "units": [str(u) for u in units]})
+        for u in units:
+            watch.setdefault(str(u), {"flagged": now, "growth": g["delta"], "from": g["path"]})
+    queued, kept = pending_items(cfg), keep_list(cfg)
+    excl = words(q["exclude"])
+    idle = int(q["idle_hours"]) * 3600
+    min_b = int(q["min_mb"]) * 1024 * 1024
+    date = owner_date(r)
+    for unit_s, info in sorted(watch.items()):
+        unit = Path(unit_s)
+        drop = not (unit.exists() or unit.is_symlink()) or unit_s in queued or unit_s in kept \
+            or covered(pol, unit_s) or now - info.get("flagged", now) > 30 * 86400
+        if drop:
+            watch.pop(unit_s, None)
+            continue
+        label = f"{unit_s} (unbudgeted growth)"
+        try:
+            if any(fnmatch.fnmatch(unit.name, pat) for pat in excl) or hard_protected(unit):
+                r.skip(label, "excluded from quarantine (hidden/config); needs a human")
+                continue
+            if time.time() - newest_mtime(unit) < idle:
+                r.skip(label, f"still changing; quarantine after {q['idle_hours']} h idle")
+                continue
+            size = tree_bytes(unit)
+            if size < min_b:
+                watch.pop(unit_s, None)
+                continue
+            why = in_use(cfg, unit)
+            if not why and referenced(cfg, unit):
+                why = "named by a unit, script or worker brief"
+            if not why:
+                why = secret_or_repo([unit], allow_repo=False)
+            if why:
+                r.skip(label, why)
+                continue
+            slug = "qx-" + re.sub(r"[^a-z0-9]+", "-", unit_s.lower()).strip("-")
+            dest_name = re.sub(r"[^A-Za-z0-9._-]+", "_", unit_s.strip("/"))
+            queue_job(r, slug=slug[:60], kind="tar", parent=unit.parent, items=[unit.name],
+                      dest=f"{cfg['DRIVE_ARCHIVE']}/{date}/quarantine/{dest_name}.tar.zst",
+                      hold_days=int(q["hold_days"]))
+            watch.pop(unit_s, None)
+        except (Fail, OSError) as exc:
+            r.skip(label, f"check failed: {exc}"[:160])
+    if not r.dry:
+        write_json(watch_path, watch)
+
+
+def housekeeping(r: Run) -> None:
+    """The janitor's own files: done jobs > 60 d, manifests > 90 d."""
+    if r.dry:
+        return
+    cutoff = time.time()
+    for folder, days in ((Path(r.cfg["SPOOL"]) / "done", 60), (Path(r.cfg["LOGDIR"]), 90)):
+        if not folder.is_dir():
+            continue
+        for p in folder.iterdir():
+            with contextlib.suppress(OSError, Fail):
+                if cutoff - p.lstat().st_mtime > days * 86400 and (
+                        folder.name == "done" or re.fullmatch(r"\d{4}-\d{2}-\d{2}\.md", p.name)):
+                    remove_entry(folder, p)
+
+
+# ---------------------------------------------------------------- disk alerts
+
+def alert_text(cfg: dict[str, str], pol: dict, level: str, pct: float, free: int,
+               when: dt.datetime, test: bool) -> str:
+    d = pol["disk"]
+    local = when + dt.timedelta(minutes=int(cfg["STEWARD_UTC_OFFSET_MINUTES"]))
+    growth = read_json(Path(cfg["STATE"]) / "growth.json", {})
+    title = "ACT NOW" if level == "act" else "WARNING"
+    lines = [
+        f"# ALERT {cfg['HOST']} disk {title}{' (TEST)' if test else ''}: {pct:.1f}% used",
+        f"host: {cfg['HOST']}",
+        f"time: {local:%Y-%m-%d %H:%M} IST ({when:%Y-%m-%dT%H:%MZ})",
+        f"level: {level} (warn >= {d['warn_used_pct']}%, act >= {d['act_used_pct']}%, "
+        f"target <= {d['target_used_pct']}%)",
+        f"used_pct: {pct:.1f}",
+        f"free_gb: {free / GIB:.1f}",
+    ]
+    if growth.get("top"):
+        lines.append(f"top_growers_{growth.get('window_h', 0):g}h: " + "; ".join(
+            f"+{g['delta'] / GIB:.2f} GB {g['path']}" + ("" if g.get("policy") else " (no policy)")
+            for g in growth["top"]))
+    over = [b for b in growth.get("budgets", []) if b.get("over")]
+    if over:
+        lines.append("over_budget: " + "; ".join(
+            f"{b['class']} {b['bytes'] / GIB:.1f}/{b['budget'] / GIB:.0f} GB" for b in over))
+    last = read_json(Path(cfg["LOGDIR"]) / "last-run.json", {})
+    if last.get("line"):
+        lines.append(f"janitor_last_run: {last['line'][:300]}")
+    lines += [
+        f"policy: {pol['path']} ({'ok' if pol['ok'] else 'INVALID: ' + pol['error']}); "
+        "brief /etc/ac-janitor/POLICY.md",
+        "do: " + ("act now: run `ac-janitor run --dry-run` then `systemctl start ac-janitor`, "
+                  "free the over-budget classes above (POLICY.md 'When an alert arrives'), do "
+                  "not start new image pulls or big copies on ac until below the act line"
+                  if level == "act" else
+                  "plan: check the growers and over-budget classes above; the janitor cleans what "
+                  "the policy allows every 6 h"),
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def check_alert(cfg: dict[str, str], pol: dict, force: str = "") -> str:
+    """Write ALERT-<host>-disk-<date>-<hhmm>.md at most once per level per repeat window."""
+    d = {k: int(v) for k, v in pol["disk"].items()}
+    pct, free = disk_usage(cfg)
+    level = "act" if pct >= d["act_used_pct"] else "warn" if pct >= d["warn_used_pct"] else ""
+    if force:
+        level = force
+    if not level:
+        return f"disk {pct:.1f}% used: below the warn line ({d['warn_used_pct']}%)"
+    path = state_dir(cfg) / "alerts.json"
+    with locked(dict(cfg, LOCK=str(Path(cfg["STATE"]) / "alert.lock")), wait=True):
+        state = read_json(path, {})
+        key = f"test-{level}" if force else level
+        now = now_utc()
+        if now.timestamp() - state.get(key, 0) < d["alert_repeat_hours"] * 3600:
+            hours = d["alert_repeat_hours"]
+            return f"disk {pct:.1f}% used: {level} alert already sent within {hours} h"
+        text = alert_text(cfg, pol, level, pct, free, now, bool(force))
+        local = now + dt.timedelta(minutes=int(cfg["STEWARD_UTC_OFFSET_MINUTES"]))
+        target = put_outbox(cfg, f"ALERT-{cfg['HOST']}-disk-{local:%Y%m%d-%H%M}.md", text)
+        state[key] = now.timestamp()
+        write_json(path, state)
+    return f"disk {pct:.1f}% used: {level} alert written {target.name}"
+
+
 # ---------------------------------------------------------------- commands
 
 @contextlib.contextmanager
@@ -1012,11 +1942,19 @@ def write_manifest(r: Run) -> str:
         md += ["", "Skipped:", ""] + [f"- {w}: {why}" for w, why in r.skips]
     if r.notes:
         md += ["", "Notes:", ""] + [f"- {n}" for n in r.notes]
+    extra = policy_lines(r)
+    md += ["", "Storage policy:", ""] + [f"- {x}" for x in extra]
+    budgets = budget_lines(r) if r.sizes else []
+    if budgets:
+        md += ["", "| class | used GB | budget GB | action |", "|---|---|---|---|"]
+        md += [f"| {b['class']} | {b['bytes'] / GIB:.2f} | {b['budget'] / GIB:.0f} | {b['action']}"
+               f"{' OVER' if b['over'] else ''} |" for b in budgets]
     if not r.dry:
         with (logdir / f"{r.started:%Y-%m-%d}.md").open("a", encoding="utf-8") as f:
             f.write("\n".join(md) + "\n")
     summary = {"stamp": r.stamp, "line": line, "free_before": r.free_before, "free_after": after,
-               "removed": r.removed, "queued": r.queued, "skips": r.skips, "steps": r.steps}
+               "removed": r.removed, "queued": r.queued, "skips": r.skips, "steps": r.steps,
+               "policy": extra, "held": r.held, "flagged": r.flagged, "growth": r.growth}
     if r.dry:
         print("\n".join(md))
         return line
@@ -1024,14 +1962,54 @@ def write_manifest(r: Run) -> str:
     name, text = steward_report(
         cfg, run_time=r.started, kind="janitor", free_before=r.free_before, free_after=after,
         counts=r.counts, freed=freed, reasons=[why for _w, why in r.skips],
-        manifest=f"{logdir}/{r.started:%Y-%m-%d}.md")
+        manifest=f"{logdir}/{r.started:%Y-%m-%d}.md", extra=extra)
     put_outbox(cfg, name, text)
     return line
 
 
+def policy_lines(r: Run) -> list[str]:
+    """The storage-policy lines every report carries (free %, growers, budgets, quarantine)."""
+    pol = r.policy or policy_defaults()
+    d = pol["disk"]
+    pct, free = disk_usage(r.cfg)
+    out = [f"used_pct: {pct:.1f} (free {free / GIB:.1f} GB; target <= {d['target_used_pct']}, "
+           f"warn {d['warn_used_pct']}, act {d['act_used_pct']})"]
+    g = r.growth
+    if g.get("top"):
+        out.append(f"growers_{g['window_h']:g}h: " + "; ".join(
+            f"+{x['delta'] / GIB:.2f} GB {x['path']}" + ("" if x["policy"] else " (no policy)")
+            for x in g["top"]))
+    else:
+        out.append("growers_24h: " + (
+            "none" if g else "no size map yet (first run or sizes step off)"))
+    over = [b for b in (budget_lines(r) if r.sizes else []) if b["over"]]
+    out.append("over_budget: " + ("; ".join(
+        f"{b['class']} {b['bytes'] / GIB:.1f}/{b['budget'] / GIB:.0f} GB" for b in over) or "none"))
+    out.append("unbudgeted_growth: " + ("; ".join(
+        f"+{f['delta'] / GIB:.2f} GB {f['path']}" for f in r.flagged) or "none"))
+    biggest = sorted(r.removed, key=lambda x: -x["bytes"])[:5]
+    out.append("cleaned: " + ("; ".join(f"{x['kind']} {x['item']} ({x['bytes'] / GIB:.2f} GB)"
+                                         for x in biggest) or "nothing"))
+    newq = [q for q in r.queued if q.get("hold_days")]
+    held_b = sum(h["bytes"] for h in r.held)
+    nxt = min((h["delete_after"] for h in r.held), default=0)
+    new_b = sum(q["bytes"] for q in newq)
+    nxt_s = f", next delete {dt.datetime.fromtimestamp(nxt, dt.UTC):%Y-%m-%d}" if nxt else ""
+    gone = sum(1 for x in r.removed if x["kind"] == "quarantine")
+    out.append(f"quarantine: queued {len(newq)} ({new_b / GIB:.2f} GB); held {len(r.held)} "
+               f"({held_b / GIB:.2f} GB{nxt_s}); deleted {gone}")
+    out.append(f"policy: {pol['path']} " + (f"ok ({len(pol['classes'])} classes)" if pol["ok"]
+                                             else f"INVALID: {pol['error']} (policy steps off)"))
+    return out
+
+
 def drop_obsolete_jobs(r: Run) -> None:
     """A job whose items are all gone (removed by hand or by an earlier clean) can never apply."""
-    jobs = Path(r.cfg["SPOOL"]) / "jobs"
+    for sub in ("jobs", "quarantine"):
+        _drop_obsolete(r, Path(r.cfg["SPOOL"]) / sub)
+
+
+def _drop_obsolete(r: Run, jobs: Path) -> None:
     if not jobs.is_dir():
         return
     for jd in sorted(jobs.iterdir()):
@@ -1047,19 +2025,32 @@ def drop_obsolete_jobs(r: Run) -> None:
                 r.notes.append(f"dropped job {jd.name}: its items are already gone")
 
 
+POLICY_STEPS = ("sizes", "rebuild", "volumes", "releases", "crash", "quarantine")
+
+
 def cmd_run(cfg: dict[str, str], dry: bool = False) -> int:
     with locked(cfg, wait=False):
+        pol = load_policy(cfg)  # may set retention keys in cfg (the policy is authoritative)
         r = Run(cfg)
         r.dry = dry
+        r.policy = pol
         if not dry:
             drop_obsolete_jobs(r)
-        steps = [("worktrees", "STEP_WORKTREES", worktree_step), ("docker", "STEP_DOCKER", docker_step),
+        steps = [("sizes", "STEP_SIZES", sizes_step),
+                 ("worktrees", "STEP_WORKTREES", worktree_step),
+                 ("rebuild", "STEP_REBUILD", rebuild_step),
+                 ("docker", "STEP_DOCKER", docker_step), ("volumes", "STEP_VOLUMES", volumes_step),
+                 ("releases", "STEP_RELEASES", releases_step),
                  ("backups", "STEP_BACKUPS", backups_step), ("lanes", "STEP_LANES", lanes_step),
-                 ("tmp", "STEP_TMP", tmp_step)]
+                 ("tmp", "STEP_TMP", tmp_step), ("crash", "STEP_CRASH", crash_step),
+                 ("quarantine", "STEP_QUARANTINE", quarantine_step)]
         for name, key, fn in steps:
             r.step = name
             if cfg[key] != "1":
                 r.steps.append({"step": name, "result": "disabled"})
+                continue
+            if name in POLICY_STEPS and not pol["ok"]:
+                r.steps.append({"step": name, "result": f"off: policy {pol['error']}"[:200]})
                 continue
             if not load_ok(cfg):
                 r.steps.append({"step": name, "result": f"skipped: load above {cfg['MAX_LOAD']}"})
@@ -1074,7 +2065,51 @@ def cmd_run(cfg: dict[str, str], dry: bool = False) -> int:
                 r.steps.append({"step": name, "result": f"stopped: {exc}"[:200]})
                 r.skip(name, f"step stopped: {exc}"[:160])
         print(write_manifest(r))
+    if not dry:
+        with contextlib.suppress(Fail, OSError):
+            print(check_alert(cfg, r.policy))
     return 0
+
+
+def cmd_alert(cfg: dict[str, str], force: str) -> int:
+    if force not in ("", "warn", "act"):
+        raise Fail("--force takes warn or act")
+    print(check_alert(cfg, load_policy(cfg), force))
+    return 0
+
+
+def cmd_keep(cfg: dict[str, str], job_id: str) -> int:
+    """Cancel a queued or held QUARANTINE: the data stays and is never queued again."""
+    with locked(cfg, wait=True):
+        for sub in ("jobs", "quarantine"):
+            jd = Path(cfg["SPOOL"]) / sub / job_id
+            if JOB_ID_RE.fullmatch(job_id) and (jd / "job.json").is_file():
+                job = json.loads((jd / "job.json").read_text())
+                if not job.get("hold_days"):
+                    raise Fail("only quarantine jobs can be kept")
+                keep = [f"volume:{job['volume']}"] if job.get("volume") else [
+                    str(Path(job["parent"]) / i) for i in job["items"]]
+                with (state_dir(cfg) / "keep.list").open("a", encoding="utf-8") as f:
+                    f.write("".join(k + "\n" for k in keep))
+                done = Path(cfg["SPOOL"]) / "done"
+                done.mkdir(parents=True, exist_ok=True, mode=0o700)
+                jd.rename(done / f"{job_id}.kept")
+                print(f"kept {', '.join(keep)}; never quarantined again "
+                      f"(state {cfg['STATE']}/keep.list)")
+                return 0
+    raise Fail("no queued or held quarantine with that id")
+
+
+def cmd_policy(cfg: dict[str, str]) -> int:
+    pol = load_policy(cfg)
+    print(json.dumps({"path": pol["path"], "ok": pol["ok"], "error": pol["error"],
+                      "disk": pol["disk"], "quarantine": pol["quarantine"],
+                      "classes": {k: {x: v[x] for x in ("paths", "budget_gb", "action")}
+                                  for k, v in pol["classes"].items()},
+                      "janitor_settings": {k: cfg[k] for k in (
+                          "WORKTREE_IDLE_HOURS", "DOCKER_KEEP_PER_REPO", "RELEASE_KEEP",
+                          "KEEP_BACKUPS", "LANE_IDLE_DAYS", "TMP_DAYS")}}, indent=1))
+    return 0 if pol["ok"] else 1
 
 
 def cmd_jobs(cfg: dict[str, str]) -> int:
@@ -1165,45 +2200,56 @@ def cmd_apply(cfg: dict[str, str], job_id: str, receipt_text: str) -> int:
             why = unchanged(job)
             if why:
                 raise Fail(why)
-            # Delete exactly the verified files and links, then the now-empty directories.
-            for f in job["files"]:
-                (parent / f["path"]).unlink()
-            for x in job["links"]:
-                (parent / x["path"]).unlink()
-            leftovers = []
-            for item in job["items"]:
-                p = parent / item
-                if p.is_dir() and not p.is_symlink():
-                    for root, _dirs, _names in os.walk(p, topdown=False):
-                        with contextlib.suppress(OSError):
-                            os.rmdir(root)
-                    if p.exists():
-                        leftovers.append(item)
-            result.update(deleted=True, leftovers=leftovers, bytes=job["bytes"],
-                          dest=receipt.get("dest", job["dest"]))
-            done = Path(cfg["SPOOL"]) / "done"
-            done.mkdir(parents=True, exist_ok=True, mode=0o700)
             (jd / "receipt.json").write_text(json.dumps(receipt, indent=1))
-            jd.rename(done / jd.name)
+            hold = int(job.get("hold_days", 0))
+            if hold:
+                # QUARANTINE: the Drive copy is verified; keep the data HOLD days, then the run's
+                # quarantine step deletes it only if it is still unchanged and unused.
+                now = now_utc()
+                after = now + dt.timedelta(days=hold)
+                write_json(jd / "held.json", {"verified_at": now.timestamp(), "hold_days": hold,
+                                              "delete_after": after.timestamp(),
+                                              "dest": receipt.get("dest", job["dest"])})
+                qroot = Path(cfg["SPOOL"]) / "quarantine"
+                qroot.mkdir(parents=True, exist_ok=True, mode=0o700)
+                jd.rename(qroot / jd.name)
+                result.update(quarantined=True, delete_after=f"{after:%Y-%m-%d}",
+                              dest=receipt.get("dest", job["dest"]))
+            else:
+                # Delete exactly the verified files and links, then the now-empty directories.
+                leftovers = delete_manifest(job)
+                result.update(deleted=True, leftovers=leftovers, bytes=job["bytes"],
+                              dest=receipt.get("dest", job["dest"]))
+                done = Path(cfg["SPOOL"]) / "done"
+                done.mkdir(parents=True, exist_ok=True, mode=0o700)
+                jd.rename(done / jd.name)
         except (Fail, OSError) as exc:
             result["error"] = str(exc)[:200]
         logdir = Path(cfg["LOGDIR"])
         logdir.mkdir(parents=True, exist_ok=True, mode=0o750)
         stamp = now_utc().strftime("%Y-%m-%d")
-        line = (f"- {now_utc():%H:%MZ} archive {job_id}: "
-                + (f"deleted {len(job['files'])} verified file(s), {job['bytes']} bytes; copy {result.get('dest')}"
-                   + (f"; left (not empty) {result['leftovers']}" if result.get("leftovers") else "")
-                   if result["deleted"] else f"KEPT ({result.get('error')})"))
+        if result.get("quarantined"):
+            what = (f"QUARANTINED {len(job['files'])} verified file(s), {job['bytes']} bytes; copy "
+                    f"{result.get('dest')}; deletes after {result['delete_after']} unless "
+                    f"`ac-janitor keep {job_id}`")
+        elif result["deleted"]:
+            left = result.get("leftovers")
+            what = (f"deleted {len(job['files'])} verified file(s), {job['bytes']} bytes; "
+                    f"copy {result.get('dest')}" + (f"; left (not empty) {left}" if left else ""))
+        else:
+            what = f"KEPT ({result.get('error')})"
         with (logdir / f"{stamp}.md").open("a", encoding="utf-8") as f:
-            f.write(line + "\n")
-        step = "backups" if job_id.split("-", 1)[1].startswith("bk-") else "lanes"
-        record = {"job": job_id, "step": step, "deleted": result["deleted"],
-                  "reason": result.get("error", ""), "bytes": job["bytes"] if result["deleted"] else 0,
-                  "free_before": free_before, "free_after": free_bytes(), "at": now_utc().isoformat()}
+            f.write(f"- {now_utc():%H:%MZ} archive {job_id}: {what}\n")
+        record = {"job": job_id, "step": step_of(job_id), "deleted": result["deleted"],
+                  "quarantined": bool(result.get("quarantined")),
+                  "reason": result.get("error", ""),
+                  "bytes": job["bytes"] if result["deleted"] else 0,
+                  "free_before": free_before, "free_after": free_bytes(),
+                  "at": now_utc().isoformat()}
         with (Path(cfg["SPOOL"]) / "applied.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps(record) + "\n")
         print(json.dumps(result))
-        return 0 if result["deleted"] else 3
+        return 0 if result["deleted"] or result.get("quarantined") else 3
 
 
 def cmd_flush(cfg: dict[str, str], drive_text: str) -> int:
@@ -1220,11 +2266,14 @@ def cmd_flush(cfg: dict[str, str], drive_text: str) -> int:
             return 0
         counts = {s: dict.fromkeys(COUNT_KEYS, 0) for s in STEPS}
         reasons = []
+        held = 0
         for rec in records:
-            if rec["deleted"]:
-                counts[rec["step"]]["archived"] += 1
+            step = rec["step"] if rec.get("step") in STEPS else "lanes"
+            if rec["deleted"] or rec.get("quarantined"):
+                counts[step]["archived"] += 1
+                held += 1 if rec.get("quarantined") else 0
             else:
-                counts[rec["step"]]["skipped"] += 1
+                counts[step]["skipped"] += 1
                 reasons.append(rec["reason"] or "kept")
         for sk in drive_skips:
             step = sk.get("step") if sk.get("step") in STEPS else "backups"
@@ -1233,10 +2282,15 @@ def cmd_flush(cfg: dict[str, str], drive_text: str) -> int:
         now = now_utc()
         free_now = free_bytes()
         before = records[0]["free_before"] if records else free_now
+        pct, _free = disk_usage(cfg)
+        extra = [f"used_pct: {pct:.1f}"]
+        if held:
+            extra.append(f"quarantine: {held} newly held (Drive copy verified; deleted after "
+                         f"{load_policy(dict(cfg))['quarantine']['hold_days']} d)")
         name, text = steward_report(
             cfg, run_time=now, kind="archive", free_before=before, free_after=free_now,
             counts=counts, freed=sum(r["bytes"] for r in records), reasons=reasons,
-            manifest=f"{cfg['LOGDIR']}/{now:%Y-%m-%d}.md")
+            manifest=f"{cfg['LOGDIR']}/{now:%Y-%m-%d}.md", extra=extra)
         put_outbox(cfg, name, text)
         if applied.exists():
             done = spool / "done"
@@ -1271,6 +2325,12 @@ def main(argv: list[str]) -> int:
             return cmd_flush(cfg, sys.stdin.read())
         if argv[0] == "status":
             return cmd_status(cfg, "--line" in argv)
+        if argv[0] == "alert":
+            return cmd_alert(cfg, argv[argv.index("--force") + 1] if "--force" in argv[:-1] else "")
+        if argv[0] == "keep" and len(argv) == 2:
+            return cmd_keep(cfg, argv[1])
+        if argv[0] == "policy":
+            return cmd_policy(cfg)
         print(__doc__, file=sys.stderr)
         return 2
     except Fail as exc:
