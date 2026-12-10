@@ -131,6 +131,27 @@ def test_latest_repeat_sort_and_never_keep_leads_unchanged(rows: SimpleNamespace
         assert updated.replace(tzinfo=UTC) == NOW
 
 
+def test_age_filters_use_the_same_activity_date_as_the_older_rule(rows: SimpleNamespace) -> None:
+    eleven_weeks = rows.add(
+        last_contact_at=NOW - timedelta(days=77), created_at=NOW - timedelta(days=100)
+    )
+    two_months = rows.add(created_at=NOW - timedelta(days=60))
+    repeat = rows.add(created_at=NOW - timedelta(days=100))
+    rows.repeat(repeat, NOW - timedelta(days=20))
+    assert rows.get() == [eleven_weeks, two_months]
+    for band, expected in (("30-60", [two_months]), ("60-90", [eleven_weeks])):
+        at = older_leads.last_touched()
+        assert (
+            rows.conn.scalars(
+                select(Lead.id).where(
+                    older_leads.predicate(NOW, 30),
+                    older_leads.age_band(NOW, cast(older_leads.AgeBand, band), at),
+                )
+            ).all()
+            == expected
+        )
+
+
 @pytest.mark.parametrize("days", [14, 30, 60, 90, None])
 def test_workspace_setting_accepts_each_choice(days: older_leads.OlderDays | None) -> None:
     assert older_leads.days({older_leads.KEY: days}) == days

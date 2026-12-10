@@ -78,6 +78,17 @@
     flex: none;
   }
 
+  .notice[data-leads] {
+    background: var(--sx-fill);
+    border-radius: 8px;
+    padding: 8px 12px;
+  }
+
+  .notice[data-leads] a {
+    margin-inline-start: auto;
+    white-space: nowrap;
+  }
+
   .filters {
     display: flex;
     flex-wrap: wrap;

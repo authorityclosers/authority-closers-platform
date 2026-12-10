@@ -2332,7 +2332,7 @@ class LeadDesk:
                     where.append(Lead.owner_person_id.is_(None))
                 elif owner_state == "left":
                     where.extend((Lead.owner_person_id.is_not(None), ~older_leads.active_owner()))
-            elif not search:
+            else:
                 where.append(~older)
         if shelf is not None:
             # The Archived list and the Bin (shelf.py): every side, no work view; the Bin
@@ -2609,7 +2609,7 @@ class LeadDesk:
             )
         ).all()
         rows = await self._rows(leads)
-        if inactive_only or mark_older or (fresh and search):
+        if inactive_only or mark_older:
             rows = await self.mark_older(rows)
         if view == "to_call" and waiting:
             # A missed call's row says so: "Missed call 4 min ago · 2 calls".

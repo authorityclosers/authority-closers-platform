@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { AcquisitionShell } from "../../../acquisition-shell";
+import { displayName } from "../../../display-name";
 import {
   readJourney,
   readPipelines,
@@ -446,7 +447,7 @@ function OlderList({ me }: { me: Me }) {
                         {canWork ? (
                           <input
                             type="checkbox"
-                            aria-label={`Select ${row.name}`}
+                            aria-label={`Select ${displayName(row.name)}`}
                             checked={active}
                             onChange={() =>
                               setSelected({
@@ -465,7 +466,7 @@ function OlderList({ me }: { me: Me }) {
                           className={styles.name}
                           onClick={() => setLeadId(row.lead_id)}
                         >
-                          {row.name}
+                          {displayName(row.name)}
                         </button>
                         <small>
                           {row.phone ??
@@ -504,7 +505,9 @@ function OlderList({ me }: { me: Me }) {
                         >
                           {row.owner_left
                             ? "Owner left the team"
-                            : (row.owner_name ?? "No person")}
+                            : row.owner_name
+                              ? displayName(row.owner_name)
+                              : "No person"}
                         </span>
                       </td>
                       <td>

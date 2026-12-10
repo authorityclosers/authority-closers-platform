@@ -2528,7 +2528,7 @@ export function LeadsRoute({
                 />
               </div>
               {calm && view !== TEST && !query ? (
-                <OlderNotice count={numbers?.older} />
+                <OlderNotice count={numbers?.older} leads />
               ) : null}
               <ListView
                 onTopLead={setTopLead}
