@@ -362,6 +362,28 @@ it("sorts the sellers by a column, exports them, and reads the month", async () 
   );
 });
 
+it("exports a seller name that looks like a formula as text (B30)", () => {
+  const names = exportCsv([
+    seller({ name: '=HYPERLINK("https://x.test","go")' }),
+    seller({ name: "@SUM(A1)" }),
+    seller({ name: " +91 98" }),
+    seller({ name: "-Ravi" }),
+    seller({ name: "Asha, Fictional" }),
+    seller({ name: "Ravi Fictional" }),
+  ])
+    .split("\n")
+    .slice(1);
+  expect(names).toHaveLength(6);
+  expect(names[0].startsWith(`"'=HYPERLINK(""https://x.test"",""go"")",`)).toBe(
+    true,
+  );
+  expect(names[1].startsWith("'@SUM(A1),")).toBe(true);
+  expect(names[2].startsWith("' +91 98,")).toBe(true);
+  expect(names[3].startsWith("'-Ravi,")).toBe(true);
+  expect(names[4].startsWith('"Asha, Fictional",')).toBe(true);
+  expect(names[5].startsWith("Ravi Fictional,")).toBe(true);
+});
+
 it("rates connections over the calls whose outcome the phone told us", () => {
   // Owner and Dipak, 2 Nov 2026: 35 of 36 dials the phone never matched.
   const work = table(
