@@ -544,13 +544,29 @@ def open_files(cfg: dict[str, str], path: Path) -> int:
 _CMDLINES: list[str] = []
 
 
+def own_ancestry() -> set[int]:
+    """This process and its parents: `ac-janitor archive PATH` (and the shell that ran it) name
+    the paths on their own command line, which must not count as another process using them."""
+    pids: set[int] = set()
+    pid = os.getpid()
+    while pid > 1 and pid not in pids:
+        pids.add(pid)
+        try:
+            stat_line = Path(f"/proc/{pid}/stat").read_text()
+            pid = int(stat_line.rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            break
+    return pids
+
+
 def named_by_process(path: Path) -> bool:
     """A running process whose command line names the path (e.g. a loop polling a /tmp log)."""
     if not _CMDLINES:
         fake = ENV.get("AC_JANITOR_PROC")
         root = Path(fake) if fake else Path("/proc")
+        mine = own_ancestry()
         for entry in root.iterdir():
-            if entry.name.isdigit():
+            if entry.name.isdigit() and int(entry.name) not in mine:
                 with contextlib.suppress(OSError):
                     _CMDLINES.append((entry / "cmdline").read_bytes().replace(b"\0", b" ").decode(
                         "utf-8", "replace"))

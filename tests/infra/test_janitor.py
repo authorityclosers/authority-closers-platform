@@ -1227,6 +1227,10 @@ def test_archive_quarantines_named_done_outputs_only(box: dict) -> None:
     age(out_dir / "keys-lane", 9)
     paths = [str(out_dir / n) for n in ("done-lane", "fresh-lane", "keys-lane")]
     paths.append(str(box["root"] / "elsewhere"))
+    # The caller's own command line names the paths; it must not count as a user of them.
+    me = box["proc"] / str(os.getpid())
+    me.mkdir()
+    (me / "cmdline").write_bytes(b"ac-janitor\0archive\0" + paths[0].encode())
     out = janitor(box, "archive", "--dry-run", *paths)
     assert out.returncode == 0, out.stderr
     assert jobs(box) == [] and "(dry) " in out.stdout
