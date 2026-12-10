@@ -810,7 +810,8 @@ def test_repo_policy_is_valid_and_drives_janitor_settings(box: dict) -> None:
     assert data["disk"]["act_used_pct"] == "85"
     assert data["janitor_settings"]["RELEASE_KEEP"] == "3"
     assert data["janitor_settings"]["DOCKER_KEEP_PER_REPO"] == "3"
-    overlap = {"crash-temp", "orphan-volumes"}  # sub-paths of live-data and docker-volumes
+    # Sub-paths of live-data / docker-volumes, with their own budgets.
+    overlap = {"crash-temp", "orphan-volumes", "ng-brain-dbs"}
     total = sum(float(c["budget_gb"]) for n, c in data["classes"].items() if n not in overlap)
     assert total <= 0.70 * 193, total  # every class inside its budget = disk at most 70 %
     for name in (
@@ -1193,3 +1194,50 @@ def test_budget_of_a_glob_deeper_than_the_size_map_is_measured(box: dict) -> Non
     assert out.returncode == 0, out.stderr
     manifest = next(box["log"].glob("*.md")).read_text()
     assert "| orphan-volumes | 6.00 | 1 | quarantine OVER |" in manifest  # two 4-char names
+
+
+def test_a_volume_named_by_a_policy_class_is_never_quarantined(box: dict) -> None:
+    v = volume_box(box)
+    write_policy(
+        box,
+        extra="[class:orphan-volumes]\npaths = /v/*\nbudget_gb = 1\n"
+        "action = quarantine\nidle_hours = 24\nenforced_by = j\nretention = q\n"
+        f"[class:ng-brain-dbs]\npaths = {v['root'] / v['a']}\nbudget_gb = 1\n"
+        "action = monitor\nenforced_by = nobody\nretention = kept\n",
+    )
+    out = janitor(box, "run", steps=("VOLUMES",))
+    assert out.returncode == 0, out.stderr
+    assert jobs(box) == []
+    manifest = next(box["log"].glob("*.md")).read_text()
+    assert "named exception in policy class ng-brain-dbs; never quarantined" in manifest
+
+
+def test_archive_quarantines_named_done_outputs_only(box: dict) -> None:
+    write_policy(
+        box,
+        extra=f"[class:lane-outputs]\npaths = {box['orch']}\nbudget_gb = 1\naction = clean\n"
+        "idle_days = 14\ndone_idle_days = 7\nenforced_by = j\nretention = r\n",
+    )
+    out_dir = box["orch"] / "out"
+    for name in ("done-lane", "fresh-lane", "keys-lane"):
+        (out_dir / name).mkdir(parents=True)
+        (out_dir / name / "RESULT.md").write_text(name)
+    (out_dir / "keys-lane" / ".env").write_text("TOKEN=x")
+    age(out_dir / "done-lane", 9)
+    age(out_dir / "keys-lane", 9)
+    paths = [str(out_dir / n) for n in ("done-lane", "fresh-lane", "keys-lane")]
+    paths.append(str(box["root"] / "elsewhere"))
+    out = janitor(box, "archive", "--dry-run", *paths)
+    assert out.returncode == 0, out.stderr
+    assert jobs(box) == [] and "(dry) " in out.stdout
+    out = janitor(box, "archive", *paths)
+    assert out.returncode == 0, out.stderr
+    queued = jobs(box)
+    assert [j["items"] for j in queued] == [["done-lane"]]
+    assert queued[0]["dest"].endswith("out/done-lane.tar.zst")
+    manifest = next(box["log"].glob("*.md")).read_text()
+    assert "fresh-lane: changed within done_idle_days" in manifest
+    assert "keys-lane: contains a secret-looking file" in manifest
+    assert "elsewhere: not a lane output inside LANE_DIRS" in manifest
+    out = janitor(box, "apply", queued[0]["id"], stdin=receipt_for(queued[0]))
+    assert json.loads(out.stdout)["quarantined"] and (out_dir / "done-lane").exists()

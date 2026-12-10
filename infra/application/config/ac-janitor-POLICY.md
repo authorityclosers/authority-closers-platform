@@ -63,7 +63,8 @@ When you add something that grows, add or extend a class and give it a budget. I
 | crash-temp | `volumes/media-video/{production,staging}/tmp` | 1 GB | `ac-media-ffmpeg-*` dirs last written before every mounting container started | janitor crash step |
 | live-data | volumes, media-safety, sales-xray, state, pulse, development, metrics, recovery | 20 GB | **never cleaned**; a decision for the owner | nobody |
 | telemetry-spool | `application/intake-spool` | 1 GB | segments older than 7 days move to `telemetry-archive` and are kept until exported | ac-disk-guard |
-| docker-volumes | `/var/lib/docker/volumes` | 16 GB | named volumes (live databases) are never touched | nobody |
+| ng-brain-dbs (named exception) | the hv2-pg volume (anonymous, `5b4bb5f8…`) and `video-kb-pgdata` | 13.2 GB | **kept**. NayaGrowth data; moves to NG's own server when it exists; never to wl; in the encrypted nightly backup. Never quarantined, even though hv2's volume is anonymous. | nobody |
+| docker-volumes | `/var/lib/docker/volumes` (including ng-brain-dbs) | 18 GB | named volumes (live databases) are never touched | nobody |
 | orphan-volumes | anonymous volumes no container uses | 1 GB | **quarantine** after 6 h unchanged | janitor volumes step |
 | worktrees | `/home/acdev/src` | 12 GB | merged, clean, idle worktrees are removed; `.next`, `.mypy_cache`, `test-results` and similar are removed in worktrees idle 3 days | janitor worktrees + rebuild steps, ac-disk-nightly |
 | lane-outputs | `/home/acdev/{orch,research,workers,pulse-hiring}` | 9 GB | idle 14 days → Drive | janitor lanes step |
@@ -72,7 +73,7 @@ When you add something that grows, add or extend a class and give it a budget. I
 | dev-caches | `.cache`, `.local`, `.npm`, `.venvs` | 5 GB | pruned nightly | ac-disk-nightly |
 | logs | `/var/log` | 2.5 GB | journal 1 GB / 7 days; rotated files 14 days | journald, logrotate, ac-disk-nightly |
 | tmp | `/tmp`, `/var/tmp` | 3 GB | 3 days idle | ac-disk-nightly, janitor tmp step |
-| system | `/usr`, `/opt`, `/var/cache`, swapfile and similar | 14 GB | n/a | apt |
+| system | `/usr`, `/opt`, `/var/cache`, swapfile and similar | 12 GB | n/a | apt |
 | other-services | `/srv/{rlab,ours,voice-studio,neeti,from-wl}`, `/home/suyash` | 9 GB | kept | nobody (monitor) |
 
 **Unbudgeted growth.** A directory that grows by 1 GB or more in 24 h and is in no class is reported at once. If it sits under `/root` or `/home/acdev`, is at least 500 MB, and has not changed for 48 h, it is quarantined.
@@ -84,6 +85,10 @@ These are **never** quarantined:
 - anything named by a unit, a script or a worker brief.
 
 They are listed as "needs a human" instead.
+
+**New lane checkouts.** Use `git worktree add` from dev-backend, or `git clone --reference`; never a full clone. Make the checkout sparse, without `docs/evidence` (about 149 MB per checkout). Use the one shared pnpm store and the one uv cache: no per-lane `store-dir`, no `UV_LINK_MODE=copy`.
+
+In October, 14 full lane clones under `src/lanes` held 6.5 GB, each with its own 390 MB `.git`. An idle lane clone is retired only after its branches are pushed and its tree is clean.
 
 **Test databases.** Lane test scripts run `docker run -d --rm --name pg-<lane> postgres`, then remove the container with `docker rm -f`. That leaves an ~80 MB anonymous volume every time: 15 of them on 11 Dec.
 
@@ -125,6 +130,7 @@ No cleaner runs `rm -rf` on a variable path. The janitor removes exact entries i
 - **Check the policy after an edit:** `ac-janitor policy`. It exits 1 and names the problem if the file is invalid. An invalid policy turns the policy-driven steps off, and every report then says `policy: INVALID`.
 - **See what would go:** `ac-janitor run --dry-run`.
 - **Last run:** `ac-janitor status --line`. Full manifests are in `/var/log/ac-janitor/<date>.md`.
+- **Archive the outputs of a lane marked DONE:** `ac-janitor archive [--dry-run] <path>...`. It takes items under the lane-output dirs that have been idle 7 days and that nothing uses or names. The item is quarantined: a Drive copy with every sha256 verified, a 7-day hold, then deletion. Each job's `job.json` is the manifest (path, sha256, destination). Lanes still in progress, and any lane whose status is unclear, stay.
 - **Keep something that is queued or held in quarantine:** `ac-janitor keep <JOB-ID>`. The job ID is in the manifest and the report. The item is added to `/var/lib/ac-janitor/keep.list` and is never quarantined again.
 - **Restore a quarantined or archived item:** it is in the AC Drive (remote `acadmin` on nivi), under `ac-server-archive/<date>/...`.
   - Docker volumes are under `docker-volumes/<name>.tar.zst`.
