@@ -391,6 +391,8 @@ def make_lanes(box: dict) -> None:
     (workers / "W1.md").write_text(f"brief: keep {workers}/W1/NOTES.md current")
     (workers / "RUN").mkdir()
     (workers / "RUN.md").write_text("running worker brief")
+    (workers / "KEPT.md").write_text("a worker a keeper script restarts by name")
+    (box["refs"] / "keeper.sh").write_text("for w in KEPT OTHER-ONE; do start $w; done\n")
     (workers / "OTHER.md").write_text(f"read {orch}/named before you start")
     for p in [
         orch / "old-out",
@@ -402,6 +404,7 @@ def make_lanes(box: dict) -> None:
         workers / "W1.md",
         workers / "RUN",
         workers / "RUN.md",
+        workers / "KEPT.md",
     ]:
         age(p, 30)
     age(workers / "OTHER.md", 1)
@@ -416,6 +419,7 @@ def test_lanes_queue_idle_unreferenced_items_and_roundtrip_through_stream(box: d
     manifest = next(box["log"].glob("*.md")).read_text()
     assert "named: named by a unit, script or worker brief" in manifest
     assert "keys: contains a secret-looking file" in manifest
+    assert "KEPT.md: named by a unit, script or worker brief" in manifest
     assert "repo: contains a git repository" in manifest
     job = queued[("old-out",)]
     assert job["dest"].endswith("/home-acdev/orch/old-out.tar.zst")
@@ -622,7 +626,7 @@ def test_drive_roundtrip_copies_verifies_applies_and_posts_mac_line(box: dict) -
     run = next(t for t in reports.values() if "kind: janitor" in t)
     archive = next(t for t in reports.values() if "kind: archive" in t)
     assert "backups: removed=0 archived=0 queued=2 skipped=0" in run
-    assert "lanes: removed=0 archived=0 queued=2 skipped=3" in run
+    assert "lanes: removed=0 archived=0 queued=2 skipped=4" in run
     assert "backups: removed=0 archived=1 queued=0 skipped=1" in archive
     assert "lanes: removed=0 archived=2 queued=0 skipped=0" in archive
     assert "Drive copy not verified; kept" in archive

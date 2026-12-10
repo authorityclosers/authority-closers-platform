@@ -449,6 +449,16 @@ def referenced(cfg: dict[str, str], *paths: Path) -> bool:
     return False
 
 
+def worker_named(cfg: dict[str, str], name: str) -> bool:
+    """A worker NAME used as a word in a unit, crontab or admin script (e.g. a keeper's list)."""
+    pattern = re.compile(rf"(?<![A-Za-z0-9_-]){re.escape(name)}(?![A-Za-z0-9_-])")
+    dirs = words(cfg["REFERENCE_DIRS"])
+    for file, text in reference_sources(cfg):
+        if any(file == d or file.startswith(d.rstrip("/") + "/") for d in dirs) and pattern.search(text):
+            return True
+    return False
+
+
 def release_active(cfg: dict[str, str]) -> bool:
     if Path(cfg["RELEASE_CUT"]).exists():
         return True
@@ -887,7 +897,8 @@ def lanes_step(r: Run) -> None:
                 if why:
                     r.skip(label, why)
                     continue
-                if referenced(cfg, *paths):
+                if referenced(cfg, *paths) or (
+                        str(top) == cfg["WORKERS_DIR"] and worker_named(cfg, stem)):
                     r.skip(label, "named by a unit, script or worker brief")
                     continue
                 why = secret_or_repo(paths, allow_repo=(top / ".git").exists())
