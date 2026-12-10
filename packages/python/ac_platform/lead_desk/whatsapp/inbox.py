@@ -38,7 +38,7 @@ from ac_platform.lead_desk.models import (
     LeadWhatsAppNumber,
     LeadWhatsAppTemplate,
 )
-from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, owner_names
+from ac_platform.lead_desk.store import ARRIVED, DeskError, LeadDesk, Viewer, owner_names
 from ac_platform.lead_desk.whatsapp import cloud, dispatch
 from ac_platform.partner_events.lead_events import consent_granted
 
@@ -74,6 +74,16 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
     "out_of_hours": {"on": False, "text": None},
 }
 MEDIA_RULES_LIMIT: Final[int] = 20
+
+
+def first_reply_fits(lead: Lead, now: datetime) -> bool:
+    """A lead the instant first reply may greet: real (never test data, as the outreach
+    guard and the welcome email already hold) and new, i.e. the person reached us within
+    ``FIRST_REPLY_WITHIN``. New counts from when they sent it (``received_at``, a Meta
+    form's created_time), not when it was filed: an old lead brought in later (a Meta
+    backfill, a recovered lead) is not greeted weeks after it asked (store.ARRIVED)."""
+    arrived = lead.received_at or lead.created_at
+    return not lead.test_data and arrived >= now - FIRST_REPLY_WITHIN
 
 
 def number_config(number: LeadWhatsAppNumber) -> dict[str, Any]:
@@ -1377,6 +1387,9 @@ async def first_replies(
                 .where(
                     Lead.tenant_id == row.tenant_id,
                     Lead.created_at >= now - FIRST_REPLY_WITHIN,
+                    # first_reply_fits, in SQL: real leads that reached us just now.
+                    now - FIRST_REPLY_WITHIN <= ARRIVED,
+                    Lead.test_data.is_(False),
                     Lead.source.in_(EVERY_LEAD_SOURCES if every else ("meta", "webhook")),
                     Lead.phone.is_not(None),
                     ~chat.exists(),
@@ -1387,6 +1400,8 @@ async def first_replies(
             )
         ).all()
         for lead in leads:
+            if not first_reply_fits(lead, now):
+                continue  # the same rule again, right before a message leaves
             if every:
                 if await said_no(db, lead):
                     continue

@@ -788,7 +788,8 @@ def test_every_new_lead_gets_the_first_reply_once_a_manager_confirms_people_agre
                 assert rule["who"] == "every_lead" and rule["agreed"] is True
                 assert rule["agreedAt"]
 
-            # A lead added by hand and a website lead are greeted; a file import is not.
+            # A lead added by hand and a website lead are greeted; a file import, test
+            # data and an old lead brought in late are not.
             async with setup.sessions() as db, db.begin():
                 desk = LeadDesk(
                     db,
@@ -807,6 +808,22 @@ def test_every_new_lead_gets_the_first_reply_once_a_manager_confirms_people_agre
                         source_ref=f"every-{phone}",
                         actor=None,
                     )
+                # Never greeted either: a test lead (Meta's testing tool) and an old ad
+                # lead brought in now by a backfill (it sent its form three weeks ago).
+                await desk.ingest(
+                    {"name": "Test Lead", "phone": "+919811100055"},
+                    source="meta",
+                    source_ref="every-test",
+                    actor=None,
+                    test_data=True,
+                )
+                await desk.ingest(
+                    {"name": "Late Lead", "phone": "+919811100066"},
+                    source="meta",
+                    source_ref="every-backfill",
+                    actor=None,
+                    received_at=datetime.now(UTC) - timedelta(days=21),
+                )
             async with setup.sessions() as db, db.begin():
                 assert (
                     await inbox.first_replies(db, cfg, FakeCloud(cfg), now=datetime.now(UTC)) == 2
