@@ -1,0 +1,14 @@
+# Installed on nivi (the host with the AC Drive rclone remote "acadmin"), not on ac.
+[Unit]
+Description=ac-janitor-drive: copy ac-janitor archive jobs to the AC Drive, verify sha256, then let ac delete
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ac-janitor-drive
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=5h
+UMask=0077

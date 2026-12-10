@@ -1,0 +1,53 @@
+# Install as /etc/ac-janitor.conf, owned by root and writable only by root. KEY=VALUE, no shell.
+# Owner order 11 Dec 2026: make the proven one-off clean continuous (no LLM, fail-closed).
+# Host name used in the steward report files (steward-<HOST>-<YYYYMMDD>-<hhmm>.md).
+HOST=ac
+
+# Steps (1 = on). A step that cannot prove an item safe skips it and lists why in the manifest.
+STEP_WORKTREES=1
+STEP_DOCKER=1
+STEP_BACKUPS=1
+STEP_LANES=1
+STEP_TMP=1
+
+# Linked worktrees under SRC are removed with `git worktree remove` (never --force) only when
+# every commit is in MAIN_REF by patch id (git cherry "-"), the tree is clean, there is no stash,
+# nothing changed for WORKTREE_IDLE_HOURS, no process uses it and no unit/script/brief names it.
+SRC=/home/acdev/src
+WORKTREE_IDLE_HOURS=24
+PROTECT_SRC=dev-backend dev-live lanes wb-ci.git sx-release-*
+
+# Tagged images of these repositories, outside: any container's image, native unit refs,
+# release-engine keeps (prune-artifacts --keep-recent RELEASE_KEEP), the newest
+# DOCKER_KEEP_PER_REPO per repository (current + 2 rollbacks), and anything < DOCKER_MIN_AGE_HOURS.
+DOCKER_REPOS=ghcr.io/authorityclosers/
+DOCKER_KEEP_PER_REPO=3
+DOCKER_MIN_AGE_HOURS=24
+RELEASE_KEEP=5
+
+# Backups: newest KEEP_BACKUPS per family stay; older ones become Drive jobs.
+#   family:selector:mode   selector = dir | file glob; mode upload = copy to DRIVE_ARCHIVE/<date>/backups/<family>/
+#   mode existing = the producing tool (ac-db-snapshot) already copied it to DRIVE_EXISTING/<env>/; verify only.
+# The 5-minute logical rings (application/*/logical) are NOT families: ac-postgres-backup bounds
+# them (336 points) and refills them within a day, so archiving them would only fill the Drive.
+BACKUPS=/srv/authority-closers/backups
+KEEP_BACKUPS=3
+BACKUP_FAMILIES=application/production:*-pre-*.dump:upload application/staging:*-pre-*.dump:upload production-snapshots:dir:existing staging-snapshots:dir:existing
+DRIVE_ARCHIVE=acadmin:ac-server-archive
+DRIVE_EXISTING=acadmin:AC Backups/postgres
+
+# Lane/worker outputs: top-level items idle LANE_IDLE_DAYS, unused, not named by any unit, script
+# or worker brief, become tar.zst Drive jobs (EA_DIRS go to EA-VITALS-<dir>/).
+LANE_DIRS=/home/acdev/orch /home/acdev/research /home/acdev/workers /home/acdev/pulse-hiring
+LANE_IDLE_DAYS=14
+LANE_PROTECT=/home/acdev/orch/*.md /home/acdev/research/brand-20261119
+EA_DIRS=/home/acdev/pulse-hiring
+
+# /tmp and /var/tmp entries of these users, idle TMP_DAYS and not open.
+TMP_DIRS=/tmp /var/tmp
+TMP_DAYS=3
+TMP_USERS=acdev suyash
+
+# Each step waits up to LOAD_WAIT_MINUTES for the 1-minute load to fall to MAX_LOAD, else skips.
+MAX_LOAD=6
+LOAD_WAIT_MINUTES=30

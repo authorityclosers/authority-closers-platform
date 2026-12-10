@@ -1,0 +1,11 @@
+# Installed on nivi. Hourly: picks up jobs from ac-janitor's 6-hourly runs and relays their lines.
+[Unit]
+Description=Run ac-janitor-drive every hour
+
+[Timer]
+OnCalendar=*-*-* *:45:00
+RandomizedDelaySec=3min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
