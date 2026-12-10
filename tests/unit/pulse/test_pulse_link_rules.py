@@ -3,13 +3,24 @@ and which photo addresses Sales X-Ray will fetch. Fictional values only."""
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import time
+from datetime import UTC, datetime
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
 
+import httpx
+
+from ac_platform.integrations import sealed
+from ac_platform.pulse.addresses import PULSE_LEGACY_ISSUER
+from ac_platform.pulse.oidc import PulseClient
 from ac_platform.pulse.org_link import (
     EVENTS,
     MemberRecord,
+    begin,
     sharing_of,
     verify_signature,
 )
@@ -102,3 +113,67 @@ def test_the_webhook_events_are_the_contracts() -> None:
         "membership.role_changed",
         "link.revoked",
     }
+
+
+class _NoLinkYet:
+    """Just enough of a database session for a first connect attempt."""
+
+    def __init__(self) -> None:
+        self.added: list[Any] = []
+
+    async def scalar(self, _statement: Any) -> None:
+        return None
+
+    def add(self, row: Any) -> None:
+        self.added.append(row)
+
+    async def flush(self) -> None:
+        return None
+
+
+async def test_connect_sends_the_admin_to_the_vitals_os_app() -> None:
+    """B20 (board 235): production's Pulse names the old address as its issuer, so its
+    authorize address is on pulse.estateautopilots.com; the admin opens the Vitals OS app."""
+
+    def pulse(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/.well-known/openid-configuration"
+        return httpx.Response(
+            200,
+            json={
+                "issuer": PULSE_LEGACY_ISSUER,
+                "authorization_endpoint": f"{PULSE_LEGACY_ISSUER}/oauth/authorize",
+                "token_endpoint": f"{PULSE_LEGACY_ISSUER}/oauth/token",
+                "jwks_uri": f"{PULSE_LEGACY_ISSUER}/oauth/jwks",
+                "code_challenge_methods_supported": ["S256"],
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(pulse)) as http:
+        client = PulseClient(
+            issuer=PULSE_LEGACY_ISSUER,
+            client_id="sx-fictional",
+            client_secret="fictional-secret",  # noqa: S106 - a test value
+            http_client=http,
+        )
+        key = sealed.key_from(base64.urlsafe_b64encode(b"k" * 32).decode())
+        assert key is not None
+        database = _NoLinkYet()
+        address = await begin(
+            database,  # type: ignore[arg-type]
+            client,
+            key,
+            tenant_id=uuid4(),
+            person_id=uuid4(),
+            redirect_uri="https://app.salesxray.in/v1/integrations/pulse/callback",
+            now=datetime(2026, 12, 10, tzinfo=UTC),
+        )
+    parts = urlsplit(address)
+    assert (
+        f"{parts.scheme}://{parts.netloc}{parts.path}" == "https://app.vitalsos.ai/oauth/authorize"
+    )
+    asked = parse_qs(parts.query)
+    assert asked["client_id"] == ["sx-fictional"]
+    assert asked["redirect_uri"] == ["https://app.salesxray.in/v1/integrations/pulse/callback"]
+    assert asked["code_challenge_method"] == ["S256"] and asked["prompt"] == ["consent"]
+    # The link keeps the issuer Pulse states: tokens and ID tokens still come from it.
+    assert [row.issuer for row in database.added] == [PULSE_LEGACY_ISSUER]
