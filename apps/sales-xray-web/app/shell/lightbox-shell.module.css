@@ -3247,3 +3247,21 @@ span.homeName {
     transition: none;
   }
 }
+
+/* The calm desktop (switch desktop_calm, BUILD-PLAN S1a): its rail and panel
+   are shell/calm/; these two rules only fit today's shell around them. Both
+   need 900 px and the calm attribute, so a phone never sees them. */
+@media (min-width: 900px) {
+  /* The pre-paint attribute already says calm while the app starts: the
+     classic rail and panel keep their room but never flash. */
+  :global(html[data-ui="calm"]) .shell:not([data-ui]) .iconStrip,
+  :global(html[data-ui="calm"]) .shell:not([data-ui]) .panel {
+    visibility: hidden;
+  }
+
+  /* The calm panel has no Search or Add rows: the top bar keeps its own. */
+  :global(html[data-ui="calm"]) .shell[data-ui="calm"] .commandButton,
+  :global(html[data-ui="calm"]) .shell[data-ui="calm"] .newAnalysisButton {
+    display: inline-flex;
+  }
+}

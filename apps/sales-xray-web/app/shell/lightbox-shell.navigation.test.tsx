@@ -1,5 +1,7 @@
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/link", () => ({
   default: ({
@@ -460,4 +462,180 @@ it("puts Chats in the Leads header only (Dipak's handoff, 31 Oct 2026)", () => {
   };
   expect(header("leads")?.getAttribute("href")).toBe("/chats");
   expect(header("dashboard")).toBeNull();
+});
+
+// ----- The calm desktop switch (BUILD-PLAN S1a) -------------------------------
+// Switch off, the classic shell is byte-identical to the one before S1a: these
+// snapshots were written on the S0 base (e6b4450f8) before any S1a change.
+const CLASSIC_STATES: Array<[string, React.ReactElement]> = [
+  [
+    "guest",
+    <AcquisitionShell key="guest" authenticated={false} active="dashboard">
+      <p>Home</p>
+    </AcquisitionShell>,
+  ],
+  [
+    "signed in, new analysis",
+    <AcquisitionShell key="new" authenticated homeHref="/sales-xray">
+      <p>Workspace</p>
+    </AcquisitionShell>,
+  ],
+  [
+    "owner on calls",
+    <WorkspaceAccessProvider key="calls" value={ORG_OWNER}>
+      <AcquisitionShell authenticated active="calls">
+        <p>Calls</p>
+      </AcquisitionShell>
+    </WorkspaceAccessProvider>,
+  ],
+  [
+    "owner on the organisation hub",
+    <WorkspaceAccessProvider key="hub" value={ORG_OWNER}>
+      <AcquisitionShell authenticated active="organisation">
+        <p>Organisation</p>
+      </AcquisitionShell>
+    </WorkspaceAccessProvider>,
+  ],
+  [
+    "owner on Home",
+    <WorkspaceAccessProvider key="home" value={ORG_OWNER}>
+      <AcquisitionShell authenticated active="dashboard">
+        <p>Home</p>
+      </AcquisitionShell>
+    </WorkspaceAccessProvider>,
+  ],
+];
+
+it.each(CLASSIC_STATES)(
+  "keeps the classic shell byte-identical (%s)",
+  (_, shell) => {
+    expect(renderToStaticMarkup(shell)).toMatchSnapshot();
+  },
+);
+
+// Switch on: calm only at 900 px and wider, the phone's shell untouched.
+const ids = (html: string) =>
+  html.replace(/«r[0-9a-z]+»|_r_[0-9a-z]+_|:r[0-9a-z]+:/g, "«id»");
+
+function stubWidth(width: number) {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: query === "(min-width: 900px)" ? width >= 900 : false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    })),
+  );
+}
+
+const mounted: Array<{ root: Root; host: HTMLElement }> = [];
+function clientShell(width: number, ui: "calm" | null) {
+  stubWidth(width);
+  document.cookie = ui ? `sx-ui=${ui}; Path=/` : "sx-ui=; Max-Age=0; Path=/";
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  mounted.push({ root, host });
+  act(() =>
+    root.render(
+      <WorkspaceAccessProvider value={ORG_OWNER}>
+        <AcquisitionShell authenticated active="dashboard">
+          <p>Home</p>
+        </AcquisitionShell>
+      </WorkspaceAccessProvider>,
+    ),
+  );
+  return host;
+}
+
+describe("the calm desktop switch (BUILD-PLAN S1a)", () => {
+  beforeAll(() => {
+    (
+      globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true;
+  });
+  afterEach(() => {
+    for (const { root, host } of mounted.splice(0)) {
+      act(() => root.unmount());
+      host.remove();
+    }
+    document.cookie = "sx-ui=; Max-Age=0; Path=/";
+    document.cookie = "sx-ui-off=; Max-Age=0; Path=/";
+    document.documentElement.removeAttribute("data-ui");
+    document.documentElement.removeAttribute("data-sx-sidebar");
+    try {
+      localStorage.removeItem("sx.sidebar.collapsed");
+    } catch {}
+    vi.unstubAllGlobals();
+  });
+
+  it("draws no calm DOM at 390 with the switch on: the phone is today's", () => {
+    const off = ids(clientShell(390, null).innerHTML);
+    const on = clientShell(390, "calm");
+    expect(on.querySelector("[data-calm-rail], [data-calm-panel]")).toBeNull();
+    expect(ids(on.innerHTML)).toBe(off);
+    expect(document.documentElement.getAttribute("data-ui")).toBe("classic");
+  });
+
+  it("draws the calm rail and panel at 1440 and leaves the phone's bars alone", () => {
+    const off = clientShell(1440, null);
+    const on = clientShell(1440, "calm");
+    const aside = on.querySelector('aside[aria-label="Sales Xray navigation"]');
+    expect(aside?.querySelector("[data-calm-rail]")).not.toBeNull();
+    expect(aside?.querySelector("[data-calm-panel]")).not.toBeNull();
+    // Today's ribbon is not drawn beside it.
+    expect(aside?.querySelector("a[data-area]")).toBeNull();
+    expect(
+      on.querySelector("[data-lightbox-shell]")?.getAttribute("data-ui"),
+    ).toBe("calm");
+    expect(
+      off.querySelector("[data-lightbox-shell]")?.hasAttribute("data-ui"),
+    ).toBe(false);
+    expect(
+      Array.from(
+        aside?.querySelectorAll<HTMLElement>("a[data-calm-area]") ?? [],
+        (link) => [link.textContent, link.getAttribute("aria-current")],
+      ),
+    ).toEqual([
+      ["Home", "true"],
+      ["Tasks", null],
+      ["Leads", null],
+      ["Chats", null],
+      ["Calls", null],
+      ["Ask Dipak", null],
+      ["Results", null],
+      ["Manage", null],
+    ]);
+    // The phone's tab bar and top bar are the same markup either way.
+    for (const selector of [
+      'nav[aria-label="Mobile Sales Xray navigation"]',
+      "header[data-pull-bar]",
+    ])
+      expect(ids(on.querySelector(selector)?.outerHTML ?? "on")).toBe(
+        ids(off.querySelector(selector)?.outerHTML ?? "off"),
+      );
+  });
+
+  it("hides and shows the calm panel with [ and keeps focus where it was", () => {
+    const on = clientShell(1440, "calm");
+    const home = on.querySelector<HTMLElement>('a[data-calm-area="home"]')!;
+    home.focus();
+    const press = () =>
+      act(() => {
+        home.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "[", bubbles: true }),
+        );
+      });
+    const panel = () => on.querySelector("[data-calm-panel]")!;
+    press();
+    expect(panel().hasAttribute("data-collapsed")).toBe(true);
+    expect(panel().hasAttribute("inert")).toBe(true);
+    expect(document.activeElement).toBe(home);
+    press();
+    expect(panel().hasAttribute("data-collapsed")).toBe(false);
+    expect(document.activeElement).toBe(home);
+  });
 });
