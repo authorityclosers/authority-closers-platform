@@ -104,6 +104,7 @@ it("reads the server's seat counts and refuses a shape it does not know", () => 
   expect(parseSeats(seats())).toEqual({
     paidSeats: 0,
     complimentarySeats: 4,
+    trialSeats: 0,
     totalSeats: 4,
     activeMembers: 2,
     pendingInvites: 1,

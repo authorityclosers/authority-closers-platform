@@ -60,6 +60,34 @@
   height: 26px;
 }
 
+/* Your face in the computer's top bar was the smallest in the app: 26 px
+   inside a 32 px white ring (owner, 10 Dec 2026: profile pictures "don't
+   show well"). It now fills the circle; a hairline ring keeps it on light
+   and dark. The top bar is hidden on phones, and this is scoped to
+   computers anyway. */
+@media (min-width: 900px) {
+  .headerTrigger {
+    overflow: hidden;
+    border: 0;
+    box-shadow:
+      0 0 0 1px var(--lx-line),
+      var(--lx-shadow-1);
+  }
+
+  .headerTrigger:hover,
+  .headerTrigger[aria-expanded="true"] {
+    box-shadow:
+      0 0 0 1px var(--lx-line-strong),
+      var(--lx-shadow-2);
+  }
+
+  .headerTrigger .avatarInitials {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+}
+
 /* Still checking the session: the same circle, quiet, without initials. */
 .menu[data-pending] .headerTrigger {
   pointer-events: none;

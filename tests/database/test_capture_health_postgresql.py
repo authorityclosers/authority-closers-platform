@@ -228,6 +228,7 @@ def test_capture_coverage_uses_found_not_uploaded_and_exact_periods(
                 "unmatched_calls": 0,
                 "dials_without_outcome": 0,
                 "no_sync_24h": True,
+                "refused_recordings": 0,
             }
             assert result.json()["truncated"] is False
             assert not any(
@@ -300,6 +301,7 @@ def test_quality_notes_unknown_outcomes_and_sync_are_separate_from_health(
                 "unmatched_calls": 1,
                 "dials_without_outcome": 1,
                 "no_sync_24h": True,
+                "refused_recordings": 0,
             }
             async with here.setup.sessions() as db, db.begin():
                 row = await db.get(LeadDeskSettings, here.tenant_id)
@@ -431,5 +433,138 @@ def test_recording_call_marks_new_reuse_and_replay_before_upload(
                 "found": 1,
                 "rate": 100.0,
             }
+
+    run(exercise())
+
+
+def test_recording_after_a_redial_attaches_to_the_connected_call(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """Dipak, 10 Dec 2026: a failed dial 63 s before the redial made the recording 409."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            install(here)
+            lead = UUID(await here.add("Nitin Example", "+12025550177"))
+            now = datetime.now(UTC)
+            redial_at = now - timedelta(minutes=20)
+            failed, talked, a, b = uuid4(), uuid4(), uuid4(), uuid4()
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead).where(Lead.id == lead).values(created_at=now - timedelta(hours=2))
+                )
+                for event_id, at, data in (
+                    (
+                        failed,
+                        redial_at - timedelta(seconds=63),
+                        {"connected": False, "duration_seconds": 0},
+                    ),
+                    (talked, redial_at, {"connected": True, "duration_seconds": 690}),
+                    (a, now - timedelta(minutes=50), {"connected": True, "duration_seconds": 40}),
+                    (
+                        b,
+                        now - timedelta(minutes=50, seconds=2),
+                        {"connected": True, "duration_seconds": 40},
+                    ),
+                ):
+                    db.add(
+                        LeadEvent(
+                            id=event_id,
+                            tenant_id=here.tenant_id,
+                            lead_id=lead,
+                            kind="call",
+                            actor_person_id=here.seller.person_id,
+                            command_id=uuid4(),
+                            data={"via": "phone", "direction": "outgoing", **data},
+                            created_at=at,
+                        )
+                    )
+            header = WRITE | {
+                "X-Auto-Capture-Identity": f"{here.tenant_id}:{here.seller.person_id}"
+            }
+            command = {
+                "command_id": str(uuid4()),
+                "number": "+12025550177",
+                "started_at": redial_at.isoformat(),
+                "duration_seconds": 690,
+            }
+            first = await here.client.post(
+                "/v1/lead-desk/recording-call", json=command, headers=header
+            )
+            assert first.status_code == 200, first.text
+            assert first.json()["event_id"] == str(talked)
+            again = await here.client.post(
+                "/v1/lead-desk/recording-call", json=command, headers=header
+            )
+            assert again.status_code == 200 and again.json()["event_id"] == str(talked)
+            tie = await here.client.post(
+                "/v1/lead-desk/recording-call",
+                json=command
+                | {
+                    "command_id": str(uuid4()),
+                    "started_at": (now - timedelta(minutes=50, seconds=1)).isoformat(),
+                    "duration_seconds": 40,
+                },
+                headers=header,
+            )
+            assert tie.status_code == 409, tie.text
+
+    run(exercise())
+
+
+def test_after_call_sheet_saves_over_call_writes_but_not_a_persons_change(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """Dipak, 10 Dec 2026: 5 saves refused while his own call was being logged."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            install(here)
+            lead = await here.add("Prashant Example", "+12025550188")
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead)
+                    .where(Lead.id == UUID(lead))
+                    .values(created_at=datetime.now(UTC) - timedelta(hours=1))
+                )
+            opened = (await here.detail(lead))["lead"]["revision"]
+            header = WRITE | {
+                "X-Auto-Capture-Identity": f"{here.tenant_id}:{here.seller.person_id}"
+            }
+            found = await here.client.post(
+                "/v1/lead-desk/recording-call",
+                json={
+                    "command_id": str(uuid4()),
+                    "number": "+12025550188",
+                    "started_at": (datetime.now(UTC) - timedelta(minutes=3)).isoformat(),
+                    "duration_seconds": 40,
+                },
+                headers=header,
+            )
+            assert found.status_code == 200, found.text
+            assert (await here.detail(lead))["lead"]["revision"] > opened
+            saved = await here.client.post(
+                f"/v1/lead-desk/leads/{lead}/dispose",
+                json={
+                    "command_id": str(uuid4()),
+                    "expected_revision": opened,
+                    "connected": False,
+                    "reason": "did_not_pick",
+                },
+                headers=WRITE,
+            )
+            assert saved.status_code == 200, saved.text
+            stale = (await here.detail(lead))["lead"]["revision"] - 1
+            refused = await here.client.post(
+                f"/v1/lead-desk/leads/{lead}/dispose",
+                json={
+                    "command_id": str(uuid4()),
+                    "expected_revision": stale,
+                    "connected": False,
+                    "reason": "did_not_pick",
+                },
+                headers=WRITE,
+            )
+            assert refused.status_code == 409, refused.text
 
     run(exercise())

@@ -2,14 +2,23 @@
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 from pydantic import Field
 from sqlalchemy import func, select
 
-from ac_platform.admin_actions.core import ActionError, Ctx, Input, Outcome, action
+from ac_platform.admin_actions.core import (
+    ActionError,
+    Ctx,
+    Input,
+    Outcome,
+    TenantInput,
+    action,
+)
+from ac_platform.admin_actions.leads import desk, lead_desk_call
 from ac_platform.admin_actions.people import (
     EXAMPLE_PERSON,
+    EXAMPLE_TENANT,
     domain,
     email_for,
     service,
@@ -259,4 +268,43 @@ async def person_set_details(ctx: Ctx, data: DetailsInput) -> Outcome:
         summary=f"Profile details for {person.display_name}",
         undo={"action": "person.set_details", "input": undo_input},
         undo_note="Undo puts the title and team back; a user id stays (30-day rule).",
+    )
+
+
+class DesktopUiInput(TenantInput):
+    ui: Literal["classic", "calm"] = Field(
+        description="classic: today's desktop. calm: the new desktop (BUILD-PLAN S0). "
+        "Phones never change."
+    )
+
+
+@action(
+    "org.set_desktop_ui",
+    area=AREA,
+    title="Turn the new desktop layout (Calm Command) on or off for one organisation",
+    input=DesktopUiInput,
+    writes=True,
+    tier="operator",
+    example={"tenant_id": EXAMPLE_TENANT, "ui": "calm"},
+    notes="The workspace setting desktop_ui (switch desktop_calm). A viewer's own ?ui= cookie "
+    "comes first, and the global kill (APP_FEATURES_OFF=desktop_calm) beats both. Phones and "
+    "tablets under 900 px never change.",
+)
+async def org_set_desktop_ui(ctx: Ctx, data: DesktopUiInput) -> Outcome:
+    before = await lead_desk_call(desk(ctx).set_desktop_ui(data.ui))
+    if before == data.ui:
+        return Outcome(
+            before={"desktop_ui": before},
+            after={"desktop_ui": before},
+            summary="No change",
+            changed=False,
+        )
+    return Outcome(
+        before={"desktop_ui": before},
+        after={"desktop_ui": data.ui},
+        summary=f"Desktop layout: {data.ui}",
+        undo={
+            "action": "org.set_desktop_ui",
+            "input": {"tenant_id": str(ctx.tenant_id), "ui": before},
+        },
     )

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
@@ -20,7 +20,7 @@ from ac_platform.media.errors import MediaStorageUnavailable
 from ac_platform.media.local_avatar_runtime import LocalAvatarRuntime
 from ac_platform.organisations.settings import logo_key
 from ac_platform.tenancy.models import Organisation
-from ac_platform.tenancy.roles import OrgRoleName, can
+from ac_platform.tenancy.roles import ORG_ROLES, OrgRoleName, can
 
 
 class SalesXrayWorkspaceResponse(BaseModel):
@@ -110,7 +110,9 @@ def install_sales_xray_workspaces_http(
                 tenant_id=tenant_id,
                 kind="organisation",
                 name=name,
-                role="owner" if role == "owner" else "admin" if role == "admin" else "member",
+                # The member's real role (team audit B11/B12): flattening Sales manager,
+                # Viewer and Finance to Seller hid a teammate's call from managers.
+                role=cast(OrgRoleName, role) if role in ORG_ROLES else "member",
                 sales_xray_enabled=tenant_id in enabled,
                 logo_url=(
                     f"/v1/me/sales-xray-workspaces/{tenant_id}/logo/{logos[tenant_id]}"
@@ -221,8 +223,8 @@ def install_sales_xray_workspaces_http(
 
         A link opened while another workspace is selected can then switch to the
         call's own workspace. Only a workspace the person belongs to and may read
-        the call in is named: their own call, or any call there as an
-        organisation owner or admin. Everything else is the same 404, so the
+        the call in is named: their own call, or any call there for a role that
+        sees the team (owner, admin, sales manager, viewer). Everything else is the same 404, so the
         answer says nothing about calls the person cannot read.
         """
         private(response)

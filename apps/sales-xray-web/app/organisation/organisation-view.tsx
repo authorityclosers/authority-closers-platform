@@ -19,6 +19,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Send,
   Trash2,
   UserPlus,
   X,
@@ -78,22 +79,25 @@ import {
   notLive,
   OrgApiError,
   readActivity,
+  readExpiredInvites,
   readMembers,
   ORG_ROLES,
   readMemberPhotos,
   readOrganisation,
   readSeats,
   removeMember,
+  resendInvite,
   revokeInvite,
   saveDomains,
   transferOwnership,
+  type ExpiredInvite,
   type OrgActivity,
   type OrgMember,
   type OrgRole,
   type OrgSeats,
   type Organisation,
 } from "./organisation-api";
-import { can, ROLE_HINT, ROLE_LABEL, rolesToGive } from "./roles";
+import { can, mayManage, ROLE_HINT, ROLE_LABEL, rolesToGive } from "./roles";
 import styles from "./organisation.module.css";
 import { ReceiptActivitySection } from "./receipt-activity";
 import {
@@ -105,7 +109,8 @@ import {
 import type { CaptureTeamRow } from "../capture-setup/capture-setup-client";
 import { readTeam, type RepView } from "../leads/leads-client";
 import family from "./family.module.css";
-import { Initials, PillSwitch, Ring } from "./family";
+import { Initials, memberFace, PillSwitch, Ring } from "./family";
+import { useCharacters } from "../people/characters";
 import { inviteBlock } from "./seats-panel";
 import { TeamPatternsSection } from "./team-patterns-section";
 import {
@@ -618,6 +623,7 @@ export function OrganisationView({
                   canManage={canManage}
                   seesTeam={seesTeam}
                   isOwner={live && myRole === "owner"}
+                  viewerRole={myRole}
                   orgName={name}
                   yourPersonId={access?.context?.personId ?? null}
                   onMissing={() => setMissing(true)}
@@ -1531,6 +1537,7 @@ function MembersPanel({
   canManage,
   seesTeam = canManage,
   isOwner,
+  viewerRole = null,
   orgName = "",
   yourPersonId,
   onMissing,
@@ -1547,6 +1554,8 @@ function MembersPanel({
   /** Sees everyone's row (team.view), not only their own. */
   seesTeam?: boolean;
   isOwner: boolean;
+  /** Your role here: what you may give, change or remove (roles.ts rolesToGive). */
+  viewerRole?: OrgRole | null;
   /** Typed to confirm an ownership transfer. */
   orgName?: string;
   yourPersonId: string | null;
@@ -1600,7 +1609,18 @@ function MembersPanel({
   // The confirmation keeps its words while its sheet slides away.
   const [shownConfirm, setShownConfirm] = useState(confirming);
   if (confirming && confirming !== shownConfirm) setShownConfirm(confirming);
-  const additionRole = isOwner ? newRole : "member";
+  // Who you may invite, change or remove (the server's rule, team audit B2-B4).
+  const giver = viewerRole ?? (isOwner ? "owner" : canManage ? "admin" : null);
+  const giveable = rolesToGive(giver);
+  const additionRole = giveable.includes(newRole) ? newRole : "member";
+  // Invites whose link ran out (team audit B5b): shown as Expired, with Resend.
+  const [expired, setExpired] = useState<ExpiredInvite[]>([]);
+  useEffect(() => {
+    if (!canManage) return;
+    const controller = new AbortController();
+    readExpiredInvites(controller.signal).then(setExpired, () => undefined);
+    return () => controller.abort();
+  }, [canManage, members]);
 
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
@@ -1666,6 +1686,12 @@ function MembersPanel({
     void readMemberPhotos(control.signal).then(setPhotos);
     return () => control.abort();
   }, []);
+  // Without a photo, someone's character: the face the header, Profile and
+  // Leads already show for them, not their initials here (owner, 10 Dec 2026:
+  // profile pictures "don't show well"). Initials until the characters load.
+  const characters = useCharacters(process.env.NODE_ENV !== "test");
+  const faceOf = (personId: string | null) =>
+    memberFace(personId, photos, characters);
   const rows =
     members.status === "ready"
       ? members.value
@@ -1682,7 +1708,9 @@ function MembersPanel({
     !canManage || busy || confirming !== null || members.status !== "ready";
   // Removing someone or revoking an invite stays open: that frees a seat.
   const addDisabled = disabled || Boolean(inviteBlocked);
-  const invited = rows.filter((member) => member.status === "invited").length;
+  const invited =
+    rows.filter((member) => member.status === "invited").length +
+    (canManage ? expired.length : 0);
   // People or Invites (sx-redesign board, owner 21 Nov 2026): one list at a
   // time. Someone who can't manage sees only their own row.
   const [list, setList] = useState<"people" | "invites">("people");
@@ -1823,7 +1851,7 @@ function MembersPanel({
               mode="inline"
               title="Role for the new person"
               value={additionRole}
-              options={rolesToGive(isOwner).map((item) => ({
+              options={giveable.map((item) => ({
                 key: item,
                 label: ROLE_LABEL[item],
               }))}
@@ -1975,9 +2003,7 @@ function MembersPanel({
               canManage &&
               !isYou &&
               member.role !== "owner" &&
-              (member.status === "invited" ||
-                isOwner ||
-                member.role === "member");
+              (member.status === "invited" || mayManage(giver, member.role));
             // The same actions, checks and confirmations as before; only
             // where they sit changed (owner bugs #182, #185).
             const actions: MemberAction[] = [];
@@ -2005,6 +2031,27 @@ function MembersPanel({
                   });
                 },
               });
+            if (
+              manageable &&
+              member.status === "invited" &&
+              mayManage(giver, member.role)
+            )
+              actions.push({
+                key: "resend",
+                label: "Resend invite",
+                icon: <Send size={20} />,
+                tone: "accent",
+                run: () =>
+                  void run(async () => {
+                    await resendInvite(member.inviteId);
+                    notify({
+                      id: ACTION_NOTICE,
+                      tone: "success",
+                      title: `Invite sent again to ${member.email ?? name}`,
+                      message: "The new link works for 7 days.",
+                    });
+                  }),
+              });
             if (manageable)
               actions.push(
                 member.status === "invited"
@@ -2028,7 +2075,7 @@ function MembersPanel({
                       tone: "bad",
                       run: () =>
                         setConfirming({
-                          message: `Remove ${name} from the organisation? Their seat becomes free for someone else, and their calls stay with the organisation.`,
+                          message: `Remove ${name} from the organisation? Their API keys stop working and their seat becomes free; their leads stay as they are. Their calls stay with the organisation.`,
                           verb: "Remove",
                           danger: true,
                           action: () => removeMember(member.personId),
@@ -2050,7 +2097,7 @@ function MembersPanel({
                 <Initials
                   name={name}
                   id={member.personId ?? member.inviteId}
-                  photo={member.personId ? photos[member.personId] : null}
+                  photo={faceOf(member.personId)}
                 />
                 <div role="cell" className={family.rowText}>
                   <span className={styles.memberName}>
@@ -2158,6 +2205,87 @@ function MembersPanel({
               </div>
             );
           })}
+          {canManage && list === "invites" && members.status === "ready"
+            ? expired.map((invite) => {
+                const may = mayManage(giver, invite.role);
+                const actions: MemberAction[] = may
+                  ? [
+                      {
+                        key: "resend",
+                        label: "Resend invite",
+                        icon: <Send size={20} />,
+                        tone: "accent",
+                        run: () =>
+                          void run(async () => {
+                            await resendInvite(invite.inviteId);
+                            notify({
+                              id: ACTION_NOTICE,
+                              tone: "success",
+                              title: `Invite sent again to ${invite.email}`,
+                              message: "The new link works for 7 days.",
+                            });
+                          }),
+                      },
+                      {
+                        key: "revoke",
+                        label: "Remove from list",
+                        icon: <X size={20} />,
+                        tone: "bad",
+                        run: () =>
+                          void run(() => revokeInvite(invite.inviteId)),
+                      },
+                    ]
+                  : [];
+                return (
+                  <div
+                    key={`expired:${invite.inviteId}`}
+                    className={`${family.row} ${family.personRow} ${styles.teamRow}`}
+                    role="row"
+                    data-invited=""
+                  >
+                    <Initials name={invite.email} id={invite.inviteId} />
+                    <div role="cell" className={family.rowText}>
+                      <span className={styles.memberName}>
+                        <span className={family.rowTitle}>
+                          <PersonDisplayName name={invite.email} />
+                        </span>
+                      </span>
+                      <small className={`${family.rowSub} ${styles.memberSub}`}>
+                        The invite link expired before they joined
+                      </small>
+                    </div>
+                    <span className={family.rowEnd}>
+                      <span
+                        role="cell"
+                        className={`${family.chips} ${styles.memberChips}`}
+                      >
+                        <span className={family.chip} data-role={invite.role}>
+                          {ROLE_LABEL[invite.role]}
+                        </span>
+                        <span className={family.chip} data-tone="amber">
+                          Expired
+                        </span>
+                      </span>
+                      {actions.length > 0 ? (
+                        <button
+                          type="button"
+                          className={styles.icon}
+                          title="More"
+                          aria-label={`More actions for ${invite.email}`}
+                          aria-haspopup="dialog"
+                          disabled={busy || confirming !== null}
+                          onClick={() =>
+                            setMore({ name: invite.email, actions })
+                          }
+                        >
+                          <Ellipsis size={18} aria-hidden="true" />
+                        </button>
+                      ) : null}
+                    </span>
+                  </div>
+                );
+              })
+            : null}
           {members.status === "loading" ? (
             <div
               className={styles.rowSkeleton}
@@ -2181,7 +2309,9 @@ function MembersPanel({
                 Try again
               </button>
             </div>
-          ) : members.status === "ready" && shownRows.length === 0 ? (
+          ) : members.status === "ready" &&
+            shownRows.length === 0 &&
+            !(list === "invites" && canManage && expired.length) ? (
             <p className={`${family.note} ${styles.cardNote}`}>
               {list === "invites"
                 ? "No invites waiting. Invite someone with the button above."

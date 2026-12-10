@@ -309,6 +309,41 @@ it("asks before changing a role, then saves it through the organisation API", as
   );
 });
 
+// Ketan's case (bug B05, 8 Dec 2026): an admin makes a Seller a Sales manager
+// from their page; Admin and Finance are not offered (the owner gives those).
+it("lets an admin make a Seller a Sales manager, and offers no Admin or Finance", async () => {
+  await show(ashaId, "admin");
+  const click = async (label: string) =>
+    act(async () =>
+      [...document.querySelectorAll<HTMLButtonElement>("button")]
+        .find((button) => button.textContent === label)
+        ?.click(),
+    );
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Settings for Asha Menon"]',
+      )!
+      .click(),
+  );
+  await click("Change role");
+  const offered = [
+    ...document.querySelectorAll<HTMLButtonElement>(
+      '[aria-label="Role for Asha Menon"] button',
+    ),
+  ].map((button) => button.textContent);
+  expect(offered).toEqual(["Sales manager", "Seller", "Viewer"]);
+  await click("Sales manager");
+  expect(document.body.textContent).toContain("Make Asha Menon sales manager?");
+  await click("Change role");
+  await act(async () => {});
+  expect(calls).toContainEqual({
+    url: `/v1/organisation/members/${ashaId}`,
+    method: "PATCH",
+    body: JSON.stringify({ role: "manager" }),
+  });
+});
+
 // A teammate's page is for those who see the team (roles.ts "team.view"): a
 // member who follows a link to one reads a calm line with a way back, never a
 // 403, and nothing about the teammate is read.

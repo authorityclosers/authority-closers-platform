@@ -43,7 +43,8 @@ export const ROLE_LABEL: Record<OrgRole, string> = {
 
 export const ROLE_HINT: Record<OrgRole, string> = {
   owner: "Everything, including passing ownership on.",
-  admin: "Runs the workspace: members, settings, apps and leads.",
+  admin:
+    "Runs the workspace: settings, apps, leads, and people up to Sales manager.",
   manager: "The team's leads, calls and reports. No settings or billing.",
   member: "Their own leads, calls and tasks.",
   viewer: "Sees the team's work and changes nothing.",
@@ -56,6 +57,27 @@ export const roleLabel = (role: string | null | undefined): string =>
     ? ROLE_LABEL[role as OrgRole]
     : ROLE_LABEL.member;
 
-/** What an owner may give (every role but owner), and an admin (not admin either). */
-export const rolesToGive = (isOwner: boolean): OrgRole[] =>
-  ORG_ROLES.filter((role) => role !== "owner" && (isOwner || role !== "admin"));
+/**
+ * The roles this member may invite, give, take away or remove: the server's
+ * rule (tenancy/roles.py roles_managed_by). The owner manages every role but
+ * owner. Anyone else who manages members manages only roles whose powers are
+ * a strict part of their own: an admin gives Sales manager, Seller and
+ * Viewer, but not Admin or Finance (those stay the owner's).
+ */
+export function rolesToGive(role: string | null | undefined): OrgRole[] {
+  const assignable = ORG_ROLES.filter((item) => item !== "owner");
+  if (role === "owner") return assignable;
+  if (!can(role, "members.manage")) return [];
+  const own = MAP[role as string];
+  return assignable.filter(
+    (item) =>
+      MAP[item].length < own.length &&
+      MAP[item].every((capability) => own.includes(capability)),
+  );
+}
+
+/** Whether this member may invite, give, take away or remove that role. */
+export const mayManage = (
+  viewerRole: string | null | undefined,
+  role: string | null | undefined,
+): boolean => rolesToGive(viewerRole).includes(role as OrgRole);

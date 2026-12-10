@@ -73,6 +73,17 @@ async def stuck_calls(db: AsyncSession, *, now: datetime, limit: int = LIMIT) ->
         if expects_recording(event.data) and overdue(_utc(event.created_at), event.data, now)
     ]
     private = await _private(db, {event.tenant_id for event, _, _ in candidates}, now - WINDOW)
+    from ac_platform.lead_desk.capture_refusals import Call, refused_calls
+
+    # A recording the phone found and the server refused (G2): "found, not attached".
+    refused = await refused_calls(
+        db,
+        [
+            Call(event.id, event.tenant_id, event.lead_id, event.actor_person_id, event.created_at)
+            for event, _, _ in candidates
+            if str(event.id) not in private
+        ],
+    )
     calls = [
         {
             "event_id": str(event.id),
@@ -81,7 +92,7 @@ async def stuck_calls(db: AsyncSession, *, now: datetime, limit: int = LIMIT) ->
             "seller": seller or "Seller",
             "at": _utc(event.created_at).isoformat(),
             "seconds": int(float(event.data.get("duration_seconds") or 0)),
-            "reason": "no_recording",
+            "reason": "refused" if event.id in refused else "no_recording",
         }
         for event, workspace, seller in candidates
         if str(event.id) not in private

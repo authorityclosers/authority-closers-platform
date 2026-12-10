@@ -107,6 +107,7 @@ function queue(now: number) {
 }
 
 type Mode = {
+  hello?: boolean;
   quiet: boolean;
   none: boolean;
   targets: boolean;
@@ -834,6 +835,24 @@ function answers(now: number, path: string, mode: Mode): unknown {
   return null;
 }
 
+/** `&hello=1`: your own profile (name, role), for Home's first row on a
+ *  computer (owner, 10 Dec 2026). Off by default, so older shots keep theirs. */
+const HELLO_PROFILE = {
+  name: "Asha Example",
+  email: "asha@fictional-homes.example",
+  phone_number_e164: null,
+  phone_verified: false,
+  profile_complete: true,
+  revision: 1,
+  photo_url: null,
+  handle: null,
+  title: "Sales manager",
+  team: null,
+  details_revision: 0,
+  avatar_url: null,
+  own_photo: false,
+};
+
 function install(mode: Mode) {
   if (typeof window === "undefined") return true;
   const real = window.fetch.bind(window);
@@ -843,9 +862,12 @@ function install(mode: Mode) {
     // `&fail=desk`: the leads read fails, as on a bad network.
     if (mode.fail && path === "/v1/lead-desk")
       return new Response("{}", { status: 503 });
-    const body = path.startsWith("/v1/")
-      ? answers(Date.now(), path, mode)
-      : null;
+    const body =
+      mode.hello && path === "/v1/me/sales-xray-profile"
+        ? HELLO_PROFILE
+        : path.startsWith("/v1/")
+          ? answers(Date.now(), path, mode)
+          : null;
     if (body !== null)
       return new Response(JSON.stringify(body), {
         status: 200,
@@ -947,6 +969,7 @@ function Preview() {
           : "both",
       revenue: params.get("revenue") === "1",
       prod: params.get("prod") === "1",
+      hello: params.get("hello") === "1",
     }),
   );
   // `&switcher=1`: the workspace list open, with long fictional names: the

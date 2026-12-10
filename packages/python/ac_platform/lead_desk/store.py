@@ -48,6 +48,7 @@ from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk import meetings as meeting_rows
 from ac_platform.lead_desk import tags as lead_tags
 from ac_platform.lead_desk import tasks as task_book
+from ac_platform.lead_desk.call_evidence import voicemail as heard_voicemail
 from ac_platform.lead_desk.capture import (
     REFERENCE_KEYS,
     CaptureError,
@@ -337,7 +338,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # Sellers can give their own leads to a colleague, with a reason (owner, Wise Life,
     # 19 Nov 2026: a workspace switch; owners and admins always can).
     "sellers_reassign": False,
+    # The desktop layout (switch desktop_calm, BUILD-PLAN S0): "classic" until a platform admin
+    # action (org.set_desktop_ui) turns a workspace on. Phones never change with it.
+    "desktop_ui": "classic",
 }
+DESKTOP_UIS = ("classic", "calm")
 IST = ZoneInfo("Asia/Kolkata")
 # The pipeline board (Lead OS): cards per column per page.
 BOARD_CARDS = 25
@@ -378,6 +383,11 @@ class _Rep:
     state: allocation.RepState
     role: str
     row: LeadRep | None
+
+
+def desktop_ui(config: Mapping[str, Any]) -> Literal["classic", "calm"]:
+    """A workspace's desktop layout from its settings; anything unknown is classic."""
+    return "calm" if config.get("desktop_ui") == "calm" else "classic"
 
 
 def utcnow() -> datetime:
@@ -617,7 +627,13 @@ def call_answered(data: Mapping[str, Any]) -> bool:
     """Connected, by the phone's own evidence alone (Dipak's honest numbers, the orchestrator,
     3 Nov 2026): talk seconds the phone measured, the phone's log said so, or a transcript (the
     call's recording). The seller's "We talked" alone is not (a back-out from the dialler
-    answered "We talked" read Connected), and a dial's time away is none of these."""
+    answered "We talked" read Connected), and a dial's time away is none of these.
+
+    A call whose recording the AI heard as no conversation (a carrier voicemail, a network
+    message: ``call_evidence.voicemail``) is not connected, whatever its seconds (B07, Dipak
+    10 Dec 2026: "8 leads but 12 connected")."""
+    if heard_voicemail(data):
+        return False
     return (
         call_seconds(data) > 0 or data.get("connected") is True or bool(data.get("submission_id"))
     )
@@ -629,7 +645,10 @@ def outcome_known(data: Mapping[str, Any]) -> bool:
     recorded, or the seller logged, always says; a Call-button dial only once its phone's
     call log matched it, its recording came in or its seller answered that they didn't
     talk. "We talked" alone leaves it unknown until the phone times it (3 Nov 2026). An
-    unknown outcome is neither connected nor not connected."""
+    unknown outcome is neither connected nor not connected. A call heard as voicemail is
+    known: not connected (B07)."""
+    if heard_voicemail(data):
+        return True
     if data.get("confirmation") == "not_confirmed":
         return False
     if not is_dial(data):
@@ -2943,11 +2962,15 @@ class LeadDesk:
             for event in events
             if event.kind == "edited" and isinstance(event.data.get(transitions.UNDONE_RESULT), str)
         )
-        from .call_evidence import EVIDENCE, MANUAL, project_events
+        from .call_evidence import EVIDENCE, MANUAL, OUTCOME, project_events
+        from .capture_refusals import REFUSED
 
         projected = await project_events(self.db, self.tenant_id, events)
+        # A call heard as voicemail reads as Home counts it, not connected (B07).
         tracked_data = {
-            event_id: data for event_id, data in projected.items() if data.get("confirmation")
+            event_id: data
+            for event_id, data in projected.items()
+            if data.get("confirmation") or heard_voicemail(data)
         }
         return LeadDetail(
             lead=row.model_copy(
@@ -2982,7 +3005,13 @@ class LeadDesk:
                 )
                 for event in events
                 if not (
-                    event.kind == "edited" and (event.data.get(EVIDENCE) or event.data.get(MANUAL))
+                    event.kind == "edited"
+                    and (
+                        event.data.get(EVIDENCE)
+                        or event.data.get(MANUAL)
+                        or event.data.get(OUTCOME)
+                        or event.data.get(REFUSED)
+                    )
                 )
                 and not (event.kind == "edited" and event.data.get(PRIVATE_CALL))
                 and not (event.kind == "edited" and event.data.get(TIMED_CALL))
@@ -4981,7 +5010,9 @@ class LeadDesk:
         lead = await self._lead(lead_id, lock=True)
         if not (self.viewer.can_manage or lead.owner_person_id == self.viewer.person_id):
             raise DeskError(403, "Only the lead's owner or a manager can record this call.")
-        if lead.revision != command.expected_revision:
+        if lead.revision != command.expected_revision and not await self._only_call_writes(
+            lead, command.expected_revision
+        ):
             raise DeskError(409, "This lead changed while you were on it. Check it and try again.")
         was_due = lead.next_action_at is not None and lead.next_action_at <= self.now
         previous_stage = lead.stage
@@ -6015,6 +6046,7 @@ class LeadDesk:
             raise DeskError(403, "Only the lead's owner or a manager can call this lead.")
         lead.calls += 1
         lead.revision += 1
+        call_rev = {CALL_REVISION: lead.revision}
         lead.updated_at = self.now
         # A call tap is first contact, with or without a saved result (Wise Life, 20 Nov
         # 2026: a lead called twice moved as "No call in 30 work minutes"; reassign_guard).
@@ -6029,6 +6061,7 @@ class LeadDesk:
                 "simulated": simulated,
                 "duration_seconds": duration_seconds,
                 "sample": sample,
+                **call_rev,
                 # A Call-button dial's seconds are time away from the app, never talk time.
                 **({"estimated": True} if away and tracked_started_at is None else {}),
                 **(
@@ -6104,12 +6137,32 @@ class LeadDesk:
             return await self.detail(lead.id)
         lead.last_submission_id = submission_id
         lead.revision += 1
+        data[CALL_REVISION] = lead.revision
         lead.updated_at = self.now
         self._event(lead, "call", data, actor=self.viewer.person_id, command_id=command_id)
         await self.db.flush()
         return await self.detail(lead.id)
 
     # ----- calls the phone logged by itself (UX study item 5) -----------------------
+
+    async def _only_call_writes(self, lead: Lead, expected: int) -> bool:
+        """True when every revision after ``expected`` was made by the call machinery (a call
+        tap, a recording found or attached), never by a person: the after-call sheet saved
+        over them loses nothing (Dipak, 10 Dec 2026: 5 saves refused with "This lead changed
+        while you were on it" while his own calls were being logged)."""
+        if not 0 <= expected < lead.revision or lead.revision - expected > 20:
+            return False
+        made = (
+            await self.db.scalars(
+                select(LeadEvent.data[CALL_REVISION].as_integer()).where(
+                    LeadEvent.tenant_id == self.tenant_id,
+                    LeadEvent.lead_id == lead.id,
+                    LeadEvent.kind == "call",
+                    LeadEvent.data[CALL_REVISION].as_integer() > expected,
+                )
+            )
+        ).all()
+        return set(made) == set(range(expected + 1, lead.revision + 1))
 
     async def recording_call(self, command: RecordingCall) -> PhoneLogged:
         """Revalidate a recording number against exactly one call-authorised lead in this workspace.
@@ -6201,6 +6254,7 @@ class LeadDesk:
         ]
         if any(str(event.id) in private for event in calls):
             raise DeskError(409, "This call is private.")
+        calls = _recording_candidates(calls, start)
         if len(calls) > 1:
             raise DeskError(409, "Choose which call this recording belongs to.")
         if calls:
@@ -6216,6 +6270,7 @@ class LeadDesk:
                     "via": "dialler_recording",
                     "duration_seconds": command.duration_seconds,
                     "connected": True,
+                    CALL_REVISION: lead.revision,
                 },
                 actor=self.viewer.person_id,
                 command_id=command.command_id,
@@ -6880,6 +6935,28 @@ class LeadDesk:
 
     # ----- team, rules and settings ------------------------------------------------
 
+    async def set_desktop_ui(self, ui: str) -> str:
+        """The workspace's desktop layout, "classic" or "calm" (switch desktop_calm). Only the
+        platform admin action org.set_desktop_ui calls it; nothing else in the settings changes.
+        Returns the layout before."""
+        self._require_manager()
+        if ui not in DESKTOP_UIS:
+            raise DeskError(422, "The desktop layout is classic or calm.")
+        row = await self.db.get(LeadDeskSettings, self.tenant_id, with_for_update=True)
+        config = {**DEFAULT_SETTINGS, **(row.config if row else {})}
+        before = desktop_ui(config)
+        if before == ui:
+            return before
+        if row is None:
+            row = LeadDeskSettings(tenant_id=self.tenant_id, revision=0, config={})
+            self.db.add(row)
+        row.revision = (row.revision or 0) + 1
+        row.config = {**config, "desktop_ui": ui}
+        row.updated_by_person_id = self.viewer.person_id
+        row.updated_at = self.now
+        await self.db.flush()
+        return before
+
     def _require_manager(self) -> None:
         if not self.viewer.can_manage:
             raise DeskError(403, "Only owners and admins manage the team's lead rules.")
@@ -7470,6 +7547,7 @@ class LeadDesk:
                 ),
                 strict_language=bool(config.get("strict_language")),
                 sellers_reassign=bool(config.get("sellers_reassign")),
+                desktop_ui=desktop_ui(config),
             ),
             by_stage={stage: int(count) for stage, count in by_stage.items()},
             by_source={source: int(count) for source, count in by_source.items()},
@@ -8311,3 +8389,34 @@ class LeadDesk:
                     created_at=self.now,
                 )
             )
+
+
+# The revision a call write (call tap, recording found or attached) gave its lead, on that
+# call's event: the after-call sheet may save over these, never over a person's change.
+CALL_REVISION = "call_revision"
+
+
+# A redial a minute after a failed dial left two calls in the recording's window, and the
+# recording was refused (Dipak, 10 Dec 2026: an 11.5-minute call and a 27-second one lost to
+# "Choose which call this recording belongs to."). A recording has audio, so it is never the
+# dial the phone's own call log says did not connect or lasted 0 seconds. Of the rest, the call
+# that started nearest the recording wins; only a real tie is still asked.
+RECORDING_TIE_SECONDS = 5
+
+
+def _recording_candidates(calls: Sequence[LeadEvent], start: datetime) -> list[LeadEvent]:
+    def unanswered(event: LeadEvent) -> bool:
+        data = event.data if isinstance(event.data, dict) else {}
+        if data.get("confirmation") == "not_confirmed":
+            return False  # An in-app dial still waiting for its call log: not known yet.
+        silent = "duration_seconds" in data and not int(data.get("duration_seconds") or 0)
+        return data.get("connected") is False or (silent and data.get("connected") is not True)
+
+    live = [event for event in calls if not unanswered(event)] or list(calls)
+    if len(live) <= 1:
+        return live
+    ranked = sorted(live, key=lambda event: abs((event.created_at - start).total_seconds()))
+    gap = abs((ranked[1].created_at - start).total_seconds()) - abs(
+        (ranked[0].created_at - start).total_seconds()
+    )
+    return ranked[:1] if gap > RECORDING_TIE_SECONDS else ranked

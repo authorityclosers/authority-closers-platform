@@ -74,6 +74,15 @@ export type WaConversation = {
   optInHow?: string | null;
   templates: WaTemplate[];
 };
+/** Settings → WhatsApp → Not leads: numbers that never become leads. */
+export type WaNotLead = { number: string; label?: string | null };
+export type WaNotLeads = {
+  revision: number;
+  entries: WaNotLead[];
+  /** Members' profile phones, left out too (not on this list). */
+  team: number;
+  canEdit: boolean;
+};
 export type WaThread = {
   leadId?: string | null;
   leadName: string;

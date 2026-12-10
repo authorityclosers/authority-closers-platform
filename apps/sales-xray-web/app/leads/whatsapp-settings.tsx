@@ -31,6 +31,7 @@ import {
 import { useAppConnect } from "./app-connect";
 import { LeadsError } from "./leads-client";
 import { WhatsAppDispatchPolicy } from "./whatsapp-dispatch-policy";
+import { WhatsAppNotLeads } from "./whatsapp-not-leads";
 import {
   START_URL,
   waCall,
@@ -628,6 +629,7 @@ export function WhatsAppSettings() {
           </SubCard>
         );
       })}
+      {status.configured || count ? <WhatsAppNotLeads /> : null}
     </AppCard>
   );
 }

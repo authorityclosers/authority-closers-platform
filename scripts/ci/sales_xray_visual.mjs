@@ -14,21 +14,43 @@ import {
 
 // The two desktop and phone sizes of the first renders, then the phone sizes the framework scores (v3.1,
 // section 5): 360 light and 393 dark, as a touch phone, with the DOM checks and the text scale 2.0 pass.
+// Then the desktop switch sizes (desktop_calm, BUILD-PLAN S0): 1280, 1093 (1366 at 125%) and the
+// 768 tablet of the phone zero set.
 export const viewports = [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
   { width: 360, height: 780, scheme: "light", touch: true },
   { width: 393, height: 851, scheme: "dark", touch: true },
+  { width: 1280, height: 800 },
+  { width: 1093, height: 614 },
+  { width: 768, height: 1024 },
 ];
+// Every frame renders the first four; only the desktop switch frames render all seven, so the
+// older frames keep their run time and their baselines.
+export const baseViewports = viewports.slice(0, 4);
+export const viewportsFor = (item) => item.viewports ?? baseViewports;
 export const sizeOf = ({ width, height }) => ({ width, height });
 const shell = "/review-fixture/shell";
-const frame = (id, route, ready, group, tab) => ({
+const frame = (id, route, ready, group, tab, extra = {}) => ({
   id,
   route,
   ready,
   group,
   tab,
+  ...extra,
 });
+// The desktop switch frames: existing fictional screens, each with the switch off (ui=classic)
+// and on (ui=calm). The pass rule (BUILD-PLAN §2.2): phone frames changed 0, classic desktop
+// changed 0, calm frames only planned.
+export const desktopFixtures = [
+  "home",
+  "leads",
+  "hub",
+  "settings",
+  "calls",
+  "billing-journey",
+];
+const desktopReady = "#main-content, main, h1, h2";
 export const frames = [
   frame("shell", shell, "[data-full-shell-fixture]", "shell"),
   ...[
@@ -72,7 +94,36 @@ export const frames = [
       "acquisition",
     ),
   ),
+  ...desktopFixtures.flatMap((name) =>
+    ["classic", "calm"].map((ui) =>
+      frame(
+        `desk-${name}-${ui}`,
+        `/review-fixture/${name}?ui=${ui}`,
+        desktopReady,
+        "desktop",
+        undefined,
+        { ui, viewports },
+      ),
+    ),
+  ),
 ];
+
+/** Every (frame, viewport) pair to capture, frame by frame. */
+export const capturePlan = (selected) =>
+  selected.flatMap((item) =>
+    viewportsFor(item).map((viewport) => ({ item, viewport })),
+  );
+
+/**
+ * The renderer's own deadline: the 270 s it always had, or about 6 s per
+ * round of parallel captures plus a minute of start-up when more frames run
+ * (the desktop switch frames), capped at 15 min.
+ */
+export const renderDeadline = (count, concurrency) =>
+  Math.min(
+    900000,
+    Math.max(270000, 60000 + Math.ceil(count / concurrency) * 6000),
+  );
 
 // Broad component changes select every existing fictional frame. Route-specific
 // changes select their family. The shell always runs, including backend-only PRs.
@@ -218,6 +269,7 @@ export function unavailable(item, viewport) {
     state: item.tab ?? item.id,
     viewport: sizeOf(viewport),
     scheme: viewport.scheme ?? "light",
+    ui: item.ui ?? null,
     screenshot: null,
     capture_status: "unavailable",
     overflow_count: null,
@@ -395,9 +447,11 @@ async function main() {
   await mkdir(output, { recursive: true });
   const selection = JSON.parse(await readFile(selectionPath, "utf8"));
   const selected = selectFrames(selection.paths, selection.all);
-  const rows = selected.flatMap((item) =>
-    viewports.map((viewport) => unavailable(item, viewport)),
-  );
+  const plan = capturePlan(selected);
+  const rows = plan.map(({ item, viewport }) => unavailable(item, viewport));
+  // Parallel captures stay on the hosted Actions runner. Local use remains
+  // one context at a time because this VPS also serves production.
+  const concurrency = process.env.GITHUB_ACTIONS === "true" ? 2 : 1;
   const receipt = {
     schema: "ac-sales-xray-visual/1",
     advisory: true,
@@ -427,7 +481,10 @@ async function main() {
   await save();
   let server;
   let browser;
-  const deadline = setTimeout(() => process.emit("SIGTERM"), 270000);
+  const deadline = setTimeout(
+    () => process.emit("SIGTERM"),
+    renderDeadline(rows.length, concurrency),
+  );
   const stop = async () => {
     if (server?.pid) {
       try {
@@ -554,9 +611,6 @@ async function main() {
     receipt.browser_version = browser.version();
     receipt.setup_stage = "capturing";
     const routes = new Set(selected.map((item) => item.route));
-    // Parallel captures stay on the hosted Actions runner. Local use remains
-    // one context at a time because this VPS also serves production.
-    const concurrency = process.env.GITHUB_ACTIONS === "true" ? 2 : 1;
     receipt.capture_concurrency = concurrency;
     for (
       let startIndex = 0;
@@ -568,8 +622,7 @@ async function main() {
           { length: Math.min(concurrency, rows.length - startIndex) },
           (_, offset) => startIndex + offset,
         ).map(async (index) => {
-          const item = selected[Math.floor(index / viewports.length)];
-          const viewport = viewports[index % viewports.length];
+          const { item, viewport } = plan[index];
           const context = await browser.newContext({
             viewport: sizeOf(viewport),
             deviceScaleFactor: 1,

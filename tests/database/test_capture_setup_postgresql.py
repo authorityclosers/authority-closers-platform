@@ -217,6 +217,7 @@ def test_a_seller_agrees_finishes_on_a_phone_and_team_sees_it(
                     "devices",
                     "call_confirmation",
                     "capture_coverage",  # P0-4 adds discovery coverage independently of uploads.
+                    "refused_today",  # G2: recordings found but refused today (none here).
                 }
                 assert rows[str(seller.person_id)]["call_confirmation"] is None
                 # No lead calls today: nothing without a recording, each or in all.
@@ -374,6 +375,7 @@ def test_a_seller_agrees_finishes_on_a_phone_and_team_sees_it(
                     "tried": 0,
                     "latest_at": None,
                     "items": [],
+                    "refused": 0,  # G2: found but not attached (none here).
                 }
                 # One day's (the bell's reminder opens it, ph1-27): the last 31 days only.
                 yesterday = (datetime.now(UTC) + timedelta(hours=5, minutes=30)).date() - timedelta(

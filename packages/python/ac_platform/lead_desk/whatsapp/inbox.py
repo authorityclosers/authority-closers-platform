@@ -3,6 +3,9 @@
 - A message from someone new becomes a lead through ``LeadDesk.ingest`` (so the
   organisation's own allocation rules pick the seller); a message from a lead goes on
   that lead's conversation. Messages are stored once (Meta's message id).
+- Never a new lead (sx-wa-inbound-ignore, ``not_leads.py``): a sender whose number is an
+  active member's profile phone or on the workspace's "Not leads" list. Their messages
+  are kept, on a thread marked as team/partner with no lead (so no first reply).
 - A seller (the lead's owner) or a manager replies. Free text only inside the 24-hour
   window; after it, an approved template, and only to someone who agreed to WhatsApp
   (they messaged the business, their lead form said yes, or the seller recorded their
@@ -38,8 +41,8 @@ from ac_platform.lead_desk.models import (
     LeadWhatsAppNumber,
     LeadWhatsAppTemplate,
 )
-from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, owner_names
-from ac_platform.lead_desk.whatsapp import cloud, dispatch
+from ac_platform.lead_desk.store import ARRIVED, DeskError, LeadDesk, Viewer, owner_names
+from ac_platform.lead_desk.whatsapp import cloud, dispatch, not_leads
 from ac_platform.partner_events.lead_events import consent_granted
 
 log = logging.getLogger(__name__)
@@ -74,6 +77,16 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
     "out_of_hours": {"on": False, "text": None},
 }
 MEDIA_RULES_LIMIT: Final[int] = 20
+
+
+def first_reply_fits(lead: Lead, now: datetime) -> bool:
+    """A lead the instant first reply may greet: real (never test data, as the outreach
+    guard and the welcome email already hold) and new, i.e. the person reached us within
+    ``FIRST_REPLY_WITHIN``. New counts from when they sent it (``received_at``, a Meta
+    form's created_time), not when it was filed: an old lead brought in later (a Meta
+    backfill, a recovered lead) is not greeted weeks after it asked (store.ARRIVED)."""
+    arrived = lead.received_at or lead.created_at
+    return not lead.test_data and arrived >= now - FIRST_REPLY_WITHIN
 
 
 def number_config(number: LeadWhatsAppNumber) -> dict[str, Any]:
@@ -330,6 +343,8 @@ class Received:
     statuses: int = 0
     templates: int = 0
     stops: int = 0
+    # Kept with no lead: a team member or a number on the Not leads list (not_leads.py).
+    not_leads: int = 0
 
 
 async def _stop_word(
@@ -408,6 +423,7 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
         if filed is not None:
             out.messages += 1
             out.leads_created += created
+            out.not_leads += lead is None
             if lead is not None:
                 lead.updated_at = now
                 # Their message answers our newest touch on WhatsApp (v1.95, outreach.py).
@@ -515,11 +531,20 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
 async def lead_for(
     db: AsyncSession, row: LeadWhatsAppNumber, message: cloud.Inbound, *, now: datetime
 ) -> tuple[Lead | None, bool]:
-    """The lead this person is, or a new lead shared out by the organisation's rules."""
+    """The lead this person is, or a new lead shared out by the organisation's rules, or
+    None for a team member or a number on the Not leads list (``not_leads.py``)."""
     phone = cloud.e164(message.wa_id)
     lead = await db.scalar(select(Lead).where(Lead.tenant_id == row.tenant_id, Lead.phone == phone))
     if lead is not None:
+        # Someone who already is a lead stays that lead, even if their number is a member's
+        # or on the Not leads list: the filter below only stops NEW leads, and never
+        # touches, moves or removes an existing one.
         return lead, False
+    if await not_leads.skip_for(db, row.tenant_id, phone) is not None:
+        # Not a lead: the message is still kept (``receive`` stores it with no lead, the
+        # inbox marks the thread), but nothing a new lead sets off happens: no allocation,
+        # push, first reply or Meta conversion event.
+        return None, False
     desk = LeadDesk(
         db,
         Viewer(
@@ -1032,6 +1057,9 @@ class Thread:
     window_closes_at: datetime | None = None
     owner_id: UUID | None = None
     owner_name: str | None = None
+    # A thread with no lead from a team member ("team") or a number on the Not leads list
+    # ("list"): kept, never a lead (not_leads.py).
+    not_lead: not_leads.Why | None = None
 
 
 _THREADS = """
@@ -1104,6 +1132,11 @@ async def inbox(desk: LeadDesk, *, days: int = 30) -> list[Thread]:
         ).all()
     }
     owners = await owner_names(desk.db, (lead.owner_person_id for lead in leads.values()))
+    marks: dict[str, not_leads.Skip] = (
+        await not_leads.ignored(desk.db, desk.tenant_id)
+        if desk.viewer.can_manage and any(row.lead_id not in leads for row in rows)
+        else {}
+    )
     out: list[Thread] = []
     for row in rows:
         lead = leads.get(row.lead_id) if row.lead_id else None
@@ -1111,6 +1144,7 @@ async def inbox(desk: LeadDesk, *, days: int = 30) -> list[Thread]:
             lead is None or lead.owner_person_id != desk.viewer.person_id
         ):
             continue
+        mark = marks.get(cloud.e164(row.wa_id)) if lead is None else None
         heard = inbound.get(row.wa_id)
         open_ = cloud.window_open(heard, desk.now)
         owner = lead.owner_person_id if lead else None
@@ -1118,7 +1152,9 @@ async def inbox(desk: LeadDesk, *, days: int = 30) -> list[Thread]:
         out.append(
             Thread(
                 lead_id=lead.id if lead else None,
-                lead_name=lead.name if lead else cloud.e164(row.wa_id),
+                lead_name=lead.name
+                if lead
+                else (mark.label if mark and mark.label else cloud.e164(row.wa_id)),
                 wa_id=row.wa_id,
                 last_text=row.body if row.body else None,
                 last_at=row.at,
@@ -1135,6 +1171,7 @@ async def inbox(desk: LeadDesk, *, days: int = 30) -> list[Thread]:
                 window_closes_at=heard + cloud.WINDOW if open_ and heard else None,
                 owner_id=owner,
                 owner_name=owners.get(owner) if owner else None,
+                not_lead=mark.why if mark else None,
             )
         )
     out.sort(key=lambda thread: (not thread.waiting, -thread.last_at.timestamp()))
@@ -1377,6 +1414,9 @@ async def first_replies(
                 .where(
                     Lead.tenant_id == row.tenant_id,
                     Lead.created_at >= now - FIRST_REPLY_WITHIN,
+                    # first_reply_fits, in SQL: real leads that reached us just now.
+                    now - FIRST_REPLY_WITHIN <= ARRIVED,
+                    Lead.test_data.is_(False),
                     Lead.source.in_(EVERY_LEAD_SOURCES if every else ("meta", "webhook")),
                     Lead.phone.is_not(None),
                     ~chat.exists(),
@@ -1387,6 +1427,8 @@ async def first_replies(
             )
         ).all()
         for lead in leads:
+            if not first_reply_fits(lead, now):
+                continue  # the same rule again, right before a message leaves
             if every:
                 if await said_no(db, lead):
                     continue

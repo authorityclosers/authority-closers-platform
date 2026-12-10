@@ -459,11 +459,12 @@ it("allows admins to add/remove members and revoke pending invites", async () =>
   await click("Members");
   await openInvite();
   await act(async () => picker("Role for the new person")!.click());
+  // Finance pays, which an admin cannot: the owner gives it (roles.ts).
   expect(
     [...host.querySelectorAll('[role="option"]')].map(
       (item) => item.textContent,
     ),
-  ).toEqual(["Sales manager", "Seller", "Viewer", "Finance"]);
+  ).toEqual(["Sales manager", "Seller", "Viewer"]);
   await act(async () => picker("Role for the new person")!.click());
   await closeInvite();
   expect(picker("Role for Dipak")).toBeNull();
@@ -1510,7 +1511,9 @@ it("reads seats for Invite on Team, shows them only with billing, and reads them
   await pick("Dipak", "Remove");
   expect(
     host.querySelector('dialog[open], [role="dialog"]')?.textContent,
-  ).toContain("Their seat becomes free for someone else");
+  ).toContain(
+    "Their API keys stop working and their seat becomes free; their leads stay as they are.",
+  );
   await confirm();
   await vi.waitFor(() => expect(seatReads()).toBeGreaterThan(before));
 });

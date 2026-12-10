@@ -66,7 +66,7 @@ FLOW_LABELS: Mapping[str, str] = {
 }
 # Each flow's steps in the order its screens ask them (telemetry-flows.ts).
 FLOW_ORDER: Mapping[str, tuple[str, ...]] = {
-    "onboarding": ("start", "name", "business", "team", "first"),
+    "onboarding": ("start", "name", "business", "role", "photo", "team", "first"),
     "phone_setup": (
         "calls",
         "notifications",
@@ -83,6 +83,8 @@ STEP_LABELS: Mapping[str, str] = {
     "start": "How will you use it",
     "name": "Business name",
     "business": "What you sell",
+    "role": "Your role",
+    "photo": "Your photo",
     "team": "Invite your team",
     "first": "First lead or call",
     "calls": "Calls permission",

@@ -1590,3 +1590,86 @@ def test_nobody_starts_a_sales_xray_sign_in_on_the_api_only_host() -> None:
 
     assert response.status_code == 400
     assert DEPLOYMENT_OAUTH_COOKIE not in response.cookies
+
+
+class _ConnectIdentityApplication(_CompletionIdentityApplication):
+    async def connect_provider_for_session(
+        self, token: str, transaction_id: UUID, assertion: Any, *, pkce_verifier: str
+    ) -> tuple[SimpleNamespace, bool]:
+        del token, transaction_id, assertion, pkce_verifier
+        return SimpleNamespace(person_id=UUID("11111111-1111-4111-8111-111111111111")), False
+
+
+def test_google_photo_is_fetched_when_google_is_added_to_an_account(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Settings -> Connect -> Google (owner, 10 Dec 2026: Google photos were never
+    picked up): the photo is copied after the answer, as on a sign-in."""
+    monkeypatch.setattr(auth_module, "AsyncIdentityApplication", _ConnectIdentityApplication)
+    picture_url = "https://lh3.googleusercontent.com/a/fictional-link=s96-c"
+    client = _client(settings=_sales_staging_settings(), provider=_PhotoProvider(picture_url))
+    fetched: list[str] = []
+    saved: list[str] = []
+
+    async def record_claims(*_args: Any, **_kwargs: Any) -> None:
+        return None
+
+    async def needs_fetch(_database: Any, _person_id: UUID, _source_sha256: str) -> bool:
+        return True
+
+    async def fetch(url: str) -> bytes:
+        fetched.append(url)
+        return b"fictional-sanitized-jpeg"
+
+    async def save_photo(
+        _database: Any, _person_id: UUID, *, source_sha256: str, **_k: Any
+    ) -> bool:
+        saved.append(source_sha256)
+        return True
+
+    monkeypatch.setattr(auth_module, "record_google_profile_claims", record_claims)
+    monkeypatch.setattr(auth_module, "google_profile_photo_needs_fetch", needs_fetch)
+    monkeypatch.setattr(auth_module, "fetch_google_profile_photo", fetch)
+    monkeypatch.setattr(auth_module, "save_google_profile_photo", save_photo)
+
+    async def fresh(*_args: Any) -> bool:
+        return True
+
+    monkeypatch.setattr(auth_module, "session_is_fresh", fresh)
+    flow = uuid4()
+    started = client.get(
+        "/v1/auth/google/start",
+        params={
+            "action": "link",
+            "surface": "sales_xray",
+            "return_path": f"/auth/complete?flow={flow}",
+        },
+        headers={
+            "host": SALES_STAGING_HOST,
+            "cookie": f"{DEPLOYMENT_SESSION_COOKIE}={VALID_SESSION_TOKEN}",
+        },
+        follow_redirects=False,
+    )
+    assert started.status_code == 303, started.headers.get("location")
+    assert DEPLOYMENT_OAUTH_COOKIE in started.cookies, started.headers.get("location")
+    encoded = started.cookies[DEPLOYMENT_OAUTH_COOKIE]
+    transaction = AuthTransactionCodec(
+        _sales_staging_settings().oauth_transaction_secret.get_secret_value()
+    ).decode(encoded)
+    assert transaction.authorization_type is ProviderAuthorizationType.LINK
+    callback = client.get(
+        "/v1/auth/google/callback",
+        params={"state": transaction.state, "code": "google-authorization-code"},
+        headers={
+            "host": SALES_STAGING_HOST,
+            "cookie": (
+                f"{DEPLOYMENT_OAUTH_COOKIE}={encoded}; "
+                f"{DEPLOYMENT_SESSION_COOKIE}={VALID_SESSION_TOKEN}"
+            ),
+        },
+        follow_redirects=False,
+    )
+    assert callback.status_code == 303, callback.text
+    assert "auth_result=linked" in callback.headers["location"]
+    assert fetched == [picture_url]
+    assert len(saved) == 1

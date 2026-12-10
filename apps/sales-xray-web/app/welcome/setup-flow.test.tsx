@@ -6,8 +6,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SetupFlow } from "./setup-flow";
 import {
   inviteEmails,
+  needsAbout,
   needsSetup,
   readSetupMark,
+  roleChoiceOf,
+  roleTitle,
   stepsFor,
   suggestedBusinessName,
 } from "./setup-state";
@@ -24,11 +27,35 @@ const NEW_ORG = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b";
 const INVITED_ORG = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
 const INVITE = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
 
+const COMPANY = {
+  name: "Bright Homes",
+  legal_name: "",
+  gstin: "",
+  address: "",
+  industry: "",
+  team_size: "",
+  website: "",
+  city: "",
+};
+const ORG_SETTINGS = {
+  tenant_id: NEW_ORG,
+  logo_url: null,
+  name: "Bright Homes",
+  legal_name: "",
+  gstin: "",
+  address: "",
+  industry: "",
+  team_size: "",
+  website: "",
+  city: "",
+};
+
 let root: Root;
 let host: HTMLDivElement;
 let sent: { method: string; path: string; body?: unknown }[];
 let organisations: unknown[];
 let invites: unknown[];
+let profileExtra: Record<string, unknown>;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -40,6 +67,7 @@ beforeEach(() => {
   sent = [];
   organisations = [];
   invites = [];
+  profileExtra = {};
   window.localStorage.clear();
   host = document.createElement("div");
   document.body.append(host);
@@ -83,7 +111,20 @@ beforeEach(() => {
           phone_verified: false,
           profile_complete: false,
           revision: 1,
+          ...profileExtra,
         });
+      if (path === "/v1/me/sales-xray-profile/details" && method === "PUT") {
+        profileExtra = {
+          ...profileExtra,
+          title: JSON.parse(String(init?.body)).title,
+          details_revision: 1,
+        };
+        return json({});
+      }
+      if (path === "/v1/organisation/settings" && method === "GET")
+        return json(ORG_SETTINGS);
+      if (path === "/v1/organisation/settings" && method === "PUT")
+        return json({ ...ORG_SETTINGS, ...JSON.parse(String(init?.body)) });
       if (path === "/v1/organisation/invites") return json({ invites });
       if (path === "/v1/organisation" && method === "POST")
         return json({ tenant_id: NEW_ORG, name: "Bright Homes" });
@@ -183,14 +224,42 @@ it("knows a new account, a business name and invite addresses", () => {
     valid: ["a@x.example", "b@y.example"],
     invalid: ["not-an-email"],
   });
+  // Owner, 10 Dec 2026: role and photo at the first login, on every path.
   expect(stepsFor("business")).toEqual([
     "start",
     "name",
     "business",
+    "role",
+    "photo",
     "team",
     "first",
   ]);
-  expect(stepsFor("solo")).toEqual(["start", "first"]);
+  expect(stepsFor("solo")).toEqual(["start", "role", "photo", "first"]);
+  expect(stepsFor("join")).toEqual(["start", "role", "photo", "first"]);
+  expect(stepsFor("about")).toEqual(["role", "photo"]);
+});
+
+it("turns a role choice into the job title it saves", () => {
+  expect(roleTitle(null, "")).toBeNull();
+  expect(roleTitle("Sales manager", "ignored")).toBe("Sales manager");
+  expect(roleTitle("other", "  Site   visit lead ")).toBe("Site visit lead");
+  expect(roleTitle("other", "   ")).toBeNull();
+  expect(roleTitle("other", "x".repeat(120))).toHaveLength(80);
+  expect(roleChoiceOf("sales manager")).toEqual({
+    choice: "Sales manager",
+    written: "",
+  });
+  expect(roleChoiceOf("Site visit lead")).toEqual({
+    choice: "other",
+    written: "Site visit lead",
+  });
+  expect(roleChoiceOf(null)).toEqual({ choice: null, written: "" });
+  // Asked only of someone with neither a role nor a photo.
+  expect(needsAbout({ title: null, avatarUrl: null })).toBe(true);
+  expect(needsAbout({ title: "Telecaller", avatarUrl: null })).toBe(false);
+  expect(
+    needsAbout({ title: null, avatarUrl: "/v1/people/x/photo?v=12345678" }),
+  ).toBe(false);
 });
 
 it("sets up a business one question at a time, then adds the first lead", async () => {
@@ -225,6 +294,16 @@ it("sets up a business one question at a time, then adds the first lead", async 
   await press("Real estate");
   await press("Use these stages");
 
+  // Your role (owner, 10 Dec 2026), saved as the profile's job title.
+  expect(heading()).toBe("What’s your role at Bright Homes?");
+  expect(progress()).toBe("4");
+  await press("Sales manager");
+  await press("Save my role");
+
+  expect(heading()).toBe("Add a photo");
+  expect(host.textContent).toContain("Choose a character");
+  await press("Skip for now");
+
   expect(heading()).toBe("Who sells with you?");
   await type(
     "textarea",
@@ -247,6 +326,17 @@ it("sets up a business one question at a time, then adds the first lead", async 
       "/v1/lead-desk/journey/template",
       { expectedVersion: 0, template: "real_estate" },
     ],
+    // What it sells, on the company's details too (Settings → Company).
+    ["/v1/organisation/settings", { ...COMPANY, industry: "Real estate" }],
+    [
+      "/v1/me/sales-xray-profile/details",
+      {
+        handle: null,
+        title: "Sales manager",
+        team: "",
+        expected_revision: 0,
+      },
+    ],
     [
       "/v1/organisation/members",
       { email: "ravi@bright-homes.example", role: "member" },
@@ -268,6 +358,10 @@ it("tells someone starting with their own calls about the free trial", async () 
   ) as HTMLButtonElement;
   await act(async () => solo.click());
   await press("Start with my calls");
+  expect(heading()).toBe("What’s your role?");
+  await press("Skip for now");
+  expect(heading()).toBe("Add a photo");
+  await press("Skip for now");
   expect(heading()).toBe("Analyse your first call");
   // Owner, 25 Nov 2026: "fifteen days or three hours, no card, whichever ends".
   expect(host.textContent).toContain(
@@ -306,8 +400,11 @@ it("joins an organisation that invited the person, without the owner's steps", a
   ).toContain("Join Fictional Homes");
   expect(
     host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuemax"),
-  ).toBe("2");
+  ).toBe("4");
   await press("Join Fictional Homes");
+  expect(heading()).toBe("What’s your role at Fictional Homes?");
+  await press("Skip for now");
+  await press("Skip for now");
   expect(heading()).toBe("You’re in Fictional Homes");
   expect(writes()).toEqual([
     [`/v1/organisation/invites/${INVITE}/accept`, undefined],
@@ -376,7 +473,81 @@ it("asks where to work right after a sign-in, and opens the one picked", async (
   await act(async () => (choices[0] as HTMLButtonElement).click());
   await press("Open Bright Homes");
   expect(writes()).toEqual([["/v1/context", { tenant_id: NEW_ORG }]]);
+  // Never added a role or a photo: those two come next, then Home.
+  expect(heading()).toBe("What’s your role at Bright Homes?");
+  expect(assign).not.toHaveBeenCalled();
+  await press("Skip for now");
+  await press("Skip for now");
   expect(assign).toHaveBeenCalledWith("/");
   expect(readSetupMark(PERSON)).toBe("done");
+  window.history.replaceState(null, "", "/");
+});
+
+// Owner, 10 Dec 2026: someone already in a business (invited before their
+// first sign-in) is asked only their role and photo, once, right after it.
+it("asks a member in a business only their role and photo", async () => {
+  organisations = [
+    {
+      tenant_id: INVITED_ORG,
+      kind: "organisation",
+      name: "Fictional Homes",
+      role: "member",
+      sales_xray_enabled: true,
+    },
+  ];
+  window.history.replaceState(null, "", "/welcome?about=1");
+  const assign = vi
+    .spyOn(window.location, "assign")
+    .mockImplementation(() => undefined);
+  await act(async () => root.render(<SetupFlow />));
+  await settle();
+  expect(heading()).toBe("What’s your role at Fictional Homes?");
+  expect(progress()).toBe("1");
+  expect(
+    host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuemax"),
+  ).toBe("2");
+  await press("Something else");
+  await press("Save my role");
+  expect(host.textContent).toContain("Write your role, or skip for now.");
+  await type("input", "Site visit lead");
+  await press("Save my role");
+  expect(heading()).toBe("Add a photo");
+  expect(host.textContent).toContain("Site visit lead");
+  await press("Skip for now");
+  expect(writes()).toEqual([
+    [
+      "/v1/me/sales-xray-profile/details",
+      {
+        handle: null,
+        title: "Site visit lead",
+        team: "",
+        expected_revision: 0,
+      },
+    ],
+  ]);
+  expect(assign).toHaveBeenCalledWith("/");
+  expect(readSetupMark(PERSON)).toBe("done");
+  window.history.replaceState(null, "", "/");
+});
+
+it("leaves a member with a role or photo alone, even when sent to ask", async () => {
+  organisations = [
+    {
+      tenant_id: INVITED_ORG,
+      kind: "organisation",
+      name: "Fictional Homes",
+      role: "member",
+      sales_xray_enabled: true,
+    },
+  ];
+  profileExtra = { title: "Telecaller" };
+  window.history.replaceState(null, "", "/welcome?about=1");
+  const replace = vi
+    .spyOn(window.location, "replace")
+    .mockImplementation(() => undefined);
+  await act(async () => root.render(<SetupFlow />));
+  await settle();
+  expect(replace).toHaveBeenCalledWith("/");
+  expect(readSetupMark(PERSON)).toBe("not-needed");
   window.history.replaceState(null, "", "/");
 });

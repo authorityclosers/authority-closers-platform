@@ -183,6 +183,7 @@ export function SettingsMenu({
   name,
   email,
   photoUrl,
+  roleLine = null,
   organisation = false,
   insights = false,
   workspaces = [],
@@ -211,6 +212,9 @@ export function SettingsMenu({
   name: string | null;
   email: string | null;
   photoUrl?: string | null;
+  /** Your role in this business ("Sales manager · Bright Homes"), shown on
+   *  computers under your email (owner, 10 Dec 2026). */
+  roleLine?: string | null;
   /** Not shown: end users never see minutes (owner, 19 Oct 2026). */
   allowance?: Allowance | null;
 }) {
@@ -488,6 +492,9 @@ export function SettingsMenu({
         <span className={styles.whoText}>
           <b>{name || "Your account"}</b>
           {email ? <small>{email}</small> : null}
+          {roleLine && !phone ? (
+            <small data-role-line="">{roleLine}</small>
+          ) : null}
         </span>
         {/* Owner, 17 Oct: logging out is never more than one tap away
             once this menu is open. */}

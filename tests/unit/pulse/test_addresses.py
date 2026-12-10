@@ -9,6 +9,7 @@ from ac_platform.integrations import first_party
 from ac_platform.pulse.addresses import (
     PULSE_LEGACY_ISSUER,
     PULSE_PRODUCTION_ISSUER,
+    pulse_browser_address,
     pulse_issuer_values,
 )
 
@@ -35,3 +36,25 @@ def test_both_addresses_find_the_same_identities_and_links() -> None:
         "https://accounts.google.com",
         "accounts.google.com",
     )
+
+
+def test_the_browser_goes_to_the_vitals_os_app_not_the_old_pulse_host() -> None:
+    """B20 (board 235): Settings > Pulse opened pulse.estateautopilots.com. Pulse's
+    discovery still names the old address, so only the browser's address moves."""
+    old = f"{PULSE_LEGACY_ISSUER}/oauth/authorize?client_id=sx&state=s%3D1&prompt=consent"
+    assert pulse_browser_address(old) == (
+        "https://app.vitalsos.ai/oauth/authorize?client_id=sx&state=s%3D1&prompt=consent"
+    )
+    assert pulse_browser_address("https://PULSE.estateautopilots.com/oauth/authorize") == (
+        "https://app.vitalsos.ai/oauth/authorize"
+    )
+    # Every other Pulse, and anything that only looks like the old host, is unchanged.
+    for unchanged in (
+        "https://app.vitalsos.ai/oauth/authorize?x=1",
+        "https://pulse-staging.estateautopilots.com/oauth/authorize",
+        "https://pulse.authorityclosers.com/oauth/authorize",
+        "http://pulse.estateautopilots.com/oauth/authorize",
+        "https://pulse.estateautopilots.com.example.test/oauth/authorize",
+        "https://pulse.example.test/oauth/authorize",
+    ):
+        assert pulse_browser_address(unchanged) == unchanged

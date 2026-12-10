@@ -10,9 +10,14 @@ from sqlalchemy.orm import aliased
 
 from ac_platform.audit.models import AuditEvent
 from ac_platform.billing.ledger import BillingLedger
-from ac_platform.billing.models import BillingAccount, BillingLedgerEntry
+from ac_platform.billing.models import (
+    BillingAccount,
+    BillingLedgerEntry,
+    OrganisationTrialClaim,
+)
 from ac_platform.billing.order_models import BillingPeriod, BillingSubscription
 from ac_platform.billing.projection import project
+from ac_platform.billing.trial import ORGANISATION_TRIAL_POLICY
 from ac_platform.conversation_intelligence.acquisition_models import (
     ConversationAcquisitionSettlement as Settlement,
 )
@@ -126,10 +131,39 @@ async def paid_seats(database: AsyncSession, tenant_id: UUID, at: datetime) -> i
     return seats if grant is not None else 0
 
 
+#: Seats a self-created company has while its 15-day trial runs (team audit B7, 8 Dec
+#: 2026: a new company had 0 seats, so its owner could invite nobody during the trial).
+#: Only while the company has no paid or complimentary seats. The number is the team
+#: proposal's pick, pending the owner's word (sx-team-mgmt PROPOSAL.md, decision 3).
+TRIAL_SEATS = 3
+
+
+async def trial_seats(database: AsyncSession, tenant_id: UUID, at: datetime) -> int:
+    """``TRIAL_SEATS`` while the organisation's shared trial window is open, else 0.
+
+    Only a self-created company has a trial (its ``OrganisationTrialClaim``). The window is
+    the trial's own: 15 days from the first call (or from now, before any call), read the
+    same way as the minutes (``ORGANISATION_TRIAL_POLICY``). No row is written.
+    """
+    claimed = await database.scalar(
+        select(OrganisationTrialClaim.tenant_id).where(
+            OrganisationTrialClaim.tenant_id == tenant_id
+        )
+    )
+    if claimed is None:
+        return 0
+    uses = await BillingLedger(database).organisation_uses(tenant_id=tenant_id)
+    lot = ORGANISATION_TRIAL_POLICY.lot(
+        first_use_at=min((use.at for use in uses), default=None), now=at
+    )
+    return TRIAL_SEATS if lot.expires_at is None or lot.expires_at > at else 0
+
+
 async def organisation_seats(database: AsyncSession, tenant_id: UUID) -> dict[str, int]:
     """Seats from the paid period plus live complimentary grants, and who occupies them.
 
-    A pending invite holds a seat until it is accepted, revoked or expires.
+    A pending invite holds a seat until it is accepted, revoked or expires. While a
+    self-created company's trial runs, and it has no other seats, it has ``TRIAL_SEATS``.
     """
     now = datetime.now(UTC)
     active = (
@@ -148,10 +182,14 @@ async def organisation_seats(database: AsyncSession, tenant_id: UUID) -> dict[st
     pending = len(await active_pending_invites(database, tenant_id=tenant_id))
     paid = await paid_seats(database, tenant_id, now)
     complimentary = await complimentary_seats(database, tenant_id, now)
-    total = paid + complimentary
+    # Trial seats only stand in while nothing else gives seats: once a company pays or
+    # gets free seats, those decide alone.
+    trial = await trial_seats(database, tenant_id, now) if paid == 0 == complimentary else 0
+    total = paid + complimentary + trial
     return dict(
         paid_seats=paid,
         complimentary_seats=complimentary,
+        trial_seats=trial,
         total_seats=total,
         active_members=active,
         pending_invites=pending,

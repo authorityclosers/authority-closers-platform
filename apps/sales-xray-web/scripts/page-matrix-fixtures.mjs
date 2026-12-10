@@ -3,7 +3,17 @@
 // account. A read the stub does not know answers 404, like a server that does
 // not have that route yet: pages must show an honest state, never crash.
 
-export const ROLES = ["guest", "member", "admin", "owner", "personal"];
+// manager, viewer and finance: the calm desktop's role gates (BUILD-PLAN S0, IA §1.2).
+export const ROLES = [
+  "guest",
+  "member",
+  "admin",
+  "owner",
+  "personal",
+  "manager",
+  "viewer",
+  "finance",
+];
 
 const TENANT = "22222222-2222-4222-8222-222222222222";
 const PERSONAL = "33333333-3333-4333-8333-333333333333";
@@ -17,9 +27,22 @@ const PEOPLE = [
   [3, "Neha Kulkarni", "neha@brightline.example.in", "member"],
   [4, "Vikram Shah", "vikram@brightline.example.in", "member"],
   [5, "Quinn Fixture", "qa-quinn@example.test", "member"],
+  [6, "Farah Qureshi", "farah@brightline.example.in", "manager"],
+  [7, "Gopal Iyer", "gopal@brightline.example.in", "viewer"],
+  [8, "Hema Desai", "hema@brightline.example.in", "finance"],
 ];
 // The viewer for each signed-in role.
-const VIEWER = { owner: 1, admin: 2, member: 3, personal: 1 };
+const VIEWER = {
+  owner: 1,
+  admin: 2,
+  member: 3,
+  personal: 1,
+  manager: 6,
+  viewer: 7,
+  finance: 8,
+};
+// Who reads the team's calls (team.view): owners, admins, managers and viewers.
+const TEAM_ROLES = new Set(["owner", "admin", "manager", "viewer"]);
 
 // [owner, days ago, seconds, state, name]
 const CALLS = [
@@ -44,7 +67,7 @@ export function fixtureFor(role, now = Date.now()) {
   };
   const viewer = uuid(VIEWER[role]);
   const inOrg = role !== "personal";
-  const team = role === "owner" || role === "admin";
+  const team = TEAM_ROLES.has(role);
   const selected = inOrg ? TENANT : PERSONAL;
   const name = (n) => PEOPLE.find(([id]) => id === n)[1];
   const calls = CALLS.map(([who, days, seconds, state, label], index) => ({

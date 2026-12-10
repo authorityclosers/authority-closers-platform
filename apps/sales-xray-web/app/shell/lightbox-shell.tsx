@@ -72,6 +72,8 @@ import { RecentCallItem } from "./recent-call-item";
 import { newCallHref } from "../new-call-navigation";
 import { displayName as withCapitals } from "../display-name";
 import { ProfileMenu } from "../profile-menu";
+import { helloLine } from "../dashboard/hello-line";
+import { profileDetails } from "../settings/profile-details-client";
 import { SettingsDialogHost } from "../settings-dialog";
 import { NoticeDock, notify } from "../notice-center";
 import { opensInPlace } from "../settings-open";
@@ -123,6 +125,9 @@ import {
   updateShellState,
 } from "./shell-store";
 import { ThemeToggle } from "./theme-toggle";
+import type { CalmViewer } from "./calm/calm-areas";
+import { CalmSidebar } from "./calm/calm-sidebar";
+import { useDesktopUi } from "./calm/desktop-ui";
 import { GuestSwitcher, WorkspaceSwitcher } from "./workspace-switcher";
 import { WorkspacePicker, WorkspaceTile } from "./workspace-picker";
 import { Sheet } from "../ui/sheet";
@@ -364,6 +369,9 @@ function LightboxShellFrame({
   loading = false,
 }: LightboxShellProps) {
   const access = useWorkspaceAccess();
+  // The calm desktop (desktop_calm, BUILD-PLAN S1a): true only at 900 px and
+  // wider with the switch on, so a phone always draws today's shell.
+  const calm = useDesktopUi();
   const cached = getShellState();
   // Until the server answers, the session is unknown: keep the signed-in
   // frame with placeholders instead of flashing guest labels.
@@ -1540,11 +1548,52 @@ function LightboxShellFrame({
     return () => window.removeEventListener(SELECT_WORKSPACE_EVENT, onSelect);
   }, []);
 
+  // The workspace switch heads the panel (classic, and calm until S1b moves
+  // it to the top bar).
+  const workspaceSwitch = guest ? (
+    <GuestSwitcher href={accountHref} onSignIn={openAccount} />
+  ) : (
+    <WorkspaceSwitcher
+      workspaces={workspaces}
+      currentId={effectiveTenantId}
+      picked={switchingTo}
+      personName={profileName}
+      personPhotoUrl={profile?.photo_url}
+      personEmail={profile?.email}
+      branding={branding}
+      pending={chromePending}
+      open={switcherOpen}
+      setOpen={setSwitcherOpen}
+      containerRef={switcherRef}
+      onSelect={(tenantId) => void handleSelectWorkspace(tenantId)}
+      invites={invites.invites}
+      joining={joining}
+      onJoin={(invite) => void joinInvite(invite)}
+      onCreate={
+        invites.live
+          ? () => {
+              setSwitcherOpen(false);
+              setCreateOpen(true);
+            }
+          : undefined
+      }
+    />
+  );
+  // Who the calm rail and panel are for: the workspace's kind and your role.
+  const calmViewer: CalmViewer = guest
+    ? { kind: "guest", role: null }
+    : currentWorkspace?.kind === "organisation"
+      ? { kind: "organisation", role: roleHere ?? null }
+      : currentWorkspace?.kind === "personal"
+        ? { kind: "personal", role: null }
+        : { kind: "unknown", role: null };
+
   return (
     <div
       ref={shellRef}
       className={`${styles.shell} ${collapsed ? styles.collapsed : ""}`}
       data-lightbox-shell
+      data-ui={calm ? "calm" : undefined}
       data-authenticated={authenticated}
       data-loading={chromePending || undefined}
       data-sidebar-collapsed={collapsed}
@@ -1564,340 +1613,367 @@ function LightboxShellFrame({
         className={styles.sidebar}
         aria-label="Sales Xray navigation"
       >
-        {/* 64px Icon Strip */}
-        <div className={styles.iconStrip} ref={railRef}>
-          <div className={styles.stripTop}>
-            <div className={styles.logoSlot}>
-              {/* Always on screen now (the open sidebar used to hide it): it
-                  prefetches nothing, so a move never cuts off its load. */}
+        {calm ? (
+          <CalmSidebar
+            viewer={calmViewer}
+            pathname={shownPath}
+            homeHref={homeHref}
+            uploadHref={newAnalysisHref}
+            collapsed={collapsed}
+            toggle={toggleCollapsed}
+            head={workspaceSwitch}
+            leadsLive={leadsLive}
+            reviewLive={leadsBadgeLive}
+            news={
+              authenticated && !guest
+                ? { unseen: unseenNews, open: openNews }
+                : null
+            }
+            bell={bell}
+            account={
+              authenticated && !guest
+                ? {
+                    label: accountLabel,
+                    href: accountHref,
+                    initials: accountInitials(
+                      profileName,
+                      profile?.email ?? null,
+                    ),
+                    onClick: openAccount,
+                    open: accountCardOpen,
+                    current: place === "account",
+                  }
+                : null
+            }
+            logo={
               <BrandLockup href={homeHref} markOnly={true} prefetch={false} />
-            </div>
-          </div>
-          {/* The ribbon (owner, dev #8, 26 Oct 2026: "cluttered, no clean
+            }
+            onAddLead={inOrganisation ? openLeadForm : undefined}
+          />
+        ) : (
+          <>
+            {/* 64px Icon Strip */}
+            <div className={styles.iconStrip} ref={railRef}>
+              <div className={styles.stripTop}>
+                <div className={styles.logoSlot}>
+                  {/* Always on screen now (the open sidebar used to hide it): it
+                  prefetches nothing, so a move never cuts off its load. */}
+                  <BrandLockup
+                    href={homeHref}
+                    markOnly={true}
+                    prefetch={false}
+                  />
+                </div>
+              </div>
+              {/* The ribbon (owner, dev #8, 26 Oct 2026: "cluttered, no clean
               distinctions"): the areas, each an icon over its name, the one
               you are in lit; the panel beside it lists that area's pages.
               Work's icon carries what waits there: late or due calls and
               unread chats. */}
-          <div className={styles.stripNav}>
-            {areas.map((item) => {
-              const lit = item.key === litArea;
-              const Icon = item.icon;
-              return (
-                <ScreenLink
-                  key={item.key}
-                  className={`${styles.area}${lit ? ` ${styles.areaActive}` : ""}`}
-                  href={item.href}
-                  data-area={item.key}
-                  aria-current={lit ? "true" : undefined}
-                  aria-label={
-                    item.key === "work"
-                      ? `${item.label}${workWords}`
-                      : undefined
-                  }
-                >
-                  <span className={styles.areaLabel}>{item.label}</span>
-                  <span className={styles.areaIcon}>
-                    {item.key === "work" ? (
-                      <LeadsTabIcon
-                        size={20}
-                        strokeWidth={1.75}
-                        live={leadsLive}
-                        withChats
-                      />
-                    ) : (
-                      <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
-                    )}
-                    <span className={styles.railPill} aria-hidden="true" />
-                  </span>
-                </ScreenLink>
-              );
-            })}
-          </div>
-          <div className={styles.stripBottom}>
-            {/* Hide or show the panel: one button, in the same place in
+              <div className={styles.stripNav}>
+                {areas.map((item) => {
+                  const lit = item.key === litArea;
+                  const Icon = item.icon;
+                  return (
+                    <ScreenLink
+                      key={item.key}
+                      className={`${styles.area}${lit ? ` ${styles.areaActive}` : ""}`}
+                      href={item.href}
+                      data-area={item.key}
+                      aria-current={lit ? "true" : undefined}
+                      aria-label={
+                        item.key === "work"
+                          ? `${item.label}${workWords}`
+                          : undefined
+                      }
+                    >
+                      <span className={styles.areaLabel}>{item.label}</span>
+                      <span className={styles.areaIcon}>
+                        {item.key === "work" ? (
+                          <LeadsTabIcon
+                            size={20}
+                            strokeWidth={1.75}
+                            live={leadsLive}
+                            withChats
+                          />
+                        ) : (
+                          <Icon
+                            size={20}
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className={styles.railPill} aria-hidden="true" />
+                      </span>
+                    </ScreenLink>
+                  );
+                })}
+              </div>
+              <div className={styles.stripBottom}>
+                {/* Hide or show the panel: one button, in the same place in
                 both states, named with its key (orchestrator, 26 Oct
                 2026: the open sidebar had no visible way to collapse). */}
-            <button
-              type="button"
-              className={`${styles.stripBtn} ${styles.panelToggle}`}
-              onClick={toggleCollapsed}
-              aria-label={
-                collapsed
-                  ? "Expand sidebar navigation"
-                  : "Collapse sidebar navigation"
-              }
-              aria-expanded={!collapsed}
-              aria-controls="sales-xray-sidebar-panel"
-              aria-keyshortcuts="["
-              data-rail-tip={
-                collapsed ? "Show the panel  [" : "Hide the panel  ["
-              }
-            >
-              {collapsed ? (
-                <PanelLeftOpen
-                  size={20}
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              ) : (
-                <PanelLeftClose
-                  size={20}
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              )}
-            </button>
-            {bell}
-            <Link
-              className={`${styles.stripBtn}${place === "account" ? ` ${styles.stripBtnActive}` : ""}`}
-              href={accountHref}
-              onClick={openAccount}
-              aria-label={accountLabel}
-              data-rail-tip={accountLabel}
-              aria-haspopup={authenticated ? "dialog" : undefined}
-              aria-expanded={authenticated ? accountCardOpen : undefined}
-              aria-current={place === "account" ? "page" : undefined}
-              data-news={authenticated && unseenNews > 0 ? "" : undefined}
-            >
-              <Settings size={20} strokeWidth={1.75} aria-hidden="true" />
-              <span style={RAIL_NAME_STYLE}>{accountLabel}</span>
-            </Link>
-          </div>
-        </div>
+                <button
+                  type="button"
+                  className={`${styles.stripBtn} ${styles.panelToggle}`}
+                  onClick={toggleCollapsed}
+                  aria-label={
+                    collapsed
+                      ? "Expand sidebar navigation"
+                      : "Collapse sidebar navigation"
+                  }
+                  aria-expanded={!collapsed}
+                  aria-controls="sales-xray-sidebar-panel"
+                  aria-keyshortcuts="["
+                  data-rail-tip={
+                    collapsed ? "Show the panel  [" : "Hide the panel  ["
+                  }
+                >
+                  {collapsed ? (
+                    <PanelLeftOpen
+                      size={20}
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <PanelLeftClose
+                      size={20}
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+                {bell}
+                <Link
+                  className={`${styles.stripBtn}${place === "account" ? ` ${styles.stripBtnActive}` : ""}`}
+                  href={accountHref}
+                  onClick={openAccount}
+                  aria-label={accountLabel}
+                  data-rail-tip={accountLabel}
+                  aria-haspopup={authenticated ? "dialog" : undefined}
+                  aria-expanded={authenticated ? accountCardOpen : undefined}
+                  aria-current={place === "account" ? "page" : undefined}
+                  data-news={authenticated && unseenNews > 0 ? "" : undefined}
+                >
+                  <Settings size={20} strokeWidth={1.75} aria-hidden="true" />
+                  <span style={RAIL_NAME_STYLE}>{accountLabel}</span>
+                </Link>
+              </div>
+            </div>
 
-        {/* The areas carry their names; the foot's icons name themselves
+            {/* The areas carry their names; the foot's icons name themselves
             on hover or focus. */}
-        <RailTip rail={railRef} />
+            <RailTip rail={railRef} />
 
-        {/* The panel: the current area's pages */}
-        <div
-          id="sales-xray-sidebar-panel"
-          ref={panelRef}
-          className={styles.panel}
-          inert={collapsed}
-        >
-          <Suspense fallback={null}>
-            <PanelGlide panel={panelRef} />
-          </Suspense>
-          <div className={styles.panelHeader}>
-            {guest ? (
-              <GuestSwitcher href={accountHref} onSignIn={openAccount} />
-            ) : (
-              <WorkspaceSwitcher
-                workspaces={workspaces}
-                currentId={effectiveTenantId}
-                picked={switchingTo}
-                personName={profileName}
-                personPhotoUrl={profile?.photo_url}
-                personEmail={profile?.email}
-                branding={branding}
-                pending={chromePending}
-                open={switcherOpen}
-                setOpen={setSwitcherOpen}
-                containerRef={switcherRef}
-                onSelect={(tenantId) => void handleSelectWorkspace(tenantId)}
-                invites={invites.invites}
-                joining={joining}
-                onJoin={(invite) => void joinInvite(invite)}
-                onCreate={
-                  invites.live
-                    ? () => {
-                        setSwitcherOpen(false);
-                        setCreateOpen(true);
-                      }
-                    : undefined
-                }
-              />
-            )}
-          </div>
+            {/* The panel: the current area's pages */}
+            <div
+              id="sales-xray-sidebar-panel"
+              ref={panelRef}
+              className={styles.panel}
+              inert={collapsed}
+            >
+              <Suspense fallback={null}>
+                <PanelGlide panel={panelRef} />
+              </Suspense>
+              <div className={styles.panelHeader}>{workspaceSwitch}</div>
 
-          {/* A quiet row like the others (owner bug #26), its + in teal. */}
-          <ScreenLink
-            className={styles.panelNew}
-            href={newAnalysisHref}
-            aria-label="New analysis"
-            aria-current={place === "analyse" ? "page" : undefined}
-          >
-            <span className={styles.placePill} aria-hidden="true" />
-            <Plus size={16} strokeWidth={2} aria-hidden="true" />
-            New analysis
-          </ScreenLink>
-          {/* One search (owner, dev #8), a quiet row too (owner bug #26:
+              {/* A quiet row like the others (owner bug #26), its + in teal. */}
+              <ScreenLink
+                className={styles.panelNew}
+                href={newAnalysisHref}
+                aria-label="New analysis"
+                aria-current={place === "analyse" ? "page" : undefined}
+              >
+                <span className={styles.placePill} aria-hidden="true" />
+                <Plus size={16} strokeWidth={2} aria-hidden="true" />
+                New analysis
+              </ScreenLink>
+              {/* One search (owner, dev #8), a quiet row too (owner bug #26:
               the filled pill was clutter): it opens the command bar, which
               finds places, leads and calls. Signed out there is nothing to
               search. */}
-          {!guest && (
-            <button
-              type="button"
-              className={styles.panelSearch}
-              onClick={() => setCommandOpen(true)}
-              aria-haspopup="dialog"
-              aria-expanded={commandOpen}
-              aria-keyshortcuts="Control+K Meta+K"
-            >
-              <Search size={16} aria-hidden="true" />
-              Search
-              <kbd aria-hidden="true">{shortcut}</kbd>
-            </button>
-          )}
-
-          {/* The area's title, then its pages; sub-places sit under their
-              page as text, lined up with its name. A new area's rows slide
-              in (the list is keyed by the area). */}
-          {listed ? (
-            <div
-              key={shownArea.key}
-              className={styles.areaNav}
-              role="group"
-              aria-label={shownArea.label}
-              data-area-panel={shownArea.key}
-            >
-              <p className={styles.areaTitle} aria-hidden="true">
-                {shownArea.label}
-              </p>
-              {shownArea.pages.map((page, index) => {
-                const Icon = page.icon;
-                const row = (here: boolean) => (
-                  <ScreenLink
-                    className={styles.place}
-                    href={page.href}
-                    // The rows mount when the area changes, on the press
-                    // itself: a burst of prefetches there would be cut off by
-                    // the move. A press warms the place it opens.
-                    prefetch={false}
-                    aria-label={page.name ?? page.label}
-                    data-place={page.key}
-                    aria-current={here ? "page" : undefined}
-                    style={{ "--i": index } as CSSProperties}
-                  >
-                    <span className={styles.placePill} aria-hidden="true" />
-                    <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
-                    <span>{page.label}</span>
-                  </ScreenLink>
-                );
-                return (
-                  <Fragment key={page.key}>
-                    {page.hubTab ? (
-                      <HubPlace section={page.hubTab} place={place} row={row} />
-                    ) : (
-                      row(pageHere(page.key, place, reportsHere))
-                    )}
-                    {page.subs?.map((sub) => (
-                      <SubPlace key={sub.href} {...sub} />
-                    ))}
-                  </Fragment>
-                );
-              })}
-              {/* Gold reviewers (owner, 19 Oct); nothing for anyone else. */}
-              {shownArea.key === "results" ? (
-                <ReviewRailLink
-                  live={leadsBadgeLive}
-                  className={styles.place}
-                  activeClassName=""
-                  nameStyle={{}}
-                />
-              ) : null}
-            </div>
-          ) : null}
-
-          {/* Recent calls where calls belong; the organisation's own pages
-              (Team) keep a calm panel (owner bug #26). */}
-          {salesXrayEnabled && !guest && shownArea.key !== "team" && (
-            <div className={styles.recentsSection}>
-              <div className={styles.recentsHeader}>
+              {!guest && (
                 <button
                   type="button"
-                  className={styles.recentsToggleBtn}
-                  onClick={() => {
-                    setRecentsOpen((prev) => {
-                      const next = !prev;
-                      updateShellState({ recentsOpen: next });
-                      return next;
-                    });
-                  }}
-                  aria-expanded={recentsOpen}
-                  title={recentsOpen ? "Collapse recents" : "Expand recents"}
+                  className={styles.panelSearch}
+                  onClick={() => setCommandOpen(true)}
+                  aria-haspopup="dialog"
+                  aria-expanded={commandOpen}
+                  aria-keyshortcuts="Control+K Meta+K"
                 >
-                  <ChevronDown
-                    size={14}
-                    className={`${styles.recentsChevron}${recentsOpen ? "" : ` ${styles.recentsChevronCollapsed}`}`}
-                    aria-hidden="true"
-                  />
-                  <span className={styles.recentsTitle}>Recents</span>
+                  <Search size={16} aria-hidden="true" />
+                  Search
+                  <kbd aria-hidden="true">{shortcut}</kbd>
                 </button>
-                <Link
-                  href="/analysis/calls"
-                  className={styles.recentsViewAll}
-                  title="View all calls"
-                >
-                  View all
-                </Link>
-              </div>
-              {recentsOpen && (
-                <SectionBoundary name="Recents">
-                  <div className={styles.recentsList}>
-                    {recentsPending && visibleRecentCalls.length === 0
-                      ? [62, 44, 72].map((width, index) => (
-                          <div
-                            key={width}
-                            className={styles.recentSkeleton}
-                            style={
-                              {
-                                "--i": index,
-                                "--w": `${width}%`,
-                              } as CSSProperties
-                            }
-                            aria-hidden="true"
-                          >
-                            <i />
-                            <span />
-                            <em />
-                          </div>
-                        ))
-                      : null}
-                    {!recentsPending &&
-                    recentsReady &&
-                    visibleRecentCalls.length === 0 ? (
-                      <p className={styles.recentsEmpty}>No calls here yet</p>
-                    ) : null}
-                    {visibleRecentCalls.map((call, index) => (
-                      <RecentCallItem
-                        key={call.id}
-                        index={index}
-                        call={call}
-                        href={callHref(call.id)}
-                        mine={ownsCall(call.owner, viewerId)}
-                        owner={
-                          recentsShowOwners
-                            ? call.owner
-                              ? ownerLabel(call.owner, viewerId)
-                              : "You"
-                            : null
-                        }
-                        onChange={(next) => updateRecentCall(call.id, next)}
-                      />
-                    ))}
-                    {recentsElsewhere ? (
-                      <p className={styles.recentsElsewhere}>
-                        None of these are yours.{" "}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            requestWorkspace(recentsElsewhere.tenant_id)
-                          }
-                        >
-                          Switch to Personal
-                        </button>
-                      </p>
-                    ) : null}
-                  </div>
-                </SectionBoundary>
               )}
-            </div>
-          )}
 
-          <div className={styles.panelSpacer} />
-        </div>
+              {/* The area's title, then its pages; sub-places sit under their
+              page as text, lined up with its name. A new area's rows slide
+              in (the list is keyed by the area). */}
+              {listed ? (
+                <div
+                  key={shownArea.key}
+                  className={styles.areaNav}
+                  role="group"
+                  aria-label={shownArea.label}
+                  data-area-panel={shownArea.key}
+                >
+                  <p className={styles.areaTitle} aria-hidden="true">
+                    {shownArea.label}
+                  </p>
+                  {shownArea.pages.map((page, index) => {
+                    const Icon = page.icon;
+                    const row = (here: boolean) => (
+                      <ScreenLink
+                        className={styles.place}
+                        href={page.href}
+                        // The rows mount when the area changes, on the press
+                        // itself: a burst of prefetches there would be cut off by
+                        // the move. A press warms the place it opens.
+                        prefetch={false}
+                        aria-label={page.name ?? page.label}
+                        data-place={page.key}
+                        aria-current={here ? "page" : undefined}
+                        style={{ "--i": index } as CSSProperties}
+                      >
+                        <span className={styles.placePill} aria-hidden="true" />
+                        <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+                        <span>{page.label}</span>
+                      </ScreenLink>
+                    );
+                    return (
+                      <Fragment key={page.key}>
+                        {page.hubTab ? (
+                          <HubPlace
+                            section={page.hubTab}
+                            place={place}
+                            row={row}
+                          />
+                        ) : (
+                          row(pageHere(page.key, place, reportsHere))
+                        )}
+                        {page.subs?.map((sub) => (
+                          <SubPlace key={sub.href} {...sub} />
+                        ))}
+                      </Fragment>
+                    );
+                  })}
+                  {/* Gold reviewers (owner, 19 Oct); nothing for anyone else. */}
+                  {shownArea.key === "results" ? (
+                    <ReviewRailLink
+                      live={leadsBadgeLive}
+                      className={styles.place}
+                      activeClassName=""
+                      nameStyle={{}}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
+
+              {/* Recent calls where calls belong; the organisation's own pages
+              (Team) keep a calm panel (owner bug #26). */}
+              {salesXrayEnabled && !guest && shownArea.key !== "team" && (
+                <div className={styles.recentsSection}>
+                  <div className={styles.recentsHeader}>
+                    <button
+                      type="button"
+                      className={styles.recentsToggleBtn}
+                      onClick={() => {
+                        setRecentsOpen((prev) => {
+                          const next = !prev;
+                          updateShellState({ recentsOpen: next });
+                          return next;
+                        });
+                      }}
+                      aria-expanded={recentsOpen}
+                      title={
+                        recentsOpen ? "Collapse recents" : "Expand recents"
+                      }
+                    >
+                      <ChevronDown
+                        size={14}
+                        className={`${styles.recentsChevron}${recentsOpen ? "" : ` ${styles.recentsChevronCollapsed}`}`}
+                        aria-hidden="true"
+                      />
+                      <span className={styles.recentsTitle}>Recents</span>
+                    </button>
+                    <Link
+                      href="/analysis/calls"
+                      className={styles.recentsViewAll}
+                      title="View all calls"
+                    >
+                      View all
+                    </Link>
+                  </div>
+                  {recentsOpen && (
+                    <SectionBoundary name="Recents">
+                      <div className={styles.recentsList}>
+                        {recentsPending && visibleRecentCalls.length === 0
+                          ? [62, 44, 72].map((width, index) => (
+                              <div
+                                key={width}
+                                className={styles.recentSkeleton}
+                                style={
+                                  {
+                                    "--i": index,
+                                    "--w": `${width}%`,
+                                  } as CSSProperties
+                                }
+                                aria-hidden="true"
+                              >
+                                <i />
+                                <span />
+                                <em />
+                              </div>
+                            ))
+                          : null}
+                        {!recentsPending &&
+                        recentsReady &&
+                        visibleRecentCalls.length === 0 ? (
+                          <p className={styles.recentsEmpty}>
+                            No calls here yet
+                          </p>
+                        ) : null}
+                        {visibleRecentCalls.map((call, index) => (
+                          <RecentCallItem
+                            key={call.id}
+                            index={index}
+                            call={call}
+                            href={callHref(call.id)}
+                            mine={ownsCall(call.owner, viewerId)}
+                            owner={
+                              recentsShowOwners
+                                ? call.owner
+                                  ? ownerLabel(call.owner, viewerId)
+                                  : "You"
+                                : null
+                            }
+                            onChange={(next) => updateRecentCall(call.id, next)}
+                          />
+                        ))}
+                        {recentsElsewhere ? (
+                          <p className={styles.recentsElsewhere}>
+                            None of these are yours.{" "}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                requestWorkspace(recentsElsewhere.tenant_id)
+                              }
+                            >
+                              Switch to Personal
+                            </button>
+                          </p>
+                        ) : null}
+                      </div>
+                    </SectionBoundary>
+                  )}
+                </div>
+              )}
+
+              <div className={styles.panelSpacer} />
+            </div>
+          </>
+        )}
       </aside>
       <div
         className={styles.content}
@@ -2456,6 +2532,13 @@ function LightboxShellFrame({
           name={profileName}
           email={profile?.email ?? null}
           photoUrl={profile?.photo_url}
+          roleLine={helloLine(
+            profile ? profileDetails(profile).title : null,
+            shownWorkspace?.kind === "organisation"
+              ? shownWorkspace.name
+              : null,
+            shownWorkspace?.role ?? null,
+          )}
           allowance={shownAllowance}
           organisation={inOrganisation}
           insights={orgAdmin}

@@ -45,7 +45,7 @@ from ac_platform.http.identity_provider import (
 )
 from ac_platform.identity.models import Person, ProviderIdentity
 from ac_platform.integrations import sealed
-from ac_platform.pulse.addresses import pulse_issuer_values
+from ac_platform.pulse.addresses import pulse_browser_address, pulse_issuer_values
 from ac_platform.pulse.models import PulseOrgLink, PulseOrgMember
 from ac_platform.pulse.oidc import ORG_LINK_SCOPES, PulseClaims, PulseClient
 from ac_platform.pulse.profile import picture_source_sha256, record_profile
@@ -236,19 +236,22 @@ async def begin(
     if current is None:
         database.add(link)
     await database.flush()
-    return client.authorize_url(
-        found,
-        {
-            "client_id": client.client_id,
-            "redirect_uri": redirect_uri,
-            "response_type": "code",
-            "scope": ORG_LINK_SCOPES,
-            "state": state,
-            "nonce": nonce,
-            "code_challenge": challenge,
-            "code_challenge_method": "S256",
-            "prompt": "consent",
-        },
+    # The admin approves on the Vitals OS app, not the old Pulse host (B20).
+    return pulse_browser_address(
+        client.authorize_url(
+            found,
+            {
+                "client_id": client.client_id,
+                "redirect_uri": redirect_uri,
+                "response_type": "code",
+                "scope": ORG_LINK_SCOPES,
+                "state": state,
+                "nonce": nonce,
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+                "prompt": "consent",
+            },
+        )
     )
 
 

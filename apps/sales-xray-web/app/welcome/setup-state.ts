@@ -9,12 +9,14 @@
  * person; an account that already has an organisation or a call never sees it.
  */
 
-export type SetupPath = "business" | "solo" | "join" | "pick";
+export type SetupPath = "business" | "solo" | "join" | "pick" | "about";
 export type SetupStep =
   | "workspace"
   | "start"
   | "name"
   | "business"
+  | "role"
+  | "photo"
   | "team"
   | "first";
 export type SetupMark = "done" | "skipped" | "not-needed";
@@ -61,12 +63,66 @@ export function markSetup(personId: string, mark: SetupMark) {
   }
 }
 
-/** The steps a path shows, in order. Members who join skip the owner's setup. */
+/**
+ * Someone already in a business, right after their first sign-in: their role
+ * and photo only (owner, 10 Dec 2026: capture company, role and photo at the
+ * first login, and use them).
+ */
+export const ABOUT_PATH = `${WELCOME_PATH}?about=1`;
+
+/**
+ * The steps a path shows, in order. Members who join skip the owner's setup;
+ * everyone says their role and adds a photo (both skippable).
+ */
 export function stepsFor(path: SetupPath): SetupStep[] {
   if (path === "pick") return ["workspace"];
+  if (path === "about") return ["role", "photo"];
   return path === "business"
-    ? ["start", "name", "business", "team", "first"]
-    : ["start", "first"];
+    ? ["start", "name", "business", "role", "photo", "team", "first"]
+    : ["start", "role", "photo", "first"];
+}
+
+/** The roles offered, in plain words; "Something else" lets them write it. */
+export const ROLE_CHOICES = [
+  { title: "Owner or founder", text: "I run the business." },
+  { title: "Sales manager", text: "I lead the people who sell." },
+  { title: "Salesperson", text: "I call and meet customers." },
+  { title: "Telecaller", text: "I make the first calls to new leads." },
+] as const;
+export const OTHER_ROLE = "other";
+export const ROLE_MAX = 80;
+
+/** The job title a choice saves; null when there is nothing to save yet. */
+export function roleTitle(choice: string | null, written: string) {
+  const title = (choice === OTHER_ROLE ? written : (choice ?? ""))
+    .trim()
+    .replace(/\s+/g, " ");
+  return title ? title.slice(0, ROLE_MAX) : null;
+}
+
+/** A saved title preselects its choice, or "Something else" with its words. */
+export function roleChoiceOf(title: string | null | undefined): {
+  choice: string | null;
+  written: string;
+} {
+  const clean = title?.trim() ?? "";
+  if (!clean) return { choice: null, written: "" };
+  const known = ROLE_CHOICES.find(
+    (item) => item.title.toLowerCase() === clean.toLowerCase(),
+  );
+  return known
+    ? { choice: known.title, written: "" }
+    : { choice: OTHER_ROLE, written: clean };
+}
+
+/**
+ * Asked about themselves after a first sign-in: someone who has never added
+ * a role or a photo of their own (or Google's). Everyone else is left alone.
+ */
+export function needsAbout(
+  details: Readonly<{ title: string | null; avatarUrl: string | null }>,
+) {
+  return !details.title && !details.avatarUrl;
 }
 
 /** Where to work is asked when sign-in leaves two or more to choose from. */

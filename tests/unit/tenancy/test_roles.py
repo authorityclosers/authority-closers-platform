@@ -15,7 +15,9 @@ from ac_platform.tenancy.roles import (
     ORG_ROLES,
     READ_ONLY_ROLES,
     can,
+    may_manage,
     read_only_refusal,
+    roles_managed_by,
     roles_with,
 )
 from ac_platform.tenancy.roles import (
@@ -114,3 +116,31 @@ def test_the_web_copy_matches_the_map() -> None:
         (root / "apps/sales-xray-web/app/organisation/role-capabilities.json").read_text()
     )
     assert web == {role: sorted(capabilities) for role, capabilities in ROLE_CAPABILITIES.items()}
+
+
+@pytest.mark.parametrize(
+    ("actor", "managed"),
+    [
+        ("owner", ("admin", "manager", "member", "viewer", "finance")),
+        # Team audit B2-B4 (8 Dec 2026): an admin manages the roles below their own, so
+        # never another Admin (owner only, as before) nor Finance (who pays).
+        ("admin", ("manager", "member", "viewer")),
+        ("manager", ()),
+        ("member", ()),
+        ("viewer", ()),
+        ("finance", ()),
+        (None, ()),
+        ("learner", ()),
+        ("operator", ()),
+    ],
+)
+def test_who_may_invite_change_or_remove_which_role(
+    actor: str | None, managed: tuple[str, ...]
+) -> None:
+    assert roles_managed_by(actor) == managed
+    for role in ORG_ROLES:
+        assert may_manage(actor, role) is (role in managed)
+    # Nobody gives a power they do not hold, and ownership is never given this way.
+    for role in managed:
+        assert ROLE_CAPABILITIES[role] <= ROLE_CAPABILITIES[actor or ""]
+        assert role != "owner"

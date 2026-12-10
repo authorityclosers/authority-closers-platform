@@ -266,6 +266,8 @@ export function parseMembers(value: unknown): OrgMember[] {
 export type OrgSeats = {
   paidSeats: number;
   complimentarySeats: number;
+  /** A new company's seats while its trial runs (0 from older servers). */
+  trialSeats?: number;
   totalSeats: number;
   activeMembers: number;
   pendingInvites: number;
@@ -290,23 +292,30 @@ const SEAT_COUNTS = [
 
 export function parseSeats(value: unknown): OrgSeats {
   const data = obj(value);
+  const trial = Object.hasOwn(data, "trial_seats") ? data.trial_seats : 0;
   if (
     !(
+      exact(value, [...SEAT_COUNTS, "trial_seats", "can_buy", "exempt"]) ||
       exact(value, [...SEAT_COUNTS, "can_buy", "exempt"]) ||
       exact(value, [...SEAT_COUNTS, "can_buy"])
     ) ||
     !SEAT_COUNTS.every(
       (key) => count(data[key]) && Number.isInteger(data[key]),
     ) ||
+    !count(trial) ||
+    !Number.isInteger(trial) ||
     typeof data.can_buy !== "boolean" ||
     (Object.hasOwn(data, "exempt") && typeof data.exempt !== "boolean") ||
-    (data.paid_seats as number) + (data.complimentary_seats as number) !==
+    (data.paid_seats as number) +
+      (data.complimentary_seats as number) +
+      trial !==
       data.total_seats
   )
     throw new Error("Invalid organisation seats response.");
   return {
     paidSeats: data.paid_seats as number,
     complimentarySeats: data.complimentary_seats as number,
+    trialSeats: trial,
     totalSeats: data.total_seats as number,
     activeMembers: data.active_members as number,
     pendingInvites: data.pending_invites as number,
@@ -681,6 +690,64 @@ export const removeMember = (personId: string) =>
 
 export const revokeInvite = (inviteId: string) =>
   call(`/invites/${encodeURIComponent(inviteId)}`, { method: "DELETE" });
+
+/** Send a waiting or expired invite again: a fresh 7-day link and email. */
+export const resendInvite = (inviteId: string) =>
+  call(`/invites/${encodeURIComponent(inviteId)}/resend`, { method: "POST" });
+
+/** An invite whose link ran out before anyone answered it (holds no seat). */
+export type ExpiredInvite = {
+  inviteId: string;
+  email: string;
+  role: Exclude<OrgRole, "owner">;
+  invitedAt: string;
+  expiredAt: string;
+};
+
+/** Strict per row: a row that doesn't match is left out, never guessed. */
+export function parseExpiredInvites(value: unknown): ExpiredInvite[] {
+  const data = obj(value);
+  if (!exact(value, ["invites"]) || !Array.isArray(data.invites))
+    throw new Error("Invalid expired invites response.");
+  return data.invites.flatMap((raw) => {
+    const item = obj(raw);
+    if (
+      !exact(raw, ["invite_id", "email", "role", "invited_at", "expired_at"]) ||
+      !id(item.invite_id) ||
+      typeof item.email !== "string" ||
+      !validRole(item.role) ||
+      item.role === "owner" ||
+      typeof item.invited_at !== "string" ||
+      !date(item.invited_at) ||
+      typeof item.expired_at !== "string" ||
+      !date(item.expired_at)
+    )
+      return [];
+    return [
+      {
+        inviteId: item.invite_id,
+        email: item.email,
+        role: item.role,
+        invitedAt: item.invited_at,
+        expiredAt: item.expired_at,
+      },
+    ];
+  });
+}
+
+/** Expired invites, for owners and admins; none when the server has no list. */
+export async function readExpiredInvites(
+  signal?: AbortSignal,
+): Promise<ExpiredInvite[]> {
+  try {
+    return parseExpiredInvites(
+      await call("/members/expired-invites", { signal }),
+    );
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return [];
+  }
+}
 
 /** Make someone the owner. The organisation's name is typed, and the server
  * checks it too, so it is never one click (owner, 25 Oct 2026). */

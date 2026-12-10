@@ -19,6 +19,8 @@ KEEP_PAPERCLIP_BACKUPS=${KEEP_PAPERCLIP_BACKUPS:-4}
 KEEP_STAGING_DUMPS=${KEEP_STAGING_DUMPS:-3}
 KEEP_PROD_LOGICAL_HOURS=${KEEP_PROD_LOGICAL_HOURS:-24}
 KEEP_SNAPSHOTS=${KEEP_SNAPSHOTS:-4}
+TELEMETRY_ARCHIVE_DAYS=${TELEMETRY_ARCHIVE_DAYS:-7}
+TELEMETRY_LOCK_WAIT=${AC_DISK_TELEMETRY_LOCK_WAIT:-60}
 LOG=${AC_DISK_LOG:-/var/log/ac-disk-guard.log}
 ALERT=${AC_DISK_ALERT:-/srv/authority-closers/metrics/disk-alert.json}
 LOCK=${AC_DISK_LOCK:-/run/ac-disk-guard.lock}
@@ -41,7 +43,8 @@ ARCHIVE=${AC_DISK_ARCHIVE:-/usr/local/sbin/ac-archive-put}
 TRIED=()
 say() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >> "$LOG"; }
 for key in TARGET_FREE_GB CRITICAL_FREE_GB KEEP_RELEASES KEEP_PAPERCLIP_BACKUPS \
-    KEEP_STAGING_DUMPS KEEP_PROD_LOGICAL_HOURS KEEP_SNAPSHOTS; do
+    KEEP_STAGING_DUMPS KEEP_PROD_LOGICAL_HOURS KEEP_SNAPSHOTS TELEMETRY_ARCHIVE_DAYS \
+    TELEMETRY_LOCK_WAIT; do
     value=${!key}
     if ! [[ "$value" =~ ^[0-9]{1,6}$ ]] || [[ "$value" == 0* && "$value" != 0 ]]; then
         say "invalid configuration: $key"; exit 1
@@ -52,7 +55,7 @@ if [[ "$ARCHIVE_ENABLED" != 0 && "$ARCHIVE_ENABLED" != 1 ]]; then
 fi
 # Zero retained backups is never a valid rotation policy.
 if (( KEEP_PAPERCLIP_BACKUPS < 1 || KEEP_STAGING_DUMPS < 1 || KEEP_SNAPSHOTS < 1 \
-    || KEEP_PROD_LOGICAL_HOURS < 1 || TARGET_FREE_GB < 1 )); then
+    || KEEP_PROD_LOGICAL_HOURS < 1 || TARGET_FREE_GB < 1 || TELEMETRY_ARCHIVE_DAYS < 1 )); then
     say 'invalid configuration: retention and target must be positive'; exit 1
 fi
 exec 9>"$LOCK"
@@ -311,8 +314,98 @@ step() {
     say "step=$name after_free_bytes=$FREE status=$status"
     if met_target; then say "target met free_bytes=$FREE target_gb=$TARGET_FREE_GB"; exit 0; fi
 }
-# Raw analytics is durable pending data, never a cleanup candidate. Inventory
-# it even when free space already meets the target so growth stays visible.
+# Raw analytics is durable pending data, never a cleanup candidate: nothing below deletes it.
+# The writer (ac_platform/telemetry/durable.py) refuses EVERY event once the files at the top
+# level of its spool pass 512 MB, and the lake export that drains the spool is off by owner
+# choice, so on 10 Dec 2026 production telemetry answered 503 for ~24 h. So, on EVERY run (also
+# when free space is fine), closed hour segments (*.ndjson, never .open/.lock/symlinks) older
+# than TELEMETRY_ARCHIVE_DAYS are MOVED, under the writer's own lock, to the sibling
+# telemetry-archive/<env> folder on the same filesystem, where they stay byte for byte for a
+# later export. A name already in the archive is never overwritten; a busy lock skips the run.
+TELEMETRY_WARN_BYTES=$((400 * 1048576))
+telemetry_spool_roots() {
+    if [ -n "${AC_DISK_TELEMETRY:-}" ]; then
+        printf '%s\n' "$AC_DISK_TELEMETRY"
+    else
+        printf '%s\n' /srv/authority-closers/application/intake-spool/production/telemetry \
+            /srv/authority-closers/application/intake-spool/staging/telemetry
+    fi
+}
+# Runs in a subshell holding fd 8 on <spool>/.lock, the same flock(2) lock the writer takes.
+telemetry_archive_spool() {
+    local spool=$1 label archive
+    label=$(printf '%q' "${spool##*/}")
+    archive="$(dirname -- "$(dirname -- "$spool")")/telemetry-archive/${spool##*/}"
+    # Never create the writer's lock file as root; the writer makes it on its first event.
+    if [ ! -f "$spool/.lock" ] || [ -L "$spool/.lock" ]; then
+        say "telemetry archive skipped env=$label: no spool lock file"; return 0
+    fi
+    (
+        local entries=() entry size path name dir moved=0 bytes=0 kept=0 failed=0 left
+        if ! flock -w "$TELEMETRY_LOCK_WAIT" 8; then
+            say "telemetry archive skipped env=$label: spool lock busy"; exit 0
+        fi
+        mapfile -t -d '' entries < <(find -P "$spool" -mindepth 1 -maxdepth 1 -type f \
+            -name '*.ndjson' -mmin "+$((TELEMETRY_ARCHIVE_DAYS * 1440))" -printf '%s %p\0')
+        if ! wait "$!"; then say "telemetry archive failed env=$label: listing failed"; exit 1; fi
+        if [ "${#entries[@]}" -gt 0 ]; then
+            for dir in "${archive%/*}" "$archive"; do
+                if [ -L "$dir" ]; then
+                    say "telemetry archive skipped env=$label: archive path is a symlink"; exit 1
+                fi
+                [ -d "$dir" ] && continue
+                if ! { mkdir -m 700 -- "$dir" && chown --reference="$spool" -- "$dir"; }; then
+                    say "telemetry archive failed env=$label: cannot create $(printf '%q' "$dir")"
+                    exit 1
+                fi
+            done
+            safe_root "$archive" || exit 1
+            # Same filesystem only: every move is an atomic rename, so the lock is held briefly.
+            if [ "$(stat -c %d -- "$spool")" != "$(stat -c %d -- "$archive")" ]; then
+                say "telemetry archive skipped env=$label: archive is on another filesystem"; exit 1
+            fi
+        fi
+        for entry in "${entries[@]}"; do
+            size=${entry%% *}
+            path=${entry#* }
+            name=${path##*/}
+            if [ -e "$archive/$name" ] || [ -L "$archive/$name" ]; then
+                kept=$((kept + 1)); continue
+            fi
+            mv -n -- "$path" "$archive/$name" 2>/dev/null || true
+            if [ ! -e "$path" ] && [ ! -L "$path" ] && [ -f "$archive/$name" ]; then
+                moved=$((moved + 1)); bytes=$((bytes + size))
+            else
+                failed=$((failed + 1))
+            fi
+        done
+        [ "$moved" -eq 0 ] || sync -- "$archive" "$spool" 2>/dev/null || true
+        # The writer's own measure: regular files at the top level of the spool.
+        left=$(find -P "$spool" -mindepth 1 -maxdepth 1 -type f -printf '%s\n' \
+            | awk '{ total += $1 } END { printf "%d\n", total }') || left=unknown
+        say "telemetry archive env=$label moved_files=$moved moved_bytes=$bytes kept_name_exists=$kept failed=$failed spool_top_level_bytes=$left older_than_days=$TELEMETRY_ARCHIVE_DAYS"
+        if [[ "$left" =~ ^[0-9]+$ ]] && (( left > TELEMETRY_WARN_BYTES )); then
+            say "WARNING telemetry spool env=$label spool_top_level_bytes=$left is above 400 MB; the writer refuses all events at 512 MB"
+        fi
+        [ "$failed" -eq 0 ]
+    ) 8<"$spool/.lock"
+}
+telemetry_archive() {
+    local root spool status=0
+    while IFS= read -r root; do
+        safe_root "$root" || continue
+        for spool in "$root"/*/; do
+            spool=${spool%/}
+            [ -d "$spool" ] && [ ! -L "$spool" ] || continue
+            safe_root "$spool" || continue
+            telemetry_archive_spool "$spool" || status=1
+        done
+    done < <(telemetry_spool_roots)
+    return "$status"
+}
+# Never skipped by the free-space shortcut; a failure here must not stop the guard.
+telemetry_archive || say 'telemetry archive failed'
+# Inventory what is left even when free space already meets the target so growth stays visible.
 if spool_inventory=$("$PYTHON" - "${AC_DISK_TELEMETRY:-}" <<'PYRAW'
 import json
 import sys

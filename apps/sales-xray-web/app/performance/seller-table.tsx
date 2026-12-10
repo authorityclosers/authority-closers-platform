@@ -104,7 +104,11 @@ export function sortSellers(
 }
 
 const csvCell = (text: string) =>
-  /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+// A seller named "=HYPERLINK(…)", "+91…", "-x" or "@SUM(A1)" stays text in a
+// spreadsheet, as in the calls exports (csv-export.ts; B30, 10 Dec 2026).
+const csvText = (text: string) =>
+  csvCell(/^[\t\r]|^\s*[=+\-@＝＋－＠]/u.test(text) ? `'${text}` : text);
 
 /** The rows as a spreadsheet, plain numbers (Export). */
 export function exportCsv(sellers: readonly SellerEffort[]): string {
@@ -120,17 +124,17 @@ export function exportCsv(sellers: readonly SellerEffort[]): string {
   ];
   const lines = sellers.map((seller) =>
     [
-      seller.name,
-      figure(seller, "tried"),
-      figure(seller, "connected"),
-      Math.round(figure(seller, "talk") / 60),
-      figure(seller, "follow_ups"),
-      figure(seller, "won"),
-      figure(seller, "gap"),
-      figure(seller, "unrecorded"),
-    ]
-      .map((value) => csvCell(String(value)))
-      .join(","),
+      csvText(seller.name),
+      ...[
+        figure(seller, "tried"),
+        figure(seller, "connected"),
+        Math.round(figure(seller, "talk") / 60),
+        figure(seller, "follow_ups"),
+        figure(seller, "won"),
+        figure(seller, "gap"),
+        figure(seller, "unrecorded"),
+      ].map((value) => csvCell(String(value))),
+    ].join(","),
   );
   return [head.map(csvCell).join(","), ...lines].join("\n");
 }

@@ -101,8 +101,9 @@ const serverSnapshot = () => null;
 /** Not live: no reads, no timer, no listeners. */
 const idle = () => () => undefined;
 
-/** The counts the badge shows: late calls, else calls due and unread chats. */
-function useLeadsCounts(live: boolean, withChats: boolean) {
+/** The counts the badge shows: late calls, else calls due and unread chats
+ *  (also the calm desktop rail's one badge, shell/calm/calm-rail.tsx). */
+export function useLeadsCounts(live: boolean, withChats: boolean) {
   const latest = useSyncExternalStore(
     live ? subscribe : idle,
     snapshot,
