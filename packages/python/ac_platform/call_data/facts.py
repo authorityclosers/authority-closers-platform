@@ -552,6 +552,44 @@ def plan_undo_fill(
     return Undo(latest.lead_field, before, event.id)
 
 
+def plan_undo_profile(
+    connection: Any, *, tenant_id: UUID, lead_id: UUID, object_id: UUID
+) -> Undo | None:
+    """A profile field the call filled (budget, timeline, an objection, the next step;
+    no lead column): undone by rejecting its fact, which leaves the profile. None when the
+    fact's newest decision is not such a fill (the column rules then answer)."""
+    latest = connection.execute(
+        select(
+            CallObjectDecision.decision,
+            CallObjectDecision.actor,
+            CallObjectDecision.lead_field,
+            CallObject.type_key,
+        )
+        .join(CallObject, CallObject.id == CallObjectDecision.object_id)
+        .where(
+            CallObjectDecision.object_id == object_id,
+            CallObjectDecision.tenant_id == tenant_id,
+            CallObjectDecision.erased_at.is_(None),
+        )
+        .order_by(CallObjectDecision.created_at.desc())
+        .limit(1)
+    ).first()
+    from ac_platform.call_data.policy import PROFILE_FIELDS
+
+    if (
+        latest is None
+        or latest.lead_field
+        or latest.actor != "engine"
+        or latest.decision != "auto_filled"
+        or latest.type_key not in PROFILE_FIELDS
+    ):
+        return None
+    event = _fill_events(connection, tenant_id, lead_id).get(str(object_id))
+    if event is None:
+        raise FactsError(409, "fill_old")
+    return Undo(PROFILE_FIELDS[latest.type_key], None, event.id)
+
+
 def save_decision(connection: Any, decided: Decided, *, lead_written: bool) -> None:
     if decided.row is None:
         return

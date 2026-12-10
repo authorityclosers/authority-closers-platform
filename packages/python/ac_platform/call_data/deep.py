@@ -212,6 +212,7 @@ def save(
         )
         counts["objects"] += 1
         counts["superseded"] += int(link is not None)
+        plan = engine.profile_plan(plan, draft, lead)
         if plan.action == "keep":
             continue
         written = False
@@ -226,6 +227,19 @@ def save(
                 actor_person_id=None,
                 now=now,
                 object_id=object_id,
+            )
+        elif plan.action == "auto_fill" and plan.profile_field and lead is not None:
+            counts["profile_filled"] = counts.get("profile_filled", 0) + int(
+                engine.write_profile(
+                    connection,
+                    call.tenant_id,
+                    lead,
+                    plan.profile_field,
+                    draft.display,
+                    submission_id=call.submission_id,
+                    object_id=object_id,
+                    now=now,
+                )
             )
         connection.execute(
             insert(CallObjectDecision).values(

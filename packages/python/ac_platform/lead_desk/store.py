@@ -5742,7 +5742,8 @@ class LeadDesk:
         else:
             _, why = self._why(lead, self._day_start() + timedelta(days=1))
             when = f"was {clock_text(lead.next_action_at)}" if lead.next_action_at else None
-            body = " · ".join(part for part in (why, when) if part)
+            # What the call is for (owner, 11 Dec 2026, G11: the 7 PM push had no context).
+            body = " · ".join(part for part in (why, lead.next_action_note, when) if part)
             title = f"Call {name} now"
             urgency = None
         return AlertText(
