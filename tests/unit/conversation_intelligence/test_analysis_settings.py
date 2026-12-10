@@ -51,6 +51,7 @@ def test_settings_view_exposes_defaults_without_inventing_a_revision() -> None:
         "coaching-v3",
         "coaching-v4",
         "coaching-v5",
+        "coaching-v10",
     ]
     assert "starting values only" in view["message"]
     assert "pinned provider approval" in view["message"]

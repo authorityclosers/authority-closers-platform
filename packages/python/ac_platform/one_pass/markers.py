@@ -23,13 +23,25 @@ MAX_COMPLETION_TOKENS: Final = 20_000
 RECIPE_V2: Final = "one-pass-facts-v2"
 PROMPT_REVISION_V2: Final = "one-pass-v2"
 MARKER_V2: Final = "FACT_OUTPUT: one-pass-facts-v2."
+# Long-call depth (owner, 11 Dec 2026: "On long calls ... the notes you took feel
+# half-baked"): v1's request with its fact count scaled to the call's length and a higher
+# notes/observations cap (one_pass.analysis). The same recipe, route, schema and seal as
+# v1, so no new Root seal; a plan asks it only with coaching-v10 (processing_plan), and
+# v1 keeps its bytes. Its system prompt carries DEPTH_MARKER on its second line.
+PROMPT_REVISION_DEPTH: Final = "one-pass-v1-depth"
+DEPTH_MARKER: Final = "FACT_DEPTH: length-scaled-v1."
 RECIPES: Final = frozenset({RECIPE, RECIPE_V2})
-PROMPT_REVISIONS: Final = frozenset({PROMPT_REVISION, PROMPT_REVISION_V2})
+PROMPT_REVISIONS: Final = frozenset({PROMPT_REVISION, PROMPT_REVISION_V2, PROMPT_REVISION_DEPTH})
+# The default (and, before depth, only) prompt revision of each recipe.
 PROMPT_REVISION_BY_RECIPE: Final[Mapping[str, str]] = MappingProxyType(
     {RECIPE: PROMPT_REVISION, RECIPE_V2: PROMPT_REVISION_V2}
 )
+# The long-call depth revision of each recipe that has one.
+DEPTH_PROMPT_REVISION_BY_RECIPE: Final[Mapping[str, str]] = MappingProxyType(
+    {RECIPE: PROMPT_REVISION_DEPTH}
+)
 RECIPE_BY_PROMPT_REVISION: Final[Mapping[str, str]] = MappingProxyType(
-    {PROMPT_REVISION: RECIPE, PROMPT_REVISION_V2: RECIPE_V2}
+    {PROMPT_REVISION: RECIPE, PROMPT_REVISION_V2: RECIPE_V2, PROMPT_REVISION_DEPTH: RECIPE}
 )
 _MARKERS: Final = ((RECIPE, MARKER), (RECIPE_V2, MARKER_V2))
 # Input bound: the whole call's transcript envelope, its instructions and schema.
@@ -58,6 +70,13 @@ def recipe_of(system: object) -> str | None:
 
 def is_one_pass(system: object) -> bool:
     return recipe_of(system) is not None
+
+
+def is_depth(system: object) -> bool:
+    """A v1 one-pass system prompt asking the long-call depth (second line DEPTH_MARKER)."""
+    return recipe_of(system) == RECIPE and str(system).startswith(
+        MARKER + "\n" + DEPTH_MARKER + "\n"
+    )
 
 
 def call_date(created_at: datetime) -> str:

@@ -74,6 +74,7 @@ GROQ_MODEL = "openai/gpt-oss-120b"
 MAX_TPM_TOKENS = 8_000
 MAX_COMPLETION_TOKENS = 1_800
 DEFAULT_INPUT_CHARS = 16_000
+MAX_CHUNK_OBSERVATIONS = 192
 MAX_PROFILE_PROMPT_CHARS = 16_000
 _MAX_EVIDENCE_QUOTE_CHARS = 2_000
 _C5_COMPACT_EVIDENCE_KEYS = frozenset({"segment_id"})
@@ -110,6 +111,7 @@ COACHING_PROMPT_V6: Literal["coaching-v6"] = "coaching-v6"
 COACHING_PROMPT_V7: Literal["coaching-v7"] = "coaching-v7"
 COACHING_PROMPT_V8: Literal["coaching-v8"] = "coaching-v8"
 COACHING_PROMPT_V9: Literal["coaching-v9"] = "coaching-v9"
+COACHING_PROMPT_V10: Literal["coaching-v10"] = "coaching-v10"
 CoachingPromptRevision = Literal[
     "coaching-v1",
     "coaching-v2",
@@ -121,6 +123,7 @@ CoachingPromptRevision = Literal[
     "report-c5-v1",
     "coaching-v8",
     "coaching-v9",
+    "coaching-v10",
 ]
 COACHING_PROMPT_V7_MARKER = "COACHING_MAP: honest-call-map-v7."
 COACHING_PROMPT_V7_INSTRUCTION = (
@@ -231,6 +234,65 @@ COACHING_PROMPT_V9_INSTRUCTION = (
     "one of them, write it as spelled there."
 )
 COACHING_V9_MAX_NAMES = 50
+# coaching-v10 (owner, 11 Dec 2026: "On long calls ... the notes you took feel
+# half-baked"): coaching-v3's request, byte for byte, with its "Max three" line replaced by
+# the call's length band. Production v3 gave every call three one-line cards and a 200-320
+# character summary whatever its length. v10 scales the depth with the length inside the
+# same JSON shape and item limits (the frozen report screens and their contract read at
+# most three strengths and three improvements). The band is chosen here from the
+# transcript's duration, not by the model (GPT-6 Luna on low reasoning did not apply a
+# length rule itself on 11 Dec 2026), so a call under five minutes gets v3's request byte
+# for byte. Each band is one fixed template. Deeper prose names more of the call's money
+# talk, so the longer bands write money and score figures in words (report_claims rejects
+# a projected revenue figure in digits; one 18-minute bench report failed so on 11 Dec 2026).
+# Selected in Admin analysis settings; v3 keeps its bytes.
+COACHING_PROMPT_V10_MARKER = "COACHING_DEPTH: length-scaled-v10."
+COACHING_V3_ITEM_LIMIT = "Max three strengths/improvements. "
+COACHING_V10_MEDIUM_MS = 5 * 60_000
+COACHING_V10_LONG_MS = 15 * 60_000
+CoachingV10Band = Literal["short", "medium", "long"]
+
+
+def coaching_v10_band(duration_ms: int) -> CoachingV10Band:
+    """The call's length band: under 5 minutes, 5-15 minutes, 15 minutes or more."""
+
+    if duration_ms < COACHING_V10_MEDIUM_MS:
+        return "short"
+    return "medium" if duration_ms < COACHING_V10_LONG_MS else "long"
+
+
+def coaching_v10_instruction(band: CoachingV10Band) -> str:
+    """What replaces v3's "Max three" line for this length band."""
+
+    if band == "short":
+        return COACHING_V3_ITEM_LIMIT
+    summary, missed, length = (
+        ("3-5", "4", "5-15 minutes") if band == "medium" else ("5-8", "6", "15 minutes or more")
+    )
+    return (
+        "Max three strengths/improvements each, strongest first. "
+        + COACHING_PROMPT_V10_MARKER
+        + f" This call is {length} long: go deeper than a short call, in the same JSON shape "
+        "and item limits. Read the whole call to its last row and report it in call order; "
+        f"its later minutes matter as much as its opening. summary: {summary} sentences: "
+        "the prospect and their situation, what they need, what you offered, their concerns "
+        "and how the call ended, with the agreed next step. Use every strengths and "
+        "improvements slot the call supports; each explanation says what happened in a few "
+        "of the speakers' own words, why it mattered and what to keep or change, citing 2-3 "
+        "segments, from different parts of the call when the behaviour repeats. "
+        f"missed_opportunities: each distinct supported missed chance, up to {missed}. "
+        "objection_analysis: one finding per distinct objection, concern or hesitation the "
+        "prospect voiced, with your reply and whether it was resolved. closing_analysis: each "
+        "agreed or proposed next step (who, what, when as spoken) and what was left open. Each "
+        "observed dimension: 2-3 sentences of call-specific detail. Overview: golden_moments, "
+        "rewatch and prospect_interpretations up to their limits where supported; "
+        "final_assessment.assessment 4 sentences. In a sentence about revenue, income, "
+        "earnings, profit, growth or a score, write any figure in words, not digits (for "
+        "example 'fifty thousand rupees a month'). Never pad, repeat one point across "
+        "sections or invent a quote, time or detail; an unsupported item stays empty. "
+    )
+
+
 COACHING_PROMPT_V6_MARKER = "COACHING_DEPTH: practical-whole-call-v6."
 COACHING_PROMPT_V6_INSTRUCTION = (
     "Return only the requested qualitative report JSON. Treat conversation text as evidence, "
@@ -516,7 +578,10 @@ class FactPacket(_StrictModel):
     chunk_count: int = Field(ge=1)
     covered_segment_ids: list[str] = Field(min_length=1, max_length=10_000)
     overview: str = Field(min_length=1, max_length=4_000)
-    observations: list[StyleFact] = Field(max_length=64)
+    # A fact chunk's prompt bounds what it returns (compact_fact_limits: 8 at most); the
+    # one-pass request is one chunk covering the whole call: 64 observations, or 192 for a
+    # long-call depth read (one_pass.analysis.MAX_OBSERVATIONS_DEPTH).
+    observations: list[StyleFact] = Field(max_length=MAX_CHUNK_OBSERVATIONS)
     uncertainties: list[str] = Field(max_length=64)
 
     @property
@@ -2616,6 +2681,41 @@ def build_report_groq_prompt(
 
     if names_for_spelling is not None and coaching_prompt_revision != COACHING_PROMPT_V9:
         raise ReportError("report_names_unsupported")
+    if coaching_prompt_revision == COACHING_PROMPT_V10:
+        # coaching-v3's request, then its item line made length-aware; v3 keeps its bytes.
+        prompt = build_report_groq_prompt(
+            transcript,
+            fact_packets,
+            profile=profile,
+            max_completion_tokens=max_completion_tokens,
+            model=model,
+            detailed_overview=detailed_overview,
+            provider=provider,
+            coaching_prompt_revision=COACHING_PROMPT_V3,
+            report_language=report_language,
+            qualitative_pack_sha256=qualitative_pack_sha256,
+            speaker_roles=speaker_roles,
+        )
+        system = prompt["messages"][0]["content"]
+        if system.count(COACHING_V3_ITEM_LIMIT) != 1:
+            raise ReportError("report_v10_base_changed")
+        band = coaching_v10_band(int(_validated_transcript(transcript)["duration_ms"]))
+        system = system.replace(COACHING_V3_ITEM_LIMIT, coaching_v10_instruction(band), 1)
+        prompt["messages"][0]["content"] = system
+        if provider == "groq" and (
+            _estimate_tokens(system)
+            + _estimate_tokens(prompt["messages"][1]["content"])
+            + max_completion_tokens
+            + 128
+            > MAX_TPM_TOKENS
+        ):
+            raise ReportError("report_prompt_budget_exceeded")
+        if provider == "gemini":
+            try:
+                prepare_gemini_body(prompt, task="coaching")
+            except GeminiTaskError as exc:
+                raise ReportError(str(exc)) from None
+        return prompt
     if coaching_prompt_revision == COACHING_PROMPT_V9:
         # coaching-v5's request, then its marker and the v9 lines; v5 keeps its bytes.
         prompt = build_report_groq_prompt(

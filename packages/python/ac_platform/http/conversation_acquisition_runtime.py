@@ -208,7 +208,8 @@ def install_acquisition_runtime(
         value.update(
             report_languages=(
                 ["en"]
-                if analysis_settings.c5_coaching_prompt_revision == "coaching-v3"
+                # coaching-v10 is v3 with long-call depth: English only, like v3.
+                if analysis_settings.c5_coaching_prompt_revision in {"coaching-v3", "coaching-v10"}
                 else ["en", "hi-Deva+en", "mr-Deva+en"]
             ),
             report_language_default=analysis_settings.report_language_default,

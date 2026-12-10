@@ -93,6 +93,8 @@ from ac_platform.conversation_intelligence.reports import (
     COACHING_PROMPT_V6,
     COACHING_PROMPT_V7,
     COACHING_PROMPT_V8,
+    COACHING_PROMPT_V10,
+    COACHING_V10_MEDIUM_MS,
     FACT_PROMPT_COMPACT,
     FACT_PROMPT_LEGACY,
     load_report_profile,
@@ -116,6 +118,9 @@ from ac_platform.conversation_intelligence.worker_account_gate import (
 )
 from ac_platform.identity.models import Person
 from ac_platform.identity.sales_xray_profile import _resolved_name
+from ac_platform.one_pass.markers import (
+    DEPTH_PROMPT_REVISION_BY_RECIPE as ONE_PASS_DEPTH_PROMPT_BY_RECIPE,
+)
 from ac_platform.one_pass.markers import PROMPT_REVISION_BY_RECIPE as ONE_PASS_PROMPT_BY_RECIPE
 from ac_platform.one_pass.markers import PROMPT_REVISIONS as ONE_PASS_PROMPT_REVISIONS
 from ac_platform.one_pass.markers import RECIPES as ONE_PASS_RECIPES
@@ -294,9 +299,9 @@ class PlanManifest(BaseModel):
     stages: tuple[StageApproval, StageApproval, StageApproval]
     profile: dict[str, Any] = Field(repr=False)
     max_input_chars: Literal[16000] = 16000
-    fact_prompt_revision: Literal["facts-v1", "facts-v2", "one-pass-v1", "one-pass-v2"] = (
-        FACT_PROMPT_LEGACY
-    )
+    fact_prompt_revision: Literal[
+        "facts-v1", "facts-v2", "one-pass-v1", "one-pass-v2", "one-pass-v1-depth"
+    ] = FACT_PROMPT_LEGACY
     coaching_prompt_revision: Literal[
         "coaching-v1",
         "coaching-v2",
@@ -306,6 +311,7 @@ class PlanManifest(BaseModel):
         "coaching-v6",
         "coaching-v7",
         "coaching-v8",
+        "coaching-v10",
     ] = COACHING_PROMPT_LEGACY
     report_language: ReportLanguage | None = None
     qualitative_pack_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
@@ -357,6 +363,12 @@ class PlanManifest(BaseModel):
                     and self.fact_prompt_revision not in ONE_PASS_PROMPT_REVISIONS
                 )
                 or ONE_PASS_PROMPT_BY_RECIPE.get(c4.recipe_revision) == self.fact_prompt_revision
+                # Long-call depth: the same recipe's depth prompt, with coaching-v10 only.
+                or (
+                    ONE_PASS_DEPTH_PROMPT_BY_RECIPE.get(c4.recipe_revision)
+                    == self.fact_prompt_revision
+                    and self.coaching_prompt_revision == COACHING_PROMPT_V10
+                )
             )
             or (c4.recipe_revision in ONE_PASS_RECIPES and c4.max_requests != 1)
             or c5.recipe_revision != COACHING_RECIPE
@@ -1009,7 +1021,10 @@ class ConversationProcessingPlans:
                 "Coaching v6 needs the approved Gemini 3.8 Flash or OpenAI C5 route. "
                 "No plan or allowance has been created; use a supported C5 route before quoting."
             )
-        if coaching_prompt_revision == COACHING_PROMPT_V3 and selected_language != "en":
+        if (
+            coaching_prompt_revision in {COACHING_PROMPT_V3, COACHING_PROMPT_V10}
+            and selected_language != "en"
+        ):
             raise ConversationDenied(
                 "Non-English report language requires the coaching-v4, coaching-v5 or coaching-v6 "
                 "qualitative engine."
@@ -1099,7 +1114,16 @@ class ConversationProcessingPlans:
                 stages=(c2, c4, c5),
                 profile=profile,
                 fact_prompt_revision=(
-                    ONE_PASS_PROMPT_BY_RECIPE[fact_recipe] if one_pass else FACT_PROMPT_COMPACT
+                    # coaching-v10 (long-call depth) asks its recipe's depth facts for a
+                    # call of 5 minutes or more; a shorter call's request stays v1's.
+                    ONE_PASS_DEPTH_PROMPT_BY_RECIPE[fact_recipe]
+                    if one_pass
+                    and coaching_prompt_revision == COACHING_PROMPT_V10
+                    and fact_recipe in ONE_PASS_DEPTH_PROMPT_BY_RECIPE
+                    and source.duration_ms >= COACHING_V10_MEDIUM_MS
+                    else ONE_PASS_PROMPT_BY_RECIPE[fact_recipe]
+                    if one_pass
+                    else FACT_PROMPT_COMPACT
                 ),
                 coaching_prompt_revision=coaching_prompt_revision,
                 report_language=(

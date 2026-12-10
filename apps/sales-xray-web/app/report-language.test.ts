@@ -35,16 +35,28 @@ it.each(["en", "hi-Deva+en", "mr-Deva+en"])(
       ).toBe(language);
     }
     if (language !== "en")
-      expect(() =>
+      for (const revision of ["coaching-v3", "coaching-v10"])
+        expect(() =>
+          parseProcessingPlan(
+            {
+              ...plan,
+              report_language: language,
+              coaching_prompt_revision: revision,
+            },
+            recordingId,
+          ),
+        ).toThrow();
+    else
+      expect(
         parseProcessingPlan(
           {
             ...plan,
             report_language: language,
-            coaching_prompt_revision: "coaching-v3",
+            coaching_prompt_revision: "coaching-v10",
           },
           recordingId,
-        ),
-      ).toThrow();
+        ).coaching_prompt_revision,
+      ).toBe("coaching-v10");
   },
 );
 it("rejects partial or unknown plan language metadata", () => {

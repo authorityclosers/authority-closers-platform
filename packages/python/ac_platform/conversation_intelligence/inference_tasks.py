@@ -68,6 +68,7 @@ from ac_platform.conversation_intelligence.reports import (
     parse_groq_response,
     validate_coaching_context,
 )
+from ac_platform.one_pass.markers import PROMPT_REVISION_DEPTH as ONE_PASS_PROMPT_DEPTH
 from ac_platform.one_pass.markers import RECIPE as ONE_PASS_RECIPE
 from ac_platform.one_pass.markers import RECIPE_BY_PROMPT_REVISION as ONE_PASS_RECIPE_BY_PROMPT
 from ac_platform.one_pass.markers import is_one_pass
@@ -983,7 +984,7 @@ def prepare_fact_inputs(
     max_input_chars: int = 16_000,
     max_completion_tokens: int = 1_400,
     prompt_revision: Literal[
-        "facts-v1", "facts-v2", "one-pass-v1", "one-pass-v2"
+        "facts-v1", "facts-v2", "one-pass-v1", "one-pass-v2", "one-pass-v1-depth"
     ] = FACT_PROMPT_LEGACY,
     call_date: str | None = None,
 ) -> tuple[PreparedTaskInput, ...]:
@@ -1007,6 +1008,7 @@ def prepare_fact_inputs(
                         max_completion_tokens=max_completion_tokens,
                         date=call_date,
                         recipe=ONE_PASS_RECIPE_BY_PROMPT[prompt_revision],
+                        depth=prompt_revision == ONE_PASS_PROMPT_DEPTH,
                     ),
                 )
             except stage.StageError as exc:
@@ -1122,7 +1124,12 @@ def validate_fact_result(
         if _one_pass_fact_input(task_input):
             from ac_platform.one_pass import stage
 
-            packet = stage.fact_packet(_text_response(result), transcript, chunk=chunk)
+            packet = stage.fact_packet(
+                _text_response(result),
+                transcript,
+                chunk=chunk,
+                depth=stage.is_depth(_fact_system(task_input)),
+            )
         else:
             packet = parse_fact_packet(
                 _text_response(result),
