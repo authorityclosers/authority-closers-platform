@@ -123,7 +123,17 @@ async def test_legacy_client_retry_preserves_saved_icon_without_a_new_revision(m
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "failure",
-    ["anonymous", "unclaimed", "tenant", "erased", "binding", "transcript", "revision", "limit"],
+    [
+        "anonymous",
+        "unclaimed",
+        "tenant",
+        "erased",
+        "binding",
+        "not_ready",
+        "transcript",
+        "revision",
+        "limit",
+    ],
 )
 async def test_fences_reject_without_write(monkeypatch, failure: str) -> None:
     scope = _scope(claimed_account=failure != "unclaimed")
@@ -139,9 +149,12 @@ async def test_fences_reject_without_write(monkeypatch, failure: str) -> None:
             scope,
             replace(scope, source_sha256="b" * 64),
         ]
+    render = AsyncMock(return_value=TRANSCRIPT)
+    if failure == "not_ready":
+        render.side_effect = ConversationNotFound("No retained transcript")
     monkeypatch.setattr(
         "ac_platform.conversation_intelligence.speaker_map_store.AcquisitionReports",
-        lambda _: SimpleNamespace(render_transcript=AsyncMock(return_value=TRANSCRIPT)),
+        lambda _: SimpleNamespace(render_transcript=render),
     )
     expected = (
         ConversationDenied

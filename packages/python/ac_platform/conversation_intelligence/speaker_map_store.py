@@ -183,7 +183,13 @@ async def update_speaker_map(
         or await _owner_scope(ownership, submission_id, actor, shared_identity_locks) != scope
     ):
         raise ConversationNotFound("This upload is unavailable.")
-    transcript = await AcquisitionReports(ownership).render_transcript(recording)
+    try:
+        transcript = await AcquisitionReports(ownership).render_transcript(recording)
+    except ConversationNotFound:
+        # The owner and retained recording were verified under the lock above.
+        raise ConversationConflict(
+            "The transcript is unavailable. Reload the call before saving speakers."
+        ) from None
     if transcript_revision != transcript["revision"]:
         raise ConversationConflict("The transcript changed. Reload before saving again.")
     normalized = normalize_speaker_decisions(speakers, transcript)

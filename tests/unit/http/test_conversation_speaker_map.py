@@ -73,6 +73,15 @@ def test_http_predictions_confirmations_fences_and_no_analysis_side_effects(
                 assert unavailable.status_code == 200 and unavailable.json()["speakers"] == []
                 assert unavailable.json()["unavailable_reason"] == "transcript_not_ready"
                 assert unavailable.headers["etag"] == '"call-label-0"'
+                waiting = await owner.put(
+                    path,
+                    json={"transcript_revision": "previous-c2", "speakers": CHOICES},
+                    headers=HEADERS,
+                )
+                assert waiting.status_code == 409
+                assert waiting.json()["detail"] == (
+                    "The transcript is unavailable. Reload the call before saving speakers."
+                )
                 transcript = deepcopy(TRANSCRIPT)
 
                 async def render(_self, recording):
