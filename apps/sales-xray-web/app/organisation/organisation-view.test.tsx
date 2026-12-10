@@ -1512,7 +1512,7 @@ it("reads seats for Invite on Team, shows them only with billing, and reads them
   expect(
     host.querySelector('dialog[open], [role="dialog"]')?.textContent,
   ).toContain(
-    "Their open leads go back to Unassigned, their API keys stop working, and their seat becomes free.",
+    "Their API keys stop working and their seat becomes free; their leads stay as they are.",
   );
   await confirm();
   await vi.waitFor(() => expect(seatReads()).toBeGreaterThan(before));
