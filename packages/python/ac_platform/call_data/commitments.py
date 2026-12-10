@@ -534,12 +534,7 @@ def item_view(card: Card, plan: LeadPlan, minutes: int, now: datetime) -> dict[s
     seller = plan.seller_time if card.kind == "call_back" else None
     task = card.task
     answer = card.answer
-    evidence = [
-        {"quote": e.get("quote"), "role": card.item.roles.get(str(e.get("speaker")), "unknown")}
-        for c in card.objects
-        for e in (c.item.row.evidence or [])
-        if isinstance(e.get("quote"), str)
-    ][:2]
+    evidence = [quote for c in card.objects for quote in facts.quotes(c.item)][:2]
     return {
         "id": str(row.id),
         "type": row.type_key,

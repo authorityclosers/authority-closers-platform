@@ -11,7 +11,9 @@ confidence 0.8 or more) and says where each value came from:
 - ``None``: empty.
 
 Name, interest, company and city are the lead's own columns. Budget, timeline,
-objections and the next step are the calls' facts (no column), shown here.
+objections, the next step and family or personal notes are the calls' facts (no
+column), shown here. A value from a call carries its quotes and their moment in the
+recording (``evidence[].start_ms``) so the phone can play it.
 
 Synchronous reads inside the request's transaction (``run_sync``).
 """
@@ -37,6 +39,7 @@ FACT_FIELDS = (
     ("next_step", "Next step", "commitment.next_step"),
 )
 OBJECTIONS = "friction.objection"
+PERSONAL = "person.personal_context"
 PERSON = ("accepted", "edited")
 
 
@@ -131,6 +134,7 @@ def lead_profile(connection: Any, tenant_id: UUID, lead: Any) -> dict[str, Any]:
     # The lead's own columns.
     fills = _column_fills(connection, tenant_id, lead_id)
     still = _engine_still(connection, [row.id for row in fills.values()])
+    by_id = {item.row.id: item for item in items}
     for key, label in COLUMNS:
         value = getattr(lead, key, None)
         phone = getattr(lead, "phone", None)
@@ -156,6 +160,7 @@ def lead_profile(connection: Any, tenant_id: UUID, lead: Any) -> dict[str, Any]:
                     at=_iso(fill.created_at),
                     call=_call(fill),
                     can_undo=True,
+                    evidence=facts.quotes(by_id[fill.id]) if fill.id in by_id else [],
                 )
         if key == "name":
             heard = max(
@@ -189,15 +194,20 @@ def lead_profile(connection: Any, tenant_id: UUID, lead: Any) -> dict[str, Any]:
             "at": _iso(item.row.created_at),
             "call": _call(item.row),
             "can_undo": not person,
+            "evidence": facts.quotes(item),
         }
 
     for key, label, type_key in FACT_FIELDS[:2]:
         fields.append(fact_field(key, label, pick(type_key)))
-    objections = [
-        item
-        for item in facts._merge([i for i in items if i.row.type_key == OBJECTIONS])
-        if item.status in (*PERSON, "auto_filled")
-    ]
+
+    def many(type_key: str) -> list[facts.Item]:
+        return [
+            item
+            for item in facts._merge([i for i in items if i.row.type_key == type_key])
+            if item.status in (*PERSON, "auto_filled")
+        ]
+
+    objections = many(OBJECTIONS)
     fields.append(
         {
             "key": "objections",
@@ -214,6 +224,13 @@ def lead_profile(connection: Any, tenant_id: UUID, lead: Any) -> dict[str, Any]:
     )
     key, label, type_key = FACT_FIELDS[2]
     fields.append(fact_field(key, label, pick(type_key)))
+    fields.append(
+        {
+            "key": "family",
+            "label": "Family & personal",
+            "values": [fact_field("family", "Family & personal", item) for item in many(PERSONAL)],
+        }
+    )
     at = getattr(lead, "next_action_at", None)
     return {
         "schema": SCHEMA,

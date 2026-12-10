@@ -23,8 +23,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from ac_platform.call_data import commitments, facts, profile, undo
 from ac_platform.call_data.models import CallObject, CallObjectDecision
+from ac_platform.lead_desk.contracts import Disposition, LeadEdit
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent, LeadTask
-from ac_platform.lead_desk.store import LeadDesk, Viewer
+from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_call_data_postgresql import ANSWER, ROOT, FakeModel, _call, _process
 from tests.database.test_conversation_postgresql import run
@@ -188,6 +189,8 @@ def test_the_seller_confirms_a_call_back_once_and_says_no_to_a_file(
     assert follow["purpose"] == "Decision after partner talk"
     assert follow["context"] == ["Talks to his partner first"]
     assert follow["evidence"][0]["role"] == "prospect"
+    # The moment it was said, so the phone can play it (segment s4: 15.1 s to 20 s).
+    assert (follow["evidence"][0]["start_ms"], follow["evidence"][0]["end_ms"]) == (15100, 20000)
     assert follow["auto_at"] is not None and follow["task"] is None
     assert follow["seller_time"] is None
     promise = items["commitment.seller_promise"]
@@ -452,6 +455,22 @@ def test_the_call_fills_the_profile_and_one_tap_undoes_a_fill(postgres_harness: 
         "call",
     )
     assert fields["budget"] == {"key": "budget", "label": "Budget", "value": None, "source": None}
+    assert fields["interest"]["evidence"][0]["start_ms"] == 9100  # said in s3
+    assert fields["timeline"]["evidence"] == [
+        {
+            "quote": "Partner se baat karke Friday chaar baje bataunga.",
+            "role": "prospect",
+            "start_ms": 15100,
+            "end_ms": 20000,
+        }
+    ]
+    (family,) = fields["family"]["values"]
+    assert (fields["family"]["label"], family["value"], family["source"]) == (
+        "Family & personal",
+        "Talks to his partner first",
+        "call",
+    )
+    assert family["can_undo"] is True and family["evidence"][0]["start_ms"] == 15100
     lead = _lead(postgres_harness, seeded["lead_id"])
     assert lead.interest == "Sales team training"
     with postgres_harness.connect() as connection:
@@ -475,7 +494,7 @@ def test_the_call_fills_the_profile_and_one_tap_undoes_a_fill(postgres_harness: 
         ).scalars()
         changed = sorted(data["changed"][0] for data in fills)
     assert "person.name" not in asked and "decision.timeline" not in asked
-    assert changed == ["objections", "timeline"]
+    assert changed == ["family", "objections", "timeline"]
 
     async def undo_timeline(database: AsyncSession) -> UUID:
         return await undo.undo_fill(
@@ -500,7 +519,7 @@ def test_the_call_fills_the_profile_and_one_tap_undoes_a_fill(postgres_harness: 
     shown = sorted(
         event.changed[0] for event in detail.events if event.kind == "edited" and event.changed
     )
-    assert shown == ["interest", "objections"]
+    assert shown == ["family", "interest", "objections"]
 
 
 def test_the_due_alert_carries_what_the_call_is_for(postgres_harness: Engine) -> None:
@@ -538,3 +557,92 @@ def test_the_due_alert_carries_what_the_call_is_for(postgres_harness: Engine) ->
         FOLLOW_AT + timedelta(minutes=1),
     )
     assert "Was travelling; asked for 4 PM" in later.body
+
+
+def test_the_after_call_sheet_saves_on_the_revision_it_opened(postgres_harness: Engine) -> None:
+    """The sheet stays open while the call is read: the call's own fills, a commitment
+    confirmed and one added by itself, and a fill undone never refuse its save (v1.114.0's
+    call-revision rule). A person's own change still does."""
+    seeded = _call(postgres_harness, lead_name="Amit Sharma")
+    owner = seeded["owner"]
+    with postgres_harness.begin() as connection:
+        connection.execute(
+            update(Lead)
+            .where(Lead.id == seeded["lead_id"])
+            .values(
+                owner_person_id=owner.person_id,
+                assigned_at=datetime.now(UTC),
+                stage="interested",
+            )
+        )
+    opened = _lead(postgres_harness, seeded["lead_id"]).revision
+    assert _process(postgres_harness, seeded, FakeModel(CALL))["outcome"] == "succeeded"
+    seeded = {
+        **seeded,
+        "viewer": Viewer(
+            person_id=owner.person_id, tenant_id=owner.tenant_id, role="owner", name="Rohan"
+        ),
+    }
+    items = _items(_view(postgres_harness, seeded))
+    # A confirm, an auto add and an undone fill while the sheet is open.
+    _answer(
+        postgres_harness,
+        seeded,
+        items["commitment.follow_up"]["id"],
+        commitments.Answer(command_id=uuid4(), decision="confirm"),
+    )
+    heard = _heard_at(postgres_harness, seeded)
+    assert _add(postgres_harness, heard + timedelta(minutes=16)) == 1  # the promise
+
+    async def undo_interest(database: AsyncSession) -> UUID:
+        with_fill = (
+            await database.execute(
+                select(CallObject.id).where(
+                    CallObject.recording_id == seeded["recording_id"],
+                    CallObject.type_key == "offer.product_mentioned",
+                )
+            )
+        ).scalar_one()
+        return await undo.undo_fill(
+            database, seeded["viewer"], with_fill, uuid4(), datetime.now(UTC)
+        )
+
+    run(_in_session(postgres_harness, undo_interest))
+    lead = _lead(postgres_harness, seeded["lead_id"])
+    assert lead.revision == opened + 2  # the interest fill and its undo, both the call's
+
+    saved_at = FOLLOW_AT + timedelta(days=1)
+
+    def save(revision: int) -> Any:
+        return _desk(
+            postgres_harness,
+            seeded["viewer"],
+            lambda desk: desk.dispose(
+                seeded["lead_id"],
+                Disposition(
+                    command_id=uuid4(),
+                    expected_revision=revision,
+                    connected=True,
+                    stage="interested",
+                    follow_up_at=saved_at,
+                    remark="Saved after the card",
+                ),
+            ),
+        )
+
+    detail = save(opened)
+    assert detail.lead.next_action_at == saved_at
+    assert detail.lead.interest is None
+
+    # A person's own change in between still refuses a save on the older revision.
+    before = _lead(postgres_harness, seeded["lead_id"]).revision
+    _desk(
+        postgres_harness,
+        seeded["viewer"],
+        lambda desk: desk.edit(
+            seeded["lead_id"],
+            LeadEdit(command_id=uuid4(), expected_revision=before, company="XYZ Digital"),
+        ),
+    )
+    with pytest.raises(DeskError, match="changed while you were on it"):
+        save(before)

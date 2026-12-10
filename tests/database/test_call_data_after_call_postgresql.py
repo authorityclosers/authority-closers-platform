@@ -22,7 +22,7 @@ from ac_platform.call_data import facts, undo
 from ac_platform.call_data.models import CallObject, CallObjectDecision
 from ac_platform.lead_desk.contracts import LeadEdit
 from ac_platform.lead_desk.models import Lead, LeadEvent
-from ac_platform.lead_desk.store import UNDO_OF, LeadDesk, Viewer
+from ac_platform.lead_desk.store import CALL_REVISION, UNDO_OF, LeadDesk, Viewer
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_call_data_postgresql import ROOT, FakeModel, _call, _process
 from tests.database.test_conversation_postgresql import run
@@ -136,6 +136,8 @@ def test_a_fill_names_its_fact_and_one_tap_puts_the_field_back(postgres_harness:
         "changed": ["company"],
         "via": "undo_fill",
         UNDO_OF: marker.data[UNDO_OF],
+        # The call machinery's revision: an after-call sheet opened before still saves.
+        CALL_REVISION: 4,
     }
     assert (decision.decision, decision.actor) == ("rejected", "person")
     # The same words never fill it again.

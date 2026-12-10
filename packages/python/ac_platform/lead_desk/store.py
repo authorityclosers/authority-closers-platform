@@ -6150,7 +6150,11 @@ class LeadDesk:
         """True when every revision after ``expected`` was made by the call machinery (a call
         tap, a recording found or attached), never by a person: the after-call sheet saved
         over them loses nothing (Dipak, 10 Dec 2026: 5 saves refused with "This lead changed
-        while you were on it" while his own calls were being logged)."""
+        while you were on it" while his own calls were being logged). A call's own lead fill
+        (call_data: name, company, city or interest) and the one-tap undo of one count too:
+        the sheet never sets those columns (owner, 11 Dec 2026: the after-call screen waits
+        for the call's facts while the sheet is open). A call's commitments make tasks and
+        set the next call without a new revision, so they never stop the sheet."""
         if not 0 <= expected < lead.revision or lead.revision - expected > 20:
             return False
         made = (
@@ -6158,7 +6162,7 @@ class LeadDesk:
                 select(LeadEvent.data[CALL_REVISION].as_integer()).where(
                     LeadEvent.tenant_id == self.tenant_id,
                     LeadEvent.lead_id == lead.id,
-                    LeadEvent.kind == "call",
+                    LeadEvent.kind.in_(("call", "edited")),
                     LeadEvent.data[CALL_REVISION].as_integer() > expected,
                 )
             )
