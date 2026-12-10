@@ -109,7 +109,12 @@ async def confirm_speaker_map(
         request_id=request_id,
         shared_identity_locks=shared_identity_locks,
     )
-    # The caller's transaction retains the recording lock through this read.
+    # The caller's transaction retains the recording lock through this read. A
+    # workspace owner/admin who just saved a teammate's call reads it back too.
     return await read_speaker_map(
-        ownership, submission_id, actor=actor, shared_identity_locks=shared_identity_locks
+        ownership,
+        submission_id,
+        actor=actor,
+        shared_identity_locks=shared_identity_locks,
+        allow_organisation_read=True,
     )

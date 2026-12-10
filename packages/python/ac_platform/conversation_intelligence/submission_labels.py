@@ -27,7 +27,10 @@ from ac_platform.conversation_intelligence.application import (
     utc,
 )
 from ac_platform.conversation_intelligence.guest_models import ConversationGuestSubmission
-from ac_platform.conversation_intelligence.guest_ownership import GuestOwnership
+from ac_platform.conversation_intelligence.guest_ownership import (
+    GuestOwnership,
+    teammate_edit_audit,
+)
 from ac_platform.conversation_intelligence.models import ConversationRecording
 from ac_platform.conversation_intelligence.submission_label_models import (
     ConversationSubmissionLabelRevision,
@@ -159,8 +162,12 @@ async def update_submission_label(
         raise ConversationError("A non-negative call-name revision is required.")
     normalized = normalize_display_name(display_name)
 
+    # The call's owner, or a workspace owner/admin naming a teammate's call (G9).
     scope = await ownership.require_submission_owner(
-        submission_id, actor=actor, shared_identity_locks=shared_identity_locks
+        submission_id,
+        actor=actor,
+        shared_identity_locks=shared_identity_locks,
+        allow_organisation_edit=True,
     )
     if (
         not scope.claimed_account
@@ -190,7 +197,10 @@ async def update_submission_label(
     if recording is None:
         raise ConversationNotFound("This upload is unavailable.")
     current_scope = await ownership.require_submission_owner(
-        submission_id, actor=actor, shared_identity_locks=shared_identity_locks
+        submission_id,
+        actor=actor,
+        shared_identity_locks=shared_identity_locks,
+        allow_organisation_edit=True,
     )
     if (
         not current_scope.claimed_account
@@ -239,7 +249,11 @@ async def update_submission_label(
         action="conversation.submission_label_changed",
         resource_type="conversation_submission",
         resource_id=scope.submission_id,
-        payload={"old_revision": current_revision, "new_revision": next_revision},
+        payload={
+            "old_revision": current_revision,
+            "new_revision": next_revision,
+            **await teammate_edit_audit(ownership, submission_id, actor),
+        },
         request_id=request_id,
         now=created_at,
     )

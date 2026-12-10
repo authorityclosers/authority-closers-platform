@@ -18,7 +18,11 @@ from ac_platform.conversation_intelligence.application import (
     utc,
 )
 from ac_platform.conversation_intelligence.guest_models import ConversationGuestSubmission
-from ac_platform.conversation_intelligence.guest_ownership import GuestOwnership, SubmissionScope
+from ac_platform.conversation_intelligence.guest_ownership import (
+    GuestOwnership,
+    SubmissionScope,
+    teammate_edit_audit,
+)
 from ac_platform.conversation_intelligence.models import ConversationRecording
 from ac_platform.conversation_intelligence.speaker_map import (
     Role,
@@ -89,6 +93,7 @@ async def _owner_scope(
     shared_identity_locks: bool,
     *,
     allow_organisation_read: bool = False,
+    allow_organisation_edit: bool = False,
 ) -> SubmissionScope:
     if actor is None:
         raise ConversationDenied("Sign in and claim this saved call before choosing speakers.")
@@ -97,6 +102,7 @@ async def _owner_scope(
         actor=actor,
         shared_identity_locks=shared_identity_locks,
         allow_organisation_read=allow_organisation_read,
+        allow_organisation_edit=allow_organisation_edit,
     )
     if (
         not scope.claimed_account
@@ -165,7 +171,10 @@ async def update_speaker_map(
         raise ConversationError("A speaker revision between 0 and 50 is required.")
     if not isinstance(transcript_revision, str) or not 1 <= len(transcript_revision) <= 256:
         raise ConversationError("A current transcript revision is required.")
-    scope = await _owner_scope(ownership, submission_id, actor, shared_identity_locks)
+    # The call's owner, or a workspace owner/admin coaching a teammate's call (G9).
+    scope = await _owner_scope(
+        ownership, submission_id, actor, shared_identity_locks, allow_organisation_edit=True
+    )
     recording = await ownership.database.scalar(
         select(ConversationRecording)
         .where(
@@ -180,7 +189,10 @@ async def update_speaker_map(
     )
     if (
         recording is None
-        or await _owner_scope(ownership, submission_id, actor, shared_identity_locks) != scope
+        or await _owner_scope(
+            ownership, submission_id, actor, shared_identity_locks, allow_organisation_edit=True
+        )
+        != scope
     ):
         raise ConversationNotFound("This upload is unavailable.")
     try:
@@ -240,7 +252,11 @@ async def update_speaker_map(
         action="conversation.speaker_map_changed",
         resource_type="conversation_submission",
         resource_id=scope.submission_id,
-        payload={"old_revision": current_revision, "new_revision": result["revision"]},
+        payload={
+            "old_revision": current_revision,
+            "new_revision": result["revision"],
+            **await teammate_edit_audit(ownership, submission_id, actor),
+        },
         request_id=request_id,
         now=created_at,
     )

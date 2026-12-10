@@ -413,6 +413,17 @@ LeadMade = Literal["today", "yesterday", "week", "month", "this_month", "last_mo
 WorkDay = Literal["today", "yesterday", "week", "recent"]
 
 
+class CallReportState(Model):
+    """A call row's report (after-call spec, 11 Dec 2026): ``id`` is the call
+    (submission) the report opens by, null with no recording; ``state`` is ``ready``,
+    ``reading``, ``short``, ``no_recording`` or ``none``; ``eta_s`` the seconds left while
+    ``reading``."""
+
+    id: UUID | None
+    state: Literal["ready", "reading", "short", "no_recording", "none"]
+    eta_s: int | None = None
+
+
 class ActivityItem(Model):
     """One thing a seller did on a lead: a call, its outcome, a note, a stage move, a
     meeting or a message."""
@@ -424,6 +435,8 @@ class ActivityItem(Model):
     event: LeadEventView
     # The lead's side, inbound or cold: Calls filters one side's calls by it.
     side: str | None = None
+    # A talked call's report, so its row opens it in one tap (calls only; else null).
+    report: CallReportState | None = None
 
 
 class ActivityPage(Model):

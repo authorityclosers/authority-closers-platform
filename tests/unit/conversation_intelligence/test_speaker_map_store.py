@@ -3,6 +3,7 @@
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 
@@ -118,6 +119,51 @@ async def test_legacy_client_retry_preserves_saved_icon_without_a_new_revision(m
     assert result["revision"] == 1 and result["speakers"][1]["icon"] == "carpentry"
     ownership.database.add.assert_not_called()
     ownership.database.flush.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_workspace_admin_speakers_are_audited_for_the_call_owner(monkeypatch) -> None:
+    """G9 (11 Dec 2026): an owner or admin may confirm a teammate's speakers, audited."""
+    scope = _scope()
+    actor = _actor(tenant_id=scope.tenant_id)
+    call_owner = uuid4()
+    ownership = _ownership(scope, scalar_values=[object(), None])
+    ownership.call_owner_person_id = AsyncMock(return_value=call_owner)
+    rows: list[dict[str, object]] = []
+
+    class Audit:
+        def __init__(self, _database: object) -> None:
+            pass
+
+        async def append(self, **kwargs: object) -> None:
+            rows.append(kwargs)
+
+    monkeypatch.setattr(
+        "ac_platform.conversation_intelligence.speaker_map_store.AcquisitionReports",
+        lambda _: SimpleNamespace(render_transcript=AsyncMock(return_value=TRANSCRIPT)),
+    )
+    monkeypatch.setattr(
+        "ac_platform.conversation_intelligence.speaker_map_store.AuditRepository", Audit
+    )
+    result = await update_speaker_map(
+        ownership,
+        scope.submission_id,
+        actor=actor,
+        expected_revision=0,
+        transcript_revision="fictional-c2",
+        speakers=CHOICES,
+    )
+    assert result["revision"] == 1
+    for call in ownership.require_submission_owner.await_args_list:
+        assert call.kwargs["allow_organisation_edit"] is True
+    assert ownership.database.add.call_args.args[0].actor_person_id == actor.person_id
+    assert rows[0]["actor_person_id"] == actor.person_id
+    assert rows[0]["payload"] == {
+        "old_revision": 0,
+        "new_revision": 1,
+        "edited_as": "workspace_admin",
+        "call_owner_person_id": str(call_owner),
+    }
 
 
 @pytest.mark.asyncio

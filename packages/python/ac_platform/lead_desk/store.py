@@ -2821,6 +2821,7 @@ class LeadDesk:
                     ),
                 )
             )
+        items = await self._with_reports(items)
         return ActivityPage(
             items=tuple(items),
             next_before=rows[-1][0].created_at if more and rows else None,
@@ -2831,6 +2832,40 @@ class LeadDesk:
             last_call_at=latest[1],
             timezone=str(IST),
         )
+
+    async def _with_reports(self, items: list[ActivityItem]) -> list[ActivityItem]:
+        """Each connected call row's report (after-call spec, 11 Dec 2026): its state from
+        the call's recording, or ``no_recording`` for a talked call nothing was uploaded
+        for. Not-connected calls and other rows carry none. One statement per page."""
+        from ac_platform.conversation_intelligence.acquisition_library import (
+            report_state,
+            report_states,
+        )
+        from ac_platform.lead_desk.contracts import CallReportState
+
+        calls = [item for item in items if item.event.kind == "call"]
+        states = await report_states(
+            self.db,
+            self.tenant_id,
+            [item.event.submission_id for item in calls if item.event.submission_id],
+            self.now,
+        )
+        out: list[ActivityItem] = []
+        for item in items:
+            event = item.event
+            state: dict[str, Any] | None = None
+            if event.kind == "call" and event.submission_id is not None:
+                state = states.get(event.submission_id)
+            elif event.kind == "call" and event.connected is True and not event.simulated:
+                state = report_state(
+                    None, has_report=False, plan_state=None, seconds=None, since=None, now=self.now
+                )
+            out.append(
+                item
+                if state is None
+                else item.model_copy(update={"report": CallReportState(**state)})
+            )
+        return out
 
     async def lead_for_call(self, submission_id: UUID) -> LeadDetail | None:
         """The lead a call's report belongs to, when this person may open it, else None

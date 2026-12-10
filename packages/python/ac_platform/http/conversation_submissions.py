@@ -72,6 +72,7 @@ from ac_platform.conversation_intelligence.capture_source import capture_source_
 from ac_platform.conversation_intelligence.contracts import QuoteAcceptance
 from ac_platform.conversation_intelligence.guest_ownership import (
     UPLOAD_CAPTURE_SOURCE,
+    ConversationEditDenied,
     GuestOwnership,
 )
 from ac_platform.conversation_intelligence.inference import ConversationInference
@@ -308,6 +309,7 @@ def install_submission_http(
                 "include_leads",
                 "include_kind",
                 "include_saved",
+                "include_report",
                 "limit",
             }
             if library
@@ -641,6 +643,7 @@ def install_submission_http(
         include_kind: bool = False,
         include_saved: bool = False,
         include_outcome: bool = False,
+        include_report: bool = False,
         limit: int | None = Query(default=None, ge=1, le=LIBRARY_MAX_PAGE_SIZE),
     ) -> dict[str, Any]:
         host = guard(request, response, library=True)
@@ -665,6 +668,7 @@ def install_submission_http(
                     include_kind=include_kind,
                     include_saved=include_saved,
                     include_outcome=include_outcome,
+                    include_report=include_report,
                     limit=limit,
                 )
         except ConversationError as error:
@@ -1100,6 +1104,9 @@ def install_submission_http(
         return {"saved": saved}
 
     def speaker_map_failure(error: ConversationError) -> HTTPException:
+        if isinstance(error, ConversationEditDenied):
+            # A teammate's call this member may read about but not change (G9).
+            return fail(403, str(error))
         if error.status in (403, 404):
             return fail(404, "This saved call is unavailable.")
         message = str(error).replace("A call name", "A speaker name")
