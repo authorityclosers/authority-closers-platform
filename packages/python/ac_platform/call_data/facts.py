@@ -170,6 +170,28 @@ def _items(connection: Any, where: Any, *, analysis: bool = False) -> list[Item]
     return items
 
 
+def quotes(item: Item, limit: int = 2) -> list[dict[str, Any]]:
+    """An item's quotes as said, who said them, and when in the recording (``start_ms`` and
+    ``end_ms``, left out when the fact does not carry them), so a phone can play that
+    moment."""
+    shown: list[dict[str, Any]] = []
+    for evidence in item.row.evidence or []:
+        if not isinstance(evidence.get("quote"), str):
+            continue
+        quote: dict[str, Any] = {
+            "quote": evidence["quote"],
+            "role": item.roles.get(str(evidence.get("speaker")), "unknown"),
+        }
+        for key in ("start_ms", "end_ms"):
+            moment = evidence.get(key)
+            if isinstance(moment, int) and not isinstance(moment, bool) and moment >= 0:
+                quote[key] = moment
+        shown.append(quote)
+        if len(shown) == limit:
+            break
+    return shown
+
+
 def _fact(item: Item) -> dict[str, Any]:
     obj = item.row
     kind_type = taxonomy.TYPES[obj.type_key]
@@ -550,6 +572,44 @@ def plan_undo_fill(
     if latest.lead_field == "name" and before is None:
         raise FactsError(409, "fill_name")
     return Undo(latest.lead_field, before, event.id)
+
+
+def plan_undo_profile(
+    connection: Any, *, tenant_id: UUID, lead_id: UUID, object_id: UUID
+) -> Undo | None:
+    """A profile field the call filled (budget, timeline, an objection, the next step;
+    no lead column): undone by rejecting its fact, which leaves the profile. None when the
+    fact's newest decision is not such a fill (the column rules then answer)."""
+    latest = connection.execute(
+        select(
+            CallObjectDecision.decision,
+            CallObjectDecision.actor,
+            CallObjectDecision.lead_field,
+            CallObject.type_key,
+        )
+        .join(CallObject, CallObject.id == CallObjectDecision.object_id)
+        .where(
+            CallObjectDecision.object_id == object_id,
+            CallObjectDecision.tenant_id == tenant_id,
+            CallObjectDecision.erased_at.is_(None),
+        )
+        .order_by(CallObjectDecision.created_at.desc())
+        .limit(1)
+    ).first()
+    from ac_platform.call_data.policy import PROFILE_FIELDS
+
+    if (
+        latest is None
+        or latest.lead_field
+        or latest.actor != "engine"
+        or latest.decision != "auto_filled"
+        or latest.type_key not in PROFILE_FIELDS
+    ):
+        return None
+    event = _fill_events(connection, tenant_id, lead_id).get(str(object_id))
+    if event is None:
+        raise FactsError(409, "fill_old")
+    return Undo(PROFILE_FIELDS[latest.type_key], None, event.id)
 
 
 def save_decision(connection: Any, decided: Decided, *, lead_written: bool) -> None:

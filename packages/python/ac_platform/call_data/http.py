@@ -9,6 +9,14 @@
   words don't fill it again)
 - GET  /prospect-facts?lead_id=|call_id=  the agreed read for Prospect's Information
 - GET  /taxonomy                   every type the engine knows, for the web app
+- GET  /leads/{lead_id}/profile    the prospect profile, each field with where it came from
+- GET  /commitments?lead_id=|call_id=  the after-call sheet's cards: what the call committed
+- GET  /commitments/pending        the viewer's own unanswered cards, last day
+- POST /commitments/{id}/decision  confirm, change or no (idempotent by command id)
+- POST /commitments/{id}/undo      one tap undoes a card added by itself
+- GET|PUT /commitments/settings    minutes before an unanswered card adds itself (0: never)
+
+The after-call sheet is not the phone call report: /report and /transcript are unchanged.
 
 Lead reads and writes go through the Lead Desk's visibility rules. A call's
 facts without a lead are visible to the salesperson on that call and to the
@@ -25,11 +33,11 @@ from typing import Any, Literal
 from uuid import UUID, uuid5
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from ac_platform.call_data import facts, taxonomy, undo
+from ac_platform.call_data import commitments, facts, profile, taxonomy, undo
 from ac_platform.call_data.models import CallObject
 from ac_platform.conversation_intelligence.sales_xray_tenants import SALES_XRAY_MEMBER_ROLES
 from ac_platform.http.auth import require_safe_origin
@@ -54,6 +62,25 @@ class DecisionCommand(BaseModel):
 class UndoFillCommand(BaseModel):
     model_config = ConfigDict(extra="forbid")
     command_id: UUID
+
+
+class CommitmentCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    command_id: UUID
+    decision: Literal["confirm", "edit", "dismiss"]
+    due_at: AwareDatetime | None = None
+    kind: Literal["call_back", "whatsapp", "email", "send_file", "meeting", "other"] | None = None
+    note: str | None = Field(default=None, max_length=commitments.NOTE_LIMIT)
+
+
+class CommitmentUndo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    command_id: UUID
+
+
+class CommitmentSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    auto_minutes: int = Field(ge=0, le=commitments.AUTO_MINUTES_RANGE[1])
 
 
 def install_call_data_http(application: FastAPI, ctx: RouteContext) -> None:
@@ -117,6 +144,12 @@ def install_call_data_http(application: FastAPI, ctx: RouteContext) -> None:
             raise HTTPException(error.status, str(error), headers=PRIVATE) from None
         except facts.FactsError as error:
             raise HTTPException(error.status, _words(error.code), headers=PRIVATE) from None
+        except commitments.CommitmentError as error:
+            raise HTTPException(
+                error.status,
+                commitments.WORDS.get(error.code, "Check it and try again."),
+                headers=PRIVATE,
+            ) from None
         except DomainError:
             raise HTTPException(401, "Sign in to see this.", headers=PRIVATE) from None
 
@@ -274,6 +307,100 @@ def install_call_data_http(application: FastAPI, ctx: RouteContext) -> None:
                 lambda session: facts.prospect_facts(session.connection(), where, subject)
             )
             return result
+
+    @router.get("/leads/{lead_id}/profile")
+    async def read_profile(lead_id: UUID, request: Request, response: Response) -> dict[str, Any]:
+        no_query(request)
+        async with workspace(request, response) as (auth, viewer):
+            # The lead's own row (its real phone tells a placeholder name), visible to them.
+            lead = await LeadDesk(auth.database, viewer)._lead(lead_id)
+            result: dict[str, Any] = await auth.database.run_sync(
+                lambda session: profile.lead_profile(session.connection(), viewer.tenant_id, lead)
+            )
+            return result
+
+    @router.get("/commitments")
+    async def read_commitments(
+        request: Request,
+        response: Response,
+        lead_id: UUID | None = None,
+        call_id: UUID | None = None,
+    ) -> dict[str, Any]:
+        no_query(request, frozenset({"lead_id", "call_id"}))
+        if (lead_id is None) == (call_id is None):
+            raise HTTPException(422, "Ask for one lead or one call.", headers=PRIVATE)
+        async with workspace(request, response) as (auth, viewer):
+            desk = LeadDesk(auth.database, viewer)
+            if lead_id is not None:
+                return await commitments.lead_view(desk, lead_id)
+            assert call_id is not None
+            return await commitments.call_view(desk, call_id)
+
+    @router.get("/commitments/pending")
+    async def read_pending(request: Request, response: Response) -> dict[str, Any]:
+        no_query(request)
+        async with workspace(request, response) as (auth, viewer):
+            return await commitments.pending_view(LeadDesk(auth.database, viewer))
+
+    @router.get("/commitments/settings")
+    async def read_commitment_settings(request: Request, response: Response) -> dict[str, Any]:
+        no_query(request)
+        async with workspace(request, response) as (auth, viewer):
+            config = (await LeadDesk(auth.database, viewer).settings())[1]
+            return {"auto_minutes": commitments.auto_minutes(config)}
+
+    @router.put("/commitments/settings")
+    async def save_commitment_settings(
+        command: CommitmentSettings, request: Request, response: Response
+    ) -> dict[str, Any]:
+        no_query(request)
+        async with workspace(request, response, write=True) as (auth, viewer):
+            minutes = await commitments.save_auto_minutes(
+                LeadDesk(auth.database, viewer), command.auto_minutes
+            )
+            return {"auto_minutes": minutes}
+
+    @router.post("/commitments/{item_id}/decision")
+    async def answer_commitment(
+        item_id: UUID, command: CommitmentCommand, request: Request, response: Response
+    ) -> dict[str, Any]:
+        no_query(request)
+        async with workspace(request, response, write=True) as (auth, viewer):
+            desk = LeadDesk(auth.database, viewer)
+            try:
+                lead_id = await commitments.answer(
+                    desk,
+                    item_id,
+                    commitments.Answer(
+                        command_id=command.command_id,
+                        decision=command.decision,
+                        due_at=command.due_at,
+                        kind=command.kind,
+                        note=command.note or None,
+                    ),
+                )
+                await auth.database.flush()
+            except IntegrityError:
+                raise HTTPException(
+                    409, "Someone answered this already. Refresh to see it.", headers=PRIVATE
+                ) from None
+            return await commitments.lead_view(desk, lead_id)
+
+    @router.post("/commitments/{item_id}/undo")
+    async def undo_commitment(
+        item_id: UUID, command: CommitmentUndo, request: Request, response: Response
+    ) -> dict[str, Any]:
+        no_query(request)
+        async with workspace(request, response, write=True) as (auth, viewer):
+            desk = LeadDesk(auth.database, viewer)
+            try:
+                lead_id = await commitments.undo(desk, item_id, command.command_id)
+                await auth.database.flush()
+            except IntegrityError:
+                raise HTTPException(
+                    409, "Someone answered this already. Refresh to see it.", headers=PRIVATE
+                ) from None
+            return await commitments.lead_view(desk, lead_id)
 
     application.include_router(router)
 

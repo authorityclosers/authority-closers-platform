@@ -331,6 +331,14 @@ def resolve(when: _When, kind: TaskKind, at: datetime) -> tuple[datetime, bool]:
     return moment, True
 
 
+def when_said(text: str, at: datetime) -> datetime | None:
+    """The moment a time phrase means ("7 PM", "tomorrow at 10", "Friday"), never before
+    ``at``; None when it names no time or day."""
+    when = _read_when(normalise(text))
+    moment, said = resolve(when, "call_back", at)
+    return moment if said else None
+
+
 # ----- proposals --------------------------------------------------------------------------
 
 _TITLES: Final[dict[TaskKind, str]] = {

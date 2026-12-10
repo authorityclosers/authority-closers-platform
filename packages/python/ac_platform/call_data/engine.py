@@ -27,9 +27,10 @@ from ac_platform.call_data.models import (
     CallObject,
     CallObjectDecision,
 )
-from ac_platform.call_data.policy import Plan
+from ac_platform.call_data.policy import PROFILE_FIELDS, Plan
 from ac_platform.call_data.settings import validate
 from ac_platform.lead_desk.models import Lead, LeadEvent
+from ac_platform.lead_desk.store import CALL_REVISION
 
 IST = ZoneInfo("Asia/Kolkata")
 FAST_VERSION = "fast/1"
@@ -670,6 +671,9 @@ class LeadState:
     rejected: frozenset[tuple[str, str]]
     # The columns as stored (a placeholder name included): what an undo puts back.
     stored: dict[str, str | None] = field(default_factory=dict)
+    # Profile facts a person kept or changed on this lead (one-value types): a call
+    # never fills over them, it asks (owner, 11 Dec 2026).
+    person_held: frozenset[str] = frozenset()
 
 
 def _norm(value: str | None) -> str:
@@ -718,7 +722,22 @@ def lead_state(connection: Any, tenant_id: UUID, lead_id: UUID) -> LeadState | N
             CallObject.erased_at.is_(None),
         )
     ).all()
+    held = connection.execute(
+        select(CallObject.type_key)
+        .join(CallObjectDecision, CallObjectDecision.object_id == CallObject.id)
+        .where(
+            CallObjectDecision.tenant_id == tenant_id,
+            CallObjectDecision.lead_id == lead_id,
+            CallObjectDecision.actor == "person",
+            CallObjectDecision.decision.in_(("accepted", "edited")),
+            CallObjectDecision.erased_at.is_(None),
+            CallObject.type_key.in_(tuple(PROFILE_FIELDS)),
+        )
+    ).scalars()
     return LeadState(
+        person_held=frozenset(
+            key for key in held if (kind := taxonomy.get(key)) is not None and not kind.many
+        ),
         id=lead.id,
         revision=lead.revision,
         columns={
@@ -787,6 +806,63 @@ def write_lead(
                 "submission_id": str(submission_id) if submission_id else None,
                 "object_id": str(object_id) if object_id else None,
                 "before": before,
+                "value": value,
+                # The call machinery's own revision: the after-call sheet, opened before
+                # it, still saves (store._only_call_writes; the sheet never sets this column).
+                CALL_REVISION: lead.revision,
+            },
+            created_at=now,
+        )
+    )
+    return True
+
+
+PROFILE_LIMIT = 400
+
+
+def profile_plan(plan: Plan, draft: Draft, lead: LeadState | None) -> Plan:
+    """A profile fill as it will be saved: over a value a person kept or changed, the
+    call asks instead (never overwrites); with no lead it is just kept."""
+    if plan.action != "auto_fill" or plan.profile_field is None:
+        return plan
+    kind_type = taxonomy.TYPES[draft.type_key]
+    if lead is None or draft.type_key in lead.person_held:
+        return Plan(plan.index, "ask", "confirm") if kind_type.ask else Plan(plan.index, "keep")
+    return plan
+
+
+def write_profile(
+    connection: Any,
+    tenant_id: UUID,
+    lead: LeadState,
+    profile_field: str,
+    value: str,
+    *,
+    submission_id: UUID | None,
+    object_id: UUID,
+    now: datetime,
+) -> bool:
+    """A profile field the call filled (budget, timeline, an objection, the next step):
+    one history line on the lead naming the fact, so one tap can undo it. The lead's
+    columns and revision stay as they are."""
+    value = value.strip()[:PROFILE_LIMIT]
+    if not value:
+        return False
+    connection.execute(
+        insert(LeadEvent).values(
+            id=uuid4(),
+            tenant_id=tenant_id,
+            lead_id=lead.id,
+            kind="edited",
+            actor_person_id=None,
+            command_id=None,
+            data={
+                "changed": [profile_field],
+                "via": "call_data",
+                "profile": True,
+                "submission_id": str(submission_id) if submission_id else None,
+                "object_id": str(object_id),
+                "before": None,
                 "value": value,
             },
             created_at=now,
@@ -865,6 +941,7 @@ def save_objects(
             )
         )
         counts["objects"] += 1
+        plan = profile_plan(plan, draft, lead)
         if plan.action == "keep":
             continue
         written = False
@@ -879,6 +956,19 @@ def save_objects(
                 actor_person_id=None,
                 now=now,
                 object_id=object_id,
+            )
+        elif plan.action == "auto_fill" and plan.profile_field and lead is not None:
+            counts["profile_filled"] = counts.get("profile_filled", 0) + int(
+                write_profile(
+                    connection,
+                    call.tenant_id,
+                    lead,
+                    plan.profile_field,
+                    draft.display,
+                    submission_id=call.submission_id,
+                    object_id=object_id,
+                    now=now,
+                )
             )
         connection.execute(
             insert(CallObjectDecision).values(

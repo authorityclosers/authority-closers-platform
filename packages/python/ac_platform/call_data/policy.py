@@ -3,17 +3,43 @@
 Pure. The owner's rule (19 Oct): high-confidence, repeated facts fill the lead
 automatically; complex or uncertain ones are asked one at a time. A value a
 person typed into the lead is never overwritten without asking.
+
+The prospect profile (owner, 11 Dec 2026: "prospect profiles aren't being created;
+updating isn't happening"): every call fills the profile's empty fields by itself
+when the call says them plainly (heard, not guessed, confidence 0.8 or more), with
+one-tap undo. Interest is what they want from us (the product discussed, else their
+goal); budget, timeline, objections, the next step and family or personal notes are the
+profile's own fields.
+A heard name whose words are all in the stored name is never asked as a replace.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from types import MappingProxyType
 
 from ac_platform.call_data import taxonomy
 from ac_platform.call_data.extraction import Draft
 
 MAX_QUESTIONS = 7
+# An empty profile field fills from a call said this surely (owner, 11 Dec 2026).
+FILL_MIN_CONFIDENCE = 0.8
+# The lead's interest: what they want from us, the first of these heard plainly.
+INTEREST_SOURCES = ("offer.product_mentioned", "need.goal")
+# Profile fields with no lead column: the fact itself is the profile's value.
+PROFILE_FIELDS = MappingProxyType(
+    {
+        "money.budget": "budget",
+        "decision.timeline": "timeline",
+        "friction.objection": "objections",
+        "commitment.next_step": "next_step",
+        # Family and other personal notes the prospect shared ("daughter's exam next week",
+        # "travelling till Monday"): said, quoted, 0.8 or more (owner's after-call spec).
+        "person.personal_context": "family",
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,6 +49,7 @@ class Plan:
     question: str | None = None  # fill | replace | confirm (for ask)
     lead_field: str | None = None  # the lead column this writes, when it does
     lead_value: str | None = None  # the text written to that column
+    profile_field: str | None = None  # the profile field (no lead column) it fills
 
 
 def _same(a: str | None, b: str | None) -> bool:
@@ -44,6 +71,31 @@ def lead_text(draft: Draft) -> str:
     return draft.display
 
 
+def heard_plainly(draft: Draft) -> bool:
+    """Said in the call, quoted, and sure enough to fill an empty profile field."""
+    return (
+        draft.basis == "observed"
+        and bool(draft.evidence)
+        and draft.mentions >= 1
+        and draft.confidence >= FILL_MIN_CONFIDENCE
+    )
+
+
+def fill_allowed(draft: Draft) -> bool:
+    """May fill an empty lead field (or correct the engine's own earlier fill)."""
+    return auto_fill_allowed(draft) or heard_plainly(draft)
+
+
+_WORD = re.compile(r"[\w']+")
+
+
+def name_within(heard: str | None, stored: str | None) -> bool:
+    """Every word of the heard name is in the stored one ("Mandeep" in "Mandeep
+    Paswan"): asking to replace it would only drop words."""
+    words = set(_WORD.findall((heard or "").casefold()))
+    return bool(words) and words <= set(_WORD.findall((stored or "").casefold()))
+
+
 def plan(
     drafts: Sequence[Draft],
     *,
@@ -61,25 +113,53 @@ def plan(
     """
     plans: list[Plan] = []
     used_fields: set[str] = set()
+
+    def turned_down(draft: Draft) -> bool:
+        return (draft.type_key, " ".join(draft.display.casefold().split())) in rejected
+
+    # The interest comes from the first source heard plainly; with none, the product
+    # discussed is asked as before.
+    interest_from = None
+    if lead is not None:
+        interest_from = next(
+            (
+                index
+                for source in INTEREST_SOURCES
+                for index, draft in enumerate(drafts)
+                if draft.type_key == source and heard_plainly(draft) and not turned_down(draft)
+            ),
+            None,
+        )
     for index, draft in enumerate(drafts):
         kind_type = taxonomy.TYPES[draft.type_key]
-        if (draft.type_key, " ".join(draft.display.casefold().split())) in rejected:
+        if turned_down(draft):
             plans.append(Plan(index, "keep"))
             continue
         column = kind_type.lead_field if lead is not None else None
+        if index == interest_from:
+            column = "interest"
+        elif column == "interest" and interest_from is not None:
+            column = None
         if column is not None and column not in used_fields:
             used_fields.add(column)
             current = lead.get(column) if lead is not None else None
             value = lead_text(draft)
             if current and _same(current, value):
                 plans.append(Plan(index, "keep"))
+            elif column == "name" and current and name_within(value, current):
+                # Never a downgrade: "Mandeep" heard, "Mandeep Paswan" stored.
+                plans.append(Plan(index, "keep"))
             elif not current or (column in auto_filled and _same(current, auto_filled[column])):
-                if auto_fill_allowed(draft):
+                if fill_allowed(draft):
                     plans.append(Plan(index, "auto_fill", lead_field=column, lead_value=value))
                 else:
                     plans.append(Plan(index, "ask", "fill", column, value))
             else:
                 plans.append(Plan(index, "ask", "replace", column, value))
+            continue
+        profile = PROFILE_FIELDS.get(draft.type_key) if lead is not None else None
+        if profile is not None and heard_plainly(draft):
+            plans.append(Plan(index, "auto_fill", profile_field=profile))
             continue
         if auto_fill_allowed(draft):
             plans.append(Plan(index, "auto_fill"))

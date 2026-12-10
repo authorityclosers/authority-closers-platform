@@ -647,6 +647,7 @@ def attach(
     """Run the sender for the API's lifetime by wrapping the app's own lifespan."""
     if environment in {"local", "test"}:
         return
+    from ac_platform.call_data import commitments as call_commitments
     from ac_platform.lead_desk import capture_guard_nudges, duplicate_scan, review_push
 
     inner = application.router.lifespan_context
@@ -669,6 +670,10 @@ def attach(
                 asyncio.create_task(run_hours_release(sessions, stop), name="lead-desk-hours"),
                 asyncio.create_task(
                     duplicate_scan.run_scans(sessions, stop), name="lead-desk-duplicates"
+                ),
+                # A call's commitments nobody answered add themselves (owner, 11 Dec 2026).
+                asyncio.create_task(
+                    call_commitments.run_auto(sessions, stop), name="call-commitments"
                 ),
             ]
             try:
