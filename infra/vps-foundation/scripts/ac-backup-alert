@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# ac-backup-alert <unit>: OnFailure=/OnSuccess= handler for backup proof units (11 Dec 2026).
+# Failure: writes ONE ALERT-ac-backup-<YYYYMMDD>-<hhmm>.md (owner's clock) into the janitor
+# outbox, which nivi's ac-janitor-relay moves to the Mac (~/orch/to-mac-orch). Further failures
+# of the same unit stay silent until a success clears the streak. Never prints secrets.
+set -euo pipefail
+unit="${1:?usage: ac-backup-alert <unit name without .service>}"
+[[ "$unit" =~ ^ac-[A-Za-z0-9@._-]+$ ]] || { printf 'Invalid unit name.\n' >&2; exit 2; }
+state_dir="${AC_BACKUP_ALERT_STATE_DIR:-/var/lib/authority-closers/backup-alerts}"
+outbox="${AC_BACKUP_ALERT_OUTBOX:-/var/spool/ac-janitor/outbox}"
+result="${AC_BACKUP_ALERT_RESULT:-$(systemctl show -p Result --value "$unit.service")}"
+state="$state_dir/$unit.alerted"
+install -d -m 0750 "$state_dir"
+if [[ "$result" == success ]]; then
+  rm -f -- "$state"
+  exit 0
+fi
+[[ -e "$state" ]] && exit 0
+[[ -d "$outbox" && ! -L "$outbox" ]] || { printf 'Alert outbox is missing.\n' >&2; exit 1; }
+stamp="$(TZ=Asia/Kolkata date +%Y%m%d-%H%M)"
+name="ALERT-ac-backup-$stamp.md"
+n=1
+while [[ -e "$outbox/$name" ]]; do name="ALERT-ac-backup-$stamp-$n.md"; n=$((n + 1)); done
+free_gib=$(( $(df -B1 --output=avail / | tail -1 | tr -d ' ') / 1073741824 ))
+detail="$(journalctl -u "$unit.service" -n 40 --no-pager -o cat 2>/dev/null |
+  grep -i -E 'fail|refus|error|timed out' | grep -v -i -E 'token|secret|passw|key=' | tail -3 || true)"
+tmp="$(mktemp "$outbox/.alert.XXXXXX")"
+{
+  printf '# ALERT ac backup: %s %s\n\n' "$unit" "$result"
+  printf -- '- host: ac\n- unit: %s.service\n- result: %s\n- at: %s\n- free on /: %s GiB\n' \
+    "$unit" "$result" "$(date -u +%FT%TZ)" "$free_gib"
+  printf -- '- last failure lines:\n'
+  printf '%s\n' "${detail:-(none in the journal)}" | sed 's/^/    /'
+  printf '\nOne alert per failure streak; the next successful run clears it.\n'
+} > "$tmp"
+chmod 0600 "$tmp"
+mv -- "$tmp" "$outbox/$name"
+: > "$state"
+printf '%s\n' "$outbox/$name"

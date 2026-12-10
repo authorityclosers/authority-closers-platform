@@ -5,6 +5,7 @@
 /usr/local/sbin/ac-postgres-backup
 /usr/local/libexec/authority-closers/ac-postgres-backup.py
 /usr/local/libexec/authority-closers/ac-restic-postgres-backup-inner
+/usr/local/sbin/ac-backup-alert
 /usr/local/sbin/ac-restic-postgres-restore-proof
 /usr/local/libexec/authority-closers/ac-restic-postgres-restore-proof-inner
 /usr/local/libexec/authority-closers/ac-restic-postgres-restore-proof.py
@@ -20,6 +21,7 @@
 /etc/systemd/system/ac-restic-backup.timer
 /etc/systemd/system/ac-postgres-backup.service
 /etc/systemd/system/ac-postgres-backup.timer
+/etc/systemd/system/ac-backup-alert@.service
 /etc/systemd/system/ac-restic-postgres-restore-proof@.service
 /etc/systemd/system/ac-restic-postgres-restore-proof@.timer
 /etc/systemd/system/ac-restic-restore-check.service

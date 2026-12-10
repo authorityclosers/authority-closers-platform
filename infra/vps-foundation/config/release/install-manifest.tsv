@@ -27,6 +27,7 @@ executable	scripts/ac-restic-backup-inner	/usr/local/sbin/ac-restic-backup-inner
 executable	scripts/ac-postgres-backup	/usr/local/sbin/ac-postgres-backup	0755	root	root
 executable	scripts/ac-postgres-backup.py	/usr/local/libexec/authority-closers/ac-postgres-backup.py	0755	root	root
 executable	scripts/ac-restic-postgres-backup-inner	/usr/local/libexec/authority-closers/ac-restic-postgres-backup-inner	0755	root	root
+executable	scripts/ac-backup-alert	/usr/local/sbin/ac-backup-alert	0755	root	root
 executable	scripts/ac-restic-postgres-restore-proof	/usr/local/sbin/ac-restic-postgres-restore-proof	0755	root	root
 executable	scripts/ac-restic-postgres-restore-proof-inner	/usr/local/libexec/authority-closers/ac-restic-postgres-restore-proof-inner	0755	root	root
 executable	scripts/ac-restic-postgres-restore-proof.py	/usr/local/libexec/authority-closers/ac-restic-postgres-restore-proof.py	0755	root	root
@@ -52,6 +53,7 @@ unit	config/systemd/ac-restic-backup.service	/etc/systemd/system/ac-restic-backu
 unit	config/systemd/ac-restic-backup.timer	/etc/systemd/system/ac-restic-backup.timer	0644	root	root
 unit	config/systemd/ac-postgres-backup.service	/etc/systemd/system/ac-postgres-backup.service	0644	root	root
 unit	config/systemd/ac-postgres-backup.timer	/etc/systemd/system/ac-postgres-backup.timer	0644	root	root
+unit	config/systemd/ac-backup-alert@.service	/etc/systemd/system/ac-backup-alert@.service	0644	root	root
 unit	config/systemd/ac-restic-postgres-restore-proof@.service	/etc/systemd/system/ac-restic-postgres-restore-proof@.service	0644	root	root
 unit	config/systemd/ac-restic-postgres-restore-proof@.timer	/etc/systemd/system/ac-restic-postgres-restore-proof@.timer	0644	root	root
 unit	config/systemd/ac-restic-restore-check.service	/etc/systemd/system/ac-restic-restore-check.service	0644	root	root

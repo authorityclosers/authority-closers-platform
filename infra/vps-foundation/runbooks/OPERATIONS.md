@@ -138,6 +138,10 @@ sudo systemctl start ac-postgres-backup.service
 sudo systemctl start ac-postgres-backup.timer
 ```
 
+Local ring sizes and the scheduled capture interval are per environment in `config/backup/postgres-local-ring.conf` of the backup release (11 Dec 2026: production 12 points every 5 minutes; staging one capture a day, 1 point kept). Only the timer's all-environment run follows the interval; `--environment <env>` always captures. Lowering a count needs the same one-shot shrink, run per environment: `sudo /usr/local/sbin/ac-postgres-backup --shrink-ring --capture-only --environment <env>`.
+
+The weekly off-site restore proof has `OnFailure=`/`OnSuccess=ac-backup-alert@%N.service`: the first failure writes one `ALERT-ac-backup-<YYYYMMDD>-<hhmm>.md` into `/var/spool/ac-janitor/outbox` (nivi relays it to the Mac); later failures stay silent until a success clears `/var/lib/authority-closers/backup-alerts/<unit>.alerted`. It refuses to restore when `/` has less than 1.5 x the dump + 10 GiB free (the 6 Dec 2026 failure).
+
 `--shrink-ring` still validates every existing pair, captures and verifies one new pair first, and only then trims the ring to the new count while protecting the new pair. Use it only when the previous runs succeeded (no reported retention failure).
 
 Before enabling it on the VPS, use the exact reviewed release archive and run:
