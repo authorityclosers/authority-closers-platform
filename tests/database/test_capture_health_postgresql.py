@@ -228,6 +228,7 @@ def test_capture_coverage_uses_found_not_uploaded_and_exact_periods(
                 "unmatched_calls": 0,
                 "dials_without_outcome": 0,
                 "no_sync_24h": True,
+                "refused_recordings": 0,
             }
             assert result.json()["truncated"] is False
             assert not any(
@@ -300,6 +301,7 @@ def test_quality_notes_unknown_outcomes_and_sync_are_separate_from_health(
                 "unmatched_calls": 1,
                 "dials_without_outcome": 1,
                 "no_sync_24h": True,
+                "refused_recordings": 0,
             }
             async with here.setup.sessions() as db, db.begin():
                 row = await db.get(LeadDeskSettings, here.tenant_id)

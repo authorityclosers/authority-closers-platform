@@ -62,6 +62,11 @@ NO_CONVERSATION_MS: Final = 20_000
 # Dead air: all the speech in the call, every speaker together (R14, 14 Nov 2026).
 DEAD_AIR_SPEECH_MS: Final = 20_000
 TWO_SIDED_TALK_MS: Final = 8_000
+# A no-conversation call this short never reached a person (a carrier voicemail, a network
+# message): its call is not connected (B07, Dipak 10 Dec 2026: "8 leads but 12 connected").
+# Longer no-conversation calls keep the phone's verdict: a silent recording of a real call
+# (no recorder permission) or a prospect who said one word must not lose "connected".
+VOICEMAIL_MAX_MS: Final = SHORT_CALL_MS
 # Environments whose full-pipeline proofs use seconds-long fixture audio: the rule is
 # off there (its own tests turn it on).
 SHORT_RULE_OFF: frozenset[str] = frozenset({"test"})
@@ -180,3 +185,28 @@ def short_call_reason(transcript: Mapping[str, Any]) -> str | None:
     if len(spoken) > 1 and spoken[1] < TWO_SIDED_TALK_MS:
         return "no_conversation"
     return None
+
+
+def transcript_ms(transcript: Mapping[str, Any]) -> int:
+    """The transcript's length: its ``duration_ms``, else its last timed segment's end."""
+    last_end = 0
+    for item in transcript.get("segments") or []:
+        if not isinstance(item, Mapping):
+            continue
+        try:
+            last_end = max(last_end, int(item.get("end_ms") or 0))
+        except (TypeError, ValueError):
+            continue
+    try:
+        return int(transcript.get("duration_ms") or 0) or last_end
+    except (TypeError, ValueError):
+        return last_end
+
+
+def voicemail(transcript: Mapping[str, Any]) -> bool:
+    """A no-conversation call short enough to be a carrier voicemail or a network message
+    (under ``VOICEMAIL_MAX_MS``): its call reads not connected (B07, 10 Dec 2026)."""
+    return (
+        short_call_reason(transcript) == "no_conversation"
+        and 0 < transcript_ms(transcript) < VOICEMAIL_MAX_MS
+    )

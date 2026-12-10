@@ -24,6 +24,7 @@ from ac_platform.conversation_intelligence.models import (
     ConversationProcessingPlan,
 )
 from ac_platform.conversation_intelligence.processing_plan import ProcessingPlanScheduler
+from ac_platform.lead_desk import call_evidence
 from ac_platform.tenancy.models import Organisation
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_conversation_processing_plan_postgresql import (
@@ -319,6 +320,18 @@ def test_a_short_call_in_an_organisation_keeps_only_its_transcript(
     fixture, so no conversation) stops after its transcript, its reason recorded; a personal
     workspace runs in full as before."""
     monkeypatch.setattr(call_ai_policy, "SHORT_RULE_OFF", frozenset())
+    # A held no-conversation call writes its voicemail verdict back to its lead call (B07).
+    held_calls: list[tuple[UUID, bool, list[UUID]]] = []
+    real = call_evidence.held_no_conversation
+
+    async def spy(db: Any, **kwargs: Any) -> list[UUID]:
+        marked = await real(db, **kwargs)
+        held_calls.append(
+            (kwargs["recording_id"], call_ai_policy.voicemail(kwargs["transcript"]), marked)
+        )
+        return marked
+
+    monkeypatch.setattr(call_evidence, "held_no_conversation", spy)
 
     async def exercise() -> None:
         setup = await _setup(postgres_harness, tmp_path)
@@ -340,11 +353,14 @@ def test_a_short_call_in_an_organisation_keeps_only_its_transcript(
                 assert completed["report_ready"] is True
                 assert await _stages(setup) == ["C2", "C4", "C5"]
                 assert await _decisions(setup) == []
+                assert held_calls == []
                 return
             held = await _run_until_held(setup, plan_id)
             assert held.progress["failure_code"] == "ai_no_conversation"
             assert held.progress["ai_skip_reason"] == "no_conversation"
             assert held.progress["ai_level"] == "full"
+            # The 1-second fixture is voicemail length; no lead call names it, so none marked.
+            assert held_calls == [(setup.prepared.recording_id, True, [])]
             assert await _stages(setup) == ["C2"]
             assert setup.broker.routes == ["elevenlabs"]
             async with setup.sessions() as database:

@@ -1561,6 +1561,18 @@ class ConversationProcessingPlans:
                 and await call_ai_store.in_organisation(self.db, row.tenant_id)
             ):
                 await self._hold_for_call_level(row, call_level, "C4", tasks, reason=short)
+                if short == "no_conversation":
+                    # A voicemail is not a connected call (B07, 10 Dec 2026): its lead call
+                    # reads not connected on Home. The phone's report stays as it is.
+                    from ac_platform.lead_desk.call_evidence import held_no_conversation
+
+                    await held_no_conversation(
+                        self.db,
+                        tenant_id=row.tenant_id,
+                        recording_id=row.recording_id,
+                        transcript=first_plan.transcript,
+                        now=utc(self.app.clock()),
+                    )
                 return
             count = first_plan.prepared.chunk_count
             if count is None or count > c4.max_requests:

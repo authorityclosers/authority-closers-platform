@@ -17,6 +17,7 @@ from typing import Any, Literal
 from urllib.parse import parse_qsl, unquote
 from uuid import UUID
 
+import structlog
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict
@@ -35,6 +36,7 @@ from ac_platform.kernel.errors import DomainError
 from ac_platform.lead_desk import (
     bulk_jobs,
     capture_guard,
+    capture_refusals,
     choices,
     digest_push,
     due_soon,
@@ -206,6 +208,7 @@ from ac_platform.lead_desk.work_views import FollowUpWhen, WorkView
 from ac_platform.tenancy.models import Membership, Organisation
 
 PRIVATE = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
+events_log = structlog.get_logger(__name__)  # stdlib info lines don't reach the journal
 _CAPTURE_MAX = 64 * 1024
 _FILE_NAME = re.compile(r"[^\w .()\-]+")
 
@@ -1410,14 +1413,43 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         command: RecordingCall, request: Request, response: Response
     ) -> PhoneLogged:
         no_query(request)
+        # A refused recording leaves a trail (G2, 10 Dec 2026): one log line with its reason
+        # (never the number), and a marker on its lead, kept although the call is refused.
+        status, detail = 409, ""
         async with desk_for(request, response, write=True) as lead_desk:
             identity = request.headers.getlist("x-auto-capture-identity")
             expected = f"{lead_desk.viewer.tenant_id}:{lead_desk.viewer.person_id}"
             if identity and identity != [expected]:
+                events_log.warning(
+                    "recording_call_refused",
+                    reason="other_identity",
+                    status=409,
+                    lead_id=None,
+                    seconds=command.duration_seconds,
+                    tenant_id=str(lead_desk.viewer.tenant_id),
+                    person_id=str(lead_desk.viewer.person_id),
+                )
                 raise HTTPException(
                     409, "This call belongs to another workspace or seller.", headers=PRIVATE
                 )
-            return await lead_desk.recording_call(command)
+            try:
+                # The refusal undoes only the recording's own work; its trail is kept.
+                async with lead_desk.db.begin_nested():
+                    return await lead_desk.recording_call(command)
+            except DeskError as error:
+                refused = await capture_refusals.record(lead_desk, command, error)
+                status, detail = refused.status, str(error)
+            events_log.warning(
+                "recording_call_refused",
+                reason=refused.reason,
+                status=refused.status,
+                lead_id=str(refused.lead_id) if refused.lead_id else None,
+                seconds=command.duration_seconds,
+                tenant_id=str(lead_desk.viewer.tenant_id),
+                person_id=str(lead_desk.viewer.person_id),
+                trail=refused.recorded,
+            )
+        raise HTTPException(status, detail, headers=PRIVATE)
 
     @router.get("/phone-book", response_model=PhoneBook, response_model_by_alias=True)
     async def phone_book(request: Request, response: Response) -> PhoneBook:
