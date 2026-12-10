@@ -136,6 +136,7 @@ describe("the side panel's pages", () => {
       "Found in calls",
       "Notes",
       "Test leads",
+      "Older",
       "Archived",
     ];
     expect(rows("leads", OWNER)).toEqual([...views, "Bin"]);
@@ -229,6 +230,7 @@ describe("Manage's groups (IA §1.5, last paragraph)", () => {
     "Choose forms",
     "Who gets which leads",
     "Lead stages",
+    "Keep lists fresh",
     "Other lead sources",
     "Messages & AI replies",
     "Tags",
@@ -258,7 +260,12 @@ describe("Manage's groups (IA §1.5, last paragraph)", () => {
   it("managers see all but Plan & billing and Developers", () => {
     expect(groups(MANAGER)).toEqual([
       ["People", PEOPLE],
-      ["Leads", LEADS],
+      [
+        "Leads",
+        LEADS.map((label) =>
+          label === "Keep lists fresh" ? "Keep lists fresh (read only)" : label,
+        ),
+      ],
       ["Calls", CALLS],
       [
         "Company",
