@@ -5,12 +5,14 @@ export const coachingRevisionSchema = z.enum([
   "coaching-v4",
   "coaching-v5",
   "coaching-v6",
+  "coaching-v10",
 ]);
 
 const selectableCoachingRevisionSchema = z.enum([
   "coaching-v3",
   "coaching-v4",
   "coaching-v5",
+  "coaching-v10",
 ]);
 
 export const settingsSchema = z
@@ -27,7 +29,8 @@ export const settingsSchema = z
   .strict()
   .refine(
     (value) =>
-      value.c5_coaching_prompt_revision !== "coaching-v3" ||
+      (value.c5_coaching_prompt_revision !== "coaching-v3" &&
+        value.c5_coaching_prompt_revision !== "coaching-v10") ||
       value.report_language_default === "en",
     {
       message: "Hindi and Marathi reports require a qualitative report engine.",

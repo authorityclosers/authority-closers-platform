@@ -29,6 +29,7 @@ from ac_platform.call_data import extraction
 from ac_platform.conversation_intelligence import reports
 from ac_platform.one_pass import analysis, brain4_part
 from ac_platform.one_pass.markers import (
+    DEPTH_MARKER,
     MARKER,
     MARKER_V2,
     MAX_COMPLETION_TOKENS,
@@ -37,6 +38,7 @@ from ac_platform.one_pass.markers import (
     RECIPE_V2,
     ROUTES,
     call_date,
+    is_depth,
     is_one_pass,
 )
 
@@ -49,6 +51,7 @@ __all__ = [
     "RECIPE_V2",
     "ROUTES",
     "call_date",
+    "is_depth",
     "is_one_pass",
 ]
 
@@ -57,12 +60,18 @@ class StageError(ValueError):
     """A stable code only."""
 
 
-def system_prompt(recipe: str = RECIPE) -> str:
+def system_prompt(recipe: str = RECIPE, *, depth: bool = False) -> str:
     # v2 (one_pass.brain4_part): the same request plus the Brain 4.0 part.
     if recipe == RECIPE_V2:
+        if depth:
+            raise StageError("one_pass_depth_recipe_unsupported")
         return MARKER_V2 + "\n" + brain4_part.stage_system_prompt()
     if recipe != RECIPE:
         raise StageError("one_pass_recipe_unknown")
+    if depth:
+        # Long-call depth (markers.PROMPT_REVISION_DEPTH): v1's request, its count
+        # scaled to the call's length; the marker line keeps the recipe recognisable.
+        return MARKER + "\n" + DEPTH_MARKER + "\n" + analysis.stage_system_prompt(depth=True)
     return MARKER + "\n" + analysis.stage_system_prompt()
 
 
@@ -81,9 +90,10 @@ def prompt(
     max_completion_tokens: int,
     date: str,
     recipe: str = RECIPE,
+    depth: bool = False,
 ) -> dict[str, Any]:
     """The request in today's C4 prompt shape (one chunk covering every segment)."""
-    system = system_prompt(recipe)
+    system = system_prompt(recipe, depth=depth)
     if type(max_completion_tokens) is not int or not 256 <= max_completion_tokens <= (
         MAX_COMPLETION_TOKENS
     ):
@@ -128,9 +138,11 @@ def fact_packet(
     transcript: Mapping[str, Any],
     *,
     chunk: reports.TranscriptChunk | None = None,
+    depth: bool = False,
 ) -> reports.FactPacket:
     """The C4 fact packet: each call data fact and note as one observation with its
-    segments' own words and times, checked by C4's own parser."""
+    segments' own words and times, checked by C4's own parser. ``depth``: the request
+    asked the long-call depth, so its higher caps apply."""
     if not isinstance(answer, Mapping):
         raise reports.ReportError("fact_response_invalid")
     candidate = analysis.fact_candidate(
@@ -139,5 +151,6 @@ def fact_packet(
         transcript,
         overview="",
         withheld=frozenset(),
+        depth=depth,
     )
     return reports.parse_fact_packet(candidate, transcript, chunk=chunk)

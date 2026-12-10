@@ -158,3 +158,51 @@ def test_language_versions_replay_and_do_not_silently_reset(
             await engine.dispose()
 
     run(scenario())
+
+
+def test_long_call_depth_is_saved_and_rolled_back_as_new_revisions(postgres_harness: Any) -> None:
+    """coaching-v10 (long-call depth): the migrated constraint stores it; going back to v3
+    is one more revision, never a history edit."""
+
+    async def scenario() -> None:
+        engine = create_async_engine(postgres_harness.url)
+        try:
+            owner = await seed_actor(engine)
+            async with AsyncSession(engine) as db, db.begin():
+                service = ConversationAnalysisSettingsAdmin(
+                    ConversationApplication(db, clock=lambda: owner.now),
+                    operations_tenant_id=owner.tenant_id,
+                )
+                await service.save(
+                    owner.actor, DEFAULT_ANALYSIS_SETTINGS, expected_revision=0, key="v3"
+                )
+                depth = AnalysisSettings.model_validate(
+                    {
+                        **DEFAULT_ANALYSIS_SETTINGS.model_dump(),
+                        "c5_coaching_prompt_revision": "coaching-v10",
+                        "report_language_default": "en",
+                    }
+                )
+                saved = await service.save(owner.actor, depth, expected_revision=1, key="v10")
+                assert saved["settings"]["c5_coaching_prompt_revision"] == "coaching-v10"
+                assert (await service.current(owner.actor)) == saved
+                rollback = AnalysisSettings.model_validate(
+                    {
+                        **DEFAULT_ANALYSIS_SETTINGS.model_dump(),
+                        "c5_coaching_prompt_revision": "coaching-v3",
+                        "report_language_default": "en",
+                    }
+                )
+                reverted = await service.save(
+                    owner.actor, rollback, expected_revision=2, key="back-to-v3"
+                )
+                assert reverted["revision"] == 3
+                assert reverted["settings"]["c5_coaching_prompt_revision"] == "coaching-v3"
+                history = await service.history(owner.actor)
+                assert [
+                    item["settings"]["c5_coaching_prompt_revision"] for item in history["items"]
+                ] == ["coaching-v3", "coaching-v10", "coaching-v3"]
+        finally:
+            await engine.dispose()
+
+    run(scenario())

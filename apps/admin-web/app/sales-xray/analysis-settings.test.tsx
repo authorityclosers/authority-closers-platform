@@ -329,3 +329,24 @@ it("still rejects unrecognized engines and out-of-bound settings", () => {
     }).success,
   ).toBe(false);
 });
+
+it("offers the long-call depth engine (coaching-v10) as English only", () => {
+  const parsed = responseSchema.parse({
+    ...current,
+    settings: { ...current.settings, c5_coaching_prompt_revision: "coaching-v10" },
+    bounds: {
+      ...current.bounds,
+      c5_coaching_prompt_revision: {
+        values: ["coaching-v3", "coaching-v4", "coaching-v5", "coaching-v10"],
+      },
+    },
+  });
+  expect(parsed.settings.c5_coaching_prompt_revision).toBe("coaching-v10");
+  expect(
+    settingsSchema.safeParse({
+      ...current.settings,
+      c5_coaching_prompt_revision: "coaching-v10",
+      report_language_default: "hi-Deva+en",
+    }).success,
+  ).toBe(false);
+});

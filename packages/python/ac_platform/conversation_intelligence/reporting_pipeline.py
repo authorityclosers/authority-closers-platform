@@ -165,7 +165,9 @@ class StageRequest(BaseModel):
     model: str = Field(default=GROQ_MODEL, min_length=1, max_length=128)
     max_input_chars: int = Field(default=16_000, strict=True, ge=512, le=32_000)
     max_completion_tokens: int = Field(default=1_400, strict=True, ge=256, le=20_000)
-    fact_prompt_revision: Literal["facts-v1", "facts-v2", "one-pass-v1", "one-pass-v2"] = Field(
+    fact_prompt_revision: Literal[
+        "facts-v1", "facts-v2", "one-pass-v1", "one-pass-v2", "one-pass-v1-depth"
+    ] = Field(
         default=FACT_PROMPT_LEGACY,
         exclude_if=lambda value: value == FACT_PROMPT_LEGACY,
     )
@@ -178,6 +180,7 @@ class StageRequest(BaseModel):
         "coaching-v6",
         "coaching-v7",
         "coaching-v8",
+        "coaching-v10",
     ] = Field(
         default=COACHING_PROMPT_LEGACY, exclude_if=lambda value: value == COACHING_PROMPT_LEGACY
     )
