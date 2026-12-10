@@ -468,7 +468,7 @@ const AD_LEADS_WAIT = {
   action: "Add a Website form",
 };
 
-it("sets lead ads up step by step, under an honest note on Meta's review", async () => {
+it("sets lead ads up step by step, with no Meta approval box (owner #254)", async () => {
   routes["GET /v1/lead-desk/integrations/health"] = () =>
     Response.json({
       ...HEALTH,
@@ -496,15 +496,11 @@ it("sets lead ads up step by step, under an honest note on Meta's review", async
   await flush();
   expect(seen.trips).toEqual([]);
   const sheet = host.querySelector("dialog")!;
-  const note = sheet.querySelector('[aria-label="Meta approval"]')!;
-  expect(note.textContent).toContain("Waiting for Meta’s approval");
-  expect(note.textContent).toContain("Sent for review 19 Oct");
-  expect(note.textContent).toContain("only test leads come through");
-  expect(note.textContent).toContain("any business can connect");
-  // Until Meta approves, the note links to the way ad leads can come in now.
-  const fix = note.querySelector<HTMLAnchorElement>("a")!;
-  expect(fix.getAttribute("href")).toBe("/leads?tab=sources");
-  expect(fix.textContent).toContain("Add a Website form");
+  // "Remove this no need now" (owner #254, 10 Dec 2026): even when an older
+  // server still sends the review, the sheet shows no approval box.
+  expect(sheet.querySelector('[aria-label="Meta approval"]')).toBeNull();
+  expect(sheet.textContent).not.toContain("Waiting for Meta’s approval");
+  expect(sheet.textContent).not.toContain("Approved by Meta");
   // Connect, the Pages that bring leads (in Leads setup → Sources), and the
   // test lead last and optional; older leads only when asked, there.
   const steps = [...sheet.querySelectorAll("ol > li")];
@@ -515,6 +511,55 @@ it("sets lead ads up step by step, under an honest note on Meta's review", async
   ]);
   await act(async () => button(sheet, "Connect Facebook")!.click());
   expect(seen.trips).toEqual(["/v1/lead-desk/meta/connect"]);
+});
+
+it("lists only the Pages that are on here in the test lead's Page picker, the first one picked", async () => {
+  // Owner #254 (10 Dec 2026): the picker listed 6 Pages, other businesses'
+  // among them, while 1 was on.
+  const ready = (id: string, label: string) => ({
+    id,
+    label,
+    state: "ready",
+    disconnect: {
+      method: "POST",
+      path: `/v1/lead-desk/meta/pages/${id}/disconnect`,
+    },
+  });
+  routes["GET /v1/lead-desk/integrations/health"] = () =>
+    Response.json({
+      ...HEALTH,
+      apps: [
+        {
+          ...HEALTH.apps[0],
+          words: "2 Pages connected.",
+          connections: [
+            ready("111", "Brightline Coaching"),
+            { id: "222", label: "Other Business Page", state: "off" },
+            ready("333", "Brightline Pune"),
+          ],
+        },
+      ],
+    });
+  routes["GET /v1/lead-desk/meta/pages/111/forms"] = () =>
+    Response.json({ forms: [] });
+  await act(async () => root.render(<ConnectedApps />));
+  await flush();
+  await act(async () =>
+    button(card("meta_leads"), "Send a test lead")!.click(),
+  );
+  await flush();
+  const sheet = host.querySelector("dialog")!;
+  const picker = sheet.querySelector<HTMLButtonElement>(
+    'button[aria-haspopup="listbox"]',
+  )!;
+  expect(picker.getAttribute("data-value")).toBe("111");
+  await act(async () => picker.click());
+  await flush();
+  const options = [
+    ...sheet.querySelectorAll<HTMLElement>('[role="option"]'),
+  ].map((option) => option.getAttribute("data-key"));
+  expect(options).toEqual(["111", "333"]);
+  expect(sheet.textContent).not.toContain("Other Business Page");
 });
 
 it("tells members who connects apps instead of an error", async () => {

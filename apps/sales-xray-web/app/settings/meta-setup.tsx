@@ -6,18 +6,11 @@
  * connect Facebook, then choose the Pages that bring leads in Leads setup ->
  * Sources, the one place for Pages, forms and older leads (owner, 2 Nov 2026),
  * and, if wanted, send a test lead; then see what comes in. The test lead
- * never holds anything up. Above the steps, where Meta's review of Sales Xray stands
- * and what works before it approves, in plain words
- * (lead_desk/connected_apps.meta_review).
+ * never holds anything up. Only this workspace's Pages that are on are counted
+ * here; off and removed ones are managed in Leads setup -> Sources (owner #254,
+ * 10 Dec 2026, which also removed the "Approved by Meta" note).
  */
-import {
-  Check,
-  Hourglass,
-  PlugZap,
-  Plus,
-  RefreshCw,
-  ShieldCheck,
-} from "lucide-react";
+import { Check, PlugZap, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -29,10 +22,8 @@ import {
   checkPage,
   readMetaPages,
   type AppHealth,
-  type Blocker,
   type MetaPage,
   type MetaRun,
-  type Review,
 } from "./connected-apps-client";
 import styles from "./meta-setup.module.css";
 
@@ -56,14 +47,6 @@ export function runWords(run: MetaRun | null | undefined): string | null {
     : run.seen
       ? `Older leads, last 90 days: ${found}`
       : "Older leads: Meta has none from the last 90 days";
-}
-
-/** "19 Oct" from 2026-10-19. */
-export function day(value: string): string {
-  const at = new Date(`${value}T00:00:00`);
-  return Number.isNaN(at.getTime())
-    ? value
-    : at.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
 /** Which forms bring a Page's leads in, in a few words. */
@@ -90,45 +73,6 @@ function pagesFrom(app: AppHealth): MetaPage[] {
         ? { kind: "other", text: item.words }
         : null,
   }));
-}
-
-/** Where Meta's review of Sales Xray stands, and what works meanwhile; with the
- * link that brings ad leads in some other way until Meta approves, when there is one. */
-export function ReviewNote({
-  review,
-  fix = null,
-}: {
-  review: Review;
-  fix?: Blocker | null;
-}) {
-  const pending = review.state === "pending";
-  const Icon = pending ? Hourglass : ShieldCheck;
-  return (
-    <section
-      className={styles.review}
-      data-state={review.state}
-      aria-label="Meta approval"
-    >
-      <Icon size={18} aria-hidden="true" className={styles.reviewIcon} />
-      <div className={styles.reviewText}>
-        <strong>
-          {pending ? "Waiting for Meta’s approval" : "Approved by Meta"}
-        </strong>
-        <small>
-          {pending
-            ? `Sent for review ${day(review.since)}`
-            : `Approved ${day(review.since)}`}
-        </small>
-        <p>{review.worksNow}</p>
-        {review.after ? <p>{review.after}</p> : null}
-        {pending && fix?.page && fix.action ? (
-          <Link href={fix.page} className={styles.reviewFix}>
-            {fix.action} ›
-          </Link>
-        ) : null}
-      </div>
-    </section>
-  );
 }
 
 function Step({
@@ -215,7 +159,9 @@ export function MetaSetup({
   }, [app]);
 
   // Until the Pages' own read arrives (or if it can't), the health read's.
-  const pages = read ?? pagesFrom(app);
+  // Removed Pages are out of the list; only the ones that are on are counted
+  // (owner #254: 6 Pages from other businesses showed while 1 was on).
+  const pages = (read ?? pagesFrom(app)).filter((page) => !page.removed);
   const on = pages.filter((page) => page.active);
   const received = on.reduce((sum, page) => sum + page.received, 0);
   const accessProblem = on.some((page) => page.problem?.kind === "lead_access");
@@ -251,12 +197,6 @@ export function MetaSetup({
 
   return (
     <div className={styles.setup}>
-      {app.review ? (
-        <ReviewNote
-          review={app.review}
-          fix={app.blockers.find((item) => item.page) ?? null}
-        />
-      ) : null}
       <ol className={styles.steps} aria-label="Set up lead ads">
         <Step
           number={1}
@@ -264,9 +204,11 @@ export function MetaSetup({
           state={pages.length ? "done" : "now"}
         >
           <p>
-            {pages.length
-              ? `${pages.length} Page${pages.length === 1 ? "" : "s"} shared with Sales X-Ray. Add more the same way.`
-              : "Sign in with Facebook and tick every Page your lead ads run on."}
+            {on.length
+              ? `${on.length} Page${on.length === 1 ? "" : "s"} on in this workspace. Add more the same way.`
+              : pages.length
+                ? "Facebook is connected. Turn on the Pages that bring leads in step 2."
+                : "Sign in with Facebook and tick every Page your lead ads run on."}
           </p>
           {app.connect ? (
             <div className={styles.row}>

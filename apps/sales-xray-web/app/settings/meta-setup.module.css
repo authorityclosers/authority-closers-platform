@@ -10,61 +10,7 @@
   min-width: 0;
 }
 
-/* ---------- Meta's review of Sales Xray ---------- */
-
-.review {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--sx-line);
-  border-radius: var(--sx-radius-md);
-  background: var(--sx-surface);
-}
-
-.review[data-state="pending"] {
-  border-color: color-mix(in oklab, var(--sx-warn) 45%, var(--sx-line));
-  background: color-mix(in oklab, var(--sx-warn) 9%, var(--sx-surface));
-}
-
-.review[data-state="approved"] {
-  border-color: color-mix(in oklab, var(--sx-good) 40%, var(--sx-line));
-  background: color-mix(in oklab, var(--sx-good) 8%, var(--sx-surface));
-}
-
-.reviewIcon {
-  margin-top: 1px;
-  color: var(--sx-warn);
-}
-
-.review[data-state="approved"] .reviewIcon {
-  color: var(--sx-good);
-}
-
-.reviewText {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  color: var(--sx-ink-2);
-  font-size: var(--sx-text-sm);
-}
-
-.reviewText strong {
-  color: var(--sx-ink);
-  font-weight: 700;
-}
-
-.reviewText small {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-}
-
-.reviewText p {
-  margin: 0;
-  line-height: 1.45;
-}
-
-/* The way in for ad leads until Meta approves (connected_apps.meta_blockers). */
+/* A quiet link in a step (Leads setup → Sources). */
 .reviewFix {
   display: inline-flex;
   align-items: center;

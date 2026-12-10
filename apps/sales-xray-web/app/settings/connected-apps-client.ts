@@ -38,14 +38,6 @@ export type TestOffer = {
   needs: string[];
   confirm: boolean;
 };
-/** Where the platform's own review of Sales Xray stands (Meta App Review). */
-export type Review = {
-  state: "pending" | "approved";
-  /** The day it was sent, or approved (YYYY-MM-DD). */
-  since: string;
-  worksNow: string;
-  after: string | null;
-};
 /** Why an app can't do its whole job yet, and the one fix (connected_apps.Blocker). */
 export type Blocker = {
   /** The card's one quiet line. */
@@ -71,8 +63,6 @@ export type AppHealth = {
   /** A page in this app where the card's setup lives (lead stages). */
   page: string | null;
   tests: TestOffer[];
-  /** Meta lead ads: the review of Sales Xray, and what works before it ends. */
-  review: Review | null;
   blockers: Blocker[];
 };
 export type StepState = "done" | "waiting" | "failed" | "skipped";
@@ -98,6 +88,8 @@ export type MetaPage = {
   problem: { kind: string; text: string } | null;
   /** Bringing in the older leads Meta keeps (90 days): what the last run read. */
   backfill?: MetaRun | null;
+  /** Removed by a manager: off and out of the list until put back (owner #254). */
+  removed?: boolean;
 };
 /** A run of older leads: read from Meta, new, and already in the leads. */
 export type MetaRun = {
@@ -186,7 +178,6 @@ function parseApp(value: unknown): AppHealth | null {
     return null;
   const event = isRecord(value.lastEvent) ? value.lastEvent : null;
   const error = isRecord(value.lastError) ? value.lastError : null;
-  const review = isRecord(value.review) ? value.review : null;
   return {
     app: value.app as AppKey,
     name: text(value.name) ?? value.app,
@@ -231,15 +222,6 @@ function parseApp(value: unknown): AppHealth | null {
           : [],
         confirm: item.confirm === true,
       })),
-    review:
-      review && text(review.since) && text(review.worksNow)
-        ? {
-            state: review.state === "approved" ? "approved" : "pending",
-            since: review.since as string,
-            worksNow: review.worksNow as string,
-            after: text(review.after),
-          }
-        : null,
     blockers: (Array.isArray(value.blockers) ? value.blockers : [])
       .filter(isRecord)
       .filter((item) => text(item.short) && text(item.reason) && text(item.fix))
@@ -486,6 +468,7 @@ function parsePage(value: unknown): MetaPage | null {
           }
         : null,
     backfill: parseRun(value.backfill),
+    removed: value.removed === true,
   };
 }
 
