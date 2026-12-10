@@ -19,6 +19,26 @@ BACKUP_BASE="${AC_DB_SNAPSHOT_ROOT:-/srv/authority-closers/backups}"
 WRAPPER="${AC_DB_SNAPSHOT_BACKUP_WRAPPER:-/usr/local/sbin/ac-infisical-run-backup}"
 ALERT_BIN="${AC_BACKUP_ALERT_BIN:-/usr/local/sbin/ac-backup-alert}"
 SELF="$(readlink -f "$0")"
+CONF="${AC_DB_SNAPSHOT_CONF:-/etc/ac-db-snapshot.conf}"
+
+# Rate-limit pacing (11 Dec 2026): Drive answers 403 rateLimitExceeded / 429 on rclone's shared
+# client_id. Allow-listed RCLONE_* lines in the config are exported for every rclone call,
+# including the one restic starts, so "too many requests" slows a run instead of failing it.
+RCLONE_PACING_KEYS=" RCLONE_TPSLIMIT RCLONE_TPSLIMIT_BURST RCLONE_DRIVE_PACER_MIN_SLEEP RCLONE_DRIVE_PACER_BURST RCLONE_RETRIES RCLONE_LOW_LEVEL_RETRIES RCLONE_RETRIES_SLEEP "
+load_rclone_pacing() {
+  local key value
+  [[ -e "$CONF" ]] || return 0
+  while IFS='=' read -r key value; do
+    [[ "$key" == RCLONE_* ]] || continue
+    if [[ "$RCLONE_PACING_KEYS" == *" $key "* && "$value" =~ ^[0-9]{1,6}(ms|s|m)?$ ]]; then
+      export "$key=$value"
+    else
+      echo "invalid rclone pacing line in $CONF" >&2
+      exit 2
+    fi
+  done < "$CONF"
+}
+load_rclone_pacing
 
 if [[ "${1:-}" == --encrypted-copy ]]; then
   # Internal mode, run only inside ac-infisical-run-backup (RESTIC_PASSWORD from the backup identity).
@@ -62,11 +82,11 @@ fi
 env="${1:?usage: ac-db-snapshot <staging|production> [label]}"; label="${2:-manual}"
 case "$env" in staging|production) ;; *) echo "environment must be staging or production" >&2; exit 2 ;; esac
 label=$(printf '%s' "$label" | tr -c 'A-Za-z0-9._-' '-')
-conf="${AC_DB_SNAPSHOT_CONF:-/etc/ac-db-snapshot.conf}"
+conf="$CONF"
 ENCRYPTED_COPY_STAGING=no; ENCRYPTED_COPY_PRODUCTION=no; PLAIN_COPY_STAGING=yes; PLAIN_COPY_PRODUCTION=yes
 if [[ -e "$conf" ]]; then
   while IFS='=' read -r key value; do
-    [[ -z "$key" || "$key" == \#* ]] && continue
+    [[ -z "$key" || "$key" == \#* || "$key" == RCLONE_* ]] && continue
     case "$key=$value" in
       ENCRYPTED_COPY_STAGING=yes|ENCRYPTED_COPY_STAGING=no|ENCRYPTED_COPY_PRODUCTION=yes|ENCRYPTED_COPY_PRODUCTION=no|\
       PLAIN_COPY_STAGING=yes|PLAIN_COPY_STAGING=no|PLAIN_COPY_PRODUCTION=yes|PLAIN_COPY_PRODUCTION=no)

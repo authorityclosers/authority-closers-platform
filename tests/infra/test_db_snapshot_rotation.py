@@ -101,10 +101,10 @@ def box(tmp_path: Path) -> dict:
         '  *alembic_version*) echo 20261210_0136;;\n'
         "esac\n",
     )
-    stub("rclone", f'echo "rclone $*" >> {log}\ncase "$*" in *" size "*) echo \'{{"bytes": 999999999}}\';; esac\n')
+    stub("rclone", f'echo "rclone $* tps=${{RCLONE_TPSLIMIT:-}} lls=${{RCLONE_LOW_LEVEL_RETRIES:-}}" >> {log}\ncase "$*" in *" size "*) echo \'{{"bytes": 999999999}}\';; esac\n')
     stub(
         "restic",
-        f'echo "restic $* repo=$RESTIC_REPOSITORY trash=$RCLONE_DRIVE_USE_TRASH" >> {log}\n'
+        f'echo "restic $* repo=$RESTIC_REPOSITORY trash=$RCLONE_DRIVE_USE_TRASH tps=${{RCLONE_TPSLIMIT:-}}" >> {log}\n'
         'while [[ "$1" == --* ]]; do [[ "$1" == --retry-lock ]] && shift; shift; done\n'
         'case "$1" in\n'
         '  cat) [[ -e "$STUB_REPO_MISSING" ]] && exit 1; exit 0;;\n'
@@ -248,3 +248,34 @@ def test_retention_failure_never_fails_a_verified_copy(box: dict) -> None:
     assert out.returncode == 0, out.stderr
     assert "retention (forget/prune) did not complete" in out.stderr
     assert "uploaded, downloaded, decrypted" in out.stderr
+
+
+PACING = (
+    "RCLONE_TPSLIMIT=4\nRCLONE_TPSLIMIT_BURST=4\nRCLONE_DRIVE_PACER_MIN_SLEEP=200ms\n"
+    "RCLONE_DRIVE_PACER_BURST=50\nRCLONE_RETRIES=6\nRCLONE_LOW_LEVEL_RETRIES=20\nRCLONE_RETRIES_SLEEP=30s\n"
+)
+
+
+def test_rclone_pacing_reaches_every_drive_call(box: dict) -> None:
+    out = _run(box, ENCRYPTED_ONLY + PACING)
+    assert out.returncode == 0, out.stderr
+    rclone = _calls(box, "rclone")
+    assert rclone and all("tps=4 lls=20" in c for c in rclone)
+    # The encrypted child re-reads the config (systemd-run drops the caller's environment).
+    restic = _calls(box, "restic")
+    assert restic and all("tps=4" in c for c in restic)
+
+
+@pytest.mark.parametrize(
+    "line", ["RCLONE_TPSLIMIT=4; rm -rf /\n", "RCLONE_CONFIG=/tmp/x\n", "RCLONE_RETRIES=-1\n"]
+)
+def test_rclone_pacing_hook_is_allow_listed(box: dict, line: str) -> None:
+    out = _run(box, ENCRYPTED_ONLY + line)
+    assert out.returncode == 2
+    assert "invalid rclone pacing line" in out.stderr
+
+
+def test_without_pacing_lines_nothing_is_exported(box: dict) -> None:
+    out = _run(box, ENCRYPTED_ONLY)
+    assert out.returncode == 0, out.stderr
+    assert all("tps= lls=" in c for c in _calls(box, "rclone"))
