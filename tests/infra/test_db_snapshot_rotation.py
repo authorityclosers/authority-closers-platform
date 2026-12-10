@@ -114,7 +114,7 @@ def box(tmp_path: Path) -> dict:
         '  restore) shift; target=""; inc=""; while [[ $# -gt 0 ]]; do case "$1" in --target) target=$2; shift;; --include) inc=$2; shift;; esac; shift; done\n'
         '    mkdir -p "$target$(dirname "$inc")"; cp "$inc" "$target$inc"\n'
         '    [[ -e "$STUB_CORRUPT" ]] && echo corrupt >> "$target$inc"; exit 0;;\n'
-        "  forget) exit 0;;\n"
+        "  forget) [[ -e \"$STUB_FORGET_FAIL\" ]] && exit 1; exit 0;;\n"
         "esac\nexit 0\n",
     )
     wrapper = bin_dir / "wrapper"
@@ -133,6 +133,7 @@ def box(tmp_path: Path) -> dict:
         STUB_REPO_MISSING=str(tmp_path / "repo-missing"),
         STUB_BACKUP_FAIL=str(tmp_path / "backup-fail"),
         STUB_CORRUPT=str(tmp_path / "corrupt"),
+        STUB_FORGET_FAIL=str(tmp_path / "forget-fail"),
     )
     env.pop("RESTIC_PASSWORD", None)
     return {"tmp": tmp_path, "log": log, "env": env, "conf": conf}
@@ -240,3 +241,10 @@ def test_encrypted_child_refuses_without_the_wrapper_password(box: dict) -> None
     )
     assert out.returncode != 0
     assert "must run inside ac-infisical-run-backup" in out.stderr
+
+
+def test_retention_failure_never_fails_a_verified_copy(box: dict) -> None:
+    out = _run(box, ENCRYPTED_ONLY, "forget-fail")
+    assert out.returncode == 0, out.stderr
+    assert "retention (forget/prune) did not complete" in out.stderr
+    assert "uploaded, downloaded, decrypted" in out.stderr

@@ -51,7 +51,10 @@ print(ids[-1] if ids and ids[-1] else "")')
   want=$(cut -d' ' -f1 "$dir/backup.dump.sha256")
   got=$(sha256sum "$check$dir/backup.dump" | cut -d' ' -f1)
   [[ -n "$want" && "$got" == "$want" ]] || { echo "encrypted: read-back sha256 mismatch" >&2; exit 1; }
-  r --quiet forget --tag "ac-db-snapshot,environment=$env" --group-by host --keep-within 14d --prune >/dev/null
+  # Retention never fails a verified copy (a busy repository lock must not block ac-ship); it is
+  # retried on the next run and reported loudly here.
+  r --quiet forget --tag "ac-db-snapshot,environment=$env" --group-by host --keep-within 14d --prune >/dev/null ||
+    echo "encrypted: WARNING retention (forget/prune) did not complete; the new copy is verified" >&2
   echo "encrypted: $env snapshot ${snapshot:0:12} uploaded, downloaded, decrypted, sha256 ${got:0:16} verified" >&2
   exit 0
 fi
