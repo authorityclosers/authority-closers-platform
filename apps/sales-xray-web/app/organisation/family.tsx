@@ -5,7 +5,20 @@
  */
 import type { ReactNode } from "react";
 
+import { characterFor, type Character } from "../people/characters";
 import styles from "./family.module.css";
+
+/** A member's face: their photo, else their character (the one the rest of
+ *  the app shows for them), else none and the circle keeps their initials.
+ *  An invite (no person yet) has no face. */
+export function memberFace(
+  personId: string | null,
+  photos: Readonly<Record<string, string>>,
+  characters: readonly Character[],
+): string | null {
+  if (!personId) return null;
+  return photos[personId] ?? characterFor(personId, characters)?.url ?? null;
+}
 
 /** A ring that fills to `done` of `total`, with its words in the middle. */
 export function Ring({

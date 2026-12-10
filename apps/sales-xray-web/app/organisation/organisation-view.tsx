@@ -105,7 +105,8 @@ import {
 import type { CaptureTeamRow } from "../capture-setup/capture-setup-client";
 import { readTeam, type RepView } from "../leads/leads-client";
 import family from "./family.module.css";
-import { Initials, PillSwitch, Ring } from "./family";
+import { Initials, memberFace, PillSwitch, Ring } from "./family";
+import { useCharacters } from "../people/characters";
 import { inviteBlock } from "./seats-panel";
 import { TeamPatternsSection } from "./team-patterns-section";
 import {
@@ -1666,6 +1667,12 @@ function MembersPanel({
     void readMemberPhotos(control.signal).then(setPhotos);
     return () => control.abort();
   }, []);
+  // Without a photo, someone's character: the face the header, Profile and
+  // Leads already show for them, not their initials here (owner, 10 Dec 2026:
+  // profile pictures "don't show well"). Initials until the characters load.
+  const characters = useCharacters(process.env.NODE_ENV !== "test");
+  const faceOf = (personId: string | null) =>
+    memberFace(personId, photos, characters);
   const rows =
     members.status === "ready"
       ? members.value
@@ -2050,7 +2057,7 @@ function MembersPanel({
                 <Initials
                   name={name}
                   id={member.personId ?? member.inviteId}
-                  photo={member.personId ? photos[member.personId] : null}
+                  photo={faceOf(member.personId)}
                 />
                 <div role="cell" className={family.rowText}>
                   <span className={styles.memberName}>
