@@ -7,6 +7,7 @@ import {
   ACCOUNT_PROFILE_PATH,
   type AccountProfileRecord,
 } from "../account-profile-client";
+import { downscaleSteps, squareCrop, type Crop } from "./photo-crop";
 
 export type ProfileItem =
   | "photo"
@@ -60,7 +61,9 @@ const HANDLE = /^[a-z0-9][a-z0-9._-]{2,29}$/;
 const CHARACTER = /^[a-z][a-z0-9-]{1,23}$/;
 const characterKey = (value: unknown) =>
   typeof value === "string" && CHARACTER.test(value) ? value : null;
+/** The stored photo is 256 px (person_photos.SIZE); the device sends 512 px. */
 export const PHOTO_SIZE = 256;
+export const PHOTO_UPLOAD_SIZE = 512;
 export const DETAIL_MAX = 80;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -195,34 +198,49 @@ export function removeProfilePhoto(signal?: AbortSignal): Promise<void> {
 }
 
 /**
- * The middle square of the photo at 256 x 256, as WebP where the browser can (PNG
- * otherwise). Decoding here also turns a phone's HEIC photo into something we take.
+ * The photo cut square (a tall photo keeps more of its top, where faces are),
+ * scaled down in halves with high-quality smoothing, as WebP where the browser
+ * can (PNG otherwise). Decoding here also turns a phone's HEIC photo into
+ * something we take. See photo-crop.ts (owner, 10 Dec 2026).
  */
 export async function squarePhoto(
   file: Blob,
-  size = PHOTO_SIZE,
+  size = PHOTO_UPLOAD_SIZE,
 ): Promise<Blob> {
   const image = await createImageBitmap(file);
   try {
-    const side = Math.min(image.width, image.height);
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const context = canvas.getContext("2d");
-    if (!context || side < 1) throw new Error("photo_unreadable");
-    context.drawImage(
-      image,
-      (image.width - side) / 2,
-      (image.height - side) / 2,
-      side,
-      side,
-      0,
-      0,
-      size,
-      size,
-    );
-    const photo = await new Promise<Blob | null>((done) =>
-      canvas.toBlob(done, "image/webp", 0.86),
+    const crop = squareCrop(image.width, image.height);
+    if (crop.side < 1) throw new Error("photo_unreadable");
+    let source: CanvasImageSource = image;
+    let from: Crop = crop;
+    let canvas: HTMLCanvasElement | null = null;
+    for (const step of downscaleSteps(crop.side, Math.min(size, crop.side))) {
+      const next = document.createElement("canvas");
+      next.width = step;
+      next.height = step;
+      const context = next.getContext("2d");
+      if (!context) throw new Error("photo_unreadable");
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+      context.drawImage(
+        source,
+        from.x,
+        from.y,
+        from.side,
+        from.side,
+        0,
+        0,
+        step,
+        step,
+      );
+      source = next;
+      from = { x: 0, y: 0, side: step };
+      canvas = next;
+    }
+    if (!canvas) throw new Error("photo_unreadable");
+    const done = canvas;
+    const photo = await new Promise<Blob | null>((resolve) =>
+      done.toBlob(resolve, "image/webp", 0.9),
     );
     if (!photo) throw new Error("photo_unreadable");
     return photo;

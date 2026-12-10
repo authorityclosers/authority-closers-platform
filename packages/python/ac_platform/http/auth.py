@@ -4347,7 +4347,11 @@ def install_identity_http(
                             person_id=linked.person_id,
                             assertion=assertion,
                         )
-                        await _prepare_google_profile_photo_best_effort(
+                        # Adding Google to an account (Settings -> Connect) brings its
+                        # photo too (owner, 10 Dec 2026: Google photos were never
+                        # picked up). It never replaces the person's own upload,
+                        # which wins wherever a face is shown (person_photos).
+                        photo_refresh = await _prepare_google_profile_photo_best_effort(
                             database,
                             person_id=linked.person_id,
                             assertion=assertion,
@@ -4563,7 +4567,7 @@ def install_identity_http(
                 transaction_cookie_names=transaction_cookie_names,
                 flow_id=completion_flow_id,
             )
-            linked_page.background = _profile_photo_task(None, pulse_photo)
+            linked_page.background = _profile_photo_task(photo_refresh, pulse_photo)
             return linked_page
         if transaction.surface == "sales_xray" and not sales_xray_success:
             # A successful identity operation without a session/flow binding
