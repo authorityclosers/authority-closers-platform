@@ -6329,25 +6329,28 @@ export function CallingLoop({
   // The page gives each opening a new key, so a round starts at zero, loading,
   // and keeps the pipeline it opened with.
   const inPipeline = useRef(pipeline);
-  const load = (signal?: AbortSignal) => {
-    (calm
-      ? readNext(undefined, signal, inPipeline.current, true)
-      : readNext(undefined, signal, inPipeline.current)
-    )
-      .then((next) => {
-        setDetail(next);
-        setState(next ? "ready" : "done");
-      })
-      .catch((reason: unknown) => {
-        if (signal?.aborted) return;
-        setError(
-          reason instanceof LeadsError
-            ? reason.message
-            : "The next lead didn't load.",
-        );
-        setState("error");
-      });
-  };
+  const load = useCallback(
+    (signal?: AbortSignal) => {
+      (calm
+        ? readNext(undefined, signal, inPipeline.current, true)
+        : readNext(undefined, signal, inPipeline.current)
+      )
+        .then((next) => {
+          setDetail(next);
+          setState(next ? "ready" : "done");
+        })
+        .catch((reason: unknown) => {
+          if (signal?.aborted) return;
+          setError(
+            reason instanceof LeadsError
+              ? reason.message
+              : "The next lead didn't load.",
+          );
+          setState("error");
+        });
+    },
+    [calm],
+  );
 
   const loadNext = () => {
     setRecordingStep(null);
@@ -6360,7 +6363,7 @@ export function CallingLoop({
     const controller = new AbortController();
     load(controller.signal);
     return () => controller.abort();
-  }, [open, calm]);
+  }, [open, load]);
 
   const current =
     open && state === "ready" ? (detail?.lead.lead_id ?? null) : null;
