@@ -1,0 +1,10 @@
+# Install on nivi as /etc/ac-janitor-drive.conf (root, 0600). KEY=VALUE, no shell.
+# nivi reaches ac over Tailscale as root (same key the operators use); the Drive remote stays on nivi.
+AC_SSH=root@100.81.217.3
+DRIVE_REMOTE=acadmin:
+# A job waits (and its files stay on ac) unless the Drive keeps this much free after the copy.
+DRIVE_MIN_FREE_GB=5
+MAX_JOBS_PER_RUN=10
+# ac's steward-ac-<YYYYMMDD>-<hhmm>.md files are moved here; the Mac's orch-pull collects *.md
+# into ~/orch/to-mac-orch every minute.
+MAC_SPOOL=/root/orch/to-mac-orch

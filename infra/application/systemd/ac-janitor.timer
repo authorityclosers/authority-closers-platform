@@ -1,0 +1,10 @@
+[Unit]
+Description=Run ac-janitor every six hours
+
+[Timer]
+OnCalendar=*-*-* 00/6:15:00
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

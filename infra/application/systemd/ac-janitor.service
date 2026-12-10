@@ -1,0 +1,11 @@
+[Unit]
+Description=ac-janitor: fail-closed disk janitor (worktrees, docker, backups/lane outputs to Drive jobs, tmp)
+After=local-fs.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ac-janitor run
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=4h
+UMask=0077
