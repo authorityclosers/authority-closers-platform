@@ -143,6 +143,7 @@ async def coverage(
 ) -> dict[UUID, dict[str, Any]]:
     """Use the Calls privacy and evidence projection; return no lead fields."""
     from ac_platform.call_ai.missing_recordings import recorded_calls
+    from ac_platform.lead_desk.capture_refusals import refused_by_person
     from ac_platform.lead_desk.store import (
         CALL_ROWS,
         LeadDesk,
@@ -195,6 +196,7 @@ async def coverage(
         else set()
     )
     observed |= await recorded_calls(db, tenant, rows)
+    refused = await refused_by_person(db, tenant, now - timedelta(days=7))
     result: dict[UUID, dict[str, Any]] = {}
     for owner in people:
         mine = [
@@ -237,6 +239,8 @@ async def coverage(
                     is_dial(r.data) and not outcome_known(r.data) for r in recent
                 ),
                 "no_sync_24h": not syncs or max(syncs) < now - timedelta(hours=24),
+                # Recordings the phone found that the server refused to attach (G2).
+                "refused_recordings": refused.get(owner, 0),
             },
         }
     return result

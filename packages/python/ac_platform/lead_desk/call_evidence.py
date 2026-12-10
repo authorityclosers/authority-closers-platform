@@ -7,9 +7,12 @@ import json
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
-from uuid import UUID, uuid5
+from uuid import UUID, uuid4, uuid5
 
-from sqlalchemy import select
+import structlog
+from sqlalchemy import select, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .contracts import CallConfirmation, PhoneLogCall, PhoneLogged
@@ -20,7 +23,14 @@ if TYPE_CHECKING:
 
 EVIDENCE = "phone_evidence_for"
 MANUAL = "call_confirmation_for"
+# The AI heard no conversation on the call's recording (B07, 10 Dec 2026): a machine marker,
+# like the phone's evidence, that reads the call as not connected (``mark_no_conversation``).
+OUTCOME = "no_conversation_for"
+VOICEMAIL = "voicemail"
+OUTCOME_ACTION = "lead_desk.call_outcome.no_conversation"
 NAMESPACE = UUID("67e814cc-6fca-43b7-8872-15da3432b62b")
+OUTCOME_NAMESPACE = UUID("0b8f8a52-7a4e-4f57-9a43-3c1f0d6e2b71")
+events_log = structlog.get_logger(__name__)  # stdlib info lines don't reach the journal
 FIELDS = (
     "confirmation",
     "duration_seconds",
@@ -47,12 +57,23 @@ def values(call: PhoneLogCall) -> dict[str, Any]:
     }
 
 
+def voicemail(data: Mapping[str, Any]) -> bool:
+    """A call its recording showed never reached a person (``OUTCOME``): not connected."""
+    return data.get("connected") is False and data.get("reason") == VOICEMAIL
+
+
 def overlay(base: Mapping[str, Any], markers: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    """A late missing-log retry cannot undo measured evidence or the seller's answer."""
+    """A late missing-log retry cannot undo measured evidence or the seller's answer.
+
+    A no-conversation marker (``OUTCOME``) wins over both: the recording itself shows
+    nobody answered, so the call reads ``connected: false, reason: "voicemail"``."""
     result = dict(base)
     manual: bool | None = None
+    silent = False
     for marker in markers:
-        if marker.get(MANUAL):
+        if marker.get(OUTCOME):
+            silent = True
+        elif marker.get(MANUAL):
             manual = (
                 marker.get("connected") if isinstance(marker.get("connected"), bool) else manual
             )
@@ -79,6 +100,8 @@ def overlay(base: Mapping[str, Any], markers: Sequence[Mapping[str, Any]]) -> di
             )
     if result.get("confirmation") == "not_confirmed" and manual is not None:
         result.update(confirmation="manual", connected=manual)
+    if silent:
+        result.update(connected=False, reason=VOICEMAIL)
     return result
 
 
@@ -98,6 +121,7 @@ async def evidence_for(
                 (
                     LeadEvent.data[EVIDENCE].as_string().in_(wanted)
                     | LeadEvent.data[MANUAL].as_string().in_(wanted)
+                    | LeadEvent.data[OUTCOME].as_string().in_(wanted)
                     | LeadEvent.data["timed_call"].as_string().in_(wanted)
                 ),
             )
@@ -105,7 +129,7 @@ async def evidence_for(
         )
         for event in rows:
             marker = event.data
-            target = marker.get(EVIDENCE) or marker.get(MANUAL)
+            target = marker.get(EVIDENCE) or marker.get(MANUAL) or marker.get(OUTCOME)
             if (
                 not target
                 and marker.get("timed_call")
@@ -331,3 +355,185 @@ async def confirmation_rates(
     for row in counts.values():
         row["rate"] = round(100 * row["automatic"] / row["calls"], 1)
     return counts
+
+
+_SUBMISSIONS = text(
+    """
+    SELECT submission_id FROM conversation_guest_submissions
+    WHERE tenant_id = :tenant AND recording_id = :recording
+    """
+)
+
+
+async def recording_calls(
+    db: AsyncSession, tenant_id: UUID, submission_ids: Sequence[UUID]
+) -> list[LeadEvent]:
+    """The lead calls these recordings belong to: the call event a recording names
+    (``for_call``, same lead), else the recording's own call event. Sample calls aside."""
+    wanted = [str(value) for value in submission_ids]
+    if not wanted:
+        return []
+    events = (
+        await db.scalars(
+            select(LeadEvent).where(
+                LeadEvent.tenant_id == tenant_id,
+                LeadEvent.kind == "call",
+                LeadEvent.data["submission_id"].as_string().in_(wanted),
+            )
+        )
+    ).all()
+    calls: dict[UUID, LeadEvent] = {}
+    parents: dict[UUID, UUID] = {}
+    for event in events:
+        if not isinstance(event.data, dict) or event.data.get("simulated") is True:
+            continue
+        parent = event.data.get("for_call")
+        if parent is None:
+            calls[event.id] = event
+            continue
+        try:
+            parents[UUID(str(parent))] = event.lead_id
+        except ValueError:
+            continue
+    if parents:
+        for event in (
+            await db.scalars(
+                select(LeadEvent).where(
+                    LeadEvent.tenant_id == tenant_id,
+                    LeadEvent.kind == "call",
+                    LeadEvent.id.in_(list(parents)),
+                )
+            )
+        ).all():
+            if parents.get(event.id) == event.lead_id and isinstance(event.data, dict):
+                calls[event.id] = event
+    return list(calls.values())
+
+
+async def mark_no_conversation(
+    db: AsyncSession,
+    *,
+    tenant_id: UUID,
+    recording_id: UUID,
+    submission_ids: Sequence[UUID],
+    now: datetime,
+    max_seconds: int,
+) -> list[UUID]:
+    """The calls these recordings belong to, marked not connected (B07, 10 Dec 2026).
+
+    The AI held the recording as no conversation (a carrier voicemail, a network message).
+    Its call is the call event the recording names (``for_call``), else the recording's own
+    call event. Each gets one append-only ``edited`` marker (``OUTCOME``) that the read
+    projection (``overlay``) turns into ``connected: false, reason: "voicemail"``, and one
+    system audit event; the call's own event is never changed. Idempotent: the marker's
+    command id is fixed per call and recording, and a call already read as voicemail, or
+    whose phone measured more than ``max_seconds`` of talk, is left alone. The lead's
+    revision stays as it is, so an after-call sheet open on the lead still saves (G8).
+    Returns the calls marked now."""
+    from ac_platform.audit.service import AuditRepository
+
+    from .store import call_seconds
+
+    calls = {call.id: call for call in await recording_calls(db, tenant_id, submission_ids)}
+    if not calls:
+        return []
+    markers = await evidence_for(db, tenant_id, list(calls))
+    audit = AuditRepository(db)
+    marked: list[UUID] = []
+    for call in sorted(calls.values(), key=lambda event: str(event.id)):
+        current = overlay(call.data, markers.get(str(call.id), ()))
+        if voicemail(current) or call_seconds(current) > max_seconds:
+            continue
+        inserted = await db.scalar(
+            pg_insert(LeadEvent)
+            .values(
+                id=uuid4(),
+                tenant_id=tenant_id,
+                lead_id=call.lead_id,
+                kind="edited",
+                actor_person_id=None,
+                command_id=uuid5(OUTCOME_NAMESPACE, f"{tenant_id}:{call.id}:{recording_id}"),
+                data={
+                    "changed": ["call_outcome"],
+                    OUTCOME: str(call.id),
+                    "connected": False,
+                    "reason": VOICEMAIL,
+                    "recording_id": str(recording_id),
+                    "via": "call_ai",
+                },
+                created_at=now,
+            )
+            .on_conflict_do_nothing(
+                index_elements=[LeadEvent.tenant_id, LeadEvent.command_id],
+                index_where=LeadEvent.command_id.is_not(None),
+            )
+            .returning(LeadEvent.id)
+        )
+        if inserted is None:
+            continue
+        await audit.append(
+            tenant_id=tenant_id,
+            actor_person_id=None,
+            actor_type="system",
+            action=OUTCOME_ACTION,
+            resource_type="lead_desk_call",
+            resource_id=call.id,
+            payload={
+                "lead_id": str(call.lead_id),
+                "recording_id": str(recording_id),
+                "connected": False,
+                "reason": VOICEMAIL,
+            },
+            now=now,
+        )
+        marked.append(call.id)
+    return marked
+
+
+async def held_no_conversation(
+    db: AsyncSession,
+    *,
+    tenant_id: UUID,
+    recording_id: UUID,
+    transcript: Mapping[str, Any],
+    now: datetime,
+) -> list[UUID]:
+    """The processing plan held this recording as no conversation: when it is short enough
+    to be a voicemail (``call_ai.policy.voicemail``), mark its lead calls not connected.
+
+    Best effort in its own savepoint: a failure here is logged and never stops the plan's
+    hold (a later run of the data-change script finds the call)."""
+    from ac_platform.call_ai import policy
+
+    if not policy.voicemail(transcript):
+        return []
+    try:
+        async with db.begin_nested():
+            submissions = list(
+                (
+                    await db.scalars(_SUBMISSIONS, {"tenant": tenant_id, "recording": recording_id})
+                ).all()
+            )
+            marked = await mark_no_conversation(
+                db,
+                tenant_id=tenant_id,
+                recording_id=recording_id,
+                submission_ids=submissions,
+                now=now,
+                max_seconds=policy.VOICEMAIL_MAX_MS // 1000,
+            )
+    except SQLAlchemyError:
+        events_log.warning(
+            "call_outcome_no_conversation_failed",
+            tenant_id=str(tenant_id),
+            recording_id=str(recording_id),
+        )
+        return []
+    if marked:
+        events_log.info(
+            "call_outcome_no_conversation",
+            tenant_id=str(tenant_id),
+            recording_id=str(recording_id),
+            calls=len(marked),
+        )
+    return marked

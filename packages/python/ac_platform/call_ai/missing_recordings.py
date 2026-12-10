@@ -12,7 +12,7 @@ Read-only and bounded.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from uuid import UUID
@@ -38,6 +38,9 @@ class Missing:
     # Each counted call's seller and lead, so a screen showing one side counts that
     # side's (owner, 4 Nov 2026, #174: 11 on Cold beside Inbound's 0 tried).
     calls: tuple[tuple[UUID, UUID], ...] = ()
+    # Of these, the calls whose recording the phone found and the server refused ("found,
+    # not attached", G2, 10 Dec 2026): the phone records, the call wasn't matched.
+    refused_by_person: dict[UUID, int] = field(default_factory=dict)
 
 
 def day_start(now: datetime) -> datetime:
@@ -70,6 +73,8 @@ class MissingCall:
     person_id: UUID
     at: datetime
     seconds: int
+    # Its recording was found and refused (capture_refusals): "found, not attached".
+    refused: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,7 +144,31 @@ async def calls_today(
     start = day_start(now) if day is None else datetime.combine(day, time(0), INDIA).astimezone(UTC)
     end = min(start + timedelta(days=1), now + timedelta(microseconds=1))
     rows = await desk._call_rows(start, end, team=team)
-    return tally(rows, await recorded_calls(database, tenant_id, rows), now)
+    return await with_refusals(
+        database, tenant_id, tally(rows, await recorded_calls(database, tenant_id, rows), now)
+    )
+
+
+async def with_refusals(database: Any, tenant_id: UUID, today: Today) -> Today:
+    """The missing calls whose recording was found and refused, marked (G2, 10 Dec 2026)."""
+    from ac_platform.lead_desk.capture_refusals import Call, refused_calls
+
+    if not today.items:
+        return today
+    refused = await refused_calls(
+        database,
+        [
+            Call(item.event_id, tenant_id, item.lead_id, item.person_id, item.at)
+            for item in today.items
+        ],
+    )
+    if not refused:
+        return today
+    items = tuple(replace(item, refused=item.event_id in refused) for item in today.items)
+    by_person = Counter(item.person_id for item in items if item.refused)
+    return replace(
+        today, items=items, missing=replace(today.missing, refused_by_person=dict(by_person))
+    )
 
 
 async def recorded_calls(database: Any, tenant_id: UUID, rows: Any) -> set[str]:

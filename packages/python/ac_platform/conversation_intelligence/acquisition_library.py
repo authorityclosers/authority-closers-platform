@@ -215,6 +215,7 @@ async def account_library(
     include_leads: bool = False,
     include_kind: bool = False,
     include_saved: bool = False,
+    include_outcome: bool = False,
     limit: int | None = None,
 ) -> dict[str, Any]:
     """Read retained direct/claimed uploads without renewing or assigning ownership.
@@ -245,6 +246,10 @@ async def account_library(
 
     ``include_saved`` adds ``saved``: whether the signed-in person saved the call's
     report (``report_saves``; Saved Reports in the Reports filter).
+
+    ``include_outcome`` adds ``outcome``: "no_conversation" when the AI held the call as no
+    conversation (a voicemail or a network message; B07, 10 Dec 2026), else null. Opt-in for
+    the desktop and list readers: the phone's list and report read exactly what they did.
 
     ``limit`` is the page size, from 1 to ``MAX_PAGE_SIZE`` (none: ``PAGE_SIZE``).
     """
@@ -316,6 +321,11 @@ async def account_library(
         if include_saved and actor.tenant_id is not None
         else set()
     )
+    silent = (
+        await _no_conversation(ownership.database, list(current.values()))
+        if include_outcome
+        else set()
+    )
     entries = []
     for row in page:
         found = current.get(row.id)
@@ -354,11 +364,41 @@ async def account_library(
             entry["lead_side"] = None if named is None else _lead_side(named.pipeline)
         if include_saved:
             entry["saved"] = row.submission_id in saved
+        if include_outcome:
+            entry["outcome"] = "no_conversation" if found.recording_id in silent else None
         entries.append(entry)
     return {
         "submissions": entries,
         "next_cursor": str(rows[limit - 1].submission_id) if len(rows) > limit else None,
     }
+
+
+async def _no_conversation(database: AsyncSession, rows: list[Any]) -> set[UUID]:
+    """The page's calls whose newest plan the AI held as no conversation (B07): only calls
+    the list already reads as ``short_call`` (``_report_columns``), one statement."""
+    short = {
+        row.recording_id: row.generation
+        for row in rows
+        if not row.has_report and row.plan_state == "short_call"
+    }
+    if not short:
+        return set()
+    plan = ConversationProcessingPlan
+    newest: dict[UUID, str | None] = {}
+    for recording_id, generation, code in (
+        await database.execute(
+            select(plan.recording_id, plan.generation, plan.progress["failure_code"].as_string())
+            .where(
+                plan.recording_id.in_(list(short)),
+                plan.state == "held",
+                plan.erased_at.is_(None),
+            )
+            .order_by(plan.created_at.desc(), plan.id.desc())
+        )
+    ).all():
+        if generation == short[recording_id] and recording_id not in newest:
+            newest[recording_id] = code
+    return {recording_id for recording_id, code in newest.items() if code == "ai_no_conversation"}
 
 
 async def call_leads(

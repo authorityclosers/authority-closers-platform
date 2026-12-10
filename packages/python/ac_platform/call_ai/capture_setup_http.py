@@ -380,6 +380,8 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                         ),
                         "phones": names,
                         "missing_today": missing.by_person.get(person.id, 0),
+                        # Of those, recordings the phone found that weren't attached (G2).
+                        "refused_today": missing.refused_by_person.get(person.id, 0),
                         # The phone with work-call logging off, by name, or None.
                         "call_log_off": log_off,
                         "recording": recording,
@@ -393,6 +395,7 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                 "schema": TEAM_SCHEMA,
                 "people": people,
                 "missing_today": missing.total,
+                "refused_today": sum(missing.refused_by_person.values()),
                 "call_log_off": sum(row["call_log_off"] is not None for row in people),
             }
 
@@ -498,6 +501,8 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                 return {
                     "schema": MISSING_SCHEMA,
                     "calls": found.missing.by_person.get(person_id, 0),
+                    # Of those, found by the phone but not attached (G2, 10 Dec 2026).
+                    "refused": found.missing.refused_by_person.get(person_id, 0),
                     "tried": found.tried.get(person_id, 0),
                     "latest_at": latest.isoformat() if latest else None,
                     # The calls themselves: the lead, when and how long, never a number.
@@ -508,6 +513,7 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                             "lead_name": names.get(item.lead_id),
                             "at": item.at.isoformat(),
                             "seconds": item.seconds,
+                            "refused": item.refused,
                         }
                         for item in mine
                     ],
@@ -518,6 +524,7 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                 return {
                     "schema": MISSING_SCHEMA,
                     "calls": 0,
+                    "refused": 0,
                     "tried": 0,
                     "latest_at": None,
                     "items": [],

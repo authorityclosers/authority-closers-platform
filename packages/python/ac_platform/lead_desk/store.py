@@ -48,6 +48,7 @@ from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk import meetings as meeting_rows
 from ac_platform.lead_desk import tags as lead_tags
 from ac_platform.lead_desk import tasks as task_book
+from ac_platform.lead_desk.call_evidence import voicemail as heard_voicemail
 from ac_platform.lead_desk.capture import (
     REFERENCE_KEYS,
     CaptureError,
@@ -617,7 +618,13 @@ def call_answered(data: Mapping[str, Any]) -> bool:
     """Connected, by the phone's own evidence alone (Dipak's honest numbers, the orchestrator,
     3 Nov 2026): talk seconds the phone measured, the phone's log said so, or a transcript (the
     call's recording). The seller's "We talked" alone is not (a back-out from the dialler
-    answered "We talked" read Connected), and a dial's time away is none of these."""
+    answered "We talked" read Connected), and a dial's time away is none of these.
+
+    A call whose recording the AI heard as no conversation (a carrier voicemail, a network
+    message: ``call_evidence.voicemail``) is not connected, whatever its seconds (B07, Dipak
+    10 Dec 2026: "8 leads but 12 connected")."""
+    if heard_voicemail(data):
+        return False
     return (
         call_seconds(data) > 0 or data.get("connected") is True or bool(data.get("submission_id"))
     )
@@ -629,7 +636,10 @@ def outcome_known(data: Mapping[str, Any]) -> bool:
     recorded, or the seller logged, always says; a Call-button dial only once its phone's
     call log matched it, its recording came in or its seller answered that they didn't
     talk. "We talked" alone leaves it unknown until the phone times it (3 Nov 2026). An
-    unknown outcome is neither connected nor not connected."""
+    unknown outcome is neither connected nor not connected. A call heard as voicemail is
+    known: not connected (B07)."""
+    if heard_voicemail(data):
+        return True
     if data.get("confirmation") == "not_confirmed":
         return False
     if not is_dial(data):
@@ -2943,11 +2953,15 @@ class LeadDesk:
             for event in events
             if event.kind == "edited" and isinstance(event.data.get(transitions.UNDONE_RESULT), str)
         )
-        from .call_evidence import EVIDENCE, MANUAL, project_events
+        from .call_evidence import EVIDENCE, MANUAL, OUTCOME, project_events
+        from .capture_refusals import REFUSED
 
         projected = await project_events(self.db, self.tenant_id, events)
+        # A call heard as voicemail reads as Home counts it, not connected (B07).
         tracked_data = {
-            event_id: data for event_id, data in projected.items() if data.get("confirmation")
+            event_id: data
+            for event_id, data in projected.items()
+            if data.get("confirmation") or heard_voicemail(data)
         }
         return LeadDetail(
             lead=row.model_copy(
@@ -2982,7 +2996,13 @@ class LeadDesk:
                 )
                 for event in events
                 if not (
-                    event.kind == "edited" and (event.data.get(EVIDENCE) or event.data.get(MANUAL))
+                    event.kind == "edited"
+                    and (
+                        event.data.get(EVIDENCE)
+                        or event.data.get(MANUAL)
+                        or event.data.get(OUTCOME)
+                        or event.data.get(REFUSED)
+                    )
                 )
                 and not (event.kind == "edited" and event.data.get(PRIVATE_CALL))
                 and not (event.kind == "edited" and event.data.get(TIMED_CALL))

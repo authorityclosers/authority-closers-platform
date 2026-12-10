@@ -640,6 +640,7 @@ def install_submission_http(
         include_leads: bool = False,
         include_kind: bool = False,
         include_saved: bool = False,
+        include_outcome: bool = False,
         limit: int | None = Query(default=None, ge=1, le=LIBRARY_MAX_PAGE_SIZE),
     ) -> dict[str, Any]:
         host = guard(request, response, library=True)
@@ -663,6 +664,7 @@ def install_submission_http(
                     include_leads=include_leads,
                     include_kind=include_kind,
                     include_saved=include_saved,
+                    include_outcome=include_outcome,
                     limit=limit,
                 )
         except ConversationError as error:
