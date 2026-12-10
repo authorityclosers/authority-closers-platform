@@ -16,7 +16,8 @@ ac:/var/spool/ac-janitor/outbox (steward-ac-<YYYYMMDD>-<hhmm>.md, one per run) u
 MAC_SPOOL, which the Mac's orch-pull copies to ~/orch/to-mac-orch every minute.
 
 `ac-janitor-drive relay` (ac-janitor-relay.timer, every 5 minutes) only moves the outbox files:
-steward reports and disk alerts (ALERT-ac-disk-<YYYYMMDD>-<hhmm>.md, storage policy 11 Dec 2026).
+steward reports, disk alerts (ALERT-ac-disk-<YYYYMMDD>-<hhmm>.md, storage policy 11 Dec 2026)
+and backup alerts (ALERT-ac-backup-<YYYYMMDD>-<hhmm>.md, ac-backup-alert, 11 Dec 2026).
 Quarantine jobs (hold_days in the job) are verified the same way; ac then holds the data for the
 hold period instead of deleting it at once.
 """
@@ -55,7 +56,7 @@ JOB_ID_RE = re.compile(r"^[0-9]{8}T[0-9]{6}Z-[a-z0-9-]{1,80}$")
 
 
 RELAY_NAME_RE = re.compile(
-    r"(steward-[a-z0-9]+|ALERT-[a-z0-9]+-disk)-[0-9]{8}-[0-9]{4}(-[0-9]+)?\.md")
+    r"(steward-[a-z0-9]+|ALERT-[a-z0-9]+-(?:disk|backup))-[0-9]{8}-[0-9]{4}(-[0-9]+)?\.md")
 
 
 class Fail(Exception):

@@ -881,6 +881,10 @@ def test_relay_moves_alerts_and_steward_files_only(box: dict) -> None:
     (outbox / "ALERT-ac-disk-20261211-0206.md").write_text("# ALERT ac disk WARNING: 80.0% used\n")
     (outbox / "steward-ac-20261211-0206.md").write_text("# steward ac 2026-12-11 02:06 IST\n")
     (outbox / "ALERT-ac-disk-20261211-0207.md").write_text("not an alert\n")
+    (outbox / "ALERT-ac-backup-20261211-0410.md").write_text(
+        "# ALERT ac backup: ac-restic-postgres-restore-proof@production exit-code\n"
+    )
+    (outbox / "ALERT-ac-other-20261211-0410.md").write_text("# ALERT ac other\n")
     (outbox / "notes.md").write_text("# steward fake\n")
     out = subprocess.run(  # noqa: S603
         [sys.executable, str(DRIVE), "relay"],
@@ -892,11 +896,12 @@ def test_relay_moves_alerts_and_steward_files_only(box: dict) -> None:
     )
     assert out.returncode == 0, out.stderr
     assert sorted(p.name for p in box["mac"].iterdir()) == [
+        "ALERT-ac-backup-20261211-0410.md",
         "ALERT-ac-disk-20261211-0206.md",
         "steward-ac-20261211-0206.md",
     ]
     left = sorted(p.name for p in outbox.iterdir())
-    assert left == ["ALERT-ac-disk-20261211-0207.md", "notes.md"]
+    assert left == ["ALERT-ac-disk-20261211-0207.md", "ALERT-ac-other-20261211-0410.md", "notes.md"]
 
 
 def volume_box(box: dict) -> dict:
