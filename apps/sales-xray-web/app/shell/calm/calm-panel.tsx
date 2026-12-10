@@ -22,6 +22,7 @@ import {
   Inbox,
   Kanban,
   LayoutList,
+  Link2,
   ListChecks,
   Mail,
   MessageCircle,
@@ -100,7 +101,7 @@ const ICONS: Record<string, LucideIcon> = {
   "calls:call-ai": Bot,
   "company:workspace": Building2,
   "company:plan": CreditCard,
-  "company:connections": Plug,
+  "company:connections": Link2,
   "company:developers": Code,
   "company:alerts": BellRing,
 };

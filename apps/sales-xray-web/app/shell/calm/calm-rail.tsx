@@ -163,6 +163,7 @@ export function CalmRail({
               type="button"
               className={styles.railFootItem}
               onClick={(event) => news.open(event.currentTarget)}
+              title="What's new"
               aria-label={
                 news.unseen ? `What's new, ${news.unseen} new` : "What's new"
               }
@@ -184,6 +185,7 @@ export function CalmRail({
               className={styles.railFootItem}
               href="/settings/help"
               prefetch={false}
+              title="Help"
               data-calm-foot="help"
             >
               <span className={styles.railFootIcon}>
@@ -207,6 +209,7 @@ export function CalmRail({
               href={account.href}
               onClick={account.onClick}
               aria-label={account.label}
+              title={account.label}
               aria-haspopup="dialog"
               aria-expanded={account.open}
               aria-current={account.current ? "page" : undefined}
