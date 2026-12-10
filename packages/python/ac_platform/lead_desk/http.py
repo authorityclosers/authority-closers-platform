@@ -1282,8 +1282,9 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         async with desk_for(request, response) as lead_desk:
             from ac_platform.lead_desk.response_ladder import words
 
-            # "Report ready" just sent to this seller for this lead, while it is its latest.
-            ready = await report_push.words(lead_desk, lead_id)
+            # A call push just sent to this seller for this lead (report ready, or its
+            # commitments), while it is the lead's latest alert.
+            ready = await report_push.call_words(lead_desk, lead_id)
             if ready is not None:
                 return ready
             ladder = await words(lead_desk, lead_id)

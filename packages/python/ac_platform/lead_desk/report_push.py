@@ -104,21 +104,22 @@ class Ledger:
     entries: list[dict[str, Any]]
 
 
-def read(config: Mapping[str, Any]) -> Ledger:
-    raw = config.get(KEY)
+def read(config: Mapping[str, Any], *, key: str = KEY) -> Ledger:
+    raw = config.get(key)
     state: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
     entries = [entry for entry in state.get("calls") or () if isinstance(entry, Mapping)]
     return Ledger(since=_when(state.get("since")), entries=[dict(entry) for entry in entries])
 
 
-def _write(row: LeadDeskSettings, ledger: Ledger) -> None:
-    """Merge into ``report_push``; the settings' revision stays (like ``owner_alerts``)."""
-    current = dict(row.config.get(KEY) or {}) if isinstance(row.config.get(KEY), Mapping) else {}
+def _write(row: LeadDeskSettings, ledger: Ledger, *, key: str = KEY) -> None:
+    """Merge into ``report_push`` (or ``key``); the settings' revision stays (like
+    ``owner_alerts``)."""
+    current = dict(row.config.get(key) or {}) if isinstance(row.config.get(key), Mapping) else {}
     current.update(
         since=ledger.since.isoformat() if ledger.since else None,
         calls=ledger.entries[-KEEP:],
     )
-    row.config = {**row.config, KEY: current}
+    row.config = {**row.config, key: current}
 
 
 @dataclass(slots=True)
@@ -390,9 +391,11 @@ async def collect(
     return out
 
 
-async def words(desk: LeadDesk, lead_id: UUID, *, now: datetime | None = None) -> AlertText | None:
-    """The words of a report push just sent to this seller for this lead, while it is the
-    lead's latest alert; None otherwise, so the lead's usual words answer."""
+async def latest_words(
+    desk: LeadDesk, lead_id: UUID, *, now: datetime | None = None
+) -> tuple[datetime, AlertText] | None:
+    """The words of a report push just sent to this seller for this lead, with when it
+    went; None when there is none that fresh."""
     now = now or desk.now
     _, config = await desk.settings()
     me = str(desk.viewer.person_id)
@@ -411,15 +414,44 @@ async def words(desk: LeadDesk, lead_id: UUID, *, now: datetime | None = None) -
         )
         if lead is None:
             return None
-        # A due or new-lead alert for this lead sent after the report speaks instead.
-        later = [
-            moment
-            for moment in (lead.alerted_due_at, lead.alerted_assigned_at)
-            if moment is not None and moment > at
-        ]
-        if later:
-            return None
         seconds = entry.get("seconds")
         title, body = report_words(lead.name, seconds if isinstance(seconds, int) else None)
-        return AlertText(title=title, body=body, lead_id=lead.id, url=f"/leads#lead={lead.id}")
+        return at, AlertText(title=title, body=body, lead_id=lead.id, url=f"/leads#lead={lead.id}")
     return None
+
+
+async def call_words(
+    desk: LeadDesk, lead_id: UUID, *, now: datetime | None = None
+) -> AlertText | None:
+    """The words for this lead's newest call push to this seller (report ready, or its
+    commitments), while it is the lead's latest alert; None otherwise, so the lead's usual
+    words answer."""
+    from ac_platform.lead_desk import commitment_push
+
+    found = [
+        words
+        for words in (
+            await latest_words(desk, lead_id, now=now),
+            await commitment_push.latest_words(desk, lead_id, now=now),
+        )
+        if words is not None
+    ]
+    if not found:
+        return None
+    at, text = max(found, key=lambda item: item[0])
+    lead = await desk.db.scalar(
+        select(Lead).where(Lead.tenant_id == desk.tenant_id, Lead.id == lead_id)
+    )
+    # A due or new-lead alert for this lead sent after it speaks instead.
+    if lead is not None and any(
+        moment is not None and moment > at
+        for moment in (lead.alerted_due_at, lead.alerted_assigned_at)
+    ):
+        return None
+    return text
+
+
+async def words(desk: LeadDesk, lead_id: UUID, *, now: datetime | None = None) -> AlertText | None:
+    """The report push's own words (``call_words`` picks between the call pushes)."""
+    found = await latest_words(desk, lead_id, now=now)
+    return None if found is None else found[1]
