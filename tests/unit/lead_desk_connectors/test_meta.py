@@ -136,9 +136,19 @@ def test_lead_events_reads_only_new_lead_notices() -> None:
     assert meta.lead_events({"object": "user", "entry": WEBHOOK["entry"]}) == []
 
 
-@pytest.mark.parametrize("graph_status, webhook_status", [(503, 503), (403, 200)])
+@pytest.mark.parametrize(
+    "graph_status, graph_error, webhook_status",
+    [
+        pytest.param(503, {}, 503, id="service-unavailable"),
+        pytest.param(400, {"code": 4}, 503, id="app-rate-limit"),
+        pytest.param(400, {"code": 80004}, 503, id="business-rate-limit"),
+        pytest.param(400, {"is_transient": True}, 503, id="transient-flag"),
+        pytest.param(403, {}, 200, id="forbidden"),
+        pytest.param(400, {"code": 200}, 200, id="permission-refused"),
+    ],
+)
 async def test_webhook_reports_retryable_graph_errors_and_files_the_rest(
-    monkeypatch, graph_status: int, webhook_status: int
+    monkeypatch, graph_status: int, graph_error: dict[str, object], webhook_status: int
 ) -> None:
     config = cfg()
     first_failed = False
@@ -148,7 +158,9 @@ async def test_webhook_reports_retryable_graph_errors_and_files_the_rest(
         lead_id = request.url.path.rsplit("/", 1)[-1]
         if lead_id == "L1" and not first_failed:
             first_failed = True
-            return httpx.Response(graph_status, json={"error": {"message": "private detail"}})
+            return httpx.Response(
+                graph_status, json={"error": {"message": "private detail", **graph_error}}
+            )
         return httpx.Response(200, json={"id": lead_id, "form_id": "F1"})
 
     source = SimpleNamespace(
@@ -201,8 +213,11 @@ async def test_webhook_reports_retryable_graph_errors_and_files_the_rest(
         assert filed == {"L2"}
         if webhook_status == 503:
             replay = await client.post(path, content=body, headers=headers)
+            assert replay.status_code == 200
             assert replay.json() == {"received": 2, "filed": 1}
             assert filed == {"L1", "L2"}
+        else:
+            assert response.json() == {"received": 2, "filed": 1}
 
 
 @pytest.mark.parametrize(

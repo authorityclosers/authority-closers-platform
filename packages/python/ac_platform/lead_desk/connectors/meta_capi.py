@@ -96,8 +96,6 @@ SEND_LIMIT: Final[int] = 25
 TIMEOUT: Final[float] = 10.0
 _TICK = 60
 _LOCK = (1802, 1265)  # one sender across API processes and slots
-# Graph error codes worth trying again (Meta's error-handling guide).
-_RETRY_CODES: Final[frozenset[int]] = frozenset({1, 2, 4, 17, 32, 341, 368, 613})
 
 
 class ConversionsError(ValueError):
@@ -308,11 +306,7 @@ def read_answer(status: int, body: Any, duration_ms: int) -> Answer:
     code = error.get("code") if error is not None else None
     code = code if isinstance(code, int) and not isinstance(code, bool) else None
     name = f"meta_{code}" if code is not None else f"http_{status}"
-    if (
-        status >= 500
-        or status == 429
-        or (code is not None and (code in _RETRY_CODES or 80000 <= code < 81000))
-    ):
+    if status >= 500 or status == 429 or meta.retryable_graph_code(code):
         return Answer(status, name, duration_ms, None, trace, "retry")
     if code in (190, 102) or code in (10, 3) or (code is not None and 200 <= code < 300):
         return Answer(status, name, duration_ms, None, trace, "customer")

@@ -76,9 +76,12 @@ class FakeGraph:
 
     def __init__(self, cfg: meta.MetaConfig, client: Any = None) -> None:
         self.cfg = cfg
+        self.throttled_lead: str | None = None
 
     async def lead(self, leadgen_id: str, page_token: str) -> dict[str, Any]:
         assert page_token == PAGE_TOKEN
+        if leadgen_id == self.throttled_lead:
+            raise meta.graph_error({"code": 4}, 400)
         return {lead["id"]: lead for lead in (HOOKED_TEST, PERSON)}[leadgen_id]
 
     async def forms(self, page_id: str, page_token: str) -> list[dict[str, str]]:
@@ -112,9 +115,10 @@ def test_leads_from_metas_testing_tools_are_stored_as_test_data(
 ) -> None:
     for name, value in ENV.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setattr(meta, "Graph", FakeGraph)
     cfg = meta.config()
     assert cfg is not None
+    graph = FakeGraph(cfg)
+    monkeypatch.setattr(meta, "Graph", lambda cfg: graph)
 
     async def exercise() -> None:
         setup = await _setup(postgres_harness, tmp_path)
@@ -172,11 +176,20 @@ def test_leads_from_metas_testing_tools_are_stored_as_test_data(
                         ],
                     }
                 )
-                hooked = await client.post(
+                graph.throttled_lead = HOOKED_TEST["id"]
+                partial = await client.post(
                     "/v1/lead-desk/meta/webhook", content=body, headers=headers
                 )
-                assert hooked.status_code == 200, hooked.text
-                assert hooked.json() == {"received": 2, "filed": 2}
+                assert partial.status_code == 503
+                async with setup.sessions() as db:
+                    assert (await db.scalars(select(Lead.source_ref))).all() == [PERSON["id"]]
+
+                graph.throttled_lead = None
+                replay = await client.post(
+                    "/v1/lead-desk/meta/webhook", content=body, headers=headers
+                )
+                assert replay.status_code == 200, replay.text
+                assert replay.json() == {"received": 2, "filed": 1}
 
                 # The scheduled pull brings in another testing-tool lead.
                 async with setup.sessions() as db, db.begin():
@@ -193,6 +206,7 @@ def test_leads_from_metas_testing_tools_are_stored_as_test_data(
                         await db.execute(select(Lead.source_ref, Lead.test_data, Lead.id))
                     ).all()
                 stored = {ref: test for ref, test, _ in rows}
+                assert len(rows) == 3
                 assert stored == {
                     HOOKED_TEST["id"]: True,
                     PERSON["id"]: False,

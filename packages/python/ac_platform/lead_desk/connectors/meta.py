@@ -354,6 +354,14 @@ def is_test_lead(lead: Mapping[str, Any]) -> bool:
 
 # ----- Graph API -----------------------------------------------------------------------
 
+# Graph error codes worth trying again (Meta's error-handling guide).
+_RETRY_CODES: Final[frozenset[int]] = frozenset({1, 2, 4, 17, 32, 341, 368, 613})
+
+
+def retryable_graph_code(code: int | None) -> bool:
+    return code is not None and (code in _RETRY_CODES or 80000 <= code < 81000)
+
+
 # Meta's Leads Access Manager lets a business choose which CRMs may read a Page's
 # leads. Once it is in use, an app that isn't on the list gets a permission error that
 # talks about lead access; the manager fixes it in Meta, not here.
@@ -389,7 +397,12 @@ def graph_error(error: Mapping[str, Any], status: int) -> MetaError:
     return MetaError(
         "Meta refused the request. Try again, or connect the Page again.",
         code=code,
-        retryable=status in (408, 429) or status >= 500 or error.get("is_transient") is True,
+        retryable=(
+            status in (408, 429)
+            or status >= 500
+            or error.get("is_transient") is True
+            or retryable_graph_code(code)
+        ),
         **facts,
     )
 
