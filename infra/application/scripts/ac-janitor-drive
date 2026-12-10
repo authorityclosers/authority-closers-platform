@@ -33,6 +33,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from pathlib import Path
 
 ENV = os.environ
@@ -47,6 +48,7 @@ DEFAULTS = {
     "MAX_JOBS_PER_RUN": "10",
     "MAC_SPOOL": "/root/orch/to-mac-orch",
     "LOCK": "/run/ac-janitor-drive.lock",
+    "RETRY_SLEEP": "30",
 }
 GIB = 1024**3
 JOB_ID_RE = re.compile(r"^[0-9]{8}T[0-9]{6}Z-[a-z0-9-]{1,80}$")
@@ -84,7 +86,7 @@ def load_config() -> dict[str, str]:
     for key, value in ENV.items():
         if key.startswith("AC_JANITOR_DRIVE_") and key[17:] in DEFAULTS:
             cfg[key[17:]] = value
-    for key in ("DRIVE_MIN_FREE_GB", "MAX_JOBS_PER_RUN"):
+    for key in ("DRIVE_MIN_FREE_GB", "MAX_JOBS_PER_RUN", "RETRY_SLEEP"):
         if not cfg[key].isdigit():
             raise Fail(f"invalid config: {key}")
     return cfg
@@ -159,23 +161,45 @@ def tar_hashes(stream) -> tuple[dict[str, str], dict[str, str]]:
     return files, links
 
 
-def do_tar(cfg: dict[str, str], job: dict) -> dict:
-    dest = job["dest"]
+def stream_once(cfg: dict[str, str], job: dict) -> str:
+    """One ac -> Drive stream. Returns the streamed md5; the error names the side that failed."""
     src = subprocess.Popen(ssh_cmd(cfg, "/usr/local/sbin/ac-janitor", "stream", job["id"]),
                            stdout=subprocess.PIPE)
-    up = subprocess.Popen(["nice", "-n", "10", cfg["RCLONE"], "rcat", dest], env=rclone_env(cfg),
-                          stdin=subprocess.PIPE, stderr=subprocess.PIPE)
-    md5 = hashlib.md5()  # noqa: S324 - integrity compare with Drive's md5, not security
-    assert src.stdout is not None and up.stdin is not None
-    for chunk in iter(lambda: src.stdout.read(1 << 20), b""):
-        md5.update(chunk)
-        up.stdin.write(chunk)
-    up.stdin.close()
-    if src.wait() != 0 or up.wait() != 0:
-        raise Fail("streaming the tar to Drive failed")
+    with tempfile.TemporaryFile() as err:
+        up = subprocess.Popen(["nice", "-n", "10", cfg["RCLONE"], "rcat", job["dest"]],
+                              env=rclone_env(cfg), stdin=subprocess.PIPE, stderr=err)
+        md5 = hashlib.md5()  # noqa: S324 - integrity compare with Drive's md5, not security
+        assert src.stdout is not None and up.stdin is not None
+        try:
+            for chunk in iter(lambda: src.stdout.read(1 << 20), b""):
+                md5.update(chunk)
+                up.stdin.write(chunk)
+        except BrokenPipeError:
+            src.kill()
+        with contextlib.suppress(BrokenPipeError):
+            up.stdin.close()
+        src_rc, up_rc = src.wait(), up.wait()
+        if src_rc or up_rc:
+            err.seek(0)
+            last = err.read().decode("utf-8", "replace").strip().splitlines()[-1:]
+            raise Fail(f"streaming the tar to Drive failed (stream rc={src_rc}, rclone rc={up_rc}"
+                       + (f": {last[0][:120]}" if last else "") + ")")
+    return md5.hexdigest()
+
+
+def do_tar(cfg: dict[str, str], job: dict) -> dict:
+    dest = job["dest"]
+    for attempt in range(3):  # transient ssh/Drive errors: retry the whole stream (rcat overwrites)
+        try:
+            streamed = stream_once(cfg, job)
+            break
+        except Fail:
+            if attempt == 2:
+                raise
+            time.sleep(int(cfg["RETRY_SLEEP"]))
     out = rclone(cfg, "md5sum", dest, timeout=600)
     drive_md5 = out.stdout.decode().split(" ")[0] if out.returncode == 0 else ""
-    if drive_md5 != md5.hexdigest():
+    if drive_md5 != streamed:
         raise Fail("Drive md5 differs from the streamed md5")
     cat = subprocess.Popen(["nice", "-n", "10", cfg["RCLONE"], "cat", dest], env=rclone_env(cfg),
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)

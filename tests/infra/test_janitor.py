@@ -115,6 +115,12 @@ cmd = a[0]
 if cmd == "about":
     print(json.dumps({"free": int(os.environ.get("FAKE_DRIVE_FREE", str(50 * 1024**3)))}))
 elif cmd == "rcat":
+    once = os.environ.get("FAKE_RCAT_FAIL_ONCE")
+    if once and not os.path.exists(once):
+        open(once, "w").close()
+        sys.stdin.buffer.read()
+        print("Failed to rcat: transient", file=sys.stderr)
+        sys.exit(1)
     os.makedirs(os.path.dirname(local(a[1])), exist_ok=True)
     with open(local(a[1]), "wb") as f:
         shutil.copyfileobj(sys.stdin.buffer, f)
@@ -1279,3 +1285,19 @@ def test_archive_takes_a_done_output_together_with_its_own_brief(box: dict) -> N
         age(p, 9)
     out = janitor(box, "archive", str(second))
     assert jobs(box) == [] and "not archived with it" in out.stdout
+
+
+def test_drive_retries_a_failed_stream_and_then_verifies(box: dict) -> None:
+    make_lanes(box)
+    janitor(box, "run", steps=("LANES",), FAKE_WORKERS="run")
+    env = dict(
+        box["env"],
+        FAKE_WORKERS="run",
+        AC_JANITOR_DRIVE_RETRY_SLEEP="0",
+        FAKE_RCAT_FAIL_ONCE=str(box["root"] / "rcat-failed-once"),
+    )
+    out = drive(env)
+    assert out.returncode == 0, out.stderr
+    assert (box["root"] / "rcat-failed-once").exists()
+    assert "failed" not in out.stdout, out.stdout
+    assert not (box["orch"] / "old-out").exists()
