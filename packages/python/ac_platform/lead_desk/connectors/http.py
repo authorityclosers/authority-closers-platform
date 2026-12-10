@@ -801,17 +801,10 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                 )
             except meta.MetaError:
                 return done("failed")
-            # A browser can deliver one Meta return twice (a worker or a double
-            # navigation); Meta's code works once. The settings row is locked first, so
-            # the second return waits for the first, then answers with the first's result
-            # instead of swapping the spent code (which was a 502 after a good connect).
             row = await lead_settings(desk)
             nonce = str(body.get("n") or "")
-            seen = (row.config or {}).get(CALLBACK_DONE)
-            if nonce and isinstance(seen, dict) and seen.get("n") == nonce:
-                return done(str(seen.get("result") or "connected"))
             try:
-                found = await finish_meta(desk, cfg, code, callback_url(request))
+                found = await finish_meta(desk, cfg, code, callback_url(request), row, nonce)
             except meta.MetaError:
                 # Meta refused the swap: never a 502 page. If this workspace already has
                 # its Facebook connection (an earlier return finished it), show that.
@@ -820,8 +813,6 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                     for source in await meta_sources(desk)
                 )
                 return done("connected" if connected else "failed")
-            if nonce:
-                row.config = {**(row.config or {}), CALLBACK_DONE: {"n": nonce, "result": found}}
         return done(found)
 
     @router.post("/meta/app-complete", response_model=AppCompleted)
@@ -843,12 +834,24 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             except meta.MetaError as error:
                 raise DeskError(403, str(error)) from None
             check_verifier(body, command.verifier)
-            return AppCompleted(result=await finish_meta(desk, cfg, code, callback_url(request)))
+            row = await lead_settings(desk)
+            nonce = str(body.get("n") or "")
+            found = await finish_meta(desk, cfg, code, callback_url(request), row, nonce)
+            return AppCompleted(result=found)
 
     async def finish_meta(
-        desk: LeadDesk, cfg: meta.MetaConfig, code: str, redirect_uri: str
+        desk: LeadDesk,
+        cfg: meta.MetaConfig,
+        code: str,
+        redirect_uri: str,
+        row: LeadDeskSettings,
+        nonce: str,
     ) -> str:
         """Swap Meta's code, keep the organisation's connection and its Pages (off)."""
+        # Both callback paths lock the settings row before redeeming the single-use code.
+        seen = (row.config or {}).get(CALLBACK_DONE)
+        if nonce and isinstance(seen, dict) and seen.get("n") == nonce:
+            return str(seen.get("result") or "connected")
         graph = meta.Graph(cfg)
         user = await graph.user_token(code=code, redirect_uri=redirect_uri)
         pages = await graph.pages(user.token)
@@ -857,7 +860,6 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
         account = await graph.me(user.token)
         # The organisation's own connection, sealed to it: it lists and writes the
         # datasets that lead stages go back to (Conversions API for CRM).
-        row = await lead_settings(desk)
         row.config = {
             **(row.config or {}),
             meta_capi.CONNECTION: {
@@ -931,8 +933,11 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                     updated_at=desk.now,
                 )
             )
+        result = "connected" if pages else "nopages"
+        if nonce:
+            row.config = {**row.config, CALLBACK_DONE: {"n": nonce, "result": result}}
         await desk.db.flush()
-        return "connected" if pages else "nopages"
+        return result
 
     # ----- lead stages back to Meta (Conversions API for CRM) -------------------------
 
