@@ -136,14 +136,18 @@ export function ProcessingStatusCopy({
                 : "Its transcript and lead facts are saved. No report for this seller’s calls."}
         </p>
         {progress.ai_skip.can_upgrade && progress.recording_id ? (
-          <AnalysisRetryAction
-            key={submissionId}
-            submissionId={submissionId}
-            recordingId={progress.recording_id}
-            label="Get full report"
-            fullReport
-            level={progress.ai_skip.level}
-          />
+          // No conversation (a voicemail, a network message, dead air): nothing
+          // to coach, so no full report to get (owner, 11 Dec 2026).
+          reason === "no_conversation" ? null : (
+            <AnalysisRetryAction
+              key={submissionId}
+              submissionId={submissionId}
+              recordingId={progress.recording_id}
+              label="Get full report"
+              fullReport
+              level={progress.ai_skip.level}
+            />
+          )
         ) : (
           <p>An owner or admin can get the full report for this call.</p>
         )}
