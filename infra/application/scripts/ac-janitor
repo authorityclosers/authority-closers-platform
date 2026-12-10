@@ -1310,6 +1310,12 @@ def class_bytes(r: Run, vals: dict) -> int:
     for p in words(vals["paths"]):
         if "*" in p or "?" in p:
             hits = [k for k in r.sizes if fnmatch.fnmatch(k, p)]
+            if not hits and p.count("/") > int(r.policy["disk"]["size_depth"]):
+                # Deeper than the size map (e.g. one dir per Docker volume): measure each match.
+                import glob
+                for match in sorted(glob.glob(p))[:200]:
+                    total += du_one(r.cfg, match)
+                continue
             total += sum(r.sizes[k] for k in hits
                          if not any(k.startswith(h + "/") for h in hits if h != k))
         elif p in r.sizes:
@@ -1317,10 +1323,14 @@ def class_bytes(r: Run, vals: dict) -> int:
         elif Path(p).is_file() and not Path(p).is_symlink():
             total += os.lstat(p).st_blocks * 512
         elif Path(p).exists() and p.count("/") > int(r.policy["disk"]["size_depth"]):
-            out = run(["nice", "-n", "19", "ionice", "-c3", r.cfg["DU"], "-sxB1", p], timeout=1800)
-            if out.returncode == 0 and out.stdout.split()[:1] and out.stdout.split()[0].isdigit():
-                total += int(out.stdout.split()[0])
+            total += du_one(r.cfg, p)
     return total
+
+
+def du_one(cfg: dict[str, str], path: str) -> int:
+    out = run(["nice", "-n", "19", "ionice", "-c3", cfg["DU"], "-sxB1", path], timeout=1800)
+    first = out.stdout.split()[:1]
+    return int(first[0]) if out.returncode == 0 and first and first[0].isdigit() else 0
 
 
 def budget_lines(r: Run) -> list[dict]:
@@ -1856,7 +1866,7 @@ def alert_text(cfg: dict[str, str], pol: dict, level: str, pct: float, free: int
     over = [b for b in growth.get("budgets", []) if b.get("over")]
     if over:
         lines.append("over_budget: " + "; ".join(
-            f"{b['class']} {b['bytes'] / GIB:.1f}/{b['budget'] / GIB:.0f} GB" for b in over))
+            f"{b['class']} {b['bytes'] / GIB:.1f}/{b['budget'] / GIB:g} GB" for b in over))
     last = read_json(Path(cfg["LOGDIR"]) / "last-run.json", {})
     if last.get("line"):
         lines.append(f"janitor_last_run: {last['line'][:300]}")
@@ -1947,7 +1957,7 @@ def write_manifest(r: Run) -> str:
     budgets = budget_lines(r) if r.sizes else []
     if budgets:
         md += ["", "| class | used GB | budget GB | action |", "|---|---|---|---|"]
-        md += [f"| {b['class']} | {b['bytes'] / GIB:.2f} | {b['budget'] / GIB:.0f} | {b['action']}"
+        md += [f"| {b['class']} | {b['bytes'] / GIB:.2f} | {b['budget'] / GIB:g} | {b['action']}"
                f"{' OVER' if b['over'] else ''} |" for b in budgets]
     if not r.dry:
         with (logdir / f"{r.started:%Y-%m-%d}.md").open("a", encoding="utf-8") as f:
@@ -1984,7 +1994,7 @@ def policy_lines(r: Run) -> list[str]:
             "none" if g else "no size map yet (first run or sizes step off)"))
     over = [b for b in (budget_lines(r) if r.sizes else []) if b["over"]]
     out.append("over_budget: " + ("; ".join(
-        f"{b['class']} {b['bytes'] / GIB:.1f}/{b['budget'] / GIB:.0f} GB" for b in over) or "none"))
+        f"{b['class']} {b['bytes'] / GIB:.1f}/{b['budget'] / GIB:g} GB" for b in over) or "none"))
     out.append("unbudgeted_growth: " + ("; ".join(
         f"+{f['delta'] / GIB:.2f} GB {f['path']}" for f in r.flagged) or "none"))
     biggest = sorted(r.removed, key=lambda x: -x["bytes"])[:5]

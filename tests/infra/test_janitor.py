@@ -1168,3 +1168,28 @@ def test_policy_units_and_timers() -> None:
     relay = (UNITS / "ac-janitor-relay.service").read_text()
     assert "ExecStart=/usr/local/sbin/ac-janitor-drive relay" in relay
     assert "OnCalendar=*-*-* *:00/5:20" in (UNITS / "ac-janitor-relay.timer").read_text()
+
+
+def test_budget_of_a_glob_deeper_than_the_size_map_is_measured(box: dict) -> None:
+    vroot = box["root"] / "vols"
+    for name in ("a" * 4, "b" * 4, "named"):
+        (vroot / name / "_data").mkdir(parents=True)
+    write_policy(
+        box,
+        extra=f"[class:orphan-volumes]\npaths = {vroot}/????\nbudget_gb = 1\n"
+        "action = quarantine\nenforced_by = j\nretention = q\n",
+        size_depth="1",
+    )
+    du = box["root"] / "bin" / "du"
+    du.write_text(
+        f"#!{sys.executable}\nimport sys\nprint(str(3 * 1024**3) + '\\t' + sys.argv[-1])\n"
+    )
+    du.chmod(0o755)
+    sizes = box["root"] / "sizes.json"
+    sizes.write_text(json.dumps({"/": 10 * 1024**3}))
+    out = janitor(
+        box, "run", steps=("SIZES",), AC_JANITOR_FAKE_SIZES=str(sizes), AC_JANITOR_DU=str(du)
+    )
+    assert out.returncode == 0, out.stderr
+    manifest = next(box["log"].glob("*.md")).read_text()
+    assert "| orphan-volumes | 6.00 | 1 | quarantine OVER |" in manifest  # two 4-char names
