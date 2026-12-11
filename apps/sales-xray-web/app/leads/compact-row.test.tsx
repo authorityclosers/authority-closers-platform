@@ -487,3 +487,36 @@ it("picks the lead from its face and opens a quick look from its parts", async (
   expect(onOpen).not.toHaveBeenCalled();
   expect(document.querySelector("dialog")?.textContent).toContain("came from");
 });
+
+// Owner, live bench, 12 Dec 2026: Select keeps the card; its face is the
+// tick, a tap ticks it, and it never opens the lead.
+it("keeps the card in Select, its face the tick", async () => {
+  const onToggle = vi.fn();
+  const onOpen = vi.fn();
+  const draw = (picked: boolean) =>
+    act(async () =>
+      root.render(
+        <ul>
+          <LeadLine
+            row={row}
+            onOpen={onOpen}
+            actions={{ onTap: () => undefined }}
+            compact
+            picking={{ picked }}
+            onToggle={onToggle}
+          />
+        </ul>,
+      ),
+    );
+  await draw(false);
+  const card = host.querySelector<HTMLElement>('[role="checkbox"]')!;
+  expect(card.getAttribute("aria-checked")).toBe("false");
+  await act(async () => card.click());
+  expect(onToggle).toHaveBeenCalledWith(row);
+  expect(onOpen).not.toHaveBeenCalled();
+  await draw(true);
+  expect(
+    host.querySelector('[role="checkbox"]')!.getAttribute("aria-checked"),
+  ).toBe("true");
+  expect(host.querySelector("[data-picked]")).not.toBeNull();
+});

@@ -17,6 +17,7 @@ import {
   RotateCcw,
   CalendarClock,
   AlarmClock,
+  Check,
   ChevronRight,
   Clock3,
   Hand,
@@ -323,6 +324,8 @@ export function LeadLine({
   stageTone,
   quietLate = false,
   onPick,
+  picking,
+  onToggle,
   fresh = false,
   current = false,
   at,
@@ -352,6 +355,11 @@ export function LeadLine({
   quietLate?: boolean;
   /** An owner's tick beside the row on a computer: start picking (bug report 130). */
   onPick?: (row: LeadRow) => void;
+  /** Select is on, and whether this lead is ticked: the same card, its face
+   *  the tick, a tap ticks it (owner, live bench, 12 Dec 2026: "in select
+   *  the cards go back to the old layout"). */
+  picking?: { picked: boolean } | null;
+  onToggle?: (row: LeadRow) => void;
   /** Just arrived: the row pulses once as it joins the list (competitor teardown 12). */
   fresh?: boolean;
   /** The lead open beside the list (round-2 board 3, option C): marked as
@@ -365,12 +373,15 @@ export function LeadLine({
     bind,
   } = useRowGestures({
     onSwipeRight:
-      reachable && actions?.onCall ? () => actions.onCall?.(row) : undefined,
+      !picking && reachable && actions?.onCall
+        ? () => actions.onCall?.(row)
+        : undefined,
     onSwipeLeft:
-      reachable && actions?.onMessage
+      !picking && reachable && actions?.onMessage
         ? () => actions.onMessage?.(row)
         : undefined,
-    onHold: actions?.onHold ? () => actions.onHold?.(row) : undefined,
+    onHold:
+      !picking && actions?.onHold ? () => actions.onHold?.(row) : undefined,
   });
   // A work-view row (Leads L1): the name; the stage's dot, its name and the
   // source, and an older enquiry's day; then, when someone needs to act, the
@@ -554,6 +565,8 @@ export function LeadLine({
         className={styles.leadFace}
         data-quick={tap ? "" : undefined}
         data-compact={compact ? "" : undefined}
+        data-picking={picking ? "" : undefined}
+        data-picked={picking?.picked ? "" : undefined}
         // The stage's colour, for the phone card's status strip.
         style={
           compact && stageTone
@@ -572,7 +585,18 @@ export function LeadLine({
         <button
           type="button"
           className={styles.leadButton}
+          {...(picking
+            ? {
+                role: "checkbox",
+                "aria-checked": picking.picked,
+                "aria-label": `Select ${row.name}`,
+              }
+            : {})}
           onClick={(event) => {
+            if (picking) {
+              onToggle?.(row);
+              return;
+            }
             // A tapped source, time, owner or next step opens its quick
             // look; the rest of the card opens the lead (owner, live bench,
             // 12 Dec 2026).
@@ -599,14 +623,23 @@ export function LeadLine({
             }
             onOpen(row.lead_id);
           }}
-          aria-label={`Open ${row.name}`}
+          {...(picking ? {} : { "aria-label": `Open ${row.name}` })}
         >
           {compact ? (
             <span
               className={styles.leadAvatar}
               data-face-menu={actions?.onHold ? "" : undefined}
             >
-              <Avatar name={row.name} size={40} />
+              {picking?.picked ? (
+                <span className={styles.leadTick} aria-hidden="true">
+                  <Check size={20} strokeWidth={3} />
+                </span>
+              ) : (
+                <Avatar name={row.name} size={40} />
+              )}
+              {picking && !picking.picked ? (
+                <span className={styles.leadTickRing} aria-hidden="true" />
+              ) : null}
             </span>
           ) : (
             <Avatar name={row.name} size={34} />

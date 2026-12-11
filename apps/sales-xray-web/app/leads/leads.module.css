@@ -10083,3 +10083,63 @@ fieldset.form {
     transition: none;
   }
 }
+
+/* Select on a phone keeps the card (owner, live bench, 12 Dec 2026: "in
+   select the cards go back to the old layout"): the face turns into the
+   tick, an unticked face wears a small ring, a ticked card is tinted, and
+   Call and WhatsApp step aside without moving anything. */
+.leadTick {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sx-accent);
+  color: var(--sx-surface);
+  animation: lead-tick-in 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes lead-tick-in {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+.leadTickRing {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--sx-line-strong);
+  border-radius: 50%;
+  background: var(--sx-surface);
+}
+
+.leadLine > .leadFace[data-picking] .leadButton > .leadAvatar {
+  position: relative;
+  display: grid;
+  align-self: start;
+  width: 40px;
+  height: 40px;
+}
+
+.leadFace[data-picking] .leadQuick {
+  visibility: hidden;
+}
+
+.leadLine > .leadFace[data-picked] {
+  background: color-mix(in oklab, var(--sx-accent) 8%, var(--sx-surface));
+  box-shadow: inset 3px 0 0 var(--sx-accent);
+}
+
+.leadFace[data-picking] [data-peek]:active {
+  background: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leadTick {
+    animation: none;
+  }
+}
