@@ -224,16 +224,13 @@ describe("Manage's groups (IA §1.5, last paragraph)", () => {
         item.readOnly ? `${item.label} (read only)` : item.label,
       ),
     ]);
-  const PEOPLE = ["Team & roles", "Targets & nudges"];
+  const PEOPLE = ["Team & roles"];
   const LEADS = [
-    "Facebook & forms",
-    "Choose forms",
+    "Lead sources",
     "Who gets which leads",
     "Lead stages",
     "Keep lists fresh",
-    "Other lead sources",
     "Messages & AI replies",
-    "Tags",
   ];
   const CALLS = ["Recordings & phones", "AI on calls", "Alert sounds"];
 
@@ -242,16 +239,7 @@ describe("Manage's groups (IA §1.5, last paragraph)", () => {
       ["People", PEOPLE],
       ["Leads", LEADS],
       ["Calls", CALLS],
-      [
-        "Company",
-        [
-          "Workspace",
-          "Plan & billing",
-          "Connections",
-          "Developers",
-          "Notification defaults",
-        ],
-      ],
+      ["Company", ["Workspace", "Plan & billing", "Connections", "Developers"]],
     ];
     expect(groups(OWNER)).toEqual(all);
     expect(groups(ADMIN)).toEqual(all);
@@ -267,10 +255,7 @@ describe("Manage's groups (IA §1.5, last paragraph)", () => {
         ),
       ],
       ["Calls", CALLS],
-      [
-        "Company",
-        ["Workspace (read only)", "Connections", "Notification defaults"],
-      ],
+      ["Company", ["Workspace (read only)", "Connections"]],
     ]);
   });
 

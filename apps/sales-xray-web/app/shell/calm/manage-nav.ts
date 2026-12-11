@@ -4,9 +4,10 @@
  * only, one level. Built from the same sections Settings lists today
  * (settings/settings-sections.ts) and the organisation hub's tabs
  * (organisation/hub-tabs.ts): every row opens an address that works now.
- * Sections the IA adds later (S7b) link to where their content lives today:
- * Targets & nudges and Notification defaults to Home › Team controls, Tags to
- * Leads (Manage tags), Messages to AI replies; Duplicates stays hidden.
+ * Sections without a page of their own stay hidden (later) so no row is a dead
+ * click (owner, 11 Dec): Targets & nudges and Notification defaults live in
+ * Home › Team controls, Tags in Leads › Manage tags, Duplicates later. The
+ * three rows that all opened Lead sources are one row, Lead sources.
  *
  * Who sees what (IA §1.5, last paragraph): owners and admins every group;
  * managers all but Plan & billing and Developers; viewers People and
@@ -61,11 +62,12 @@ export const MANAGE_SECTIONS: readonly Section[] = [
     href: TEAM_CONTROLS,
     also: ["/settings/targets"],
     edit: ["leads.manage"],
+    later: true,
   },
   {
     group: "leads",
     key: "facebook",
-    label: "Facebook & forms",
+    label: "Lead sources",
     href: "/settings/sources",
     also: ["/settings/forms", "/leads?tab=sources"],
     edit: ["leads.manage"],
@@ -76,6 +78,7 @@ export const MANAGE_SECTIONS: readonly Section[] = [
     label: "Choose forms",
     href: "/settings/sources",
     edit: ["leads.manage"],
+    later: true,
   },
   {
     group: "leads",
@@ -107,6 +110,7 @@ export const MANAGE_SECTIONS: readonly Section[] = [
     label: "Other lead sources",
     href: "/settings/sources",
     edit: ["leads.manage"],
+    later: true,
   },
   {
     group: "leads",
@@ -124,6 +128,7 @@ export const MANAGE_SECTIONS: readonly Section[] = [
     href: "/leads",
     also: ["/settings/tags"],
     edit: ["leads.manage"],
+    later: true,
   },
   {
     group: "leads",
@@ -199,6 +204,7 @@ export const MANAGE_SECTIONS: readonly Section[] = [
     href: TEAM_CONTROLS,
     also: ["/settings/team-alerts"],
     edit: ["leads.manage"],
+    later: true,
   },
 ];
 
