@@ -8,6 +8,7 @@ import {
   inAppInitScript,
   isAppUserAgent,
   isIPhoneApp,
+  keepInAppMark,
 } from "./in-app";
 import { phoneCallsOpener } from "./in-app-client";
 
@@ -143,4 +144,31 @@ it("knows the iPhone app by its user agent or Capacitor's platform, never Androi
     },
   };
   expect(isIPhoneApp(IPHONE_APP_UA, broken)).toBe(true);
+});
+
+it("puts the app's mark back when a restored page lost it (Back button, 11 Dec 2026)", async () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+    "Mozilla/5.0 (Linux; Android 14; 2406ERN9CI) Chrome/142.0 Mobile Safari/537.36 SalesXrayApp/1.0.172",
+  );
+  const changed = vi.fn();
+  const stop = keepInAppMark(window, changed);
+  expect(document.documentElement.hasAttribute(IN_APP_ATTRIBUTE)).toBe(true);
+  document.documentElement.removeAttribute(IN_APP_ATTRIBUTE);
+  await new Promise((done) => setTimeout(done, 0));
+  expect(document.documentElement.hasAttribute(IN_APP_ATTRIBUTE)).toBe(true);
+  document.documentElement.removeAttribute(IN_APP_ATTRIBUTE);
+  window.dispatchEvent(new Event("pageshow"));
+  expect(document.documentElement.hasAttribute(IN_APP_ATTRIBUTE)).toBe(true);
+  expect(changed).toHaveBeenCalled();
+  stop();
+});
+
+it("never marks the website as the app", () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+    "Mozilla/5.0 (Linux; Android 14) Chrome/142.0 Mobile Safari/537.36",
+  );
+  const stop = keepInAppMark(window);
+  window.dispatchEvent(new Event("pageshow"));
+  expect(document.documentElement.hasAttribute(IN_APP_ATTRIBUTE)).toBe(false);
+  stop();
 });
