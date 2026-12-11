@@ -19,7 +19,7 @@ from typing import Any, Literal, NamedTuple
 from uuid import UUID, uuid4, uuid5
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, case, delete, false, func, or_, select, text, true
+from sqlalchemy import DateTime, and_, case, cast, delete, false, func, or_, select, text, true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,6 +47,7 @@ from ac_platform.lead_desk import (
 from ac_platform.lead_desk import breaks as call_breaks
 from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk import meetings as meeting_rows
+from ac_platform.lead_desk import shelf as lead_shelf
 from ac_platform.lead_desk import tags as lead_tags
 from ac_platform.lead_desk import tasks as task_book
 from ac_platform.lead_desk.call_evidence import voicemail as heard_voicemail
@@ -2297,6 +2298,9 @@ class LeadDesk:
         since: date | None = None,
         until: date | None = None,
         shelf: Literal["archived", "bin"] | None = None,
+        shelf_details: bool = False,
+        moved_by: UUID | None = None,
+        has_shelf_reason: bool | None = None,
         tag: UUID | None = None,
         catalogue: str | None = None,
         campaign: str | None = None,
@@ -2348,6 +2352,31 @@ class LeadDesk:
                 where.append(Lead.binned_at.is_not(None))
             else:
                 where.extend((Lead.archived_at.is_not(None), Lead.binned_at.is_(None)))
+            if moved_by is not None or has_shelf_reason is not None:
+                if not self.viewer.can_manage:
+                    raise DeskError(403, "Only managers can filter by who moved a lead or why.")
+                if moved_by is not None:
+                    mover = (
+                        Lead.binned_by_person_id if shelf == "bin" else Lead.archived_by_person_id
+                    )
+                    where.append(mover == moved_by)
+                if has_shelf_reason is not None:
+                    moved_at = Lead.binned_at if shelf == "bin" else Lead.archived_at
+                    move = "bin" if shelf == "bin" else "archive"
+                    has_reason = (
+                        select(LeadEvent.id)
+                        .where(
+                            LeadEvent.tenant_id == Lead.tenant_id,
+                            LeadEvent.lead_id == Lead.id,
+                            cast(LeadEvent.data["shelf_at"].as_string(), DateTime(timezone=True))
+                            == moved_at,
+                            LeadEvent.kind == "edited",
+                            LeadEvent.data["shelf"].as_string() == move,
+                            LeadEvent.data["shelf_reason"].as_string().is_not(None),
+                        )
+                        .exists()
+                    )
+                    where.append(has_reason if has_shelf_reason else ~has_reason)
             created = view = when = None
             side = None
         elif created == "history":
@@ -2633,8 +2662,10 @@ class LeadDesk:
             )
         ).all()
         rows = await self._rows(leads)
-        if fresh:
+        if fresh or (shelf is not None and shelf_details):
             rows = await self._with_desktop_list_fields(leads, rows)
+        if shelf is not None and shelf_details:
+            rows = await lead_shelf.add_row_details(self, shelf, leads, rows)
         if inactive_only or mark_older:
             rows = await self.mark_older(rows)
         if view == "to_call" and waiting:

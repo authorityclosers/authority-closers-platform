@@ -10,6 +10,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { AcquisitionShell } from "../../acquisition-shell";
+import { useDesktopUi } from "../../shell/calm/desktop-ui";
 import { SignedOutWelcome } from "../../shell/signed-out-welcome";
 import { PageHeader, SkeletonRow } from "../../ui/kit";
 import { useWorkspaceAccess } from "../../workspace-access";
@@ -17,6 +18,7 @@ import { handOverLead } from "../lead-handoff";
 import { readMe } from "../leads-client";
 import type { Shelf } from "../shelf-client";
 import { ShelfView } from "../shelf-view";
+import { ServerLeadViews } from "../calm/saved-views";
 
 /** Owners and admins open the Bin (shelf.py, DELETERS). */
 export const BIN_ROLES = new Set(["owner", "admin"]);
@@ -37,19 +39,31 @@ export function ShelfRoute() {
   const router = useRouter();
   const params = useSearchParams();
   const asked: Shelf = params.get("shelf") === "bin" ? "bin" : "archived";
-  const [role, setRole] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<{
+    who: string;
+    role: string;
+    canManage: boolean;
+  } | null>(null);
+  const calm = useDesktopUi();
   const authenticated =
     access?.authenticated === true &&
     access.status === "ready" &&
     !!access.context;
   const who = `${access?.context?.personId}:${access?.context?.tenantId}`;
+  const role = viewer?.who === who ? viewer.role : null;
 
   useEffect(() => {
     if (!authenticated) return;
     const controller = new AbortController();
     readMe(controller.signal).then(
-      (me) => setRole(me.role),
-      () => setRole(""),
+      (me) => {
+        if (!controller.signal.aborted)
+          setViewer({ who, role: me.role, canManage: me.can_manage });
+      },
+      () => {
+        if (!controller.signal.aborted)
+          setViewer({ who, role: "", canManage: false });
+      },
     );
     return () => controller.abort();
   }, [authenticated, who]);
@@ -74,13 +88,33 @@ export function ShelfRoute() {
   const canBin = role !== null && BIN_ROLES.has(role);
   // A seller who follows a Bin link lands on Archived.
   const shelf: Shelf = asked === "bin" && canBin ? "bin" : "archived";
+  const title = shelf === "bin" ? "Bin" : "Archived";
   return (
-    <AcquisitionShell authenticated active="leads">
-      <PageHeader
-        title={shelf === "bin" ? "Bin" : "Archived"}
-        titleInBar
-        back={{ href: "/leads", label: "Leads" }}
-      />
+    <AcquisitionShell
+      authenticated
+      active="leads"
+      calmPage={
+        calm
+          ? {
+              section: "Leads",
+              label: title,
+              leadViews: (
+                <ServerLeadViews
+                  key={who}
+                  canShare={viewer?.canManage === true}
+                />
+              ),
+            }
+          : undefined
+      }
+    >
+      {calm ? null : (
+        <PageHeader
+          title={title}
+          titleInBar
+          back={{ href: "/leads", label: "Leads" }}
+        />
+      )}
       {role === null ? (
         Array.from({ length: 6 }, (_, index) => <SkeletonRow key={index} />)
       ) : (
@@ -88,6 +122,7 @@ export function ShelfRoute() {
           key={`${who}:${shelf}`}
           shelf={shelf}
           canBin={canBin}
+          canManage={viewer?.canManage === true}
           onShelf={(next) =>
             router.replace(`/leads/shelf?shelf=${next}`, { scroll: false })
           }

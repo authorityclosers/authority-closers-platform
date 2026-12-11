@@ -45,6 +45,7 @@ import {
 import { AcquisitionShell } from "../acquisition-shell";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { CalmLeadsToolbar, CalmListActions } from "./calm/leads-toolbar";
+import { ServerLeadViews } from "./calm/saved-views";
 import calmStyles from "./calm/leads-toolbar.module.css";
 import { OlderNotice } from "../shell/calm/older/older-notice";
 import { useCommandSource, type CommandSource } from "../ui/command-registry";
@@ -523,6 +524,22 @@ export function LeadsRoute({
   useEffect(() => {
     if (legacySettings) router.replace(legacySettings);
   }, [legacySettings, router]);
+  useEffect(() => {
+    if (
+      !calm ||
+      (requested !== "tasks" && requested !== "work") ||
+      params.get("lead")
+    )
+      return;
+    const bucket = params.get("tasks");
+    const view =
+      requested === "work"
+        ? "work"
+        : bucket === "overdue" || bucket === "upcoming"
+          ? bucket
+          : "today";
+    router.replace(`/tasks?view=${view}`, { scroll: false });
+  }, [calm, requested, params, router]);
   // A lead handed over by the Chrome extension opens Add lead, filled in. It
   // travels after "#", so the lead's details never reach a server or its logs.
   const hash = useSyncExternalStore(onHashChange, readHash, () => "");
@@ -666,6 +683,7 @@ export function LeadsRoute({
   // this round, in the list's order. A lead opened any other way is one-off.
   const [queue, setQueue] = useState<ReadonlySet<string> | null>(null);
   const order = useRef<readonly string[]>([]);
+  const [peekOrder, setPeekOrder] = useState<readonly string[]>([]);
   // The round's controls (competitor teardown 2): Skip sends a lead to the
   // end, leads just tried are passed over on Continue, a closed round pauses,
   // and its end says what it did.
@@ -1661,6 +1679,7 @@ export function LeadsRoute({
       const next = new URLSearchParams(window.location.search);
       if (!next.has("lead")) return;
       next.delete("lead");
+      if (calm) next.delete("full");
       const query = next.toString();
       window.history.replaceState(
         window.history.state,
@@ -1683,6 +1702,7 @@ export function LeadsRoute({
     next: LeadIntent | null = null,
     at: string | null = null,
   ) => {
+    if (calm && wide) setPeekOrder(order.current);
     setLinkDone(hash);
     markPushLink(hash);
     setHolding(null);
@@ -2244,10 +2264,23 @@ export function LeadsRoute({
       : [];
   // A wide screen shows the lead beside the list (owner, 31 Oct 2026: the
   // computer's full width, a list and a detail pane); elsewhere a sheet.
+  const fullLeadRequested = calm && params.get("full") === "1";
+  const previewShown =
+    calmList &&
+    wide &&
+    !!shownLead &&
+    !shownIntent &&
+    !queue &&
+    !fullLeadRequested;
+  const peekIndex = shownLead ? peekOrder.indexOf(shownLead) : -1;
+  const previewAddress = new URLSearchParams(addressKey);
+  if (shownLead) previewAddress.set("lead", shownLead);
+  previewAddress.set("full", "1");
   const paneShown =
     wide &&
     stageView &&
     view !== TEST &&
+    !fullLeadRequested &&
     (calmList ? !!shownLead : !tableMode || !!shownLead);
   const leadSheet = (inline: boolean) =>
     shownLead ? (
@@ -2258,6 +2291,35 @@ export function LeadsRoute({
         intent={shownIntent}
         linkedCall={!openLead && fromLink ? afterCallLink : null}
         focusAt={openLead ? focusAt : null}
+        peek={
+          inline && previewShown && view !== TEST
+            ? {
+                close: () => {
+                  closeLead();
+                  window.requestAnimationFrame(() =>
+                    document
+                      .querySelector<HTMLElement>(
+                        `table[aria-label="Leads"] [data-row-key="${CSS.escape(shownLead)}"] th button`,
+                      )
+                      ?.focus(),
+                  );
+                },
+                previous:
+                  peekIndex > 0
+                    ? () => open(peekOrder[peekIndex - 1])
+                    : undefined,
+                next:
+                  peekIndex >= 0 && peekIndex + 1 < peekOrder.length
+                    ? () => open(peekOrder[peekIndex + 1])
+                    : undefined,
+                place:
+                  peekIndex >= 0
+                    ? `${peekIndex + 1} of ${matching ?? peekOrder.length}`
+                    : undefined,
+                href: `/leads?${previewAddress}`,
+              }
+            : null
+        }
         onClose={closeLead}
         onChanged={refresh}
         onCallNext={callNextFromLead}
@@ -2299,7 +2361,32 @@ export function LeadsRoute({
       active="leads"
       calmPage={
         calmList
-          ? { section: "Leads", label: calmLabel, count: matching }
+          ? {
+              section: "Leads",
+              label: calmLabel,
+              count: matching,
+              leadViews: (
+                <ServerLeadViews
+                  key={contextKey}
+                  active={params.get("saved")}
+                  filter={filterOf({
+                    more: shownMore,
+                    scope: view === TEST ? "team" : scope,
+                    stage:
+                      view === TEST || view === OPENING_STAGE ? null : view,
+                    pipeline,
+                    owner:
+                      view !== TEST && scope === "team"
+                        ? (sellerOwner ?? undefined)
+                        : undefined,
+                    search: query,
+                    test: view === TEST,
+                  })}
+                  display={{ sort: shownMore?.sort, order: shownMore?.order }}
+                  canShare={can}
+                />
+              ),
+            }
           : undefined
       }
     >
@@ -2637,7 +2724,10 @@ export function LeadsRoute({
           ) : stageView ? (
             // The list takes the whole width until a lead is open (persona QA,
             // 31 Oct 2026: an empty pane left 1,000 px of nothing at 1920).
-            <WorkSplit pane={paneShown ? leadSheet(true) : null}>
+            <WorkSplit
+              compactPane={previewShown}
+              pane={paneShown ? leadSheet(true) : null}
+            >
               {calmList ? (
                 <CalmLeadsToolbar
                   key={contextKey}
@@ -2737,6 +2827,7 @@ export function LeadsRoute({
                 stagePick={stagePickEmpty}
                 onOrder={(leadIds, recent) => {
                   order.current = leadIds;
+                  if (calm && wide) setPeekOrder(leadIds);
                   setTried((now) =>
                     now.join(" ") === recent.join(" ") ? now : recent,
                   );

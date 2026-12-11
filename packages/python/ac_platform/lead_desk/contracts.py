@@ -224,6 +224,9 @@ class LeadRow(Model):
     # Lists on the desk never hold either; a search and the Archived and Bin lists do.
     archived_at: datetime | None = None
     binned_at: datetime | None = None
+    shelf_actor_id: UUID | None = Field(default=None, exclude_if=lambda value: value is None)
+    shelf_actor_name: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    shelf_reason: str | None = Field(default=None, exclude_if=lambda value: value is None)
     # The workspace's tags on this lead, in the workspace's order (migration 0165).
     tags: tuple[TagChip, ...] = ()
     last_activity_at: datetime | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -623,7 +626,7 @@ class LeadsShelved(Model):
     ones already where they were asked to go, and ones not here (or not yours)."""
 
     schema_: Literal["lead-desk/1"] = Field(SCHEMA, alias="schema")
-    action: Literal["archive", "bin", "restore_archive", "restore_bin"]
+    action: Literal["archive", "bin", "restore_archive", "restore_bin", "bin_to_archive"]
     changed: int
     unchanged: int
     not_found: int
@@ -954,6 +957,7 @@ TaskSource = Literal["seller", "after_call", "note", "message", "commitment", "a
 APP_CHANGE_UNDO_DAYS = 7
 TaskSnoozeChoice = Literal["15m", "1h", "evening", "tomorrow", "week"]
 TaskBucket = Literal["overdue", "today", "upcoming"]
+TaskListBucket = Literal["overdue", "today", "upcoming", "done"]
 
 
 class TaskView(Model):
@@ -2065,6 +2069,7 @@ class BulkJobCommand(Command):
         "bin",
         "restore_archive",
         "restore_bin",
+        "bin_to_archive",
         "tag",
         "untag",
     ]
@@ -2221,6 +2226,22 @@ class ShelveLeads(Command):
 
     command_id: UUID
     lead_ids: tuple[UUID, ...] = Field(min_length=1, max_length=2000)
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class ShelfHistoryEntry(Model):
+    entry_id: UUID
+    at: datetime
+    actor: str | None = None
+    count: int
+    lead_name: str | None = None
+    undo_job_id: UUID | None = None
+    undone: bool = False
+
+
+class ShelfHistory(Model):
+    restored: tuple[ShelfHistoryEntry, ...]
+    deleted: tuple[ShelfHistoryEntry, ...] = ()
 
 
 class RestoreLeads(Command):

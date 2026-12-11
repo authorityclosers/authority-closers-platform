@@ -9,7 +9,15 @@
  * your own has no lead (migration 0147): its row says so and opens nothing.
  */
 
-import { Check, Clock, CloudOff, ListTodo, MapPin, Plus } from "lucide-react";
+import {
+  Check,
+  Clock,
+  CloudOff,
+  ListTodo,
+  MapPin,
+  Plus,
+  RotateCcw,
+} from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 
@@ -26,6 +34,7 @@ import {
   taskAction,
   type TaskBucket,
   type TaskList,
+  type TaskListing,
   type ListedTask,
   type TaskSnoozeChoice,
 } from "./leads-client";
@@ -45,7 +54,7 @@ const AddTaskSheet = dynamic(
   { ssr: false },
 );
 
-type Loaded = TaskList & { view: TaskBucket; round: number };
+type Loaded = TaskList & { view: TaskListing; round: number };
 
 /** A write the phone kept counts as made: it goes when Sales X-Ray answers. */
 function kept(reason: unknown): reason is LeadsError {
@@ -75,23 +84,28 @@ export function TasksView({
   onOpen,
   now = () => new Date(),
   me = null,
+  desktopView,
+  onView,
 }: {
   onOpen: (leadId: string) => void;
   now?: () => Date;
   /** The viewer: a task that isn't theirs says whose it is. */
   me?: string | null;
+  desktopView?: TaskListing;
+  onView?: (view: TaskListing) => void;
 }) {
   // Home's "N overdue" opens Overdue (?tasks=overdue); Today otherwise.
-  const [view, setView] = useState<TaskBucket>(() => {
+  const [localView, setView] = useState<TaskBucket>(() => {
     if (typeof window === "undefined") return "today";
     const asked = new URLSearchParams(window.location.search).get("tasks");
     return asked === "overdue" || asked === "upcoming" ? asked : "today";
   });
+  const view = desktopView ?? localView;
   const [round, setRound] = useState(0);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // A read that failed: its words, for the list's own Try again.
   const [failed, setFailed] = useState<{
-    view: TaskBucket;
+    view: TaskListing;
     round: number;
     message: string;
   } | null>(null);
@@ -243,12 +257,21 @@ export function TasksView({
       <div className={styles.head}>
         <Segmented
           label="Which tasks"
-          items={BUCKETS.map((bucket) => ({
-            key: bucket.key,
-            label: bucketLabel(bucket, shown?.counts ?? loaded?.counts ?? null),
-          }))}
+          items={[
+            ...BUCKETS.map((bucket) => ({
+              key: bucket.key,
+              label: bucketLabel(
+                bucket,
+                shown?.counts ?? loaded?.counts ?? null,
+              ),
+            })),
+            ...(desktopView ? [{ key: "done" as const, label: "Done" }] : []),
+          ]}
           value={view}
-          onChange={setView}
+          onChange={(next) => {
+            if (onView) onView(next);
+            else if (next !== "done") setView(next);
+          }}
         />
         <button
           type="button"
@@ -286,14 +309,16 @@ export function TasksView({
               ? "Nothing overdue"
               : view === "today"
                 ? "Nothing due today"
-                : "Nothing coming up"
+                : view === "done"
+                  ? "No completed tasks"
+                  : "Nothing coming up"
           }
-          text="Add one with +."
+          text={view === "done" ? undefined : "Add one with +."}
         />
       ) : (
         <ol
           className={styles.list}
-          aria-label={`${view} tasks, earliest first`}
+          aria-label={`${view} tasks, ${view === "done" ? "latest" : "earliest"} first`}
         >
           {tasks.map((task) => {
             const kind = kindOf(task.kind);
@@ -347,23 +372,36 @@ export function TasksView({
                   </span>
                 )}
                 <span className={styles.acts}>
-                  <button
-                    type="button"
-                    className={styles.act}
-                    aria-label={`Later: ${task.title}`}
-                    onClick={() => setLater(task)}
-                  >
-                    <Clock size={18} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.act}
-                    data-done=""
-                    aria-label={`Done: ${task.title}`}
-                    onClick={() => void done(task)}
-                  >
-                    <Check size={18} aria-hidden="true" />
-                  </button>
+                  {view === "done" ? (
+                    <button
+                      type="button"
+                      className={styles.act}
+                      aria-label={`Reopen: ${task.title}`}
+                      onClick={() => void undo(task)}
+                    >
+                      <RotateCcw size={18} aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className={styles.act}
+                        aria-label={`Later: ${task.title}`}
+                        onClick={() => setLater(task)}
+                      >
+                        <Clock size={18} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.act}
+                        data-done=""
+                        aria-label={`Done: ${task.title}`}
+                        onClick={() => void done(task)}
+                      >
+                        <Check size={18} aria-hidden="true" />
+                      </button>
+                    </>
+                  )}
                 </span>
               </li>
             );
@@ -397,7 +435,9 @@ export function TasksView({
           onAdded={(at) => {
             setAdding((form) => ({ ...form, open: false }));
             // The list shows the tab the new task landed in.
-            setView(bucketFor(at, now()));
+            const next = bucketFor(at, now());
+            if (onView) onView(next);
+            else setView(next);
             reload();
           }}
         />

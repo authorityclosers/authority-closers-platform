@@ -199,6 +199,17 @@ export async function runWithUndo(
 ): Promise<BulkJob> {
   const job = await runBulkJob(change, command);
   forgetLoads();
+  if (
+    job.changed &&
+    [
+      "archive",
+      "bin",
+      "restore_archive",
+      "restore_bin",
+      "bin_to_archive",
+    ].includes(job.action)
+  )
+    window.dispatchEvent(new Event(SHELF_CHANGED));
   const failed = job.failed.reduce((sum, item) => sum + item.count, 0);
   notify({
     id: "bulk-job",
@@ -246,6 +257,7 @@ export async function runWithUndo(
 
 /** A bulk change was undone: the list reads again. */
 export const UNDONE_EVENT = "sx-leads-bulk-undone";
+export const SHELF_CHANGED = "sx-leads-shelf-changed";
 
 /**
  * Tags on many leads (migration 0165): one bulk job that adds or takes off
@@ -461,18 +473,21 @@ export function TableBulkBar({
   actions,
   onClear,
   banner,
+  calm = false,
 }: {
   count: number;
   busy: boolean;
   actions: ManageActions;
   onClear: () => void;
   banner: ReactNode;
+  calm?: boolean;
 }) {
   const off = !count || busy;
   return (
     <div className={styles.deskWrap} data-select-bar="">
       <div
         className={styles.deskBar}
+        data-calm-bulk={calm || undefined}
         role="toolbar"
         aria-label="Selected leads"
       >
@@ -500,16 +515,18 @@ export function TableBulkBar({
           <Layers size={18} aria-hidden="true" />
           Change stage
         </button>
-        <button
-          type="button"
-          className={styles.deskAction}
-          disabled={off}
-          onClick={actions.onTag}
-        >
-          <Tag size={18} aria-hidden="true" />
-          Add tag
-        </button>
-        {actions.onArchive ? (
+        {calm ? null : (
+          <button
+            type="button"
+            className={styles.deskAction}
+            disabled={off}
+            onClick={actions.onTag}
+          >
+            <Tag size={18} aria-hidden="true" />
+            Add tag
+          </button>
+        )}
+        {actions.onArchive && !calm ? (
           <button
             type="button"
             className={styles.deskAction}
@@ -521,7 +538,19 @@ export function TableBulkBar({
           </button>
         ) : null}
         <MoreMenu
-          items={moreItems(actions, false)}
+          items={
+            calm
+              ? [
+                  {
+                    key: "tag",
+                    label: "Add tag",
+                    icon: <Tag size={18} aria-hidden="true" />,
+                    run: actions.onTag,
+                  },
+                  ...moreItems(actions, true),
+                ]
+              : moreItems(actions, false)
+          }
           trigger={(open, toggle) => (
             <button
               type="button"
@@ -531,7 +560,7 @@ export function TableBulkBar({
               aria-expanded={open}
               onClick={toggle}
             >
-              More
+              {calm ? "More actions" : "More"}
               <ChevronDown size={16} aria-hidden="true" />
             </button>
           )}
@@ -666,14 +695,17 @@ export function ShelfSheet({
   selection,
   onClose,
   onDone,
+  calm = false,
 }: {
   open: boolean;
   action: "archive" | "bin";
   selection: Selection;
   onClose: () => void;
   onDone: () => void;
+  calm?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
+  const [shelfReason, setShelfReason] = useState("");
   // One command per confirm: a retry never acts twice.
   const [command] = useState(commandId);
   const count = selectionCount(selection);
@@ -682,7 +714,16 @@ export function ShelfSheet({
   const go = async () => {
     setBusy(true);
     try {
-      await runWithUndo({ ...selectionRequest(selection), action }, command);
+      await runWithUndo(
+        {
+          ...selectionRequest(selection),
+          action,
+          ...(calm && shelfReason.trim()
+            ? { reason_note: shelfReason.trim() }
+            : {}),
+        },
+        command,
+      );
       onDone();
     } catch (reason) {
       notify({
@@ -727,8 +768,20 @@ export function ShelfSheet({
       <p className={styles.sheetText}>
         {archive
           ? "They leave your lists and counts. History, notes and messages are kept. Bring them back any time from Archived."
-          : "You can restore them for 30 days. After that they're deleted for good."}
+          : calm
+            ? "They stay in the Bin until an owner or admin restores or deletes them for good."
+            : "You can restore them for 30 days. After that they're deleted for good."}
       </p>
+      {calm ? (
+        <label className={styles.shelfReason}>
+          Reason <span>(optional)</span>
+          <textarea
+            value={shelfReason}
+            maxLength={500}
+            onChange={(event) => setShelfReason(event.target.value)}
+          />
+        </label>
+      ) : null}
     </Sheet>
   );
 }

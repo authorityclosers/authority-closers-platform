@@ -54,7 +54,9 @@ APPLIED: Final = "lead_desk.bulk_job.applied"
 UNDONE: Final = "lead_desk.bulk_job.undone"
 BEFORE: Final = "bulk_before"
 JOB: Final = "bulk_job"
-SHELF_ACTIONS: Final = frozenset({"archive", "bin", "restore_archive", "restore_bin"})
+SHELF_ACTIONS: Final = frozenset(
+    {"archive", "bin", "restore_archive", "restore_bin", "bin_to_archive"}
+)
 # Tags (migration 0165, tags.py): a lead's revision stays, so Undo reverses exactly what the
 # job changed on each lead, whatever else changed since.
 TAG_ACTIONS: Final = frozenset({"tag", "untag"})
@@ -108,12 +110,12 @@ def _one(job_id: UUID, lead_id: UUID) -> UUID:
     return uuid5(job_id, str(lead_id))
 
 
-def _shelf_command(job_id: UUID) -> UUID:
+def shelf_command(job_id: UUID) -> UUID:
     return uuid5(job_id, "shelf")
 
 
 def _shelf_one(job_id: UUID, lead_id: UUID) -> UUID:
-    return uuid5(_shelf_command(job_id), f"shelf:{lead_id}")
+    return uuid5(shelf_command(job_id), f"shelf:{lead_id}")
 
 
 def _filter_record(selection: LeadFilter) -> dict[str, Any]:
@@ -259,7 +261,7 @@ async def run(desk: LeadDesk, command: BulkJobCommand) -> BulkJob:
         raise DeskError(422, "Choose a tag.")
     # Lock what this person may change, in id order; a lead in the Bin only for a restore.
     scope = [desk._visible(), Lead.id.in_(wanted)]
-    if command.action != "restore_bin":
+    if command.action not in {"restore_bin", "bin_to_archive"}:
         scope.append(Lead.binned_at.is_(None))
     leads = list(
         await desk.db.scalars(select(Lead).where(*scope).order_by(Lead.id).with_for_update())
@@ -297,9 +299,10 @@ async def run(desk: LeadDesk, command: BulkJobCommand) -> BulkJob:
             await shelf.move(
                 desk,
                 command.action,  # type: ignore[arg-type]
-                _shelf_command(job_id),
+                shelf_command(job_id),
                 [lead.id for lead in leads],
                 via="bulk",
+                reason=command.reason_note,
             )
         one = _shelf_one
     else:
@@ -579,18 +582,25 @@ async def _undo_tags(
     return BulkUndone(job_id=job_id, **result)
 
 
-async def history(desk: LeadDesk, limit: int = 20) -> BulkJobs:
+async def history(
+    desk: LeadDesk, limit: int = 20, *, action: str | None = None, since: datetime | None = None
+) -> BulkJobs:
     """The workspace's recent bulk changes, newest first (owners, admins and managers)."""
     if not desk.viewer.can_manage:
         raise DeskError(403, "Only owners, admins and managers see bulk changes.")
+    conditions = [
+        AuditEvent.tenant_id == desk.tenant_id,
+        AuditEvent.resource_type == RESOURCE,
+        AuditEvent.action == APPLIED,
+    ]
+    if action is not None:
+        conditions.append(AuditEvent.payload["action"].as_string() == action)
+    if since is not None:
+        conditions.append(AuditEvent.occurred_at >= since)
     jobs = (
         await desk.db.scalars(
             select(AuditEvent)
-            .where(
-                AuditEvent.tenant_id == desk.tenant_id,
-                AuditEvent.resource_type == RESOURCE,
-                AuditEvent.action == APPLIED,
-            )
+            .where(*conditions)
             .order_by(AuditEvent.sequence_no.desc())
             .limit(max(1, min(limit, 50)))
         )

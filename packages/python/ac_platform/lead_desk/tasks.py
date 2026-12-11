@@ -37,6 +37,7 @@ from ac_platform.lead_desk.contracts import (
     TaskChange,
     TaskCommand,
     TaskList,
+    TaskListBucket,
     TaskSnooze,
     TaskView,
 )
@@ -236,7 +237,7 @@ class TaskBook:
             ).all()
         )
 
-    async def listing(self, which: TaskBucket, person: UUID | None = None) -> TaskList:
+    async def listing(self, which: TaskListBucket, person: UUID | None = None) -> TaskList:
         """A seller's open tasks: overdue, today or upcoming, earliest first, and how many
         of each. Their own, and the ones they added on someone else's lead or on a lead with
         no owner yet (owner bugs 218-219, 15 Nov 2026: an owner who adds a task on a
@@ -256,7 +257,6 @@ class TaskBook:
         mine = and_(
             LeadTask.tenant_id == self.tenant_id,
             or_(LeadTask.owner_person_id == who, LeadTask.created_by_person_id == who),
-            LeadTask.status == OPEN,
             LeadTask.kind.not_in(CALLING_KINDS),
             shown,
         )
@@ -269,18 +269,25 @@ class TaskBook:
             "today": and_(LeadTask.starts_at > late, LeadTask.starts_at < today_end),
             "upcoming": LeadTask.starts_at >= today_end,
         }
+        open_tasks = and_(mine, LeadTask.status == OPEN)
         counts = {
-            name: int(await self.db.scalar(select(func.count()).where(mine, rule)) or 0)
+            name: int(await self.db.scalar(select(func.count()).where(open_tasks, rule)) or 0)
             for name, rule in windows.items()
         }
+        condition = (
+            LeadTask.status == "done"
+            if which == "done"
+            else and_(LeadTask.status == OPEN, windows[which])
+        )
+        order = LeadTask.done_at.desc() if which == "done" else LeadTask.starts_at
         rows = (
             await self.db.execute(
                 select(LeadTask, Lead.name)
                 .outerjoin(
                     Lead, and_(Lead.id == LeadTask.lead_id, Lead.tenant_id == LeadTask.tenant_id)
                 )
-                .where(mine, windows[which])
-                .order_by(LeadTask.starts_at, LeadTask.id)
+                .where(mine, condition)
+                .order_by(order, LeadTask.id)
                 .limit(LIST_LIMIT)
             )
         ).all()

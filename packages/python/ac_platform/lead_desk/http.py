@@ -173,6 +173,7 @@ from ac_platform.lead_desk.contracts import (
     Senders,
     SenderView,
     SettingsCommand,
+    ShelfHistory,
     ShelveLeads,
     SimulationPick,
     Soon,
@@ -186,10 +187,10 @@ from ac_platform.lead_desk.contracts import (
     TakingLeads,
     TargetsCommand,
     TaskAction,
-    TaskBucket,
     TaskChange,
     TaskCommand,
     TaskList,
+    TaskListBucket,
     TaskSnooze,
     TaskView,
     Team,
@@ -370,6 +371,9 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         since: date | None = None,
         until: date | None = None,
         shelf: Literal["archived", "bin"] | None = None,
+        shelf_details: bool = False,
+        moved_by: UUID | None = None,
+        has_shelf_reason: bool | None = None,
         tag: UUID | None = None,
         catalogue: str | None = Query(default=None, max_length=200),
         campaign: str | None = Query(default=None, max_length=200),
@@ -392,6 +396,9 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                     "page",
                     "import_batch",
                     "shelf",
+                    "shelf_details",
+                    "moved_by",
+                    "has_shelf_reason",
                     "scope",
                     "stage",
                     "search",
@@ -457,6 +464,9 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                 since=since,
                 until=until,
                 shelf=shelf,
+                shelf_details=shelf_details,
+                moved_by=moved_by,
+                has_shelf_reason=has_shelf_reason,
                 tag=tag,
                 catalogue=catalogue,
                 campaign=campaign,
@@ -908,6 +918,14 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         async with desk_for(request, response, write=True) as lead_desk:
             return await bulk_jobs.undo(lead_desk, job_id)
 
+    @router.get("/leads/shelf-history", response_model=ShelfHistory)
+    async def shelf_history(
+        request: Request, response: Response, section: Literal["archived", "bin"]
+    ) -> ShelfHistory:
+        no_query(request, frozenset({"section"}))
+        async with desk_for(request, response) as lead_desk:
+            return await shelf.history(lead_desk, section)
+
     @router.post("/leads/archive", response_model=LeadsShelved, response_model_by_alias=True)
     async def archive_leads(
         command: ShelveLeads, request: Request, response: Response
@@ -915,14 +933,18 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         """Owners, admins and managers archive leads: off every list, restorable (shelf.py)."""
         no_query(request)
         async with desk_for(request, response, write=True) as lead_desk:
-            return await shelf.move(lead_desk, "archive", command.command_id, command.lead_ids)
+            return await shelf.move(
+                lead_desk, "archive", command.command_id, command.lead_ids, reason=command.reason
+            )
 
     @router.post("/leads/bin", response_model=LeadsShelved, response_model_by_alias=True)
     async def bin_leads(command: ShelveLeads, request: Request, response: Response) -> LeadsShelved:
-        """Owners and admins delete leads to the Bin: restorable for 30 days (shelf.py)."""
+        """Owners and admins move leads to the Bin, where they can be restored (shelf.py)."""
         no_query(request)
         async with desk_for(request, response, write=True) as lead_desk:
-            return await shelf.move(lead_desk, "bin", command.command_id, command.lead_ids)
+            return await shelf.move(
+                lead_desk, "bin", command.command_id, command.lead_ids, reason=command.reason
+            )
 
     @router.post("/leads/restore", response_model=LeadsShelved, response_model_by_alias=True)
     async def restore_leads(
@@ -1167,7 +1189,7 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
     async def list_tasks(
         request: Request,
         response: Response,
-        view: TaskBucket = "today",
+        view: TaskListBucket = "today",
         person: UUID | None = None,
     ) -> TaskList:
         """A seller's open tasks: overdue, today or upcoming, and how many of each."""

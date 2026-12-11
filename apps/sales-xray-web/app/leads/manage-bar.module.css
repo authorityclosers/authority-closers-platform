@@ -361,6 +361,50 @@
   }
 }
 
+@media (min-width: 900px) {
+  :global([data-ui="calm"]) .deskBar[data-calm-bulk] {
+    min-height: 39px;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding-inline: 12px;
+    border: 1px solid var(--sx-hairline);
+    border-radius: 8px;
+    background: var(--sx-surface);
+    color: var(--lx-ink);
+    box-shadow: var(--lx-shadow-1);
+  }
+
+  :global([data-ui="calm"])
+    .deskBar[data-calm-bulk]
+    :is(.deskAction, .deskClear, .deskCount) {
+    min-height: 29px;
+    color: var(--lx-ink);
+    font: var(--sx-text-label);
+  }
+
+  :global([data-ui="calm"]) .shelfReason {
+    display: grid;
+    gap: 5px;
+    margin: 12px 0;
+    font: var(--sx-text-label);
+  }
+
+  :global([data-ui="calm"]) .shelfReason span {
+    color: var(--sx-muted);
+    font: var(--sx-text-meta);
+  }
+
+  :global([data-ui="calm"]) .shelfReason textarea {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid var(--lx-line);
+    border-radius: 6px;
+    background: var(--sx-surface);
+    color: var(--lx-ink);
+    font: var(--sx-text-body);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .phoneTop,
   .deskBar,

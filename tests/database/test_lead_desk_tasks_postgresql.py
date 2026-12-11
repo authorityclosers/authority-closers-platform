@@ -99,6 +99,10 @@ def test_at15_the_next_action_is_the_earliest_open_task_and_at12_a_retry_makes_n
             stored = await here.stored(lead_id)
             assert stored.next_action_at is None
             assert (await here.detail(lead_id))["tasks"] == []
+            done = await here.client.get(f"{BASE}/tasks", params={"view": "done"})
+            assert done.status_code == 200, done.text
+            assert [item["task_id"] for item in done.json()["tasks"]] == [first.json()["task_id"]]
+            assert sum(done.json()["counts"].values()) == 0
 
             # Undo brings the call-back back, and the next action with it.
             undone = await act(here, {**sooner, "revision": 2}, "undo")

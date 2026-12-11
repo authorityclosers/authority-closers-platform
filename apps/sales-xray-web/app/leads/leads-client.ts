@@ -105,6 +105,9 @@ export type LeadRow = {
   /** Archive and Bin (shelf API): when it was archived or moved to the Bin. */
   archived_at?: string | null;
   binned_at?: string | null;
+  shelf_actor_id?: string | null;
+  shelf_actor_name?: string | null;
+  shelf_reason?: string | null;
   /** The workspace's tags on this lead, in the workspace's order (0165). */
   tags?: TagChip[];
 };
@@ -1163,6 +1166,7 @@ export type TaskKind =
   | "meeting"
   | "other";
 export type TaskBucket = "overdue" | "today" | "upcoming";
+export type TaskListing = TaskBucket | "done";
 export type TaskSnoozeChoice = "15m" | "1h" | "evening" | "tomorrow" | "week";
 
 export type TaskView = {
@@ -1215,7 +1219,7 @@ export type NewTask = {
 };
 
 /** A seller's open tasks in one bucket, earliest first, with every bucket's count. */
-export function readTasks(view: TaskBucket, signal?: AbortSignal) {
+export function readTasks(view: TaskListing, signal?: AbortSignal) {
   return request<TaskList>(`/tasks?view=${view}`, { signal });
 }
 
@@ -1636,7 +1640,12 @@ export function deleteServerView(viewId: string, expectedRevision: number) {
 /** At most this many leads go in one archive, Bin or restore. */
 export const SHELF_LIMIT = 2000;
 
-export type ShelfAction = "archive" | "bin" | "restore_archive" | "restore_bin";
+export type ShelfAction =
+  | "archive"
+  | "bin"
+  | "restore_archive"
+  | "restore_bin"
+  | "bin_to_archive";
 
 export type LeadsShelved = {
   action: ShelfAction;

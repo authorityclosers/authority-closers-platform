@@ -17,6 +17,7 @@ import { Picker, type PickerOption } from "../../ui/picker";
 import { MADE_WORDS } from "../lead-filters";
 import {
   readSourceOptions,
+  readTags,
   type ListMade,
   type ListMore,
 } from "../leads-client";
@@ -89,6 +90,7 @@ export function CalmLeadsToolbar({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [forms, setForms] = useState<PickerOption[]>([]);
+  const [tags, setTags] = useState<PickerOption[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -102,6 +104,19 @@ export function CalmLeadsToolbar({
             })),
           );
         }
+      },
+      () => undefined,
+    );
+    void readTags(controller.signal).then(
+      (answer) => {
+        if (!controller.signal.aborted)
+          setTags(
+            answer.tags.map((tag) => ({
+              key: tag.tag_id,
+              label: tag.name,
+              count: tag.leads,
+            })),
+          );
       },
       () => undefined,
     );
@@ -200,6 +215,22 @@ export function CalmLeadsToolbar({
             })
           }
         />
+        <button
+          type="button"
+          className={styles.chip}
+          aria-pressed={untouched}
+          onClick={onUntouched}
+        >
+          Untouched
+        </button>
+        {tags.length || filter.tag ? (
+          <Filter
+            label="Tag"
+            value={filter.tag ?? null}
+            options={tags}
+            onChange={(tag) => onFilter({ tag })}
+          />
+        ) : null}
         {extra}
         <div className={styles.end}>
           <button

@@ -67,7 +67,7 @@ const UPLOAD = "/analysis/new";
 
 const LABEL: Record<Exclude<CalmAreaKey, "manage">, [string, string]> = {
   home: ["Home", "/dashboard"],
-  tasks: ["Tasks", "/leads?tab=tasks"],
+  tasks: ["Tasks", "/tasks"],
   leads: ["Leads", "/leads"],
   chats: ["Chats", "/chats"],
   calls: ["Calls", "/analysis/calls"],
@@ -140,20 +140,32 @@ export function calmPanel(
             {
               key: "overdue",
               label: "Overdue",
-              href: "/leads?tab=tasks&tasks=overdue",
+              href: "/tasks?view=overdue",
+              also: ["/leads?tab=tasks&tasks=overdue"],
             },
             {
               key: "today",
               label: "Today",
-              href: "/leads?tab=tasks&tasks=today",
-              also: ["/leads?tab=tasks"],
+              href: "/tasks?view=today",
+              also: [
+                "/tasks",
+                "/leads?tab=tasks",
+                "/leads?tab=tasks&tasks=today",
+              ],
             },
             {
               key: "upcoming",
               label: "Upcoming",
-              href: "/leads?tab=tasks&tasks=upcoming",
+              href: "/tasks?view=upcoming",
+              also: ["/leads?tab=tasks&tasks=upcoming"],
             },
-            { key: "work", label: "My work", href: "/leads?tab=work" },
+            { key: "done", label: "Done", href: "/tasks?view=done" },
+            {
+              key: "work",
+              label: "My work",
+              href: "/tasks?view=work",
+              also: ["/leads?tab=work"],
+            },
           ],
         },
       ];

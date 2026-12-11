@@ -210,7 +210,12 @@ export type LightboxShellProps = {
    */
   pageName?: string;
   /** A page's breadcrumb in the New desktop header. */
-  calmPage?: { section: string; label: string; count?: number | null };
+  calmPage?: {
+    section: string;
+    label: string;
+    count?: number | null;
+    leadViews?: ReactNode;
+  };
   /** Kept for API compatibility; the shell shows no greeting banner. */
   displayName?: string | null;
   /** Label the explicit local review fixture without implying a real job. */
@@ -1641,6 +1646,7 @@ function LightboxShellFrame({
             collapsed={collapsed}
             toggle={toggleCollapsed}
             head={calmHeader ? undefined : workspaceSwitch}
+            leadViews={calmHeader?.leadViews}
             leadsLive={leadsLive}
             reviewLive={leadsBadgeLive}
             news={

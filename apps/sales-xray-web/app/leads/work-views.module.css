@@ -568,6 +568,16 @@
     grid-template-columns: minmax(340px, 2fr) minmax(0, 3fr);
     align-items: start;
   }
+
+  :global([data-ui="calm"]) .split[data-compact-pane] {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 320px);
+    gap: 0;
+  }
+
+  :global([data-ui="calm"]) .split[data-compact-pane] .splitPane {
+    top: 0;
+    max-height: calc(100dvh - var(--pane-top, 56px) - 8px);
+  }
 }
 
 /* The lead beside the list stays in view under the pinned head. */

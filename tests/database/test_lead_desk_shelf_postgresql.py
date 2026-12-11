@@ -93,6 +93,9 @@ def test_archive_bin_restore_and_purge(postgres_harness: Any, tmp_path: Path) ->
                 assert refused.json()["detail"] == "Only owners and admins delete or restore leads."
                 assert (await client.get(f"{BASE}/leads?scope=team&shelf=bin")).status_code == 403
                 assert (
+                    await client.get(f"{BASE}/leads/shelf-history?section=bin")
+                ).status_code == 403
+                assert (
                     await post("/leads/archive", {"command_id": str(uuid4()), "lead_ids": []})
                 ).status_code == 422
                 too_many = [str(uuid4()) for _ in range(shelf.MAX_LEADS + 1)]
@@ -132,11 +135,27 @@ def test_archive_bin_restore_and_purge(postgres_harness: Any, tmp_path: Path) ->
                 # The Bin: owners and admins only; a binned lead opens nowhere, not even a search.
                 as_(setup.token)
                 binned = await post(
-                    "/leads/bin", {"command_id": str(uuid4()), "lead_ids": [str(b), str(c)]}
+                    "/leads/bin",
+                    {
+                        "command_id": str(uuid4()),
+                        "lead_ids": [str(b), str(c)],
+                        "reason": "Duplicate enquiry",
+                    },
                 )
                 assert binned.status_code == 200, binned.text
                 assert binned.json()["changed"] == 2
                 assert await listed("scope=team&shelf=bin") == {str(b), str(c)}
+                details = await client.get(f"{BASE}/leads?scope=team&shelf=bin&shelf_details=true")
+                assert details.status_code == 200, details.text
+                assert all(
+                    row["shelf_reason"] == "Duplicate enquiry" and row["shelf_actor_name"]
+                    for row in details.json()["leads"]
+                )
+                assert await listed("scope=team&shelf=bin&has_shelf_reason=true") == {
+                    str(b),
+                    str(c),
+                }
+                assert await listed("scope=team&shelf=bin&has_shelf_reason=false") == set()
                 assert await listed("scope=team&shelf=archived") == {str(a)}
                 assert await listed("scope=team&side=inbound") == {str(d)}
                 assert await listed("scope=team&search=Shelf") == {str(a), str(d)}
@@ -195,6 +214,11 @@ def test_archive_bin_restore_and_purge(postgres_harness: Any, tmp_path: Path) ->
                 }
                 assert (await client.get(f"{BASE}/leads/{d}")).status_code == 200
                 assert await listed("scope=team&shelf=bin") == set()
+                history = await client.get(f"{BASE}/leads/shelf-history?section=bin")
+                assert history.status_code == 200, history.text
+                assert history.json()["restored"][0]["lead_name"] == "Ravi Shelf"
+                assert history.json()["deleted"][0]["count"] == 1
+                assert history.json()["deleted"][0]["lead_name"] is None
 
                 # After 30 days in the Bin a lead is deleted for good by the purge job.
                 assert (
@@ -250,7 +274,9 @@ def test_archive_bin_restore_and_purge(postgres_harness: Any, tmp_path: Path) ->
                 assert deletes[1].payload["by"] == shelf.PURGE_ACTOR
                 # Ids and counts only: never a lead's name or city.
                 words = json.dumps([event.payload for event in (*moves, *deletes)])
-                assert not any(private in words for private in (*NAMES, "Pune"))
+                assert not any(
+                    private in words for private in (*NAMES, "Pune", "Duplicate enquiry")
+                )
                 assert (await verify_audit_chain(db, tenant)).valid
         finally:
             await setup.engine.dispose()

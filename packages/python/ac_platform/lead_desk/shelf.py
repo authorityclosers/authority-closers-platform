@@ -36,9 +36,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import AuditRepository
 from ac_platform.lead_desk import deletion
-from ac_platform.lead_desk.contracts import LeadsDeleted, LeadsShelved
+from ac_platform.lead_desk.contracts import (
+    LeadRow,
+    LeadsDeleted,
+    LeadsShelved,
+    ShelfHistory,
+    ShelfHistoryEntry,
+)
 from ac_platform.lead_desk.errors import DeskError
-from ac_platform.lead_desk.models import Lead
+from ac_platform.lead_desk.models import Lead, LeadEvent
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -47,7 +53,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-ShelfAction = Literal["archive", "bin", "restore_archive", "restore_bin"]
+ShelfAction = Literal["archive", "bin", "restore_archive", "restore_bin", "bin_to_archive"]
 MAX_LEADS: Final = 2000
 BIN_DAYS: Final = 30
 AUDIT_RESOURCE: Final = "lead_desk.lead_shelf"
@@ -56,6 +62,7 @@ AUDIT_ACTIONS: Final[dict[ShelfAction, str]] = {
     "bin": "lead_desk.leads.binned",
     "restore_archive": "lead_desk.leads.unarchived",
     "restore_bin": "lead_desk.leads.restored",
+    "bin_to_archive": "lead_desk.leads.bin_to_archive",
 }
 # What the lead's history says (``LeadEventView.shelf``).
 EVENT_WORDS: Final[dict[ShelfAction, str]] = {
@@ -63,6 +70,7 @@ EVENT_WORDS: Final[dict[ShelfAction, str]] = {
     "bin": "Moved to the Bin",
     "restore_archive": "Brought back from Archived",
     "restore_bin": "Restored from the Bin",
+    "bin_to_archive": "Moved from the Bin to Archived",
 }
 PURGE_ACTOR: Final = "lead_desk.bin_purge"
 # The hourly 30-day purge is off: a lead leaves the Bin for good only when a person says so.
@@ -91,7 +99,9 @@ def _wants(action: ShelfAction, lead: Lead) -> bool:
     return lead.binned_at is not None
 
 
-def apply(desk: LeadDesk, action: ShelfAction, lead: Lead, command_id: UUID) -> None:
+def apply(
+    desk: LeadDesk, action: ShelfAction, lead: Lead, command_id: UUID, reason: str | None = None
+) -> None:
     """One lead moves (the caller checked ``_wants`` and holds its row lock)."""
     me = desk.viewer.person_id
     if action == "archive":
@@ -103,12 +113,22 @@ def apply(desk: LeadDesk, action: ShelfAction, lead: Lead, command_id: UUID) -> 
         lead.archived_at, lead.archived_by_person_id = None, None
     else:
         lead.binned_at, lead.binned_by_person_id = None, None
+        if action == "bin_to_archive" and lead.archived_at is None:
+            lead.archived_at, lead.archived_by_person_id = desk.now, me
     lead.revision += 1
     lead.updated_at = desk.now
+    data: dict[str, Any] = {
+        "changed": ["shelf"],
+        "shelf": action,
+        "reason_text": EVENT_WORDS[action],
+    }
+    if reason and action in ("archive", "bin"):
+        data["shelf_reason"] = reason
+        data["shelf_at"] = desk.now.astimezone(UTC).isoformat()
     desk._event(
         lead,
         "edited",
-        {"changed": ["shelf"], "shelf": action, "reason_text": EVENT_WORDS[action]},
+        data,
         actor=me,
         command_id=uuid5(command_id, f"shelf:{lead.id}"),
     )
@@ -156,6 +176,7 @@ async def move(
     lead_ids: Sequence[UUID],
     *,
     via: str = "leads",
+    reason: str | None = None,
 ) -> LeadsShelved:
     """Archive, bin or restore these leads in the request's one transaction."""
     allowed(desk, action)
@@ -173,7 +194,7 @@ async def move(
     changed: list[UUID] = []
     for lead in leads:
         if _wants(action, lead):
-            apply(desk, action, lead, command_id)
+            apply(desk, action, lead, command_id, reason.strip() if reason else None)
             changed.append(lead.id)
     order = {lead_id: index for index, lead_id in enumerate(wanted)}
     changed.sort(key=lambda lead_id: order[lead_id])
@@ -197,6 +218,136 @@ async def move(
     )
     await desk.db.flush()
     return _answer(action, payload)
+
+
+async def add_row_details(
+    desk: LeadDesk,
+    shelf_name: Literal["archived", "bin"],
+    leads: Sequence[Lead],
+    rows: tuple[LeadRow, ...],
+) -> tuple[LeadRow, ...]:
+    if not leads or not desk.viewer.can_manage:
+        return rows
+    binned = shelf_name == "bin"
+    movers = {
+        lead.id: lead.binned_by_person_id if binned else lead.archived_by_person_id
+        for lead in leads
+    }
+    moved_at = {lead.id: lead.binned_at if binned else lead.archived_at for lead in leads}
+    names = await desk._names(movers.values())
+    action = "bin" if binned else "archive"
+    events = await desk.db.scalars(
+        select(LeadEvent).where(
+            LeadEvent.tenant_id == desk.tenant_id,
+            LeadEvent.lead_id.in_(movers),
+            LeadEvent.kind == "edited",
+            LeadEvent.data["shelf"].as_string() == action,
+            LeadEvent.data["shelf_at"]
+            .as_string()
+            .in_([at.astimezone(UTC).isoformat() for at in moved_at.values() if at is not None]),
+        )
+    )
+    reasons = {
+        event.lead_id: event.data.get("shelf_reason")
+        for event in events
+        if (at := moved_at[event.lead_id])
+        and event.data.get("shelf_at") == at.astimezone(UTC).isoformat()
+    }
+    return tuple(
+        row.model_copy(
+            update={
+                "shelf_actor_id": movers[row.lead_id],
+                "shelf_actor_name": names.get(mover) if (mover := movers[row.lead_id]) else None,
+                "shelf_reason": reasons.get(row.lead_id),
+            }
+        )
+        for row in rows
+    )
+
+
+async def history(desk: LeadDesk, shelf_name: Literal["archived", "bin"]) -> ShelfHistory:
+    from ac_platform.lead_desk import bulk_jobs
+
+    is_bin = shelf_name == "bin"
+    action: ShelfAction = "restore_bin" if is_bin else "restore_archive"
+    allowed(desk, action)
+
+    async def events(resource: str, kind: str, days: int) -> list[AuditEvent]:
+        return list(
+            await desk.db.scalars(
+                select(AuditEvent)
+                .where(
+                    AuditEvent.tenant_id == desk.tenant_id,
+                    AuditEvent.resource_type == resource,
+                    AuditEvent.action == kind,
+                    AuditEvent.occurred_at >= desk.now - timedelta(days=days),
+                )
+                .order_by(AuditEvent.sequence_no.desc())
+                .limit(50)
+            )
+        )
+
+    restores = await events(AUDIT_RESOURCE, AUDIT_ACTIONS[action], 7)
+    if is_bin:
+        restores.extend(await events(AUDIT_RESOURCE, AUDIT_ACTIONS["bin_to_archive"], 7))
+        restores.sort(key=lambda event: event.sequence_no, reverse=True)
+    deletions = await events(deletion.AUDIT_RESOURCE, deletion.AUDIT_ACTION, 30) if is_bin else []
+    names = await desk._names(event.actor_person_id for event in [*restores, *deletions])
+    singles = {
+        event.id: UUID(event.payload["lead_ids"][0])
+        for event in restores
+        if int(event.payload.get("changed", 0)) == 1 and event.payload.get("lead_ids")
+    }
+    live_names = {
+        lead.id: lead.name
+        for lead in await desk.db.scalars(
+            select(Lead).where(desk._visible(), Lead.id.in_(singles.values()))
+        )
+    }
+    jobs = await bulk_jobs.history(desk, 50, action=action, since=desk.now - timedelta(days=7))
+    archived = (
+        (
+            await bulk_jobs.history(
+                desk, 50, action="bin_to_archive", since=desk.now - timedelta(days=7)
+            )
+        ).jobs
+        if is_bin
+        else ()
+    )
+    by_command = {str(bulk_jobs.shelf_command(job.job_id)): job for job in (*jobs.jobs, *archived)}
+
+    def entry(event: AuditEvent, count: int) -> ShelfHistoryEntry:
+        return ShelfHistoryEntry(
+            entry_id=event.id,
+            at=event.occurred_at,
+            actor=names.get(event.actor_person_id) if event.actor_person_id else None,
+            count=count,
+        )
+
+    restored = []
+    for event in restores:
+        count = int(event.payload.get("changed", 0))
+        if not count:
+            continue
+        job = by_command.get(event.resource_id or "")
+        one = singles.get(event.id)
+        restored.append(
+            entry(event, count).model_copy(
+                update={
+                    "lead_name": live_names.get(one) if one else None,
+                    "undo_job_id": job.job_id if job is not None and job.undoable else None,
+                    "undone": job is not None and job.undone_at is not None,
+                }
+            )
+        )
+    return ShelfHistory(
+        restored=tuple(restored),
+        deleted=tuple(
+            entry(event, count)
+            for event in deletions
+            if (count := int(event.payload.get("deleted", 0))) > 0
+        ),
+    )
 
 
 async def purge(desk: LeadDesk, command_id: UUID, lead_ids: Sequence[UUID]) -> LeadsDeleted:

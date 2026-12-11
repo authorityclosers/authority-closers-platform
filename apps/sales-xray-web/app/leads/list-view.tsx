@@ -1427,6 +1427,7 @@ export function ListView({
       >
         {managed && selecting && desk && page ? (
           <TableBulkBar
+            calm={calm}
             count={selected}
             busy={false}
             actions={manageActions}
@@ -1748,6 +1749,7 @@ export function ListView({
           />
         ) : (
           <ShelfSheet
+            calm={calm}
             key={manage.round}
             open={manage.open}
             action={manage.what}

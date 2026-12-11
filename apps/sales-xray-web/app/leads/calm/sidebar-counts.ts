@@ -7,7 +7,7 @@ import { OLDER_CHANGED } from "../../shell/calm/older/older-client";
 import { onLeadMoved } from "../lead-moves";
 import { LEAD_ADDED_EVENT } from "../lead-handoff";
 import { readLeads, readSides, type LeadSide } from "../leads-client";
-import { UNDONE_EVENT } from "../manage-bar";
+import { SHELF_CHANGED, UNDONE_EVENT } from "../manage-bar";
 import { readShelf } from "../shelf-client";
 
 type Counts = Record<string, number | undefined>;
@@ -94,7 +94,12 @@ export function useCalmLeadCounts({
     };
     load();
     const stop = onLeadMoved(load);
-    const events = [OLDER_CHANGED, UNDONE_EVENT, LEAD_ADDED_EVENT];
+    const events = [
+      OLDER_CHANGED,
+      UNDONE_EVENT,
+      LEAD_ADDED_EVENT,
+      SHELF_CHANGED,
+    ];
     events.forEach((event) => window.addEventListener(event, load));
     return () => {
       controller?.abort();

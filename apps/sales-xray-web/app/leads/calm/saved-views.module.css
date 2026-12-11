@@ -1,0 +1,100 @@
+@media (min-width: 900px) {
+  :global([data-ui="calm"]) .views {
+    padding: 9px 7px 4px;
+    border-top: 1px solid var(--sx-hairline);
+  }
+
+  :global([data-ui="calm"]) .title,
+  :global([data-ui="calm"]) .item,
+  :global([data-ui="calm"]) .item a {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 7px;
+  }
+
+  :global([data-ui="calm"]) .title {
+    min-height: 27px;
+    justify-content: space-between;
+    padding: 0 8px;
+    color: var(--sx-muted);
+    font: var(--sx-text-meta);
+  }
+
+  :global([data-ui="calm"]) .title button,
+  :global([data-ui="calm"]) .item button {
+    display: grid;
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--lx-ink);
+    cursor: pointer;
+  }
+
+  :global([data-ui="calm"]) .title button:hover,
+  :global([data-ui="calm"]) .item:hover,
+  :global([data-ui="calm"]) .item[data-current] {
+    border-radius: 6px;
+    background: var(--sx-surface);
+  }
+
+  :global([data-ui="calm"]) .item {
+    padding-inline: 3px;
+  }
+
+  :global([data-ui="calm"]) .item a {
+    min-height: 30px;
+    flex: 1;
+    padding-inline: 6px;
+    color: var(--lx-ink);
+    font: var(--sx-text-label);
+    text-decoration: none;
+  }
+
+  :global([data-ui="calm"]) .item a span {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :global([data-ui="calm"]) .item a small {
+    color: var(--sx-muted);
+    font: var(--sx-text-meta);
+  }
+
+  :global([data-ui="calm"]) .form {
+    display: grid;
+    gap: 13px;
+    padding: 12px 15px;
+    color: var(--lx-ink);
+    font: var(--sx-text-label);
+  }
+
+  :global([data-ui="calm"]) .form label {
+    display: grid;
+    gap: 5px;
+  }
+
+  :global([data-ui="calm"]) .form :is(input:not([type="checkbox"]), select) {
+    padding: 8px;
+    border: 1px solid var(--lx-line);
+    border-radius: 7px;
+    background: var(--sx-surface);
+    color: var(--lx-ink);
+    font: var(--sx-text-label);
+  }
+
+  :global([data-ui="calm"]) .form .useFilters,
+  :global([data-ui="calm"]) .actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+}

@@ -268,9 +268,11 @@ export function useWide(): boolean {
 /** The list, and on a wide screen the selected lead beside it. */
 export function WorkSplit({
   pane,
+  compactPane = false,
   children,
 }: {
   pane: ReactNode;
+  compactPane?: boolean;
   children: ReactNode;
 }) {
   // The lead's pane ends just above the window's bottom wherever it sits: lower
@@ -326,7 +328,11 @@ export function WorkSplit({
     };
   }, [open]);
   return (
-    <div className={styles.split} data-pane={pane ? "" : undefined}>
+    <div
+      className={styles.split}
+      data-pane={pane ? "" : undefined}
+      data-compact-pane={compactPane || undefined}
+    >
       <div className={styles.splitList}>{children}</div>
       {pane ? (
         <div ref={box} className={styles.splitPane}>

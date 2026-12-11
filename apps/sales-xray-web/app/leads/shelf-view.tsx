@@ -9,24 +9,28 @@
  */
 
 import { Archive, RotateCcw, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { displayName } from "../display-name";
 import { notify } from "../notice-center";
+import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { Button, Empty, Skeleton } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
+import { CalmShelf } from "./calm/shelf";
 import {
   LeadsError,
   readLead,
+  purgeLeads,
   type LeadDetail,
   type LeadRow,
 } from "./leads-client";
-import { failWords, UNDONE_EVENT } from "./manage-bar";
+import { failWords, SHELF_CHANGED, UNDONE_EVENT } from "./manage-bar";
 import {
   readShelf,
   restoreShelved,
   shelfNote,
   type Shelf,
+  type ShelfFilters,
 } from "./shelf-client";
 import styles from "./shelf-view.module.css";
 
@@ -35,37 +39,58 @@ type Loaded = { leads: LeadRow[]; total: number; next: number | null };
 export function ShelfView({
   shelf,
   canBin,
+  canManage = false,
   onShelf,
   onOpen,
 }: {
   shelf: Shelf;
   /** Owners and admins: the Bin's tab shows. */
   canBin: boolean;
+  canManage?: boolean;
   onShelf: (next: Shelf) => void;
   /** Open an archived lead on Leads. */
   onOpen: (leadId: string) => void;
 }) {
+  const calm = useDesktopUi();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
   const [reading, setReading] = useState<string | null>(null);
   const [round, setRound] = useState(0);
+  const [filters, setFilters] = useState<ShelfFilters>({});
+  const [movers, setMovers] = useState<Map<string, string>>(() => new Map());
+  const pagination = useRef<AbortController | null>(null);
+  const details = calm ? filters : undefined;
 
   const reload = useCallback(() => setRound((value) => value + 1), []);
+  useEffect(() => () => pagination.current?.abort(), [details, shelf, round]);
 
   useEffect(() => {
     const controller = new AbortController();
-    readShelf(shelf, 0, controller.signal).then(
-      (page) =>
+    readShelf(shelf, 0, controller.signal, details).then(
+      (page) => {
+        if (controller.signal.aborted) return;
         setLoaded({
           leads: page.leads,
           total: page.total,
           next: page.next_offset,
-        }),
+        });
+        if (details)
+          setMovers(
+            (known) =>
+              new Map([
+                ...known,
+                ...page.leads.flatMap((lead) =>
+                  lead.shelf_actor_id && lead.shelf_actor_name
+                    ? [[lead.shelf_actor_id, lead.shelf_actor_name] as const]
+                    : [],
+                ),
+              ]),
+          );
+      },
       (reason: unknown) => {
-        if (reason instanceof DOMException && reason.name === "AbortError")
-          return;
+        if (controller.signal.aborted) return;
         setLoaded({ leads: [], total: 0, next: null });
         notify({
           id: "shelf-failed",
@@ -77,7 +102,7 @@ export function ShelfView({
       },
     );
     return () => controller.abort();
-  }, [shelf, round]);
+  }, [shelf, round, details]);
 
   // An Undo of a restore puts the leads back here: read the list again.
   useEffect(() => {
@@ -85,14 +110,19 @@ export function ShelfView({
     return () => window.removeEventListener(UNDONE_EVENT, reload);
   }, [reload]);
 
-  const restore = async (ids: string[]) => {
-    if (!ids.length || busy) return;
+  const restore = async (
+    ids: string[],
+    command?: string,
+    toArchive = false,
+  ) => {
+    if (!ids.length || busy) return false;
     setBusy(true);
     try {
-      await restoreShelved(shelf, ids);
+      await restoreShelved(shelf, ids, command, toArchive);
       setPicked(new Set());
       setReading(null);
       reload();
+      return true;
     } catch (reason) {
       notify({
         id: "shelf-restore-failed",
@@ -100,16 +130,37 @@ export function ShelfView({
         title: "Couldn't restore",
         message: failWords(reason, "Try again in a moment."),
       });
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
   const showMore = async () => {
-    if (!loaded?.next) return;
+    if (!loaded?.next || more) return;
+    const controller = new AbortController();
+    pagination.current = controller;
     setMore(true);
     try {
-      const page = await readShelf(shelf, loaded.next);
+      const page = await readShelf(
+        shelf,
+        loaded.next,
+        controller.signal,
+        details,
+      );
+      if (controller.signal.aborted) return;
+      if (details)
+        setMovers(
+          (known) =>
+            new Map([
+              ...known,
+              ...page.leads.flatMap((lead) =>
+                lead.shelf_actor_id && lead.shelf_actor_name
+                  ? [[lead.shelf_actor_id, lead.shelf_actor_name] as const]
+                  : [],
+              ),
+            ]),
+        );
       setLoaded((value) =>
         value
           ? {
@@ -120,6 +171,7 @@ export function ShelfView({
           : value,
       );
     } catch (reason) {
+      if (controller.signal.aborted) return;
       notify({
         id: "shelf-more-failed",
         tone: "error",
@@ -127,7 +179,7 @@ export function ShelfView({
         message: failWords(reason, "Try again."),
       });
     } finally {
-      setMore(false);
+      if (pagination.current === controller) setMore(false);
     }
   };
 
@@ -141,6 +193,52 @@ export function ShelfView({
 
   const leads = loaded?.leads ?? [];
   const bin = shelf === "bin";
+  if (calm) {
+    return (
+      <CalmShelf
+        shelf={shelf}
+        canManage={canManage}
+        leads={loaded?.leads ?? null}
+        total={loaded?.total ?? 0}
+        picked={picked}
+        filters={filters}
+        movers={movers}
+        busy={busy}
+        version={round}
+        onFilter={(next) => {
+          setPicked(new Set());
+          setLoaded(null);
+          setFilters(next);
+        }}
+        onToggle={toggle}
+        onSelect={(ids) => setPicked(new Set(ids))}
+        onMore={loaded?.next ? () => void showMore() : undefined}
+        loadingMore={more}
+        onOpen={bin ? undefined : onOpen}
+        onRestore={restore}
+        onPurge={
+          bin && canBin
+            ? async (ids, command) => {
+                setBusy(true);
+                try {
+                  const result = await purgeLeads(ids, command);
+                  setPicked(new Set());
+                  reload();
+                  window.dispatchEvent(new Event(SHELF_CHANGED));
+                  notify({
+                    id: "shelf-deleted",
+                    tone: "success",
+                    title: `${result.deleted} ${result.deleted === 1 ? "lead" : "leads"} deleted for good`,
+                  });
+                } finally {
+                  setBusy(false);
+                }
+              }
+            : undefined
+        }
+      />
+    );
+  }
   return (
     <section
       className={styles.shelf}
