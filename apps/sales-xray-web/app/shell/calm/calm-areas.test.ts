@@ -136,15 +136,14 @@ describe("the side panel's pages", () => {
       "Found in calls",
       "Notes",
       "Test leads",
-      "Older",
       "Archived",
     ];
-    expect(rows("leads", OWNER)).toEqual([...views, "Bin"]);
-    expect(rows("leads", ADMIN)).toEqual([...views, "Bin"]);
-    expect(rows("leads", MANAGER)).toEqual(views);
-    expect(rows("leads", SELLER)).toEqual(views);
+    expect(rows("leads", OWNER)).toEqual([...views, "Bin", "Older"]);
+    expect(rows("leads", ADMIN)).toEqual([...views, "Bin", "Older"]);
+    expect(rows("leads", MANAGER)).toEqual([...views, "Older"]);
+    expect(rows("leads", SELLER)).toEqual([...views, "Older"]);
     expect(rows("leads", VIEWER)).toEqual(
-      views.map((view) => `${view} (read only)`),
+      [...views, "Older"].map((view) => `${view} (read only)`),
     );
     const personal = calmPanel("leads", PERSONAL);
     expect(personal[0].items).toEqual([]);

@@ -323,7 +323,7 @@
     color: var(--lx-ink-2);
     font: var(--sx-text-body);
     font-family: var(--lx-font-quote, Georgia, serif);
-    line-height: 1.6;
+    line-height: var(--sx-leading-24);
   }
 
   :global([data-ui="calm"]) .actions button {
