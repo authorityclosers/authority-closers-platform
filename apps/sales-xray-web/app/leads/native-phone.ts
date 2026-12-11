@@ -479,6 +479,47 @@ export async function forgetCall(
   ).catch(() => undefined);
 }
 
+/**
+ * B03: the after-call question's picks, kept by the phone on disk before it
+ * answers (app builds with afterCallKeep; older ones answer unknown_method and
+ * the page's own copy is all there is). after-call-draft.ts decides what is kept.
+ */
+export async function keepAnswerOnPhone(
+  row: Readonly<Record<string, unknown>>,
+): Promise<boolean> {
+  if (!inPhoneApp()) return false;
+  try {
+    const raw = await ask<{ kept?: unknown }>(
+      "afterCallKeep",
+      { ...row },
+      5_000,
+    );
+    return raw?.kept === true;
+  } catch {
+    return false;
+  }
+}
+
+/** This person's kept after-call picks on the phone, newest first; [] when none or an older app. */
+export async function readAnswersOnPhone(identity: string): Promise<unknown[]> {
+  if (!inPhoneApp()) return [];
+  try {
+    const raw = await ask<unknown>("afterCallRead", { identity }, 5_000);
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The question was saved or skipped: the phone drops its copy (idempotent). */
+export async function answerDoneOnPhone(
+  identity: string,
+  key: string,
+): Promise<void> {
+  if (!inPhoneApp()) return;
+  await ask("afterCallDone", { identity, key }, 5_000).catch(() => undefined);
+}
+
 export function onPhoneCall(listener: (call: NativeCall) => void): () => void {
   const target = channel();
   if (!target) return () => undefined;

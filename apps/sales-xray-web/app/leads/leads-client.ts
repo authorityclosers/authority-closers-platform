@@ -35,6 +35,9 @@ export type SlaSignal = {
 };
 
 export type LeadRow = {
+  last_activity_at?: string;
+  last_activity_kind?: "came_in" | "call" | "stage_change" | "given_to";
+  owner_left?: boolean;
   lead_id: string;
   revision: number;
   name: string;
@@ -116,6 +119,7 @@ export type Stage =
   | "junk";
 
 export type Desk = {
+  older?: number;
   /** The organisation's own lists, from files' Source columns (ph1-18). */
   file_sources?: string[];
   me: {
@@ -346,6 +350,9 @@ export type StageChoice = {
 };
 
 export type LeadPage = {
+  older?: number;
+  older_after_days?: number | "never";
+  age_counts?: Record<string, number>;
   leads: LeadRow[];
   total: number;
   next_offset: number | null;
@@ -718,9 +725,10 @@ function takeAhead<T>(path: string, signal?: AbortSignal): Promise<T> | null {
 
 const leadPath = (leadId: string) => `/leads/${encodeURIComponent(leadId)}`;
 
-function nextPath(skip?: string, pipeline?: string | null) {
+function nextPath(skip?: string, pipeline?: string | null, fresh = false) {
   const query = new URLSearchParams();
   if (skip) query.set("skip", skip);
+  if (fresh) query.set("fresh", "1");
   if (pipeline) query.set("pipeline", pipeline);
   const asked = query.toString();
   return asked ? `/next?${asked}` : "/next";
@@ -732,8 +740,8 @@ export function readLeadAhead(leadId: string) {
 }
 
 /** Start reading Start calling's first lead now, in the pipeline To call shows. */
-export function readNextAhead(pipeline?: string | null) {
-  readAhead(nextPath(undefined, pipeline));
+export function readNextAhead(pipeline?: string | null, fresh = false) {
+  readAhead(nextPath(undefined, pipeline, fresh));
 }
 
 /** A seller's entry that didn't arrive yet but waits on this phone. */
@@ -881,11 +889,14 @@ function isDesk(value: unknown): value is Desk {
 export async function readDesk(
   signal?: AbortSignal,
   pipeline?: string | null,
+  fresh = false,
 ): Promise<Desk> {
-  const desk = await request<unknown>(
-    pipeline ? `?pipeline=${encodeURIComponent(pipeline)}` : "",
-    { signal },
-  );
+  const query = new URLSearchParams();
+  if (pipeline) query.set("pipeline", pipeline);
+  if (fresh) query.set("fresh", "1");
+  const desk = await request<unknown>(query.size ? `?${query}` : "", {
+    signal,
+  });
   if (!isDesk(desk))
     throw new LeadsError("Your leads didn't load. Try again.", 0);
   return desk;
@@ -895,8 +906,9 @@ export function readNext(
   skip?: string,
   signal?: AbortSignal,
   pipeline?: string | null,
+  fresh = false,
 ) {
-  const path = nextPath(skip, pipeline);
+  const path = nextPath(skip, pipeline, fresh);
   return (
     takeAhead<LeadDetail | null>(path, signal) ??
     request<LeadDetail | null>(path, { signal })
@@ -924,6 +936,7 @@ export type WorkView = "to_call" | "follow_ups" | "all";
 /** Follow-ups due today, overdue or upcoming. */
 export type FollowUpWhen = "today" | "overdue" | "upcoming";
 export type ListMore = {
+  fresh?: "1";
   catalogue?: string | null;
   campaign?: string | null;
   ad_set?: string | null;
@@ -957,6 +970,7 @@ export function moreParams(
   return (
     [
       ["side", more.side],
+      ["fresh", more.fresh ? "1" : null],
       ["view", more.view],
       ["step", more.step],
       ["when", more.when],
@@ -1041,6 +1055,7 @@ export function readLeadsPerDay(
 /** Each side's numbers: every Inbound lead and the Cold leads imported tell
  *  whether someone has both lead types. */
 export type SideNumbers = {
+  older?: number;
   inbound: { leads: number; new: number; to_call: number; follow_ups: number };
   cold: { imported: number; unworked: number; attempted: number };
   /** The person's unread "<name> is your lead now" lines here, as the bell
@@ -1049,8 +1064,15 @@ export type SideNumbers = {
 };
 
 /** Both sides' numbers for the seller's own leads, or the team's. */
-export function readSides(scope: "mine" | "team", signal?: AbortSignal) {
-  return request<SideNumbers>(`/sides?scope=${scope}`, { signal });
+export function readSides(
+  scope: "mine" | "team",
+  signal?: AbortSignal,
+  fresh = false,
+) {
+  return request<SideNumbers>(
+    `/sides?scope=${scope}${fresh ? "&fresh=1" : ""}`,
+    { signal },
+  );
 }
 
 /** My work: what the seller did, today, yesterday or this week. */
@@ -1063,6 +1085,16 @@ export type ActivityItem = {
   event: LeadEvent;
   /** The lead's side: Calls filters one side's calls by it. */
   side?: "inbound" | "cold" | null;
+  /**
+   * A call's report (after-call spec, 11 Dec 2026), as the server sends it:
+   * `{id, state, eta_s}`; null on a call not connected and on other lines.
+   * Read with readCallReady (calls/ready-state.ts).
+   */
+  report?: {
+    id: string | null;
+    state: string;
+    eta_s?: number | null;
+  } | null;
 };
 export type ActivityPage = {
   items: ActivityItem[];
@@ -1223,8 +1255,9 @@ export type SearchResult = {
 };
 
 /** A few words (two letters at least) across leads, notes and open tasks. */
-export function searchDesk(q: string, signal?: AbortSignal) {
+export function searchDesk(q: string, signal?: AbortSignal, markOlder = false) {
   const params = new URLSearchParams({ q: q.trim().slice(0, 80) });
+  if (markOlder) params.set("older_marks", "1");
   return request<SearchResult>(`/search?${params}`, { signal });
 }
 
@@ -1294,6 +1327,7 @@ export type BulkJobAction =
 
 /** A Leads list as `GET /leads` names it, frozen when the bulk change arrives. */
 export type LeadFilter = {
+  fresh?: boolean;
   catalogue?: string | null;
   campaign?: string | null;
   ad_set?: string | null;
@@ -1643,8 +1677,13 @@ export function purgeLeads(leadIds: string[], command = commandId()) {
   );
 }
 
-export function readLead(leadId: string, signal?: AbortSignal, fresh = false) {
-  const path = leadPath(leadId);
+export function readLead(
+  leadId: string,
+  signal?: AbortSignal,
+  fresh = false,
+  markOlder = false,
+) {
+  const path = leadPath(leadId) + (markOlder ? "?older_marks=1" : "");
   if (fresh) ahead.delete(path);
   // Read ahead: taken as it lands (or read now, if that read failed).
   return (
@@ -2812,6 +2851,67 @@ export function linkedLead(
   return { leadId, call: params.get("call") === "1" };
 }
 
+const LINK_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A phone alert's report link, /leads#lead=<lead>&report=<call> (the "Report
+ * ready" push, 11 Dec 2026; the phone app opens only /leads addresses): the
+ * call whose existing report opens. Null without a lead, or with a report id
+ * that isn't one (the lead opens then, as #lead= alone).
+ */
+export function linkedReport(
+  hash: string,
+): { leadId: string; submissionId: string } | null {
+  const lead = linkedLead(hash);
+  const id = new URLSearchParams(hash.replace(/^#/, "")).get("report") ?? "";
+  return lead && LINK_ID.test(id)
+    ? { leadId: lead.leadId, submissionId: id }
+    : null;
+}
+
+/**
+ * A commitment push's link, /leads#lead=<lead>&after_call=<call> (11 Dec
+ * 2026): the call whose after-call sheet opens on top of the lead. Null
+ * without a lead or with an id that isn't one.
+ */
+export function linkedAfterCall(hash: string): string | null {
+  if (!linkedLead(hash)) return null;
+  const id =
+    new URLSearchParams(hash.replace(/^#/, "")).get("after_call") ?? "";
+  return LINK_ID.test(id) ? id : null;
+}
+
+/** Whether this lead has this call (its submission id) on its history. */
+export function leadHasCall(
+  events: readonly LeadEvent[],
+  submissionId: string,
+): boolean {
+  return events.some(
+    (event) => event.kind === "call" && event.submission_id === submissionId,
+  );
+}
+
+/**
+ * Whether this call (its submission or event id) is the lead's newest: the
+ * one the after-call sheet answers. The history may come in any order.
+ */
+export function isNewestCall(
+  events: readonly LeadEvent[],
+  callId: string,
+): boolean {
+  let newest: LeadEvent | null = null;
+  for (const event of events)
+    if (
+      event.kind === "call" &&
+      (!newest || Date.parse(event.at) > Date.parse(newest.at))
+    )
+      newest = event;
+  return (
+    !!newest && (newest.submission_id === callId || newest.event_id === callId)
+  );
+}
+
 /** A lead's own link: Leads opens with its sheet up, on a phone or a computer. */
 export function leadLink(leadId: string, origin = ""): string {
   return `${origin}${LEADS_PATH}?lead=${encodeURIComponent(leadId)}`;
@@ -2947,8 +3047,8 @@ export type WorkQueue = {
   counts: Record<string, number>;
   generated_at: string;
 };
-export const readWorkQueue = (signal?: AbortSignal) =>
-  request<WorkQueue>("/work-queue", { signal });
+export const readWorkQueue = (signal?: AbortSignal, fresh = false) =>
+  request<WorkQueue>(fresh ? "/work-queue?fresh=1" : "/work-queue", { signal });
 
 export type RemovalImpact = {
   leads: number;

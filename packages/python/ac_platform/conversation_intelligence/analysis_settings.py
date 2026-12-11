@@ -19,6 +19,11 @@ from ac_platform.conversation_intelligence.models import ConversationAnalysisSet
 from ac_platform.conversation_intelligence.qualitative_pack import ReportLanguage
 
 AnalysisOutputProfile = Literal["standard", "detailed"]
+# coaching-v10 (long-call depth) is coaching-v3 with depth scaled to the call's length:
+# English only, like v3.
+CoachingRevisionSetting = Literal[
+    "coaching-v3", "coaching-v4", "coaching-v5", "coaching-v6", "coaching-v10"
+]
 
 
 class AnalysisSettings(BaseModel):
@@ -28,9 +33,9 @@ class AnalysisSettings(BaseModel):
     c4_max_completion_tokens: int = Field(ge=256, le=4_000)
     c5_max_completion_tokens: int = Field(ge=256, le=8_000)
     c5_output_profile: AnalysisOutputProfile
-    c5_coaching_prompt_revision: Literal[
-        "coaching-v3", "coaching-v4", "coaching-v5", "coaching-v6"
-    ] = Field(default="coaching-v3", exclude_if=lambda value: value == "coaching-v3")
+    c5_coaching_prompt_revision: CoachingRevisionSetting = Field(
+        default="coaching-v3", exclude_if=lambda value: value == "coaching-v3"
+    )
     report_language_default: ReportLanguage = Field(
         default="en", exclude_if=lambda value: value == "en"
     )
@@ -68,7 +73,9 @@ ANALYSIS_SETTINGS_BOUNDS = {
     "c4_max_completion_tokens": {"min": 256, "max": 4_000},
     "c5_max_completion_tokens": {"min": 256, "max": 8_000},
     "c5_output_profile": {"values": ["standard", "detailed"]},
-    "c5_coaching_prompt_revision": {"values": ["coaching-v3", "coaching-v4", "coaching-v5"]},
+    "c5_coaching_prompt_revision": {
+        "values": ["coaching-v3", "coaching-v4", "coaching-v5", "coaching-v10"]
+    },
     "report_language_default": {"values": ["en", "hi-Deva+en", "mr-Deva+en"]},
 }
 
@@ -81,10 +88,7 @@ def settings_from_row(row: ConversationAnalysisSettings | None) -> AnalysisSetti
         c4_max_completion_tokens=row.c4_max_completion_tokens,
         c5_max_completion_tokens=row.c5_max_completion_tokens,
         c5_output_profile=cast(AnalysisOutputProfile, row.c5_output_profile),
-        c5_coaching_prompt_revision=cast(
-            Literal["coaching-v3", "coaching-v4", "coaching-v5", "coaching-v6"],
-            row.c5_coaching_prompt_revision,
-        ),
+        c5_coaching_prompt_revision=cast(CoachingRevisionSetting, row.c5_coaching_prompt_revision),
         report_language_default=cast(ReportLanguage, row.report_language_default),
     )
 
@@ -130,6 +134,7 @@ __all__ = [
     "ANALYSIS_SETTINGS_BOUNDS",
     "AnalysisOutputProfile",
     "AnalysisSettings",
+    "CoachingRevisionSetting",
     "DEFAULT_ANALYSIS_SETTINGS",
     "latest_analysis_settings",
     "settings_from_row",

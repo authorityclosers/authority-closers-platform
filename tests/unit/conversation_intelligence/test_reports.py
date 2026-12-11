@@ -491,9 +491,12 @@ def test_report_validator_revision_pins_reviewed_source_and_numeric_key_semantic
     # overview_drops; what is admitted or dropped is unchanged.
     # 16 Nov 2026 (/15): an OpenAI answer repeating a field with the same value is
     # admitted (openai_tasks._unique_object); any other repeat is still refused.
+    # 11 Dec 2026: coaching-v10 generation only (v3's request with its item line replaced by
+    # the call's length band) and a fact chunk taking up to 192 observations (the one-pass
+    # long-call depth read); report validator semantics are unchanged.
     source = Path(reports_module.__file__).read_text(encoding="utf-8")
     assert hashlib.sha256(source.encode("utf-8")).hexdigest() == (
-        "e9bba74645cdbfbf38db8fbe83591ac42e842973a56a8bab749f2e2c55a94b6b"
+        "4e413dbf365c148d4d5cd5f5577482894a8df2517754d04eab0977cd2160ea7a"
     )
 
 

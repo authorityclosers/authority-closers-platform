@@ -67,6 +67,7 @@ from ac_platform.conversation_intelligence.reports import (
     COACHING_PROMPT_V5,
     COACHING_PROMPT_V6,
     COACHING_PROMPT_V7,
+    COACHING_PROMPT_V10,
     REPORT_VALIDATOR_REVISION,
     FactPacket,
     load_report_profile,
@@ -95,6 +96,7 @@ C5PromptRevision = Literal[
     "coaching-v5",
     "coaching-v6",
     "coaching-v7",
+    "coaching-v10",
 ]
 
 
@@ -110,6 +112,7 @@ def _coaching_prompt_revision(request: dict[str, Any]) -> C5PromptRevision:
         COACHING_PROMPT_V5,
         COACHING_PROMPT_V6,
         COACHING_PROMPT_V7,
+        COACHING_PROMPT_V10,
     }:
         raise ValueError("The stored C5 prompt revision is invalid.")
     return value

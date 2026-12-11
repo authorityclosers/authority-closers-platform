@@ -66,6 +66,7 @@ export function useSideNumbers({
   scope,
   keyed,
   version,
+  fresh = false,
 }: {
   /** Signed in with a role: the numbers can be asked for. */
   ready: boolean;
@@ -74,6 +75,7 @@ export function useSideNumbers({
   keyed: string;
   /** Read again when the page refreshes. */
   version: number;
+  fresh?: boolean;
 }): { numbers: SideNumbers | null; settled: boolean } {
   const [got, setGot] = useState<{ key: string; value: SideNumbers } | null>(
     () => {
@@ -98,7 +100,10 @@ export function useSideNumbers({
   useEffect(() => {
     if (!ready) return;
     const controller = new AbortController();
-    readSides(scope, controller.signal)
+    (fresh
+      ? readSides(scope, controller.signal, true)
+      : readSides(scope, controller.signal)
+    )
       .then((value) => {
         kept.set(keyed, value);
         store(keyed, value);
@@ -113,7 +118,7 @@ export function useSideNumbers({
         if (!controller.signal.aborted) setGaveUp(keyed);
       });
     return () => controller.abort();
-  }, [ready, scope, keyed, version]);
+  }, [ready, scope, keyed, version, fresh]);
   const numbers = got?.key === keyed ? got.value : (kept.get(keyed) ?? null);
   useEffect(() => {
     if (!ready || numbers) return;

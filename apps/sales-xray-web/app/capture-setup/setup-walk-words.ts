@@ -8,6 +8,7 @@
 
 import type { SetupStatus } from "../leads/native-phone";
 import type { AskStep } from "./setup-walk-steps";
+import { LOG_BY_HAND_ACTION } from "./company-call-log";
 
 /**
  * A number of our own for the test call, when the organisation has one (owner
@@ -141,7 +142,14 @@ export function stepWords(
     dialogs = 2,
     phase = "battery",
     test = "ready",
+    logByHand = false,
   }: {
+    /**
+     * A company workspace with call history still to allow (Google Play Plan
+     * A, owner 10 Dec 2026): the quiet button is the real alternative, logging
+     * calls by hand, not "Not now".
+     */
+    logByHand?: boolean;
     /** Android won't ask again: the button opens its settings. */
     settings?: boolean;
     /** How many questions Android will show on the calls screen. */
@@ -174,7 +182,7 @@ export function stepWords(
             line: "Android won't ask again here. Open settings, then Permissions, and allow Phone and Call logs.",
             note: "Only calls with your leads are logged. Other numbers stay on your phone.",
             action: "Open settings",
-            later: "Not now",
+            later: logByHand ? LOG_BY_HAND_ACTION : "Not now",
           }
         : {
             title: "Let Sales X-Ray see your work calls",
@@ -186,7 +194,7 @@ export function stepWords(
                   : "Your phone will ask a few times. Tap Allow each time.",
             note: "Only calls with your leads are logged. Other numbers stay on your phone.",
             action: "Continue",
-            later: "Not now",
+            later: logByHand ? LOG_BY_HAND_ACTION : "Not now",
           };
     case "recordings": {
       if (status.recorder?.kind === "private")

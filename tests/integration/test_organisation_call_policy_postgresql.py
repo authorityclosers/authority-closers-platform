@@ -15,6 +15,7 @@ from sqlalchemy import event, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from ac_platform.audit.models import AuditEvent
 from ac_platform.conversation_intelligence.acquisition_models import (
     ConversationVisitor,
     ConversationVisitorClaim,
@@ -24,7 +25,10 @@ from ac_platform.conversation_intelligence.acquisition_sessions import Acquisiti
 from ac_platform.conversation_intelligence.application import ConversationNotFound
 from ac_platform.conversation_intelligence.canary_models import ConversationCanarySubmission
 from ac_platform.conversation_intelligence.guest_models import ConversationGuestSubmission
-from ac_platform.conversation_intelligence.guest_ownership import GuestOwnership
+from ac_platform.conversation_intelligence.guest_ownership import (
+    ORGANISATION_EDIT_DENIED,
+    GuestOwnership,
+)
 from ac_platform.conversation_intelligence.measurement_view import ConversationMeasurements
 from ac_platform.conversation_intelligence.models import (
     ConversationPermission,
@@ -521,6 +525,29 @@ def test_organisation_call_policy_on_postgresql(postgres_harness, tmp_path, monk
                     assert (
                         await request(member, path=PREFIX + f"/{ids['other']}" + suffix)
                     ).status_code == 404
+                # Report state on each row, only when asked (strict list readers see the same).
+                plain = (await request(member)).json()["submissions"]
+                assert all("report" not in row for row in plain)
+                stated = {
+                    row["submission_id"]: row["report"]
+                    for row in (await request(member, path=PREFIX + "?include_report=true")).json()[
+                        "submissions"
+                    ]
+                }
+                assert stated[str(ids["reported"])] == {
+                    "id": str(ids["reported"]),
+                    "state": "ready",
+                    "eta_s": None,
+                }
+                assert {row["state"] for row in stated.values()} <= {"ready", "none"}
+                # Both opt-ins together (the voicemail outcome came in v1.114.0).
+                both = await request(
+                    member, path=PREFIX + "?include_outcome=true&include_report=true"
+                )
+                assert both.status_code == 200, both.json()
+                for row in both.json()["submissions"]:
+                    assert row["outcome"] is None
+                    assert row["report"] == stated[row["submission_id"]]
                 assert (
                     await request(owner, path=PREFIX + "?include_owners=true&include_owners=false")
                 ).status_code == 422
@@ -566,16 +593,17 @@ def test_organisation_call_policy_on_postgresql(postgres_harness, tmp_path, monk
                     assert retried.status_code == 200, retried.json()
                     assert retried.json()["display_name"] == "Fictional call"
                     assert attempts == 2
-                for method, suffix, kwargs in (
+                # Delete stays with the call's owner. Owners and admins reach a member's
+                # call name and speakers (G9, 11 Dec 2026): stale writes only conflict here.
+                edits = (
                     (
                         "PATCH",
                         "/label",
                         dict(
-                            json={"display_name": "Cannot rename"},
-                            headers={"If-Match": '"call-label-1"'},
+                            json={"display_name": "Stale rename"},
+                            headers={"If-Match": '"call-label-0"'},
                         ),
                     ),
-                    ("DELETE", "", dict(headers={"Idempotency-Key": "fictional-denied-delete"})),
                     (
                         "PUT",
                         "/speaker-map",
@@ -587,12 +615,33 @@ def test_organisation_call_policy_on_postgresql(postgres_harness, tmp_path, monk
                             },
                         ),
                     ),
-                ):
-                    for person in (owner, admin):
-                        denied = await request(
+                )
+                for person in (owner, admin):
+                    denied = await request(
+                        person,
+                        "DELETE",
+                        PREFIX + f"/{ids['reported']}",
+                        headers={"Idempotency-Key": "fictional-denied-delete"},
+                    )
+                    assert denied.status_code == 404, denied.json()
+                    for method, suffix, kwargs in edits:
+                        stale = await request(
                             person, method, PREFIX + f"/{ids['reported']}" + suffix, **kwargs
                         )
-                        assert denied.status_code == 404, denied.json()
+                        assert stale.status_code == 409, (suffix, stale.json())
+                # A seller teammate is told plainly; calls outside the team library stay
+                # unavailable to them, as to everyone.
+                for method, suffix, kwargs in edits:
+                    refused = await request(
+                        other_member, method, PREFIX + f"/{ids['reported']}" + suffix, **kwargs
+                    )
+                    assert refused.status_code == 403, (suffix, refused.json())
+                    assert refused.json()["detail"] == ORGANISATION_EDIT_DENIED
+                    for name in ("unclaimed", "canary", "cross_org"):
+                        hidden = await request(
+                            other_member, method, PREFIX + f"/{ids[name]}" + suffix, **kwargs
+                        )
+                        assert hidden.status_code == 404, (name, suffix, hidden.json())
                 async with sessions() as db, db.begin():
                     ownership = GuestOwnership(factory(db, org))
                     with pytest.raises(ConversationNotFound):
@@ -602,6 +651,73 @@ def test_organisation_call_policy_on_postgresql(postgres_harness, tmp_path, monk
                 # Mutating routes keep their existing identity last-seen update;
                 # denied commands still write no call, report, grant or audit rows.
                 assert all(statement.startswith("UPDATE sessions ") for statement in writes)
+
+                # An admin names a member's call and confirms its speakers; both are kept
+                # and audited as the admin's, for the call's owner (G9, 11 Dec 2026).
+                shown = (await request(admin, path=PREFIX + f"/{ids['reported']}")).json()
+                renamed = await request(
+                    admin,
+                    "PATCH",
+                    PREFIX + f"/{ids['reported']}/label",
+                    json={"display_name": "Coached call"},
+                    headers={"If-Match": f'"call-label-{shown["display_name_revision"]}"'},
+                )
+                assert renamed.status_code == 200, renamed.json()
+                assert renamed.json()["display_name"] == "Coached call"
+                current = await request(admin, path=PREFIX + f"/{ids['reported']}/speaker-map")
+                assert current.status_code == 200, current.json()
+                speaker_ids = [row["speaker_id"] for row in current.json()["speakers"]]
+                named = [item for item in speaker_ids if item != "unattributed"]
+                choices = [
+                    {
+                        "speaker_id": item,
+                        "role": "other"
+                        if item == "unattributed"
+                        else "salesperson"
+                        if item == named[0]
+                        else "prospect",
+                    }
+                    for item in speaker_ids
+                ]
+                saved = await request(
+                    admin,
+                    "PUT",
+                    PREFIX + f"/{ids['reported']}/speaker-map",
+                    headers={"If-Match": current.headers["etag"]},
+                    json={
+                        "transcript_revision": current.json()["transcript_revision"],
+                        "speakers": choices,
+                    },
+                )
+                assert saved.status_code == 200, saved.json()
+                assert saved.headers["etag"] == '"call-label-2"'
+                async with sessions() as db:
+                    audits = {
+                        row.action: row
+                        for row in (
+                            await db.scalars(
+                                select(AuditEvent).where(
+                                    AuditEvent.tenant_id == org,
+                                    AuditEvent.resource_id == str(ids["reported"]),
+                                )
+                            )
+                        ).all()
+                    }
+                    revision = await db.scalar(
+                        select(ConversationSpeakerMapRevision).where(
+                            ConversationSpeakerMapRevision.submission_id == ids["reported"],
+                            ConversationSpeakerMapRevision.revision == 2,
+                        )
+                    )
+                assert revision is not None and revision.actor_person_id == admin
+                for action in (
+                    "conversation.submission_label_changed",
+                    "conversation.speaker_map_changed",
+                ):
+                    assert audits[action].actor_person_id == admin
+                    assert audits[action].payload["edited_as"] == "workspace_admin"
+                    assert audits[action].payload["call_owner_person_id"] == str(member)
+                    assert "Coached call" not in repr(audits[action].payload)
 
                 async with sessions() as db, db.begin():
                     (await db.get(Membership, (org, admin))).role = "member"

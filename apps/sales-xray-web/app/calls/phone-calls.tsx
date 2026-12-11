@@ -10,6 +10,8 @@
  * the recordings the phone holds for analysis and the work calls from numbers
  * that aren't leads yet. Saved calls follow on the page. It reuses My work's
  * read (GET /v1/lead-desk/activity) and Leads' phone cards; nothing new.
+ * Each call says where its report is (Open report, Ready in ~2 min, Short
+ * call, No recording; after-call spec, 11 Dec 2026).
  */
 
 import { ChevronRight } from "lucide-react";
@@ -85,7 +87,8 @@ export function PhoneCalls({
   onSettled?: () => void;
 } = {}) {
   const go = useGo();
-  const [week, retry] = useWeekActivity(filter);
+  // Calls reads its calls again while a report on them is being made.
+  const [week, retry] = useWeekActivity(filter, true);
   const settled = week.status !== "loading";
   useEffect(() => {
     if (settled) onSettled?.();
@@ -181,6 +184,7 @@ export function PhoneCalls({
           )}
           now={now}
           label="Your calls, newest first"
+          states
         />
       )}
       {more ? (

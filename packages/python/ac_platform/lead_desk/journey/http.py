@@ -1092,11 +1092,14 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
         owner: UUID | None = None,
         source: str | None = Query(default=None, max_length=16),
         q: str | None = Query(default=None, max_length=80),
+        fresh: Literal["1"] | None = None,
     ) -> Board:
         """The pipeline board: every live stage a column, grouped Active, Won, Lost and
         Junk, each lead in exactly one column; the first cards of each."""
         async with desk_for(request, response) as desk:
-            return await desk.board(pipeline=pipeline, owner=owner, source=source, search=q)
+            return await desk.board(
+                pipeline=pipeline, owner=owner, source=source, search=q, fresh=fresh == "1"
+            )
 
     @router.get("/board/column", response_model=Board, response_model_by_alias=True)
     async def board_column(
@@ -1108,6 +1111,7 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
         owner: UUID | None = None,
         source: str | None = Query(default=None, max_length=16),
         q: str | None = Query(default=None, max_length=80),
+        fresh: Literal["1"] | None = None,
     ) -> Board:
         """One column's next cards (the board's "Show more")."""
         async with desk_for(request, response) as desk:
@@ -1118,6 +1122,7 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
                 search=q,
                 step=step,
                 cursor=cursor,
+                fresh=fresh == "1",
             )
 
     # ----- ad platforms -----------------------------------------------------------------

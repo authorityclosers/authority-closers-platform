@@ -163,6 +163,7 @@ import { haptic, tick } from "../ui/haptics";
 import { DueSoonWatch } from "../leads/due-soon";
 import { PushKeeper } from "./push-keeper";
 import { AfterCallGuard } from "./after-call-guard";
+import { UploadsBlockedBanner } from "./uploads-blocked";
 import { MissedAlert } from "./missed-alert";
 import { UploadReask } from "./upload-reask";
 import { LeadsTabIcon, useLeadsBadgeWords } from "../leads/leads-badge";
@@ -1364,14 +1365,22 @@ function LightboxShellFrame({
           // search opens).
           const { leadLink, readLeads } = await import("../leads/leads-client");
           const page = await readLeads(
-            { scope: orgAdmin ? "team" : "mine", search: text },
+            {
+              scope: orgAdmin ? "team" : "mine",
+              search: text,
+              ...(calm ? { more: { fresh: "1" as const } } : {}),
+            },
             signal,
           );
           return page.leads.slice(0, 5).map((lead) => ({
             id: `lead:${lead.lead_id}`,
             group: "Leads",
             label: withCapitals(lead.name),
-            hint: [lead.stage_label, lead.company ?? lead.city]
+            hint: [
+              lead.last_activity_at ? "Older" : null,
+              lead.stage_label,
+              lead.company ?? lead.city,
+            ]
               .filter(Boolean)
               .join(" · "),
             icon: <UserRound size={17} />,
@@ -1393,6 +1402,7 @@ function LightboxShellFrame({
       go,
       inOrganisation,
       leadsSearchedElsewhere,
+      calm,
       orgAdmin,
       registered.searches,
       visibleRecentCalls,
@@ -2488,7 +2498,14 @@ function LightboxShellFrame({
       {/* Lead alerts reach every signed-in phone, not only from Leads (17 Nov 2026). */}
       <PushKeeper accountKey={updatesContextKey} />
       {/* After a call the phone placed, its lead's question stays until answered (owner, 19 Nov 2026). */}
-      {updatesContextKey ? <AfterCallGuard openLead={navigateEvent} /> : null}
+      {updatesContextKey ? (
+        // One slot for both (B02 banner beside the after-call guard), so the
+        // shell's other ids, and its byte-identical snapshot, stay as they were.
+        <>
+          <AfterCallGuard openLead={navigateEvent} />
+          <UploadsBlockedBanner />
+        </>
+      ) : null}
       {/* "Missed alert, come back" (owner, 17 Nov 2026): a lead rang the bell while this phone's alerts were off. */}
       <MissedAlert
         lines={updates.notifications}

@@ -112,6 +112,7 @@ export type MeetingView = {
 };
 
 export type BoardFilters = {
+  fresh?: boolean;
   pipeline?: string | null;
   owner?: string | null;
   source?: string | null;
@@ -121,6 +122,7 @@ export type BoardFilters = {
 function boardQuery(filters: BoardFilters, extra: Record<string, string> = {}) {
   const query = new URLSearchParams(extra);
   if (filters.pipeline) query.set("pipeline", filters.pipeline);
+  if (filters.fresh) query.set("fresh", "1");
   if (filters.owner) query.set("owner", filters.owner);
   if (filters.source) query.set("source", filters.source);
   if (filters.q?.trim()) query.set("q", filters.q.trim().slice(0, 80));

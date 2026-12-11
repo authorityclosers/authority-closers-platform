@@ -132,6 +132,13 @@ describe("flowSteps", () => {
       "autostart",
       "callLog",
     ]);
+    // Only in a company workspace (Google Play Plan A); Personal never sees it.
+    expect(flowSteps(parseSetup(setup(NONE))!, null, true)).toContain(
+      "callLog",
+    );
+    expect(flowSteps(parseSetup(setup(NONE))!, null, false)).not.toContain(
+      "callLog",
+    );
     const play = parseSetup(
       setup(
         { ...NONE, calls: true },
@@ -266,7 +273,9 @@ describe("PhoneSetupFlow", () => {
     });
 
     expect(title()).toBe("Log work calls");
-    await act(async () => button("Not now").click());
+    // Google Play Plan A: declining work-call logging is logging by hand.
+    expect(host.textContent).not.toContain("Not now");
+    await act(async () => button("Log calls myself").click());
     await settle();
     // The page that opened it takes it away.
     expect(closed).toHaveBeenCalledTimes(1);

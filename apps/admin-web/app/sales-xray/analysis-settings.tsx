@@ -261,7 +261,8 @@ export function AnalysisSettingsPanel() {
                         | "coaching-v3"
                         | "coaching-v4"
                         | "coaching-v5"
-                        | "coaching-v6",
+                        | "coaching-v6"
+                        | "coaching-v10",
                     })
                   }
                 >
@@ -276,7 +277,9 @@ export function AnalysisSettingsPanel() {
                         ? "Qualitative coaching · v5"
                         : value === "coaching-v4"
                           ? "Qualitative v0.2 · source-bound rule pack"
-                          : "Current report · v3"}
+                          : value === "coaching-v10"
+                            ? "Current report, deeper on long calls · v10"
+                            : "Current report · v3"}
                     </option>
                   ))}
                 </select>

@@ -5,9 +5,9 @@
  * Counts, dates and order come from the stored rows, never from formatted text.
  *
  * GET /submissions?order=newest&limit=100&include_summary&include_leads
- * &include_owners&include_kind&include_saved, page after page; each page passes
- * the list's own contract (parseSubmissionLibraryPage) and the three extra
- * fields are checked here.
+ * &include_owners&include_kind&include_saved&include_report, page after page;
+ * each page passes the list's own contract (parseSubmissionLibraryPage, which
+ * reads `report` too) and the three extra fields are checked here.
  */
 
 import {
@@ -31,7 +31,7 @@ const CONTRACT_PAGE = 20;
 export const REPORTS_MAX_PAGES = 20;
 
 export const reportsListPath = (before: string | null) =>
-  `/submissions?order=newest&limit=${REPORTS_PAGE}&include_summary=true&include_leads=true&include_owners=true&include_kind=true&include_saved=true${before ? `&before=${encodeURIComponent(before)}` : ""}`;
+  `/submissions?order=newest&limit=${REPORTS_PAGE}&include_summary=true&include_leads=true&include_owners=true&include_kind=true&include_saved=true&include_report=true${before ? `&before=${encodeURIComponent(before)}` : ""}`;
 
 /** What Reports adds to a listed call. */
 export type ReportFacts = Readonly<{
@@ -174,6 +174,7 @@ export function toReportRow(
         : null,
     outcome: summary?.outcome ?? null,
     needsReview: needsReview(submission),
+    report: submission.report ?? null,
   };
 }
 

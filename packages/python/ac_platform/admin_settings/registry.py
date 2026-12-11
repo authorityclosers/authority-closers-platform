@@ -179,7 +179,8 @@ LANGUAGES = (
     ("mr-Deva+en", "Marathi and English"),
 )
 PROMPTS = tuple(
-    (value, value) for value in ("coaching-v3", "coaching-v4", "coaching-v5", "coaching-v6")
+    (value, value)
+    for value in ("coaching-v3", "coaching-v4", "coaching-v5", "coaching-v6", "coaching-v10")
 )
 MODEL_MENU = ("/models", "model", "label")
 ON_OFF = {"true": "On", "false": "Off"}
@@ -262,7 +263,7 @@ SETTINGS: tuple[Setting, ...] = (
         "report_language_default",
         "Report language",
         "enum",
-        help="A language other than English needs coaching-v4 or later.",
+        help="A language other than English needs coaching-v4, v5 or v6 (v3 and v10 are English).",
         options=LANGUAGES,
     ),
     *(

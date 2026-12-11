@@ -7,14 +7,21 @@
  * and for how long (missed calls in red), the time, and a Report chip when the
  * call has one. A tap opens the Report, or else the lead at that call. Phone
  * calls come from My work's read; saved calls from the calls list.
+ *
+ * On Calls (`states`) the chip says where the report is (after-call spec,
+ * owner 11 Dec 2026): Open report, Ready in ~2 min, Short call or No
+ * recording, from the server's report state on each call row.
  */
 
 import {
   AudioLines,
+  CircleDashed,
+  FileText,
   PhoneIncoming,
   PhoneMissed,
   PhoneOff,
   PhoneOutgoing,
+  Upload,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -24,6 +31,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type RefObject,
 } from "react";
 
@@ -43,6 +51,16 @@ import {
 import { clockTime } from "../leads/phone-call-text";
 import { useAppRouter } from "../shell/app-router";
 import { Avatar } from "../ui/kit";
+import { useReadingPoll } from "./ready-poll";
+import {
+  OPEN_FILL,
+  SCREEN_READER_ONLY,
+  WAIT_FILL,
+  readCallReady,
+  readyChip,
+  soonestReading,
+  type CallReady,
+} from "./ready-state";
 import styles from "./phone-calls.module.css";
 
 /** "You called · 3:12", "They called · 1:05", "Missed call": the seller's
@@ -206,6 +224,8 @@ export type CallRow = {
   leadId: string | null;
   /** A connected phone call with a lead: it shows its way to a Report (dialled → report ready). */
   talked?: boolean;
+  /** Where its report is, as the server says (phone call rows only). */
+  ready?: CallReady | null;
 };
 
 export function rowFromActivity(
@@ -231,6 +251,7 @@ export function rowFromActivity(
       Boolean(item.event.duration_seconds) &&
       !item.event.simulated &&
       (direction === "outgoing" || direction === "incoming" || !direction),
+    ready: readCallReady(item.report),
   };
 }
 
@@ -373,25 +394,37 @@ async function dayCalls(
   return { items, next_before: before, counts: {} };
 }
 
+/** The week's calls, or a day's (Calls opened from a number). */
+function readCalls(
+  day: CallsFilter["day"] | undefined,
+  person: string | null,
+  team: boolean,
+  signal: AbortSignal,
+): Promise<ActivityPage> {
+  return day
+    ? dayCalls({ day, person, team, side: null, outcome: null }, signal)
+    : readActivity("week", null, signal);
+}
+
 /** This week's own work (My work's read), once per mount, with a retry;
- *  with a filter, that day's calls (Calls opened from a number). */
+ *  with a filter, that day's calls (Calls opened from a number). `poll`
+ *  (Calls): while a call's report is being made, the calls are read again
+ *  quietly, at its estimate then backing off, and not while the page is
+ *  hidden (after-call spec, 11 Dec 2026); a quiet read that fails keeps what
+ *  shows. */
 export function useWeekActivity(
   filter: CallsFilter | null = null,
+  poll = false,
 ): [WeekActivity, () => void] {
   const [state, setState] = useState<WeekActivity>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const day = filter?.day;
   const person = filter?.person ?? null;
   const team = filter?.team ?? false;
+  const quiet = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    (day
-      ? dayCalls(
-          { day, person, team, side: null, outcome: null },
-          controller.signal,
-        )
-      : readActivity("week", null, controller.signal)
-    ).then(
+    readCalls(day, person, team, controller.signal).then(
       (page) =>
         setState({
           status: "ready",
@@ -409,12 +442,47 @@ export function useWeekActivity(
         );
       },
     );
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      quiet.current?.abort();
+    };
   }, [attempt, day, person, team]);
   const retry = useCallback(() => {
     setState({ status: "loading" });
     setAttempt((value) => value + 1);
   }, []);
+  const readQuietly = useCallback(() => {
+    quiet.current?.abort();
+    const controller = new AbortController();
+    quiet.current = controller;
+    readCalls(day, person, team, controller.signal).then(
+      (page) => {
+        if (controller.signal.aborted) return;
+        setState({
+          status: "ready",
+          items: Array.isArray(page?.items) ? uniqueEvents(page.items) : [],
+          more: Boolean(page?.next_before),
+        });
+      },
+      () => undefined,
+    );
+  }, [day, person, team]);
+  const reading =
+    poll && state.status === "ready"
+      ? soonestReading(
+          weekCalls(state.items).map((item) => readCallReady(item.report)),
+        )
+      : undefined;
+  useReadingPoll(reading, readQuietly, state);
+  const polling = reading !== undefined;
+  useEffect(() => {
+    if (!polling) return;
+    const again = () => {
+      if (document.visibilityState === "visible") readQuietly();
+    };
+    document.addEventListener("visibilitychange", again);
+    return () => document.removeEventListener("visibilitychange", again);
+  }, [polling, readQuietly]);
   return [state, retry];
 }
 
@@ -520,19 +588,62 @@ function useOpenedPlace(list: RefObject<HTMLOListElement | null>) {
   }, [list]);
 }
 
+/** A row's report chip: the list's own pill, filled green to open a report. */
+const CHIP_LOOK = {
+  open: { ...OPEN_FILL, display: "inline-flex", alignItems: "center", gap: 4 },
+  wait: { ...WAIT_FILL, display: "inline-flex", alignItems: "center", gap: 4 },
+} as const;
+
+/** The chip's icon: the report, a quiet ring while it is made, an upload.
+ *  A narrow phone (under 375 px) keeps only the report's, so the grey chips
+ *  fit beside the call's line without wrapping it (the mock's compact one). */
+function ChipIcon({ ready, narrow }: { ready: CallReady; narrow: boolean }) {
+  const Icon =
+    ready.state === "ready"
+      ? FileText
+      : narrow
+        ? null
+        : ready.state === "reading"
+          ? CircleDashed
+          : ready.state === "no_recording"
+            ? Upload
+            : null;
+  return Icon ? <Icon size={12} aria-hidden="true" /> : null;
+}
+
+const NARROW = "(max-width: 374.98px)";
+const watchNarrow = (change: () => void) => {
+  const query = window.matchMedia?.(NARROW);
+  query?.addEventListener?.("change", change);
+  return () => query?.removeEventListener?.("change", change);
+};
+const isNarrow = () => window.matchMedia?.(NARROW).matches ?? false;
+
+/** A narrow phone, read where the rows are drawn (after their read, never
+ *  on the server): the chips' compact look. */
+function useNarrow(on: boolean): boolean {
+  const narrow = useSyncExternalStore(watchNarrow, isNarrow, () => false);
+  return on && narrow;
+}
+
 export function CallRows({
   rows,
   now,
   label,
   days = true,
+  states = false,
 }: {
   rows: readonly CallRow[];
   now: Date;
   label: string;
   days?: boolean;
+  /** Calls: each chip says where the call's report is (Open report, Ready
+   *  in ~2 min, Short call, No recording); elsewhere the Report chip. */
+  states?: boolean;
 }) {
   const go = useGo();
   const list = useRef<HTMLOListElement>(null);
+  const narrow = useNarrow(states);
   useOpenedPlace(list);
   return (
     <ol ref={list} className={styles.list} aria-label={label}>
@@ -542,6 +653,10 @@ export function CallRows({
         const newDay =
           days && (index === 0 || dayLabel(rows[index - 1].at, now) !== day);
         const leadId = row.leadId;
+        const chip = states ? readyChip(row.ready, narrow) : null;
+        // A ready report opens by the id its state names (one tap).
+        const report =
+          chip && row.ready?.state === "ready" ? row.ready.id : row.report;
         return (
           <Fragment key={row.key}>
             {newDay ? (
@@ -552,13 +667,14 @@ export function CallRows({
             <li>
               <Link
                 className={styles.row}
-                href={row.report ? callHref(row.report) : "/leads"}
-                data-sx-action={row.report ? "report_open" : "lead_open"}
+                href={report ? callHref(report) : "/leads"}
+                data-sx-action={report ? "report_open" : "lead_open"}
                 data-missed={row.kind === "missed" ? "" : undefined}
                 data-call-key={row.key}
+                data-ready={states ? row.ready?.state : undefined}
                 onClick={(click) => {
                   keepPlace(row.key, click.currentTarget);
-                  if (row.report || !leadId) return;
+                  if (report || !leadId) return;
                   click.preventDefault();
                   // Its Back comes back here (Redmi QA R2, 10 Nov 2026).
                   handOverLead(leadId, false, row.at, true);
@@ -580,7 +696,22 @@ export function CallRows({
                   <time dateTime={row.at}>
                     {days ? clock(row.at) : shortWhen(row.at, now)}
                   </time>
-                  {row.report ? (
+                  {chip && row.ready ? (
+                    <span
+                      className={styles.report}
+                      style={CHIP_LOOK[chip.tone]}
+                    >
+                      <ChipIcon ready={row.ready} narrow={narrow} />
+                      {chip.label === chip.word ? (
+                        chip.word
+                      ) : (
+                        <>
+                          <span aria-hidden="true">{chip.word}</span>
+                          <span style={SCREEN_READER_ONLY}>{chip.label}</span>
+                        </>
+                      )}
+                    </span>
+                  ) : row.report ? (
                     <span className={styles.report}>Report</span>
                   ) : null}
                 </span>

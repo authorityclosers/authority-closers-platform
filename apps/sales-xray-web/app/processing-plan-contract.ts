@@ -16,7 +16,8 @@ export type ProcessingPlan = {
     | "coaching-v2"
     | "coaching-v3"
     | "coaching-v4"
-    | "coaching-v5";
+    | "coaching-v5"
+    | "coaching-v10";
   id: string;
   recording_id: string;
   plan_fingerprint: string;
@@ -232,6 +233,8 @@ export function parseProcessingPlan(
         "coaching-v3",
         "coaching-v4",
         "coaching-v5",
+        // coaching-v3 with long-call depth: English only, like v3.
+        "coaching-v10",
       ].includes(String(plan.coaching_prompt_revision)) ||
       (!["coaching-v4", "coaching-v5"].includes(
         String(plan.coaching_prompt_revision),

@@ -224,6 +224,8 @@ export type SetupWalkProps = Readonly<{
   note?: string | null;
   /** The quiet button's spoken name: "Not now: Call log". */
   laterLabel: (step: AskStep) => string;
+  /** The calls screen's quiet button is "Log calls myself" (company workspace, call history to allow). */
+  logByHand?: boolean;
   onAsk: (step: AskStep) => void;
   onLater: (step: AskStep) => void;
   onNoCalls: () => void;
@@ -378,6 +380,7 @@ export function SetupWalk(props: SetupWalkProps) {
     dialogs: props.questions.length,
     phase: props.batteryPhase,
     test: props.test,
+    logByHand: step === "calls" && props.logByHand === true,
   });
   const picture = artFor(step, status, {
     settings,

@@ -6,7 +6,15 @@ from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from ac_platform.lead_desk.vocabulary import Channel, ConnectedStage, Reason
 
@@ -141,6 +149,9 @@ class SlaSignal(Model):
     refresh_at: datetime | None = None
 
 
+ActivityKind = Literal["came_in", "call", "stage_change", "given_to"]
+
+
 class LeadRow(Model):
     lead_id: UUID
     revision: int
@@ -213,6 +224,9 @@ class LeadRow(Model):
     binned_at: datetime | None = None
     # The workspace's tags on this lead, in the workspace's order (migration 0165).
     tags: tuple[TagChip, ...] = ()
+    last_activity_at: datetime | None = Field(default=None, exclude_if=lambda v: v is None)
+    last_activity_kind: ActivityKind | None = Field(default=None, exclude_if=lambda v: v is None)
+    owner_left: bool | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class MessageTemplate(Model):
@@ -362,6 +376,7 @@ class Badge(Model):
     overdue: int
     to_call: int
     generated_at: datetime
+    older: int | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class Desk(Model):
@@ -399,6 +414,7 @@ class Desk(Model):
     # The Leads badge, counted as GET /badge counts it (the whole day's desk only), so the
     # Leads page hands the badge the same number (#9 option A).
     badge: Badge | None = None
+    older: int | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 # Leads sorted and filtered on the server, so a long list sorts as a whole, not
@@ -413,6 +429,17 @@ LeadMade = Literal["today", "yesterday", "week", "month", "this_month", "last_mo
 WorkDay = Literal["today", "yesterday", "week", "recent"]
 
 
+class CallReportState(Model):
+    """A call row's report (after-call spec, 11 Dec 2026): ``id`` is the call
+    (submission) the report opens by, null with no recording; ``state`` is ``ready``,
+    ``reading``, ``short``, ``no_recording`` or ``none``; ``eta_s`` the seconds left while
+    ``reading``."""
+
+    id: UUID | None
+    state: Literal["ready", "reading", "short", "no_recording", "none"]
+    eta_s: int | None = None
+
+
 class ActivityItem(Model):
     """One thing a seller did on a lead: a call, its outcome, a note, a stage move, a
     meeting or a message."""
@@ -424,6 +451,8 @@ class ActivityItem(Model):
     event: LeadEventView
     # The lead's side, inbound or cold: Calls filters one side's calls by it.
     side: str | None = None
+    # A talked call's report, so its row opens it in one tap (calls only; else null).
+    report: CallReportState | None = None
 
 
 class ActivityPage(Model):
@@ -459,6 +488,11 @@ class LeadPage(Model):
     # Each work view's count ("to_call", "follow_ups", "all") for the same filters, on a
     # side's first page: the work views' tabs (competitor teardown #9).
     view_counts: dict[str, int] = Field(default_factory=dict)
+    older: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    age_counts: dict[str, int] | None = Field(default=None, exclude_if=lambda v: v is None)
+    older_after_days: int | Literal["never"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
 
 class DayCount(Model):
@@ -600,6 +634,10 @@ class FieldValue(Model):
 
 
 class LeadEventView(Model):
+    # A call's report on the lead page (``GET /leads/{id}?include_report=1`` only): the same
+    # ``{id, state, eta_s}`` as an Activity call item. Left out of the JSON while null, so
+    # every other reader of an event sees exactly what it did.
+    report: CallReportState | None = None
     kind: str
     at: datetime
     actor_name: str | None
@@ -690,6 +728,13 @@ class LeadEventView(Model):
     # The outreach touch this line is (v1.95, outreach.py): who sent it, what, its delivery
     # state and the reply that answered it. None for every other line.
     touch: TouchView | None = None
+
+    @model_serializer(mode="wrap")
+    def _report_only_when_asked(self, handler: Any) -> dict[str, Any]:
+        out: dict[str, Any] = handler(self)
+        if out.get("report") is None:
+            out.pop("report", None)
+        return out
 
 
 class RepOption(Model):
@@ -782,6 +827,7 @@ class Board(Model):
     total: int
     groups: tuple[BoardGroup, ...]
     generated_at: datetime
+    older: int | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class StageCount(Model):
@@ -1911,6 +1957,12 @@ class FollowUp(Command):
     at: AwareDatetime
 
 
+class BringBack(Command):
+    command_id: UUID
+    expected_revision: int = Field(ge=1)
+    person_id: UUID | None = None
+
+
 class MessageSent(Command):
     """The seller opened WhatsApp or SMS with a ready message. Only the template is kept."""
 
@@ -1977,6 +2029,7 @@ class LeadFilter(Command):
     until: date | None = None
     test: bool = False
     older: bool = False
+    fresh: bool = Field(default=False, exclude_if=lambda v: not v)
     duplicates: bool = False
     shelf: Literal["archived", "bin"] | None = None
     # The leads carrying this tag (migration 0165, tags.py).

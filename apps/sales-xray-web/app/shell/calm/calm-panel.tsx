@@ -11,6 +11,7 @@ import {
   ChevronRight,
   CircleAlert,
   ClipboardList,
+  Clock3,
   Code,
   Copy,
   CreditCard,
@@ -68,6 +69,8 @@ const ICONS: Record<string, LucideIcon> = {
   "leads:found": AudioLines,
   "leads:notes": NotebookPen,
   "leads:test": FlaskConical,
+  "leads:older": Clock3,
+  "leads:keep-fresh": Clock3,
   "leads:archived": Inbox,
   "leads:bin": Trash2,
   "calls:all": AudioLines,
@@ -120,6 +123,7 @@ export type CalmPanelProps = {
   /** The Setup guide row at the foot; null where it doesn't belong. */
   setupHref?: string | null;
   onAddLead?: () => void;
+  older?: number;
 };
 
 function Row({
@@ -127,18 +131,25 @@ function Row({
   item,
   here,
   onAddLead,
+  older,
 }: {
   section: string;
   item: CalmItem;
   here: boolean;
   onAddLead?: () => void;
+  older?: number;
 }) {
   const Icon = item.sub ? null : ICONS[`${section}:${item.key}`];
   const body = (
     <>
       {Icon ? <Icon size={16} strokeWidth={1.75} aria-hidden="true" /> : null}
       <span className={styles.rowLabel}>{item.label}</span>
-      {item.readOnly ? <span className={styles.rowChip}>Read only</span> : null}
+      {older !== undefined ? (
+        <span className={styles.rowChip}>{older.toLocaleString("en-IN")}</span>
+      ) : null}
+      {item.readOnly && older === undefined ? (
+        <span className={styles.rowChip}>Read only</span>
+      ) : null}
     </>
   );
   if (item.action === "add-lead" && onAddLead)
@@ -182,6 +193,7 @@ export function CalmPanel({
   extra = null,
   setupHref = null,
   onAddLead,
+  older,
 }: CalmPanelProps) {
   const panel = useRef<HTMLDivElement>(null);
   const lit = litItem(sections, pathname, search);
@@ -224,6 +236,7 @@ export function CalmPanel({
               item={item}
               here={lit === `${section.key}:${item.key}`}
               onAddLead={onAddLead}
+              older={item.key === "older" ? older : undefined}
             />
           ))}
           {section.key === "results" ? extra : null}

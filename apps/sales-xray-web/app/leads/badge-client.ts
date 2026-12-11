@@ -9,15 +9,19 @@ export type Badge = { overdue: number; to_call: number };
  *  (not signed in, not an organisation workspace). */
 export async function readBadge(
   signal?: AbortSignal,
+  fresh = false,
 ): Promise<Badge | null | "off"> {
   try {
-    const response = await fetch("/v1/lead-desk/badge", {
-      credentials: "same-origin",
-      cache: "no-store",
-      redirect: "error",
-      headers: { accept: "application/json" },
-      signal,
-    });
+    const response = await fetch(
+      fresh ? "/v1/lead-desk/badge?fresh=1" : "/v1/lead-desk/badge",
+      {
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        headers: { accept: "application/json" },
+        signal,
+      },
+    );
     if ([401, 403, 404].includes(response.status)) return "off";
     if (!response.ok) return null;
     const badge = (await response.json()) as Partial<Badge>;

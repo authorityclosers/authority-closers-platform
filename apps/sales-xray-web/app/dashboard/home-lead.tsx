@@ -7,6 +7,7 @@
  * Home, the call started there. Leads is one tap away at the list's foot.
  */
 
+import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { ChevronRight, Phone } from "lucide-react";
 import Link from "next/link";
 import {
@@ -70,6 +71,7 @@ export function HomeLeadHost({
   onChanged: () => void;
   children: ReactNode;
 }) {
+  const calm = useDesktopUi();
   const [lead, setLead] = useState<{
     id: string;
     intent: LeadIntent | null;
@@ -131,7 +133,9 @@ export function HomeLeadHost({
       ) ?? []) {
         const url = new URL(tile.href, location.href);
         if (url.pathname === "/leads")
-          void readTileList(url.pathname + url.search).catch(() => undefined);
+          void readTileList(url.pathname + url.search, calm).catch(
+            () => undefined,
+          );
       }
       const seen = new Set<string>();
       for (const anchor of area.current?.querySelectorAll<HTMLAnchorElement>(
@@ -191,8 +195,9 @@ type List = { rows: Row[]; total: number };
  *  shows it at once (owner, 15 Nov 2026: "it should feel snappy"). */
 const lists = new Map<string, { at: number; read: Promise<List> }>();
 
-export function readTileList(href: string): Promise<List> {
-  const kept = lists.get(href);
+export function readTileList(href: string, fresh = false): Promise<List> {
+  const key = fresh ? `fresh:${href}` : href;
+  const kept = lists.get(key);
   if (kept && Date.now() - kept.at < 60_000) return kept.read;
   const more = moreFrom(href);
   const read: Promise<List> =
@@ -206,7 +211,10 @@ export function readTileList(href: string): Promise<List> {
             line: String((task as { title?: string }).title ?? "Task"),
           })),
         }))
-      : readLeads({ scope: "mine", more }).then((page) => ({
+      : readLeads({
+          scope: "mine",
+          more: fresh ? { ...more, fresh: "1" } : more,
+        }).then((page) => ({
           total: page.total,
           rows: page.leads.map((row: LeadRow) => ({
             id: row.lead_id,
@@ -217,8 +225,8 @@ export function readTileList(href: string): Promise<List> {
               .join(" · "),
           })),
         }));
-  read.catch(() => lists.delete(href));
-  lists.set(href, { at: Date.now(), read });
+  read.catch(() => lists.delete(key));
+  lists.set(key, { at: Date.now(), read });
   return read;
 }
 
@@ -236,6 +244,7 @@ function TileSheet({
   onLead: (leadId: string, intent: LeadIntent | null) => void;
 }) {
   // What came back, for which list; set only when a read lands.
+  const calm = useDesktopUi();
   const [got, setGot] = useState<{
     href: string;
     list: List | null;
@@ -244,13 +253,13 @@ function TileSheet({
   useEffect(() => {
     if (!open || !href) return;
     let live = true;
-    readTileList(href)
+    readTileList(href, calm)
       .then((list) => live && setGot({ href, list, failed: false }))
       .catch(() => live && setGot({ href, list: null, failed: true }));
     return () => {
       live = false;
     };
-  }, [open, href]);
+  }, [open, href, calm]);
   const mine = got && got.href === href ? got : null;
   const rows = mine?.list?.rows ?? null;
   const total = mine?.list?.total ?? null;

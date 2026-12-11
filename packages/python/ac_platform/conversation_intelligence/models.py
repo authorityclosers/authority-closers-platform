@@ -319,7 +319,7 @@ class ConversationAnalysisSettings(Base):
         CheckConstraint("c5_output_profile IN ('standard','detailed')", name="known_c5_profile"),
         CheckConstraint(
             "c5_coaching_prompt_revision IN "
-            "('coaching-v3','coaching-v4','coaching-v5','coaching-v6')",
+            "('coaching-v3','coaching-v4','coaching-v5','coaching-v6','coaching-v10')",
             name="known_c5_prompt",
         ),
         CheckConstraint(

@@ -2,6 +2,7 @@
 
 import { ListChecks, RefreshCw } from "lucide-react";
 import Link from "next/link";
+import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { displayName } from "../display-name";
 import { handOverLead } from "../leads/lead-handoff";
@@ -84,6 +85,7 @@ export function WorkQueue() {
   const [failed, setFailed] = useState(false);
   // Phone Home shows no Site visits tab (see wide-home.ts).
   const wide = useWideHome();
+  const calm = useDesktopUi();
   const sequence = useRef(0);
   const tabStrip = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -92,7 +94,9 @@ export function WorkQueue() {
     const refresh = async () => {
       const request = ++sequence.current;
       try {
-        const next = await readWorkQueue(controller.signal);
+        const next = await (calm
+          ? readWorkQueue(controller.signal, true)
+          : readWorkQueue(controller.signal));
         if (
           controller.signal.aborted ||
           request !== sequence.current ||
@@ -131,7 +135,7 @@ export function WorkQueue() {
       window.removeEventListener("focus", focus);
       document.removeEventListener("visibilitychange", focus);
     };
-  }, [attempt]);
+  }, [attempt, calm]);
   useEffect(() => {
     const strip = tabStrip.current;
     const selected = strip?.querySelector<HTMLElement>(

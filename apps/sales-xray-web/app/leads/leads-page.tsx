@@ -42,6 +42,8 @@ import {
 } from "react";
 
 import { AcquisitionShell } from "../acquisition-shell";
+import { useDesktopUi } from "../shell/calm/desktop-ui";
+import { OlderNotice } from "../shell/calm/older/older-notice";
 import { useCommandSource, type CommandSource } from "../ui/command-registry";
 
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
@@ -98,6 +100,7 @@ import { StartWhenAsked } from "./start-when-asked";
 import {
   LEADS_PATH,
   LeadsError,
+  linkedAfterCall,
   linkedLead,
   pickContacts,
   readDesk,
@@ -124,6 +127,12 @@ import {
   type WorkView,
 } from "./leads-client";
 import { MessageSetup } from "./message-context";
+import {
+  forgetPushLinks,
+  markPushLink,
+  pushLinkDone,
+  useReportLink,
+} from "./push-links";
 import { forgetUnknown, onPhoneSignal } from "./native-phone";
 import { LeadsSkeleton } from "./leads-skeleton";
 import { useServerSeedAllowed } from "../initial-session";
@@ -255,6 +264,8 @@ const readHash = () => (handedOver ??= window.location.hash);
 const onHashChange = (change: () => void) => {
   const listener = () => {
     handedOver = null;
+    // A new address: a push's report or after-call link may act again.
+    forgetPushLinks();
     change();
   };
   window.addEventListener("hashchange", listener);
@@ -493,6 +504,7 @@ export function LeadsRoute({
   initial = null,
 }: { initial?: ServerLeads | null } = {}) {
   const access = useWorkspaceAccess();
+  const calm = useDesktopUi();
   const params = useSearchParams();
   const router = useRouter();
   const requested = params.get("tab");
@@ -509,6 +521,15 @@ export function LeadsRoute({
   const shared = sharedLead(new URLSearchParams(hash.replace(/^#/, "")));
   const linked = linkedLead(hash);
   const [linkDone, setLinkDone] = useState<string | null>(null);
+  // A push's links (push-links.ts): #lead=…&report=<call> opens that call's
+  // report itself, the lead waiting until that is checked; #lead=…&after_call=
+  // <call> opens the lead with that call's after-call sheet on top.
+  const replaceWith = useCallback(
+    (href: string) => router.replace(href),
+    [router],
+  );
+  const reportPending = useReportLink(hash, replaceWith);
+  const afterCallLink = linkedAfterCall(hash);
   // A lead's own link, /leads?lead=<id> (Liquid Glass, 22 Oct 2026): its sheet
   // opens on arrival and a refresh keeps it; closing it takes the id away.
   // #lead= stays the same for phone alerts and older links.
@@ -534,7 +555,7 @@ export function LeadsRoute({
   const identity = identityOf(access?.context);
   const serverAllowed = useServerSeedAllowed(initial?.identity ?? null);
   const serverSeed =
-    serverAllowed && initial?.identity === identity ? initial : null;
+    !calm && serverAllowed && initial?.identity === identity ? initial : null;
   const [serverConsumed, setServerConsumed] = useState(!!serverSeed);
   const hydrated = useSyncExternalStore(
     subscribeHydrated,
@@ -864,23 +885,26 @@ export function LeadsRoute({
       lastRead.current = Date.now();
       waiters.current.splice(0).forEach((resolve) => resolve());
     };
-    readDesk(controller.signal, toCallPipeline)
+    (calm
+      ? readDesk(controller.signal, toCallPipeline, true)
+      : readDesk(controller.signal, toCallPipeline)
+    )
       .then((next) => {
         if (controller.signal.aborted) return;
         setDeskState({ identity, desk: next });
-        rememberDesk(identity, toCallPipeline, next);
+        if (!calm) rememberDesk(identity, toCallPipeline, next);
         // Once a visit: the next few leads' details and Start calling's
         // first lead, so they open on them (leads-client.ts readAhead).
         if (requested !== "all" && !readAhead.current && !savingData()) {
           readAhead.current = true;
           setAheadScope(identity);
           likelyNext(next).forEach(readLeadAhead);
-          readNextAhead(toCallPipeline);
+          if (!calm) readNextAhead(toCallPipeline);
         }
         setError(null);
         // The app's badge counts the whole day, never one pipeline's: the
         // server's own count, the Inbound To Call list's rows (#9 option A).
-        if (!toCallPipeline)
+        if (!calm && !toCallPipeline)
           publishBadge(
             next.badge ?? {
               overdue: next.counts.overdue ?? 0,
@@ -917,6 +941,7 @@ export function LeadsRoute({
     toCallPipeline,
     chooseToCall,
     requested,
+    calm,
   ]);
 
   // Back in the app or the tab, an alert while open, or a minute gone: read again.
@@ -1069,13 +1094,16 @@ export function LeadsRoute({
   // sides' numbers say whether someone has both lead types. The selector shows
   // only then; someone with Cold Leads only works Cold.
   const sidesScope = warmTeam ? "team" : "mine";
-  const sidesKey = JSON.stringify([identity, sidesScope]);
+  const sidesKey = JSON.stringify(
+    calm ? [identity, sidesScope, "fresh"] : [identity, sidesScope],
+  );
   // The page waits for them before it draws (side-numbers.ts).
   const { numbers, settled: sidesSettled } = useSideNumbers({
     ready: !!authenticated && !!role,
     scope: sidesScope,
     keyed: sidesKey,
     version,
+    fresh: calm,
   });
   const coldOnly =
     !!numbers && numbers.inbound.leads === 0 && numbers.cold.imported > 0;
@@ -1111,6 +1139,7 @@ export function LeadsRoute({
           ...more,
           side,
           view: workView,
+          ...(calm && view !== TEST ? { fresh: "1" as const } : {}),
           ...(sayFollowUp
             ? { sort: "next_action" as const, order: "asc" as const }
             : {}),
@@ -1203,7 +1232,15 @@ export function LeadsRoute({
     if (!authenticated || !current || stageView || freshCounts || manage)
       return;
     const controller = new AbortController();
-    readLeads({ scope, stage: "open", search: query }, controller.signal)
+    readLeads(
+      {
+        scope,
+        stage: "open",
+        search: query,
+        ...(calm ? { more: { fresh: "1" as const } } : {}),
+      },
+      controller.signal,
+    )
       .then((page) => {
         if (page.stage_counts)
           setCounts({
@@ -1224,6 +1261,7 @@ export function LeadsRoute({
     query,
     countsKey,
     countsQuestion,
+    calm,
   ]);
   // The Pipeline stage picker's numbers: each stage's leads for the list's other
   // filters, whichever stage is picked (owner, 31 Oct 2026).
@@ -1256,11 +1294,12 @@ export function LeadsRoute({
         ...more,
         side,
         view: "to_call" as const,
+        ...(calm ? { fresh: "1" as const } : {}),
         when: null,
         step: stepShown,
       },
     }),
-    [scope, sellerOwner, query, pipeline, more, side, stepShown],
+    [scope, sellerOwner, query, pipeline, more, side, stepShown, calm],
   );
   const [toCallAtStage, setToCallAtStage] = useState<{
     ask: typeof toCallAsk;
@@ -1429,7 +1468,9 @@ export function LeadsRoute({
       // Leads, then what was written on them and their open tasks (v0.89).
       search: async (text, signal) => {
         if (text.trim().length < 2) return [];
-        const found = await searchDesk(text, signal);
+        const found = await (calm
+          ? searchDesk(text, signal, true)
+          : searchDesk(text, signal));
         const written = found.notes.slice(0, 4).map((item) => ({
           id: `leads:note:${item.event_id}`,
           group: "Notes",
@@ -1457,6 +1498,7 @@ export function LeadsRoute({
     };
   }, [
     authenticated,
+    calm,
     canStart,
     setAdding,
     setStartAsked,
@@ -1554,7 +1596,10 @@ export function LeadsRoute({
     return <LeadsSkeleton />;
 
   // A phone alert's lead opens once; closing it leaves the desk.
-  const fromLink = linked && linkDone !== hash ? linked : null;
+  const fromLink =
+    linked && linkDone !== hash && !reportPending && !pushLinkDone(hash)
+      ? linked
+      : null;
   const addressOpen =
     addressLead && addressLeadDone !== addressLead.leadId ? addressLead : null;
   const shownLead = openLead ?? fromLink?.leadId ?? addressOpen?.leadId ?? null;
@@ -1591,6 +1636,7 @@ export function LeadsRoute({
     at: string | null = null,
   ) => {
     setLinkDone(hash);
+    markPushLink(hash);
     setHolding(null);
     setOpener(null);
     arrival.know(leadId);
@@ -1617,6 +1663,7 @@ export function LeadsRoute({
       });
     setBook(NO_ROUND);
     setLinkDone(hash);
+    markPushLink(hash);
     leaveAddressLead();
     setOpenLead(null);
     setIntent(null);
@@ -2140,6 +2187,7 @@ export function LeadsRoute({
         leadId={shownLead}
         me={desk.me}
         intent={shownIntent}
+        linkedCall={!openLead && fromLink ? afterCallLink : null}
         focusAt={openLead ? focusAt : null}
         onClose={closeLead}
         onChanged={refresh}
@@ -2478,6 +2526,7 @@ export function LeadsRoute({
                 pipeline,
                 owner: sees && scope === "mine" ? desk.me.person_id : null,
                 q: query,
+                ...(calm ? { fresh: true } : {}),
               }}
               canManage={can}
               onOpen={(leadId) => open(leadId)}
@@ -2502,6 +2551,9 @@ export function LeadsRoute({
                   onFinish={(leadId) => open(leadId, "log")}
                 />
               </div>
+              {calm && view !== TEST && !query ? (
+                <OlderNotice count={numbers?.older} leads />
+              ) : null}
               <ListView
                 onTopLead={setTopLead}
                 onFaces={setFaces}

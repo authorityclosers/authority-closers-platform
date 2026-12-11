@@ -60,6 +60,12 @@ COACHING_REVISION: Final = "coaching-v5"  # what C5 runs on dev today
 MAX_OUTPUT_TOKENS: Final = 16_000  # per request; thinking LOW counts inside it
 MAX_NOTES: Final = 60
 MAX_OBSERVATIONS: Final = 64  # one C4 fact packet
+# Long-call depth (markers.PROMPT_REVISION_DEPTH, with coaching-v10). Production on 11 Dec
+# 2026: facts per minute fell from 12 (2.5 min) to 4.3 (11 min) and 0.7 (28 min), and the
+# 64 cap cut a long call's last notes. The depth cap fits a 60-minute call (the longest a
+# plan takes) at about 3 facts a minute; its output stays inside the 20,000-token bound.
+MAX_NOTES_DEPTH: Final = 160
+MAX_OBSERVATIONS_DEPTH: Final = 192
 TYPES: Final = taxonomy.DEEP_EXTRACT_TYPES
 FAST_KEYS: Final = frozenset(item.key for item in taxonomy.FAST_TYPES)
 
@@ -107,6 +113,23 @@ address), and anything else the next conversation needs. One short fact per item
 English, with 1-3 segment ids. A 15-minute call usually has 30-60 facts across call_data and
 notes together; a 3-minute call 15-25. If a speaker corrects themselves, give only the
 corrected value. A competitor's price is never our price."""
+# Depth: the count follows the call's length instead of anchoring a long call at 30-60;
+# a 3-minute call keeps its 15-25.
+_NOTES_COUNT: Final = (
+    "A 15-minute call usually has 30-60 facts across call_data and\n"
+    "notes together; a 3-minute call 15-25."
+)
+_NOTES_COUNT_DEPTH: Final = (
+    "The count follows the call's length: at least 4 facts per minute of\n"
+    "conversation across call_data and notes together (a 3-minute call 15-25, a 10-minute\n"
+    "call 40 or more, a 30-minute call 120 or more); before answering, check your count\n"
+    "against the last row's time and add notes until it fits. Take notes minute by minute\n"
+    "to the call's last row: every number, tool, team or process detail, problem, request,\n"
+    "question, objection, price, date and promise. Keep each note under 15 words."
+)
+if _NOTES.count(_NOTES_COUNT) != 1:
+    raise RuntimeError("one_pass_notes_prompt_changed")
+_NOTES_DEPTH: Final = _NOTES.replace(_NOTES_COUNT, _NOTES_COUNT_DEPTH)
 # The trial's word limits cost notes (fact recall) on 21 Oct 2026; notes are cheap output.
 _NOTES_WHOLE: Final = (
     "The review's word limits never apply to call_data or notes: give every concrete fact,"
@@ -238,15 +261,16 @@ def facts_system_prompt(publish: bool = False) -> str:
 
 
 @functools.cache
-def stage_system_prompt() -> str:
+def stage_system_prompt(depth: bool = False) -> str:
     """The C4 stage as one read (``one_pass.stage``): call data, notes (for the C4 fact
-    packet today's C5 reads) and the pointer review with its own instructions in full."""
+    packet today's C5 reads) and the pointer review with its own instructions in full.
+    ``depth`` (long-call depth) differs only in the notes' count sentence."""
     return (
         _header(("call_data", "notes", "review"))
         + "\nPART call_data: CRM facts.\n"
         + call_data_instructions()
         + "\n"
-        + _NOTES
+        + (_NOTES_DEPTH if depth else _NOTES)
         + "\n"
         + "\nPART review: the 27-pointer review.\n"
         + pointer_review._system_prompt({})
@@ -444,9 +468,13 @@ def fact_candidate(
     *,
     overview: str,
     withheld: frozenset[str],
+    depth: bool = False,
 ) -> dict[str, Any]:
     """The fact packet's answer before the C4 parser checks it: each call data draft and
-    note as one observation with its segments' own words and times."""
+    note as one observation with its segments' own words and times. ``depth`` (long-call
+    depth) keeps up to MAX_NOTES_DEPTH notes and MAX_OBSERVATIONS_DEPTH observations."""
+    max_notes = MAX_NOTES_DEPTH if depth else MAX_NOTES
+    max_observations = MAX_OBSERVATIONS_DEPTH if depth else MAX_OBSERVATIONS
     by_id = {
         str(segment["id"]): segment
         for segment in transcript["segments"]
@@ -458,7 +486,7 @@ def fact_candidate(
         if spans:
             label = taxonomy.TYPES[draft.type_key].label
             observations.append({"statement": f"{label}: {draft.display}", "evidence": spans})
-    for note in notes[:MAX_NOTES] if isinstance(notes, list) else []:
+    for note in notes[:max_notes] if isinstance(notes, list) else []:
         if not isinstance(note, Mapping):
             continue
         statement = " ".join(str(note.get("fact") or "").split())[:2_000]
@@ -468,7 +496,7 @@ def fact_candidate(
             observations.append({"statement": statement, "evidence": spans})
     return {
         "overview": " ".join(overview.split())[:4_000] or "A one-pass read of the whole call.",
-        "observations": observations[:MAX_OBSERVATIONS],
+        "observations": observations[:max_observations],
         "uncertainties": [],
     }
 
