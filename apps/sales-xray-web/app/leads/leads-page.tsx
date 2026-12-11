@@ -2292,6 +2292,22 @@ export function LeadsRoute({
       ? (faces[shownLead]?.name ??
         desk.queue.find((row) => row.lead_id === shownLead)?.name)
       : null;
+  const closeDesktopLead = () => {
+    const scroll = leadListScroll.current;
+    leadListScroll.current = null;
+    closeLead();
+    window.requestAnimationFrame(() => {
+      if (shownLead) {
+        document
+          .querySelector<HTMLElement>(
+            `table[aria-label="Leads"] [data-row-key="${CSS.escape(shownLead)}"] th button`,
+          )
+          ?.focus({ preventScroll: true });
+      }
+      const main = document.getElementById("main-content");
+      if (main && scroll !== null) main.scrollTop = scroll;
+    });
+  };
   const previewAddress = new URLSearchParams(addressKey);
   if (shownLead) previewAddress.set("lead", shownLead);
   previewAddress.set("full", "1");
@@ -2313,18 +2329,7 @@ export function LeadsRoute({
         desktopLead={
           showDesktopLead
             ? {
-                close: () => {
-                  const scroll = leadListScroll.current;
-                  leadListScroll.current = null;
-                  closeLead();
-                  window.requestAnimationFrame(() => {
-                    const row = document.querySelector<HTMLElement>(
-                      `table[aria-label="Leads"] [data-row-key="${CSS.escape(shownLead)}"] th button`,
-                    );
-                    row?.focus({ preventScroll: true });
-                    if (scroll !== null) window.scrollTo(0, scroll);
-                  });
-                },
+                close: closeDesktopLead,
                 previous:
                   peekIndex > 0
                     ? () => openFullLead(peekOrder[peekIndex - 1])
@@ -2361,12 +2366,13 @@ export function LeadsRoute({
                 place: leadPlace,
                 href: `/leads?${previewAddress}`,
                 onOpen: () => {
-                  leadListScroll.current = window.scrollY;
+                  leadListScroll.current =
+                    document.getElementById("main-content")?.scrollTop ?? null;
                 },
               }
             : null
         }
-        onClose={closeLead}
+        onClose={showDesktopLead ? closeDesktopLead : closeLead}
         onChanged={refresh}
         onCallNext={callNextFromLead}
         stages={stagesShown}

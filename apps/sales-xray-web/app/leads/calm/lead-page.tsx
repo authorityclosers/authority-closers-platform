@@ -846,7 +846,7 @@ export function DesktopLeadPage({
   const callBox = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    window.scrollTo(0, 0);
+    title.current?.closest("main")?.scrollTo(0, 0);
     title.current?.focus({ preventScroll: true });
   }, [lead.lead_id]);
 
