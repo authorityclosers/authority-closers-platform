@@ -229,6 +229,9 @@ function placeLines(
   node: HTMLElement | null,
   ids: readonly string[],
   covered: boolean,
+  /** Floats over the top bar (NoticeCard floats): never pushes the page, so
+   *  it docks whenever no sheet covers the page. */
+  floating: (id: string) => boolean = () => false,
 ) {
   if (node !== placedOn) {
     placedOn = node;
@@ -242,7 +245,8 @@ function placeLines(
     if (!inDockHere.has(id))
       inDockHere.set(
         id,
-        asideHere.delete(id) || (!covered && !pageShownUnder(node)),
+        asideHere.delete(id) ||
+          (!covered && (floating(id) || !pageShownUnder(node))),
       );
 }
 
@@ -378,22 +382,33 @@ function CardAction({
   );
 }
 
+/** A new lead or work alert floating over a phone's top bar stays this long,
+ *  then tucks into the bell (owner, live bench, 12 Dec 2026). */
+const FLOAT_MS = 7000;
+const TUCK_MS = 420;
+
 function NoticeCard({
   notice,
   leave,
   docked = false,
+  floats = false,
 }: {
   notice: Notice;
   /** How the card goes away; by default it leaves the notice list. */
   leave?: () => void;
   /** In the page's dock: one line with its action, in the page's flow. */
   docked?: boolean;
+  /** A new lead or work alert in the dock: over the top bar, out of the
+   *  page's flow, so the rows never move down (owner, live bench, 12 Dec
+   *  2026: "it pushes the list half a page down"); it tucks into the bell. */
+  floats?: boolean;
 }) {
   const reporter = useReporterAvailable();
   const report = notice.tone === "error" && !notice.noReport && reporter;
   const [copied, setCopied] = useState(false);
   const [dismissing, setDismissing] = useState(false);
   const [dismissFailed, setDismissFailed] = useState(false);
+  const [tucking, setTucking] = useState(false);
   const card = useRef<HTMLDivElement>(null);
   const opened = useRef(false);
   const key = seenKey(notice);
@@ -459,7 +474,9 @@ function NoticeCard({
     // corner or a sheet the same line goes by itself like every card ("Yes,
     // let it fade", the owner on "<name> is your lead now", 8 Nov 2026); the
     // bell keeps it.
-    if (!timeout || notice.onDismiss || docked) return;
+    // A floating line is over the top bar, not in the page: it goes by itself
+    // without moving anything, tucking into the bell.
+    if (!timeout || notice.onDismiss || (docked && !floats)) return;
     let timer = 0;
     // Never from under the pointer or keyboard focus; it tries again shortly.
     const go = () => {
@@ -467,11 +484,19 @@ function NoticeCard({
         timer = window.setTimeout(go, 2000);
         return;
       }
+      if (floats) {
+        setTucking(true);
+        timer = window.setTimeout(remove, TUCK_MS);
+        return;
+      }
       remove();
     };
-    timer = window.setTimeout(go, timeout);
+    timer = window.setTimeout(
+      go,
+      floats ? Math.max(timeout, FLOAT_MS) : timeout,
+    );
     return () => window.clearTimeout(timer);
-  }, [notice, remove, docked]);
+  }, [notice, remove, docked, floats]);
   useEffect(() => {
     if (folded) return;
     const node = card.current;
@@ -513,6 +538,8 @@ function NoticeCard({
         className={styles.pill}
         data-tone={notice.tone}
         data-docked={docked || undefined}
+        data-float={floats || undefined}
+        data-tucking={tucking || undefined}
         data-again={again || undefined}
       >
         <button
@@ -555,6 +582,8 @@ function NoticeCard({
       ref={card}
       className={styles.card}
       data-tone={notice.tone}
+      data-float={floats || undefined}
+      data-tucking={tucking || undefined}
       data-again={again || undefined}
       role={notice.tone === "error" ? "alert" : "status"}
       tabIndex={-1}
@@ -1160,12 +1189,17 @@ export function NoticeCenter() {
 
   const docks = (item: Notice) =>
     item.dock === true || DOCKED_TONES.has(item.tone);
+
+  // New leads and work alerts float over the top bar; a page's own docked
+  // lines (offline, setup, a release hold) stay in its flow.
+  const floatsOver = (item: Notice) =>
+    item.dock !== true && DOCKED_TONES.has(item.tone);
+  const dockable = [...list.filter(docks), ...(workCard ? [workCard] : [])];
   placeLines(
     pageDock,
-    [...list.filter(docks), ...(workCard ? [workCard] : [])].map(
-      (item) => item.id,
-    ),
+    dockable.map((item) => item.id),
     sheet !== null,
+    (id) => dockable.some((item) => item.id === id && floatsOver(item)),
   );
   const inDock = (item: Notice) => inDockHere.get(item.id) === true;
   const docked = docking
@@ -1282,10 +1316,16 @@ export function NoticeCenter() {
                   notice={dockWork}
                   leave={workGone}
                   docked
+                  floats={floatsOver(dockWork)}
                 />
               ) : null}
               {dockList.map((notice) => (
-                <NoticeCard key={notice.id} notice={notice} docked />
+                <NoticeCard
+                  key={notice.id}
+                  notice={notice}
+                  docked
+                  floats={floatsOver(notice)}
+                />
               ))}
             </div>,
             docking,

@@ -78,23 +78,23 @@ it("pins the newest unanswered call until it is finished or put away", async () 
   await act(async () =>
     root.render(<FinishRow calls={calls} onFinish={onFinish} now={NOW} />),
   );
-  expect(host.textContent).toContain("Finish: Fictional Asha");
-  expect(host.textContent).toContain(
-    "Called 4 min ago · How did it go? · 1 more",
-  );
-  const [open, away] = host.querySelectorAll("button");
-  // Two lines in the list's first card (Leads L1), then a plain "Didn't call".
+  // One question, Yes or No (owner, live bench, 12 Dec 2026: "Finish: …,
+  // Did you call?, Didn't call" said it three times).
+  expect(host.textContent).toContain("Did you call Fictional?");
+  expect(host.textContent).toContain("Called 4 min ago · 1 more");
+  const [open, away, yes] = host.querySelectorAll("button");
   expect(open.querySelector("strong")?.textContent).toBe(
-    "Finish: Fictional Asha",
+    "Did you call Fictional?",
   );
-  expect(open.querySelector("span")?.textContent).toMatch(/^Called /);
-  expect(away.textContent).toBe("Didn’t call");
-  expect(away.querySelector("svg")).toBeNull();
+  expect(away.textContent).toBe("No");
+  expect(yes.textContent).toBe("Yes");
   await act(async () => open.click());
   expect(onFinish).toHaveBeenCalledWith("lead-1");
+  await act(async () => yes.click());
+  expect(onFinish).toHaveBeenCalledTimes(2);
   expect(away.getAttribute("aria-label")).toBe("Didn't call Fictional Asha");
   await act(async () => away.click());
-  expect(host.textContent).toContain("Finish: Fictional Ravi");
+  expect(host.innerHTML).toContain("Fictional Ravi");
   // Never placed, for the server too (Redmi QA, 13 Nov 2026).
   expect(placed.marked).toEqual(["call-1"]);
   // Put away stays put away on this phone.
@@ -103,7 +103,7 @@ it("pins the newest unanswered call until it is finished or put away", async () 
   await act(async () =>
     root.render(<FinishRow calls={calls} onFinish={onFinish} now={NOW} />),
   );
-  expect(host.textContent).not.toContain("Fictional Asha");
+  expect(host.innerHTML).not.toContain("Fictional Asha");
   await act(async () =>
     root.render(<FinishRow calls={[]} onFinish={onFinish} now={NOW} />),
   );
@@ -124,7 +124,8 @@ it("says dialled, not called, when the phone saw no call", async () => {
       />,
     ),
   );
-  expect(host.textContent).toContain("Dialled just now · Did you call?");
+  expect(host.textContent).toContain("Did you call Fictional?");
+  expect(host.textContent).toContain("Dialled just now");
   expect(host.textContent).not.toContain("Called");
 });
 
@@ -142,7 +143,7 @@ it("confirms Didn't call in a corner card whose Undo brings the call back", asyn
   );
   await act(async () => host.querySelectorAll("button")[1].click());
   await flush();
-  expect(host.textContent).toContain("Finish: Fictional Ravi");
+  expect(host.innerHTML).toContain("Fictional Ravi");
   const [card] = cards.shown;
   expect(card).toMatchObject({
     tone: "success",
@@ -153,7 +154,7 @@ it("confirms Didn't call in a corner card whose Undo brings the call back", asyn
   await act(async () => card.action?.run());
   await flush();
   expect(placed.undone).toEqual(["call-1"]);
-  expect(host.textContent).toContain("Finish: Fictional Asha");
+  expect(host.innerHTML).toContain("Fictional Asha");
   // Taken back on this phone too, so Home's Pending action counts it again.
   expect(readGone()).toEqual([]);
 });
@@ -170,7 +171,7 @@ it("brings the call back when the server refuses Didn't call", async () => {
   );
   await act(async () => host.querySelectorAll("button")[1].click());
   await flush();
-  expect(host.textContent).toContain("Finish: Fictional Asha");
+  expect(host.innerHTML).toContain("Fictional Asha");
   expect(cards.shown).toEqual([
     expect.objectContaining({
       tone: "error",
