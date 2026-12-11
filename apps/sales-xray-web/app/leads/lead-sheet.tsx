@@ -4859,6 +4859,14 @@ export function LeadCard({
       ? "Meta form"
       : "lead form"
     : null;
+  // The form's warning only on a value the form gave and nobody has changed
+  // since; an empty field is new information (owner, live bench, 12 Dec 2026).
+  const formGave = (key: EditKey) =>
+    Boolean(fromForm) &&
+    valueOf(key).trim() !== "" &&
+    !detail.events.some(
+      (event) => event.kind === "edited" && (event.changed ?? []).includes(key),
+    );
   // A lead typed in by hand has no form: its answers are the details above.
   // A lead that began as a chat has no form either: never Meta's raw ids.
   const origin = chatOrigin(lead);
@@ -5922,7 +5930,7 @@ export function LeadCard({
                       <Pencil size={14} aria-hidden="true" />
                     </button>
                   ) : null}
-                  {open && (rowError || fromForm) ? (
+                  {open && (rowError || formGave(key)) ? (
                     <p
                       className={styles.rowNote}
                       data-tone={rowError ? "bad" : undefined}
