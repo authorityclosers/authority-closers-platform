@@ -14,6 +14,9 @@
  */
 
 import {
+  RotateCcw,
+  CalendarClock,
+  AlarmClock,
   ChevronRight,
   Clock3,
   Hand,
@@ -249,6 +252,36 @@ function stageMilestone(label?: string | null): string | undefined {
 
 const upFirst = (words: string) =>
   words ? words[0].toLocaleUpperCase() + words.slice(1) : words;
+
+/** The next step's word as a small mark on a phone's strip, its time in full
+ *  (owner, live bench, 12 Dec 2026: "Try again or the time makes it a bit
+ *  long and it crunches; make Try again a small icon"). The word stays for a
+ *  screen reader, and on a wider screen it shows. */
+const STEP_MARKS: Record<string, typeof RotateCcw> = {
+  "Try again": RotateCcw,
+  "Follow-up": CalendarClock,
+  "Next call": CalendarClock,
+  Due: AlarmClock,
+};
+
+function StepWords({ line }: { line: string }) {
+  const cut = line.indexOf(" · ");
+  const word = cut > 0 ? line.slice(0, cut) : "";
+  const Mark = STEP_MARKS[word];
+  if (!Mark) return <>{line}</>;
+  return (
+    <>
+      <Mark
+        size={14}
+        strokeWidth={2.25}
+        className={styles.stepMark}
+        aria-hidden="true"
+      />
+      <span className={styles.stepWord}>{`${word} · `}</span>
+      {line.slice(cut + 3)}
+    </>
+  );
+}
 
 /** "today, 6:02 pm", "yesterday, 10:19 pm", "10 Dec, 9:05 am". */
 export function cameWords(iso: string, now: Date = new Date()): string {
@@ -604,7 +637,7 @@ export function LeadLine({
                             {` · ${line}`}
                           </>
                         ) : (
-                          line
+                          <StepWords line={line} />
                         )}
                       </span>
                       {chips}

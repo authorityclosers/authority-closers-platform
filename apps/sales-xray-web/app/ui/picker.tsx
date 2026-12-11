@@ -18,6 +18,7 @@
  */
 import { Check, ChevronDown } from "lucide-react";
 import {
+  Fragment,
   useEffect,
   useId,
   useImperativeHandle,
@@ -45,6 +46,8 @@ export type PickerOption = {
   icon?: ReactNode;
   /** Its share of the whole, 0-1: a thin bar under its name. */
   share?: number | null;
+  /** A heading the row sits under; rows of one group come together. */
+  group?: string;
 };
 
 type Row = Omit<PickerOption, "key"> & { key: string | null };
@@ -150,49 +153,66 @@ function Options({
       onKeyDown={onKeyDown}
     >
       {rows.map((row, index) => (
-        <li
-          key={row.key ?? ""}
-          role="option"
-          data-key={row.key ?? ""}
-          aria-selected={row.key === value}
-          tabIndex={index === active ? 0 : -1}
-          className={styles.option}
-          // Nothing in it: listed, tappable, muted (Leads part 03).
-          data-empty={row.count === 0 ? "" : undefined}
-          onFocus={() => setActive(index)}
-          onClick={() => onPick(row.key)}
-        >
-          {icons ? (
-            <span className={styles.icon} aria-hidden="true">
-              {row.icon}
-            </span>
-          ) : dots ? (
-            <Dot tone={row.tone} />
+        <Fragment key={row.key ?? ""}>
+          {row.group && row.group !== rows[index - 1]?.group ? (
+            <li role="presentation" className={styles.groupHead}>
+              <span>{row.group}</span>
+              <span className={styles.groupCount}>
+                {rows
+                  .filter((other) => other.group === row.group)
+                  .reduce((sum, other) => sum + (other.count ?? 0), 0)
+                  .toLocaleString("en-IN")}
+              </span>
+            </li>
           ) : null}
-          <span className={styles.name}>
-            {row.label}
-            {row.share != null ? (
-              <span
-                className={styles.share}
-                style={
-                  {
-                    "--share": Math.max(0, Math.min(1, row.share)),
-                    "--dot": row.tone ?? undefined,
-                  } as CSSProperties
-                }
-                aria-hidden="true"
-              />
+          <li
+            role="option"
+            data-key={row.key ?? ""}
+            aria-selected={row.key === value}
+            tabIndex={index === active ? 0 : -1}
+            className={styles.option}
+            // Nothing in it: listed, tappable, muted (Leads part 03).
+            data-empty={row.count === 0 ? "" : undefined}
+            onFocus={() => setActive(index)}
+            onClick={() => onPick(row.key)}
+            style={
+              icons && row.tone
+                ? ({ "--dot": row.tone } as CSSProperties)
+                : undefined
+            }
+          >
+            {icons ? (
+              <span className={styles.icon} aria-hidden="true">
+                {row.icon}
+              </span>
+            ) : dots ? (
+              <Dot tone={row.tone} />
             ) : null}
-          </span>
-          {row.count != null ? (
-            <span className={styles.count}>
-              {row.count.toLocaleString("en-IN")}
+            <span className={styles.name}>
+              {row.label}
+              {row.share != null ? (
+                <span
+                  className={styles.share}
+                  style={
+                    {
+                      "--share": Math.max(0, Math.min(1, row.share)),
+                      "--dot": row.tone ?? undefined,
+                    } as CSSProperties
+                  }
+                  aria-hidden="true"
+                />
+              ) : null}
             </span>
-          ) : (
-            <span />
-          )}
-          <Check size={18} aria-hidden="true" className={styles.check} />
-        </li>
+            {row.count != null ? (
+              <span className={styles.count}>
+                {row.count.toLocaleString("en-IN")}
+              </span>
+            ) : (
+              <span />
+            )}
+            <Check size={18} aria-hidden="true" className={styles.check} />
+          </li>
+        </Fragment>
       ))}
     </ul>
   );

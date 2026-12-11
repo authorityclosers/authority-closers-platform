@@ -9950,3 +9950,28 @@ fieldset.form {
     transition: none;
   }
 }
+
+/* The next step's word as a mark on a phone's strip (see StepWords): the
+   mark in the strip's tone, the time beside it, so a long time never
+   wraps. A wider screen keeps the word. */
+.stepMark {
+  display: none;
+}
+
+@media (max-width: 599.98px) {
+  .leadLine > .leadFace[data-compact] .stepMark {
+    display: inline-block;
+    margin-inline-end: 5px;
+    vertical-align: -0.15em;
+    color: var(--stage-tone, currentColor);
+  }
+
+  .leadLine > .leadFace[data-compact] .stepWord {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

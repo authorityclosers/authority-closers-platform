@@ -536,6 +536,18 @@ const keyWords = (key: string) => {
 
 /** Every stage, each with its colour dot and count; a stage a link names that
  *  this list does not offer still shows. */
+/** The stage sheet's groups, by what each stage means for the lead: still
+ *  being worked, moving ahead, or closed (display only). */
+const STAGE_GROUP: Record<StageView["kind"], string> = {
+  new: "Still open",
+  not_connected: "Still open",
+  follow_up: "Still open",
+  interested: "Moving ahead",
+  won: "Closed",
+  lost: "Closed",
+  junk: "Closed",
+};
+
 /** The All stages row's mark: every stage, stacked. */
 const ALL_STAGES_MARK = (
   <Layers size={20} strokeWidth={2} color="var(--sx-muted)" />
@@ -568,6 +580,7 @@ function stageOptions(
         />
       ),
       share: count != null && total > 0 ? count / total : null,
+      group: STAGE_GROUP[stage.kind],
     };
   });
   if (value && !stages.some((stage) => stage.key === value))

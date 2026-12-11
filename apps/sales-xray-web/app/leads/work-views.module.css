@@ -790,6 +790,12 @@
 
   .viewTrack > div {
     border-bottom: 0;
+    /* The three share the track and never scroll inside it: a pixel too
+       wide scrolled the row, and once the list moved the pill and To Call
+       slid off the left edge (owner, live bench, 12 Dec 2026). */
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 
   .head .viewTrack [role="tablist"][aria-label="Work views"] {
@@ -823,6 +829,7 @@
 
   .viewTrack [role="tab"] {
     flex: 1 1 auto;
+    min-width: 0;
     justify-content: center;
     z-index: 1;
     gap: 5px;
@@ -882,5 +889,25 @@
   .viewTrack [role="tab"],
   .viewTrack [role="tab"] > :last-child {
     transition: none;
+  }
+}
+
+/* The pinned head on a phone is one layer of frosted glass from edge to edge,
+   so the list slides under it instead of meeting a grey box with cut sides
+   (owner, live bench, 12 Dec 2026: "the middle part doesn't look good; its
+   colours and sections come out separate"). */
+@media (max-width: 599.98px) {
+  .head {
+    margin-inline: -16px;
+    padding-inline: 16px;
+    background: color-mix(in oklab, var(--sx-paper) 80%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    backdrop-filter: blur(18px) saturate(1.6);
+  }
+
+  .head::before {
+    background: color-mix(in oklab, var(--sx-paper) 80%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    backdrop-filter: blur(18px) saturate(1.6);
   }
 }

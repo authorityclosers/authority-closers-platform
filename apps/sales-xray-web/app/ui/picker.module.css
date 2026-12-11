@@ -448,3 +448,45 @@
     animation: none;
   }
 }
+
+/* Colour that means something (owner, live bench, 12 Dec 2026: "update the
+   colours so it starts making more sense"): the stages in their groups, the
+   chosen one in its own stage's colour, and a count in its colour while it
+   has leads. */
+.groupHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 14px 12px 4px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  list-style: none;
+}
+
+.groupCount {
+  font-variant-numeric: tabular-nums;
+}
+
+.list[data-icons] .option[aria-selected="true"] {
+  background: color-mix(
+    in oklab,
+    var(--dot, var(--sx-accent)) 12%,
+    var(--sx-surface)
+  );
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--dot, var(--sx-accent)) 28%, transparent);
+}
+
+.list[data-icons] .option[aria-selected="true"] .check {
+  color: var(--dot, var(--sx-accent));
+}
+
+.list[data-icons] .option:not([data-empty]) .count {
+  color: color-mix(in oklab, var(--dot, var(--sx-ink)) 82%, var(--sx-ink));
+  font-weight: 600;
+}
+
+.list[data-icons] .option[data-empty] .count {
+  color: color-mix(in oklab, var(--sx-muted) 60%, transparent);
+}
