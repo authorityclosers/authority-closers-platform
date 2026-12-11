@@ -576,7 +576,7 @@
 
   :global([data-ui="calm"]) .split[data-compact-pane] .splitPane {
     top: 0;
-    max-height: calc(100dvh - var(--pane-top, 56px) - 8px);
+    max-height: calc(100dvh - var(--pane-top, 56px) - 62px);
   }
 }
 

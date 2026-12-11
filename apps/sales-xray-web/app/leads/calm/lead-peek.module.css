@@ -13,7 +13,7 @@
 
   :global([data-ui="calm"]) .peek {
     display: flex;
-    min-height: calc(100dvh - var(--pane-top, 56px) - 8px);
+    min-height: calc(100dvh - var(--pane-top, 56px) - 62px);
     flex-direction: column;
     border-inline-start: 1px solid var(--sx-hairline);
     background: var(--sx-surface);
@@ -66,6 +66,11 @@
   :global([data-ui="calm"]) .controls button:disabled {
     opacity: 0.45;
     cursor: default;
+  }
+
+  :global([data-ui="calm"]) .step small,
+  :global([data-ui="calm"]) .open {
+    white-space: nowrap;
   }
 
   :global([data-ui="calm"]) .step small,
