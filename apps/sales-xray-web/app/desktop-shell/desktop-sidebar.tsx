@@ -2,15 +2,21 @@
 "use client";
 
 import {
+  AudioLines,
+  Bug,
   ChevronDown,
   ChevronUp,
   CircleQuestionMark,
   ClipboardCheck,
   Eye,
   EyeOff,
+  Grid2X2,
+  Keyboard,
+  MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
+  Plus,
   Search,
   Sparkles,
   Star,
@@ -19,6 +25,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import {
   Suspense,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -31,12 +38,21 @@ import {
 
 import { AccountAvatarImage } from "../speaker-avatar";
 import { accountInitials } from "../shell/account-initials";
+import { openBugReport } from "../bug-report/open";
 import { useFreshBadge } from "./fresh-badge";
 import { can } from "../organisation/roles";
 import { useReviewBadge } from "../review/review-badge";
 import { useAppRouter } from "../shell/app-router";
+import { leaveTo } from "../shell/leave-to";
 import { prefetchPlace } from "../shell/route-prefetch";
 import { ScreenLink } from "../shell/screen-link";
+import { OPEN_ADD_EVENT, OPEN_SWITCHER_EVENT } from "../shell/shell-store";
+import type { Command } from "../ui/command-bar";
+import { AppsLauncher } from "./apps-launcher";
+import { DesktopPalette, type PaletteEntry } from "./desktop-palette";
+import { searchDesktopRecords } from "./find-records";
+import { useDesktopRecentItems } from "./recents";
+import { ShortcutSheet } from "./shortcut-sheet";
 import type { CalmOptions, CalmViewer } from "./route-map";
 import {
   activeNav,
@@ -102,6 +118,14 @@ type Props = {
   reviewLive: boolean;
   onSearch: () => void;
   searchOpen: boolean;
+  find?: {
+    closeSearch: () => void;
+    commands: readonly Command[];
+    search: (query: string, signal: AbortSignal) => Promise<Command[]>;
+    identity: string | null;
+    recentScope: string | null;
+    workspaces: readonly Command[];
+  };
   shortcut: string;
   onNews?: (anchor: HTMLElement) => void;
   newsCount: number;
@@ -139,6 +163,7 @@ function Sidebar({
   reviewLive,
   onSearch,
   searchOpen,
+  find,
   shortcut,
   onNews,
   newsCount,
@@ -150,6 +175,32 @@ function Sidebar({
   const { kind, role } = viewer;
   const { homeHref, uploadHref } = options;
   const router = useAppRouter();
+  const go = useCallback((href: string) => leaveTo(href, router), [router]);
+  const [overlay, setOverlay] = useState<"apps" | "shortcuts" | null>(null);
+  if (searchOpen && overlay !== null) setOverlay(null);
+  const closeOverlay = useCallback(() => setOverlay(null), []);
+  const findEnabled = !!find && kind !== "guest";
+  const closeSearch = find?.closeSearch;
+  const searchSource = find?.search;
+  const identity = find?.identity ?? null;
+  const seePeople = kind === "organisation" && can(role, "team.view");
+  const searchRecords = useCallback(
+    async (query: string, signal: AbortSignal) => {
+      const [base, records] = await Promise.all([
+        searchSource?.(query, signal) ?? [],
+        searchDesktopRecords({
+          query,
+          signal,
+          identity,
+          people: seePeople,
+          go,
+        }),
+      ]);
+      return [...base, ...records];
+    },
+    [go, identity, searchSource, seePeople],
+  );
+  const recentItems = useDesktopRecentItems(find?.recentScope);
   const { due, late, tasks } = useFreshBadge(
     leadsLive,
     can(role, "leads.work"),
@@ -221,6 +272,117 @@ function Sidebar({
       ? [page]
       : [];
   });
+  const sources = allPages.filter(
+    (page, index) =>
+      allPages.findIndex((row) => row.href === page.href) === index,
+  );
+  const palettePages: PaletteEntry[] = sources.map((page) => ({
+    id: `go:${page.href}`,
+    group:
+      page.group === "manage"
+        ? "Settings"
+        : page.group === "ask"
+          ? "Ask Dipak"
+          : "Go to",
+    label: page.label,
+    hint: [
+      groups.find((group) => group.key === page.group)?.label,
+      page.cluster,
+      page.parent && sources.find((other) => other.key === page.parent)?.label,
+    ]
+      .filter(Boolean)
+      .join(" › "),
+    keywords: [page.blurb, ...(page.words ?? [])].join("|"),
+    parent: page.parent,
+    readOnly: page.readOnly,
+    icon: <page.Icon size={16} aria-hidden="true" />,
+    run: () => go(page.href),
+  }));
+  const openSwitcher = () =>
+    window.dispatchEvent(new Event(OPEN_SWITCHER_EVENT));
+  const openNew = () => window.dispatchEvent(new Event(OPEN_ADD_EVENT));
+  const paletteEntries: PaletteEntry[] = [
+    ...palettePages,
+    ...(find?.commands ?? [])
+      .filter((item) => {
+        if (item.id === "add:lead") return can(role, "leads.work");
+        if (item.group === "Actions") return true;
+        if (
+          item.group !== "Settings" ||
+          ![
+            "settings:/settings",
+            "settings:/settings/profile",
+            "settings:/settings/selling",
+            "settings:/settings/notifications",
+            "settings:/settings/help",
+          ].includes(item.id)
+        )
+          return false;
+        return !palettePages.some(
+          (entry) => entry.id === item.id.replace("settings:", "go:"),
+        );
+      })
+      .map((item) =>
+        item.id === "add:call" ? { ...item, label: "Upload calls" } : item,
+      ),
+    {
+      id: "vshell:new",
+      group: "Actions",
+      label: "New",
+      icon: <Plus size={16} />,
+      run: openNew,
+    },
+    {
+      id: "vshell:switch",
+      group: "Workspace",
+      label: "Switch workspace",
+      keywords: "workspace|switch|personal|वर्कस्पेस|बदलें|बदला",
+      icon: <Grid2X2 size={16} />,
+      run: openSwitcher,
+    },
+    {
+      id: "vshell:shortcuts",
+      group: "Help",
+      label: "Keyboard shortcuts",
+      icon: <Keyboard size={16} />,
+      run: () => setOverlay("shortcuts"),
+    },
+    {
+      id: "vshell:report",
+      group: "Help",
+      label: "Report a problem",
+      keywords: "bug|issue|problem|समस्या|अडचण",
+      icon: <Bug size={16} />,
+      run: () => openBugReport(),
+    },
+    ...(find?.workspaces ?? []),
+  ];
+  const launcherRecents = recentItems.map((item) => ({
+    href: item.href,
+    title: item.title,
+    Icon: { call: AudioLines, chat: MessagesSquare, lead: UserRound }[
+      item.kind
+    ],
+  }));
+  const recentEntries: PaletteEntry[] = launcherRecents.map(
+    ({ href, title, Icon }) => ({
+      id: `recent:${href}`,
+      group: "Recent",
+      label: title,
+      icon: <Icon size={16} />,
+      run: () => go(href),
+    }),
+  );
+  const suggested = [
+    "add:lead",
+    "add:call",
+    "vshell:new",
+    "vshell:switch",
+    "vshell:shortcuts",
+  ].flatMap((id) => {
+    const entry = paletteEntries.find((item) => item.id === id);
+    return entry ? [{ ...entry, group: "Suggested" }] : [];
+  });
 
   useEffect(installMenuKeys, []);
   useEffect(
@@ -233,7 +395,57 @@ function Sidebar({
   useEffect(() => {
     intent.clear();
     railIntent.clear();
-  }, [intent, railIntent, address, collapsed, editing]);
+  }, [intent, railIntent, address, collapsed, editing, searchOpen, overlay]);
+  useEffect(() => {
+    if (!findEnabled) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.repeat ||
+        event.altKey
+      )
+        return;
+      if (
+        event.ctrlKey &&
+        event.shiftKey &&
+        !event.metaKey &&
+        event.key.toLowerCase() === "o"
+      ) {
+        event.preventDefault();
+        closeOverlay();
+        closeSearch?.();
+        window.dispatchEvent(new Event(OPEN_SWITCHER_EVENT));
+        return;
+      }
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        (event.shiftKey && event.key !== "?") ||
+        overlay ||
+        searchOpen
+      )
+        return;
+      if (
+        (event.target as HTMLElement | null)?.closest(
+          'input, textarea, select, [contenteditable]:not([contenteditable="false"]), dialog[open], [role="dialog"]',
+        )
+      )
+        return;
+      if (event.key === "?") {
+        event.preventDefault();
+        setOverlay("shortcuts");
+      } else if (event.key === "/") {
+        event.preventDefault();
+        onSearch();
+      } else if (event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        window.dispatchEvent(new Event(OPEN_ADD_EVENT));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [closeOverlay, closeSearch, findEnabled, onSearch, overlay, searchOpen]);
   useEffect(() => {
     if (!flyout) return;
     const root = document.documentElement;
@@ -630,6 +842,23 @@ function Sidebar({
                   <PanelLeftOpen size={19} aria-hidden="true" />
                 </button>
               </SidebarTooltip>
+              {findEnabled ? (
+                <SidebarTooltip
+                  content="All apps"
+                  active
+                  hoverEnabled={canHover}
+                >
+                  <button
+                    className={styles.railButton}
+                    type="button"
+                    aria-label="All apps"
+                    aria-haspopup="dialog"
+                    onClick={() => setOverlay("apps")}
+                  >
+                    <Grid2X2 size={19} aria-hidden="true" />
+                  </button>
+                </SidebarTooltip>
+              ) : null}
             </>
           ) : null}
           {manage ? renderRail(manage) : null}
@@ -701,6 +930,16 @@ function Sidebar({
           {ordered.map(renderGroup)}
         </div>
         <div className={navCss.foot}>
+          {findEnabled && !editing ? (
+            <button
+              type="button"
+              className={navCss.footBtn}
+              aria-haspopup="dialog"
+              onClick={() => setOverlay("apps")}
+            >
+              <Grid2X2 size={14} aria-hidden="true" /> All apps
+            </button>
+          ) : null}
           <button
             type="button"
             className={navCss.footBtn}
@@ -764,6 +1003,32 @@ function Sidebar({
           </div>
         ) : null}
       </div>
+      {findEnabled && searchOpen && closeSearch ? (
+        <DesktopPalette
+          close={closeSearch}
+          entries={paletteEntries}
+          recent={recentEntries}
+          suggested={suggested}
+          search={searchRecords}
+        />
+      ) : null}
+      {findEnabled && !searchOpen && overlay === "apps" ? (
+        <AppsLauncher
+          groups={ordered}
+          recents={launcherRecents}
+          pins={pins}
+          onPin={(href) => savePrefs(togglePin(prefs, role, href))}
+          active={(active.sub ?? active.page)?.href}
+          close={closeOverlay}
+          onSearch={() => {
+            closeOverlay();
+            onSearch();
+          }}
+        />
+      ) : null}
+      {findEnabled && !searchOpen && overlay === "shortcuts" ? (
+        <ShortcutSheet close={closeOverlay} />
+      ) : null}
       {flyout && flyoutRows.length > 0 ? (
         <RailFlyout
           key={flyout.key}

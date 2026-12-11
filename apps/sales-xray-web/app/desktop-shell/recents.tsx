@@ -84,6 +84,14 @@ function subscribe(change: () => void) {
   };
 }
 
+export function useDesktopRecentItems(scope: string | null | undefined) {
+  return useSyncExternalStore(
+    subscribe,
+    () => (scope ? read(`${STORAGE}.${scope}`) : EMPTY),
+    snapshotOnServer,
+  );
+}
+
 function recentAge(at: number) {
   const minutes = Math.max(0, Math.round((Date.now() - at) / 60000));
   if (minutes < 1) return "now";
@@ -120,11 +128,7 @@ type Props = {
 function Recents({ scope, pathname, calls }: Props) {
   const search = useSearchParams()?.toString() ?? "";
   const key = `${STORAGE}.${scope}`;
-  const items = useSyncExternalStore(
-    subscribe,
-    () => read(key),
-    snapshotOnServer,
-  );
+  const items = useDesktopRecentItems(scope);
   const [open, setOpen] = useState(true);
   const visit = useRef<{ key: string; href: string; title: string } | null>(
     null,

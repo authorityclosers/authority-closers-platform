@@ -1725,6 +1725,34 @@ function LightboxShellFrame({
             unreadChats={unreadChats}
             onSearch={() => setCommandOpen(true)}
             searchOpen={commandOpen}
+            find={{
+              closeSearch: () => setCommandOpen(false),
+              commands: allCommands,
+              search: searchEverything,
+              identity: recentContextKey,
+              recentScope: desktopRecentScope,
+              workspaces: workspaces
+                .filter(
+                  (workspace) =>
+                    workspace.sales_xray_enabled &&
+                    workspace.tenant_id !== effectiveTenantId,
+                )
+                .map((workspace) => ({
+                  id: `workspace:${workspace.tenant_id}`,
+                  group: "Workspace",
+                  label:
+                    workspace.kind === "personal"
+                      ? "Switch to Your own calls"
+                      : `Switch to ${workspace.name}`,
+                  icon:
+                    workspace.kind === "personal" ? (
+                      <UserRound size={16} />
+                    ) : (
+                      <Building2 size={16} />
+                    ),
+                  run: () => void handleSelectWorkspace(workspace.tenant_id),
+                })),
+            }}
             shortcut={shortcut}
             onNews={authenticated && !guest ? openNews : undefined}
             newsCount={unseenNews}
@@ -2718,7 +2746,7 @@ function LightboxShellFrame({
           }
         />
       ) : null}
-      {guest || !(quiet || commandOpen) ? null : (
+      {guest || calm || !(quiet || commandOpen) ? null : (
         <CommandBar
           open={commandOpen}
           onClose={() => setCommandOpen(false)}

@@ -1,0 +1,426 @@
+/* Ported from Vitals OS (Vitals Technology Pvt Ltd) ui-shell/kit, eb359fae4, for Authority Closers Sales X-Ray under the owner's instruction of 11 Dec 2026. */
+@media (min-width: 900px) {
+  .palette,
+  .launcher,
+  .shortcuts {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: min(560px, calc(100vw - 48px));
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+    margin: min(12dvh, 110px) auto auto;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--lx-line);
+    border-radius: 14px;
+    background: var(--lx-surface);
+    color: var(--lx-ink);
+    box-shadow: var(--lx-shadow-3);
+    animation: find-in 120ms ease-out both;
+  }
+
+  .palette::backdrop,
+  .launcher::backdrop,
+  .shortcuts::backdrop {
+    background: color-mix(in srgb, var(--lx-ink) 38%, transparent);
+    backdrop-filter: blur(4px);
+  }
+
+  @keyframes find-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.99);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 60px;
+    padding-inline: 18px;
+    border-bottom: 1px solid var(--lx-line);
+    color: var(--lx-muted);
+  }
+
+  .field input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--lx-ink);
+    font: var(--sx-text-body);
+    outline: 0;
+  }
+
+  .field button,
+  .hints kbd,
+  .shortcuts kbd {
+    padding: 2px 6px;
+    border: 1px solid var(--lx-line);
+    border-radius: 5px;
+    background: var(--lx-surface);
+    color: var(--lx-muted);
+    font: var(--sx-text-meta);
+  }
+
+  .field button {
+    cursor: pointer;
+  }
+
+  .hits {
+    overflow: clip;
+    padding: 0 8px 8px;
+  }
+
+  .groupLabel {
+    box-sizing: border-box;
+    height: 24px;
+    margin: 0;
+    padding: 4px 10px;
+    color: var(--lx-muted);
+    font: var(--sx-text-meta);
+  }
+
+  .hit {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 34px;
+    padding-inline: 10px;
+    border-radius: 8px;
+    font: var(--sx-text-label);
+    cursor: pointer;
+  }
+
+  .hit[aria-selected="true"] {
+    background: var(--lx-teal-tint);
+  }
+  .hit > span:first-child,
+  .hit > svg {
+    display: grid;
+    flex: none;
+    color: var(--lx-muted);
+  }
+  .hitText {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: baseline;
+    gap: 8px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .hit small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--lx-muted);
+    font: var(--sx-text-meta);
+  }
+
+  .empty,
+  .hints {
+    margin: 0;
+    padding: 10px 18px;
+    color: var(--lx-muted);
+    font: var(--sx-text-meta);
+  }
+
+  .hints {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    border-top: 1px solid var(--lx-line);
+  }
+  .hints kbd + kbd {
+    margin-inline-start: 2px;
+  }
+
+  .launcher {
+    width: min(1040px, calc(100vw - 48px));
+    height: min(720px, calc(100dvh - min(7dvh, 56px) - 24px));
+    margin-top: min(7dvh, 56px);
+    border-radius: 18px;
+  }
+
+  .launcher[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .launcherHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 20px 24px 12px;
+  }
+
+  .launcherHead h2 {
+    margin: 0;
+    font: var(--sx-text-title);
+  }
+  .launcherHead button,
+  .pin {
+    display: grid;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--lx-muted);
+    cursor: pointer;
+  }
+
+  .launcherHead button:hover,
+  .pin:hover {
+    background: var(--lx-teal-tint);
+    color: var(--lx-teal);
+  }
+  .launcherField {
+    flex: none;
+    height: 48px;
+    margin: 0 24px 14px;
+    border: 1px solid var(--lx-line);
+    border-radius: 10px;
+    background: var(--lx-paper);
+  }
+  .launcherField:focus-within {
+    border-color: var(--lx-teal);
+  }
+  .launcherMain {
+    display: grid;
+    flex: 1;
+    min-height: 0;
+    grid-template: minmax(0, 1fr) / 200px minmax(0, 1fr);
+    border-top: 1px solid var(--lx-line);
+  }
+  .launcherMain[data-searching] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .launcherGroups,
+  .launcherBody {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .launcherGroups {
+    padding: 12px;
+    border-inline-end: 1px solid var(--lx-line);
+    background: var(--lx-paper);
+  }
+  .launcherGroups button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--lx-ink);
+    text-align: start;
+    font: var(--sx-text-label);
+    cursor: pointer;
+  }
+
+  .launcherGroups button[aria-current],
+  .launcherGroups button:hover {
+    background: var(--lx-teal-tint);
+  }
+  .launcherBody {
+    padding: 14px 24px 24px;
+  }
+  .launcherGroup {
+    margin-block-end: 20px;
+  }
+  .launcherGroup h3,
+  .recents h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 10px;
+    font: var(--sx-text-panel);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .tile {
+    position: relative;
+    box-sizing: border-box;
+    min-height: 78px;
+    border: 1px solid var(--lx-line);
+    border-radius: 12px;
+    background: var(--lx-surface);
+  }
+
+  .tile:hover,
+  .tile[data-current] {
+    border-color: color-mix(in srgb, var(--lx-teal) 55%, var(--lx-line));
+  }
+  .tileLink {
+    display: flex;
+    min-height: 76px;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 29px 10px 9px;
+    color: var(--lx-ink);
+    text-decoration: none;
+    box-sizing: border-box;
+  }
+  .tileIcon,
+  .groupMark {
+    display: grid;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    border-radius: 9px;
+    background: var(--lx-teal-tint);
+    color: var(--lx-teal);
+  }
+  .groupMark {
+    width: 26px;
+    height: 26px;
+  }
+  .launcher [data-find-area="tasks"],
+  .launcher [data-find-area="results"] {
+    --find-mark: var(--lx-home-orange);
+    --find-mark-bg: var(--lx-home-orange-soft);
+  }
+  .launcher [data-find-area="calls"],
+  .launcher [data-find-area="manage"] {
+    --find-mark: var(--lx-home-sky);
+    --find-mark-bg: var(--lx-home-sky-soft);
+  }
+  .launcher [data-find-area="ask"],
+  .launcher [data-find-area="chats"] {
+    --find-mark: var(--lx-home-violet);
+    --find-mark-bg: var(--lx-home-violet-soft);
+  }
+  .launcher [data-find-area] :is(.tileIcon, .groupMark) {
+    color: var(--find-mark, var(--lx-teal));
+    background: var(--find-mark-bg, var(--lx-teal-tint));
+  }
+  .tileText {
+    display: grid;
+    min-width: 0;
+  }
+  .tileText b,
+  .tileText small {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .tileText b {
+    font: var(--sx-text-label);
+  }
+  .tileText small {
+    color: var(--lx-muted);
+    font: var(--sx-text-meta);
+  }
+  .pin {
+    position: absolute;
+    inset: 5px 4px auto auto;
+    width: 24px;
+    height: 24px;
+    opacity: 0;
+  }
+  .tile:hover .pin,
+  .tile:focus-within .pin,
+  .pin[aria-pressed="true"] {
+    opacity: 1;
+  }
+  .pin[aria-pressed="true"] {
+    color: var(--lx-teal);
+  }
+  .pin[aria-pressed="true"] svg {
+    fill: currentColor;
+  }
+  .recents {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    padding: 0 24px 14px;
+    overflow: hidden;
+  }
+  .recents h3 {
+    margin: 0;
+    font: var(--sx-text-meta);
+  }
+  .recents a {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1px solid var(--lx-line);
+    border-radius: 999px;
+    color: var(--lx-ink);
+    font: var(--sx-text-meta);
+    text-decoration: none;
+  }
+  .recents a span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .recents a svg {
+    flex: none;
+  }
+  .launcherEmpty {
+    padding: 8px 0;
+    color: var(--lx-muted);
+    font: var(--sx-text-body);
+  }
+  .launcherEmpty button {
+    min-height: 36px;
+    padding-inline: 12px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--lx-teal-tint);
+    color: var(--lx-teal);
+    font: var(--sx-text-label);
+    cursor: pointer;
+  }
+
+  .shortcuts {
+    width: min(480px, calc(100vw - 48px));
+  }
+  .shortcuts dl {
+    margin: 0;
+    padding: 0 24px 20px;
+    font: var(--sx-text-label);
+  }
+  .shortcuts dl div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-block: 7px;
+    border-top: 1px solid var(--lx-line);
+  }
+  .shortcuts dd {
+    margin: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .palette,
+    .launcher,
+    .shortcuts {
+      animation: none;
+    }
+  }
+}
