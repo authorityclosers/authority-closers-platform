@@ -38,6 +38,7 @@ import {
   touchAge,
 } from "./older-client";
 import styles from "./older.module.css";
+import typeStyles from "../calm-type.module.css";
 
 type Me = Desk["me"];
 type StageGroup = { key: string; name: string; stages: StageView[] };
@@ -295,7 +296,7 @@ function OlderList({ me }: { me: Me }) {
   return (
     <section className={styles.screen}>
       <header className={styles.heading}>
-        <h1>
+        <h1 className={typeStyles.title}>
           Older{" "}
           {page?.older !== undefined ? (
             <small>{page.older.toLocaleString("en-IN")}</small>

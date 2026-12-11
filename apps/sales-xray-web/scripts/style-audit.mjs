@@ -19,6 +19,34 @@
 
 export const MIN_RULES = 300;
 
+const calmScope = /\[data-ui\s*=\s*(?:"calm"|'calm'|calm)\s*\]/;
+const roleFont =
+  /^var\(--sx-text-(?:title|panel|headline|heading|body|secondary|label|meta|badge|kpi|large)\)$/;
+
+/** Check authored declarations, before CSS custom properties resolve in the browser. */
+export function auditCalmType(css, file) {
+  const calmFile = /(?:^|\/)(?:calm|desktop)\//.test(file);
+  const problems = [];
+  const source = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const [, selector, body] of source.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!calmFile && !calmScope.test(selector)) continue;
+    for (const [, property, raw] of body.matchAll(
+      /(?:^|;)\s*(font|font-size|letter-spacing)\s*:\s*([^;]+)/g,
+    )) {
+      const value = raw.replace(/\s*!important\s*$/, "").trim();
+      const valid =
+        property === "letter-spacing"
+          ? /^(?:normal|inherit|0|[\d.]+(?:em|rem|px)|var\(--sx-tracking-title\))$/.test(
+              value,
+            )
+          : value === "inherit" ||
+            (property === "font" && roleFont.test(value));
+      if (!valid) problems.push(`${file}: ${property}: ${value}`);
+    }
+  }
+  return problems;
+}
+
 /** Runs in the page. `shell`: a signed-in app page with the navigation rail. */
 export function auditPage({ scheme, shell, minRules }) {
   const problems = [];
