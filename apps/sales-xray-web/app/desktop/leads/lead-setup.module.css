@@ -19,9 +19,9 @@
   }
 
   :global([data-ui="calm"]) .ring {
-    width: 27px;
-    height: 27px;
-    flex: 0 0 27px;
+    width: 17px;
+    height: 17px;
+    flex: 0 0 17px;
     border-radius: 50%;
     background:
       radial-gradient(closest-side, var(--sx-surface) 72%, transparent 75%),
@@ -32,6 +32,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
+    white-space: nowrap;
     gap: 0 5px;
   }
 
@@ -72,6 +73,10 @@
     text-decoration: none;
     white-space: nowrap;
     font: var(--sx-text-meta);
+  }
+
+  :global([data-ui="calm"]) .assign svg {
+    color: var(--lx-warning);
   }
 
   :global([data-ui="calm"]) .assign span {

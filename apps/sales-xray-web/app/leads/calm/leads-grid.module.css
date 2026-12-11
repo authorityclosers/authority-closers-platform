@@ -95,7 +95,7 @@
     width: 21%;
   }
   :global([data-ui="calm"]) .arrivalColumn {
-    width: 13%;
+    width: 14%;
   }
   :global([data-ui="calm"]) .formColumn {
     width: 20%;
@@ -217,6 +217,10 @@
     background: transparent;
   }
 
+  :global([data-ui="calm"]) .owner:has(.noOwner) {
+    color: var(--lx-warning);
+  }
+
   :global([data-ui="calm"]) .stage i {
     flex: 0 0 7px;
     height: 7px;
@@ -277,7 +281,7 @@
   }
 
   :global([data-ui="calm"]) .table time small {
-    white-space: normal;
+    white-space: nowrap;
     overflow-wrap: normal;
   }
 
@@ -286,29 +290,22 @@
   }
 
   @container (max-width: 850px) {
-    :global([data-ui="calm"]) .table :is(.budgetColumn, .taskColumn) {
+    :global([data-ui="calm"])
+      .table
+      :is(.budgetColumn, .taskColumn, .actionsColumn) {
       display: none;
     }
     :global([data-ui="calm"]) .table .nameColumn {
-      width: 24%;
+      width: 26%;
     }
     :global([data-ui="calm"]) .table .formColumn {
-      width: 24%;
+      width: 26%;
     }
     :global([data-ui="calm"]) .table .ownerColumn {
-      width: 16%;
+      width: 14%;
     }
     :global([data-ui="calm"]) .table .stageColumn {
       width: 15%;
-    }
-  }
-
-  @container (max-width: 620px) {
-    :global([data-ui="calm"]) .table .actionsColumn {
-      display: none;
-    }
-    :global([data-ui="calm"]) .table .ownerColumn {
-      width: 17%;
     }
   }
 }

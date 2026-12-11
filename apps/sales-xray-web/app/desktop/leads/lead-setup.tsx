@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type CSSProperties } from "react";
 
@@ -88,6 +88,7 @@ export function FormsWithoutPerson({ identity }: { identity: string }) {
   if (!forms.size) return null;
   return (
     <Link className={styles.assign} href={SOURCES}>
+      <TriangleAlert size={13} aria-hidden="true" />
       No person: {forms.size.toLocaleString("en-IN")}{" "}
       {forms.size === 1 ? "form" : "forms"} <span>Assign</span>
     </Link>

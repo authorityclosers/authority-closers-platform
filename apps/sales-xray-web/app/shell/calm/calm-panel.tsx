@@ -257,8 +257,10 @@ export function CalmPanel({
                 onAddLead={onAddLead}
                 count={
                   section.key === "leads"
-                    ? (leadCounts?.[item.key] ??
-                      (item.key === "older" ? older : undefined))
+                    ? ((item.key === "older"
+                        ? leadCounts?.older || undefined
+                        : leadCounts?.[item.key]) ??
+                      (item.key === "older" ? older || undefined : undefined))
                     : undefined
                 }
               />

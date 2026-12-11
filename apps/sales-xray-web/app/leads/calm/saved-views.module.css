@@ -59,7 +59,8 @@
     flex: 1;
     padding-inline: 6px;
     color: var(--lx-ink);
-    font: var(--sx-text-label);
+    font: var(--sx-text-secondary);
+    font-weight: 500;
     text-decoration: none;
   }
 

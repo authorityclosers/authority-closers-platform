@@ -3404,7 +3404,15 @@ span.homeName {
   }
 
   .shell[data-ui="calm"] .calmWorkspace {
-    flex-basis: 172px;
+    flex-basis: 224px;
+  }
+
+  .shell[data-ui="calm"] .content[data-calm-page] .calmActionLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .shell[data-ui="calm"] .content[data-calm-page] .commandButton kbd {

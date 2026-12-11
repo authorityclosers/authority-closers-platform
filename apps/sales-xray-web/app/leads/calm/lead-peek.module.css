@@ -45,6 +45,7 @@
 
   :global([data-ui="calm"]) .controls {
     min-height: 48px;
+    box-sizing: border-box;
     gap: 4px;
     padding: 6px 10px;
     border-bottom: 1px solid var(--sx-hairline);
@@ -107,8 +108,8 @@
     display: grid;
     flex: 1;
     align-content: start;
-    gap: 13px;
-    padding: 17px 16px 12px;
+    gap: 15px;
+    padding: 18px 20px 12px;
   }
 
   :global([data-ui="calm"]) .person {
@@ -160,7 +161,7 @@
   :global([data-ui="calm"]) .arrival {
     display: grid;
     gap: 2px;
-    padding: 11px 13px;
+    padding: 13px 14px;
     border: var(--sx-tile-edge);
     border-radius: 12px;
     background: var(--sx-tile-fill);
@@ -168,7 +169,8 @@
   }
 
   :global([data-ui="calm"]) .arrival time {
-    font: var(--sx-text-label);
+    margin-block: 2px;
+    font: var(--sx-text-panel);
     font-variant-numeric: tabular-nums;
   }
 
@@ -184,8 +186,8 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: 8px;
-    padding: 11px 12px;
+    gap: 10px;
+    padding: 13px 14px;
     border: 1px solid var(--sx-hairline);
     border-radius: 12px;
   }
@@ -239,8 +241,14 @@
     justify-content: center;
     padding-inline: 9px;
     border-radius: 8px;
-    background: var(--lx-gradient-primary);
-    box-shadow: var(--sx-shadow-1);
+    background: linear-gradient(
+      165deg,
+      color-mix(in oklab, var(--lx-home-primary) 82%, var(--sx-surface)),
+      var(--lx-home-primary) 65%
+    );
+    box-shadow:
+      var(--sx-shadow-1),
+      0 6px 10px -5px var(--lx-home-primary);
     font: var(--sx-text-label);
   }
 
@@ -282,7 +290,7 @@
     grid-column: 1 / -1;
     margin: 0;
     color: var(--lx-ink-2);
-    font: var(--sx-text-secondary);
+    font: var(--sx-text-body);
     font-family: var(--lx-font-quote, Georgia, serif);
     line-height: 1.6;
   }

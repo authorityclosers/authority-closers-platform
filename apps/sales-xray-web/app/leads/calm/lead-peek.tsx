@@ -19,8 +19,9 @@ import { callHref } from "../../acquisition-client";
 import { displayName } from "../../display-name";
 import { notify } from "../../notice-center";
 import { Avatar } from "../../ui/kit";
-import { arrivedAt } from "../arrival";
+import { arrivedAt, hasClockTime } from "../arrival";
 import { ago, when, type LeadDetail } from "../leads-client";
+import { LANGUAGES, languageKey } from "../team-choices-client";
 import { stageTone } from "../journey/stage-look";
 import { OwnerMark } from "./leads-grid";
 import styles from "./lead-peek.module.css";
@@ -59,11 +60,18 @@ export function LeadPeek({
   const { lead } = detail;
   const keys = useRef(navigation);
   const name = displayName(lead.name);
+  const spoken = lead.language
+    ? LANGUAGES.find((item) => item.code === languageKey(lead.language ?? ""))
+    : undefined;
   const arrived = arrivedAt(lead);
   const budget =
     lead.budget_label ??
     answers.find((answer) => answer.label.toLowerCase() === "budget")?.value;
   const form = lead.form_name ?? detail.attribution?.form;
+  const assigned = detail.events.find(
+    (event) => event.kind === "assigned" || event.kind === "reassigned",
+  );
+  const byForm = assigned?.allocation_reason?.toLowerCase().includes("form");
   const report = detail.events.find(
     (event) => event.report?.state === "ready" && event.report.id,
   );
@@ -185,9 +193,16 @@ export function LeadPeek({
           <div>
             <h2>{name}</h2>
             <p>
-              {[lead.city, lead.language ? `Speaks ${lead.language}` : null]
-                .filter(Boolean)
-                .join(" · ")}
+              {lead.city}
+              {lead.city && lead.language ? " · " : null}
+              {lead.language ? (
+                <>
+                  Speaks{" "}
+                  <span lang={spoken?.code}>
+                    {spoken?.native ?? lead.language}
+                  </span>
+                </>
+              ) : null}
             </p>
           </div>
         </div>
@@ -209,15 +224,23 @@ export function LeadPeek({
         <section className={styles.arrival} aria-label="Came in">
           <small>Came in</small>
           <time dateTime={arrived}>
-            {new Date(arrived).toLocaleString("en-IN", {
-              weekday: "short",
-              day: "numeric",
-              month: "short",
-              year: "numeric",
-              hour: "numeric",
-              minute: "2-digit",
-              second: "2-digit",
-            })}
+            {new Date(arrived)
+              .toLocaleString("en-IN", {
+                weekday: "short",
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+                ...(hasClockTime(lead)
+                  ? {
+                      hour: "numeric",
+                      minute: "2-digit",
+                      second: "2-digit",
+                      hour12: true,
+                    }
+                  : {}),
+              })
+              .replace(/^(\w+), /, "$1 ")
+              .replace(/\b(am|pm)$/i, (period) => period.toUpperCase())}
           </time>
           <small>
             {form && !/^\d+$/.test(form) ? (
@@ -233,7 +256,8 @@ export function LeadPeek({
             {lead.owner_name ? (
               <>
                 {" "}
-                · Given to <b>{displayName(lead.owner_name)}</b>
+                · {byForm ? "Form → Person gave it to" : "Given to"}{" "}
+                <b>{displayName(lead.owner_name)}</b>
               </>
             ) : null}
           </small>
@@ -293,7 +317,12 @@ export function LeadPeek({
               <dd className={styles.nextTask}>
                 {detail.next_action_note ?? lead.next_action_note}
                 {lead.next_action_at ? (
-                  <small>{when(lead.next_action_at)}</small>
+                  <small>
+                    Due{" "}
+                    {when(lead.next_action_at)
+                      .replace(/\b(am|pm)$/i, (period) => period.toUpperCase())
+                      .replace(/^(today|tomorrow|yesterday) /, "$1, ")}
+                  </small>
                 ) : null}
               </dd>
             </div>

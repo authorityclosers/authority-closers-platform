@@ -2323,7 +2323,11 @@ function LightboxShellFrame({
                 aria-keyshortcuts="Control+K Meta+K"
               >
                 <Search size={15} aria-hidden="true" />
-                {calmHeader ? "Search or jump" : "Search"}
+                {calmHeader ? (
+                  <span className={styles.calmActionLabel}>Search or jump</span>
+                ) : (
+                  "Search"
+                )}
                 <kbd aria-hidden="true">{shortcut}</kbd>
               </button>
             )}
@@ -2337,7 +2341,11 @@ function LightboxShellFrame({
                 aria-expanded={addOpen}
               >
                 <Plus size={15} aria-hidden="true" />
-                {calmHeader ? "New" : "Add"}
+                {calmHeader ? (
+                  <span className={styles.calmActionLabel}>New</span>
+                ) : (
+                  "Add"
+                )}
               </button>
             ) : sessionPending && place !== "analyse" ? (
               <Link className={styles.newAnalysisButton} href={newAnalysisHref}>

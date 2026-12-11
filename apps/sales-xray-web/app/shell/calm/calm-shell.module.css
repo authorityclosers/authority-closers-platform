@@ -340,6 +340,12 @@
     color: var(--sx-accent);
   }
 
+  :global([data-ui="calm"]) .row[data-calm-row="leads:older"] {
+    height: 23px;
+    color: var(--lx-muted);
+    font: var(--sx-text-meta);
+  }
+
   :global([data-ui="calm"]) .row[data-sub] {
     padding-left: 36px;
     font: var(--sx-text-secondary);
