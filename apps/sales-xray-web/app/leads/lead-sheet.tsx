@@ -11,6 +11,7 @@ import { appOrigin } from "../app-origin";
 import { usePhoneEvidenceRefresh } from "./use-phone-evidence-refresh";
 import { AutoCaptureState } from "./auto-capture-state";
 import {
+  FlaskConical,
   UserRound,
   MapPin,
   ChevronDown,
@@ -74,7 +75,7 @@ import {
   type CSSProperties,
 } from "react";
 
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 
 import { callHref, type UploadPolicy } from "../acquisition-client";
 import { dismissNotice, notify } from "../notice-center";
@@ -4021,12 +4022,23 @@ const EDITABLE = [
   "interest",
 ] as const;
 
+/** Which field a details row edits ("City" → city), if any. */
+function editKeyOf(label: string): string | null {
+  const found = EDITABLE.find(
+    (key) => FIELD_LABELS[key].toLowerCase() === label.trim().toLowerCase(),
+  );
+  return found ?? null;
+}
+
 function EditDetails({
   detail,
+  focusKey = null,
   onSaved,
   onCancel,
 }: {
   detail: LeadDetail;
+  /** The field the tap landed on: it takes the keyboard. */
+  focusKey?: string | null;
   onSaved: (next: LeadDetail) => void;
   onCancel: () => void;
 }) {
@@ -4042,6 +4054,16 @@ function EditDetails({
   const [form, setForm] = useState(start);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // A computer (or a test) without the tap's own focus: the field still
+  // takes it once the rows are there.
+  useEffect(() => {
+    const field = box.current?.querySelector<HTMLInputElement>(
+      `[data-edit-key="${focusKey ?? "name"}"] input`,
+    );
+    if (field && document.activeElement !== field)
+      field.focus({ preventScroll: true });
+  }, [focusKey]);
 
   const save = async () => {
     const changed = Object.fromEntries(
@@ -4066,18 +4088,55 @@ function EditDetails({
     }
   };
 
+  // The details become their own fields in place (owner, live bench, 12 Dec
+  // 2026: "it should turn into the edit form itself ... Save where Edit was").
   return (
-    <div className={styles.editForm}>
-      <div className={styles.formGrid}>
+    <div ref={box} className={styles.editInline}>
+      <div className={styles.panelHead}>
+        <h3>Details</h3>
+        <span className={styles.panelEnd}>
+          <button
+            type="button"
+            className={styles.editCancel}
+            onClick={onCancel}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className={styles.editSave}
+            onClick={() => void save()}
+            disabled={saving}
+          >
+            {saving ? (
+              "Saving…"
+            ) : (
+              <>
+                Save<span className={styles.srOnly}> details</span>
+              </>
+            )}
+          </button>
+        </span>
+      </div>
+      <form
+        className={styles.editRows}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
         {EDITABLE.map((key) => (
-          <Field key={key} label={FIELD_LABELS[key]}>
+          <label key={key} data-edit-key={key}>
+            <span>{FIELD_LABELS[key]}</span>
             <input
               value={form[key]}
               maxLength={key === "email" ? 320 : key === "phone" ? 40 : 200}
               inputMode={
                 key === "phone" ? "tel" : key === "email" ? "email" : undefined
               }
+              enterKeyHint={key === "interest" ? "done" : "next"}
               autoComplete="off"
+              placeholder={`Add ${FIELD_LABELS[key].toLowerCase()}`}
               onChange={(event) =>
                 setForm((current) => ({
                   ...current,
@@ -4085,20 +4144,15 @@ function EditDetails({
                 }))
               }
             />
-          </Field>
+          </label>
         ))}
-      </div>
+        <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+      </form>
       {error ? (
         <p className={styles.error} role="alert">
           {error}
         </p>
       ) : null}
-      <div className={styles.row}>
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button variant="primary" onClick={save} disabled={saving}>
-          {saving ? "Saving…" : "Save details"}
-        </Button>
-      </div>
     </div>
   );
 }
@@ -4667,8 +4721,22 @@ export function LeadCard({
     act.current();
   }, [intent, detail.phone, detail.email, detail.can_edit]);
   const [editing, setEditing] = useState(false);
+  const [editFocus, setEditFocus] = useState<string | null>(null);
   // A greyed box's fix (competitor teardown 10): the Details editor, in view.
   const detailsPanel = useRef<HTMLElement>(null);
+  // A tap on a detail turns the card into its fields in place: that field
+  // takes the keyboard in the same tap and rises to the middle of the screen.
+  const startEdit = (key: string) => {
+    flushSync(() => {
+      setEditFocus(key);
+      setEditing(true);
+    });
+    const field = detailsPanel.current?.querySelector<HTMLInputElement>(
+      `[data-edit-key="${key}"] input`,
+    );
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  };
   const editDetails = () => {
     setEditing(true);
     window.requestAnimationFrame(() =>
@@ -5737,10 +5805,17 @@ export function LeadCard({
         ) : (
           <button
             type="button"
-            className={styles.linkButton}
+            className={styles.sampleRow}
             onClick={() => setTesting(true)}
           >
-            Test workspace: try with a sample recording
+            <span className={styles.sampleMark} aria-hidden="true">
+              <FlaskConical size={18} />
+            </span>
+            <span className={styles.sampleWords}>
+              Test workspace: try with a sample recording
+              <small>See a full call report without a real call</small>
+            </span>
+            <ChevronRight size={18} aria-hidden="true" />
           </button>
         )
       ) : null}
@@ -5762,40 +5837,71 @@ export function LeadCard({
       />
 
       <section ref={detailsPanel} className={styles.panel} aria-label="Details">
-        <div className={styles.panelHead}>
-          <h3>Details</h3>
-          {/* Rare, so here rather than among the stage and source. */}
-          <span className={styles.panelEnd}>
-            <CopyLeadLink leadId={lead.lead_id} />
-            {detail.can_edit && !editing ? (
-              <button
-                type="button"
-                className={styles.linkButton}
-                onClick={() => setEditing(true)}
-              >
-                <Pencil size={14} aria-hidden="true" />
-                Edit
-              </button>
-            ) : null}
-          </span>
-        </div>
         {editing ? (
           <EditDetails
             detail={detail}
+            focusKey={editFocus}
             onCancel={() => setEditing(false)}
             onSaved={(next) => {
               setEditing(false);
               onChanged(next);
             }}
           />
-        ) : rows.length ? (
+        ) : (
+          <div className={styles.panelHead}>
+            <h3>Details</h3>
+            {/* Rare, so here rather than among the stage and source. */}
+            <span className={styles.panelEnd}>
+              <CopyLeadLink leadId={lead.lead_id} />
+              {detail.can_edit && !editing ? (
+                <button
+                  type="button"
+                  className={styles.linkButton}
+                  onClick={() => startEdit("name")}
+                >
+                  <Pencil size={14} aria-hidden="true" />
+                  Edit
+                </button>
+              ) : null}
+            </span>
+          </div>
+        )}
+        {editing ? null : rows.length ? (
           <dl className={styles.detailRows}>
-            {rows.map((row) => (
-              <div key={row.label}>
-                <dt>{row.label}</dt>
-                <dd>{row.value}</dd>
-              </div>
-            ))}
+            {rows.map((row) => {
+              const key = detail.can_edit ? editKeyOf(row.label) : null;
+              return (
+                <div
+                  key={row.label}
+                  data-editable={key ? "" : undefined}
+                  onClick={
+                    key
+                      ? (event) => {
+                          // A number or address still calls or writes.
+                          if ((event.target as Element).closest("a")) return;
+                          startEdit(key);
+                        }
+                      : undefined
+                  }
+                >
+                  <dt>{row.label}</dt>
+                  <dd>{row.value}</dd>
+                  {key ? (
+                    <button
+                      type="button"
+                      className={styles.rowEdit}
+                      aria-label={`Edit ${row.label}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        startEdit(key);
+                      }}
+                    >
+                      <Pencil size={14} aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
           </dl>
         ) : (
           <p className={styles.hint}>No details yet.</p>

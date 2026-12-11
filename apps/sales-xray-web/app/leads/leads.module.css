@@ -10143,3 +10143,185 @@ fieldset.form {
     animation: none;
   }
 }
+
+/* Details: a number or address reads as text, not an underlined link
+   (owner, live bench, 12 Dec 2026); still a tap away, in the accent. */
+.detailRows a {
+  color: var(--sx-accent);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+/* The test workspace's sample: a row like the page's others, saying what it
+   is and does, not a loose green line between cards (owner, 12 Dec 2026). */
+.sampleRow {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 16px;
+  border: 1px dashed var(--sx-line-strong);
+  border-radius: var(--sx-radius-lg);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sampleRow:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.sampleMark {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--lx-warning) 14%, var(--sx-surface));
+  color: var(--lx-warning);
+}
+
+.sampleWords {
+  display: grid;
+  min-width: 0;
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  line-height: var(--sx-leading-20);
+}
+
+.sampleWords small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 400;
+  line-height: var(--sx-leading-16);
+}
+
+/* Details edit in place (owner, live bench, 12 Dec 2026): the same rows, each
+   value now its field; Cancel and Save where Edit was; a row's pencil and
+   the row itself start it. */
+.detailRows > div[data-editable] {
+  grid-template-columns: 128px minmax(0, 1fr) 28px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.rowEdit {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--sx-muted);
+  cursor: pointer;
+}
+
+.rowEdit:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.detailRows > div[data-editable]:active {
+  background: color-mix(in oklab, var(--sx-ink) 4%, transparent);
+}
+
+.editInline {
+  display: grid;
+  gap: 4px;
+}
+
+.editRows {
+  display: grid;
+  margin: 0;
+}
+
+.editRows > label {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--sx-line);
+  scroll-margin-block: 120px;
+}
+
+.editRows > label:first-child {
+  border-top: 0;
+}
+
+.editRows > label > span {
+  color: var(--sx-muted);
+}
+
+.editRows input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid var(--sx-line);
+  border-radius: 10px;
+  background: var(--sx-paper);
+  color: var(--sx-ink);
+  font: inherit;
+}
+
+.editRows input:focus {
+  border-color: var(--sx-accent);
+  outline: none;
+  background: var(--sx-surface);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--sx-accent) 18%, transparent);
+}
+
+.editCancel,
+.editSave {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--sx-radius-pill);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.editCancel {
+  border: 1px solid var(--sx-line);
+  background: transparent;
+  color: var(--sx-ink-2);
+}
+
+.editSave {
+  border: 0;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+}
+
+.editSave:disabled {
+  opacity: 0.6;
+}
+
+.editCancel:focus-visible,
+.editSave:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@media (max-width: 599.98px) {
+  .detailRows > div[data-editable],
+  .editRows > label {
+    grid-template-columns: 104px minmax(0, 1fr) 28px;
+  }
+
+  .editRows > label {
+    grid-template-columns: 104px minmax(0, 1fr);
+  }
+}

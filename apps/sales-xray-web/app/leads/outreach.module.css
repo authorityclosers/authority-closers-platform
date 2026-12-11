@@ -400,3 +400,79 @@
 .older {
   margin-top: 16px;
 }
+
+/* A lead's head: one clear row (owner, live bench, 12 Dec 2026). */
+.tight {
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 6px;
+}
+
+.tightMark {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--lx-success) 12%, var(--sx-surface));
+  color: var(--lx-success);
+}
+
+.tightWords {
+  display: grid;
+  min-width: 0;
+}
+
+.tightTitle {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  line-height: var(--sx-leading-20);
+}
+
+.tightSub {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.tightOpen {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0 0 0 8px;
+  border: 0;
+  background: none;
+  color: var(--sx-accent);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tightOpen:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+  border-radius: var(--sx-radius-sm);
+}
+
+.tightWhy {
+  display: flex;
+  grid-column: 2 / -1;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.tightWhy svg {
+  flex: none;
+}
+
+.tight[data-verdict="block"] .tightWhy {
+  color: var(--sx-tone-problem);
+}

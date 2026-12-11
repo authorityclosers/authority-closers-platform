@@ -1577,27 +1577,6 @@ section.pane {
     padding: 12px 0 0;
     border-top: 1px solid var(--sx-hairline);
   }
-
-  .outreachRow [data-sx-feature="outreach_line"] p {
-    font-size: var(--sx-text-xs);
-    line-height: var(--sx-leading-20);
-  }
-
-  .outreachRow [data-sx-feature="outreach_line"] > p:first-child {
-    align-items: start;
-  }
-
-  .outreachRow [data-sx-feature="outreach_line"] > p:nth-child(2) > span {
-    margin-right: 2px;
-  }
-
-  .outreachRow [data-sx-feature="outreach_touches_open"] {
-    min-height: 32px;
-    padding: 0 12px;
-    border-radius: var(--sx-radius-pill);
-    background: var(--sx-accent-soft);
-    font-size: var(--sx-text-xs);
-  }
 }
 
 /* Narrow phones: a little less air, so the follow-up's words still fit. */
@@ -1749,5 +1728,85 @@ section.pane {
 @media (max-width: 599.98px) and (prefers-reduced-motion: reduce) {
   .actCircle {
     transition: none;
+  }
+}
+
+/* The stage row sits clear above the path, so the current mark's ring is
+   never under it (owner, live bench, 12 Dec 2026); the current step's name
+   on one line. */
+.head[data-lead-head] .stageTop {
+  margin-bottom: -4px;
+}
+
+@media (max-width: 599.98px) {
+  .stepper:has([data-glyph]) {
+    grid-template-columns: repeat(var(--step-count, 3), 104px);
+  }
+
+  .stepper:has([data-glyph]) > .step[data-state="current"] .stepLabel {
+    white-space: nowrap;
+  }
+}
+
+/* A call row already says who called and how it went: its touch line ("Sent")
+   repeats it (owner, live bench, 12 Dec 2026: "sent exactly kya matlab"). */
+.tlRow[data-kind="call"] [data-sx-feature="outreach_touch_line"] {
+  display: none;
+}
+
+/* The current stage's mark whole, never cut by the sliding path's edge, and
+   alive (owner, live bench, 12 Dec 2026): its ring breathes, the mark lifts a
+   little, so "this is where the lead is" reads at a glance; the others stay
+   still. */
+.stepper:has([data-glyph]) {
+  padding-top: 10px;
+}
+
+.stepper:has([data-glyph]) > .step::before {
+  top: 22px;
+}
+
+.stepper .step[data-state="current"] .stepDot[data-glyph] {
+  position: relative;
+  animation: step-lift 2.4s ease-in-out infinite;
+}
+
+.stepper .step[data-state="current"] .stepDot[data-glyph]::after {
+  position: absolute;
+  inset: -3px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 0
+    color-mix(in oklab, var(--sx-primary-ink) 45%, transparent);
+  animation: step-breathe 2.4s ease-out infinite;
+  content: "";
+  pointer-events: none;
+}
+
+@keyframes step-lift {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -2px;
+  }
+}
+
+@keyframes step-breathe {
+  0% {
+    box-shadow: 0 0 0 0
+      color-mix(in oklab, var(--sx-primary-ink) 40%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 8px
+      color-mix(in oklab, var(--sx-primary-ink) 0%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepper .step[data-state="current"] .stepDot[data-glyph],
+  .stepper .step[data-state="current"] .stepDot[data-glyph]::after {
+    animation: none;
   }
 }
