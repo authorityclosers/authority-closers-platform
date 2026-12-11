@@ -79,6 +79,7 @@ from ac_platform.lead_desk.contracts import (
     CallOutcomesResult,
     CallPrivacy,
     CallReport,
+    CallReportState,
     CampaignRow,
     CampaignStatusCommand,
     ConversionView,
@@ -2833,26 +2834,24 @@ class LeadDesk:
             timezone=str(IST),
         )
 
-    async def _with_reports(self, items: list[ActivityItem]) -> list[ActivityItem]:
-        """Each connected call row's report (after-call spec, 11 Dec 2026): its state from
-        the call's recording, or ``no_recording`` for a talked call nothing was uploaded
-        for. Not-connected calls and other rows carry none. One statement per page."""
+    async def _call_reports(self, events: list[LeadEventView]) -> list[CallReportState | None]:
+        """Each event's report, parallel to ``events`` (after-call spec, 11 Dec 2026): a
+        connected call's state from its recording, or ``no_recording`` for a talked call
+        nothing was uploaded for. Not-connected calls and other events carry none. One
+        statement for the lot."""
         from ac_platform.conversation_intelligence.acquisition_library import (
             report_state,
             report_states,
         )
-        from ac_platform.lead_desk.contracts import CallReportState
 
-        calls = [item for item in items if item.event.kind == "call"]
         states = await report_states(
             self.db,
             self.tenant_id,
-            [item.event.submission_id for item in calls if item.event.submission_id],
+            [e.submission_id for e in events if e.kind == "call" and e.submission_id],
             self.now,
         )
-        out: list[ActivityItem] = []
-        for item in items:
-            event = item.event
+        out: list[CallReportState | None] = []
+        for event in events:
             state: dict[str, Any] | None = None
             if event.kind == "call" and event.submission_id is not None:
                 state = states.get(event.submission_id)
@@ -2860,12 +2859,16 @@ class LeadDesk:
                 state = report_state(
                     None, has_report=False, plan_state=None, seconds=None, since=None, now=self.now
                 )
-            out.append(
-                item
-                if state is None
-                else item.model_copy(update={"report": CallReportState(**state)})
-            )
+            out.append(None if state is None else CallReportState(**state))
         return out
+
+    async def _with_reports(self, items: list[ActivityItem]) -> list[ActivityItem]:
+        """Each connected call row's report (``_call_reports``); other rows carry none."""
+        reports = await self._call_reports([item.event for item in items])
+        return [
+            item if report is None else item.model_copy(update={"report": report})
+            for item, report in zip(items, reports, strict=True)
+        ]
 
     async def lead_for_call(self, submission_id: UUID) -> LeadDetail | None:
         """The lead a call's report belongs to, when this person may open it, else None
@@ -2900,7 +2903,24 @@ class LeadDesk:
         except DeskError:
             return None
 
-    async def detail(self, lead_id: UUID) -> LeadDetail:
+    async def detail(self, lead_id: UUID, *, include_report: bool = False) -> LeadDetail:
+        """The lead and its history. ``include_report`` (the lead page's call history,
+        ``?include_report=1``) adds each call event's ``report``; without it the events are
+        exactly as before."""
+        found = await self._detail(lead_id)
+        if not include_report:
+            return found
+        reports = await self._call_reports(list(found.events))
+        return found.model_copy(
+            update={
+                "events": tuple(
+                    event if report is None else event.model_copy(update={"report": report})
+                    for event, report in zip(found.events, reports, strict=True)
+                )
+            }
+        )
+
+    async def _detail(self, lead_id: UUID) -> LeadDetail:
         lead, worked_before = await self._readable(lead_id)
         _, config = await self.settings()
         journey = await self._labels(journeys.pipeline_of(lead))

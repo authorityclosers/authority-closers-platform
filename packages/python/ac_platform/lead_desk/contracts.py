@@ -6,7 +6,15 @@ from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from ac_platform.lead_desk.vocabulary import Channel, ConnectedStage, Reason
 
@@ -613,6 +621,10 @@ class FieldValue(Model):
 
 
 class LeadEventView(Model):
+    # A call's report on the lead page (``GET /leads/{id}?include_report=1`` only): the same
+    # ``{id, state, eta_s}`` as an Activity call item. Left out of the JSON while null, so
+    # every other reader of an event sees exactly what it did.
+    report: CallReportState | None = None
     kind: str
     at: datetime
     actor_name: str | None
@@ -703,6 +715,13 @@ class LeadEventView(Model):
     # The outreach touch this line is (v1.95, outreach.py): who sent it, what, its delivery
     # state and the reply that answered it. None for every other line.
     touch: TouchView | None = None
+
+    @model_serializer(mode="wrap")
+    def _report_only_when_asked(self, handler: Any) -> dict[str, Any]:
+        out: dict[str, Any] = handler(self)
+        if out.get("report") is None:
+            out.pop("report", None)
+        return out
 
 
 class RepOption(Model):
