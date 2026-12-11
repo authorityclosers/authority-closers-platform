@@ -23,7 +23,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { ChannelMark } from "../chats/channel-mark";
 import { haptic } from "../ui/haptics";
@@ -509,6 +509,12 @@ export function LeadLine({
         className={styles.leadFace}
         data-quick={tap ? "" : undefined}
         data-compact={compact ? "" : undefined}
+        // The stage's colour, for the phone card's status strip.
+        style={
+          compact && stageTone
+            ? ({ "--stage-tone": stageTone } as CSSProperties)
+            : undefined
+        }
       >
         {onPick ? (
           <button
