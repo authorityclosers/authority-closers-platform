@@ -29,6 +29,7 @@ export type PeekNavigation = {
   next?: () => void;
   place?: string;
   href: string;
+  onOpen?: () => void;
 };
 
 export function LeadPeek({
@@ -151,8 +152,13 @@ export function LeadPeek({
           </button>
           {navigation.place ? <small>{navigation.place}</small> : null}
         </div>
-        <Link href={navigation.href} className={styles.open}>
-          Open lead page <ArrowUpRight size={14} aria-hidden="true" />
+        <Link
+          href={navigation.href}
+          scroll={false}
+          onClick={navigation.onOpen}
+          className={styles.open}
+        >
+          View full lead <ArrowUpRight size={14} aria-hidden="true" />
         </Link>
       </div>
       <div className={styles.body}>
@@ -250,7 +256,7 @@ export function LeadPeek({
               {report.actor_name ? ` · ${displayName(report.actor_name)}` : ""}
             </time>
             <Link href={callHref(report.submission_id)}>
-              Open <ArrowUpRight size={12} aria-hidden="true" />
+              Open call report <ArrowUpRight size={12} aria-hidden="true" />
             </Link>
           </section>
         ) : null}

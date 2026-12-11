@@ -638,11 +638,29 @@ class FieldValue(Model):
     value: str
 
 
+class LeadReportMoment(Model):
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(gt=0)
+    label: str
+
+
+class LeadReportSummary(Model):
+    score: int | None = Field(default=None, ge=0, le=100)
+    assessment: str | None = None
+    moments: tuple[LeadReportMoment, ...] = ()
+
+
+class LeadPhoneAccess(Command):
+    command_id: UUID
+    action: Literal["shown", "copied"]
+
+
 class LeadEventView(Model):
     # A call's report on the lead page (``GET /leads/{id}?include_report=1`` only): the same
     # ``{id, state, eta_s}`` as an Activity call item. Left out of the JSON while null, so
     # every other reader of an event sees exactly what it did.
     report: CallReportState | None = None
+    report_summary: LeadReportSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     kind: str
     at: datetime
     actor_name: str | None
@@ -1312,6 +1330,7 @@ class LeadDetail(Model):
     reps: tuple[RepOption, ...]
     call_mode: Literal["simulated", "phone"]
     first_call_minutes: int | None = None
+    first_call_at: datetime | None = Field(default=None, exclude_if=lambda v: v is None)
     stage_choices: tuple[StageChoice, ...] = ()
     stage_suggestion: StageSuggestion | None = None
     # Lead OS: where this lead may go now, for this person (with what each asks), and
@@ -1320,6 +1339,9 @@ class LeadDetail(Model):
     meeting: MeetingView | None = None
     # The lead's open tasks, the next one first (work-memory engine).
     tasks: tuple[TaskView, ...] = ()
+    completed_tasks: tuple[TaskView, ...] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     # Duplicates (D4): other leads that may be this person (owners and managers), and the
     # lead this one was merged into.
     duplicates: tuple[DuplicateHint, ...] = ()

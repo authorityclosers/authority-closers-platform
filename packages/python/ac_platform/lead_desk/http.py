@@ -38,6 +38,7 @@ from ac_platform.lead_desk import (
     capture_guard,
     capture_refusals,
     choices,
+    desktop_detail,
     digest_push,
     due_soon,
     duplicate_queue,
@@ -114,6 +115,7 @@ from ac_platform.lead_desk.contracts import (
     LeadMade,
     LeadMatch,
     LeadPage,
+    LeadPhoneAccess,
     LeadsDeleted,
     LeadSince,
     LeadSort,
@@ -991,13 +993,26 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         response: Response,
         older_marks: Literal["1"] | None = None,
         include_report: bool = False,
+        desktop_page: Literal["1"] | None = None,
     ) -> LeadDetail:
         # ?include_report=1: each call in the history carries its report (event.report).
-        no_query(request, frozenset({"older_marks", "include_report"}))
+        no_query(request, frozenset({"older_marks", "include_report", "desktop_page"}))
         async with desk_for(request, response) as lead_desk:
             return await lead_desk.detail(
-                lead_id, mark_older=older_marks == "1", include_report=include_report
+                lead_id,
+                mark_older=older_marks == "1",
+                include_report=include_report,
+                desktop_page=desktop_page == "1",
             )
+
+    @router.post("/leads/{lead_id}/phone-access")
+    async def phone_access(
+        lead_id: UUID, command: LeadPhoneAccess, request: Request, response: Response
+    ) -> dict[str, bool]:
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            await desktop_detail.record_phone_access(lead_desk, lead_id, command)
+            return {"recorded": True}
 
     @router.post("/leads/{lead_id}/bring-back")
     async def bring_back(

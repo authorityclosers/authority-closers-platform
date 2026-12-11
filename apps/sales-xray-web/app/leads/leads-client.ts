@@ -193,6 +193,12 @@ export type Unanswered = {
 };
 
 export type LeadEvent = {
+  report?: { id: string | null; state: string; eta_s: number | null };
+  report_summary?: {
+    score: number | null;
+    assessment: string | null;
+    moments: { start_ms: number; end_ms: number; label: string }[];
+  };
   source_answers?: { label: string; value: string }[];
   attribution?: Record<string, string>;
   kind:
@@ -316,6 +322,7 @@ export type LeadDetail = {
   }[];
   call_mode: "simulated" | "phone";
   first_call_minutes?: number | null;
+  first_call_at?: string | null;
   /** The business's own stages a seller picks after a call (Lead stages). */
   stage_choices?: StageChoice[];
   /** Where the lead's last call says it got to, when further than its stage. */
@@ -330,6 +337,7 @@ export type LeadDetail = {
   meeting?: MeetingView | null;
   /** Its open tasks, the next one first (work-memory engine). */
   tasks?: TaskView[];
+  completed_tasks?: TaskView[];
   /** The outreach counter and guard for its main channel (v1.95). */
   outreach?: OutreachGuard | null;
   /**
@@ -1702,14 +1710,30 @@ export function readLead(
   signal?: AbortSignal,
   fresh = false,
   markOlder = false,
+  desktopPage = false,
 ) {
-  const path = leadPath(leadId) + (markOlder ? "?older_marks=1" : "");
+  const query = new URLSearchParams();
+  if (markOlder) query.set("older_marks", "1");
+  if (desktopPage) query.set("desktop_page", "1");
+  const path = leadPath(leadId) + (query.size ? `?${query}` : "");
   if (fresh) ahead.delete(path);
   // Read ahead: taken as it lands (or read now, if that read failed).
   return (
     (!fresh ? takeAhead<LeadDetail>(path, signal) : null) ??
     request<LeadDetail>(path, { signal })
   );
+}
+
+export function recordLeadPhoneAccess(
+  leadId: string,
+  action: "shown" | "copied",
+  command = commandId(),
+  signal?: AbortSignal,
+) {
+  return request<{ recorded: true }>(`${leadPath(leadId)}/phone-access`, {
+    ...json("POST", { command_id: command, action }),
+    signal,
+  });
 }
 
 export type NewLead = {

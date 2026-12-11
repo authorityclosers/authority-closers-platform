@@ -35,6 +35,7 @@ from ac_platform.lead_desk import (
     campaigns,
     choices,
     deletion,
+    desktop_detail,
     duplicate_queue,
     older_leads,
     outreach,
@@ -3113,25 +3114,37 @@ class LeadDesk:
             return None
 
     async def detail(
-        self, lead_id: UUID, *, mark_older: bool = False, include_report: bool = False
+        self,
+        lead_id: UUID,
+        *,
+        mark_older: bool = False,
+        include_report: bool = False,
+        desktop_page: bool = False,
     ) -> LeadDetail:
         """The lead and its history. ``include_report`` (the lead page's call history,
         ``?include_report=1``) adds each call event's ``report``; without it the events are
         exactly as before."""
-        found = await self._detail(lead_id, mark_older=mark_older)
-        if not include_report:
+        found = await self._detail(lead_id, mark_older=mark_older, desktop_page=desktop_page)
+        if not include_report and not desktop_page:
             return found
         reports = await self._call_reports(list(found.events))
-        return found.model_copy(
-            update={
-                "events": tuple(
-                    event if report is None else event.model_copy(update={"report": report})
-                    for event, report in zip(found.events, reports, strict=True)
-                )
-            }
+        events = tuple(
+            event if report is None else event.model_copy(update={"report": report})
+            for event, report in zip(found.events, reports, strict=True)
         )
+        if desktop_page:
+            summaries = await desktop_detail.report_summaries(self, events)
+            events = tuple(
+                event.model_copy(update={"report_summary": summaries[event.report.id]})
+                if event.report is not None and event.report.id in summaries
+                else event
+                for event in events
+            )
+        return found.model_copy(update={"events": events})
 
-    async def _detail(self, lead_id: UUID, *, mark_older: bool = False) -> LeadDetail:
+    async def _detail(
+        self, lead_id: UUID, *, mark_older: bool = False, desktop_page: bool = False
+    ) -> LeadDetail:
         lead, worked_before = await self._readable(lead_id)
         _, config = await self.settings()
         journey = await self._labels(journeys.pipeline_of(lead))
@@ -3296,6 +3309,7 @@ class LeadDesk:
             reps=reps,
             call_mode=self.call_mode,
             first_call_minutes=first_call_minutes(lead.created_at, lead.first_contact_at),
+            first_call_at=lead.first_contact_at if desktop_page else None,
             stage_suggestion=StageSuggestion(**suggestion) if suggestion else None,
             stage_choices=tuple(
                 StageChoice(
@@ -3316,6 +3330,11 @@ class LeadDesk:
             tasks=await task_book.views(
                 self.db, await task_book.TaskBook(self).open_for(lead.id), lead.name, self.now
             ),
+            completed_tasks=await task_book.views(
+                self.db, await task_book.TaskBook(self).completed_for(lead.id), lead.name, self.now
+            )
+            if desktop_page
+            else None,
             duplicates=await duplicate_queue.hints(self, lead),
             merged_into=await duplicate_queue.merged_into(self, lead),
             worked_before=worked_before,

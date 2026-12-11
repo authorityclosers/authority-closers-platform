@@ -51,7 +51,13 @@ export type LeadFacts = {
   pipelines: { fast: PipelineState; deep: PipelineState };
   questions: Question[];
   facts: Fact[];
-  filled: { field: string; value: string; object_id: string; at: string }[];
+  filled: {
+    field: string;
+    value: string;
+    object_id: string;
+    at: string;
+    can_undo?: boolean;
+  }[];
   categories: Record<string, string>;
 };
 
@@ -106,6 +112,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export function readLeadFacts(leadId: string, signal?: AbortSignal) {
   return request<LeadFacts>(`/leads/${encodeURIComponent(leadId)}`, { signal });
+}
+
+export function undoLeadFill(objectId: string) {
+  return request<LeadFacts>(
+    `/objects/${encodeURIComponent(objectId)}/undo-fill`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ command_id: crypto.randomUUID() }),
+    },
+  );
 }
 
 export function answer(

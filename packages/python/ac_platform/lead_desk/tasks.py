@@ -237,6 +237,23 @@ class TaskBook:
             ).all()
         )
 
+    async def completed_for(self, lead_id: UUID) -> list[LeadTask]:
+        """Recent completed tasks for an already authorized lead page."""
+        return list(
+            (
+                await self.db.scalars(
+                    select(LeadTask)
+                    .where(
+                        LeadTask.tenant_id == self.tenant_id,
+                        LeadTask.lead_id == lead_id,
+                        LeadTask.status == "done",
+                    )
+                    .order_by(LeadTask.done_at.desc(), LeadTask.id)
+                    .limit(12)
+                )
+            ).all()
+        )
+
     async def listing(self, which: TaskListBucket, person: UUID | None = None) -> TaskList:
         """A seller's open tasks: overdue, today or upcoming, earliest first, and how many
         of each. Their own, and the ones they added on someone else's lead or on a lead with

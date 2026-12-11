@@ -147,6 +147,7 @@ import { ListView, TEST, type Scope } from "./list-view";
 
 import { FinishRow } from "./finish-row";
 import { NewLeadCard, useArrival } from "./new-lead-card";
+import desktopLeadStyles from "./calm/lead-page.module.css";
 import { dueWords } from "./task-words";
 
 import { asScope, type ViewSpec } from "./saved-views";
@@ -629,6 +630,7 @@ export function LeadsRoute({
   const [error, setError] = useState<LeadsError | null>(null);
   const [version, refresh] = useReducer((value: number) => value + 1, 0);
   const [openLead, setOpenLead] = useState<string | null>(null);
+  const leadListScroll = useRef<number | null>(null);
   // A lead handed over from another page that its Back returns to (R2).
   const [returnTo, setReturnTo] = useState<string | null>(null);
   // ...and that page, lit in the tab bar and named on the lead's Back until
@@ -1683,11 +1685,14 @@ export function LeadsRoute({
     const strip = () => {
       const next = new URLSearchParams(window.location.search);
       if (!next.has("lead")) return;
+      const desktop = calm && next.get("full") === "1";
       next.delete("lead");
       if (calm) next.delete("full");
       const query = next.toString();
       window.history.replaceState(
-        window.history.state,
+        desktop
+          ? { [OVERLAY_DEPTH_KEY]: window.history.state?.[OVERLAY_DEPTH_KEY] }
+          : window.history.state,
         "",
         `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
       );
@@ -2269,6 +2274,7 @@ export function LeadsRoute({
   // A wide screen shows the lead beside the list (owner, 31 Oct 2026: the
   // computer's full width, a list and a detail pane); elsewhere a sheet.
   const fullLeadRequested = calm && params.get("full") === "1";
+  const showDesktopLead = fullLeadRequested && !!shownLead && !queue;
   const previewShown =
     calmList &&
     wide &&
@@ -2277,6 +2283,15 @@ export function LeadsRoute({
     !queue &&
     !fullLeadRequested;
   const peekIndex = shownLead ? peekOrder.indexOf(shownLead) : -1;
+  const leadPlace =
+    peekIndex >= 0
+      ? `${peekIndex + 1} of ${matching ?? peekOrder.length}`
+      : undefined;
+  const fullLeadName =
+    shownLead && showDesktopLead
+      ? (faces[shownLead]?.name ??
+        desk.queue.find((row) => row.lead_id === shownLead)?.name)
+      : null;
   const previewAddress = new URLSearchParams(addressKey);
   if (shownLead) previewAddress.set("lead", shownLead);
   previewAddress.set("full", "1");
@@ -2295,6 +2310,33 @@ export function LeadsRoute({
         intent={shownIntent}
         linkedCall={!openLead && fromLink ? afterCallLink : null}
         focusAt={openLead ? focusAt : null}
+        desktopLead={
+          showDesktopLead
+            ? {
+                close: () => {
+                  const scroll = leadListScroll.current;
+                  leadListScroll.current = null;
+                  closeLead();
+                  window.requestAnimationFrame(() => {
+                    const row = document.querySelector<HTMLElement>(
+                      `table[aria-label="Leads"] [data-row-key="${CSS.escape(shownLead)}"] th button`,
+                    );
+                    row?.focus({ preventScroll: true });
+                    if (scroll !== null) window.scrollTo(0, scroll);
+                  });
+                },
+                previous:
+                  peekIndex > 0
+                    ? () => openFullLead(peekOrder[peekIndex - 1])
+                    : undefined,
+                next:
+                  peekIndex >= 0 && peekIndex + 1 < peekOrder.length
+                    ? () => openFullLead(peekOrder[peekIndex + 1])
+                    : undefined,
+                place: leadPlace,
+              }
+            : null
+        }
         peek={
           inline && previewShown && view !== TEST
             ? {
@@ -2316,11 +2358,11 @@ export function LeadsRoute({
                   peekIndex >= 0 && peekIndex + 1 < peekOrder.length
                     ? () => open(peekOrder[peekIndex + 1])
                     : undefined,
-                place:
-                  peekIndex >= 0
-                    ? `${peekIndex + 1} of ${matching ?? peekOrder.length}`
-                    : undefined,
+                place: leadPlace,
                 href: `/leads?${previewAddress}`,
+                onOpen: () => {
+                  leadListScroll.current = window.scrollY;
+                },
               }
             : null
         }
@@ -2359,6 +2401,17 @@ export function LeadsRoute({
               ? "Follow-ups today"
               : "Follow-ups"
             : "To call today";
+  const openFullLead = (leadId: string) => {
+    const next = new URLSearchParams(window.location.search);
+    next.set("lead", leadId);
+    next.set("full", "1");
+    window.history.replaceState(
+      { [OVERLAY_DEPTH_KEY]: window.history.state?.[OVERLAY_DEPTH_KEY] },
+      "",
+      `/leads?${next}`,
+    );
+    open(leadId);
+  };
   return (
     <AcquisitionShell
       authenticated
@@ -2367,8 +2420,12 @@ export function LeadsRoute({
         calmList
           ? {
               section: "Leads",
-              label: calmLabel,
-              count: matching,
+              label: showDesktopLead
+                ? fullLeadName
+                  ? displayName(fullLeadName)
+                  : "Lead"
+                : calmLabel,
+              count: showDesktopLead ? null : matching,
             }
           : undefined
       }
@@ -2395,7 +2452,7 @@ export function LeadsRoute({
         ) : undefined
       }
     >
-      {calmList ? (
+      {calmList && !showDesktopLead ? (
         <CalmListActions
           onCall={
             canStart && roleCan(role, "leads.work")
@@ -2408,10 +2465,15 @@ export function LeadsRoute({
       <MessageSetup.Provider
         value={{ templates: desk.templates ?? [], myName: desk.me.name, org }}
       >
+        {showDesktopLead ? leadSheet(true) : null}
         <div
           ref={area}
           className={
-            calmList ? `${styles.root} ${calmStyles.workspace}` : styles.root
+            showDesktopLead
+              ? desktopLeadStyles.listBehind
+              : calmList
+                ? `${styles.root} ${calmStyles.workspace}`
+                : styles.root
           }
           data-tab={manage ?? (stageView ? "all" : "desk")}
         >
@@ -3056,7 +3118,7 @@ export function LeadsRoute({
             }}
           />
         ) : null}
-        {paneShown ? null : leadSheet(false)}
+        {paneShown || showDesktopLead ? null : leadSheet(false)}
         {/* A paused round: Continue where it stopped, or Start from top. */}
         <ActionSheet
           open={choosing !== null}

@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react";
 
 import { displayName } from "../../display-name";
@@ -61,6 +62,7 @@ export type StageSheetProps = {
   moves: MoveOption[];
   /** Straight to this stage's questions (a drag onto its column, a suggestion). */
   initial?: string | null;
+  path?: ReactNode;
   /** Filled from a suggestion: the sheet shows only Confirm when it is complete. */
   preset?: Partial<Draft>;
   via?: MoveInput["via"];
@@ -201,6 +203,7 @@ export function StageSheet({
   lead,
   moves,
   initial = null,
+  path,
   preset,
   via = "sheet",
   onClose,
@@ -436,6 +439,7 @@ export function StageSheet({
 
   return (
     <Sheet open={open} onClose={close} title={title} footer={footer}>
+      {path}
       {grouped.length ? (
         <div className={styles.sheetBody}>
           {grouped.map((part) => (

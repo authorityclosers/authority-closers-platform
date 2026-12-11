@@ -263,6 +263,8 @@ import { shortSource, sourceKind } from "./source-mark";
 import { mainPath, StageStepper } from "./stage-stepper";
 import { LeadTagsLine } from "./tag-sheet";
 import { LeadPeek, PeekCall, type PeekNavigation } from "./calm/lead-peek";
+import { DesktopLeadPage, type DesktopLeadActions } from "./calm/lead-page";
+import desktopLeadStyles from "./calm/lead-page.module.css";
 import peekStyles from "./calm/lead-peek.module.css";
 import { maskedPhone } from "./pipeline/words";
 
@@ -4431,8 +4433,14 @@ export function LeadCard({
   menuSlot = null,
   onDelete,
   peek = null,
+  desktopLead = null,
+  refreshDesktop,
+  logDesktop,
 }: {
   peek?: PeekNavigation | null;
+  desktopLead?: DesktopLeadActions | null;
+  refreshDesktop?: () => void;
+  logDesktop?: () => void;
   /** The organisation's stages in path order, for the step strip (P5). */
   stages?: readonly StageView[] | null;
   /** The page bar's end, where ⋯ goes (P5). */
@@ -4670,6 +4678,7 @@ export function LeadCard({
     act.current();
   }, [intent, detail.phone, detail.email, detail.can_edit]);
   const [editing, setEditing] = useState(false);
+  const [recordingPicker, setRecordingPicker] = useState(false);
   // A greyed box's fix (competitor teardown 10): the Details editor, in view.
   const detailsPanel = useRef<HTMLElement>(null);
   const editDetails = () => {
@@ -4963,9 +4972,13 @@ export function LeadCard({
   const movable = new Set(
     canMove ? (detail.moves ?? []).map((move) => move.step) : [],
   );
+  const desktopStagePosition = desktopLead
+    ? steps.findIndex((step) => step.key === currentStep)
+    : -1;
   const stageChip = (
     <span
       className={styles.stageChip}
+      data-stage-chip={desktopLead ? "" : undefined}
       style={
         {
           "--stage": stageDot({ kind: lead.stage as Kind }),
@@ -5060,7 +5073,7 @@ export function LeadCard({
   const question =
     detail.can_edit && afterCall?.step !== "recording" ? (
       <OpenMessage.Provider value={target ? openMessage : null}>
-        {outcome}
+        {desktopLead ? null : outcome}
       </OpenMessage.Provider>
     ) : null;
 
@@ -5129,6 +5142,16 @@ export function LeadCard({
           lead={lead}
           moves={detail.moves ?? []}
           initial={stageTarget}
+          path={
+            desktopStagePosition >= 0 && currentStep ? (
+              <StageStepper
+                steps={steps}
+                current={currentStep}
+                movable={movable}
+                onPick={setStageTarget}
+              />
+            ) : null
+          }
           onClose={() => {
             setStaging(false);
             setStageTarget(null);
@@ -5264,6 +5287,48 @@ export function LeadCard({
               Ask Dipak about {firstName}
             </button>
           </li>
+          {desktopLead ? (
+            <>
+              {detail.can_edit ? (
+                <li>
+                  <button
+                    type="button"
+                    className={page.moreItem}
+                    onClick={() => afterMore(editDetails)}
+                  >
+                    <Pencil size={20} aria-hidden="true" /> Edit details
+                  </button>
+                </li>
+              ) : null}
+              {logDesktop && detail.can_edit ? (
+                <li>
+                  <button
+                    type="button"
+                    className={page.moreItem}
+                    onClick={() => afterMore(logDesktop)}
+                  >
+                    <Phone size={20} aria-hidden="true" /> Log a call
+                  </button>
+                </li>
+              ) : null}
+              {detail.can_edit ? (
+                <li>
+                  <CopyLeadLink leadId={lead.lead_id} row />
+                </li>
+              ) : null}
+              {onDelete ? (
+                <li>
+                  <button
+                    type="button"
+                    className={page.moreItem}
+                    onClick={() => afterMore(onDelete)}
+                  >
+                    <Trash2 size={20} aria-hidden="true" /> Delete lead
+                  </button>
+                </li>
+              ) : null}
+            </>
+          ) : null}
           {detail.can_edit ? (
             <li>
               <button
@@ -5276,13 +5341,19 @@ export function LeadCard({
               </button>
             </li>
           ) : null}
-          {detail.can_edit && detail.call_mode === "phone" ? (
+          {detail.can_edit &&
+          detail.call_mode === "phone" &&
+          (!desktopLead || recording) ? (
             <li>
               <button
                 type="button"
                 className={page.moreItem}
                 onClick={() =>
                   afterMore(() => {
+                    if (desktopLead) {
+                      setRecordingPicker(true);
+                      return;
+                    }
                     // The recording's place is under the call history.
                     window.requestAnimationFrame(() =>
                       document
@@ -5641,7 +5712,7 @@ export function LeadCard({
           }}
         />
       ) : null}
-      {recordingNow ? recording : null}
+      {recordingNow && !desktopLead ? recording : null}
 
       {/* The call history (lead page P5): every call, chat, note and move
           in one column, the follow-up to come pinned first; then the latest
@@ -5691,10 +5762,35 @@ export function LeadCard({
       <Picker open={noting} onClose={() => setNoting(false)} title="Notes">
         <NotesSection detail={detail} onSaved={onChanged} all />
       </Picker>
-      {recordingNow ? null : recording}
+      {recordingNow || desktopLead ? null : recording}
+      {desktopLead && recording ? (
+        <Picker
+          open={recordingPicker}
+          onClose={() => setRecordingPicker(false)}
+          title="Call recording"
+        >
+          {recording}
+        </Picker>
+      ) : null}
+      {desktopLead && detail.can_edit ? (
+        <Picker
+          open={editing}
+          onClose={() => setEditing(false)}
+          title="Edit details"
+        >
+          <EditDetails
+            detail={detail}
+            onCancel={() => setEditing(false)}
+            onSaved={(next) => {
+              setEditing(false);
+              onChanged(next);
+            }}
+          />
+        </Picker>
+      ) : null}
       {/* Owner, 19 Oct: every call becomes data. What the calls told us,
           and the few things the engine is unsure of, asked one at a time. */}
-      <CallFacts detail={detail} onChanged={onChanged} />
+      {desktopLead ? null : <CallFacts detail={detail} onChanged={onChanged} />}
       {detail.call_mode === "simulated" && detail.can_edit ? (
         testing ? (
           <SimulatedCall detail={detail} onDone={onChanged} />
@@ -5743,7 +5839,7 @@ export function LeadCard({
             ) : null}
           </span>
         </div>
-        {editing ? (
+        {editing && !desktopLead ? (
           <EditDetails
             detail={detail}
             onCancel={() => setEditing(false)}
@@ -5842,8 +5938,77 @@ export function LeadCard({
       <PipelinePanel detail={detail} onChanged={onChanged} />
     </div>
   );
-  if (!calm || !peek) return card;
+  if (!calm || (!peek && !desktopLead)) return card;
   const admin = me?.role === "owner" || me?.role === "admin";
+  const desktopCall =
+    detail.phone && detail.can_edit ? (
+      <CallLink
+        phone={detail.phone}
+        onCall={callHere}
+        aria-label={`Call ${lead.name}`}
+        aria-busy={calling || company.busy || undefined}
+      >
+        <PhoneCall size={16} aria-hidden="true" />
+        {calling || company.busy
+          ? "Calling…"
+          : `Call ${displayFirst(lead.name)}`}
+      </CallLink>
+    ) : desktopLead && !detail.phone && detail.can_edit ? (
+      <button type="button" onClick={editDetails}>
+        <Phone size={16} aria-hidden="true" /> Add a phone number
+      </button>
+    ) : null;
+  if (desktopLead && refreshDesktop) {
+    return (
+      <>
+        <DesktopLeadPage
+          detail={detail}
+          navigation={desktopLead}
+          admin={admin}
+          personId={me?.person_id}
+          call={desktopCall}
+          stage={stageChip}
+          stagePosition={desktopStagePosition}
+          stageCount={steps.length}
+          ownerReason={ownerNote(detail.owner_reason)}
+          answers={answers}
+          outcome={
+            <>
+              {idleLog ? null : outcome}
+              {recordingNow && recording ? (
+                <button
+                  type="button"
+                  className={desktopLeadStyles.recording}
+                  onClick={() => setRecordingPicker(true)}
+                >
+                  <Upload size={16} aria-hidden="true" /> Add call recording
+                </button>
+              ) : null}
+            </>
+          }
+          onWhatsApp={
+            detail.phone && detail.can_edit
+              ? () => openMessage(null, "whatsapp")
+              : undefined
+          }
+          onMore={() => setMore(true)}
+          onStage={canMove ? () => setStaging(true) : undefined}
+          onOwner={
+            detail.can_assign && detail.reps.length
+              ? () => setPicking(true)
+              : canGive
+                ? () => setGiving(true)
+                : undefined
+          }
+          onNote={detail.can_edit ? () => setNoting(true) : undefined}
+          onTask={detail.can_edit ? () => setTasking(true) : undefined}
+          refresh={refreshDesktop}
+        />
+        <div className={desktopLeadStyles.sharedActions}>{card}</div>
+      </>
+    );
+  }
+  if (!peek) return card;
   return (
     <>
       <LeadPeek
@@ -6037,8 +6202,10 @@ export function LeadSheet({
   framed = "page",
   onCallNext,
   peek = null,
+  desktopLead = null,
 }: {
   peek?: PeekNavigation | null;
+  desktopLead?: DesktopLeadActions | null;
   /** The wrap-up's "Call next lead" outside a round: Leads starts To call. */
   onCallNext?: () => void;
   /** "sheet": a tall pop-up with an X and a drag down to close, over the page
@@ -6070,6 +6237,7 @@ export function LeadSheet({
   inline?: boolean;
 }) {
   const calm = useDesktopUi();
+  const desktopPage = calm && !!desktopLead;
   const [primarySlot, setPrimarySlot] = useState<HTMLDivElement | null>(null);
   const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
   const typing = useTyping();
@@ -6171,7 +6339,7 @@ export function LeadSheet({
     if (!leadId) return;
     const controller = new AbortController();
     (calm
-      ? readLead(leadId, controller.signal, false, true)
+      ? readLead(leadId, controller.signal, false, true, desktopPage)
       : readLead(leadId, controller.signal)
     )
       .then((next) => {
@@ -6191,13 +6359,13 @@ export function LeadSheet({
         });
       });
     return () => controller.abort();
-  }, [leadId, attempt, calm]);
+  }, [leadId, attempt, calm, desktopPage]);
 
   usePhoneEvidenceRefresh(leadId, (signal) => {
     if (!leadId) return;
     void (
       calm
-        ? readLead(leadId, signal, true, true)
+        ? readLead(leadId, signal, true, true, desktopPage)
         : readLead(leadId, signal, true)
     ).then(
       (next) => {
@@ -6214,6 +6382,7 @@ export function LeadSheet({
   const update = (next: LeadDetail) => {
     setLoaded(next);
     setFormKey((value) => value + 1);
+    if (desktopPage) setAttempt((value) => value + 1);
     onChanged();
   };
 
@@ -6319,7 +6488,7 @@ export function LeadSheet({
     <>
       <PaneOrSheet
         inline={inline}
-        compact={showingPeek}
+        compact={showingPeek || desktopPage}
         framed={framed}
         open={leadId !== null}
         rowKey={leadId}
@@ -6327,7 +6496,7 @@ export function LeadSheet({
         // the wrap-up keeps it there, the W2 rule): only the wrap-up's own
         // screen hides it (v1.94, the real-iPhone check: it went away).
         footer={
-          detail && !wrapping && !showingPeek ? (
+          detail && !wrapping && !showingPeek && !desktopPage ? (
             <div
               className={styles.primaryDock}
               data-sheet-no-drag
@@ -6365,9 +6534,25 @@ export function LeadSheet({
           />
         ) : detail ? (
           <>
-            {showingPeek ? null : <ReEnquiry lead={detail.lead} />}
+            {showingPeek || desktopPage ? null : (
+              <ReEnquiry lead={detail.lead} />
+            )}
             <LeadCard
               peek={showingPeek ? peek : null}
+              desktopLead={desktopPage ? desktopLead : null}
+              logDesktop={
+                desktopPage && !questionOpen
+                  ? () => setLogging(leadId)
+                  : undefined
+              }
+              refreshDesktop={
+                desktopPage
+                  ? () => {
+                      setAttempt((value) => value + 1);
+                      onChanged();
+                    }
+                  : undefined
+              }
               primarySlot={primarySlot}
               hidePrimary={wrapping || typing}
               onSkip={
@@ -6413,7 +6598,7 @@ export function LeadSheet({
                 )
               }
             />
-            {detail.can_assign && inline && !showingPeek ? (
+            {detail.can_assign && inline && !showingPeek && !desktopPage ? (
               <div className={deleteStyles.leadFoot}>
                 <button
                   type="button"
