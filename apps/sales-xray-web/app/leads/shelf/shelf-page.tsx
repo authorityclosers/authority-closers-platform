@@ -93,19 +93,11 @@ export function ShelfRoute() {
     <AcquisitionShell
       authenticated
       active="leads"
-      calmPage={
-        calm
-          ? {
-              section: "Leads",
-              label: title,
-              leadViews: (
-                <ServerLeadViews
-                  key={who}
-                  canShare={viewer?.canManage === true}
-                />
-              ),
-            }
-          : undefined
+      calmPage={calm ? { section: "Leads", label: title } : undefined}
+      calmLeadViews={
+        calm ? (
+          <ServerLeadViews key={who} canShare={viewer?.canManage === true} />
+        ) : undefined
       }
     >
       {calm ? null : (

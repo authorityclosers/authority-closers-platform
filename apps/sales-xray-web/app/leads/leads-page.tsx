@@ -1702,7 +1702,6 @@ export function LeadsRoute({
     next: LeadIntent | null = null,
     at: string | null = null,
   ) => {
-    if (calm && wide) setPeekOrder(order.current);
     setLinkDone(hash);
     markPushLink(hash);
     setHolding(null);
@@ -2365,29 +2364,30 @@ export function LeadsRoute({
               section: "Leads",
               label: calmLabel,
               count: matching,
-              leadViews: (
-                <ServerLeadViews
-                  key={contextKey}
-                  active={params.get("saved")}
-                  filter={filterOf({
-                    more: shownMore,
-                    scope: view === TEST ? "team" : scope,
-                    stage:
-                      view === TEST || view === OPENING_STAGE ? null : view,
-                    pipeline,
-                    owner:
-                      view !== TEST && scope === "team"
-                        ? (sellerOwner ?? undefined)
-                        : undefined,
-                    search: query,
-                    test: view === TEST,
-                  })}
-                  display={{ sort: shownMore?.sort, order: shownMore?.order }}
-                  canShare={can}
-                />
-              ),
             }
           : undefined
+      }
+      calmLeadViews={
+        calmList ? (
+          <ServerLeadViews
+            key={contextKey}
+            active={params.get("saved")}
+            filter={filterOf({
+              more: shownMore,
+              scope: view === TEST ? "team" : scope,
+              stage: view === TEST || view === OPENING_STAGE ? null : view,
+              pipeline,
+              owner:
+                view !== TEST && scope === "team"
+                  ? (sellerOwner ?? undefined)
+                  : undefined,
+              search: query,
+              test: view === TEST,
+            })}
+            display={{ sort: shownMore?.sort, order: shownMore?.order }}
+            canShare={can}
+          />
+        ) : undefined
       }
     >
       {calmList ? (
@@ -2827,7 +2827,7 @@ export function LeadsRoute({
                 stagePick={stagePickEmpty}
                 onOrder={(leadIds, recent) => {
                   order.current = leadIds;
-                  if (calm && wide) setPeekOrder(leadIds);
+                  if (calm) setPeekOrder(leadIds);
                   setTried((now) =>
                     now.join(" ") === recent.join(" ") ? now : recent,
                   );
