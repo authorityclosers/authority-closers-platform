@@ -3323,6 +3323,11 @@ span.homeName {
     width: 100%;
   }
 
+  .shell[data-ui="calm"][data-calm-team-home] :global([data-calm-area]) {
+    gap: 2px;
+    padding: 3px 0 5px;
+  }
+
   .shell[data-ui="calm"][data-calm-team-home]
     .topBarLeft
     button[aria-haspopup="menu"] {
@@ -3347,5 +3352,15 @@ span.homeName {
     box-shadow: none;
     background: var(--sx-tile-fill);
     color: var(--lx-ink);
+  }
+}
+
+@media (min-width: 900px) and (max-height: 700px) {
+  .shell[data-ui="calm"][data-calm-team-home] .topBar {
+    min-height: 46px;
+  }
+
+  .shell[data-ui="calm"][data-calm-team-home] .main:has([data-calm-home]) {
+    padding-top: 12px;
   }
 }

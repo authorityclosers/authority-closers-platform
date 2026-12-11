@@ -373,6 +373,9 @@ export function CalmTeamHome({
                 </small>
               )}
             </h2>
+            <Link className={styles.reports} href="/analysis/calls?tab=ready">
+              Reports ready
+            </Link>
             {queue && <span className={styles.live}>Live</span>}
             <Link href={TO_CALL_TODAY}>
               To call today{queue ? ` · ${queue.toCall}` : ""}

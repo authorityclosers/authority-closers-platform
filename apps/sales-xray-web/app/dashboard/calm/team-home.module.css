@@ -5,6 +5,11 @@
     font: var(--sx-text-secondary);
   }
 
+  :where(.home, .alerts) a {
+    color: inherit;
+    text-decoration: none;
+  }
+
   .home h1 {
     margin: 10px 0 2px;
     font: var(--sx-text-large);
@@ -71,6 +76,7 @@
   .alerts,
   .setup,
   .followUps {
+    box-sizing: border-box;
     min-width: 0;
     background: var(--sx-tile-fill);
     border: var(--sx-tile-edge);
@@ -120,6 +126,11 @@
 
   .tabs a {
     color: var(--lx-ink-3);
+  }
+
+  .tabs .reports {
+    margin-left: 12px;
+    font: var(--sx-text-panel);
   }
 
   .live {
@@ -190,8 +201,8 @@
     height: 32px;
     place-items: center;
     border-radius: 50%;
-    background: var(--sx-tone-info-soft);
-    color: var(--sx-tone-info);
+    background: var(--sx-tone-calls-soft);
+    color: var(--sx-tone-calls);
     font: var(--sx-text-badge);
     font-weight: 650;
   }
@@ -471,6 +482,7 @@
   .alert b {
     display: block;
     font-weight: 650;
+    white-space: nowrap;
   }
 
   .alert small {
@@ -574,9 +586,62 @@
   .controls :global([role="radiogroup"]) {
     width: 162px;
     height: 36px;
+    min-height: 36px;
   }
 
   .controls :global([role="radio"]) {
     font: var(--sx-text-label);
+  }
+
+  .controls :global([role="radio"][aria-checked="true"]) {
+    color: var(--lx-home-primary);
+  }
+}
+
+@media (min-width: 900px) and (max-height: 700px) {
+  .home h1 {
+    margin-top: 6px;
+    font: var(--sx-text-title);
+  }
+
+  .home .summary {
+    margin-bottom: 12px;
+    font: var(--sx-text-secondary);
+  }
+
+  .queue {
+    min-height: 0;
+  }
+
+  .tabs,
+  .tabs h2 {
+    min-height: 42px;
+  }
+
+  .tabs h2,
+  .tabs .reports {
+    font: var(--sx-text-label);
+    font-weight: 650;
+  }
+
+  .tabs .reports {
+    margin-left: 0;
+  }
+
+  .lead {
+    min-height: 48px;
+  }
+
+  .lead[data-first] {
+    min-height: 60px;
+  }
+
+  .figure {
+    min-height: 88px;
+  }
+
+  .figure h2 {
+    font: var(--sx-text-meta);
+    font-weight: 650;
   }
 }

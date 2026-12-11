@@ -1579,6 +1579,7 @@ function LightboxShellFrame({
       personPhotoUrl={profile?.photo_url}
       personEmail={profile?.email}
       branding={branding}
+      inHomeBar={calmTeamHome}
       pending={chromePending}
       open={switcherOpen}
       setOpen={setSwitcherOpen}
