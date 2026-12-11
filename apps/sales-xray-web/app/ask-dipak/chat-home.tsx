@@ -848,7 +848,14 @@ export function ChatHome({
           <MentorComposer
             compact
             home={!chatMode && mentor}
-            value={state.draft}
+            // Sent: the box empties at once, like ChatGPT, while the saved
+            // draft stays for a retry and comes back if the send fails
+            // (owner, 12 Dec 2026).
+            value={
+              busy && state.pending && state.draft.trim() === state.pending.text
+                ? ""
+                : state.draft
+            }
             onChange={(draft) => update({ draft })}
             voiceLanguage={speechLanguage(state.language, latest?.language)}
             onSend={(text) => void send(text)}

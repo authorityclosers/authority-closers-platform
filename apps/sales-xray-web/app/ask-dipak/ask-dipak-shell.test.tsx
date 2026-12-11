@@ -64,14 +64,19 @@ it("lights Ask Dipak's tab on his library and carries his Search, alone, in the 
   expect(bar?.querySelector('button[aria-label="Saved questions"]')).toBeNull();
 });
 
-it("gives the bar as many buttons on Ask Dipak as on Home", () => {
-  const count = () => shell().bar?.querySelectorAll("button, a").length;
+it("gives the bar Home's buttons on Ask Dipak, with the + kept in it", () => {
+  // Home's + floats over the page; Ask Dipak's box sits at the foot, so its
+  // + stays in the bar (owner, live bench, 12 Dec 2026).
+  const count = () => shell().bar?.querySelectorAll("button, a").length ?? 0;
+  const add = () =>
+    shell().bar?.querySelector('[aria-label="Add a lead, a call or a task"]');
   place.path = "/ask-dipak";
   place.query = "";
   const ask = count();
+  expect(add()).not.toBeNull();
   place.path = "/dashboard";
   const home = count();
-  expect(ask).toBe(home);
+  expect(ask).toBe(home + (add() ? 0 : 1));
 });
 
 it("keeps the app's own search on every other tab", () => {

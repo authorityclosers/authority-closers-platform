@@ -705,3 +705,34 @@
   padding-bottom: 24px;
   scroll-padding-bottom: 24px;
 }
+
+/* A model answer reads like ChatGPT's: paragraphs with air, real lists,
+   bold that stands out (owner, 12 Dec 2026). */
+.md {
+  display: grid;
+  gap: 10px;
+  white-space: normal;
+}
+.mdPara {
+  display: block;
+}
+.mdHeading {
+  display: block;
+  margin-top: 4px;
+  color: var(--sx-ink);
+  font-weight: 700;
+}
+.mdList {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-inline-start: 22px;
+}
+.mdList li::marker {
+  color: var(--sx-accent);
+  font-weight: 700;
+}
+.md strong {
+  color: var(--sx-ink);
+  font-weight: 700;
+}
