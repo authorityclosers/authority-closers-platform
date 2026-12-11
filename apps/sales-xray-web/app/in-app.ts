@@ -12,6 +12,51 @@ export function isAppUserAgent(userAgent: string | null | undefined): boolean {
   return APP_TOKEN.test(userAgent ?? "");
 }
 
+/** In the phone app: its user-agent token, or the phone bridge older builds carry. */
+export function looksLikeApp(
+  userAgent: string | null | undefined,
+  win?: unknown,
+): boolean {
+  if (isAppUserAgent(userAgent)) return true;
+  try {
+    return (
+      typeof (win as { SXPhone?: unknown } | undefined)?.SXPhone !== "undefined"
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Keeps html[data-sx-app] on inside the app (11 Dec 2026, Dipak's Redmi on
+ * build 1.0.172): a page the phone's Back button brought back (back_forward)
+ * had lost the mark the first-paint script set, so the app counted as the
+ * website and shake to report, app-only layout and "android" in telemetry all
+ * stopped until the app was closed. Sets it again now, on every pageshow and
+ * whenever it is removed; `changed` hears each time it is set again.
+ */
+export function keepInAppMark(win: Window, changed?: () => void): () => void {
+  const root = win.document.documentElement;
+  const mark = () => {
+    if (root.hasAttribute(IN_APP_ATTRIBUTE)) return;
+    if (!looksLikeApp(win.navigator.userAgent, win)) return;
+    root.setAttribute(IN_APP_ATTRIBUTE, "");
+    changed?.();
+  };
+  mark();
+  win.addEventListener("pageshow", mark);
+  const observer =
+    typeof MutationObserver === "undefined" ? null : new MutationObserver(mark);
+  observer?.observe(root, {
+    attributes: true,
+    attributeFilter: [IN_APP_ATTRIBUTE],
+  });
+  return () => {
+    win.removeEventListener("pageshow", mark);
+    observer?.disconnect();
+  };
+}
+
 const APPLE_DEVICE = /\b(?:iPhone|iPad|iPod)\b/;
 type CapacitorWindow = { Capacitor?: { getPlatform?: () => unknown } };
 
