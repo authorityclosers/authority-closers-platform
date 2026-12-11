@@ -1,0 +1,77 @@
+@media (min-width: 900px) {
+  :global([data-ui="calm"]) .foot {
+    box-sizing: border-box;
+    margin-top: auto;
+    padding: 10px 8px 6px;
+  }
+
+  :global([data-ui="calm"]) .card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    border: var(--sx-tile-edge);
+    border-radius: 11px;
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+    color: var(--lx-ink);
+    text-decoration: none;
+  }
+
+  :global([data-ui="calm"]) .ring {
+    width: 27px;
+    height: 27px;
+    flex: 0 0 27px;
+    border-radius: 50%;
+    background:
+      radial-gradient(closest-side, var(--sx-surface) 72%, transparent 75%),
+      conic-gradient(var(--sx-accent) var(--progress), var(--sx-fill) 0);
+  }
+
+  :global([data-ui="calm"]) .card > span:nth-child(2) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 5px;
+  }
+
+  :global([data-ui="calm"]) .card small,
+  :global([data-ui="calm"]) .card strong {
+    display: block;
+    font: var(--sx-text-label);
+  }
+
+  :global([data-ui="calm"]) .card small {
+    color: var(--sx-muted);
+    font: var(--sx-text-meta);
+  }
+
+  :global([data-ui="calm"]) .card svg {
+    margin-inline-start: auto;
+  }
+
+  :global([data-ui="calm"]) .assign {
+    display: inline-flex;
+    min-height: 29px;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    margin-inline-start: auto;
+    padding-inline: 9px 5px;
+    border: 1px solid
+      color-mix(in oklab, var(--lx-warning) 24%, var(--sx-hairline));
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--lx-warning) 6%, var(--sx-surface));
+    color: var(--lx-ink);
+    text-decoration: none;
+    white-space: nowrap;
+    font: var(--sx-text-meta);
+  }
+
+  :global([data-ui="calm"]) .assign span {
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: var(--sx-surface);
+    color: var(--sx-accent);
+  }
+}

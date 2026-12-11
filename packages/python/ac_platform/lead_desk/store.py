@@ -35,6 +35,7 @@ from ac_platform.lead_desk import (
     campaigns,
     choices,
     deletion,
+    desktop_detail,
     duplicate_queue,
     older_leads,
     outreach,
@@ -3082,23 +3083,33 @@ class LeadDesk:
             return None
 
     async def detail(
-        self, lead_id: UUID, *, mark_older: bool = False, include_report: bool = False
+        self,
+        lead_id: UUID,
+        *,
+        mark_older: bool = False,
+        include_report: bool = False,
+        desktop_page: bool = False,
     ) -> LeadDetail:
         """The lead and its history. ``include_report`` (the lead page's call history,
         ``?include_report=1``) adds each call event's ``report``; without it the events are
         exactly as before."""
         found = await self._detail(lead_id, mark_older=mark_older)
-        if not include_report:
+        if not include_report and not desktop_page:
             return found
         reports = await self._call_reports(list(found.events))
-        return found.model_copy(
-            update={
-                "events": tuple(
-                    event if report is None else event.model_copy(update={"report": report})
-                    for event, report in zip(found.events, reports, strict=True)
-                )
-            }
+        events = tuple(
+            event if report is None else event.model_copy(update={"report": report})
+            for event, report in zip(found.events, reports, strict=True)
         )
+        if desktop_page:
+            summaries = await desktop_detail.report_summaries(self, events)
+            events = tuple(
+                event.model_copy(update={"report_summary": summaries[event.report.id]})
+                if event.report is not None and event.report.id in summaries
+                else event
+                for event in events
+            )
+        return found.model_copy(update={"events": events})
 
     async def _detail(self, lead_id: UUID, *, mark_older: bool = False) -> LeadDetail:
         lead, worked_before = await self._readable(lead_id)

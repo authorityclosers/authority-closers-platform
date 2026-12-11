@@ -62,6 +62,7 @@ const ICONS: Record<string, LucideIcon> = {
   "tasks:overdue": CircleAlert,
   "tasks:today": CalendarClock,
   "tasks:upcoming": ListChecks,
+  "tasks:done": ClipboardList,
   "tasks:work": History,
   "leads:to-call": PhoneCall,
   "leads:all": LayoutList,
@@ -125,6 +126,8 @@ export type CalmPanelProps = {
   onAddLead?: () => void;
   older?: number;
   leadCounts?: Readonly<Record<string, number | undefined>>;
+  leadViews?: ReactNode;
+  leadFoot?: ReactNode;
 };
 
 function Row({
@@ -201,6 +204,8 @@ export function CalmPanel({
   onAddLead,
   older,
   leadCounts,
+  leadViews,
+  leadFoot,
 }: CalmPanelProps) {
   const panel = useRef<HTMLDivElement>(null);
   const lit = litItem(sections, pathname, search);
@@ -261,6 +266,8 @@ export function CalmPanel({
           {section.key === "results" ? extra : null}
         </div>
       ))}
+      {leadViews}
+      {leadFoot}
       {setupHref ? (
         <div className={styles.panelFoot}>
           <ScreenLink

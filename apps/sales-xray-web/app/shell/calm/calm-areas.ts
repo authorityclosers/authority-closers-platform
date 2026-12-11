@@ -209,7 +209,6 @@ export function calmPanel(
           label: "Test leads",
           href: "/leads?tab=all&stage=test",
         },
-        { key: "older", label: "Older", href: "/leads/older" },
         {
           key: "archived",
           label: "Archived",
@@ -223,6 +222,7 @@ export function calmPanel(
           label: "Bin",
           href: "/leads/shelf?shelf=bin",
         });
+      items.push({ key: "older", label: "Older", href: "/leads/older" });
       return [
         {
           key: "leads",

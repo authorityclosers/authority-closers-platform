@@ -1,0 +1,280 @@
+@media (min-width: 1100px) {
+  :global([data-ui="calm"]):has(.peek)
+    :global([data-capture-skip]:has(> button[aria-label="Report a problem"])) {
+    display: none;
+  }
+
+  :global([data-ui="calm"]) .sharedActions,
+  :global([data-ui="calm"]) .sharedActions > div {
+    display: contents;
+  }
+
+  :global([data-ui="calm"])
+    .sharedActions
+    > div
+    > :not(dialog, :has(dialog[open])) {
+    display: none;
+  }
+
+  :global([data-ui="calm"]) .peek {
+    display: flex;
+    min-height: calc(100dvh - var(--pane-top, 56px) - 8px);
+    flex-direction: column;
+    border-inline-start: 1px solid var(--sx-hairline);
+    background: var(--sx-surface);
+    color: var(--lx-ink);
+    font: var(--sx-text-label);
+  }
+
+  :global([data-ui="calm"]) .controls,
+  :global([data-ui="calm"]) .step,
+  :global([data-ui="calm"]) .person,
+  :global([data-ui="calm"]) .phone,
+  :global([data-ui="calm"]) .phone button,
+  :global([data-ui="calm"]) .admin,
+  :global([data-ui="calm"]) .open,
+  :global([data-ui="calm"]) .report p,
+  :global([data-ui="calm"]) .report a,
+  :global([data-ui="calm"]) .actions,
+  :global([data-ui="calm"]) .actions button,
+  :global([data-ui="calm"]) .call {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  :global([data-ui="calm"]) .controls {
+    min-height: 48px;
+    justify-content: space-between;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--sx-hairline);
+  }
+
+  :global([data-ui="calm"]) .controls button,
+  :global([data-ui="calm"]) .phone button,
+  :global([data-ui="calm"]) .actions button,
+  :global([data-ui="calm"]) .open {
+    display: inline-flex;
+    min-height: 29px;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 7px;
+    border: 1px solid var(--lx-line);
+    border-radius: 6px;
+    background: var(--sx-surface);
+    color: var(--lx-ink);
+    font: var(--sx-text-label);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  :global([data-ui="calm"]) .controls button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  :global([data-ui="calm"]) .step small,
+  :global([data-ui="calm"]) .open {
+    white-space: nowrap;
+  }
+
+  :global([data-ui="calm"]) .step small,
+  :global([data-ui="calm"]) .person p,
+  :global([data-ui="calm"]) .report time,
+  :global([data-ui="calm"]) .facts dt,
+  :global([data-ui="calm"]) .facts small,
+  :global([data-ui="calm"]) .arrival small,
+  :global([data-ui="calm"]) .answers dt {
+    margin: 0;
+    color: var(--sx-muted);
+    font: var(--sx-text-meta);
+  }
+
+  :global([data-ui="calm"]) .body {
+    display: grid;
+    flex: 1;
+    align-content: start;
+    gap: 13px;
+    padding: 17px 16px 12px;
+  }
+
+  :global([data-ui="calm"]) .person {
+    gap: 12px;
+  }
+
+  :global([data-ui="calm"]) .person h2 {
+    margin: 0;
+    font: var(--sx-text-title);
+  }
+
+  :global([data-ui="calm"]) .phone {
+    flex-wrap: wrap;
+    padding: 5px 8px;
+    border: 1px solid var(--sx-hairline);
+    border-radius: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :global([data-ui="calm"]) .admin {
+    padding: 2px 5px;
+    border: 1px solid var(--sx-hairline);
+    border-radius: 5px;
+    color: var(--lx-ink-2);
+    font: var(--sx-text-meta);
+  }
+
+  :global([data-ui="calm"]) .facts,
+  :global([data-ui="calm"]) .answers dl {
+    display: grid;
+    margin: 0;
+    gap: 9px;
+  }
+
+  :global([data-ui="calm"]) .facts {
+    gap: 0;
+  }
+
+  :global([data-ui="calm"]) .facts > div {
+    display: grid;
+    min-height: 34px;
+    grid-template-columns: 70px minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+    padding-block: 3px;
+    border-bottom: 1px solid var(--sx-hairline);
+  }
+
+  :global([data-ui="calm"]) .arrival {
+    display: grid;
+    gap: 2px;
+    padding: 11px 13px;
+    border: var(--sx-tile-edge);
+    border-radius: 12px;
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+
+  :global([data-ui="calm"]) .arrival time {
+    font: var(--sx-text-label);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :global([data-ui="calm"]) .facts dd,
+  :global([data-ui="calm"]) .answers dd {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin: 2px 0 0;
+  }
+
+  :global([data-ui="calm"]) .report {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    padding: 11px 12px;
+    border: 1px solid var(--sx-hairline);
+    border-radius: 12px;
+  }
+
+  :global([data-ui="calm"]) .report p {
+    margin: 0;
+    font: var(--sx-text-secondary);
+    font-weight: 650;
+  }
+
+  :global([data-ui="calm"]) .facts .nextTask {
+    display: grid;
+    gap: 2px;
+  }
+
+  :global([data-ui="calm"]) .report a {
+    color: var(--sx-accent);
+    text-decoration: none;
+  }
+
+  :global([data-ui="calm"]) .answers h3 {
+    margin: 0 0 5px;
+    font: var(--sx-text-panel);
+  }
+
+  :global([data-ui="calm"]) .answers dl > div {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  :global([data-ui="calm"]) .actions {
+    position: sticky;
+    bottom: 0;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 10px 12px 12px;
+    border-top: 1px solid var(--sx-hairline);
+    background: var(--sx-surface);
+  }
+
+  :global([data-ui="calm"]) .actions a:has(.call) {
+    flex: 1;
+    color: var(--sx-accent-ink);
+    text-decoration: none;
+  }
+
+  :global([data-ui="calm"]) .call {
+    min-height: 38px;
+    justify-content: center;
+    padding-inline: 9px;
+    border-radius: 8px;
+    background: var(--lx-gradient-primary);
+    box-shadow: var(--sx-shadow-1);
+    font: var(--sx-text-label);
+  }
+
+  :global([data-ui="calm"]) .facts button {
+    display: inline-flex;
+    max-width: 100%;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 7px;
+    border: 1px solid var(--sx-hairline);
+    border-radius: 7px;
+    background: var(--sx-surface);
+    color: inherit;
+    font: var(--sx-text-label);
+    cursor: pointer;
+  }
+
+  :global([data-ui="calm"]) .facts i {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 7px;
+    border-radius: 50%;
+  }
+
+  :global([data-ui="calm"]) .score {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    border-radius: 50%;
+    background:
+      radial-gradient(closest-side, var(--sx-surface) 76%, transparent 79%),
+      conic-gradient(var(--sx-accent) var(--score), var(--sx-fill) 0);
+    font: var(--sx-text-label);
+    font-weight: 650;
+  }
+
+  :global([data-ui="calm"]) .report blockquote {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--lx-ink-2);
+    font: var(--sx-text-secondary);
+    font-style: italic;
+  }
+
+  :global([data-ui="calm"]) .actions button {
+    min-height: 38px;
+    padding-inline: 9px;
+  }
+}

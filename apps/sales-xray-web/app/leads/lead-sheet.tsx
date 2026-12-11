@@ -262,6 +262,9 @@ import { WrapBack, WrapUpDone, WrapUpFrame } from "./wrap-up";
 import { shortSource, sourceKind } from "./source-mark";
 import { mainPath, StageStepper } from "./stage-stepper";
 import { LeadTagsLine } from "./tag-sheet";
+import { LeadPeek, PeekCall, type PeekNavigation } from "./calm/lead-peek";
+import peekStyles from "./calm/lead-peek.module.css";
+import { maskedPhone } from "./pipeline/words";
 
 // Sources whose leads arrive with a form's own answers worth showing.
 const FORM_SOURCES = new Set(["meta", "webhook", "sheet", "csv", "google_ads"]);
@@ -4427,7 +4430,9 @@ export function LeadCard({
   stages = null,
   menuSlot = null,
   onDelete,
+  peek = null,
 }: {
+  peek?: PeekNavigation | null;
   /** The organisation's stages in path order, for the step strip (P5). */
   stages?: readonly StageView[] | null;
   /** The page bar's end, where ⋯ goes (P5). */
@@ -5059,7 +5064,7 @@ export function LeadCard({
       </OpenMessage.Provider>
     ) : null;
 
-  return (
+  const card = (
     <div className={`${styles.card} ${page.stack}`}>
       {/* One header row (owner, #29, 26 Oct 2026: the avatar floated beside
           a four-line subtitle, the × sat alone in its corner and the lead's
@@ -5837,6 +5842,51 @@ export function LeadCard({
       <PipelinePanel detail={detail} onChanged={onChanged} />
     </div>
   );
+  if (!calm || !peek) return card;
+  const admin = me?.role === "owner" || me?.role === "admin";
+  return (
+    <>
+      <LeadPeek
+        detail={detail}
+        navigation={peek}
+        phone={
+          admin && detail.phone
+            ? displayPhone(detail.phone)
+            : maskedPhone(lead.phone_last4)
+        }
+        admin={admin}
+        answers={answers}
+        changeStage={canMove ? () => setStaging(true) : undefined}
+        changeOwner={
+          detail.can_assign && detail.reps.length
+            ? () => setPicking(true)
+            : undefined
+        }
+        call={
+          detail.phone && detail.can_edit ? (
+            <CallLink
+              phone={detail.phone}
+              onCall={callHere}
+              aria-label={`Call ${lead.name}`}
+            >
+              <PeekCall>
+                {calling || company.busy
+                  ? "Calling…"
+                  : `Call ${displayFirst(lead.name)}`}
+              </PeekCall>
+            </CallLink>
+          ) : null
+        }
+        onWhatsApp={
+          detail.phone && detail.can_edit
+            ? () => openMessage(null, "whatsapp")
+            : undefined
+        }
+        onMore={() => setMore(true)}
+      />
+      <div className={peekStyles.sharedActions}>{card}</div>
+    </>
+  );
 }
 
 /** This lead's own link, to send a teammate or keep (Liquid Glass, 22 Oct 2026). */
@@ -5991,7 +6041,9 @@ export function LeadSheet({
   stages = null,
   framed = "page",
   onCallNext,
+  peek = null,
 }: {
+  peek?: PeekNavigation | null;
   /** The wrap-up's "Call next lead" outside a round: Leads starts To call. */
   onCallNext?: () => void;
   /** "sheet": a tall pop-up with an X and a drag down to close, over the page
@@ -6120,11 +6172,12 @@ export function LeadSheet({
     });
   }, [openedId, openedName, pickUpPerson, pickUpTenant]);
 
+  const desktopPeek = calm && !!peek;
   useEffect(() => {
     if (!leadId) return;
     const controller = new AbortController();
     (calm
-      ? readLead(leadId, controller.signal, false, true)
+      ? readLead(leadId, controller.signal, false, true, desktopPeek)
       : readLead(leadId, controller.signal)
     )
       .then((next) => {
@@ -6144,13 +6197,13 @@ export function LeadSheet({
         });
       });
     return () => controller.abort();
-  }, [leadId, attempt, calm]);
+  }, [leadId, attempt, calm, desktopPeek]);
 
   usePhoneEvidenceRefresh(leadId, (signal) => {
     if (!leadId) return;
     void (
       calm
-        ? readLead(leadId, signal, true, true)
+        ? readLead(leadId, signal, true, true, desktopPeek)
         : readLead(leadId, signal, true)
     ).then(
       (next) => {
@@ -6265,11 +6318,14 @@ export function LeadSheet({
   ) : null;
   const callNext =
     queue && onNext && leadId ? () => onNext(leadId) : onCallNext;
+  const showingPeek =
+    calm && inline && !!peek && !!detail && !questionOpen && !wrapping;
 
   return (
     <>
       <PaneOrSheet
         inline={inline}
+        compact={showingPeek}
         framed={framed}
         open={leadId !== null}
         rowKey={leadId}
@@ -6277,7 +6333,7 @@ export function LeadSheet({
         // the wrap-up keeps it there, the W2 rule): only the wrap-up's own
         // screen hides it (v1.94, the real-iPhone check: it went away).
         footer={
-          detail && !wrapping ? (
+          detail && !wrapping && !showingPeek ? (
             <div
               className={styles.primaryDock}
               data-sheet-no-drag
@@ -6315,8 +6371,9 @@ export function LeadSheet({
           />
         ) : detail ? (
           <>
-            <ReEnquiry lead={detail.lead} />
+            {showingPeek ? null : <ReEnquiry lead={detail.lead} />}
             <LeadCard
+              peek={showingPeek ? peek : null}
               primarySlot={primarySlot}
               hidePrimary={wrapping || typing}
               onSkip={
@@ -6362,7 +6419,7 @@ export function LeadSheet({
                 )
               }
             />
-            {detail.can_assign && inline ? (
+            {detail.can_assign && inline && !showingPeek ? (
               <div className={deleteStyles.leadFoot}>
                 <button
                   type="button"
@@ -6485,6 +6542,7 @@ export function LeadSheet({
 /** The lead as a page, or in the pane beside the list on a wide screen. */
 function PaneOrSheet({
   inline,
+  compact = false,
   framed = "page",
   open,
   footer,
@@ -6495,6 +6553,7 @@ function PaneOrSheet({
   children,
 }: {
   inline: boolean;
+  compact?: boolean;
   framed?: "page" | "sheet";
   open: boolean;
   footer?: ReactNode;
@@ -6539,6 +6598,7 @@ function PaneOrSheet({
       </LeadPageFrame>
     );
   if (!open) return null;
+  if (compact) return <div>{children}</div>;
   return (
     <section className={`${styles.leadPane} ${page.pane}`} aria-label={label}>
       <button

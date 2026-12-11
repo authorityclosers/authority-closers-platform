@@ -72,9 +72,23 @@
     width: 16px;
     height: 16px;
     margin: 0;
-    accent-color: var(--sx-accent);
+    appearance: none;
+    border: 1px solid color-mix(in oklab, var(--sx-muted) 32%, transparent);
+    border-radius: 4px;
+    background: var(--sx-surface);
     vertical-align: middle;
     cursor: pointer;
+  }
+
+  :global([data-ui="calm"]) .check input:checked,
+  :global([data-ui="calm"]) .check input:indeterminate {
+    appearance: auto;
+    accent-color: var(--sx-accent);
+  }
+
+  :global([data-ui="calm"]) .check input:focus-visible {
+    outline: 2px solid var(--sx-accent);
+    outline-offset: 2px;
   }
 
   :global([data-ui="calm"]) .nameColumn {
@@ -97,10 +111,8 @@
   }
 
   :global([data-ui="calm"]) .table .taskColumn {
-    width: 13%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    width: 15%;
+    overflow-wrap: break-word;
   }
   :global([data-ui="calm"]) .actionsColumn {
     width: 58px;
@@ -117,7 +129,8 @@
 
   :global([data-ui="calm"]) .person strong {
     overflow: hidden;
-    font: var(--sx-text-headline);
+    font: var(--sx-text-body);
+    font-weight: 650;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -161,8 +174,7 @@
   }
 
   :global([data-ui="calm"]) .stage .clip {
-    white-space: normal;
-    overflow-wrap: normal;
+    white-space: nowrap;
   }
 
   :global([data-ui="calm"]) :is(.ownerMark, .noOwner) {
@@ -173,12 +185,27 @@
     box-sizing: border-box;
     place-items: center;
     overflow: hidden;
-    border: 1px solid color-mix(in oklab, var(--sx-accent) 18%, transparent);
+    border: 1px solid
+      color-mix(in oklab, var(--badge-tone, var(--sx-accent)) 18%, transparent);
     border-radius: 50%;
-    background: color-mix(in oklab, var(--sx-accent) 10%, var(--sx-surface));
-    color: var(--sx-accent);
+    background: color-mix(
+      in oklab,
+      var(--badge-tone, var(--sx-accent)) 11%,
+      var(--sx-surface)
+    );
+    color: var(--badge-tone, var(--sx-accent));
     font: var(--sx-text-badge);
     font-weight: 650;
+  }
+
+  :global([data-ui="calm"]) .ownerMark[data-tone="1"] {
+    --badge-tone: var(--lx-warning);
+  }
+  :global([data-ui="calm"]) .ownerMark[data-tone="2"] {
+    --badge-tone: var(--lx-info);
+  }
+  :global([data-ui="calm"]) .ownerMark[data-tone="3"] {
+    --badge-tone: var(--lx-teal);
   }
 
   :global([data-ui="calm"]) .ownerMark img {
@@ -247,6 +274,15 @@
   }
   :global([data-ui="calm"]) .table[data-compact] .stageColumn {
     width: 18%;
+  }
+
+  :global([data-ui="calm"]) .table time small {
+    white-space: normal;
+    overflow-wrap: normal;
+  }
+
+  :global([data-ui="calm"]) .table tbody :is(td, th):not(.check) {
+    padding-block: 8px;
   }
 
   @container (max-width: 850px) {

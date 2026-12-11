@@ -210,7 +210,12 @@ export type LightboxShellProps = {
    */
   pageName?: string;
   /** A page's breadcrumb in the New desktop header. */
-  calmPage?: { section: string; label: string; count?: number | null };
+  calmPage?: {
+    section: string;
+    label: string;
+    count?: number | null;
+  };
+  calmLeadViews?: ReactNode;
   /** Kept for API compatibility; the shell shows no greeting banner. */
   displayName?: string | null;
   /** Label the explicit local review fixture without implying a real job. */
@@ -371,6 +376,7 @@ function LightboxShellFrame({
   heroStage,
   pageName,
   calmPage,
+  calmLeadViews,
   previewHero = false,
   allowance = null,
   displayName = null,
@@ -1641,6 +1647,7 @@ function LightboxShellFrame({
             collapsed={collapsed}
             toggle={toggleCollapsed}
             head={calmHeader ? undefined : workspaceSwitch}
+            leadViews={calmHeader ? calmLeadViews : undefined}
             leadsLive={leadsLive}
             reviewLive={leadsBadgeLive}
             news={
@@ -2747,17 +2754,21 @@ export function PersistentShell({ children }: { children: ReactNode }) {
 function ShellPageSettings({
   registry,
   children,
+  calmLeadViews,
   ...page
 }: LightboxShellProps & { registry: ShellRegistry }) {
   const id = useId();
   const standIn = useContext(StandInContext);
-  // The chrome settings are plain data, so their serialised form is both the
-  // change signal and the value handed to the frame.
+  // The chrome settings are plain data. The saved-view controls are kept as
+  // a React element in the page's claim so they can keep their handlers.
   const settings = JSON.stringify(page);
   // Before paint, so the frame never shows the previous page's chrome.
   useLayoutEffect(() => {
-    registry.claim(id, { page: JSON.parse(settings) as ShellPage, standIn });
-  }, [registry, id, settings, standIn]);
+    registry.claim(id, {
+      page: { ...(JSON.parse(settings) as ShellPage), calmLeadViews },
+      standIn,
+    });
+  }, [registry, id, settings, standIn, calmLeadViews]);
   // Only on leaving: a settings change updates the claim in its place.
   useLayoutEffect(() => () => registry.release(id), [registry, id]);
   return children;

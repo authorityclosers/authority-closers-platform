@@ -190,6 +190,12 @@ export type Unanswered = {
 };
 
 export type LeadEvent = {
+  report?: { id: string | null; state: string; eta_s: number | null };
+  report_summary?: {
+    score: number | null;
+    assessment: string | null;
+    moments: { start_ms: number; end_ms: number; label: string }[];
+  };
   source_answers?: { label: string; value: string }[];
   attribution?: Record<string, string>;
   kind:
@@ -1693,8 +1699,12 @@ export function readLead(
   signal?: AbortSignal,
   fresh = false,
   markOlder = false,
+  desktopPage = false,
 ) {
-  const path = leadPath(leadId) + (markOlder ? "?older_marks=1" : "");
+  const query = new URLSearchParams();
+  if (markOlder) query.set("older_marks", "1");
+  if (desktopPage) query.set("desktop_page", "1");
+  const path = leadPath(leadId) + (query.size ? `?${query}` : "");
   if (fresh) ahead.delete(path);
   // Read ahead: taken as it lands (or read now, if that read failed).
   return (

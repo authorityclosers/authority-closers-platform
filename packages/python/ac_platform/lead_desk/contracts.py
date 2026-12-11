@@ -635,11 +635,24 @@ class FieldValue(Model):
     value: str
 
 
+class LeadReportMoment(Model):
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(gt=0)
+    label: str
+
+
+class LeadReportSummary(Model):
+    score: int | None = Field(default=None, ge=0, le=100)
+    assessment: str | None = None
+    moments: tuple[LeadReportMoment, ...] = ()
+
+
 class LeadEventView(Model):
     # A call's report on the lead page (``GET /leads/{id}?include_report=1`` only): the same
     # ``{id, state, eta_s}`` as an Activity call item. Left out of the JSON while null, so
     # every other reader of an event sees exactly what it did.
     report: CallReportState | None = None
+    report_summary: LeadReportSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     kind: str
     at: datetime
     actor_name: str | None

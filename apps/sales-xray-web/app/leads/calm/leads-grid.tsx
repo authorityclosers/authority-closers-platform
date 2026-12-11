@@ -64,8 +64,13 @@ export function OwnerMark({
     .map((word) => word[0])
     .join("")
     .toUpperCase();
+  const tone =
+    Array.from(name.toLowerCase()).reduce(
+      (sum, letter) => sum + letter.charCodeAt(0),
+      0,
+    ) % 4;
   return (
-    <span className={styles.ownerMark} aria-hidden="true">
+    <span className={styles.ownerMark} data-tone={tone} aria-hidden="true">
       {photo ? (
         <Image src={photo} alt="" width={22} height={22} unoptimized />
       ) : (

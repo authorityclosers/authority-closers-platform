@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 
+import { LeadSetup } from "../../desktop/leads/lead-setup";
 import { useCalmLeadCounts } from "../../leads/calm/sidebar-counts";
 import { useWorkspaceAccess } from "../../workspace-access";
 import { can } from "../../organisation/roles";
@@ -31,6 +32,7 @@ export type CalmSidebarProps = Omit<
   toggle: () => void;
   /** The workspace switch (the panel's head until S1b). */
   head?: ReactNode;
+  leadViews?: ReactNode;
   /** Gold reviewers' Review row reads (signed in, loaded). */
   reviewLive: boolean;
   onAddLead?: () => void;
@@ -44,6 +46,7 @@ function Sidebar({
   uploadHref,
   toggle,
   head,
+  leadViews,
   reviewLive,
   onAddLead,
   collapsed,
@@ -107,6 +110,12 @@ function Sidebar({
         setupHref={null}
         onAddLead={onAddLead}
         leadCounts={counts}
+        leadViews={lit === "leads" ? leadViews : undefined}
+        leadFoot={
+          lit === "leads" && manages && tenant && person ? (
+            <LeadSetup key={tenant + ":" + person} />
+          ) : undefined
+        }
       />
     </>
   );
