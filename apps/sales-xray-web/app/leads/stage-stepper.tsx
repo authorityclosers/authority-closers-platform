@@ -137,6 +137,13 @@ export function StageStepper({
       });
     };
     place();
+    // A path wider than the card opens with its current step in the middle.
+    const now = list.querySelector<HTMLElement>('li[data-state="current"]');
+    if (now && list.scrollWidth > list.clientWidth + 1)
+      list.scrollLeft = Math.max(
+        0,
+        now.offsetLeft - (list.clientWidth - now.offsetWidth) / 2,
+      );
     const watch =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     watch?.observe(list);

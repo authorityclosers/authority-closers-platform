@@ -5101,34 +5101,37 @@ export function LeadCard({
                   {metaTime}
                 </p>
               ) : null}
-              {facts ? (
-                <p className={page.facts}>
-                  {lead.city ? (
-                    <MapPin
+              <div className={page.factChips}>
+                <LeadSignals lead={lead} />
+                {facts ? (
+                  <p className={page.facts}>
+                    {lead.city ? (
+                      <MapPin
+                        size={14}
+                        className={page.factMark}
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    {facts}
+                  </p>
+                ) : null}
+                {/* Whose lead it is, for whoever sees the team's (Leads part 06). */}
+                {me?.can_manage && lead.owner_name ? (
+                  <p className={page.ownerLine}>
+                    <UserRound
                       size={14}
                       className={page.factMark}
                       aria-hidden="true"
                     />
-                  ) : null}
-                  {facts}
-                </p>
-              ) : null}
-              {/* Whose lead it is, for whoever sees the team's (Leads part 06). */}
-              {me?.can_manage && lead.owner_name ? (
-                <p className={page.ownerLine}>
-                  <UserRound
-                    size={14}
-                    className={page.factMark}
-                    aria-hidden="true"
-                  />
-                  Owner: {lead.owner_name}
-                </p>
-              ) : null}
+                    <span className={page.ownerWord}>Owner: </span>
+                    {lead.owner_name}
+                  </p>
+                ) : null}
+              </div>
             </div>
             {/* The follow-up, then its tags (0165) and Tag for whoever may
                 change the lead: beside it when they fit, else on the next
                 line, clear of the follow-up's 48 dp target (v1.94). */}
-            <LeadSignals lead={lead} />
             <div className={page.followRow}>
               {followLine}
               <LeadTagsLine

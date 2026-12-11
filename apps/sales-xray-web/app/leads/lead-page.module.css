@@ -1364,7 +1364,8 @@ section.pane {
    times"). The bar says whose page it is; the card is facts in two lines
    with the tags at their end, the follow-up strip, touches in one row, the
    stage. ---- */
-.factRow {
+.factRow,
+.factChips {
   display: contents;
 }
 
@@ -1425,7 +1426,54 @@ section.pane {
     display: contents;
   }
 
-  .factRow > p {
+  /* The meta line, then one chip run: the signals, the city and side, the
+     owner, each its own soft chip; a run wider than the card slides. */
+  .head[data-lead-head] .factRow {
+    display: grid;
+    flex: 1 0 100%;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .factChips {
+    display: flex;
+    gap: 6px;
+    margin-inline: -14px;
+    padding-inline: 14px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      var(--sx-ink) 14px,
+      var(--sx-ink) calc(100% - 20px),
+      transparent
+    );
+  }
+
+  .factChips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .factChips > p {
+    flex: none;
+    min-height: 26px;
+    padding: 0 10px 0 8px;
+    border-radius: var(--sx-radius-pill);
+    background: var(--sx-fill-soft, var(--sx-sunken));
+  }
+
+  .ownerWord {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .factRow > p,
+  .factChips > p {
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -1438,6 +1486,7 @@ section.pane {
 
   .factRow > p[data-meta-time] {
     color: var(--sx-ink);
+    font-size: var(--sx-text-sm);
     font-weight: 500;
   }
 
@@ -1602,4 +1651,103 @@ section.pane {
 
 .stepper .step[data-state="ahead"] .stepDot[data-glyph] {
   opacity: 0.7;
+}
+
+/* The path slides on a phone (owner, live bench, 12 Dec 2026: "I thought
+   this was scrollable?"): every step shows, about three and a bit to the
+   card, the current one brought into view; the marks get room above so the
+   current one's ring is never cut. */
+.stepper:has([data-glyph]) {
+  padding-top: 5px;
+}
+
+.stepper:has([data-glyph]) > .step::before {
+  top: calc(5px + 12px);
+}
+
+@media (max-width: 599.98px) {
+  .stepper:has([data-glyph]) {
+    grid-template-columns: repeat(var(--step-count, 3), 92px);
+    justify-content: start;
+    padding-inline-end: 24px;
+    scroll-snap-type: x proximity;
+  }
+
+  .stepper:has([data-glyph]) > .step[data-far] {
+    display: block;
+  }
+
+  .stepper:has([data-glyph]) > .step {
+    scroll-snap-align: center;
+  }
+
+  .stepper:has([data-glyph]) > .step[data-more="before"]::before {
+    left: var(--line-from, -50%);
+    width: var(--line-span, 100%);
+    background: var(--sx-primary-ink);
+  }
+
+  .stepper:has([data-glyph]) > .step[data-more="after"]::after {
+    display: none;
+  }
+
+  .stepper:has([data-glyph])
+    > .step[data-state="ahead"][data-more="before"]::before {
+    background: var(--sx-line-strong);
+  }
+}
+
+/* The four actions on a phone (owner, live bench, 12 Dec 2026: the grey
+   circles "do not give good clean vibes"): one quiet card, each action a
+   soft tile in its own tone, its word under it. */
+@media (max-width: 599.98px) {
+  .row4 {
+    margin-inline: 0;
+    padding: 12px 4px;
+    border: 1px solid var(--sx-line);
+    border-radius: var(--sx-radius-lg);
+    background: var(--sx-surface);
+  }
+
+  .act {
+    --tone: var(--sx-ink);
+    gap: 6px;
+    color: var(--sx-ink-2, var(--sx-ink));
+  }
+
+  .act[data-channel="whatsapp"] {
+    --tone: var(--lx-success);
+  }
+
+  .act[data-kind="note"] {
+    --tone: var(--lx-warning);
+  }
+
+  .act[data-kind="task"] {
+    --tone: var(--lx-info);
+  }
+
+  .act[data-channel="more"] {
+    --tone: var(--sx-muted);
+  }
+
+  .actCircle {
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 14px;
+    background: color-mix(in oklab, var(--tone) 12%, var(--sx-surface));
+    color: var(--tone);
+    transition: transform 160ms ease;
+  }
+
+  .act:active .actCircle {
+    transform: scale(0.92);
+  }
+}
+
+@media (max-width: 599.98px) and (prefers-reduced-motion: reduce) {
+  .actCircle {
+    transition: none;
+  }
 }
