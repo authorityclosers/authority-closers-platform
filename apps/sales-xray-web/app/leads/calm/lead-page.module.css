@@ -494,7 +494,7 @@
 
   .eventText [lang="hi"],
   .name [lang="hi"] {
-    line-height: 1.65;
+    line-height: var(--lx-leading-devanagari);
   }
 
   .report {
