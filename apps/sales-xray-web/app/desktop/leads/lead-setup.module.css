@@ -2,14 +2,14 @@
   :global([data-ui="calm"]) .foot {
     box-sizing: border-box;
     margin-top: auto;
-    padding: 10px 8px 6px;
+    padding: 10px 0 0;
   }
 
   :global([data-ui="calm"]) .card {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 9px 10px;
+    padding: 6px 10px;
     border: var(--sx-tile-edge);
     border-radius: 11px;
     background: var(--sx-tile-fill);
@@ -39,6 +39,12 @@
   :global([data-ui="calm"]) .card strong {
     display: block;
     font: var(--sx-text-label);
+  }
+
+  :global([data-ui="calm"]) .card strong {
+    font: var(--sx-text-meta);
+    font-weight: 650;
+    color: var(--sx-accent);
   }
 
   :global([data-ui="calm"]) .card small {

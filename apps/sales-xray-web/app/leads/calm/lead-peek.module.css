@@ -45,8 +45,8 @@
 
   :global([data-ui="calm"]) .controls {
     min-height: 48px;
-    justify-content: space-between;
-    padding: 6px 12px;
+    gap: 4px;
+    padding: 6px 10px;
     border-bottom: 1px solid var(--sx-hairline);
   }
 
@@ -66,6 +66,19 @@
     font: var(--sx-text-label);
     text-decoration: none;
     cursor: pointer;
+  }
+
+  :global([data-ui="calm"]) .controls button,
+  :global([data-ui="calm"]) .controls .open {
+    border-color: transparent;
+  }
+
+  :global([data-ui="calm"]) .controls .open {
+    margin-inline-start: auto;
+  }
+
+  :global([data-ui="calm"]) .controls :is(button, a):hover {
+    background: var(--sx-fill-soft);
   }
 
   :global([data-ui="calm"]) .controls button:disabled {
@@ -270,7 +283,8 @@
     margin: 0;
     color: var(--lx-ink-2);
     font: var(--sx-text-secondary);
-    font-style: italic;
+    font-family: var(--lx-font-quote, Georgia, serif);
+    line-height: 1.6;
   }
 
   :global([data-ui="calm"]) .actions button {
