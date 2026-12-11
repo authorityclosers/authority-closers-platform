@@ -630,7 +630,7 @@ export function LeadsRoute({
   const [error, setError] = useState<LeadsError | null>(null);
   const [version, refresh] = useReducer((value: number) => value + 1, 0);
   const [openLead, setOpenLead] = useState<string | null>(null);
-  const leadListScroll = useRef<number | null>(null);
+  const [leadListScroll, setLeadListScroll] = useState<number | null>(null);
   // A lead handed over from another page that its Back returns to (R2).
   const [returnTo, setReturnTo] = useState<string | null>(null);
   // ...and that page, lit in the tab bar and named on the lead's Back until
@@ -2293,9 +2293,8 @@ export function LeadsRoute({
         desk.queue.find((row) => row.lead_id === shownLead)?.name)
       : null;
   const closeDesktopLead = () => {
-    const scroll = leadListScroll.current;
-    leadListScroll.current = null;
     closeLead();
+    setLeadListScroll(null);
     window.requestAnimationFrame(() => {
       if (shownLead) {
         document
@@ -2305,7 +2304,7 @@ export function LeadsRoute({
           ?.focus({ preventScroll: true });
       }
       const main = document.getElementById("main-content");
-      if (main && scroll !== null) main.scrollTop = scroll;
+      if (main && leadListScroll !== null) main.scrollTop = leadListScroll;
     });
   };
   const previewAddress = new URLSearchParams(addressKey);
@@ -2366,8 +2365,9 @@ export function LeadsRoute({
                 place: leadPlace,
                 href: `/leads?${previewAddress}`,
                 onOpen: () => {
-                  leadListScroll.current =
-                    document.getElementById("main-content")?.scrollTop ?? null;
+                  setLeadListScroll(
+                    document.getElementById("main-content")?.scrollTop ?? null,
+                  );
                 },
               }
             : null
