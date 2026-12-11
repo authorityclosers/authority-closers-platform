@@ -12,7 +12,8 @@ import { useEffect, useState } from "react";
 import { AcquisitionShell } from "../../acquisition-shell";
 import { useDesktopUi } from "../../shell/calm/desktop-ui";
 import { SignedOutWelcome } from "../../shell/signed-out-welcome";
-import { PageHeader, SkeletonRow } from "../../ui/kit";
+import { Empty, PageHeader, SkeletonRow } from "../../ui/kit";
+import { Archive } from "lucide-react";
 import { useWorkspaceAccess } from "../../workspace-access";
 import { handOverLead } from "../lead-handoff";
 import { readMe } from "../leads-client";
@@ -109,6 +110,12 @@ export function ShelfRoute() {
       )}
       {role === null ? (
         Array.from({ length: 6 }, (_, index) => <SkeletonRow key={index} />)
+      ) : calm && !viewer?.canManage ? (
+        <Empty
+          icon={Archive}
+          title="Archived leads"
+          text="Owners, admins and managers can open Archived."
+        />
       ) : (
         <ShelfView
           key={`${who}:${shelf}`}

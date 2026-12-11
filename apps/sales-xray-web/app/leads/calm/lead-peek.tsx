@@ -19,7 +19,7 @@ import { displayName } from "../../display-name";
 import { notify } from "../../notice-center";
 import { Avatar } from "../../ui/kit";
 import { arrivedAt, fullTime } from "../arrival";
-import type { LeadDetail } from "../leads-client";
+import { ago, when, type LeadDetail } from "../leads-client";
 import { OwnerMark } from "./leads-grid";
 import styles from "./lead-peek.module.css";
 
@@ -55,6 +55,11 @@ export function LeadPeek({
   const { lead } = detail;
   const keys = useRef(navigation);
   const name = displayName(lead.name);
+  const arrived = arrivedAt(lead);
+  const budget =
+    lead.budget_label ??
+    answers.find((answer) => answer.label.toLowerCase() === "budget")?.value;
+  const form = lead.form_name ?? detail.attribution?.form;
   const report = detail.events.find(
     (event) => event.kind === "call" && event.submission_id,
   );
@@ -147,7 +152,7 @@ export function LeadPeek({
           {navigation.place ? <small>{navigation.place}</small> : null}
         </div>
         <Link href={navigation.href} className={styles.open}>
-          Open <ArrowUpRight size={14} aria-hidden="true" />
+          Open lead page <ArrowUpRight size={14} aria-hidden="true" />
         </Link>
       </div>
       <div className={styles.body}>
@@ -167,12 +172,29 @@ export function LeadPeek({
                   <Copy size={13} aria-hidden="true" /> Copy
                 </button>
                 <span className={styles.admin}>
-                  <LockKeyhole size={12} aria-hidden="true" /> Admin
+                  <LockKeyhole size={12} aria-hidden="true" /> Admin view
                 </span>
               </>
             ) : null}
           </div>
         ) : null}
+        <section className={styles.arrival} aria-label="Came in">
+          <small>Came in</small>
+          <time dateTime={arrived}>
+            {new Date(arrived).toLocaleString("en-IN", {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+              second: "2-digit",
+            })}
+          </time>
+          <small>
+            {form && !/^\d+$/.test(form) ? form : lead.source_label} ·{" "}
+            {ago(arrived)}
+          </small>
+        </section>
         <dl className={styles.facts}>
           <div>
             <dt>Stage</dt>
@@ -194,14 +216,27 @@ export function LeadPeek({
               )}
             </dd>
           </div>
-          <div>
-            <dt>Came in</dt>
-            <dd>{fullTime(arrivedAt(lead))}</dd>
-          </div>
+          {budget ? (
+            <div>
+              <dt>Budget</dt>
+              <dd>{budget}</dd>
+            </div>
+          ) : null}
+          {detail.first_call_minutes != null ? (
+            <div>
+              <dt>First call</dt>
+              <dd>{detail.first_call_minutes} min after arrival</dd>
+            </div>
+          ) : null}
           {detail.next_action_note ? (
             <div>
               <dt>Next task</dt>
-              <dd>{detail.next_action_note}</dd>
+              <dd className={styles.nextTask}>
+                {detail.next_action_note}
+                {lead.next_action_at ? (
+                  <small>{when(lead.next_action_at)}</small>
+                ) : null}
+              </dd>
             </div>
           ) : null}
         </dl>
@@ -210,7 +245,10 @@ export function LeadPeek({
             <p>
               <FileText size={15} aria-hidden="true" /> Last call report
             </p>
-            <time dateTime={report.at}>{fullTime(report.at)}</time>
+            <time dateTime={report.at}>
+              {when(report.at)}
+              {report.actor_name ? ` · ${displayName(report.actor_name)}` : ""}
+            </time>
             <Link href={callHref(report.submission_id)}>
               Open <ArrowUpRight size={12} aria-hidden="true" />
             </Link>
@@ -218,7 +256,7 @@ export function LeadPeek({
         ) : null}
         {answers.length ? (
           <section className={styles.answers}>
-            <h3>Form answers</h3>
+            <h3>From the form</h3>
             <dl>
               {answers.slice(0, 5).map((answer, i) => (
                 <div key={`${answer.label}:${i}`}>

@@ -101,6 +101,7 @@ export function TasksView({
     return asked === "overdue" || asked === "upcoming" ? asked : "today";
   });
   const view = desktopView ?? localView;
+  const Heading = desktopView ? "h2" : "h1";
   const [round, setRound] = useState(0);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // A read that failed: its words, for the list's own Try again.
@@ -251,9 +252,9 @@ export function TasksView({
           title read as a heading-sized label over the lists' switch (QA
           robot 62d680b6, 9 Nov 2026, /leads?tab=tasks at 360, seen 104
           times). The same class: it looks as it did. */}
-      <h1 id="tasks-heading" className={styles.title}>
+      <Heading id="tasks-heading" className={styles.title}>
         Tasks
-      </h1>
+      </Heading>
       <div className={styles.head}>
         <Segmented
           label="Which tasks"

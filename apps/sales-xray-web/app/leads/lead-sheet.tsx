@@ -5865,7 +5865,9 @@ export function LeadCard({
               aria-label={`Call ${lead.name}`}
             >
               <PeekCall>
-                {calling || company.busy ? "Calling…" : "Call"}
+                {calling || company.busy
+                  ? "Calling…"
+                  : `Call ${displayFirst(lead.name)}`}
               </PeekCall>
             </CallLink>
           ) : null

@@ -87,7 +87,7 @@ describe("the rail's areas (IA §1.2, exact labels in order)", () => {
     );
     expect(hrefs).toEqual({
       home: "/dashboard",
-      tasks: "/leads?tab=tasks",
+      tasks: "/tasks",
       leads: "/leads",
       chats: "/chats",
       calls: "/analysis/calls",
@@ -122,6 +122,7 @@ describe("the side panel's pages", () => {
       "Overdue",
       "Today",
       "Upcoming",
+      "Done",
       "My work",
     ]);
   });
@@ -137,11 +138,10 @@ describe("the side panel's pages", () => {
       "Notes",
       "Test leads",
       "Older",
-      "Archived",
     ];
-    expect(rows("leads", OWNER)).toEqual([...views, "Bin"]);
-    expect(rows("leads", ADMIN)).toEqual([...views, "Bin"]);
-    expect(rows("leads", MANAGER)).toEqual(views);
+    expect(rows("leads", OWNER)).toEqual([...views, "Archived", "Bin"]);
+    expect(rows("leads", ADMIN)).toEqual([...views, "Archived", "Bin"]);
+    expect(rows("leads", MANAGER)).toEqual([...views, "Archived"]);
     expect(rows("leads", SELLER)).toEqual(views);
     expect(rows("leads", VIEWER)).toEqual(
       views.map((view) => `${view} (read only)`),
@@ -326,6 +326,7 @@ describe("the lit panel row", () => {
     ["leads", SELLER, "/leads", "tab=all&stage=test", "leads:test"],
     ["leads", SELLER, "/leads", "contact=never", "leads:never"],
     ["leads", OWNER, "/leads/shelf", "shelf=bin", "leads:bin"],
+    ["tasks", SELLER, "/tasks", "view=done", "tasks:done"],
     ["leads", SELLER, "/prospects/abc", "", "leads:found"],
     ["calls", SELLER, "/analysis/calls", "tab=review", "calls:review"],
     ["calls", SELLER, "/analysis/calls", "q=pune", "calls:all"],

@@ -455,6 +455,7 @@ export function CalmShelf({
                         </td>
                         <td>
                           <Button
+                            className={styles.restore}
                             variant="secondary"
                             disabled={busy}
                             onClick={() => ask("restore", [lead.lead_id])}

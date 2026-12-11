@@ -47,6 +47,14 @@
     padding-inline: 3px;
   }
 
+  :global([data-ui="calm"]) .item button {
+    opacity: 0;
+  }
+
+  :global([data-ui="calm"]) .item:is(:hover, :focus-within) button {
+    opacity: 1;
+  }
+
   :global([data-ui="calm"]) .item a {
     min-height: 30px;
     flex: 1;

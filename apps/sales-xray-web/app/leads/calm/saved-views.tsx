@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, Plus, Star } from "lucide-react";
+import { Ellipsis, ListFilter, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { ScreenLink } from "../../shell/screen-link";
@@ -160,7 +160,7 @@ export function ServerLeadViews({
             prefetch={false}
             aria-current={active === view.view_id ? "page" : undefined}
           >
-            <Star size={15} aria-hidden="true" />
+            <ListFilter size={15} aria-hidden="true" />
             <span>{view.name}</span>
             {view.count == null ? null : (
               <small>{view.count.toLocaleString("en-IN")}</small>

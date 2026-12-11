@@ -49,7 +49,7 @@
   }
 
   :global([data-ui="calm"]) .tabs button[aria-current] {
-    border-color: var(--lx-accent);
+    border-color: var(--sx-accent);
     color: var(--lx-ink);
     font-weight: 650;
   }
@@ -84,6 +84,18 @@
     color: var(--sx-muted);
   }
 
+  :global([data-ui="calm"]) .filters select {
+    max-width: 142px;
+    border-radius: var(--sx-radius-pill);
+  }
+
+  :global([data-ui="calm"]) .restore {
+    border: 1px solid var(--lx-line);
+    border-radius: 7px;
+    background: var(--sx-surface);
+    font: var(--sx-text-label);
+  }
+
   :global([data-ui="calm"]) .search input {
     min-width: 0;
     flex: 1;
@@ -106,7 +118,7 @@
     padding: 4px;
     border: 0;
     background: transparent;
-    color: var(--lx-accent);
+    color: var(--sx-accent);
     font: var(--sx-text-label);
     cursor: pointer;
   }
@@ -162,11 +174,11 @@
     height: 15px;
     margin: 0;
     vertical-align: middle;
-    accent-color: var(--lx-accent);
+    accent-color: var(--sx-accent);
   }
 
   :global([data-ui="calm"]) .tableWrap tr[data-selected] {
-    background: var(--lx-accent-soft);
+    background: var(--sx-accent-soft);
   }
 
   :global([data-ui="calm"]) .tableWrap .name {
@@ -195,7 +207,7 @@
     height: 6px;
     flex: 0 0 6px;
     border-radius: 50%;
-    background: var(--lx-accent);
+    background: var(--sx-accent);
   }
 
   :global([data-ui="calm"]) .reason {
@@ -304,5 +316,8 @@
 @media (min-width: 900px) and (max-width: 1199px) {
   :global([data-ui="calm"]) .tableWrap .budget {
     display: none;
+  }
+  :global([data-ui="calm"]) .tableWrap td {
+    padding-block: 6px;
   }
 }

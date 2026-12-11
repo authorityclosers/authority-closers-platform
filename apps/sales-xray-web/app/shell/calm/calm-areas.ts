@@ -222,18 +222,20 @@ export function calmPanel(
           href: "/leads?tab=all&stage=test",
         },
         { key: "older", label: "Older", href: "/leads/older" },
-        {
+      ];
+      if (can(viewer.role, "leads.manage"))
+        items.push({
           key: "archived",
           label: "Archived",
           href: "/leads/shelf?shelf=archived",
-          also: ["/leads/shelf"],
-        },
-      ];
+          also: ["/leads/shelf", "/leads?view=archived"],
+        });
       if (can(viewer.role, "leads.delete"))
         items.push({
           key: "bin",
           label: "Bin",
           href: "/leads/shelf?shelf=bin",
+          also: ["/leads?view=bin"],
         });
       return [
         {

@@ -249,6 +249,12 @@
     width: 18%;
   }
 
+  :global([data-ui="calm"]) .table time small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   @container (max-width: 850px) {
     :global([data-ui="calm"]) .table :is(.budgetColumn, .taskColumn) {
       display: none;

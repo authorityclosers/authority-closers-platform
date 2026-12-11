@@ -525,6 +525,11 @@ export function LeadsRoute({
     if (legacySettings) router.replace(legacySettings);
   }, [legacySettings, router]);
   useEffect(() => {
+    const shelf = params.get("view");
+    if (calm && (shelf === "bin" || shelf === "archived"))
+      router.replace(`/leads/shelf?shelf=${shelf}`, { scroll: false });
+  }, [calm, params, router]);
+  useEffect(() => {
     if (
       !calm ||
       (requested !== "tasks" && requested !== "work") ||
@@ -2393,7 +2398,7 @@ export function LeadsRoute({
       {calmList ? (
         <CalmListActions
           onCall={
-            canStart && roleCan(role, "leads.work") && !shownLead
+            canStart && roleCan(role, "leads.work")
               ? () => void callToCall()
               : undefined
           }

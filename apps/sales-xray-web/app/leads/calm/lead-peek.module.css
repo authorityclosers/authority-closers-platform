@@ -13,7 +13,7 @@
 
   :global([data-ui="calm"]) .peek {
     display: flex;
-    min-height: min(665px, 100%);
+    min-height: calc(100dvh - var(--pane-top, 56px) - 8px);
     flex-direction: column;
     border-inline-start: 1px solid var(--sx-hairline);
     background: var(--sx-surface);
@@ -72,6 +72,8 @@
   :global([data-ui="calm"]) .person p,
   :global([data-ui="calm"]) .report time,
   :global([data-ui="calm"]) .facts dt,
+  :global([data-ui="calm"]) .facts small,
+  :global([data-ui="calm"]) .arrival small,
   :global([data-ui="calm"]) .answers dt {
     margin: 0;
     color: var(--sx-muted);
@@ -116,9 +118,28 @@
   }
 
   :global([data-ui="calm"]) .facts {
-    grid-template-columns: 1fr 1fr;
-    padding-top: 8px;
-    border-top: 1px solid var(--sx-hairline);
+    gap: 7px;
+  }
+
+  :global([data-ui="calm"]) .facts > div {
+    display: grid;
+    grid-template-columns: 68px minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+  }
+
+  :global([data-ui="calm"]) .arrival {
+    display: grid;
+    gap: 2px;
+    padding: 8px;
+    border: 1px solid var(--sx-hairline);
+    border-radius: 8px;
+    background: var(--sx-surface);
+  }
+
+  :global([data-ui="calm"]) .arrival time {
+    font: var(--sx-text-label);
+    font-variant-numeric: tabular-nums;
   }
 
   :global([data-ui="calm"]) .facts dd,
@@ -144,6 +165,16 @@
     font: var(--sx-text-panel);
   }
 
+  :global([data-ui="calm"]) .facts .nextTask {
+    display: grid;
+    gap: 2px;
+  }
+
+  :global([data-ui="calm"]) .report a {
+    color: var(--sx-accent);
+    text-decoration: none;
+  }
+
   :global([data-ui="calm"]) .answers h3 {
     margin: 0 0 5px;
     font: var(--sx-text-panel);
@@ -167,7 +198,7 @@
 
   :global([data-ui="calm"]) .actions a:has(.call) {
     flex: 1;
-    color: var(--lx-on-accent);
+    color: var(--sx-accent-ink);
     text-decoration: none;
   }
 
@@ -176,7 +207,7 @@
     justify-content: center;
     padding-inline: 12px;
     border-radius: 7px;
-    background: var(--lx-accent);
+    background: var(--sx-accent);
     font: var(--sx-text-label);
   }
 }
