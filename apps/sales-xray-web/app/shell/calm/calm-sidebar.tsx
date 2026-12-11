@@ -1,11 +1,10 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 
-import { readSides } from "../../leads/leads-client";
+import { useCalmLeadCounts } from "../../leads/calm/sidebar-counts";
 import { useWorkspaceAccess } from "../../workspace-access";
-import { OLDER_CHANGED } from "./older/older-client";
 import { can } from "../../organisation/roles";
 import { ReviewRailLink } from "../../review/review-badge";
 import {
@@ -65,33 +64,19 @@ function Sidebar({
     viewer.kind === "organisation" && can(viewer.role, "team.view")
       ? "team"
       : "mine";
-  const key =
-    lit === "leads" && tenant && person ? `${tenant}:${person}:${scope}` : null;
-  const [older, setOlder] = useState<{
-    key: string;
-    count: number | undefined;
-  } | null>(null);
-  useEffect(() => {
-    if (!key) return;
-    let current: AbortController | undefined;
-    const read = () => {
-      current?.abort();
-      const next = new AbortController();
-      current = next;
-      void readSides(scope, next.signal, true).then(
-        (value) => {
-          if (!next.signal.aborted) setOlder({ key, count: value.older });
-        },
-        () => undefined,
-      );
-    };
-    read();
-    window.addEventListener(OLDER_CHANGED, read);
-    return () => {
-      current?.abort();
-      window.removeEventListener(OLDER_CHANGED, read);
-    };
-  }, [key, scope]);
+  const manages =
+    viewer.kind === "organisation" && can(viewer.role, "leads.manage");
+  const side = new URLSearchParams(search).get("side");
+  const counts = useCalmLeadCounts({
+    identity:
+      lit === "leads" && viewer.kind === "organisation" && tenant && person
+        ? `${tenant}:${person}`
+        : null,
+    scope,
+    side: side === "inbound" || side === "cold" ? side : null,
+    canTest: manages,
+    canBin: viewer.kind === "organisation" && can(viewer.role, "leads.delete"),
+  });
   return (
     <>
       <CalmRail
@@ -121,7 +106,7 @@ function Sidebar({
         // was a dead click from Leads (owner, 11 Dec: "clicks go waste").
         setupHref={null}
         onAddLead={onAddLead}
-        older={older?.key === key ? older.count : undefined}
+        leadCounts={counts}
       />
     </>
   );

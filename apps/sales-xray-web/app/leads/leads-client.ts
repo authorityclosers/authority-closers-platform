@@ -52,6 +52,8 @@ export type LeadRow = {
   stage_label: string;
   source: string;
   source_label: string;
+  form_name?: string | null;
+  budget_label?: string | null;
   owner_person_id: string | null;
   owner_name: string | null;
   /** Their photo, once the server sends it; else their character (#33). */
@@ -363,7 +365,7 @@ export type LeadPage = {
   /** Leads per seller ("none": nobody's) for the same filters, without the seller picked. */
   owner_counts?: Record<string, number>;
   /** Each work view's count for the same filters (a side's first page): the tabs. */
-  view_counts?: Partial<Record<WorkView, number>>;
+  view_counts?: LeadViewCounts;
 };
 
 export type RepView = {
@@ -933,6 +935,12 @@ export type ListMade =
 export type LeadSide = "inbound" | "cold";
 /** A work view, not a stage: To Call, Follow-ups or All Leads. */
 export type WorkView = "to_call" | "follow_ups" | "all";
+export type LeadViewCounts = Partial<
+  Record<
+    WorkView | "never_called" | "follow_ups_today" | "waiting_first_call",
+    number
+  >
+>;
 /** Follow-ups due today, overdue or upcoming. */
 export type FollowUpWhen = "today" | "overdue" | "upcoming";
 export type ListMore = {
@@ -952,6 +960,7 @@ export type ListMore = {
   source?: string | null;
   due?: ListDue | null;
   contact?: ListSince | null;
+  attempts?: "0" | null;
   created?: ListMade | null;
   /** A range of days by when each lead came in, both days in ("2026-11-02"). */
   since?: string | null;
@@ -986,6 +995,7 @@ export function moreParams(
       ].map((key) => [key, more[key as keyof ListMore]]),
       ["due", more.due],
       ["contact", more.contact],
+      ["attempts", more.attempts],
       ["created", more.created],
       ["since", more.since],
       ["until", more.until],
@@ -1346,6 +1356,7 @@ export type LeadFilter = {
   source?: string | null;
   due?: "late" | "today" | "week" | "none" | null;
   contact?: "today" | "week" | "month" | "never" | null;
+  attempts?: 0;
   created?:
     | "today"
     | "yesterday"

@@ -178,7 +178,8 @@ export function calmPanel(
         {
           key: "never",
           label: "Never called",
-          href: "/leads?contact=never",
+          href: "/leads?view=to_call&attempts=0",
+          also: ["/leads?contact=never"],
           sub: true,
         },
         {

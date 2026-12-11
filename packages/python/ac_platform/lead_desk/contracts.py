@@ -168,6 +168,8 @@ class LeadRow(Model):
     stage_label: str
     source: str
     source_label: str
+    form_name: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    budget_label: str | None = Field(default=None, exclude_if=lambda value: value is None)
     owner_person_id: UUID | None
     owner_name: str | None
     # On the lead's own page only (v0.99 lead sheet): the owner's photo; None means their
@@ -2023,6 +2025,7 @@ class LeadFilter(Command):
     source: str | None = Field(default=None, max_length=120)
     due: LeadDue | None = None
     contact: LeadSince | None = None
+    attempts: Literal[0] | None = Field(default=None, exclude_if=lambda value: value is None)
     created: LeadMade | None = None
     when: Literal["today", "overdue", "upcoming"] | None = None
     since: date | None = None

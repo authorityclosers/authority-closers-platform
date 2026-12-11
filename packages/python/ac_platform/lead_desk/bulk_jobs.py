@@ -219,6 +219,7 @@ async def _selection(desk: LeadDesk, command: BulkJobCommand) -> list[UUID]:
         source=chosen.source,
         due=chosen.due,
         contact=chosen.contact,
+        attempts=chosen.attempts,
         created=chosen.created,
         duplicates=chosen.duplicates,
         side=chosen.side,

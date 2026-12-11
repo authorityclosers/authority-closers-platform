@@ -41,11 +41,13 @@ export function inStageList(
  *  pick (Dipak's handoff, items 56-73): To Call is open and due before today
  *  ends, or new and never called; Follow-ups has a planned contact. */
 export function inWorkView(
-  row: Pick<LeadRow, "stage" | "step" | "next_action_at">,
+  row: Pick<LeadRow, "stage" | "step" | "next_action_at"> &
+    Partial<Pick<LeadRow, "attempts">>,
   more: ListMore | null | undefined,
   now = Date.now(),
 ): boolean {
   if (!more) return true;
+  if (more.attempts === "0" && row.attempts !== 0) return false;
   if (more.step && row.step && row.step !== more.step) return false;
   const at = row.next_action_at ? Date.parse(row.next_action_at) : null;
   const start = new Date(now).setHours(0, 0, 0, 0);

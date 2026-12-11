@@ -1,0 +1,188 @@
+@media (min-width: 900px) {
+  :global([data-ui="calm"]) .workspace[data-tab] {
+    width: 100%;
+    max-width: none;
+    gap: 0;
+    padding: 0;
+    background: var(--sx-surface);
+  }
+
+  :global([data-ui="calm"]) .workspace[data-tab] .list {
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--sx-surface);
+    box-shadow: none;
+  }
+
+  :global([data-ui="calm"]) .toolbar {
+    position: relative;
+    z-index: 2;
+    min-width: 0;
+    border-block-start: 1px solid var(--sx-hairline);
+    background: var(--sx-surface);
+    color: var(--lx-ink);
+    font: var(--sx-text-label);
+  }
+
+  :global([data-ui="calm"]) .line {
+    display: flex;
+    min-height: 50px;
+    box-sizing: border-box;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-block-end: 1px solid var(--sx-hairline);
+  }
+
+  :global([data-ui="calm"]) .search {
+    display: flex;
+    width: 176px;
+    min-height: 30px;
+    box-sizing: border-box;
+    align-items: center;
+    gap: 8px;
+    padding: 0 7px 0 10px;
+    border: 1px solid var(--lx-line);
+    border-radius: 8px;
+    color: var(--sx-muted);
+    background: var(--sx-surface);
+  }
+
+  :global([data-ui="calm"]) .search:focus-within {
+    box-shadow: var(--sx-focus-ring);
+  }
+
+  :global([data-ui="calm"]) .search input {
+    width: 100%;
+    min-width: 0;
+    flex: 1;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--lx-ink);
+    font: var(--sx-text-label);
+  }
+
+  :global([data-ui="calm"]) .search input::-webkit-search-cancel-button {
+    appearance: none;
+  }
+
+  :global([data-ui="calm"]) .search kbd {
+    min-width: 16px;
+    border: 1px solid var(--lx-line);
+    border-radius: 4px;
+    color: var(--sx-muted);
+    font: var(--sx-text-meta);
+    text-align: center;
+  }
+
+  :global([data-ui="calm"]) .filter > button {
+    min-height: 30px;
+    max-width: 156px;
+    gap: 5px;
+    padding-inline: 9px;
+    border: 1px solid var(--lx-line);
+    border-radius: var(--sx-radius-pill);
+    background: var(--sx-surface);
+    color: var(--lx-ink-2);
+    font: var(--sx-text-label);
+  }
+
+  :global([data-ui="calm"]) .filter > button svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  :global([data-ui="calm"]) .pageActions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font: var(--sx-text-label);
+    white-space: nowrap;
+  }
+
+  :global([data-ui="calm"]) .more {
+    width: 32px;
+  }
+
+  :global([data-ui="calm"]) .end {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-inline-start: auto;
+  }
+
+  :global([data-ui="calm"])
+    :is(.call, .more, .settings, .chip, .search button) {
+    display: inline-flex;
+    min-height: 30px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding-inline: 9px;
+    border: 1px solid var(--lx-line);
+    border-radius: 8px;
+    background: var(--sx-surface);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  :global([data-ui="calm"]) :is(.settings, .search button) {
+    padding-inline: 5px;
+    border-color: transparent;
+  }
+
+  :global([data-ui="calm"])
+    :is(.call, .more, .settings, .chip, .search button):hover {
+    background: var(--sx-fill-soft);
+  }
+
+  :global([data-ui="calm"]) .chips {
+    display: flex;
+    min-height: 42px;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-inline: 14px;
+  }
+
+  :global([data-ui="calm"]) .chips:empty {
+    display: none;
+  }
+
+  :global([data-ui="calm"]) .chip {
+    min-height: 28px;
+    border-radius: var(--sx-radius-pill);
+    font: var(--sx-text-meta);
+  }
+
+  :global([data-ui="calm"]) .chip[aria-pressed="true"] {
+    border-color: var(--sx-accent);
+    color: var(--sx-accent);
+  }
+
+  :global([data-ui="calm"]) .warning {
+    display: inline-flex;
+    min-height: 28px;
+    box-sizing: border-box;
+    align-items: center;
+    gap: 6px;
+    padding-inline: 9px;
+    border: 1px solid color-mix(in oklab, var(--lx-warning) 45%, transparent);
+    border-radius: var(--sx-radius-pill);
+    color: var(--lx-warning);
+    font: var(--sx-text-meta);
+  }
+
+  :global([data-ui="calm"]) :is(.chip span, .warning b) {
+    padding: 1px 6px;
+    border-radius: var(--sx-radius-pill);
+    background: var(--sx-fill);
+    font-weight: 650;
+  }
+}

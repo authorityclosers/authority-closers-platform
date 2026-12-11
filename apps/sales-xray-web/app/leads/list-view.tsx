@@ -33,6 +33,9 @@ import {
 } from "react";
 import { createPortal, flushSync } from "react-dom";
 
+import { useDesktopUi } from "../shell/calm/desktop-ui";
+import { CalmLeadsGrid } from "./calm/leads-grid";
+import calmStyles from "./calm/leads-toolbar.module.css";
 import { inStageList, inWorkView, useLeadMoves, withMoves } from "./lead-moves";
 import { OPENING_STAGE } from "./opening";
 import { cachedLeadPage, readFirstLeads } from "./list-cache";
@@ -84,10 +87,10 @@ import {
   readLeads,
   type LeadPage,
   type LeadRow,
+  type LeadViewCounts,
   type LeadsDeleted,
   type ListMore,
   type ListSort,
-  type WorkView,
 } from "./leads-client";
 import {
   FIRST_VIEW,
@@ -471,7 +474,7 @@ export function ListView({
   /** Each of the owner's stages' count, for the Pipeline stage picker. */
   onStepCounts?: (counts: Record<string, number>) => void;
   /** Each work view's count for these filters, for the To Call / Follow-ups / All tabs. */
-  onViewCounts?: (counts: Partial<Record<WorkView, number>>) => void;
+  onViewCounts?: (counts: LeadViewCounts) => void;
   /** One pipeline's leads; none: every pipeline's. */
   pipeline?: string | null;
   /** Beside Select on the list's head: the saved views. */
@@ -532,7 +535,8 @@ export function ListView({
   // A lead open beside the list (round-2 board 3, option C): the list's own
   // rows, whole names and next steps, not a table squeezed to two columns
   // ("4 more columns under each row"); the table comes back when it closes.
-  const asTable = tableChosen && !besideLead;
+  const calm = useDesktopUi() && bare;
+  const asTable = calm || (tableChosen && !besideLead);
   // The page gives a table the whole width until a lead opens (owner, 31 Oct 2026).
   const tableTold = useRef(onTable);
   useLayoutEffect(() => {
@@ -1231,7 +1235,7 @@ export function ListView({
         if (row) actions?.onLog?.(row);
       },
     },
-    asTable,
+    asTable && !calm,
   );
 
   // Select all: the rest of the list is read first (up to the delete limit).
@@ -1411,11 +1415,15 @@ export function ListView({
     <>
       <section
         ref={panel}
-        className={styles.listPanel}
+        className={
+          calm ? `${styles.listPanel} ${calmStyles.list}` : styles.listPanel
+        }
         aria-label={stageLabel}
         // The work views' list sits in one card (Leads L1); Follow-ups' day
         // groups are each their own.
-        data-card={bare && stage !== TEST && !groupsShown ? "" : undefined}
+        data-card={
+          !calm && bare && stage !== TEST && !groupsShown ? "" : undefined
+        }
       >
         {managed && selecting && desk && page ? (
           <TableBulkBar
@@ -1437,57 +1445,64 @@ export function ListView({
           ? createPortal(layoutSwitch, layoutSlot)
           : null}
         {syncSlot ? createPortal(syncSign, syncSlot) : null}
-        <div
-          className={styles.listHead}
-          data-bare={bare && stage !== TEST ? "" : undefined}
-        >
-          {sortPick && stage !== TEST ? (
-            <span className={styles.listSort}>{sortPick}</span>
-          ) : bare && stage !== TEST ? null : (
-            <span className={styles.listTotal} aria-live="polite">
-              {page
-                ? `${page.total} ${stage === TEST ? "test " : ""}${page.total === 1 ? "lead" : "leads"}`
-                : null}
+        {calm ? (
+          <>
+            {syncSlot ? null : syncSign}
+            {tools}
+          </>
+        ) : (
+          <div
+            className={styles.listHead}
+            data-bare={bare && stage !== TEST ? "" : undefined}
+          >
+            {sortPick && stage !== TEST ? (
+              <span className={styles.listSort}>{sortPick}</span>
+            ) : bare && stage !== TEST ? null : (
+              <span className={styles.listTotal} aria-live="polite">
+                {page
+                  ? `${page.total} ${stage === TEST ? "test " : ""}${page.total === 1 ? "lead" : "leads"}`
+                  : null}
+              </span>
+            )}
+            {syncSlot ? null : syncSign}
+            <span className={styles.listTools}>
+              {selecting ? null : tools}
+              {rows.length && !selecting && !layoutSlot ? layoutSwitch : null}
+              {canManage &&
+              (stage === TEST ||
+                (selecting && !managed) ||
+                (managed && !selecting && !asTable)) ? (
+                <button
+                  type="button"
+                  className={`${styles.statusChip} ${styles.selectToggle}`}
+                  // A long press on a row starts picking too: on a phone this
+                  // one gives way to the sort and List | Table (v1.93).
+                  data-held={managed && !selecting ? "" : undefined}
+                  aria-label={selecting ? "Cancel" : "Select"}
+                  title={selecting ? "Cancel selection" : "Select leads"}
+                  aria-pressed={selecting}
+                  onClick={() => {
+                    clearPicks();
+                    setSelecting((value) => !value);
+                  }}
+                >
+                  {selecting ? (
+                    <>
+                      <X size={14} aria-hidden="true" />
+                      <span className={styles.controlLabel}>Cancel</span>
+                    </>
+                  ) : (
+                    <>
+                      <ListChecks size={14} aria-hidden="true" />
+                      <span className={styles.controlLabel}>Select</span>
+                    </>
+                  )}
+                </button>
+              ) : null}
             </span>
-          )}
-          {syncSlot ? null : syncSign}
-          <span className={styles.listTools}>
-            {selecting ? null : tools}
-            {rows.length && !selecting && !layoutSlot ? layoutSwitch : null}
-            {canManage &&
-            (stage === TEST ||
-              (selecting && !managed) ||
-              (managed && !selecting && !asTable)) ? (
-              <button
-                type="button"
-                className={`${styles.statusChip} ${styles.selectToggle}`}
-                // A long press on a row starts picking too: on a phone this
-                // one gives way to the sort and List | Table (v1.93).
-                data-held={managed && !selecting ? "" : undefined}
-                aria-label={selecting ? "Cancel" : "Select"}
-                title={selecting ? "Cancel selection" : "Select leads"}
-                aria-pressed={selecting}
-                onClick={() => {
-                  clearPicks();
-                  setSelecting((value) => !value);
-                }}
-              >
-                {selecting ? (
-                  <>
-                    <X size={14} aria-hidden="true" />
-                    <span className={styles.controlLabel}>Cancel</span>
-                  </>
-                ) : (
-                  <>
-                    <ListChecks size={14} aria-hidden="true" />
-                    <span className={styles.controlLabel}>Select</span>
-                  </>
-                )}
-              </button>
-            ) : null}
-          </span>
-        </div>
-        {!selecting && asTable ? (
+          </div>
+        )}
+        {!calm && !selecting && asTable ? (
           <div className={styles.listAux}>
             <span className={styles.columnsSlot} ref={setColumnsSlot} />
           </div>
@@ -1533,7 +1548,29 @@ export function ListView({
           />
         ) : (
           <>
-            {asTable ? (
+            {calm ? (
+              <CalmLeadsGrid
+                rows={rows}
+                selected={chosen}
+                current={openLead}
+                compact={besideLead}
+                canPick={canManage}
+                sortDirection={
+                  refine?.sort === "created" ? (refine.order ?? "desc") : null
+                }
+                onSort={
+                  onSort ? (order) => onSort("created", order) : undefined
+                }
+                onOpen={onOpen}
+                onToggle={startPicking}
+                onToggleMany={canManage ? toggleMany : undefined}
+                onToggleAll={canManage ? toggleAll : undefined}
+                stageWord={stageWord}
+                stageTone={stageTone}
+                actions={actions}
+                boxRef={tableKeys}
+              />
+            ) : asTable ? (
               <LeadsTable
                 rows={rows}
                 onOpen={onOpen}
