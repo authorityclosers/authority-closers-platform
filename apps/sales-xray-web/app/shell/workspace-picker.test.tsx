@@ -59,18 +59,18 @@ it("shows each organisation's own logo, the profile photo and the current tick",
   for (const [name, src] of [
     ["Cedar Studio", logo(2)],
     ["Maple Works", logo(3)],
-    ["Personal", photo],
   ]) {
     const button = row(name);
     expect(button.querySelector("img")?.getAttribute("src")).toBe(src);
   }
+  // Personal is your initials here, never the profile face (owner, live
+  // bench, 11 Dec 2026: the bear in the list looked childish).
+  expect(row("Personal").querySelector("img")).toBeNull();
+  expect(row("Personal").querySelector("[data-kind]")?.textContent).toBe("ME");
   const current = row("Cedar Studio");
   expect(current.getAttribute("aria-current")).toBe("true");
   expect(current.querySelector('[aria-label="Current"]')).toBeTruthy();
-  // One tap asks first (phone personas, ph2-15, 1 Nov 2026); the second switches.
-  await act(async () => row("Maple Works").click());
-  expect(select).not.toHaveBeenCalled();
-  expect(row("Maple Works").textContent).toContain("Switch to Maple Works?");
+  // One tap switches, no confirming (owner, live bench, 11 Dec 2026).
   await act(async () => row("Maple Works").click());
   expect(select).toHaveBeenCalledWith(id(3));
 });
@@ -124,7 +124,7 @@ it("uses the header email initials when there is no profile name", async () => {
   expect(row("Personal").textContent).toContain("MI");
 });
 
-it("uses the same initials as the header if the private profile photo fails", async () => {
+it("shows Personal as the header's initials, even with a profile photo", async () => {
   await act(async () =>
     root.render(
       <WorkspacePicker
@@ -136,9 +136,7 @@ it("uses the same initials as the header if the private profile photo fails", as
       />,
     ),
   );
-  await act(async () => {
-    row("Personal").querySelector("img")!.dispatchEvent(new Event("error"));
-  });
+  expect(row("Personal").querySelector("img")).toBeNull();
   expect(row("Personal").querySelector("[data-kind]")?.textContent).toBe("ME");
 });
 

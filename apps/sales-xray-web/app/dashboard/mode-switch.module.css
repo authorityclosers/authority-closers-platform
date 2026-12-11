@@ -206,3 +206,15 @@
     transform 140ms ease-out,
     color 200ms;
 }
+
+/* At 360 px (owner, live bench, 11 Dec 2026): Team | Me and the date share
+   one row; narrower options so the date never drops under them. */
+@media (max-width: 389px) {
+  .switch {
+    grid-template-columns: repeat(2, minmax(64px, auto));
+  }
+
+  .option {
+    padding-inline: 12px;
+  }
+}

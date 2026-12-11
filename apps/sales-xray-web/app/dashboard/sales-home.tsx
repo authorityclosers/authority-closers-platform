@@ -23,13 +23,7 @@
  */
 
 import { HomeHello } from "./home-hello";
-import {
-  ChartColumn,
-  ChevronRight,
-  FileText,
-  UsersRound,
-  WifiOff,
-} from "lucide-react";
+import { ChartColumn, FileText, UsersRound, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
@@ -64,7 +58,6 @@ import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderNotice } from "../shell/calm/older/older-notice";
 import { InCorner } from "../notice-center";
 import { ScopeRow } from "./scope-row";
-import { OutcomeTiles, TILE_SETS } from "./outcome-tiles";
 import type { HomeDesk } from "./my-day-client";
 import styles from "./sales-home.module.css";
 
@@ -191,28 +184,34 @@ export function TeamMore({ sellers }: { sellers: number }) {
       href: "/reports",
     },
   ] as const;
+  // Go deeper, as tiles (owner, live bench, 11 Dec 2026: "clearer, for
+  // the team"): Performance across the top, then the team with its count
+  // and the call reports, side by side.
   return (
     <section className={styles.ways} aria-labelledby="ways-title">
       <div className={styles.waysHead}>
-        <h2 id="ways-title">Ways on</h2>
-        <p>More ways to understand your team</p>
+        <h2 id="ways-title">Go deeper</h2>
       </div>
-      <ul className={styles.wayList}>
+      <ul className={styles.wayTiles}>
         {ways.map((way) => {
           const Icon = way.icon;
           return (
-            <li key={way.key}>
-              <Link className={styles.way} href={way.href} data-tone={way.tone}>
+            <li key={way.key} data-way={way.key}>
+              <Link
+                className={styles.wayTile}
+                href={way.href}
+                data-tone={way.tone}
+                aria-label={`${way.title}: ${way.note}`}
+              >
+                {/* Quiet tiles (owner, live bench, 11 Dec 2026: "cluttered"):
+                    the icon, its name, the team's size as a small badge. */}
                 <span className={styles.wayIcon} aria-hidden="true">
                   <Icon size={20} strokeWidth={2} />
+                  {way.key === "team" && sellers ? (
+                    <b className={styles.wayCount}>{sellers}</b>
+                  ) : null}
                 </span>
-                <span className={styles.wayBody}>
-                  <span className={styles.wayText}>
-                    <strong>{way.title}</strong>
-                    <span>{way.note}</span>
-                  </span>
-                  <ChevronRight size={18} aria-hidden="true" />
-                </span>
+                <strong>{way.title}</strong>
               </Link>
             </li>
           );
@@ -235,7 +234,7 @@ function TeamHome({
   stages: StageKeys | undefined;
   older?: number;
 }) {
-  const { period, setPeriod, shown, failed } = usePerformance();
+  const { shown } = usePerformance();
   const [side, setSide] = useHomeSide();
   const sellers = shown?.sellers.length ?? 0;
   return (
@@ -247,16 +246,6 @@ function TeamHome({
       me={me}
       stages={stages}
       older={older}
-      outcomes={
-        <OutcomeTiles
-          period={period}
-          onPeriod={setPeriod}
-          performance={shown}
-          failed={failed}
-          tiles={TILE_SETS.outcomes}
-          layout="grid"
-        />
-      }
       more={<TeamMore sellers={sellers} />}
     />
   );

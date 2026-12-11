@@ -6,7 +6,7 @@
  * older than 90 can't be picked. Picking closes the sheet.
  */
 
-import { ChevronLeft, ChevronRight, Info } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import { Sheet } from "../ui/sheet";
@@ -156,9 +156,8 @@ export function DaySheet({
       open={open}
       onClose={onClose}
       title="Pick a day"
-      description="See calls from a past day."
+      description="Calls change to that day. Leads and tasks stay on today."
     >
-      <DayTip />
       <div className={styles.quick}>
         <button
           type="button"
@@ -180,28 +179,5 @@ export function DaySheet({
       {/* Each opening starts on the chosen day's month. */}
       <Calendar key={`${open}-${chosen}`} chosen={chosen} onPick={pick} />
     </Sheet>
-  );
-}
-
-/** The longer words behind a small i: a tap shows them, a second tap hides them. */
-function DayTip() {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className={styles.tipRow}>
-      <button
-        type="button"
-        className={styles.tipButton}
-        aria-expanded={open}
-        onClick={() => setOpen((was) => !was)}
-      >
-        <Info size={16} aria-hidden="true" />
-        <span>What changes?</span>
-      </button>
-      {open ? (
-        <p className={styles.tip} role="note">
-          Only calls change. Leads and tasks always show today.
-        </p>
-      ) : null}
-    </div>
   );
 }

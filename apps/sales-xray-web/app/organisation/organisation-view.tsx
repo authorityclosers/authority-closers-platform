@@ -450,7 +450,11 @@ export function OrganisationView({
     return () => controller.abort();
   }, [seesSeats, onTeam, tenantId, seatsVersion]);
   // Overview's Invite people opens Team with the invite sheet up.
-  const [inviteOnOpen, setInviteOnOpen] = useState(false);
+  // ?invite=1 (Home's "Invite a seller", owner, live bench, 11 Dec 2026):
+  // Members opens with the invite form up.
+  const [inviteOnOpen, setInviteOnOpen] = useState(
+    () => searchParams?.get("invite") === "1",
+  );
   const personal =
     base.status === "ready" &&
     (!isOrganisation ||

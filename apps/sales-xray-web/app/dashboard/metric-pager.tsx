@@ -224,13 +224,13 @@ const LOOK: Record<
     action: "Assign leads",
   },
   tried: {
-    tone: "emerald",
+    tone: "sky",
     Icon: PhoneOutgoing,
     meaning: "Outgoing attempts",
     action: "View calls",
   },
   connected: {
-    tone: "violet",
+    tone: "emerald",
     Icon: PhoneCall,
     meaning: "Answered calls",
     action: "View connected",
@@ -242,9 +242,9 @@ const LOOK: Record<
     action: "View not connected",
   },
   talk: {
-    tone: "rose",
+    tone: "violet",
     Icon: Timer,
-    meaning: "Measured call time",
+    meaning: "Time on calls",
     action: "View call duration",
   },
   // Its note says what it counts ("11 connected · 21 not"), so no meaning of its own.
@@ -333,7 +333,12 @@ export function MoreFigures({ figures }: { figures: More[] }) {
               {/* The number and what it means side by side (owner, 15 Nov
                 2026: the right half was empty). */}
               <span className={styles.figValue}>
-                <strong aria-busy={figure.value === null || undefined}>
+                {/* A changed number rolls in (owner, 11 Dec 2026). */}
+                <strong
+                  key={figure.value ?? "wait"}
+                  data-tick=""
+                  aria-busy={figure.value === null || undefined}
+                >
                   {figure.value === null ? " " : <Value value={figure.value} />}
                 </strong>
                 {meaning ? (
@@ -383,6 +388,148 @@ export function MoreFigures({ figures }: { figures: More[] }) {
           );
         })}
       </ul>
+      <Sheet
+        open={explained !== null}
+        onClose={() => setExplained(null)}
+        title={explained?.label ?? ""}
+      >
+        {explained && told ? (
+          <div className={styles.explain} data-tone={told.tone}>
+            <p className={styles.explainValue}>
+              <strong>{explained.value ?? "–"}</strong>
+              {told.meaning ? <span>{told.meaning}</span> : null}
+            </p>
+            <p className={styles.explainHow}>{explained.help}</p>
+          </div>
+        ) : null}
+      </Sheet>
+    </>
+  );
+}
+
+/**
+ * A deck panel's figures as one card of rows (owner, live bench, 11 Dec 2026:
+ * the 2x2 tiles were "misaligned"): an icon, the name and what it means, and
+ * the number in one right-hand column, so every number lines up. Calls also
+ * get a bar: answered against not answered.
+ */
+export function FigureCard({
+  figures,
+  meanings,
+}: {
+  figures: More[];
+  /** What each figure means, where the usual words (which say "today")
+   *  don't fit the period shown: Growth's 7 days or month. */
+  meanings?: Partial<Record<string, string>>;
+}) {
+  const [explained, setExplained] = useState<More | null>(null);
+  const told = explained
+    ? (explained.key && LOOK[explained.key]) || PLAIN
+    : null;
+  const whole = (key: string) => {
+    const raw = figures.find((figure) => figure.key === key)?.value;
+    const value = raw ? Number(raw.replace(/,/g, "")) : NaN;
+    return Number.isFinite(value) ? value : null;
+  };
+  const yes = whole("connected");
+  const no = whole("not_connected");
+  const split =
+    yes !== null && no !== null && yes + no > 0
+      ? Math.round((yes / (yes + no)) * 100)
+      : null;
+  // Colour says what it is (owner, live bench, 11 Dec 2026): tried blue,
+  // answered green, missed orange, talk violet; the bar uses the same two.
+  return (
+    <>
+      <div className={styles.figCard}>
+        {split !== null ? (
+          <div className={styles.figMeter} data-fold-hide="">
+            <p>
+              <strong key={split} data-tick="">
+                {split}%
+              </strong>
+              <span>picked up</span>
+              <small>
+                {yes} of {(yes ?? 0) + (no ?? 0)} calls
+              </small>
+            </p>
+            {/* A new split (Inbound to Cold, Team to Me) grows the bar
+                again (owner, live bench, 11 Dec 2026). */}
+            <div
+              key={`${yes}:${no}`}
+              className={styles.figSplit}
+              aria-hidden="true"
+              style={{ "--split": `${split}%` } as CSSProperties}
+            >
+              <span />
+              <span />
+            </div>
+          </div>
+        ) : null}
+        <ul className={styles.figList}>
+          {figures.map((figure) => {
+            const look = (figure.key && LOOK[figure.key]) || PLAIN;
+            const own = figure.key ? meanings?.[figure.key] : undefined;
+            const usual = own ?? look.meaning;
+            const meaning = figure.note
+              ? usual
+                ? `${usual} · ${figure.note}`
+                : figure.note
+              : usual || figure.help || "";
+            const body = (
+              <>
+                <span className={styles.figRowIcon} aria-hidden="true">
+                  <look.Icon size={18} strokeWidth={2.1} />
+                </span>
+                <span className={styles.figRowText}>
+                  <span>{figure.label}</span>
+                  {meaning ? <small>{meaning}</small> : null}
+                </span>
+                <strong aria-busy={figure.value === null || undefined}>
+                  {figure.value === null ? " " : <Value value={figure.value} />}
+                </strong>
+                {figure.href ? (
+                  <ChevronRight
+                    className={styles.figRowGo}
+                    aria-hidden="true"
+                  />
+                ) : figure.help ? (
+                  <Info className={styles.figRowGo} aria-hidden="true" />
+                ) : (
+                  <span />
+                )}
+              </>
+            );
+            const props = {
+              className: styles.figRow,
+              "data-red": figure.red || undefined,
+              "data-figure": figure.key,
+              "data-tone": look.tone,
+              title: figure.help,
+            };
+            return (
+              <li key={figure.key ?? figure.label}>
+                {figure.href ? (
+                  <Link href={figure.href} {...props}>
+                    {body}
+                  </Link>
+                ) : figure.help ? (
+                  <button
+                    type="button"
+                    {...props}
+                    aria-haspopup="dialog"
+                    onClick={() => setExplained(figure)}
+                  >
+                    {body}
+                  </button>
+                ) : (
+                  <div {...props}>{body}</div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
       <Sheet
         open={explained !== null}
         onClose={() => setExplained(null)}

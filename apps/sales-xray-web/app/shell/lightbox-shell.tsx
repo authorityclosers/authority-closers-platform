@@ -23,6 +23,10 @@ import {
   Search,
   Settings,
   UserPlus,
+  ListPlus,
+  PhoneOutgoing,
+  MessageCircleQuestion,
+  MailPlus,
   UserRound,
   Users,
   UsersRound,
@@ -1245,8 +1249,9 @@ function LightboxShellFrame({
               id: "add:lead",
               group: "Actions",
               label: "Add a lead",
-              hint: "A name and a number is enough",
+              hint: "Just a name and number",
               icon: <UserPlus size={17} />,
+              tone: "emerald" as const,
               run: openLeadForm,
             },
           ]
@@ -1257,9 +1262,61 @@ function LightboxShellFrame({
         label: "Analyse a call",
         hint: "Record or upload a call for its report",
         icon: <AudioLines size={17} />,
+        tone: "emerald" as const,
         keywords: "new analysis upload recording",
         run: () => go(newAnalysisHref),
       },
+      ...(inOrganisation
+        ? [
+            {
+              id: "add:task",
+              group: "Actions",
+              label: "Add a task",
+              hint: "A call back, a send, a meeting",
+              icon: <ListPlus size={17} />,
+              keywords: "todo reminder",
+              tone: "violet" as const,
+              run: () =>
+                setTaskForm((form) => ({ open: true, round: form.round + 1 })),
+            },
+            {
+              id: "go:call-next",
+              group: "Actions",
+              label: "Start calling",
+              hint: "The leads waiting for a first call",
+              icon: <PhoneOutgoing size={17} />,
+              keywords: "dial new leads",
+              tone: "sky" as const,
+              run: () => go("/leads?view=to_call&step=new"),
+            },
+          ]
+        : []),
+      // More quick actions (owner, live bench, 11 Dec 2026: "a slider and
+      // more quick actions").
+      {
+        id: "go:ask",
+        group: "Actions",
+        label: "Ask Dipak",
+        hint: "A question about a call or a lead",
+        icon: <MessageCircleQuestion size={17} />,
+        keywords: "coach help ai",
+        tone: "orange" as const,
+        run: () => go("/ask-dipak"),
+      },
+      ...(orgAdmin
+        ? [
+            {
+              id: "add:seller",
+              group: "Actions",
+              label: "Invite a seller",
+              hint: "Add someone to your team",
+              icon: <MailPlus size={17} />,
+              keywords: "member team invite",
+              tone: "rose" as const,
+              run: () => go("/organisation?tab=members&invite=1"),
+            },
+          ]
+        : []),
       setting(
         "Profile",
         "/settings/profile",
@@ -1325,7 +1382,14 @@ function LightboxShellFrame({
         "First call guide and support",
       ),
     ];
-  }, [go, inOrganisation, newAnalysisHref, openLeadForm, orgAdmin]);
+  }, [
+    go,
+    inOrganisation,
+    newAnalysisHref,
+    openLeadForm,
+    orgAdmin,
+    setTaskForm,
+  ]);
   // Screens add their own commands and searches while they are on screen
   // (ui/command-registry.ts).
   const registered = useRegisteredCommands();

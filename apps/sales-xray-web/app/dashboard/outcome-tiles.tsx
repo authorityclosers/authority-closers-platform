@@ -448,7 +448,8 @@ export function OutcomeTiles({
   layout = "grid",
 }: {
   period: Period;
-  onPeriod: (next: Period) => void;
+  /** Left out where the page has its own period switch (Growth). */
+  onPeriod?: (next: Period) => void;
   performance: Performance | null;
   failed: boolean;
   /** Which tiles, in order (TILE_SETS). */
@@ -472,14 +473,16 @@ export function OutcomeTiles({
   const compared = tiles.some((key) => "compare" in TILES[key]);
   return (
     <>
-      <div className={styles.periods}>
-        <Segmented
-          label="Period"
-          value={String(period) as "1" | "7" | "30"}
-          onChange={(next) => onPeriod(Number(next) as Period)}
-          items={PERIODS}
-        />
-      </div>
+      {onPeriod ? (
+        <div className={styles.periods}>
+          <Segmented
+            label="Period"
+            value={String(period) as "1" | "7" | "30"}
+            onChange={(next) => onPeriod(Number(next) as Period)}
+            items={PERIODS}
+          />
+        </div>
+      ) : null}
       {/* The window and what it is compared with, said once above the
           tiles (07_Sales_Period). */}
       {data && compared ? (

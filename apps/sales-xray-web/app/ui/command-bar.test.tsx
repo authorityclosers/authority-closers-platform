@@ -103,12 +103,13 @@ it("lists places and actions, filters as you type, and opens with Enter", async 
   const chats = command("Chats");
   const add = command("Add a lead", "Actions");
   const bar = await render([home, chats, add]);
-  expect(bar.options()).toEqual(["Home", "Chats", "Add a lead"]);
+  // At rest the actions come first, as tiles, then the places (owner, 11 Dec 2026).
+  expect(bar.options()).toEqual(["Add a lead", "Home", "Chats"]);
   expect(
     [...document.querySelectorAll('[role="group"]')].map((group) =>
       group.getAttribute("aria-label"),
     ),
-  ).toEqual(["Go to", "Actions"]);
+  ).toEqual(["Actions", "Go to"]);
   await bar.type("ch");
   expect(bar.options()).toEqual(["Chats"]);
   await bar.press("Enter");

@@ -29,6 +29,7 @@ import {
   sellerEffort,
   SpeedTile,
 } from "./growth-visual";
+import { GrowthOutcomes, GrowthReach, GrowthSides } from "./growth-more";
 import { RevenueSplit } from "./revenue-split";
 import { SellerDay } from "./seller-day";
 import { SellerTable } from "./seller-table";
@@ -395,6 +396,7 @@ export function PerformanceView({
           {visual ? (
             <>
               <SpeedTile effort={effort} />
+              <GrowthReach effort={effort} label={chosen.label} />
               {GROWTH_VIEWS.map((view) =>
                 view === "tiles" ? (
                   <PulseTiles key={view} effort={effort} onOpen={setOpened} />
@@ -402,6 +404,8 @@ export function PerformanceView({
                   <DayRhythm key={view} effort={effort} period={period} />
                 ),
               )}
+              <GrowthSides effort={effort} label={chosen.label} />
+              <GrowthOutcomes days={chosen.days} />
             </>
           ) : null}
           {effort.team && !visual ? (

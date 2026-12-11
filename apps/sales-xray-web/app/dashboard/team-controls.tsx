@@ -23,7 +23,6 @@ import {
   AlarmClock,
   BellRing,
   CalendarClock,
-  ChevronDown,
   ChevronLeft,
   Check,
   ChevronRight,
@@ -672,9 +671,10 @@ export function TeamControls() {
           setRound((value) => value + 1);
         }}
       >
-        <SlidersHorizontal size={18} strokeWidth={2.25} aria-hidden="true" />
-        Controls
-        <ChevronDown size={16} strokeWidth={2.25} aria-hidden="true" />
+        {/* A round button on the Inbound | Cold row (owner, live bench,
+            11 Dec 2026); its name stays for screen readers. */}
+        <SlidersHorizontal size={20} strokeWidth={2.25} aria-hidden="true" />
+        <span className={styles.gearWord}>Controls</span>
       </button>
       <Sheet
         open={open}

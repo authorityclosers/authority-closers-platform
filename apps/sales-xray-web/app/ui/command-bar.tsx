@@ -13,7 +13,7 @@
  * search, so this file knows nothing about leads).
  */
 
-import { CornerDownLeft, Search } from "lucide-react";
+import { ChevronRight, CornerDownLeft, Search, SearchX, X } from "lucide-react";
 import {
   Fragment,
   useEffect,
@@ -21,6 +21,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -37,6 +38,8 @@ export type Command = {
   /** Other words that should find it ("dashboard" finds Home). */
   keywords?: string;
   icon: ReactNode;
+  /** An action tile's colour, from the Home palette. */
+  tone?: "emerald" | "violet" | "orange" | "sky" | "rose";
   run: () => void;
   /** A small button at the row's end for its quick action, Call beside a lead
    *  (phone QA, 1 Nov 2026, ph2-27: a full-width Call row was a fat-finger dial). */
@@ -47,6 +50,21 @@ export type Command = {
  * Each typed word must start a word of the label, hint or keywords, in any
  * case ("as" finds "Asha", never "sales"); the label's own first word first.
  */
+/** Small words a search never matches on ("an" finds Analyse, not "and"). */
+const FILLER = new Set([
+  "a",
+  "and",
+  "or",
+  "the",
+  "for",
+  "of",
+  "to",
+  "your",
+  "with",
+  "is",
+  "its",
+]);
+
 export function matchCommands(
   commands: readonly Command[],
   text: string,
@@ -58,7 +76,7 @@ export function matchCommands(
       `${command.label} ${command.hint ?? ""} ${command.keywords ?? ""}`
         .toLocaleLowerCase()
         .split(/[^\p{L}\p{N}]+/u)
-        .filter(Boolean);
+        .filter((each) => each && !FILLER.has(each));
     if (!words.every((word) => known.some((each) => each.startsWith(word))))
       return [];
     const label = command.label.toLocaleLowerCase();
@@ -75,6 +93,40 @@ export function matchCommands(
 export const COMMAND_SEARCH_DELAY_MS = 200;
 
 const NOTHING_FOUND = { words: "", results: [] as Command[] };
+
+/** With nothing typed, these groups show as tiles, in this order. */
+const RESTING = ["Actions", "Go to"];
+
+/** While typing, people first: leads, then calls, then places and actions. */
+const TYPED = ["Leads", "Calls", "Go to", "Actions"];
+
+/** The typed words' matches in a label, in bold: each word where it starts a
+ *  word, as matchCommands finds them. */
+function Marked({ text, words }: { text: string; words: string }) {
+  const typed = words.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  if (!typed.length) return <>{text}</>;
+  const parts: ReactNode[] = [];
+  let at = 0;
+  const lower = text.toLocaleLowerCase();
+  while (at < text.length) {
+    const start = at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1]);
+    const hit = start
+      ? typed
+          .filter((word) => lower.startsWith(word, at))
+          .sort((a, b) => b.length - a.length)[0]
+      : undefined;
+    if (hit) {
+      parts.push(<mark key={at}>{text.slice(at, at + hit.length)}</mark>);
+      at += hit.length;
+    } else {
+      const next = parts.length && typeof parts.at(-1) === "string";
+      if (next) parts[parts.length - 1] = `${parts.at(-1)}${text[at]}`;
+      else parts.push(text[at]);
+      at += 1;
+    }
+  }
+  return <>{parts}</>;
+}
 
 export function CommandBar({
   open,
@@ -144,13 +196,22 @@ export function CommandBar({
 
   const searching =
     Boolean(search) && words.length >= 2 && found.words !== words;
-  const results = useMemo(
-    () => [
+  const results = useMemo(() => {
+    const listed = [
       ...matchCommands(commands, words),
       ...(words.length >= 2 && found.words === words ? found.results : []),
-    ],
-    [commands, found, words],
-  );
+    ];
+    // At rest: the actions first, as tiles, then the places as a grid
+    // (owner, live bench, 11 Dec 2026: a long list of places said nothing).
+    const order = words ? TYPED : RESTING;
+    const rank = (group: string) => order.indexOf(group) + 1 || 99;
+    return listed
+      .map((command, at) => ({ command, at }))
+      .sort(
+        (a, b) => rank(a.command.group) - rank(b.command.group) || a.at - b.at,
+      )
+      .map(({ command }) => command);
+  }, [commands, found, words]);
   const shown = Math.min(active, Math.max(results.length - 1, 0));
 
   const run = (command: Pick<Command, "run">) => {
@@ -210,9 +271,24 @@ export function CommandBar({
           }}
           onKeyDown={onKeyDown}
         />
-        <kbd className={styles.esc} aria-hidden="true">
-          Esc
-        </kbd>
+        {text ? (
+          <button
+            type="button"
+            className={styles.clear}
+            aria-label="Clear the search"
+            onClick={() => {
+              setText("");
+              setActive(0);
+              inputRef.current?.focus();
+            }}
+          >
+            <X size={14} strokeWidth={2.6} aria-hidden="true" />
+          </button>
+        ) : (
+          <kbd className={styles.esc} aria-hidden="true">
+            Esc
+          </kbd>
+        )}
       </div>
       <div
         id={listId}
@@ -221,65 +297,115 @@ export function CommandBar({
         className={styles.results}
         data-sheet-no-drag=""
       >
-        {groups.map((group) => (
-          <div key={group.name} role="group" aria-label={group.name}>
-            <div className={styles.group} aria-hidden="true">
-              {group.name}
-            </div>
-            {group.items.map(({ command, at }) => {
-              const option = (
-                <div
-                  id={optionId(at)}
-                  role="option"
-                  aria-selected={at === shown}
-                  className={styles.option}
-                  onPointerMove={() => {
-                    if (at !== shown) setActive(at);
-                  }}
-                  onClick={() => run(command)}
-                >
-                  <span className={styles.icon} aria-hidden="true">
-                    {command.icon}
-                  </span>
-                  <span className={styles.words}>
-                    <span className={styles.label}>{command.label}</span>
-                    {command.hint ? (
-                      <span className={styles.hint}>{command.hint}</span>
-                    ) : null}
-                  </span>
-                  {at === shown ? (
-                    <CornerDownLeft
-                      size={15}
-                      className={styles.enter}
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                </div>
-              );
-              return command.aside ? (
-                <div key={command.id} className={styles.withAside}>
-                  {option}
-                  <button
-                    type="button"
-                    className={styles.aside}
-                    aria-label={command.aside.label}
-                    onClick={() => command.aside && run(command.aside)}
-                  >
-                    {command.aside.icon}
-                  </button>
-                </div>
-              ) : (
-                <Fragment key={command.id}>{option}</Fragment>
-              );
-            })}
-          </div>
-        ))}
         {searching ? (
-          <p className={styles.searching} role="status">
-            Looking for leads and calls…
-          </p>
-        ) : words && !results.length ? (
-          <p className={styles.none}>Nothing matches “{words}”.</p>
+          <div className={styles.searching} role="status">
+            <span className={styles.hidden}>Looking for leads and calls…</span>
+            {[0, 1, 2].map((row) => (
+              <span key={row} className={styles.skeleton} aria-hidden="true">
+                <i />
+                <span>
+                  <b />
+                  <small />
+                </span>
+              </span>
+            ))}
+          </div>
+        ) : null}
+        {groups.map((group) => {
+          const look = words
+            ? "rows"
+            : group.name === "Go to"
+              ? "grid"
+              : group.name === "Actions"
+                ? "actions"
+                : "rows";
+          return (
+            <div
+              key={group.name}
+              role="group"
+              aria-label={group.name}
+              className={styles.groupBox}
+            >
+              <div className={styles.group} aria-hidden="true">
+                <span>
+                  {group.name === "Actions" && !words
+                    ? "Quick actions"
+                    : group.name}
+                </span>
+                {words ? <b>{group.items.length}</b> : null}
+              </div>
+              <div className={styles.items} data-look={look}>
+                {group.items.map(({ command, at }) => {
+                  const option = (
+                    <div
+                      id={optionId(at)}
+                      role="option"
+                      aria-selected={at === shown}
+                      className={styles.option}
+                      data-look={look}
+                      data-tone={command.tone}
+                      style={{ "--rise": Math.min(at, 12) } as CSSProperties}
+                      onPointerMove={() => {
+                        if (at !== shown) setActive(at);
+                      }}
+                      onClick={() => run(command)}
+                    >
+                      <span className={styles.icon} aria-hidden="true">
+                        {command.icon}
+                      </span>
+                      <span className={styles.words}>
+                        <span className={styles.label}>
+                          <Marked text={command.label} words={words} />
+                        </span>
+                        {command.hint && look !== "grid" ? (
+                          <span className={styles.hint}>{command.hint}</span>
+                        ) : null}
+                      </span>
+                      {look !== "rows" ? null : at === shown ? (
+                        <CornerDownLeft
+                          size={15}
+                          className={styles.enter}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <ChevronRight
+                          size={16}
+                          className={styles.go}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </div>
+                  );
+                  return command.aside ? (
+                    <div key={command.id} className={styles.withAside}>
+                      {option}
+                      <button
+                        type="button"
+                        className={styles.aside}
+                        aria-label={command.aside.label}
+                        onClick={() => command.aside && run(command.aside)}
+                      >
+                        {command.aside.icon}
+                      </button>
+                    </div>
+                  ) : (
+                    <Fragment key={command.id}>{option}</Fragment>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+        {words && !results.length && !searching ? (
+          <div className={styles.none}>
+            <span className={styles.noneArt} aria-hidden="true">
+              <SearchX size={24} strokeWidth={2} />
+            </span>
+            <b>Nothing matches “{words}”.</b>
+            <small>
+              Try a lead&rsquo;s name, 4 digits of a number, or a page.
+            </small>
+          </div>
         ) : null}
       </div>
     </Sheet>

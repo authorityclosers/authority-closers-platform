@@ -3500,3 +3500,29 @@ html:not([data-sx-app]) .sx-app-only {
     user-select: none;
   }
 }
+
+/* The chosen lead type's colour (Inbound green, Cold blue), registered so a
+   switch blends it smoothly through the switch, the ring and the glass
+   (owner, live bench, 11 Dec 2026). */
+@property --sx-side {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+/* Glass on Home's Team tiles (owner, live bench, 11 Dec 2026); the raised
+   tiles themselves use the kit's --sx-tile-fill and --sx-lit-* tokens. */
+:root {
+  /* Glass on Home's Team tiles: a see-through fill over the side's colour wash,
+     an edge lit at the top that fades down the sides. */
+  --sx-glass-fill: color-mix(in oklab, white 58%, transparent);
+  --sx-glass-rim-hi: color-mix(in oklab, white 100%, transparent);
+  --sx-glass-rim-lo: color-mix(in oklab, white 30%, transparent);
+  --sx-glass-wash: 22%;
+}
+:root[data-theme="dark"] {
+  --sx-glass-fill: color-mix(in oklab, var(--sx-elevated) 66%, transparent);
+  --sx-glass-rim-hi: color-mix(in oklab, white 22%, transparent);
+  --sx-glass-rim-lo: color-mix(in oklab, white 4%, transparent);
+  --sx-glass-wash: 30%;
+}

@@ -10,7 +10,6 @@
  * dashboard's outline, "Last 30 days" and a chart, for 1 to 7 s on 3G).
  */
 
-import { OutcomeTiles, TILE_SETS } from "./outcome-tiles";
 import { TeamMore, useKeptSides } from "./sales-home";
 import { SellerOutline } from "./seller-home";
 import { FloorOutline } from "./team-floor";
@@ -32,19 +31,7 @@ export function HomeOutline({ manager }: { manager: boolean }) {
         <>
           <ScopeRow value="team" onChange={nothing} />
           <div className={styles.mode} data-mode="team" data-still="">
-            <FloorOutline
-              outcomes={
-                <OutcomeTiles
-                  period={7}
-                  onPeriod={nothing}
-                  performance={null}
-                  failed={false}
-                  tiles={TILE_SETS.outcomes}
-                  layout="grid"
-                />
-              }
-              more={<TeamMore sellers={0} />}
-            />
+            <FloorOutline more={<TeamMore sellers={0} />} />
           </div>
         </>
       ) : (

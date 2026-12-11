@@ -169,6 +169,15 @@ export function useOnline(): boolean {
   );
 }
 
+/** A read's name in words, for the note when it is stuck. */
+function readName(key: string): string {
+  if (key === "desk") return "Leads and tasks";
+  if (key.startsWith("performance")) return "Growth numbers";
+  if (key.startsWith("effort")) return "Today\u2019s calls";
+  if (key.startsWith("counts")) return "Lead counts";
+  return "";
+}
+
 export function HomeLoadWatch() {
   const online = useOnline();
   // Back online: read everything again.
@@ -198,6 +207,18 @@ export function HomeLoadWatch() {
     online &&
     late === tick &&
     states.some((state) => state === "failed" || state === "pending");
+  // Say what is missing and that the rest is fine (owner, live bench,
+  // 11 Dec 2026: "Couldn't load" alone said nothing).
+  const missing = [
+    ...new Set(
+      [...health.entries()]
+        .filter(([, state]) => state === "failed" || state === "pending")
+        .map(([key]) => readName(key))
+        .filter(Boolean),
+    ),
+  ];
+  const failed = states.some((state) => state === "failed");
+  const what = `${missing.join(", ")}|${failed}`;
   useEffect(() => {
     if (!stuck) {
       dismissNotice(NOTICE);
@@ -207,9 +228,16 @@ export function HomeLoadWatch() {
       id: NOTICE,
       tone: "info",
       noReport: true,
-      title: "Couldn't load",
+      title:
+        missing.length === 1
+          ? `${missing[0]} ${failed ? "didn\u2019t load" : "still loading"}`
+          : `Some numbers ${failed ? "didn\u2019t load" : "still loading"}`,
+      message:
+        missing.length > 1
+          ? `${missing.join(" and ")}. The rest is up to date.`
+          : "Everything else on Home is up to date.",
       action: {
-        label: "Retry",
+        label: "Try again",
         run: () => {
           dismissNotice(NOTICE);
           retryHome();
@@ -217,7 +245,9 @@ export function HomeLoadWatch() {
       },
       onDismiss: async () => undefined,
     });
-  }, [stuck]);
+    // `what` names the missing reads; the words above follow it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stuck, what]);
   useEffect(() => () => dismissNotice(NOTICE), []);
   return null;
 }
