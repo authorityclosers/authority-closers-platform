@@ -21,7 +21,8 @@
 import { sideScrollFades, useSideScroll } from "@ac/ui/kit";
 
 import type { Kind, StageView } from "./journey/journey-client";
-import { stageName, type Side } from "./journey/stage-look";
+import { StageGlyph } from "./journey/stage-glyph";
+import { stageName, stageTone, type Side } from "./journey/stage-look";
 import { useLayoutEffect, type CSSProperties } from "react";
 
 import styles from "./lead-page.module.css";
@@ -33,7 +34,14 @@ const OFF_PATH: ReadonlySet<Kind | string> = new Set([
   "not_connected",
 ]);
 
-export type PathStep = { key: string; label: string };
+export type PathStep = {
+  key: string;
+  label: string;
+  /** Its meaning, milestone and colour: the stage's own mark on the path. */
+  kind?: Kind;
+  milestone?: string;
+  color?: StageView["color"];
+};
 
 /** The organisation's main path, in order, named for the side shown. A lead
  *  in a stage beside it that isn't a close (Not Connected) has that stage on
@@ -51,7 +59,13 @@ export function mainPath(
         (!OFF_PATH.has(stage.kind) ||
           (stage.key === current && stage.kind === "not_connected")),
     )
-    .map((stage) => ({ key: stage.key, label: stageName(stage, side) }));
+    .map((stage) => ({
+      key: stage.key,
+      label: stageName(stage, side),
+      kind: stage.kind,
+      milestone: stage.milestone,
+      color: stage.color ?? null,
+    }));
 }
 
 /** A stage's name as the strip says it, short and in sentence case (Leads
@@ -153,7 +167,32 @@ export function StageStepper({
     >
       {steps.map((step, index) => {
         const state = index < at ? "done" : index === at ? "current" : "ahead";
-        const dot = (
+        // Each step wears its stage's own mark (owner, live bench, 12 Dec
+        // 2026: "we have made icons for these right??"): in its colour once
+        // reached, grey ahead.
+        const dot = step.kind ? (
+          <span
+            className={styles.stepDot}
+            data-step-dot=""
+            data-glyph=""
+            aria-hidden="true"
+          >
+            <StageGlyph
+              kind={step.kind}
+              milestone={step.milestone}
+              color={
+                state === "ahead"
+                  ? "var(--sx-muted)"
+                  : stageTone({
+                      kind: step.kind,
+                      milestone: step.milestone,
+                      color: step.color,
+                    })
+              }
+              size={state === "current" ? 32 : 26}
+            />
+          </span>
+        ) : (
           <span className={styles.stepDot} data-step-dot="" aria-hidden="true">
             {state === "done" ? (
               <svg viewBox="0 0 16 16">

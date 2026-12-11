@@ -246,8 +246,11 @@ export function OutreachLine({
   guard,
   onOpen,
   label,
+  tight = false,
 }: {
   guard: OutreachGuard;
+  /** In a lead's head: the chip goes with why, under the counter. */
+  tight?: boolean;
   /** Opens the lead's touches (the touch sheet). */
   onOpen?: () => void;
   /** Before a send: which channel the line is for ("WhatsApp"). */
@@ -256,6 +259,8 @@ export function OutreachLine({
   const chip = chipWords(guard);
   const why = whyWords(guard);
   const parts = guard.words.split(" · ");
+  // Tight, the chip opens the why line, so the counter reads as one run.
+  const chipBelow = tight && chip !== null && why !== null;
   return (
     <div
       className={styles.line}
@@ -272,7 +277,7 @@ export function OutreachLine({
           {parts.map((part, index) => (
             <Fragment key={index}>
               {index ? " · " : null}
-              {chip && index === parts.length - 1 ? (
+              {chip && !chipBelow && index === parts.length - 1 ? (
                 // The last part and the chip move to a new line together
                 // (v1.96: at 1440 "3 this week" dropped under the words
                 // alone); only a part wider than the line wraps inside.
@@ -304,6 +309,12 @@ export function OutreachLine({
           className={styles.why}
           role={guard.verdict === "block" ? "status" : undefined}
         >
+          {chipBelow ? (
+            <span className={styles.chip} data-verdict={guard.verdict}>
+              {chip}
+            </span>
+          ) : null}
+          {chipBelow ? " " : null}
           {why}
         </p>
       ) : null}

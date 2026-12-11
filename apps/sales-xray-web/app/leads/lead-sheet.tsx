@@ -5148,6 +5148,7 @@ export function LeadCard({
         {detail.outreach ? (
           <div className={page.outreachRow}>
             <OutreachLine
+              tight
               guard={detail.outreach}
               onOpen={() => setTouching(true)}
             />

@@ -1359,56 +1359,70 @@ section.pane {
   }
 }
 
-/* ---- The lead's head on a phone (owner, live bench, 12 Dec 2026: "do
-   something about this entire page"): the name; one quiet row of facts with
-   marks, as the list's card says them; the follow-up as a strip in the
-   stage's colour; the tags under it; touches in one soft block. ---- */
+/* ---- The lead's head on a phone (owner, live bench, 12 Dec 2026: "so much
+   clutter", "no symmetry", "just empty space", "could be compacted by 3
+   times"). The bar says whose page it is; the card is facts in two lines
+   with the tags at their end, the follow-up strip, touches in one row, the
+   stage. ---- */
 .factRow {
   display: contents;
 }
 
-.factMark {
+.factMark,
+.barTitle {
   display: none;
 }
 
 @media (max-width: 599.98px) {
+  /* The bar: back, the face and name, the menu. */
+  .barTitle {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .barName {
+    overflow: hidden;
+    color: var(--sx-ink);
+    font-size: var(--sx-text-md);
+    font-weight: 600;
+    line-height: var(--sx-leading-24);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .head[data-lead-head] {
-    gap: 14px;
+    gap: 12px;
+    padding: 14px;
+  }
+
+  /* The card's own face and name give way to the bar's, kept for readers. */
+  .head[data-lead-head] .headTop > :first-child {
+    display: none;
   }
 
   .head[data-lead-head] .name {
-    grid-column: 2;
-    align-self: center;
-    font-size: var(--sx-text-lg);
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
-  /* The avatar beside the name and its facts; the follow-up strip and the
-     tags under them take the card's whole width, no gutter under the face. */
+  /* One flowing run: source and when, city and side, owner, tries, tags. */
   .head[data-lead-head] .headTop {
-    row-gap: 0;
-  }
-
-  .head[data-lead-head] .headTop > :first-child {
-    grid-row: 1 / span 3;
-  }
-
-  .head[data-lead-head] .headWords {
-    display: contents;
-  }
-
-  .head[data-lead-head] .headWords > * {
-    grid-column: 2;
-  }
-
-  .head[data-lead-head] .headWords > .followRow {
-    grid-column: 1 / -1;
-  }
-
-  .factRow {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 4px 14px;
-    margin-top: 6px;
+  }
+
+  .head[data-lead-head] .headWords,
+  .head[data-lead-head] .followRow {
+    display: contents;
   }
 
   .factRow > p {
@@ -1419,6 +1433,7 @@ section.pane {
     color: var(--sx-muted);
     font-size: var(--sx-text-xs);
     line-height: var(--sx-leading-20);
+    white-space: nowrap;
   }
 
   .factRow > p[data-meta-time] {
@@ -1433,23 +1448,42 @@ section.pane {
     color: var(--sx-muted);
   }
 
-  /* The follow-up: one strip, the stage's colour, the pencil at its end. */
-  .head[data-lead-head] .followRow {
-    display: grid;
-    gap: 10px;
-    margin-top: 12px;
+  /* The facts end their run here; the follow-up and the tags share the
+     next row, the strip taking what the tags leave. */
+  .head[data-lead-head] .headTop::after {
+    order: 1;
+    flex-basis: 100%;
+    height: 4px;
+    content: "";
   }
 
+  .head[data-lead-head] [data-lead-tags] {
+    order: 3;
+    flex-wrap: nowrap;
+  }
+
+  .head[data-lead-head] [data-lead-tags] button {
+    min-height: 44px;
+    border-radius: 12px;
+    padding: 0 10px;
+    font-size: var(--sx-text-xs);
+  }
+
+  /* The follow-up: one strip, the stage's colour, the pencil at its end. */
   .head[data-lead-head] .follow {
+    order: 2;
     display: flex;
+    flex: 1 1 0;
     align-items: center;
-    width: 100%;
-    min-height: 48px;
+    min-width: 0;
+    gap: 6px;
+    min-height: 44px;
     margin: 0;
-    padding: 12px 14px;
+    padding: 10px;
+    font-size: var(--sx-text-sm);
     border: 1px solid
       color-mix(in oklab, var(--stage-tone, var(--sx-accent)) 24%, transparent);
-    border-radius: 14px;
+    border-radius: 12px;
     background: color-mix(
       in oklab,
       var(--stage-tone, var(--sx-accent)) 9%,
@@ -1467,19 +1501,32 @@ section.pane {
   }
 
   .head[data-lead-head] .follow > span {
+    display: block;
     flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .head[data-lead-head] .follow .followWhen {
+    display: inline;
+  }
+
+  /* The whole strip is the button; its pencil steps aside for the words. */
+  .head[data-lead-head] .follow .followEdit {
+    display: none;
   }
 
   .head[data-lead-head] .follow .followWhen {
     white-space: nowrap;
   }
 
-  /* Touches: one soft block, its words small, Touches a pill at its end. */
+  /* Touches: one row under a hairline, words beside the mark, Touches at the
+     end; the chip and why under the words. */
   .head[data-lead-head] .outreachRow {
-    padding: 12px;
-    border: 0;
-    border-radius: 14px;
-    background: color-mix(in oklab, var(--sx-ink) 4%, var(--sx-surface));
+    padding: 12px 0 0;
+    border-top: 1px solid var(--sx-hairline);
   }
 
   .outreachRow [data-sx-feature="outreach_line"] p {
@@ -1487,51 +1534,35 @@ section.pane {
     line-height: var(--sx-leading-20);
   }
 
-  /* The words take the block's width; why under them; Touches last. */
-  .outreachRow [data-sx-feature="outreach_line"] {
-    grid-template-columns: 22px minmax(0, 1fr);
-    column-gap: 8px;
-    row-gap: 2px;
-  }
-
   .outreachRow [data-sx-feature="outreach_line"] > p:first-child {
-    display: contents;
+    align-items: start;
   }
 
-  .outreachRow
-    [data-sx-feature="outreach_line"]
-    > p:first-child
-    > span:first-child {
-    grid-row: 1;
-    grid-column: 1;
-  }
-
-  .outreachRow
-    [data-sx-feature="outreach_line"]
-    > p:first-child
-    > span:nth-child(2) {
-    grid-row: 1;
-    grid-column: 2;
-  }
-
-  .outreachRow [data-sx-feature="outreach_line"] > p:nth-child(2) {
-    grid-row: 2;
-    grid-column: 2;
-    padding-left: 0;
+  .outreachRow [data-sx-feature="outreach_line"] > p:nth-child(2) > span {
+    margin-right: 2px;
   }
 
   .outreachRow [data-sx-feature="outreach_touches_open"] {
-    grid-row: 3;
-    grid-column: 2;
-    justify-self: start;
-    margin-top: 8px;
-    align-self: start;
     min-height: 32px;
     padding: 0 12px;
     border-radius: var(--sx-radius-pill);
-    background: var(--sx-surface);
-    box-shadow: inset 0 0 0 1px var(--sx-line);
+    background: var(--sx-accent-soft);
     font-size: var(--sx-text-xs);
+  }
+}
+
+/* Narrow phones: a little less air, so the follow-up's words still fit. */
+@media (max-width: 379.98px) {
+  .head[data-lead-head] .headTop {
+    column-gap: 8px;
+  }
+
+  .head[data-lead-head] .follow {
+    padding-inline: 8px;
+  }
+
+  .head[data-lead-head] [data-lead-tags] button {
+    padding-inline: 8px;
   }
 }
 
@@ -1539,4 +1570,36 @@ section.pane {
   .head[data-lead-head] .follow {
     transition: none;
   }
+}
+
+/* The path's steps wear their stage marks (owner, live bench, 12 Dec 2026):
+   reached ones in their colour, the current one larger with a ring of its
+   colour, those ahead grey and lighter. */
+.stepper .stepDot[data-glyph] {
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--sx-surface);
+}
+
+.stepper .step[data-state="current"] .stepDot[data-glyph] {
+  margin: -3px 0 -1px;
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 2px var(--sx-surface),
+    0 0 0 3.5px var(--stage-tone, var(--sx-primary-ink));
+}
+
+.stepper .stepDot[data-glyph] svg {
+  width: 70%;
+  height: 70%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.stepper .step[data-state="ahead"] .stepDot[data-glyph] {
+  opacity: 0.7;
 }
