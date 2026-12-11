@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import type { Transcript } from "../report-contract";
 import { scoringNote } from "./model";
-import { readStructure, scoringPending } from "./structure";
+import { brain4Pending, readStructure, scoringPending } from "./structure";
 
 const transcript = {
   source_sha256: "a".repeat(64),
@@ -364,4 +364,24 @@ it("says a new call is being scored, and keeps the old words for calls before sc
     scoringPending({ ...structure(), pointer_review: { status: "scoring" } }),
   ).toBe(true);
   expect(scoringPending(structure())).toBe(false);
+});
+
+it("waits for the Brain 4.0 read (the 18 skills) after the pointer scores land", () => {
+  const scored = {
+    ...structure(),
+    review_status: "ai_draft_not_dipak_reviewed",
+  };
+  // Scores in, the 18-skill read not yet: keep re-reading the call.
+  expect(brain4Pending(scored)).toBe(true);
+  // The read is in: stop.
+  expect(
+    brain4Pending({ ...scored, brain4: { status: "beta", dimensions: [] } }),
+  ).toBe(false);
+  // Still scoring, no saved review, or not the known structure: not this wait.
+  expect(
+    brain4Pending({ ...scored, pointer_review: { status: "scoring" } }),
+  ).toBe(false);
+  expect(brain4Pending(structure())).toBe(false);
+  expect(brain4Pending({ ...scored, version: "other" })).toBe(false);
+  expect(brain4Pending(null)).toBe(false);
 });
