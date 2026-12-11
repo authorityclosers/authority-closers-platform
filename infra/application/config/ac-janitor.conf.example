@@ -36,7 +36,9 @@ BACKUPS=/srv/authority-closers/backups
 KEEP_BACKUPS=3
 # Database snapshots (production-/staging-snapshots) are NOT families: ac-postgres-backup and
 # ac-db-snapshot own them; the janitor refuses any family named *snapshot* (11 Dec 2026).
-BACKUP_FAMILIES=application/production:*-pre-*.dump:upload application/staging:*-pre-*.dump:upload
+# The backup tool also owns the release engine's pre-deploy dumps (*-pre-<sha>.dump) since 11 Dec:
+# no families, the backups step only measures.
+BACKUP_FAMILIES=
 DRIVE_ARCHIVE=acadmin:ac-server-archive
 DRIVE_EXISTING=acadmin:AC Backups/postgres
 

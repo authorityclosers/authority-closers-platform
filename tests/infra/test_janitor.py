@@ -1326,3 +1326,12 @@ def test_cancel_withdraws_a_queued_job_and_deletes_nothing(box: dict) -> None:
     assert jobs(box) == [] and len(list(prod.glob("*.dump"))) == 5
     assert (box["spool"] / "done" / f"{job['id']}.cancelled").is_dir()
     assert janitor(box, "cancel", job["id"]).returncode == 1
+
+
+def test_backups_are_monitor_only_by_default(box: dict) -> None:
+    prod = make_backups(box)
+    del box["env"]["AC_JANITOR_BACKUP_FAMILIES"]  # the installed default: no families
+    out = janitor(box, "run", steps=("BACKUPS",))
+    assert out.returncode == 0, out.stderr
+    assert jobs(box) == [] and len(list(prod.glob("*.dump"))) == 5
+    assert "janitor monitors only" in next(box["log"].glob("*.md")).read_text()

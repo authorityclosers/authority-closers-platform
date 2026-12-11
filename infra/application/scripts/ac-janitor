@@ -95,10 +95,8 @@ DEFAULTS: dict[str, str] = {
     # family=relative dir : selector (dir | file glob) : archive mode
     #   upload   -> copy to DRIVE_ARCHIVE/<date>/backups/<family>/ then delete
     #   existing -> the producing tool already copied it to DRIVE_EXISTING/<env>/; verify only
-    "BACKUP_FAMILIES": (
-        "application/production:*-pre-*.dump:upload "
-        "application/staging:*-pre-*.dump:upload"
-    ),
+    # Empty: the backup tool owns every backup, the release pre-deploy dumps included (11 Dec 2026).
+    "BACKUP_FAMILIES": "",
     "DRIVE_ARCHIVE": "acadmin:ac-server-archive",
     "DRIVE_EXISTING": "acadmin:AC Backups/postgres",
     "LANE_DIRS": "/home/acdev/orch /home/acdev/research /home/acdev/workers /home/acdev/pulse-hiring",
@@ -1035,6 +1033,9 @@ def backups_step(r: Run) -> None:
     keep = int(cfg["KEEP_BACKUPS"])
     queued = pending_items(cfg)
     date = owner_date(r)
+    if not words(cfg["BACKUP_FAMILIES"]):
+        r.notes.append("backups: owned by ac-postgres-backup / ac-db-snapshot; janitor monitors only")
+        return
     for spec in words(cfg["BACKUP_FAMILIES"]):
         family, selector, mode = (spec.split(":") + ["", ""])[:3]
         fdir = root / family

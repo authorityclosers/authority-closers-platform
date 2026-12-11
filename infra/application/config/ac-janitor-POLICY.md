@@ -55,7 +55,7 @@ When you add something that grows, add or extend a class and give it a budget. I
 
 | Class | Paths | Budget | Retention | Enforced by |
 |---|---|---|---|---|
-| backups | `/srv/authority-closers/backups` | 6 GB | **backups: owned by ac-postgres-backup / ac-db-snapshot; janitor monitors only.** Rings, production/staging snapshots, encrypted copies and their retention all belong to the backup tools. One exception: the release engine's pre-deploy dumps (`*-pre-<sha>.dump`) beyond the newest 3 still go to the Drive. | ac-postgres-backup, ac-db-snapshot, ac-disk-guard; janitor size/budget/alerts only |
+| backups | `/srv/authority-closers/backups` | 6 GB | **backups: owned by ac-postgres-backup / ac-db-snapshot; janitor monitors only.** Rings, production/staging snapshots, the release engine's pre-deploy dumps (`*-pre-<sha>.dump`), encrypted copies and their retention all belong to the backup tools. | ac-postgres-backup, ac-db-snapshot, ac-disk-guard; janitor size/budget/alerts only |
 | release-store | `/srv/authority-closers/release-store` | 5 GB | what runs, plus the current and previous production release, plus the newest 3 builds and the native pins; `native/` is kept for good | release engine `prune_store`, daily via the janitor with keep 3 |
 | release-artifacts | `/srv/authority-closers/application/artifacts` | 3.5 GB | **current + 2** | `ac-release prune-artifacts --apply --keep-recent 3`, daily via the janitor |
 | release-installs | installed release trees, operator-inputs, edge routes, `/opt/ac-release` | 4 GB | kept by the release engine (containers mount approval files from here) | release engine only |
