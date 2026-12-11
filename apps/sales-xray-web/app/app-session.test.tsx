@@ -402,3 +402,8 @@ it("counts Ask Dipak as an app page", () => {
   expect(isShellRoute("/ask-dipak/")).toBe(true);
   expect(isShellRoute("/ask-dipaks")).toBe(false);
 });
+
+it("gives the Older leads route its session only in Layout New on desktop", () => {
+  expect(isShellRoute("/leads/older")).toBe(false);
+  expect(isShellRoute("/leads/older/", true)).toBe(true);
+});

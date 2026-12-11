@@ -6,8 +6,8 @@
  * old address keeps working); pages the IA adds later link to where their
  * content lives now. Roles come from organisation/roles.ts capabilities.
  */
-import { can } from "../../organisation/roles";
-import { ALL_LEADS_HREF, type SidebarPage } from "../sidebar-areas";
+import { can } from "../organisation/roles";
+import { ALL_LEADS_HREF, type SidebarPage } from "../shell/sidebar-areas";
 import { manageHref, manageNav, type ManageGroup } from "./manage-nav";
 
 export type CalmAreaKey =

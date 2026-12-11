@@ -182,6 +182,7 @@ function Row({
 }
 
 export function SettingsMenu({
+  desktopNew = false,
   open,
   anchorRef,
   onClose,
@@ -211,6 +212,7 @@ export function SettingsMenu({
   invitesWaiting?: number;
   /** Offered only where the server can create organisations. */
   onCreateOrganisation?: () => void;
+  desktopNew?: boolean;
   open: boolean;
   anchorRef: RefObject<HTMLElement | null>;
   onClose: () => void;
@@ -564,7 +566,7 @@ export function SettingsMenu({
         </section>
       ) : null}
 
-      {phone ? (
+      {phone || desktopNew ? (
         <section className={styles.group} aria-label="Appearance">
           <h3 className={styles.heading}>Appearance</h3>
           <ThemeControl className={styles.theme} />
@@ -624,7 +626,7 @@ export function SettingsMenu({
       <div className={styles.list}>
         <Row
           icon={<Settings2 size={17} />}
-          label="Settings"
+          label={desktopNew ? "Your settings" : "Settings"}
           href="/settings"
           onClick={onClose}
         />

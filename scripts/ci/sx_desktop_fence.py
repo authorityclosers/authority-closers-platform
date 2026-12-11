@@ -9,8 +9,8 @@ Between ``base`` and ``head`` (``git diff base...head``) it fails (exit 1) when:
    block that needs at least 900 px (``min-width: 900px`` or wider, every alternative) nor
    scoped, in every selector, to ``[data-ui="calm"]`` (which the pre-paint script sets only
    at 900 px and wider);
-2. a file outside ``calm/`` imports a ``calm/`` module, other than the switch itself
-   (``calm/desktop-ui``) and the route map, without calling ``useDesktopUi()``.
+2. a file outside the desktop shell imports a desktop-only module, other than the
+   switch itself (``calm/desktop-ui``) and the route map, without calling ``useDesktopUi()``.
 
 Before it looks at the diff it runs its negative control: known-bad samples must fail and
 known-good samples must pass. If not, the fence itself is broken and it exits 2.
@@ -199,14 +199,14 @@ def css_violations(old: str, new: str) -> list[Rule]:
 
 
 def import_violations(source: str) -> list[str]:
-    """calm/ modules a file outside calm/ imports without calling useDesktopUi()."""
+    """Desktop-only modules imported outside the desktop shell without the switch."""
     gated = re.search(r"\buseDesktopUi\s*\(", source) is not None
     if gated:
         return []
     return [
         spec
         for spec in IMPORT.findall(source)
-        if re.search(r"(?:^|/)calm(?:/|$)", spec) and not FREE_CALM.search(spec)
+        if re.search(r"(?:^|/)(?:calm|desktop-shell)(?:/|$)", spec) and not FREE_CALM.search(spec)
     ]
 
 
@@ -236,6 +236,7 @@ BAD_CODE = (
     'import { Rail } from "./calm/rail";\nexport const X = () => <Rail />;',
     'const Rail = dynamic(() => import("../shell/calm/rail"));',
     'export { Rail } from "./calm/rail";',
+    'const Sidebar = dynamic(() => import("../desktop-shell/desktop-sidebar"));',
 )
 GOOD_CODE = (
     'import { useDesktopUi } from "./calm/desktop-ui";\nimport { Rail } from "./calm/rail";\n'
@@ -311,6 +312,7 @@ def check(repo: Path, base: str, head: str) -> list[str]:
             path.startswith(CODE_ROOT)
             and re.search(r"\.[cm]?[jt]sx?$", path)
             and not TEST_FILE.search(path)
+            and "/desktop-shell/" not in path
         ):
             for spec in import_violations(_show(repo, head, path)):
                 problems.append(f"{path}: imports {spec} without useDesktopUi()")

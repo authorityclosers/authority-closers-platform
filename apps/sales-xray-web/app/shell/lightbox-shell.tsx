@@ -125,8 +125,7 @@ import {
   updateShellState,
 } from "./shell-store";
 import { ThemeToggle } from "./theme-toggle";
-import type { CalmViewer } from "./calm/calm-areas";
-import { CalmSidebar } from "./calm/calm-sidebar";
+import type { CalmViewer } from "../desktop-shell/route-map";
 import { useDesktopUi } from "./calm/desktop-ui";
 import { GuestSwitcher, WorkspaceSwitcher } from "./workspace-switcher";
 import { WorkspacePicker, WorkspaceTile } from "./workspace-picker";
@@ -311,6 +310,33 @@ const FeedbackHost = dynamic(
     import("../feedback/feedback-prompt").then((module) => module.FeedbackHost),
   { ssr: false },
 );
+const DesktopSidebar = dynamic(
+  () =>
+    import("../desktop-shell/desktop-sidebar").then(
+      (module) => module.DesktopSidebar,
+    ),
+  { ssr: false },
+);
+const DesktopTopBar = dynamic(
+  () =>
+    import("../desktop-shell/desktop-top-bar").then(
+      (module) => module.DesktopTopBar,
+    ),
+  { ssr: false },
+);
+const DesktopWorkspaceSwitcher = dynamic(
+  () =>
+    import("../desktop-shell/workspace-switcher").then(
+      (module) => module.DesktopWorkspaceSwitcher,
+    ),
+  { ssr: false },
+);
+const DesktopRecents = dynamic(
+  () =>
+    import("../desktop-shell/recents").then((module) => module.DesktopRecents),
+  { ssr: false },
+);
+
 const SettingsMenu = dynamic(
   () => import("./settings-menu").then((module) => module.SettingsMenu),
   { ssr: false },
@@ -399,7 +425,7 @@ function LightboxShellFrame({
     shortcutLabel,
     () => "Ctrl K",
   );
-  const [, setCounts] = useState<CallSummary | null>(cached.counts);
+  const [counts, setCounts] = useState<CallSummary | null>(cached.counts);
   const workspaces = access?.workspaces ?? [];
   const workspacesSettled = access?.status === "ready";
   const [workspaceReloadPending, setWorkspaceReloadPending] = useState(false);
@@ -1601,6 +1627,12 @@ function LightboxShellFrame({
         ? { kind: "personal", role: null }
         : { kind: "unknown", role: null };
 
+  const desktopOptions = { homeHref, uploadHref: newAnalysisHref };
+  const desktopRecentScope =
+    recentContextKey && access?.context?.personId && effectiveTenantId
+      ? JSON.stringify([access.context.personId, effectiveTenantId])
+      : null;
+
   return (
     <div
       ref={shellRef}
@@ -1627,41 +1659,126 @@ function LightboxShellFrame({
         aria-label="Sales Xray navigation"
       >
         {calm ? (
-          <CalmSidebar
+          <DesktopSidebar
             viewer={calmViewer}
-            pathname={shownPath}
-            homeHref={homeHref}
-            uploadHref={newAnalysisHref}
-            collapsed={collapsed}
-            toggle={toggleCollapsed}
-            head={workspaceSwitch}
+            pathname={pathname}
+            options={desktopOptions}
+            workspace={(rail) =>
+              guest ? (
+                workspaceSwitch
+              ) : (
+                <DesktopWorkspaceSwitcher
+                  rail={rail}
+                  workspaces={workspaces}
+                  currentId={effectiveTenantId}
+                  picked={switchingTo}
+                  personName={profileName}
+                  personPhotoUrl={profile?.photo_url}
+                  personEmail={profile?.email}
+                  branding={branding}
+                  pending={chromePending}
+                  open={switcherOpen}
+                  setOpen={setSwitcherOpen}
+                  containerRef={switcherRef}
+                  onSelect={(tenantId) => void handleSelectWorkspace(tenantId)}
+                  invites={invites.invites}
+                  joining={joining}
+                  onJoin={(invite) => void joinInvite(invite)}
+                  onCreate={
+                    invites.live
+                      ? () => {
+                          setSwitcherOpen(false);
+                          setCreateOpen(true);
+                        }
+                      : undefined
+                  }
+                />
+              )
+            }
+            railWorkspace={
+              shownWorkspace ? (
+                <ScreenLink
+                  href="/dashboard"
+                  aria-label="Workspace home"
+                  prefetch={false}
+                >
+                  <WorkspaceTile
+                    workspace={shownWorkspace}
+                    logoUrl={
+                      branding?.tenantId === shownWorkspace.tenant_id
+                        ? branding.logoUrl
+                        : shownWorkspace.logo_url
+                    }
+                    size="sm"
+                    personName={profileName}
+                    personPhotoUrl={profile?.photo_url}
+                    personEmail={profile?.email}
+                  />
+                </ScreenLink>
+              ) : (
+                <BrandLockup href={homeHref} markOnly prefetch={false} />
+              )
+            }
             leadsLive={leadsLive}
             reviewLive={leadsBadgeLive}
-            news={
-              authenticated && !guest
-                ? { unseen: unseenNews, open: openNews }
-                : null
-            }
+            needsReview={counts?.needsAttention ?? 0}
+            unreadChats={unreadChats}
+            onSearch={() => setCommandOpen(true)}
+            searchOpen={commandOpen}
+            shortcut={shortcut}
+            onNews={authenticated && !guest ? openNews : undefined}
+            newsCount={unseenNews}
             bell={bell}
             account={
               authenticated && !guest
                 ? {
-                    label: accountLabel,
-                    href: accountHref,
-                    initials: accountInitials(
-                      profileName,
-                      profile?.email ?? null,
-                    ),
-                    onClick: openAccount,
-                    open: accountCardOpen,
-                    current: place === "account",
+                    name: profileName,
+                    email: profile?.email ?? null,
+                    photoUrl: profile?.photo_url,
+                    open: accountCardOpen && accountView === "main",
+                    onOpen: toggleAccountSheet,
                   }
                 : null
             }
-            logo={
-              <BrandLockup href={homeHref} markOnly={true} prefetch={false} />
+            recents={
+              desktopRecentScope ? (
+                <DesktopRecents
+                  scope={desktopRecentScope}
+                  pathname={pathname}
+                  calls={visibleRecentCalls.map((call, index) => {
+                    const href = callHref(call.id);
+                    return {
+                      href,
+                      title: call.name,
+                      content: (
+                        <RecentCallItem
+                          key={call.id}
+                          index={index}
+                          call={call}
+                          href={href}
+                          mine={ownsCall(call.owner, viewerId)}
+                          owner={
+                            recentsShowOwners
+                              ? call.owner
+                                ? ownerLabel(call.owner, viewerId)
+                                : "You"
+                              : null
+                          }
+                          onChange={(next) => {
+                            updateRecentCall(call.id, next);
+                            if (next === null)
+                              void import("../desktop-shell/recents").then(
+                                ({ removeDesktopRecent }) =>
+                                  removeDesktopRecent(desktopRecentScope, href),
+                              );
+                          }}
+                        />
+                      ),
+                    };
+                  })}
+                />
+              ) : null
             }
-            onAddLead={inOrganisation ? openLeadForm : undefined}
           />
         ) : (
           <>
@@ -2247,85 +2364,100 @@ function LightboxShellFrame({
             ) : null}
           </div>
         ) : null}
-        <header className={styles.topBar}>
-          <div className={styles.topBarLeft}>
-            {pageTitle && (
-              <div className={styles.titleWrap}>
-                <div className={styles.topBarTitle}>
-                  <span className={styles.contextRow}>
-                    {workspaceLabel ? workspaceMark : null}
-                    <span
-                      className={styles.titleContext}
-                      title={
-                        workspaceLabel
-                          ? `Workspace: ${workspaceLabel}`
-                          : undefined
-                      }
-                    >
-                      {workspaceLabel ?? "Sales X-Ray"}
+        {calm ? (
+          <DesktopTopBar
+            pathname={shownPath}
+            fallbackTitle={pageTitle}
+            mainRef={pageRef}
+            viewer={calmViewer}
+            options={desktopOptions}
+            onNew={authenticated && !guest ? () => setAddOpen(true) : undefined}
+            newOpen={addOpen}
+          />
+        ) : (
+          <header className={styles.topBar}>
+            <div className={styles.topBarLeft}>
+              {pageTitle && (
+                <div className={styles.titleWrap}>
+                  <div className={styles.topBarTitle}>
+                    <span className={styles.contextRow}>
+                      {workspaceLabel ? workspaceMark : null}
+                      <span
+                        className={styles.titleContext}
+                        title={
+                          workspaceLabel
+                            ? `Workspace: ${workspaceLabel}`
+                            : undefined
+                        }
+                      >
+                        {workspaceLabel ?? "Sales X-Ray"}
+                      </span>
                     </span>
-                  </span>
-                  {heading ? (
-                    <h1 key={heading.title} className={styles.titleText}>
-                      {heading.title}
-                    </h1>
-                  ) : (
-                    <span key={pageTitle} className={styles.titleText}>
-                      {phoneTab === "ask" ? (
-                        <AskDipakLockup inBar />
-                      ) : (
-                        pageTitle
-                      )}
-                    </span>
-                  )}
+                    {heading ? (
+                      <h1 key={heading.title} className={styles.titleText}>
+                        {heading.title}
+                      </h1>
+                    ) : (
+                      <span key={pageTitle} className={styles.titleText}>
+                        {phoneTab === "ask" ? (
+                          <AskDipakLockup inBar />
+                        ) : (
+                          pageTitle
+                        )}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
-          {/* Pages can host their own toolbar here (the report's sections). */}
-          <div className={styles.topBarCenter} data-shell-toolbar />
-          <div className={styles.topBarRight}>
-            {guest ? null : (
-              <button
-                type="button"
-                className={styles.commandButton}
-                onClick={() => setCommandOpen(true)}
-                aria-haspopup="dialog"
-                aria-expanded={commandOpen}
-                aria-keyshortcuts="Control+K Meta+K"
-              >
-                <Search size={15} aria-hidden="true" />
-                Search
-                <kbd aria-hidden="true">{shortcut}</kbd>
-              </button>
-            )}
-            {authenticated && !guest ? (
-              <button
-                type="button"
-                className={styles.newAnalysisButton}
-                onClick={() => setAddOpen(true)}
-                aria-label="Add a lead, a call or a task"
-                aria-haspopup="dialog"
-                aria-expanded={addOpen}
-              >
-                <Plus size={15} aria-hidden="true" />
-                Add
-              </button>
-            ) : sessionPending && place !== "analyse" ? (
-              <Link className={styles.newAnalysisButton} href={newAnalysisHref}>
-                <Plus size={15} aria-hidden="true" />
-                {UPLOAD_CALLS}
-              </Link>
-            ) : null}
-            <ThemeToggle />
-            <ProfileMenu
-              authenticated={authenticated}
-              accountHref={accountHref}
-              variant="header"
-              pending={chromePending}
-            />
-          </div>
-        </header>
+              )}
+            </div>
+            {/* Pages can host their own toolbar here (the report's sections). */}
+            <div className={styles.topBarCenter} data-shell-toolbar />
+            <div className={styles.topBarRight}>
+              {guest ? null : (
+                <button
+                  type="button"
+                  className={styles.commandButton}
+                  onClick={() => setCommandOpen(true)}
+                  aria-haspopup="dialog"
+                  aria-expanded={commandOpen}
+                  aria-keyshortcuts="Control+K Meta+K"
+                >
+                  <Search size={15} aria-hidden="true" />
+                  Search
+                  <kbd aria-hidden="true">{shortcut}</kbd>
+                </button>
+              )}
+              {authenticated && !guest ? (
+                <button
+                  type="button"
+                  className={styles.newAnalysisButton}
+                  onClick={() => setAddOpen(true)}
+                  aria-label="Add a lead, a call or a task"
+                  aria-haspopup="dialog"
+                  aria-expanded={addOpen}
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  Add
+                </button>
+              ) : sessionPending && place !== "analyse" ? (
+                <Link
+                  className={styles.newAnalysisButton}
+                  href={newAnalysisHref}
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  {UPLOAD_CALLS}
+                </Link>
+              ) : null}
+              <ThemeToggle />
+              <ProfileMenu
+                authenticated={authenticated}
+                accountHref={accountHref}
+                variant="header"
+                pending={chromePending}
+              />
+            </div>
+          </header>
+        )}
         {heading?.description ? (
           <div className={styles.pageDescription}>
             <p>{heading.description}</p>
@@ -2557,6 +2689,7 @@ function LightboxShellFrame({
           the phone sheet can slide away. */}
       {authenticated && (quiet || accountCardOpen) ? (
         <SettingsMenu
+          desktopNew={calm}
           initialView={accountView}
           open={accountCardOpen}
           anchorRef={accountAnchorRef}

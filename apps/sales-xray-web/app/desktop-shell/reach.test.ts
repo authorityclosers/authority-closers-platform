@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { calmAreas, calmPanel, type CalmViewer } from "./calm-areas";
+import { calmAreas, calmPanel, type CalmViewer } from "./route-map";
 import map from "./ia-routes.json";
 
 /**
@@ -12,7 +12,7 @@ import map from "./ia-routes.json";
  * generated from ~/orch/boards/sx-uiux/IA.md §2 by tools/ia_routes.py.
  */
 
-const APP = join(__dirname, "..", "..");
+const APP = join(__dirname, "..");
 
 /** The IA's new canonical pages, not built yet. Only shrinks: a slice that
  *  adds one of these pages removes it here. */

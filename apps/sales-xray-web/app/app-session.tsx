@@ -9,6 +9,7 @@ import { forgetAccess } from "./last-access";
 import { ConsentRenewal } from "./consent-renewal";
 import { PhoneOnboarding } from "./leads/phone-onboarding";
 import { UUID_RE } from "./uuid";
+import { useDesktopUiState } from "./shell/calm/desktop-ui";
 import { PurchaseShell } from "./plans/purchase-shell";
 import styles from "./plans/plans.module.css";
 import { readSalesXrayWorkspaces } from "./sales-xray-workspaces";
@@ -63,7 +64,7 @@ const SHELL_ROUTES = new Set([
   "/outreach",
 ]);
 
-export function isShellRoute(pathname: string | null) {
+export function isShellRoute(pathname: string | null, desktopNew = false) {
   if (!pathname) return false;
   // Static exports use trailing slashes for the same application pages.
   const route = pathname.replace(/\/$/, "") || "/";
@@ -71,6 +72,9 @@ export function isShellRoute(pathname: string | null) {
   const personId = route.match(/^\/organisation\/people\/([^/]+)$/)?.[1];
   return (
     SHELL_ROUTES.has(route) ||
+    // Older already renders a desktop-only page. It also needs the signed-in
+    // workspace provider, so the sidebar's destination can render its list.
+    (desktopNew && route === "/leads/older") ||
     // A section (/settings/team) or a group's page (/settings/group/leads):
     // both inside the signed-in frame (v1.94, owner 22 Nov 2026: the group
     // page showed the signed-out shell, Home / New / Sign in).
@@ -184,18 +188,19 @@ function PurchaseSession({ children }: { children: ReactNode }) {
  */
 export function AppSession({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const inApp =
-    isShellRoute(pathname) ||
-    PURCHASE_ROUTES.has(pathname?.replace(/\/$/, "") ?? "");
+  const { wide, current } = useDesktopUiState();
+  const shellRoute = isShellRoute(pathname, wide && current === "calm");
+  const purchaseRoute = PURCHASE_ROUTES.has(pathname?.replace(/\/$/, "") ?? "");
+  const inApp = shellRoute || purchaseRoute;
   // Sign-in, sign-out and other pages outside the app: the frame this tab
   // last confirmed is forgotten, so no next person meets it (last-access.ts).
   useEffect(() => {
     if (!inApp) forgetAccess();
   }, [inApp]);
-  if (PURCHASE_ROUTES.has(pathname?.replace(/\/$/, "") ?? "")) {
+  if (purchaseRoute) {
     return <PurchaseSession>{children}</PurchaseSession>;
   }
-  if (isShellRoute(pathname)) {
+  if (shellRoute) {
     return (
       <StandaloneStudio>
         {children}

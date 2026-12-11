@@ -1,0 +1,559 @@
+/* Ported from Vitals OS (Vitals Technology Pvt Ltd) ui-shell/kit, eb359fae4, for Authority Closers Sales X-Ray under the owner's instruction of 11 Dec 2026. */
+@media (min-width: 900px) {
+  /* ---------------------------------------------------------------- the sidebar's groups */
+  .groups {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+    flex: 0 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0 -4px 0;
+    padding: 0 4px 12px;
+    scrollbar-width: thin;
+    /* A long list scrolls inside its own box: its lower edge fades, so a row half out of view reads as "more below", not cut. */
+    mask-image: linear-gradient(
+      to bottom,
+      var(--lx-ink) calc(100% - 18px),
+      transparent
+    );
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      var(--lx-ink) calc(100% - 18px),
+      transparent
+    );
+  }
+  .group {
+    display: flex;
+    flex-direction: column;
+  }
+  .groupHead {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 32px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: color-mix(in srgb, var(--lx-ink) 62%, transparent);
+    font: var(--sx-text-label);
+    font-weight: 650;
+    letter-spacing: 0.01em;
+    text-align: left;
+    cursor: pointer;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .groupHead:hover {
+      background: color-mix(in srgb, var(--lx-ink) 5%, transparent);
+      color: var(--lx-ink);
+    }
+  }
+  .groupHead:focus-visible {
+    outline: 2px solid var(--lx-teal);
+    outline-offset: -2px;
+  }
+  .groupHead[data-active] {
+    color: var(--lx-ink);
+  }
+  .groupHead > svg:first-child {
+    flex: none;
+    color: color-mix(in srgb, var(--lx-ink) 45%, transparent);
+  }
+  .groupHead[data-active] > svg:first-child {
+    color: var(--lx-teal);
+  }
+  .groupLabel {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chev {
+    flex: none;
+    transition: transform 160ms ease;
+    color: color-mix(in srgb, var(--lx-ink) 40%, transparent);
+  }
+  .groupHead[aria-expanded="false"] .chev {
+    transform: rotate(-90deg);
+  }
+  .groupItems {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin: 0 0 6px;
+    padding-left: 6px;
+  }
+  .item {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .item > a {
+    flex: 1;
+    min-width: 0;
+  }
+  .item[data-hidden] > a {
+    opacity: 0.45;
+  }
+  .item > a[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    left: -4px;
+    top: 7px;
+    bottom: 7px;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--lx-teal);
+  }
+  .editBtn {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    margin-left: 2px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--lx-muted);
+    cursor: pointer;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .editBtn:hover {
+      background: color-mix(in srgb, var(--lx-ink) 7%, transparent);
+      color: var(--lx-ink);
+    }
+  }
+  .editBtn[aria-pressed="true"] {
+    color: var(--lx-teal);
+  }
+  .editBtn[aria-pressed="true"] svg {
+    fill: currentColor;
+  }
+  .editBtn:focus-visible {
+    outline: 2px solid var(--lx-teal);
+    outline-offset: -1px;
+  }
+  .editBtn:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+  .pinnedTitle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 2px 0 2px;
+    padding: 0 8px;
+    color: var(--lx-muted);
+    font: var(--sx-text-meta);
+    font-weight: 650;
+  }
+  .pinnedTitle svg {
+    color: var(--lx-warning);
+    fill: var(--lx-warning);
+  }
+  .foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 8px;
+    padding: 8px 2px 0;
+    border-top: 1px solid color-mix(in srgb, var(--lx-line) 80%, transparent);
+  }
+  .footBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: color-mix(in srgb, var(--lx-ink) 62%, transparent);
+    font: var(--sx-text-label);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .footBtn:hover {
+      background: color-mix(in srgb, var(--lx-ink) 6%, transparent);
+      color: var(--lx-ink);
+    }
+  }
+  .footBtn:focus-visible {
+    outline: 2px solid var(--lx-teal);
+    outline-offset: -1px;
+  }
+  .footBtn[data-primary] {
+    border-color: color-mix(in srgb, var(--lx-teal) 35%, transparent);
+    color: var(--lx-teal);
+  }
+  .editHint {
+    margin: 0 8px 6px;
+    color: var(--lx-muted);
+    font: var(--sx-text-meta);
+  }
+
+  /* VISUAL-QA (owner, 10 Nov 2026): captions inside the Settings group (You, Company, Admin tools), quieter than the
+   group's own name and aligned with its rows' text, so personal settings and admin tools no longer read as one list. */
+  .clusterTitle {
+    margin: 8px 0 2px;
+    padding: 0 10px;
+    color: color-mix(in srgb, var(--lx-ink) 64%, transparent);
+    font: var(--sx-text-meta);
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .clusterTitle:first-child {
+    margin-top: 2px;
+  }
+  /* VISUAL-QA (13 Nov 2026): the list scrolls in its box; its edges fade while there is more (no overflow, no fade). */
+  @supports (animation-timeline: scroll()) {
+    .groups {
+      animation: navMore linear both;
+      animation-timeline: scroll(self block);
+    }
+    @keyframes navMore {
+      from {
+        mask-image: linear-gradient(
+          to bottom,
+          var(--lx-ink) calc(100% - 36px),
+          transparent
+        );
+      }
+      4%,
+      96% {
+        mask-image: linear-gradient(
+          to bottom,
+          transparent,
+          var(--lx-ink) 20px,
+          var(--lx-ink) calc(100% - 36px),
+          transparent
+        );
+      }
+      to {
+        mask-image: linear-gradient(to bottom, transparent, var(--lx-ink) 20px);
+      }
+    }
+  }
+
+  /* ---------------------------------------------------------------- SIDEBAR-HOVER: groups that open on hover */
+  /* A group's pages fold open and shut: height (a grid row from 0fr to 1fr) and opacity, 200 ms, ease-out. */
+  .fold {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition:
+      grid-template-rows 200ms ease-out,
+      opacity 200ms ease-out;
+  }
+  .fold[data-state="closed"] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  .foldInner {
+    min-height: 0;
+    overflow: hidden;
+  }
+  /* A group the pointer opened (not pinned by a click) wears a soft tint, so it reads as "just showing". */
+  .group {
+    border-radius: 10px;
+    transition: background-color 200ms ease-out;
+  }
+  .group[data-peek] {
+    background: color-mix(in srgb, var(--lx-teal) 6%, transparent);
+  }
+  .group[data-peek] > .item > .groupHead {
+    color: var(--lx-ink);
+  }
+  /* A rail icon's group shows beside the icon, level with it (NAV-CONNECT: with the sidebar open too, over it). */
+  .flyout {
+    position: fixed;
+    z-index: 9000;
+    display: flex;
+    flex-direction: column;
+    width: 262px;
+    max-height: calc(100dvh - 24px);
+    padding: 8px;
+    box-sizing: border-box;
+    border: 1px solid color-mix(in srgb, var(--lx-teal) 22%, var(--lx-line));
+    border-radius: 16px;
+    background: var(--lx-surface);
+    color: var(--lx-ink);
+    box-shadow:
+      var(--lx-shadow-2),
+      0 0 0 4px color-mix(in srgb, var(--lx-teal) 8%, transparent);
+    animation: flyout-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .flyout:not([data-placed]) {
+    visibility: hidden;
+  }
+  /* Its pointer sits at the icon's middle, so the eye goes from the icon straight into the list. */
+  .flyoutArrow {
+    position: absolute;
+    left: -8px;
+    top: calc(var(--flyout-arrow, 22px) - 8px);
+    width: 15px;
+    height: 15px;
+    box-sizing: border-box;
+    transform: rotate(45deg);
+    border-left: 1.5px solid
+      color-mix(in srgb, var(--lx-teal) 45%, var(--lx-line));
+    border-bottom: 1.5px solid
+      color-mix(in srgb, var(--lx-teal) 45%, var(--lx-line));
+    background: var(--lx-surface);
+    border-bottom-left-radius: 3px;
+  }
+  .flyoutHead {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 6px;
+    padding: 4px 6px 8px;
+    border-bottom: 1px solid var(--lx-line);
+  }
+  .flyoutMark {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    color: var(--lx-teal);
+    background: color-mix(in srgb, var(--lx-teal) 12%, transparent);
+  }
+  .flyoutName {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    color: var(--lx-ink);
+    font: var(--sx-text-panel);
+    font-weight: 700;
+  }
+  .flyoutNew {
+    flex: none;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--lx-danger);
+    color: var(--lx-on-teal);
+    font: var(--sx-text-meta);
+    font-weight: 700;
+  }
+  .flyoutList {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .flyoutLink {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 5px 8px;
+    box-sizing: border-box;
+    border-radius: 10px;
+    color: color-mix(in srgb, var(--lx-ink) 86%, transparent);
+    font: var(--sx-text-label);
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 120ms ease-out;
+  }
+  .flyoutLink > svg {
+    flex: none;
+    color: color-mix(in srgb, var(--lx-ink) 48%, transparent);
+  }
+  .flyoutText {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .flyoutText > b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* A page's one line wraps to a second line rather than being cut. */
+  .flyoutText > small {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .flyoutText > b {
+    font-weight: inherit;
+  }
+  .flyoutText > small {
+    color: var(--lx-muted);
+    font: var(--sx-text-meta);
+    font-weight: 400;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .flyoutLink:hover {
+      background: color-mix(in srgb, var(--lx-teal) 8%, transparent);
+      color: var(--lx-ink);
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .flyoutLink:hover > svg {
+      color: var(--lx-teal);
+    }
+  }
+  .flyoutLink:focus-visible {
+    outline: 2px solid var(--lx-teal);
+    outline-offset: -2px;
+  }
+  .flyoutLink[aria-current="page"] {
+    background: color-mix(in srgb, var(--lx-teal) 12%, transparent);
+    color: var(--lx-teal);
+    font-weight: 700;
+  }
+  .flyoutLink[aria-current="page"] > svg {
+    color: var(--lx-teal);
+  }
+  /* While a group shows, everything right of the rail steps back under a light scrim (the rail stays bright), so the card
+   reads as floating over the sidebar and the page and no half-row peeks out beside it. It never takes the pointer. */
+  .flyoutScrim {
+    position: fixed;
+    z-index: 8999;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background: color-mix(in srgb, var(--lx-ink) 24%, transparent);
+    pointer-events: none;
+    animation: scrim-in 160ms ease-out both;
+  }
+  :global(:root[data-theme="dark"]) .flyoutScrim {
+    background: color-mix(in srgb, var(--lx-paper) 26%, transparent);
+  }
+  :global(:root[data-theme="dark"]) .flyout,
+  :global(:root[data-theme="dark"]) .flyoutArrow {
+    background: var(--lx-surface);
+  }
+  :global(:root[data-theme="dark"]) .flyoutText > small {
+    color: var(--lx-muted);
+  }
+  :global(:root[data-theme="dark"]) .flyoutLink > svg {
+    color: var(--lx-muted);
+  }
+  :global(:root[data-theme="dark"]) .flyoutCluster {
+    color: var(--lx-muted);
+  }
+  :global(:root[data-theme="dark"]) .flyout {
+    border-color: color-mix(in srgb, var(--lx-teal) 45%, transparent);
+  }
+  :global(:root[data-theme="dark"]) .flyoutHead {
+    border-bottom-color: var(--lx-line);
+  }
+  @keyframes scrim-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .flyoutScrim {
+      animation: none;
+    }
+  }
+  /* The rail icon's name tip steps aside while its flyout (which names the group) shows. */
+  :global(html[data-sx-rail-flyout]) .tooltipPanel {
+    opacity: 0;
+  }
+  @keyframes flyout-in {
+    from {
+      opacity: 0;
+      transform: translateX(-6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  /* Less motion: groups and the flyout open and shut at once. */
+  @media (prefers-reduced-motion: reduce) {
+    .fold,
+    .group {
+      transition: none;
+    }
+    .flyout {
+      animation: none;
+    }
+  }
+  .fold[data-instant],
+  .group:has(> .fold[data-instant]) {
+    transition: none;
+  }
+  .flyout[data-instant] {
+    animation: none;
+  }
+  .flyoutCluster {
+    margin: 8px 8px 2px;
+    color: var(--lx-muted);
+    font: var(--sx-text-meta);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .flyoutCluster:first-child {
+    margin-top: 2px;
+  }
+  /* A list whose rows have no second line (Settings) uses shorter rows, so a long list stays short. */
+  .flyoutList[data-compact] .flyoutLink {
+    min-height: 34px;
+    padding-block: 3px;
+  }
+  /* A folded sidebar: the card lies over the page itself, so the scrim is lighter (a hover, not a dialog). */
+  /* A one-page group: no card; its icon lights as a card's would while the pointer rests on it. */
+  /* One page: the card is the one link, no header. */
+  .flyout[data-bare] {
+    width: auto;
+    max-width: 262px;
+    padding: 6px;
+  }
+  .flyout[data-bare] .flyoutText > small {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .flyout[data-bare] .flyoutHead {
+    display: none;
+  }
+  .flyoutLink[data-bare] {
+    min-height: 52px;
+    gap: 12px;
+  }
+  .flyoutLink[data-bare] .flyoutText > b {
+    font: var(--sx-text-panel);
+    font-weight: 700;
+  }
+
+  .tooltipWrapper {
+    display: contents;
+  }
+  .tooltipPanel {
+    max-width: 240px;
+    padding: 5px 10px;
+    border: 1px solid var(--lx-line);
+    border-radius: 8px;
+    background: var(--lx-surface);
+    color: var(--lx-ink);
+    box-shadow: var(--lx-shadow-2);
+    font: var(--sx-text-meta);
+  }
+}

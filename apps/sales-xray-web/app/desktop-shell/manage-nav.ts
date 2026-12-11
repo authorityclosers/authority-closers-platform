@@ -14,8 +14,8 @@
  * Company › Workspace, read only; finance Plan & billing first, plus
  * Workspace and Team & roles, read only; sellers no Manage at all.
  */
-import { can, type Capability } from "../../organisation/roles";
-import type { CalmItem, CalmViewer } from "./calm-areas";
+import { can, type Capability } from "../organisation/roles";
+import type { CalmItem, CalmViewer } from "./route-map";
 
 export type ManageGroupKey = "people" | "leads" | "calls" | "company";
 

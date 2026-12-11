@@ -579,7 +579,12 @@ function stubWidth(width: number) {
   vi.stubGlobal(
     "matchMedia",
     vi.fn((query: string) => ({
-      matches: query === "(min-width: 900px)" ? width >= 900 : false,
+      matches:
+        query === "(min-width: 900px)"
+          ? width >= 900
+          : query === "(min-width: 1280px)"
+            ? width >= 1280
+            : false,
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -609,7 +614,7 @@ function clientShell(width: number, ui: "calm" | null) {
   return host;
 }
 
-describe("the calm desktop switch (BUILD-PLAN S1a)", () => {
+describe("the Layout New desktop switch", () => {
   beforeAll(() => {
     (
       globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -626,6 +631,7 @@ describe("the calm desktop switch (BUILD-PLAN S1a)", () => {
     document.documentElement.removeAttribute("data-sx-sidebar");
     try {
       localStorage.removeItem("sx.sidebar.collapsed");
+      localStorage.removeItem("sx.vshell.panel");
     } catch {}
     vi.unstubAllGlobals();
   });
@@ -633,17 +639,22 @@ describe("the calm desktop switch (BUILD-PLAN S1a)", () => {
   it("draws no calm DOM at 390 with the switch on: the phone is today's", () => {
     const off = ids(clientShell(390, null).innerHTML);
     const on = clientShell(390, "calm");
-    expect(on.querySelector("[data-calm-rail], [data-calm-panel]")).toBeNull();
+    expect(on.querySelector("[data-sx-vshell]")).toBeNull();
     expect(ids(on.innerHTML)).toBe(off);
     expect(document.documentElement.getAttribute("data-ui")).toBe("classic");
   });
 
-  it("draws the calm rail and panel at 1440 and leaves the phone's bars alone", () => {
+  it("draws the New rail and panel at 1440 and leaves the phone's bars alone", async () => {
     const off = clientShell(1440, null);
     const on = clientShell(1440, "calm");
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
     const aside = on.querySelector('aside[aria-label="Sales Xray navigation"]');
-    expect(aside?.querySelector("[data-calm-rail]")).not.toBeNull();
-    expect(aside?.querySelector("[data-calm-panel]")).not.toBeNull();
+    expect(aside?.querySelector("#sx-vshell-rail")).not.toBeNull();
+    expect(
+      aside?.querySelector("#sx-vshell-panel:not([hidden])"),
+    ).not.toBeNull();
     // Today's ribbon is not drawn beside it.
     expect(aside?.querySelector("a[data-area]")).toBeNull();
     expect(
@@ -654,11 +665,14 @@ describe("the calm desktop switch (BUILD-PLAN S1a)", () => {
     ).toBe(false);
     expect(
       Array.from(
-        aside?.querySelectorAll<HTMLElement>("a[data-calm-area]") ?? [],
-        (link) => [link.textContent, link.getAttribute("aria-current")],
+        aside?.querySelectorAll<HTMLElement>("a[data-sx-rail]") ?? [],
+        (link) => [
+          link.getAttribute("aria-label"),
+          link.getAttribute("aria-current"),
+        ],
       ),
     ).toEqual([
-      ["Home", "true"],
+      ["Home", "page"],
       ["Tasks", null],
       ["Leads", null],
       ["Chats", null],
@@ -677,9 +691,12 @@ describe("the calm desktop switch (BUILD-PLAN S1a)", () => {
       );
   });
 
-  it("hides and shows the calm panel with [ and keeps focus where it was", () => {
+  it("hides and shows the New panel with [ and keeps focus where it was", async () => {
     const on = clientShell(1440, "calm");
-    const home = on.querySelector<HTMLElement>('a[data-calm-area="home"]')!;
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
+    const home = on.querySelector<HTMLElement>('a[data-sx-rail="home"]')!;
     home.focus();
     const press = () =>
       act(() => {
@@ -687,13 +704,13 @@ describe("the calm desktop switch (BUILD-PLAN S1a)", () => {
           new KeyboardEvent("keydown", { key: "[", bubbles: true }),
         );
       });
-    const panel = () => on.querySelector("[data-calm-panel]")!;
+    const panel = () => on.querySelector("#sx-vshell-panel")!;
     press();
-    expect(panel().hasAttribute("data-collapsed")).toBe(true);
+    expect(panel().hasAttribute("hidden")).toBe(true);
     expect(panel().hasAttribute("inert")).toBe(true);
     expect(document.activeElement).toBe(home);
     press();
-    expect(panel().hasAttribute("data-collapsed")).toBe(false);
+    expect(panel().hasAttribute("hidden")).toBe(false);
     expect(document.activeElement).toBe(home);
   });
 });
