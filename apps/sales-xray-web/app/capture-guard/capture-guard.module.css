@@ -259,3 +259,21 @@
     font-weight: 600;
   }
 }
+
+/* The recording state and its fix on one line under a call (owner, live
+   bench, 12 Dec 2026). */
+@media (max-width: 599.98px) {
+  .track {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .track small,
+  .track .fix,
+  .track a {
+    min-height: 26px;
+    padding-inline: 8px;
+    font-size: var(--sx-text-xs);
+    white-space: nowrap;
+  }
+}
