@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# ac-db-snapshot-plain-migrate: move the plain (unencrypted) Drive snapshot folders into the encrypted
+# Restic repository, then delete each plain folder permanently. Owner approval 11 Dec 2026 ("Allow all
+# three", item 3). Run it ONLY inside ac-infisical-run-backup (RESTIC_PASSWORD = the R2 backups' key).
+#
+# HARD RULE (orchestrator, 11 Dec 2026): a plain folder is deleted only when an encrypted copy of that
+# exact dump exists and verifies: download + decrypt its backup.dump, and its sha256 must equal the
+# plain dump's sha256 (which itself must equal Drive's sha256 and the folder's backup.dump.sha256).
+# If no encrypted copy exists, or the one found is not this dump, a new copy is made FROM the plain
+# folder and verified the same way; if that fails, the plain folder is kept. Nothing else deletes.
+# Folders older than SKIP_OLDER_THAN_H are left to ac-db-snapshot's 14-day rotation. Resumable.
+set -uo pipefail
+: "${RESTIC_PASSWORD:?run inside ac-infisical-run-backup}"
+unset R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_API_TOKEN INFISICAL_TOKEN
+export RESTIC_REPOSITORY="${AC_PLAIN_MIGRATE_REPOSITORY:-rclone:acdrive:AC Backups/postgres-restic}"
+export RCLONE_CONFIG="${AC_PLAIN_MIGRATE_RCLONE_CONFIG:-/root/ac-drive/rclone.conf}"
+export RCLONE_DRIVE_USE_TRASH=false RESTIC_CACHE_DIR="${AC_PLAIN_MIGRATE_CACHE:-/var/cache/ac-db-snapshot-restic}"
+CONF="${AC_DB_SNAPSHOT_CONF:-/etc/ac-db-snapshot.conf}"
+if [[ -e "$CONF" ]]; then  # same allow-listed rclone pacing as ac-db-snapshot
+  while IFS="=" read -r key value; do
+    case "$key" in RCLONE_TPSLIMIT|RCLONE_TPSLIMIT_BURST|RCLONE_DRIVE_PACER_MIN_SLEEP|RCLONE_DRIVE_PACER_BURST|RCLONE_RETRIES|RCLONE_LOW_LEVEL_RETRIES|RCLONE_RETRIES_SLEEP)
+      [[ "$value" =~ ^[0-9]{1,6}(ms|s|m)?$ ]] && export "$key=$value" ;;
+    esac
+  done < "$CONF"
+fi
+W="${AC_PLAIN_MIGRATE_STATE_DIR:-/root/disk-clean-20261211/drive-encrypt}"
+LOG="$W/plain-migrate.log"; DONE="$W/plain-migrate.done"
+SCR="${AC_PLAIN_MIGRATE_SCRATCH:-/srv/authority-closers/recovery-tmp/plain-migrate}"
+SKIP_OLDER_THAN_H="${SKIP_OLDER_THAN_H:-324}"
+DRIVE_BASE="${AC_PLAIN_MIGRATE_DRIVE_BASE:-acdrive:AC Backups/postgres}"
+mkdir -p "$W"; touch "$DONE"
+ts() { date -u +%FT%TZ; }
+short() { if [[ -n "$1" ]]; then echo "${1:0:12}"; else echo none; fi; }
+log() { printf '%s %s\n' "$(ts)" "$*" >> "$LOG"; }
+R() { nice -n 10 restic --retry-lock 15m "$@"; }
+C() { nice -n 19 rclone "$@"; }
+gate() { while (( $(cut -d. -f1 /proc/loadavg) >= ${AC_PLAIN_MIGRATE_MAX_LOAD:-8} )); do sleep 30; done; }
+
+# Prints the sha256 of the backup.dump decrypted from snapshot $1, or nothing.
+decrypted_sha() {
+  local id="$1" chk="$SCR/check" dump_path
+  dump_path=$(R ls --json "$id" 2>/dev/null | python3 -c '
+import json,sys
+for l in sys.stdin:
+    try: o=json.loads(l)
+    except ValueError: continue
+    if o.get("struct_type")=="node" and o.get("name")=="backup.dump": print(o["path"]); break')
+  [[ -n "$dump_path" ]] || return 0
+  rm -rf -- "$chk"; mkdir -p -m 0700 "$chk"
+  if R restore "$id" --target "$chk" --include "$dump_path" --quiet >/dev/null 2>&1 && [[ -f "$chk$dump_path" ]]; then
+    sha256sum "$chk$dump_path" | cut -d' ' -f1
+  fi
+  rm -rf -- "$chk"
+}
+
+log "== start pid $$ envs=${ENVS:-staging production}"
+for env in ${ENVS:-staging production}; do
+  base="$DRIVE_BASE/$env"
+  mapfile -t dirs < <(C lsf --dirs-only "$base" 2>/dev/null | sed 's#/$##' | sort -r)
+  log "$env: ${#dirs[@]} plain folders on Drive"
+  for d in "${dirs[@]}"; do
+    [[ "$d" =~ ^([0-9]{8}T[0-9]{6}Z)-([A-Za-z0-9._-]+)$ ]] || { log "SKIP $env/$d: unexpected name"; continue; }
+    grep -qxF "$env/$d" "$DONE" && continue
+    stamp="${BASH_REMATCH[1]}"; label="${BASH_REMATCH[2]}"
+    at="${stamp:0:4}-${stamp:4:2}-${stamp:6:2} ${stamp:9:2}:${stamp:11:2}:${stamp:13:2}"
+    age_h=$(( ( $(date -u +%s) - $(date -u -d "$at" +%s) ) / 3600 ))
+    if (( age_h >= SKIP_OLDER_THAN_H )); then log "LEAVE $env/$d: ${age_h} h old, the 14-day rotation deletes it"; continue; fi
+    gate
+    src="$SCR/$env-snapshots/$d"
+    rm -rf -- "$src"; mkdir -p -m 0700 "$src"
+    # 1. the plain dump: Drive's sha256 == downloaded file == the folder's own .sha256
+    drive_sha=$(C hashsum sha256 "$base/$d" --include backup.dump 2>/dev/null | awk '{print $1}')
+    if ! C copy "$base/$d" "$src" 2>/dev/null; then log "FAIL $env/$d: download; plain kept"; rm -rf -- "$src"; continue; fi
+    file_sha=$(cut -d' ' -f1 "$src/backup.dump.sha256" 2>/dev/null)
+    plain_sha=$(sha256sum "$src/backup.dump" 2>/dev/null | cut -d' ' -f1)
+    if [[ ! "$plain_sha" =~ ^[0-9a-f]{64}$ || "$plain_sha" != "$drive_sha" || "$plain_sha" != "$file_sha" ]]; then
+      log "FAIL $env/$d: plain copy inconsistent (local=${plain_sha:0:12} drive=${drive_sha:0:12} file=${file_sha:0:12}); plain kept"
+      rm -rf -- "$src"; continue
+    fi
+    # 2. an encrypted copy of THIS dump: reuse one only if it decrypts to the same sha256
+    how=existing; dec=""
+    id=$(R snapshots --json --tag "ac-db-snapshot,environment=$env" 2>/dev/null | python3 -c '
+import json,sys
+d=sys.argv[1]
+for s in json.load(sys.stdin):
+    if any(("/"+d+"/") in (p+"/") for p in s.get("paths",[])): print(s["id"]); break' "$d")
+    if [[ -n "$id" ]]; then
+      dec=$(decrypted_sha "$id")
+      if [[ "$dec" != "$plain_sha" ]]; then
+        log "NOTE $env/$d: encrypted ${id:0:12} is not this dump (decrypt sha256 $(short "$dec")); making a new copy from the plain folder"
+        id=""; dec=""
+      fi
+    fi
+    if [[ -z "$id" ]]; then
+      how=new
+      files=("$src/backup.dump" "$src/backup.dump.sha256")
+      for f in receipt.json alembic.txt; do [[ -e "$src/$f" ]] && files+=("$src/$f"); done
+      id=$(R backup --json --host ac-kvm4-prod --time "$at" --tag ac-db-snapshot --tag "environment=$env" \
+             --tag "label=$label" --tag migrated-from-plain "${files[@]}" 2>/dev/null |
+           python3 -c 'import json,sys
+ids=[json.loads(l).get("snapshot_id") for l in sys.stdin if "\"message_type\":\"summary\"" in l]
+print(ids[-1] if ids and ids[-1] else "")')
+      [[ "$id" =~ ^[0-9a-f]{64}$ ]] || { log "FAIL $env/$d: encrypted backup; plain kept"; rm -rf -- "$src"; continue; }
+      dec=$(decrypted_sha "$id")
+    fi
+    # 3. the hard rule, checked once more right before the delete
+    if [[ "$dec" != "$plain_sha" ]]; then
+      log "FAIL $env/$d: decrypt check of ${id:0:12} ($(short "$dec")) != plain ${plain_sha:0:12}; plain kept"
+      rm -rf -- "$src"; continue
+    fi
+    out=$(C purge "$base/$d" --drive-use-trash=false -v 2>&1 | grep -v client_id | tr '\n' ' ')
+    if C lsf "$base/$d" >/dev/null 2>&1; then log "FAIL $env/$d: purge did not remove the folder (${out:0:120})"; else
+      log "DELETED $env/$d plain (permanent) after encrypted ${id:0:12} ($how) decrypt sha256 ${dec:0:16} == plain"
+      echo "$env/$d" >> "$DONE"
+    fi
+    rm -rf -- "$src"
+    sleep "${PAUSE_S:-10}"
+  done
+done
+log "== end"

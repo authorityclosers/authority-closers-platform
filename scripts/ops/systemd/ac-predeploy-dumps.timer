@@ -1,0 +1,10 @@
+[Unit]
+Description=Hourly pre-deploy dump encryption and local retention
+
+[Timer]
+OnCalendar=*:25
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# ac-predeploy-dumps: owner of the release engine's pre-deploy dumps (11 Dec 2026, orchestrator decision).
+# /srv/authority-closers/backups/application/<env>/<ts>-pre-<40 hex>.<6>.dump
+# 1. Each dump gets an encrypted copy in the Drive Restic repository (same key handling as the R2 copies:
+#    the R2 Restic password from the Infisical backup identity, only inside ac-infisical-run-backup),
+#    read back and decrypted; its sha256 must equal the local file's. Verified copies are recorded.
+# 2. Ladder in the repository, like the R2 logical copies: everything 27 h, then daily 14 / weekly 8 /
+#    monthly 6 per environment.
+# 3. Local: the newest KEEP_LOCAL dumps per environment stay on ac (as the janitor kept 3); an older
+#    one is removed only when a verified encrypted copy of those exact bytes is recorded.
+# Exit 1 when any dump could not be encrypted and verified (the unit then fails loudly).
+set -uo pipefail
+if [[ "${1:-}" != --inner ]]; then
+  exec "${AC_PREDEPLOY_WRAPPER:-/usr/local/sbin/ac-infisical-run-backup}" -- "$(readlink -f "$0")" --inner
+fi
+: "${RESTIC_PASSWORD:?run inside ac-infisical-run-backup}"
+unset R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_API_TOKEN INFISICAL_TOKEN
+export RESTIC_REPOSITORY="${AC_PREDEPLOY_REPOSITORY:-rclone:acdrive:AC Backups/postgres-restic}"
+export RCLONE_CONFIG="${AC_PREDEPLOY_RCLONE_CONFIG:-/root/ac-drive/rclone.conf}"
+export RCLONE_DRIVE_USE_TRASH=false RESTIC_CACHE_DIR="${AC_PREDEPLOY_CACHE:-/var/cache/ac-db-snapshot-restic}"
+CONF="${AC_DB_SNAPSHOT_CONF:-/etc/ac-db-snapshot.conf}"
+if [[ -e "$CONF" ]]; then  # same allow-listed rclone pacing as ac-db-snapshot
+  while IFS="=" read -r key value; do
+    case "$key" in RCLONE_TPSLIMIT|RCLONE_TPSLIMIT_BURST|RCLONE_DRIVE_PACER_MIN_SLEEP|RCLONE_DRIVE_PACER_BURST|RCLONE_RETRIES|RCLONE_LOW_LEVEL_RETRIES|RCLONE_RETRIES_SLEEP)
+      [[ "$value" =~ ^[0-9]{1,6}(ms|s|m)?$ ]] && export "$key=$value" ;;
+    esac
+  done < "$CONF"
+fi
+ROOT="${AC_PREDEPLOY_ROOT:-/srv/authority-closers/backups/application}"
+STATE="${AC_PREDEPLOY_STATE:-/var/lib/ac-predeploy-dumps}"
+KEEP_LOCAL="${KEEP_LOCAL:-3}"
+VERIFIED="$STATE/verified.tsv"
+install -d -m 0700 "$STATE" "$RESTIC_CACHE_DIR"; touch "$VERIFIED"
+R() { nice -n 10 restic --retry-lock 15m "$@"; }
+recorded() { grep -qF "$(printf '%s\t%s\t' "$1" "$2")" "$VERIFIED"; }
+
+decrypted_sha() {  # sha256 of the file $2 restored from snapshot $1, or nothing
+  local chk
+  chk=$(mktemp -d "${TMPDIR:-/var/tmp}/ac-predeploy-verify.XXXXXX")
+  if R restore "$1" --target "$chk" --include "$2" --quiet >/dev/null 2>&1 && [[ -f "$chk$2" ]]; then
+    sha256sum "$chk$2" | cut -d' ' -f1
+  fi
+  rm -rf -- "$chk"
+}
+
+rc=0
+for env in production staging; do
+  dir="$ROOT/$env"
+  [[ -d "$dir" && ! -L "$dir" ]] || continue
+  mapfile -t dumps < <(find "$dir" -maxdepth 1 -type f -regextype posix-extended \
+    -regex '.*/[0-9]{8}T[0-9]{6}Z-pre-[0-9a-f]{40}\.[A-Za-z0-9]{6}\.dump' | sort)
+  for f in "${dumps[@]}"; do
+    sha=$(sha256sum "$f" | cut -d' ' -f1)
+    recorded "$f" "$sha" && continue
+    b=$(basename "$f")
+    at="${b:0:4}-${b:4:2}-${b:6:2} ${b:9:2}:${b:11:2}:${b:13:2}"
+    id=$(R backup --json --host ac-kvm4-prod --time "$at" --tag predeploy-dump --tag "environment=$env" "$f" 2>/dev/null |
+         python3 -c 'import json,sys
+ids=[json.loads(l).get("snapshot_id") for l in sys.stdin if "\"message_type\":\"summary\"" in l]
+print(ids[-1] if ids and ids[-1] else "")')
+    dec=""
+    [[ "$id" =~ ^[0-9a-f]{64}$ ]] && dec=$(decrypted_sha "$id" "$f")
+    if [[ -n "$dec" && "$dec" == "$sha" ]]; then
+      printf '%s\t%s\t%s\n' "$f" "$sha" "$id" >> "$VERIFIED"
+      echo "encrypted: $env $b -> ${id:0:12}, decrypt sha256 ${sha:0:16} verified" >&2
+    else
+      echo "PRE-DEPLOY DUMP NOT ENCRYPTED: $env $b (kept on ac)" >&2
+      rc=1
+    fi
+  done
+  R --quiet forget --tag "predeploy-dump,environment=$env" --group-by host \
+    --keep-within 27h --keep-daily 14 --keep-weekly 8 --keep-monthly 6 --prune >/dev/null 2>&1 ||
+    echo "encrypted: WARNING pre-deploy retention (forget/prune) did not complete for $env" >&2
+  # Local retention: never remove one of the newest KEEP_LOCAL, never one without a verified copy.
+  (( ${#dumps[@]} > KEEP_LOCAL )) || continue
+  for f in "${dumps[@]:0:${#dumps[@]}-KEEP_LOCAL}"; do
+    sha=$(sha256sum "$f" | cut -d' ' -f1)
+    if recorded "$f" "$sha"; then
+      rm -f -- "$f" && echo "local: removed $env $(basename "$f") (verified encrypted copy)" >&2
+    else
+      echo "local: kept $env $(basename "$f") (no verified encrypted copy)" >&2
+    fi
+  done
+done
+exit "$rc"

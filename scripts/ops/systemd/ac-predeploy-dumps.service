@@ -1,0 +1,9 @@
+[Unit]
+Description=Encrypt and verify the release engine pre-deploy dumps, then keep the newest 3 per environment (11 Dec 2026)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ac-predeploy-dumps
+Nice=10
+IOSchedulingClass=idle
