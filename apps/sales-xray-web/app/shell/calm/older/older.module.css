@@ -24,7 +24,7 @@
   .heading h1,
   .settingsHeading h1 {
     font: var(--sx-text-title);
-    font-size: 24px;
+    font-size: var(--sx-text-xl);
     font-weight: 700;
     margin: 0;
     grid-column: 1 / -1;
@@ -301,7 +301,7 @@
 
   .card h2 {
     font: var(--sx-text-body);
-    font-size: 17px;
+    font-size: var(--sx-text-md);
     font-weight: 700;
     margin: 0 0 6px;
   }
