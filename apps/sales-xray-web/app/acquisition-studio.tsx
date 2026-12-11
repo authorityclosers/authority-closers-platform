@@ -132,7 +132,7 @@ import { startAnalysis } from "./analysis-start";
 import { reconcileSource, sendSource } from "./new-analysis/source-upload";
 import { useWorkspaceAccess } from "./workspace-access";
 import { useCanHere } from "./workspace-role";
-import { scoringPending } from "./xray-report/structure";
+import { brain4Pending, scoringPending } from "./xray-report/structure";
 import { autoCallTitle, fallbackCallTitle } from "./call-auto-title";
 import {
   forgetAnalyseClick,
@@ -1765,12 +1765,20 @@ export function AcquisitionStudio({
 
   // Owner 18 Oct: pointer scores land a few minutes after the report. While
   // the server says "scoring", re-read the call quietly and swap the scores in.
-  const scoringRunId =
-    result && scoringPending(result.report.structure) ? result.runId : null;
+  // Its Brain 4.0 read (the 18 skills) lands seconds after the scores, so keep
+  // re-reading a little longer until it is in (Dipak, 11 Dec: 27 still showed).
+  const reportStructure = result?.report.structure;
+  const waitingFor = scoringPending(reportStructure)
+    ? "scores"
+    : brain4Pending(reportStructure)
+      ? "brain4"
+      : null;
+  const scoringRunId = result && waitingFor ? result.runId : null;
   useEffect(() => {
-    if (!submission || !scoringRunId || review.requested) return;
+    if (!submission || !scoringRunId || !waitingFor || review.requested) return;
     const abort = new AbortController();
     const bound = submission;
+    const [every, most] = waitingFor === "scores" ? [45_000, 20] : [15_000, 12];
     let tries = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = async () => {
@@ -1779,7 +1787,11 @@ export function AcquisitionStudio({
         const observed = await observeSubmission(bound, abort.signal);
         if (abort.signal.aborted) return;
         const next = observed.result;
-        if (next && !scoringPending(next.report.structure)) {
+        const waiting =
+          waitingFor === "scores"
+            ? scoringPending(next?.report.structure)
+            : brain4Pending(next?.report.structure);
+        if (next && !waiting) {
           setResult((current) =>
             current &&
             bindingRef.current === bound.id &&
@@ -1792,14 +1804,14 @@ export function AcquisitionStudio({
       } catch {
         if (abort.signal.aborted) return;
       }
-      if (tries < 20) timer = setTimeout(() => void check(), 45_000);
+      if (tries < most) timer = setTimeout(() => void check(), every);
     };
-    timer = setTimeout(() => void check(), 45_000);
+    timer = setTimeout(() => void check(), every);
     return () => {
       abort.abort();
       clearTimeout(timer);
     };
-  }, [submission, scoringRunId, review.requested]);
+  }, [submission, scoringRunId, waitingFor, review.requested]);
 
   // Owner 18 Oct: a call without a name is named from its report summary
   // (company, person or topic) the first time its owner opens the report.

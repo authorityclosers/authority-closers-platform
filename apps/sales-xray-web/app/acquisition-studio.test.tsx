@@ -1569,6 +1569,44 @@ it("opens a normally saved call when its session remains valid", async () => {
   expect(container.textContent).not.toContain("Start a new call");
 });
 
+it("re-reads a scored report until its Brain 4.0 read (the 18 skills) is in, then stops", async () => {
+  existing = true;
+  accepted = true;
+  localStorage.setItem("ac.xray.submission.v1", submissionId);
+  const content = envelope.report.content as Record<string, unknown>;
+  const scored = {
+    version: "report-structure/1",
+    review_status: "ai_draft_not_dipak_reviewed",
+  };
+  const withStructure = (structure: Record<string, unknown>) => ({
+    ...envelope,
+    report: { ...envelope.report, content: { ...content, structure } },
+  });
+  const reads = () =>
+    calls.filter((call) => call.path.endsWith("/report")).length;
+  const wait = async (ms: number) => {
+    await act(async () => {
+      vi.advanceTimersByTime(ms);
+    });
+    await flush();
+  };
+  reportBody = withStructure(scored);
+  await mount();
+  const opened = reads();
+  // Scores in, the 18-skill read not yet: one quiet re-read every 15 s.
+  await wait(15_000);
+  expect(reads()).toBe(opened + 1);
+  reportBody = withStructure({
+    ...scored,
+    brain4: { status: "beta", version: "brain4-review/1", dimensions: [] },
+  });
+  await wait(15_000);
+  expect(reads()).toBe(opened + 2);
+  // The read is in: no more re-reads.
+  await wait(120_000);
+  expect(reads()).toBe(opened + 2);
+});
+
 it("keeps a deep-linked call neutral until its owner read returns, then opens its report", async () => {
   existing = true;
   accepted = true;
