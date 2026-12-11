@@ -76,15 +76,11 @@ describe("the calm side panel", () => {
     ).toEqual(["People", "Leads", "Calls", "Company"]);
     expect(rows()).toEqual([
       ["Team & roles", "/settings/team", "page"],
-      ["Targets & nudges", "/dashboard", null],
-      ["Facebook & forms", "/settings/sources", null],
-      ["Choose forms", "/settings/sources", null],
+      ["Lead sources", "/settings/sources", null],
       ["Who gets which leads", "/settings/lead-rules", null],
       ["Lead stages", "/settings/stages", null],
       ["Keep lists fresh", "/settings/keep-lists-fresh", null],
-      ["Other lead sources", "/settings/sources", null],
       ["Messages & AI replies", "/settings/ai-replies", null],
-      ["Tags", "/leads", null],
       ["Recordings & phones", "/settings/phones", null],
       ["AI on calls", "/settings/call-ai", null],
       ["Alert sounds", "/settings/team-sounds", null],
@@ -92,7 +88,6 @@ describe("the calm side panel", () => {
       ["Plan & billing", "/settings/plan", null],
       ["Connections", "/settings/apps", null],
       ["Developers", "/settings/developers", null],
-      ["Notification defaults", "/dashboard", null],
     ]);
   });
 

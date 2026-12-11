@@ -92,8 +92,6 @@ function Sidebar({
       window.removeEventListener(OLDER_CHANGED, read);
     };
   }, [key, scope]);
-  const manages =
-    viewer.kind === "organisation" && can(viewer.role, "leads.manage");
   return (
     <>
       <CalmRail
@@ -119,11 +117,9 @@ function Sidebar({
             nameStyle={{}}
           />
         }
-        // The Setup guide sits at the panel's foot for those who set the
-        // workspace up, everywhere but Home (A, Final round 3).
-        setupHref={
-          manages && lit !== "home" && lit !== null ? "/settings" : null
-        }
+        // No Setup guide row until the guide has its own page: "/settings"
+        // was a dead click from Leads (owner, 11 Dec: "clicks go waste").
+        setupHref={null}
         onAddLead={onAddLead}
         older={older?.key === key ? older.count : undefined}
       />
