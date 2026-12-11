@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { AnswerBlock, type AskFn } from "./answer-blocks";
 import css from "./chat.module.css";
 
 /**
@@ -7,18 +8,63 @@ import css from "./chat.module.css";
  * "ChatGPT jaisa"). React escapes every piece of text, so nothing the
  * model writes becomes HTML. Approved lessons never come through here.
  */
-export function AnswerMarkdown({ text }: { text: string }) {
-  const blocks = tidy(text)
-    .split(/\n{2,}/)
-    .map((block) => block.replace(/^\n+|\n+$/g, ""))
-    .filter(Boolean);
+export function AnswerMarkdown({
+  text,
+  onAsk,
+}: {
+  text: string;
+  onAsk?: AskFn;
+}) {
   return (
     <span className={css.md}>
-      {blocks.map((block, index) => (
-        <Block key={index} block={block} />
-      ))}
+      {pieces(text).map((piece, index) =>
+        piece.fence !== undefined ? (
+          piece.fence.startsWith("sx-") ? (
+            <AnswerBlock
+              key={index}
+              kind={piece.fence.slice(3)}
+              body={piece.text}
+              open={piece.open}
+              onAsk={onAsk}
+            />
+          ) : (
+            <span key={index} className={css.mdCode}>
+              {piece.text}
+            </span>
+          )
+        ) : (
+          tidy(piece.text)
+            .split(/\n{2,}/)
+            .map((block) => block.replace(/^\n+|\n+$/g, ""))
+            .filter(Boolean)
+            .map((block, inner) => (
+              <Block key={`${index}-${inner}`} block={block} />
+            ))
+        ),
+      )}
     </span>
   );
+}
+
+type Piece = { text: string; fence?: string; open?: boolean };
+
+/** Text and fenced blocks in order; a fence still arriving is "open". */
+function pieces(raw: string): Piece[] {
+  const text = raw.replace(/\r\n?/g, "\n");
+  const out: Piece[] = [];
+  const fence = /```([\w-]*)[^\S\n]*\n?([\s\S]*?)(```|$)/g;
+  let at = 0;
+  for (const match of text.matchAll(fence)) {
+    if (match.index > at) out.push({ text: text.slice(at, match.index) });
+    out.push({
+      text: match[2].replace(/\n$/, ""),
+      fence: match[1].toLowerCase(),
+      open: match[3] !== "```",
+    });
+    at = match.index + match[0].length;
+  }
+  if (at < text.length) out.push({ text: text.slice(at) });
+  return out;
 }
 
 const BULLET = /^\s*(?:[-*•])\s+/;

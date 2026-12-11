@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Menu, SquarePen, ArrowLeft, Languages } from "lucide-react";
+import { Menu, SquarePen, ArrowLeft } from "lucide-react";
 import { BrandMark } from "../shell/brand-lockup";
 import { useBackClose } from "../ui/back-close";
 import { useTabAgain } from "../shell/tab-again";
@@ -93,7 +93,9 @@ export function ChatHome({
   const access = useWorkspaceAccess();
   const today = new Date().toISOString().slice(0, 10);
   const copy = recoveryCopy(
-    state.pending?.language ?? state.language,
+    state.pending?.language && state.pending.language !== "auto"
+      ? state.pending.language
+      : state.language,
     state.pending?.text,
   );
   const accept = useCallback(
@@ -106,7 +108,10 @@ export function ChatHome({
   const lost = useCallback(
     () =>
       recoveryCopy(
-        stateRef.current.pending?.language ?? stateRef.current.language,
+        stateRef.current.pending?.language &&
+          stateRef.current.pending.language !== "auto"
+          ? stateRef.current.pending.language
+          : stateRef.current.language,
         stateRef.current.pending?.text,
       ).lost,
     [],
@@ -400,10 +405,9 @@ export function ChatHome({
             text,
             after: chatMode ? (thread?.messages.at(-1)?.id ?? null) : null,
             ...(suggestion ? { suggestion_id: suggestion.id } : {}),
-            language:
-              current.language === "auto"
-                ? (actionLanguage ?? "auto")
-                : current.language,
+            // Always detected from the words; an old saved choice no
+            // longer pins it, since there is no picker to undo it.
+            language: actionLanguage ?? "auto",
           };
     if (!chatMode) setThread(null);
     setChatMode(true);
@@ -827,24 +831,9 @@ export function ChatHome({
           )}
         </div>
         <div className={css.composer} data-notice-bar="">
-          <label className={css.language}>
-            <Languages size={20} aria-hidden="true" />
-            <span className={css.srOnly}>Reply language</span>
-            <select
-              id="chat-language"
-              aria-label="Reply language"
-              value={state.language}
-              onChange={(event) =>
-                update({ language: event.target.value as Language })
-              }
-            >
-              <option value="auto">Auto</option>
-              <option value="en">EN</option>
-              <option value="hi">हि</option>
-              <option value="mr">म</option>
-              <option value="hinglish">Hinglish</option>
-            </select>
-          </label>
+          {/* No language picker: Dipak answers in the language you write
+              or speak (owner, 12 Dec 2026: "language ka option dene ki koi
+              zarurat nahi"). */}
           <MentorComposer
             compact
             home={!chatMode && mentor}
@@ -857,7 +846,7 @@ export function ChatHome({
                 : state.draft
             }
             onChange={(draft) => update({ draft })}
-            voiceLanguage={speechLanguage(state.language, latest?.language)}
+            voiceLanguage={speechLanguage("auto", latest?.language)}
             onSend={(text) => void send(text)}
             busy={busy || !loaded || waiting}
           />

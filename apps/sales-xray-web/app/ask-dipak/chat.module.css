@@ -736,3 +736,347 @@
   color: var(--sx-ink);
   font-weight: 700;
 }
+
+/* Interactive pieces inside an answer (owner, 12 Dec 2026: "interactive
+   UI ... baap level"). One card language: surface, hairline, 16 px corners;
+   at most two actions; never a scroll inside a card. */
+.mdCode {
+  display: block;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(
+    --sx-fill-soft,
+    color-mix(in oklab, var(--sx-ink) 6%, var(--sx-surface))
+  );
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--sx-text-sm);
+  white-space: pre-wrap;
+}
+.block {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--sx-line);
+  border-radius: 16px;
+  background: var(--sx-surface);
+  box-shadow: 0 6px 18px -14px
+    color-mix(in oklab, var(--sx-ink) 60%, transparent);
+  white-space: normal;
+  animation: block-in 260ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+.blockHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.blockTitle {
+  display: block;
+  color: var(--sx-ink);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+.blockCount {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.block .blockTool {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.blockLoading {
+  display: flex;
+  height: 56px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border: 1px dashed var(--sx-line-strong);
+  border-radius: 16px;
+  color: var(--sx-accent);
+}
+.blockLoading > span {
+  height: 10px;
+  flex: 1;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--sx-line) 0%,
+    color-mix(in oklab, var(--sx-accent) 18%, var(--sx-surface)) 50%,
+    var(--sx-line) 100%
+  );
+  background-size: 200% 100%;
+  animation: block-shimmer 1.2s linear infinite;
+}
+.choiceList {
+  display: grid;
+  gap: 8px;
+}
+.block .choice {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 12px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: start;
+  transition:
+    transform 120ms,
+    background-color 160ms,
+    border-color 160ms;
+}
+.block .choice:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.block .choice:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.choiceLetter {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sx-accent-soft);
+  color: var(--sx-accent);
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+}
+.block .choice[data-state="chosen"] {
+  border-color: var(--sx-accent);
+  background: color-mix(in oklab, var(--sx-accent) 8%, var(--sx-surface));
+}
+.block .choice[data-state="right"] {
+  border-color: var(--sx-good);
+  background: color-mix(in oklab, var(--sx-good) 12%, var(--sx-surface));
+  animation: choice-pop 280ms cubic-bezier(0.2, 0, 0, 1.4);
+}
+.block .choice[data-state="right"] .choiceLetter {
+  background: var(--sx-good);
+  color: var(--sx-surface);
+}
+.block .choice[data-state="wrong"] {
+  border-color: var(--sx-bad);
+  background: color-mix(in oklab, var(--sx-bad) 10%, var(--sx-surface));
+  animation: choice-shake 320ms;
+}
+.block .choice[data-state="wrong"] .choiceLetter {
+  background: var(--sx-bad);
+  color: var(--sx-surface);
+}
+.choiceWhy {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--sx-accent-soft);
+  color: var(--sx-ink);
+  animation: block-in 240ms both;
+}
+.scriptLine {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--sx-ink) 5%, var(--sx-surface));
+}
+.scriptLine[data-who="you"] {
+  margin-inline-start: 24px;
+  background: var(--sx-accent-soft);
+}
+.scriptLine[data-who="buyer"] {
+  margin-inline-end: 24px;
+}
+.scriptLine > small {
+  grid-column: 1;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+}
+.scriptLine > span {
+  grid-column: 1;
+}
+.block .lineCopy {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sx-surface);
+  color: var(--sx-accent);
+}
+.block .step {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 2px;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: start;
+}
+.stepBox {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  border: 2px solid var(--sx-line-strong);
+  border-radius: 8px;
+  color: var(--sx-surface);
+  transition:
+    background-color 160ms,
+    border-color 160ms;
+}
+.block .step[data-done] .stepBox {
+  border-color: var(--sx-accent);
+  background: var(--sx-accent);
+  animation: choice-pop 240ms cubic-bezier(0.2, 0, 0, 1.4);
+}
+.block .step[data-done] > span:last-child {
+  color: var(--sx-muted);
+  text-decoration: line-through;
+}
+.compareRow {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-inline-start: 3px solid var(--sx-line-strong);
+  border-radius: 4px 12px 12px 4px;
+  background: color-mix(in oklab, var(--sx-ink) 4%, var(--sx-surface));
+}
+.compareRow > small {
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+}
+.compareRow[data-tone="weak"] {
+  border-color: var(--sx-bad);
+}
+.compareRow[data-tone="weak"] > small {
+  color: var(--sx-bad);
+}
+.compareRow[data-tone="better"] {
+  border-color: var(--sx-good);
+  background: color-mix(in oklab, var(--sx-good) 8%, var(--sx-surface));
+}
+.compareRow[data-tone="better"] > small {
+  color: var(--sx-good);
+}
+.block[data-block="action"] {
+  border-color: color-mix(in oklab, var(--sx-accent) 40%, var(--sx-line));
+  background: linear-gradient(
+    160deg,
+    color-mix(in oklab, var(--sx-accent) 7%, var(--sx-surface)),
+    var(--sx-surface)
+  );
+}
+.actionHead {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.actionHead small {
+  display: block;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+.actionMark {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+}
+.actionButtons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.block .actionCancel,
+.block .actionGo {
+  min-height: 44px;
+  border-radius: var(--sx-radius-pill);
+  font: inherit;
+  font-weight: 700;
+}
+.block .actionCancel {
+  border: 1px solid var(--sx-line-strong);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+}
+.block .actionGo {
+  border: 0;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+}
+.block .actionGo:disabled,
+.block .actionCancel:disabled {
+  opacity: 0.6;
+}
+.actionNote {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+@keyframes block-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes block-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes choice-pop {
+  50% {
+    transform: scale(1.03);
+  }
+}
+@keyframes choice-shake {
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .block,
+  .choiceWhy,
+  .choice,
+  .stepBox,
+  .blockLoading > span {
+    animation: none !important;
+    transition: none;
+  }
+}
