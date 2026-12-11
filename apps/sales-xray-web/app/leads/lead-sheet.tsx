@@ -46,6 +46,8 @@ import {
   Trash2,
   Workflow,
   X,
+  Info,
+  Plus,
   ListChecks,
   ListPlus,
   Sparkles,
@@ -3212,7 +3214,7 @@ export function History({
             days &&
             (position === 0 || dayLabel(lines[position - 1].at) !== day) ? (
               <li className={page.tlDay} aria-hidden="true">
-                {day}
+                <span>{day}</span>
               </li>
             ) : null;
           if (item.chat)
@@ -3497,10 +3499,14 @@ function SimulatedCall({
       aria-live="polite"
       data-sample=""
     >
-      <div className={styles.panelHead}>
-        <h3>Call recording</h3>
-        {state === "done" ? <Badge tone="good">Added</Badge> : null}
-      </div>
+      {state === "idle" ? (
+        <h3 className={styles.srOnly}>Call recording</h3>
+      ) : (
+        <div className={styles.panelHead}>
+          <h3>Call recording</h3>
+          {state === "done" ? <Badge tone="good">Added</Badge> : null}
+        </div>
+      )}
       {state === "idle" ? (
         <button
           type="button"
@@ -3512,7 +3518,7 @@ function SimulatedCall({
           </span>
           <span>
             <strong>Recorded this call?</strong>
-            <small>Upload it and get its Report here.</small>
+            <small>Upload it to get its Report.</small>
           </span>
           <span className={styles.recordGo} aria-hidden="true">
             <Upload size={16} />
@@ -4100,139 +4106,14 @@ const EDITABLE = [
   "interest",
 ] as const;
 
+type EditKey = (typeof EDITABLE)[number];
+
 /** Which field a details row edits ("City" → city), if any. */
-function editKeyOf(label: string): string | null {
+function editKeyOf(label: string): EditKey | null {
   const found = EDITABLE.find(
     (key) => FIELD_LABELS[key].toLowerCase() === label.trim().toLowerCase(),
   );
   return found ?? null;
-}
-
-function EditDetails({
-  detail,
-  focusKey = null,
-  onSaved,
-  onCancel,
-}: {
-  detail: LeadDetail;
-  /** The field the tap landed on: it takes the keyboard. */
-  focusKey?: string | null;
-  onSaved: (next: LeadDetail) => void;
-  onCancel: () => void;
-}) {
-  const start: Record<(typeof EDITABLE)[number], string> = {
-    name: detail.lead.name,
-    phone: detail.phone ?? "",
-    email: detail.email ?? "",
-    company: detail.lead.company ?? "",
-    city: detail.lead.city ?? "",
-    language: detail.lead.language ?? "",
-    interest: detail.lead.interest ?? "",
-  };
-  const [form, setForm] = useState(start);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  // A computer (or a test) without the tap's own focus: the field still
-  // takes it once the rows are there.
-  useEffect(() => {
-    const field = box.current?.querySelector<HTMLInputElement>(
-      `[data-edit-key="${focusKey ?? "name"}"] input`,
-    );
-    if (field && document.activeElement !== field)
-      field.focus({ preventScroll: true });
-  }, [focusKey]);
-
-  const save = async () => {
-    const changed = Object.fromEntries(
-      EDITABLE.filter((key) => form[key].trim() !== start[key].trim()).map(
-        (key) => [key, form[key].trim()],
-      ),
-    );
-    if (!Object.keys(changed).length) {
-      onCancel();
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    try {
-      onSaved(await editLead(detail.lead, changed));
-    } catch (reason) {
-      setError(
-        reason instanceof LeadsError ? reason.message : "Not saved. Try again.",
-      );
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // The details become their own fields in place (owner, live bench, 12 Dec
-  // 2026: "it should turn into the edit form itself ... Save where Edit was").
-  return (
-    <div ref={box} className={styles.editInline}>
-      <div className={styles.panelHead}>
-        <h3>Details</h3>
-        <span className={styles.panelEnd}>
-          <button
-            type="button"
-            className={styles.editCancel}
-            onClick={onCancel}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className={styles.editSave}
-            onClick={() => void save()}
-            disabled={saving}
-          >
-            {saving ? (
-              "Saving…"
-            ) : (
-              <>
-                Save<span className={styles.srOnly}> details</span>
-              </>
-            )}
-          </button>
-        </span>
-      </div>
-      <form
-        className={styles.editRows}
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        {EDITABLE.map((key) => (
-          <label key={key} data-edit-key={key}>
-            <span>{FIELD_LABELS[key]}</span>
-            <input
-              value={form[key]}
-              maxLength={key === "email" ? 320 : key === "phone" ? 40 : 200}
-              inputMode={
-                key === "phone" ? "tel" : key === "email" ? "email" : undefined
-              }
-              enterKeyHint={key === "interest" ? "done" : "next"}
-              autoComplete="off"
-              placeholder={`Add ${FIELD_LABELS[key].toLowerCase()}`}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  [key]: event.target.value,
-                }))
-              }
-            />
-          </label>
-        ))}
-        <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
-      </form>
-      {error ? (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
 }
 
 const NOTE_MAX = 1000;
@@ -4798,32 +4679,58 @@ export function LeadCard({
     acted.current = true;
     act.current();
   }, [intent, detail.phone, detail.email, detail.can_edit]);
-  const [editing, setEditing] = useState(false);
-  const [editFocus, setEditFocus] = useState<string | null>(null);
-  // A greyed box's fix (competitor teardown 10): the Details editor, in view.
+  // Details are edited a row at a time, in place (owner, live bench, 12 Dec
+  // 2026: "the layout must not change; write right there"): the row's value
+  // becomes its field, its pencil a tick and a cross.
+  const [editKey, setEditKey] = useState<EditKey | null>(null);
+  const [draft, setDraft] = useState("");
+  const [savingRow, setSavingRow] = useState(false);
+  const [rowError, setRowError] = useState<string | null>(null);
+  const editing = editKey !== null;
   const detailsPanel = useRef<HTMLElement>(null);
-  // A tap on a detail turns the card into its fields in place: that field
-  // takes the keyboard in the same tap and rises to the middle of the screen.
-  const startEdit = (key: string) => {
+  const valueOf = (key: EditKey): string =>
+    key === "name"
+      ? lead.name
+      : key === "phone"
+        ? (detail.phone ?? "")
+        : key === "email"
+          ? (detail.email ?? "")
+          : (detail.lead[key] ?? "");
+  const startEdit = (key: EditKey) => {
     flushSync(() => {
-      setEditFocus(key);
-      setEditing(true);
+      setEditKey(key);
+      setDraft(valueOf(key));
+      setRowError(null);
     });
     const field = detailsPanel.current?.querySelector<HTMLInputElement>(
       `[data-edit-key="${key}"] input`,
     );
     field?.focus({ preventScroll: true });
+    field?.select();
     field?.scrollIntoView?.({ block: "center", behavior: "smooth" });
   };
-  const editDetails = () => {
-    setEditing(true);
-    window.requestAnimationFrame(() =>
-      detailsPanel.current?.scrollIntoView?.({
-        block: "start",
-        behavior: "smooth",
-      }),
-    );
+  const saveRow = async () => {
+    if (!editKey || savingRow) return;
+    const next = draft.trim();
+    if (next === valueOf(editKey).trim()) {
+      setEditKey(null);
+      return;
+    }
+    setSavingRow(true);
+    setRowError(null);
+    try {
+      const saved = await editLead(detail.lead, { [editKey]: next });
+      setEditKey(null);
+      onChanged(saved);
+    } catch (reason) {
+      setRowError(
+        reason instanceof LeadsError ? reason.message : "Not saved. Try again.",
+      );
+    } finally {
+      setSavingRow(false);
+    }
   };
+  const editDetails = () => startEdit(detail.phone ? "email" : "phone");
   const numberFix = detail.can_edit
     ? { label: "Add a number", run: editDetails }
     : undefined;
@@ -4931,6 +4838,27 @@ export function LeadCard({
       )
       .map((field) => ({ label: field.label, value: field.value })),
   ];
+  // The rows with what each edits; a field being added shows as a row too.
+  const keyed = [
+    {
+      key: "name" as EditKey | null,
+      label: FIELD_LABELS.name,
+      value: lead.name as ReactNode,
+    },
+    ...rows.map((row) => ({ key: editKeyOf(row.label), ...row })),
+  ];
+  const missing = EDITABLE.filter(
+    (key) => !valueOf(key).trim() && key !== editKey,
+  );
+  const shownRows =
+    editKey && !keyed.some((row) => row.key === editKey)
+      ? [...keyed, { key: editKey, label: FIELD_LABELS[editKey], value: "" }]
+      : keyed;
+  const fromForm = FORM_SOURCES.has(lead.source)
+    ? lead.source === "meta"
+      ? "Meta form"
+      : "lead form"
+    : null;
   // A lead typed in by hand has no form: its answers are the details above.
   // A lead that began as a chat has no form either: never Meta's raw ids.
   const origin = chatOrigin(lead);
@@ -5901,45 +5829,26 @@ export function LeadCard({
       />
 
       <section ref={detailsPanel} className={styles.panel} aria-label="Details">
-        {editing ? (
-          <EditDetails
-            detail={detail}
-            focusKey={editFocus}
-            onCancel={() => setEditing(false)}
-            onSaved={(next) => {
-              setEditing(false);
-              onChanged(next);
-            }}
-          />
-        ) : (
-          <div className={styles.panelHead}>
-            <h3>Details</h3>
-            {/* Rare, so here rather than among the stage and source. */}
-            <span className={styles.panelEnd}>
-              <CopyLeadLink leadId={lead.lead_id} />
-              {detail.can_edit && !editing ? (
-                <button
-                  type="button"
-                  className={styles.linkButton}
-                  onClick={() => startEdit("name")}
-                >
-                  <Pencil size={14} aria-hidden="true" />
-                  Edit
-                </button>
-              ) : null}
-            </span>
-          </div>
-        )}
-        {editing ? null : rows.length ? (
+        <div className={styles.panelHead}>
+          <h3>Details</h3>
+          {/* Rare, so here rather than among the stage and source. */}
+          <span className={styles.panelEnd}>
+            <CopyLeadLink leadId={lead.lead_id} />
+          </span>
+        </div>
+        {shownRows.length ? (
           <dl className={styles.detailRows}>
-            {rows.map((row) => {
-              const key = detail.can_edit ? editKeyOf(row.label) : null;
+            {shownRows.map((row) => {
+              const key = detail.can_edit ? row.key : null;
+              const open = key !== null && key === editKey;
               return (
                 <div
                   key={row.label}
+                  data-edit-key={key ?? undefined}
                   data-editable={key ? "" : undefined}
+                  data-editing={open ? "" : undefined}
                   onClick={
-                    key
+                    key && !open
                       ? (event) => {
                           // A number or address still calls or writes.
                           if ((event.target as Element).closest("a")) return;
@@ -5949,8 +5858,58 @@ export function LeadCard({
                   }
                 >
                   <dt>{row.label}</dt>
-                  <dd>{row.value}</dd>
-                  {key ? (
+                  <dd>
+                    {open ? (
+                      <input
+                        value={draft}
+                        aria-label={row.label}
+                        maxLength={
+                          key === "email" ? 320 : key === "phone" ? 40 : 200
+                        }
+                        inputMode={
+                          key === "phone"
+                            ? "tel"
+                            : key === "email"
+                              ? "email"
+                              : undefined
+                        }
+                        enterKeyHint="done"
+                        autoComplete="off"
+                        placeholder={`Add ${row.label.toLowerCase()}`}
+                        onChange={(event) => setDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            void saveRow();
+                          }
+                          if (event.key === "Escape") setEditKey(null);
+                        }}
+                      />
+                    ) : (
+                      row.value
+                    )}
+                  </dd>
+                  {open ? (
+                    <span className={styles.rowActs}>
+                      <button
+                        type="button"
+                        className={styles.rowEdit}
+                        onClick={() => setEditKey(null)}
+                      >
+                        <X size={15} aria-hidden="true" />
+                        <span className={styles.srOnly}>Cancel</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.rowSave}
+                        disabled={savingRow}
+                        onClick={() => void saveRow()}
+                      >
+                        <Check size={15} aria-hidden="true" />
+                        <span className={styles.srOnly}>Save details</span>
+                      </button>
+                    </span>
+                  ) : key ? (
                     <button
                       type="button"
                       className={styles.rowEdit}
@@ -5963,6 +5922,17 @@ export function LeadCard({
                       <Pencil size={14} aria-hidden="true" />
                     </button>
                   ) : null}
+                  {open && (rowError || fromForm) ? (
+                    <p
+                      className={styles.rowNote}
+                      data-tone={rowError ? "bad" : undefined}
+                      role={rowError ? "alert" : undefined}
+                    >
+                      <Info size={13} aria-hidden="true" />
+                      {rowError ??
+                        `Came in from the ${fromForm}. Change it only if it's wrong.`}
+                    </p>
+                  ) : null}
                 </div>
               );
             })}
@@ -5970,6 +5940,22 @@ export function LeadCard({
         ) : (
           <p className={styles.hint}>No details yet.</p>
         )}
+        {detail.can_edit && missing.length ? (
+          <p className={styles.addRow}>
+            <span>Add</span>
+            {missing.map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={styles.addChip}
+                onClick={() => startEdit(key)}
+              >
+                <Plus size={13} aria-hidden="true" />
+                {FIELD_LABELS[key]}
+              </button>
+            ))}
+          </p>
+        ) : null}
         {answers.length ? (
           <div className={styles.formAnswers}>
             <span className={styles.stepLabel}>

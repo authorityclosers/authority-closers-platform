@@ -476,3 +476,10 @@
 .tight[data-verdict="block"] .tightWhy {
   color: var(--sx-tone-problem);
 }
+
+/* On a lead's head the limit line shows only when it stops contact. */
+@media (max-width: 599.98px) {
+  [data-lead-head] .tight:not([data-verdict="block"]) .tightWhy {
+    display: none;
+  }
+}

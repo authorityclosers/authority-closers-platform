@@ -318,7 +318,12 @@ it("hides Call while the details are being edited", async () => {
       (item) => item.textContent?.trim() === text,
     )!;
   expect(call()).toBeTruthy();
-  await act(async () => button("Edit").click());
+  // A row is edited in place from its pencil (owner, live bench, 12 Dec 2026).
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>('button[aria-label^="Edit "]')!
+      .click(),
+  );
   expect(call()).toBeUndefined();
   await act(async () => button("Cancel").click());
   expect(call()).toBeTruthy();

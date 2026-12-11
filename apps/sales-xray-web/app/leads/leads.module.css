@@ -10152,131 +10152,6 @@ fieldset.form {
   text-decoration: none;
 }
 
-/* Details edit in place (owner, live bench, 12 Dec 2026): the same rows, each
-   value now its field; Cancel and Save where Edit was; a row's pencil and
-   the row itself start it. */
-.detailRows > div[data-editable] {
-  grid-template-columns: 128px minmax(0, 1fr) 28px;
-  align-items: center;
-  cursor: pointer;
-}
-
-.rowEdit {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--sx-muted);
-  cursor: pointer;
-}
-
-.rowEdit:focus-visible {
-  outline: none;
-  box-shadow: var(--sx-focus-ring);
-}
-
-.detailRows > div[data-editable]:active {
-  background: color-mix(in oklab, var(--sx-ink) 4%, transparent);
-}
-
-.editInline {
-  display: grid;
-  gap: 4px;
-}
-
-.editRows {
-  display: grid;
-  margin: 0;
-}
-
-.editRows > label {
-  display: grid;
-  grid-template-columns: 128px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  padding: 6px 0;
-  border-top: 1px solid var(--sx-line);
-  scroll-margin-block: 120px;
-}
-
-.editRows > label:first-child {
-  border-top: 0;
-}
-
-.editRows > label > span {
-  color: var(--sx-muted);
-}
-
-.editRows input {
-  width: 100%;
-  min-width: 0;
-  min-height: 40px;
-  box-sizing: border-box;
-  padding: 0 10px;
-  border: 1px solid var(--sx-line);
-  border-radius: 10px;
-  background: var(--sx-paper);
-  color: var(--sx-ink);
-  font: inherit;
-}
-
-.editRows input:focus {
-  border-color: var(--sx-accent);
-  outline: none;
-  background: var(--sx-surface);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--sx-accent) 18%, transparent);
-}
-
-.editCancel,
-.editSave {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-  padding: 0 14px;
-  border-radius: var(--sx-radius-pill);
-  font: inherit;
-  font-size: var(--sx-text-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.editCancel {
-  border: 1px solid var(--sx-line);
-  background: transparent;
-  color: var(--sx-ink-2);
-}
-
-.editSave {
-  border: 0;
-  background: var(--sx-accent);
-  color: var(--sx-accent-ink);
-}
-
-.editSave:disabled {
-  opacity: 0.6;
-}
-
-.editCancel:focus-visible,
-.editSave:focus-visible {
-  outline: none;
-  box-shadow: var(--sx-focus-ring);
-}
-
-@media (max-width: 599.98px) {
-  .detailRows > div[data-editable],
-  .editRows > label {
-    grid-template-columns: 104px minmax(0, 1fr) 28px;
-  }
-
-  .editRows > label {
-    grid-template-columns: 104px minmax(0, 1fr);
-  }
-}
-
 /* The recording terms one quiet line once agreed (owner, live bench, 12 Dec 2026). */
 .termsKnown {
   display: flex;
@@ -10337,15 +10212,203 @@ fieldset.form {
   white-space: nowrap;
 }
 
+/* Details edited a row at a time, in place (owner, live bench, 12 Dec 2026):
+   the value becomes its field on the same line, same type and height; the
+   pencil becomes a cross and a tick; no Edit in the head. */
+.detailRows > div[data-editable] {
+  grid-template-columns: 128px minmax(0, 1fr) auto;
+  align-items: center;
+  cursor: pointer;
+}
+
+.detailRows > div[data-editing] {
+  cursor: default;
+}
+
+.detailRows > div[data-editable]:not([data-editing]):active {
+  background: color-mix(in oklab, var(--sx-ink) 4%, transparent);
+}
+
+.detailRows > div[data-editing] input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: var(--sx-leading-24);
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: inset 0 -1.5px 0 var(--sx-accent);
+  color: var(--sx-ink);
+  font: inherit;
+  caret-color: var(--sx-accent);
+}
+
+.detailRows > div[data-editing] input::placeholder {
+  color: var(--sx-muted);
+}
+
+.rowEdit,
+.rowSave {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--sx-muted);
+  cursor: pointer;
+}
+
+.rowSave {
+  border-radius: 50%;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+}
+
+.rowSave:disabled {
+  opacity: 0.6;
+}
+
+.rowEdit:focus-visible,
+.rowSave:focus-visible,
+.addChip:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.rowActs {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.rowNote {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 0;
+  color: color-mix(in oklab, var(--lx-warning) 70%, var(--sx-ink));
+  font-size: var(--sx-text-xs);
+}
+
+.rowNote[data-tone="bad"] {
+  color: var(--sx-bad);
+}
+
+.addRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--sx-line);
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+.addChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px dashed var(--sx-line-strong);
+  border-radius: var(--sx-radius-pill);
+  background: transparent;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
 @media (max-width: 599.98px) {
+  .detailRows > div[data-editable] {
+    grid-template-columns: 104px minmax(0, 1fr) auto;
+  }
+
+  /* The recording row compact: mark, two short lines, a small Upload. */
   .recordPick {
-    grid-template-columns: auto minmax(0, 1fr);
-    row-gap: 12px;
+    gap: 12px;
+    min-height: 0;
+    padding: 10px 12px;
+  }
+
+  .recordPick strong {
+    font-size: var(--sx-text-sm);
+  }
+
+  .recordPick small {
+    font-size: var(--sx-text-xs);
+  }
+
+  .recordPick .wayIcon {
+    width: 36px;
+    height: 36px;
   }
 
   .recordGo {
-    grid-column: 1 / -1;
-    justify-content: center;
-    min-height: 44px;
+    gap: 4px;
+    min-height: 34px;
+    padding: 0 12px;
+    font-size: var(--sx-text-xs);
+  }
+
+  /* The test workspace's card is the row alone. */
+  .panel[data-sample]:has(> .recordPick) {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .panel[data-sample] > .recordPick {
+    border-style: solid;
+    border-color: var(--sx-line);
+    border-radius: var(--sx-radius-lg);
+    background: var(--sx-surface);
+  }
+
+  /* Who has the lead: the name and Reassign; the why is in the history. */
+  .ownerNote {
+    display: none;
+  }
+
+  /* Timeline: what happened and its full date on the left, how long ago
+     at the right, every row one height. */
+  .timelineRows > div {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    row-gap: 0;
+    column-gap: 10px;
+  }
+
+  .timelineRows dd {
+    display: contents;
+  }
+
+  .timelineRows dd time {
+    grid-row: 2;
+    grid-column: 2;
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    text-align: start;
+  }
+
+  .timelineRows dd small {
+    grid-row: 1;
+    grid-column: 3;
+    align-self: center;
+    color: var(--sx-ink-2);
+    font-size: var(--sx-text-xs);
+    white-space: nowrap;
+  }
+
+  .timelineRows dt {
+    color: var(--sx-ink);
   }
 }

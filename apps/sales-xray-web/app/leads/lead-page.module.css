@@ -2102,3 +2102,68 @@ section.pane {
     animation: none;
   }
 }
+
+/* The head's rhythm (owner, live bench, 12 Dec 2026: "the top feels
+   cluttered, the stage part below breathes"): every section the same 16 px
+   apart with a hairline between, the facts a little more air inside. */
+@media (max-width: 599.98px) {
+  .head[data-lead-head] {
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .head[data-lead-head] .headTop {
+    row-gap: 10px;
+  }
+
+  .head[data-lead-head] .outreachRow {
+    padding-top: 16px;
+  }
+
+  .head[data-lead-head] .stageTop {
+    margin-top: 0;
+    padding-top: 16px;
+    border-top: 1px solid var(--sx-hairline);
+  }
+}
+
+/* A day in the call history is a small chip sitting on the line, so each
+   row plainly sits under its day (owner, live bench, 12 Dec 2026). */
+.tlDay {
+  padding: 12px 0 4px 6px;
+}
+
+.tlDay > span {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-surface);
+  color: var(--sx-ink-2);
+  font-weight: 600;
+}
+
+/* The source's mark at the size of a letter (owner, live bench, 12 Dec
+   2026: "too small to look nice"); the chips' marks a step up too. */
+@media (max-width: 599.98px) {
+  .head[data-lead-head] .factMark {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+  }
+
+  .head[data-lead-head] .factMark svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .head[data-lead-head] .factChips svg {
+    width: 15px;
+    height: 15px;
+  }
+}
