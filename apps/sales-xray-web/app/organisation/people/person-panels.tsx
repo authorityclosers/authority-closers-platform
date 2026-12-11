@@ -45,6 +45,7 @@ import { PersonDisplayName } from "./person-display-name";
 import { PersonSettingsMenu } from "./person-settings-menu";
 import { DesktopPersonIdentity } from "../../desktop-shell/person-frame";
 import { teamRoleLabel } from "../../desktop-shell/team-roles";
+import { useDesktopUi } from "../../shell/calm/desktop-ui";
 
 const shortDate = (at: number | string, dates: DisplayDates) =>
   new Intl.DateTimeFormat(dates.locale, {
@@ -62,7 +63,6 @@ export type PersonAction = { kind: "role"; role: OrgRole } | { kind: "remove" };
 
 export function PersonHeader({
   member,
-  desktop = false,
   isYou,
   test,
   canChangeRole,
@@ -84,7 +84,6 @@ export function PersonHeader({
       Remove from team); a new object each time. */
   request?: { step: "role" | "remove" } | null;
   member: OrgMember;
-  desktop?: boolean;
   isYou: boolean;
   test: boolean;
   canChangeRole: boolean;
@@ -97,6 +96,7 @@ export function PersonHeader({
   photoUrl?: string | null;
   onRename?: (name: string) => Promise<void>;
 }) {
+  const desktop = useDesktopUi();
   const name = memberName(member);
   const [step, setStep] = useState<
     "menu" | "role" | "rename" | "confirm" | null

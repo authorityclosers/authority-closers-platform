@@ -65,6 +65,7 @@ import { PersonCapture } from "./person-capture";
 import family from "../family.module.css";
 import styles from "./seller-profile.module.css";
 import personFrame from "../../desktop-shell/person-frame.module.css";
+import { useDesktopUi } from "../../shell/calm/desktop-ui";
 
 export type SellerTab = "overview" | "leads" | "settings";
 const TABS: SellerTab[] = ["overview", "leads", "settings"];
@@ -120,7 +121,6 @@ const problem = (id: string, title: string, reason: unknown) =>
 
 export function SellerSections({
   personId,
-  desktop = false,
   firstName,
   isYou,
   canManage,
@@ -130,7 +130,6 @@ export function SellerSections({
   cards = null,
 }: {
   personId: string;
-  desktop?: boolean;
   firstName: string;
   isYou: boolean;
   canManage: boolean;
@@ -141,6 +140,7 @@ export function SellerSections({
   /** Cards for Overview after Today and Leads (phone, role). */
   cards?: ReactNode;
 }) {
+  const desktop = useDesktopUi();
   const [tab, setTab] = useTab();
   const [team, setTeam] = useState<Team | null>(null);
   const [callAi, setCallAi] = useState<CallAiSettings | null>(null);

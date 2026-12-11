@@ -395,7 +395,6 @@ function PersonPage({
   ) : null;
   const profile = personId ? (
     <SellerSections
-      desktop={desktop}
       personId={personId}
       isYou={isYou}
       canManage={can(viewerRole, "leads.manage")}
@@ -529,7 +528,6 @@ function PersonPage({
       )}
       {member ? (
         <PersonHeader
-          desktop={desktop}
           request={request}
           chips={
             !desktop && phoneBadge && member.status === "active" ? (
