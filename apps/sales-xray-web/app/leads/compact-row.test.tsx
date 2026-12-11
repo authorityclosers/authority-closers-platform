@@ -458,3 +458,32 @@ it("gives an owner a tick that starts picking, and a seller none", async () => {
   );
   expect(host.querySelector('[aria-label="Select Fictional Neha"]')).toBeNull();
 });
+
+// Owner, live bench, 12 Dec 2026: the face picks the lead as a long press
+// does; the source, the time, the owner and the next step open a quick look,
+// and none of them opens the lead.
+it("picks the lead from its face and opens a quick look from its parts", async () => {
+  const onHold = vi.fn();
+  const onOpen = vi.fn();
+  await act(async () =>
+    root.render(
+      <ul>
+        <LeadLine
+          row={row}
+          onOpen={onOpen}
+          actions={{ onTap: () => undefined, onHold }}
+          compact
+        />
+      </ul>,
+    ),
+  );
+  await act(async () =>
+    host.querySelector<HTMLElement>("[data-face-menu]")!.click(),
+  );
+  expect(onHold).toHaveBeenCalledWith(row);
+  await act(async () =>
+    host.querySelector<HTMLElement>('[data-peek="source"]')!.click(),
+  );
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(document.querySelector("dialog")?.textContent).toContain("came from");
+});

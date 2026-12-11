@@ -9988,3 +9988,24 @@ fieldset.form {
     background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
   }
 }
+
+/* The face opens the lead's menu on a phone (as a long press does): it
+   presses in, with a ring in the stage's tone. */
+@media (max-width: 599.98px) {
+  .leadLine > .leadFace[data-compact] [data-face-menu] {
+    border-radius: 50%;
+    transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .leadLine > .leadFace[data-compact] [data-face-menu]:active {
+    transform: scale(0.9);
+    box-shadow: 0 0 0 3px
+      color-mix(in oklab, var(--stage-tone, var(--sx-accent)) 35%, transparent);
+  }
+}
+
+@media (max-width: 599.98px) and (prefers-reduced-motion: reduce) {
+  .leadLine > .leadFace[data-compact] [data-face-menu] {
+    transition: none;
+  }
+}

@@ -585,12 +585,27 @@ export function LeadLine({
               setPeek({ part: part as PeekPart, open: true });
               return;
             }
+            // The face picks the lead and opens its menu, as a long press
+            // does (owner, live bench, 12 Dec 2026: "click to select and
+            // open the selector menu").
+            if (
+              compact &&
+              actions?.onHold &&
+              (event.target as HTMLElement).closest("[data-face-menu]")
+            ) {
+              haptic("tap");
+              actions.onHold(row);
+              return;
+            }
             onOpen(row.lead_id);
           }}
           aria-label={`Open ${row.name}`}
         >
           {compact ? (
-            <span className={styles.leadAvatar}>
+            <span
+              className={styles.leadAvatar}
+              data-face-menu={actions?.onHold ? "" : undefined}
+            >
               <Avatar name={row.name} size={40} />
             </span>
           ) : (

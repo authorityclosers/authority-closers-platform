@@ -3506,3 +3506,9 @@ span.homeName {
     transition: none;
   }
 }
+
+/* While leads are selected the floating + steps aside, so the selection's
+   own bar (Assign, Stage, Tag, More) is whole (live bench, 12 Dec 2026). */
+body:has([data-select-bar]) .barAdd[data-float] {
+  display: none;
+}
