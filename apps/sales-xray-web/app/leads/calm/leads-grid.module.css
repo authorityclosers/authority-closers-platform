@@ -254,13 +254,16 @@
       display: none;
     }
     :global([data-ui="calm"]) .table .nameColumn {
-      width: 26%;
+      width: 24%;
     }
     :global([data-ui="calm"]) .table .formColumn {
-      width: 22%;
+      width: 24%;
+    }
+    :global([data-ui="calm"]) .table .ownerColumn {
+      width: 16%;
     }
     :global([data-ui="calm"]) .table .stageColumn {
-      width: 18%;
+      width: 15%;
     }
   }
 

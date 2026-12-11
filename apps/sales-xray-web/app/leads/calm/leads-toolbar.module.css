@@ -179,6 +179,36 @@
     font: var(--sx-text-meta);
   }
 
+  :global([data-ui="calm"]) .assignment {
+    display: inline-flex;
+    min-height: 28px;
+    align-items: center;
+    gap: 7px;
+    margin-inline-start: auto;
+    padding: 0 3px 0 9px;
+    border: 1px solid color-mix(in oklab, var(--lx-warning) 23%, transparent);
+    border-radius: var(--sx-radius-pill);
+    background: color-mix(in oklab, var(--lx-warning) 5%, var(--sx-surface));
+    color: var(--lx-ink);
+    font: var(--sx-text-meta);
+  }
+
+  :global([data-ui="calm"]) .assignment svg {
+    color: var(--lx-warning);
+  }
+
+  :global([data-ui="calm"]) .assignment button {
+    min-height: 22px;
+    padding-inline: 8px;
+    border: 1px solid var(--lx-line);
+    border-radius: var(--sx-radius-pill);
+    background: var(--sx-surface);
+    color: var(--sx-accent);
+    font: var(--sx-text-meta);
+    font-weight: 650;
+    cursor: pointer;
+  }
+
   :global([data-ui="calm"]) :is(.chip span, .warning b) {
     padding: 1px 6px;
     border-radius: var(--sx-radius-pill);

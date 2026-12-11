@@ -6,7 +6,7 @@ import { useRef, type CSSProperties, type RefObject } from "react";
 
 import { displayName } from "../../display-name";
 import { useRowKeys } from "../../ui/row-keys";
-import { arrivedAt, hasClockTime } from "../arrival";
+import { arrivedAt, arrivedShort, hasClockTime } from "../arrival";
 import type { RowActions } from "../desk-view";
 import { stageTone as defaultStageTone } from "../journey/stage-look";
 import { ago, displayPhone, when, type LeadRow } from "../leads-client";
@@ -41,7 +41,7 @@ function Arrival({ row, now }: { row: LeadRow; now: Date }) {
       {hasClockTime(row) ? clock.format(at).toUpperCase() : day.format(at)}
       <small data-late={late || undefined}>
         {late
-          ? `Not called · ${ago(iso, now)}`
+          ? `Not called · ${arrivedShort(iso, now)}`
           : hasClockTime(row)
             ? age
             : null}
@@ -250,13 +250,11 @@ export function CalmLeadsGrid({
                       type="checkbox"
                       aria-label={`Select ${name}`}
                       checked={selected.has(row.lead_id)}
-                      onChange={(event) =>
-                        tick(
-                          row,
-                          "shiftKey" in event.nativeEvent &&
-                            event.nativeEvent.shiftKey === true,
-                        )
-                      }
+                      onChange={() => undefined}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        tick(row, event.shiftKey);
+                      }}
                     />
                   </td>
                 ) : null}
@@ -318,7 +316,7 @@ export function CalmLeadsGrid({
                     <span className={styles.missing}>–</span>
                   )}
                 </td>
-                <td className={styles.taskColumn}>
+                <td className={styles.taskColumn} title={task ?? undefined}>
                   {task ??
                     (row.next_action_at ? (
                       when(row.next_action_at, now)
