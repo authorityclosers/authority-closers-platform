@@ -39,13 +39,18 @@ export default async function OrganisationPage({
       // frame. Give the browser its width and role check before redirecting.
       const legacyHome = target.split("?")[0] === "/settings";
       const jar = legacyHome ? await cookies() : null;
+      const preview = query.get("ui");
+      const viewerChoice =
+        preview === "auto"
+          ? null
+          : preview === "classic" || preview === "calm"
+            ? preview
+            : jar?.get(DESKTOP_UI_COOKIE)?.value;
       const selected = [
-        DESKTOP_UI_COOKIE,
-        PERSON_UI_COOKIE,
-        WORKSPACE_UI_COOKIE,
-      ]
-        .map((name) => jar?.get(name)?.value)
-        .find((value) => value === "classic" || value === "calm");
+        viewerChoice,
+        jar?.get(PERSON_UI_COOKIE)?.value,
+        jar?.get(WORKSPACE_UI_COOKIE)?.value,
+      ].find((value) => value === "classic" || value === "calm");
       const deferToLayout =
         legacyHome &&
         selected === "calm" &&

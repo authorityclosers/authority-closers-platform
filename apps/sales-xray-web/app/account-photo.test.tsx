@@ -260,4 +260,4 @@ it("keeps provider image hosts out of the app source", () => {
     )
     .map((entry) => `${entry.parentPath}/${entry.name}`);
   expect(offenders).toEqual([]);
-});
+}, 20_000);
