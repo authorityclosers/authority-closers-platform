@@ -9113,7 +9113,7 @@ fieldset.form {
 
 .leadFace[data-compact] .leadSub .leadMeta > .leadSourcePart {
   flex: 0 1 auto;
-  min-width: 0;
+  min-width: 76px;
   margin-left: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -9316,11 +9316,11 @@ fieldset.form {
   /* Row 2: where it came from, when, and whose. */
   .leadLine > .leadFace[data-compact] .leadSub[data-aged] .leadMeta {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     grid-row: 2;
     grid-column: 1 / -1;
     align-items: center;
-    gap: 4px 16px;
+    gap: 14px;
     margin: 12px 0 0;
     padding: 0;
     color: var(--sx-muted);
@@ -9517,29 +9517,111 @@ fieldset.form {
   }
 }
 
-/* A narrow phone (under 375 px): the middle row's parts sit closer, and the
-   strip stacks: the status, then the next step under it, both from the
-   strip's left edge, never broken mid-line. */
-@media (max-width: 374.98px) {
-  .leadLine > .leadFace[data-compact] .leadSub[data-aged] .leadMeta {
-    column-gap: 10px;
+/* The middle row holds every source (Meta Ads, Google Ads, Website, a sheet,
+   a referral...): the source shrinks first and ends in "...", the time
+   and the owner never break. The strip always stacks: the status, then
+   the next step, both starting at the status word. */
+@media (max-width: 599.98px) {
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSourcePart {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSourcePart
+    .leadSource {
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSubAge {
+    flex: none;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadOwnerWord {
+    display: block;
+    flex: none;
+    max-width: 26%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .leadLine > .leadFace[data-compact] .leadButton::after {
     grid-row: 3 / span 2;
   }
 
-  .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadWhy {
-    grid-row: 4;
-    grid-column: 2 / -2;
-    justify-self: start;
-    margin: -6px 0 10px;
-    padding: 0;
-    border-left: 0;
+  .leadLine > .leadFace[data-compact] .leadSubWords > .leadStage {
+    grid-column: 3 / -2;
+    padding: 10px 0 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSubWords > .stageGlyph {
+    align-self: start;
+    margin-top: 23px;
   }
 
   .leadLine > .leadFace[data-compact] .leadSubWords > .leadStage {
+    align-self: start;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadWhy {
+    grid-row: 4;
+    grid-column: 3 / -2;
+    justify-self: stretch;
+    margin: 0 0 10px;
+    padding: 0;
+    border-left: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* No next step: the strip is the status alone, centred. */
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]:not(:has(.leadWhy))
+    .leadStage {
     padding-bottom: 10px;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadButton:not(:has(.leadWhy))::after {
+    grid-row: 3;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadOwnerWord
+    > .metaIcon {
+    margin-right: 5px;
+    vertical-align: -2px;
+  }
+}
+
+/* A narrow phone: the middle row's gaps close a little. */
+@media (max-width: 374.98px) {
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] .leadMeta {
+    gap: 10px;
   }
 }
 
