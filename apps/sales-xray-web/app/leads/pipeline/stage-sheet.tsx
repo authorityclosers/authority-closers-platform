@@ -9,14 +9,7 @@
  */
 
 import { ArrowRight, Check } from "lucide-react";
-import {
-  Fragment,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { displayName } from "../../display-name";
 import { notify } from "../../notice-center";
@@ -27,6 +20,7 @@ import { Button } from "../../ui/kit";
 import { Sheet } from "../../ui/sheet";
 import { keepDraft, readDraft } from "../drafts";
 import type { Kind } from "../journey/journey-client";
+import { StageGlyph } from "../journey/stage-glyph";
 import { stageTone } from "../journey/stage-look";
 import {
   LeadsError,
@@ -181,6 +175,7 @@ export function moveInput(move: MoveOption, draft: Draft): MoveInput {
 
 const GROUP_WORDS = {
   active: "Open stages",
+  closed: "Close the lead",
   won: "Won",
   lost: "Lost",
   junk: "Junk",
@@ -275,10 +270,16 @@ export function StageSheet({
   }, [open, target]);
   const grouped = useMemo(
     () =>
-      (["active", "won", "lost", "junk"] as const)
+      // Two parts (owner, live bench, 12 Dec 2026): the open stages as tiles,
+      // then Won, Lost and Junk side by side under one heading.
+      (["active", "closed"] as const)
         .map((group) => ({
           group,
-          moves: moves.filter((item) => item.group === group),
+          moves: moves.filter((item) =>
+            group === "active"
+              ? item.group === "active"
+              : item.group !== "active",
+          ),
         }))
         .filter((part) => part.moves.length),
     [moves],
@@ -443,7 +444,7 @@ export function StageSheet({
               <h3 className={styles.groupLabel} data-group={part.group}>
                 {GROUP_WORDS[part.group]}
               </h3>
-              <ul className={styles.targets}>
+              <ul className={styles.targets} data-tiles={part.group}>
                 {part.moves.map((item) => (
                   <Fragment key={item.step}>
                     <li>
@@ -451,30 +452,27 @@ export function StageSheet({
                         type="button"
                         className={styles.target}
                         data-group={item.group}
+                        title={`${item.label}: ${hintFor(item)}`}
                         aria-pressed={item.step === target}
                         onClick={() => {
                           setTouched(true);
                           setTarget(item.step === target ? null : item.step);
                         }}
                       >
-                        <svg
-                          className={styles.targetDot}
-                          viewBox="0 0 10 10"
-                          aria-hidden="true"
-                          style={
-                            {
-                              "--stage": stageTone({
-                                kind: item.kind as Kind,
-                                milestone: item.milestone,
-                              }),
-                            } as CSSProperties
-                          }
-                        >
-                          <circle cx="5" cy="5" r="5" />
-                        </svg>
                         <span className={styles.targetLabel}>{item.label}</span>
                         <span className={styles.targetHint}>
                           {hintFor(item)}
+                        </span>
+                        <span className={styles.targetDot} aria-hidden="true">
+                          <StageGlyph
+                            kind={item.kind as Kind}
+                            milestone={item.milestone}
+                            color={stageTone({
+                              kind: item.kind as Kind,
+                              milestone: item.milestone,
+                            })}
+                            size={32}
+                          />
                         </span>
                         <Check
                           size={18}

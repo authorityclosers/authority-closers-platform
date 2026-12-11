@@ -162,6 +162,7 @@ function Options({
                   .filter((other) => other.group === row.group)
                   .reduce((sum, other) => sum + (other.count ?? 0), 0)
                   .toLocaleString("en-IN")}
+                <small> leads</small>
               </span>
             </li>
           ) : null}

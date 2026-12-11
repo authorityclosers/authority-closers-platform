@@ -5169,6 +5169,9 @@ export function LeadCard({
                   {metaTime}
                 </p>
               ) : null}
+              {/* How fresh the lead is, at the meta line's end on a phone
+                  (owner, live bench, 12 Dec 2026: the space there was empty). */}
+              <span className={page.factAge}>{ago(arrivedAt(lead))}</span>
               <div className={page.factChips}>
                 <LeadSignals lead={lead} />
                 {facts ? (

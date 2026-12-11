@@ -490,3 +490,59 @@
 .list[data-icons] .option[data-empty] .count {
   color: color-mix(in oklab, var(--sx-muted) 60%, transparent);
 }
+
+/* Stage groups read as sections (owner, live bench, 12 Dec 2026: "what is
+   under Still open?", the counts misaligned): a small capital heading with
+   its total in the rows' count column, then its stages together on one
+   white card, hairlines between them. */
+.list[data-icons] .groupHead {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(4ch, auto) 18px;
+  gap: 12px;
+  align-items: baseline;
+  padding: 18px 12px 8px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.list[data-icons] .groupHead > :first-child {
+  grid-column: 1 / 3;
+}
+
+.list[data-icons] .groupCount {
+  grid-column: 3;
+  text-align: right;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.list[data-icons] .groupCount small {
+  font-size: inherit;
+  font-weight: 400;
+}
+
+.list[data-icons] .groupHead ~ .option {
+  border-radius: 0;
+  background: var(--sx-surface);
+  box-shadow: inset 0 1px 0 var(--sx-line);
+}
+
+.list[data-icons] .groupHead + .option {
+  border-top-left-radius: var(--sx-radius-lg);
+  border-top-right-radius: var(--sx-radius-lg);
+  box-shadow: none;
+}
+
+.list[data-icons] .groupHead ~ .option:has(+ .groupHead),
+.list[data-icons] .groupHead ~ .option:last-child {
+  border-bottom-left-radius: var(--sx-radius-lg);
+  border-bottom-right-radius: var(--sx-radius-lg);
+}
+
+.list[data-icons] .groupHead ~ .option[aria-selected="true"] {
+  background: color-mix(
+    in oklab,
+    var(--dot, var(--sx-accent)) 12%,
+    var(--sx-surface)
+  );
+}

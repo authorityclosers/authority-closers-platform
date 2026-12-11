@@ -1754,59 +1754,351 @@ section.pane {
   display: none;
 }
 
-/* The current stage's mark whole, never cut by the sliding path's edge, and
-   alive (owner, live bench, 12 Dec 2026): its ring breathes, the mark lifts a
-   little, so "this is where the lead is" reads at a glance; the others stay
-   still. */
+/* The stage path, alive (owner, live bench, 12 Dec 2026: "low effort
+   animation, the line mismatched"). The line runs through every mark's
+   centre; the walked part draws in on open and a light keeps travelling
+   along it into the current stage; the current mark sits in a ring of its
+   own tone with two soft waves going out, and its glyph moves the way the
+   stage means: the retry arc turns, the flame flickers, the spark twinkles,
+   the calendar ticks, the crown bounces. Reduced motion keeps all still. */
 .stepper:has([data-glyph]) {
   padding-top: 10px;
 }
 
 .stepper:has([data-glyph]) > .step::before {
-  top: 22px;
+  top: 12px;
+  height: 2px;
+  border-radius: 2px;
+}
+
+.stepper:has([data-glyph])
+  > .step:is([data-state="done"], [data-state="current"])::before {
+  background:
+    linear-gradient(
+        90deg,
+        transparent 0%,
+        color-mix(in oklab, var(--sx-surface) 85%, transparent) 50%,
+        transparent 100%
+      )
+      no-repeat,
+    var(--stage-tone, var(--sx-primary-ink));
+  background-size:
+    40% 100%,
+    100% 100%;
+  transform-origin: left center;
+  animation:
+    path-draw 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    path-flow 2.6s 700ms ease-in-out infinite;
 }
 
 .stepper .step[data-state="current"] .stepDot[data-glyph] {
   position: relative;
-  animation: step-lift 2.4s ease-in-out infinite;
+  margin-block: -3px;
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 2px var(--sx-surface),
+    0 0 0 3.5px var(--stage-tone, var(--sx-primary-ink));
+  animation: step-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) 300ms both;
 }
 
+.stepper .step[data-state="current"] .stepDot[data-glyph]::before,
 .stepper .step[data-state="current"] .stepDot[data-glyph]::after {
   position: absolute;
-  inset: -3px;
-  border-radius: 14px;
-  box-shadow: 0 0 0 0
-    color-mix(in oklab, var(--sx-primary-ink) 45%, transparent);
-  animation: step-breathe 2.4s ease-out infinite;
+  inset: -4px;
+  border: 2px solid var(--stage-tone, var(--sx-primary-ink));
+  border-radius: 15px;
+  opacity: 0;
+  animation: step-wave 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
   content: "";
   pointer-events: none;
 }
 
-@keyframes step-lift {
-  0%,
-  100% {
-    translate: 0 0;
+.stepper .step[data-state="current"] .stepDot[data-glyph]::after {
+  animation-delay: 1.2s;
+}
+
+.stepper .step[data-state="current"] [data-stage-mark] svg {
+  transform-origin: 50% 50%;
+}
+
+.stepper
+  .step[data-state="current"]
+  :is([data-stage-mark="not_connected"], [data-stage-mark="follow_up"])
+  svg {
+  animation: glyph-retry 2.4s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+}
+
+.stepper .step[data-state="current"] [data-stage-mark="interested"] svg {
+  transform-origin: 50% 90%;
+  animation: glyph-flame 1.6s ease-in-out infinite;
+}
+
+.stepper .step[data-state="current"] [data-stage-mark="new"] svg {
+  animation: glyph-spark 2s ease-in-out infinite;
+}
+
+.stepper
+  .step[data-state="current"]
+  :is([data-stage-mark="meeting"], [data-stage-mark="met"])
+  svg {
+  transform-origin: 50% 20%;
+  animation: glyph-tick 2.4s ease-in-out infinite;
+}
+
+.stepper .step[data-state="current"] [data-stage-mark="won"] svg {
+  animation: glyph-bounce 1.8s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+}
+
+.stepper .step[data-state="current"] .stepLabel {
+  animation: label-in 420ms ease-out 400ms both;
+}
+
+@keyframes path-draw {
+  from {
+    transform: scaleX(0);
   }
-  50% {
-    translate: 0 -2px;
+  to {
+    transform: scaleX(1);
   }
 }
 
-@keyframes step-breathe {
+@keyframes path-flow {
   0% {
-    box-shadow: 0 0 0 0
-      color-mix(in oklab, var(--sx-primary-ink) 40%, transparent);
+    background-position:
+      -60% 0,
+      0 0;
   }
   70%,
   100% {
-    box-shadow: 0 0 0 8px
-      color-mix(in oklab, var(--sx-primary-ink) 0%, transparent);
+    background-position:
+      160% 0,
+      0 0;
+  }
+}
+
+@keyframes step-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes step-wave {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.55);
+    opacity: 0;
+  }
+}
+
+@keyframes glyph-retry {
+  0%,
+  15% {
+    transform: rotate(0deg);
+  }
+  65%,
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes glyph-flame {
+  0%,
+  100% {
+    transform: scale(1) skewX(0deg);
+  }
+  25% {
+    transform: scale(1.08, 1.14) skewX(-3deg);
+  }
+  50% {
+    transform: scale(0.96, 1.02) skewX(2deg);
+  }
+  75% {
+    transform: scale(1.05, 1.1) skewX(-1deg);
+  }
+}
+
+@keyframes glyph-spark {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.18) rotate(45deg);
+  }
+}
+
+@keyframes glyph-tick {
+  0%,
+  60%,
+  100% {
+    transform: rotate(0deg);
+  }
+  68% {
+    transform: rotate(-12deg);
+  }
+  76% {
+    transform: rotate(10deg);
+  }
+  84% {
+    transform: rotate(-6deg);
+  }
+  92% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes glyph-bounce {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  40% {
+    transform: translateY(-3px) scale(1.1);
+  }
+}
+
+@keyframes label-in {
+  from {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .stepper:has([data-glyph]) > .step::before,
   .stepper .step[data-state="current"] .stepDot[data-glyph],
-  .stepper .step[data-state="current"] .stepDot[data-glyph]::after {
+  .stepper .step[data-state="current"] .stepDot[data-glyph]::before,
+  .stepper .step[data-state="current"] .stepDot[data-glyph]::after,
+  .stepper .step[data-state="current"] [data-stage-mark] svg,
+  .stepper .step[data-state="current"] .stepLabel {
+    animation: none;
+  }
+}
+
+/* The lead's age closes the meta line on a phone. */
+.factAge {
+  display: none;
+}
+
+@media (max-width: 599.98px) {
+  .head[data-lead-head] .factRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 8px;
+  }
+
+  .head[data-lead-head] .factRow > .factChips {
+    grid-column: 1 / -1;
+  }
+
+  .factAge {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 0 8px;
+    border-radius: var(--sx-radius-pill);
+    background: var(--sx-fill-soft, var(--sx-sunken));
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+/* The waves whole and on top (owner, live bench, 12 Dec 2026: "the rings go
+   under, hidden"): the sliding path keeps room above and below them, the
+   current step sits over its neighbours' lines. The track says the journey:
+   the walked part a solid line in the lead's tone with a bright comet running
+   into the current stage, the road ahead a row of quiet dots. */
+.stepper:has([data-glyph]) {
+  padding-top: 18px;
+  padding-bottom: 6px;
+}
+
+.stepper:has([data-glyph]) > .step {
+  position: relative;
+}
+
+.stepper:has([data-glyph]) > .step[data-state="current"] {
+  z-index: 2;
+}
+
+.stepper:has([data-glyph]) > .step::before {
+  z-index: 0;
+}
+
+.stepper:has([data-glyph]) .stepButton {
+  position: relative;
+  z-index: 1;
+}
+
+.stepper:has([data-glyph])
+  > .step:is([data-state="done"], [data-state="current"])::before,
+.stepper:has([data-glyph])
+  > .step:is([data-state="done"], [data-state="current"])[data-more]::before {
+  top: 11.5px;
+  height: 3px;
+  background:
+    radial-gradient(
+        closest-side,
+        var(--sx-surface) 0%,
+        color-mix(in oklab, var(--sx-surface) 60%, transparent) 45%,
+        transparent 100%
+      )
+      no-repeat,
+    linear-gradient(
+      90deg,
+      color-mix(
+        in oklab,
+        var(--stage-tone, var(--sx-primary-ink)) 45%,
+        transparent
+      ),
+      var(--stage-tone, var(--sx-primary-ink))
+    );
+  background-size:
+    18px 9px,
+    100% 100%;
+  box-shadow: 0 0 6px
+    color-mix(
+      in oklab,
+      var(--stage-tone, var(--sx-primary-ink)) 35%,
+      transparent
+    );
+}
+
+.stepper:has([data-glyph]) > .step[data-state="ahead"]::before,
+.stepper:has([data-glyph]) > .step[data-state="ahead"][data-more]::before {
+  top: 12px;
+  height: 2px;
+  background: radial-gradient(
+      circle,
+      var(--sx-line-strong) 1px,
+      transparent 1.5px
+    )
+    0 50% / 7px 2px repeat-x;
+  animation: path-ahead 1.6s linear infinite;
+}
+
+@keyframes path-ahead {
+  to {
+    background-position: 7px 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepper:has([data-glyph]) > .step[data-state="ahead"]::before {
     animation: none;
   }
 }
