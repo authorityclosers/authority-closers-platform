@@ -9241,3 +9241,175 @@ fieldset.form {
     box-shadow: var(--sx-focus-ring);
   }
 }
+
+/* ---------- The phone lead card, redrawn (owner, live bench, 12 Dec 2026) ----------
+   "No dots: specific icons per stage; the full name, never cut; source, owner
+   and when it came in, clean; Call and WhatsApp aligned." Line 1 the whole
+   name; line 2 the stage's drawn mark and its name; line 3 the source's mark,
+   the source, the owner and the minute it came in; then the next step. Call
+   and WhatsApp stand one over the other at the right, so the name has the
+   row. A computer keeps its own row. */
+.stageGlyph {
+  margin-right: 6px;
+}
+
+.leadSourceMark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  margin-right: 4px;
+}
+
+@media (max-width: 599.98px) {
+  .leadFace[data-compact] .leadName {
+    align-items: flex-start;
+    white-space: normal;
+  }
+
+  .leadFace[data-compact] .leadNameText {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .leadFace[data-compact] .leadSub[data-aged] > .leadSubWords {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    row-gap: 3px;
+    margin-top: 4px;
+  }
+
+  .leadFace[data-compact] .leadSubWords > .leadStage {
+    color: var(--sx-ink);
+    font-weight: 600;
+  }
+
+  .leadFace[data-compact] .leadSub[data-aged] .leadMeta {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    align-items: center;
+    column-gap: 0.3em;
+    margin-left: 0;
+    color: var(--sx-muted);
+    white-space: normal;
+  }
+
+  .leadFace[data-compact] .leadSub[data-aged] .leadMeta > .leadPart,
+  .leadFace[data-compact] .leadSub[data-aged] .leadMeta > .leadSourcePart {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    min-width: 0;
+    margin-left: 0;
+    overflow: visible;
+    white-space: nowrap;
+  }
+
+  .leadFace[data-compact] .leadSub[data-aged] .leadMeta > .leadSourcePart {
+    color: var(--sx-ink-2);
+  }
+
+  .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSourcePart::before {
+    display: none;
+  }
+
+  .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSourcePart
+    > .leadSep {
+    display: none;
+  }
+
+  .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadPart:not(.leadSourcePart, .leadSubAge)
+    > .leadSep {
+    display: inline;
+    margin-right: 0.3em;
+  }
+
+  /* "Came in 9 Dec, 7:54 pm": a line of its own. */
+  .leadFace[data-compact] .leadSub[data-aged] .leadMeta > .leadSubAge {
+    display: flex;
+    flex-basis: 100%;
+    color: var(--sx-muted);
+  }
+
+  .leadFace[data-compact] .leadSub[data-aged] .leadSubAge > .leadSep {
+    display: none;
+  }
+
+  .leadFace[data-compact] .leadSubAge > .ageShort {
+    font-size: 0;
+  }
+
+  .leadFace[data-compact] .leadSubAge > .ageShort::after {
+    font-size: var(--sx-text-sm);
+    content: attr(data-full);
+  }
+
+  .leadFace[data-compact] .leadSub[data-aged] > .leadWhy {
+    display: block;
+    margin-top: 3px;
+  }
+
+  .leadFace[data-compact][data-quick] .leadQuick {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .leadFace[data-compact][data-quick] + .leadEnd,
+  .leadFace[data-compact] .leadEnd[data-quick] {
+    align-self: center;
+  }
+}
+
+/* The list's head on a phone (owner, live bench, 12 Dec 2026: "the sort
+   button is half cut and the whole line is junk"): one quiet line, the sort
+   whole, and List | Table as two small icons (the owner uses the table on his
+   phone, bug 194), not a big pill. */
+@media (max-width: 599.98px) {
+  .listHead[data-bare]:has(.listSort) .layoutSwitch {
+    padding: 2px;
+    background: var(--sx-sunken);
+  }
+
+  .listHead[data-bare]:has(.listSort) .layoutSwitch button {
+    min-width: 36px;
+    min-height: 32px;
+    padding: 0;
+  }
+
+  .listHead[data-bare]:has(.listSort) .layoutSwitch button::before {
+    position: absolute;
+    inset: -6px -2px;
+    content: "";
+  }
+
+  .listHead[data-bare]:has(.listSort) .layoutSwitch button {
+    position: relative;
+  }
+
+  .listHead[data-bare] {
+    min-height: 40px;
+    padding: 2px 8px 2px 4px;
+  }
+
+  .listHead[data-bare] .listSort button[aria-haspopup="listbox"] {
+    min-height: 36px;
+    padding: 0 8px 0 12px;
+    color: var(--sx-ink-2);
+    font-size: var(--sx-text-sm);
+    font-weight: 600;
+  }
+}

@@ -26,6 +26,7 @@ import { HomeHello } from "./home-hello";
 import { ChartColumn, FileText, UsersRound, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { DayInScopeRow } from "./my-past-day";
 
 import type { LibrarySubmission } from "../acquisition-client";
 import { can } from "../organisation/roles";
@@ -491,54 +492,56 @@ export function SalesHome({
       </div>
     );
   return (
-    <div className={styles.home} data-home="" ref={area}>
-      <PullMark mark={spinner} />
-      <HomeLoadWatch />
-      <HomeHello />
-      {/* Offline: a corner card over the page, with the other corner cards,
+    <DayInScopeRow.Provider value={manager && works}>
+      <div className={styles.home} data-home="" ref={area}>
+        <PullMark mark={spinner} />
+        <HomeLoadWatch />
+        <HomeHello />
+        {/* Offline: a corner card over the page, with the other corner cards,
           so Home never moves as it comes and goes (ux-audit, 9 Nov 2026: in
           the page's flow it moved Home 28 to 40 px each way at 363). */}
-      {online ? null : (
-        <InCorner>
-          <p className={styles.offline} role="status">
-            <WifiOff size={16} aria-hidden="true" />
-            You&apos;re offline. Showing what was saved.
-          </p>
-        </InCorner>
-      )}
-      {/* Team | Me and today's date on a row of their own, as in the
-          owner's chosen Home (01_Home.png, 14 Nov 2026). */}
-      {manager && works ? (
-        <ScopeRow value={view} onChange={chooseView} />
-      ) : null}
-      {/* The month's revenue against its target, above both modes
-          (capture-setup session, 31 Oct 2026). */}
-      <RevenueBar scope={shown === "team" ? "team" : "mine"} />
-      <div
-        key={shown}
-        className={styles.mode}
-        data-mode={shown}
-        data-still={switched ? undefined : ""}
-      >
-        {shown === "team" ? (
-          <TeamHome
-            manages={manages}
-            mine={works && desk.status === "ready" ? desk.desk : null}
-            me={desk.status === "ready" ? desk.desk.me.person_id : null}
-            stages={stagesOf(desk)}
-            older={
-              calm && desk.status === "ready" ? desk.desk.older : undefined
-            }
-          />
-        ) : (
-          <SellerHome state={desk} onDrawn={onDrawn} />
+        {online ? null : (
+          <InCorner>
+            <p className={styles.offline} role="status">
+              <WifiOff size={16} aria-hidden="true" />
+              You&apos;re offline. Showing what was saved.
+            </p>
+          </InCorner>
         )}
+        {/* Team | Me and today's date on a row of their own, as in the
+          owner's chosen Home (01_Home.png, 14 Nov 2026). */}
+        {manager && works ? (
+          <ScopeRow value={view} onChange={chooseView} />
+        ) : null}
+        {/* The month's revenue against its target, above both modes
+          (capture-setup session, 31 Oct 2026). */}
+        <RevenueBar scope={shown === "team" ? "team" : "mine"} />
+        <div
+          key={shown}
+          className={styles.mode}
+          data-mode={shown}
+          data-still={switched ? undefined : ""}
+        >
+          {shown === "team" ? (
+            <TeamHome
+              manages={manages}
+              mine={works && desk.status === "ready" ? desk.desk : null}
+              me={desk.status === "ready" ? desk.desk.me.person_id : null}
+              stages={stagesOf(desk)}
+              older={
+                calm && desk.status === "ready" ? desk.desk.older : undefined
+              }
+            />
+          ) : (
+            <SellerHome state={desk} onDrawn={onDrawn} />
+          )}
+        </div>
+        {calm && shown === "mine" && desk.status === "ready" ? (
+          <OlderNotice count={desk.desk.older} />
+        ) : null}
+        <DesktopVisitMetrics scope={shown} />
+        {shown === "mine" ? <WorkQueue /> : null}
       </div>
-      {calm && shown === "mine" && desk.status === "ready" ? (
-        <OlderNotice count={desk.desk.older} />
-      ) : null}
-      <DesktopVisitMetrics scope={shown} />
-      {shown === "mine" ? <WorkQueue /> : null}
-    </div>
+    </DayInScopeRow.Provider>
   );
 }

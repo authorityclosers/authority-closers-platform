@@ -48,6 +48,7 @@ import {
 import Link from "next/link";
 import {
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -78,7 +79,7 @@ import { putAway, readGone } from "../leads/finish-row";
 import { CallBand } from "../leads/work-views";
 import { HomeLeadHost, useHomeLead } from "./home-lead";
 import { LeadMeta } from "./lead-meta";
-import { ChosenDaySheet } from "./my-past-day";
+import { ChosenDaySheet, DayInScopeRow, PastDayButton } from "./my-past-day";
 import {
   handOverAnswer,
   handOverLead,
@@ -578,6 +579,7 @@ export function TodayCards({
 }) {
   const cold = side === "cold";
   const counts = own?.counts;
+  const dayInRow = useContext(DayInScopeRow);
   const cards: {
     key: string;
     label: string;
@@ -640,7 +642,13 @@ export function TodayCards({
     <section className={styles.block} aria-labelledby="today-title">
       <div className={styles.overview}>
         <h2 id="today-title">Today&apos;s overview</h2>
-        {own ? <ChosenDaySheet side={side} me={me} /> : null}
+        {own ? (
+          dayInRow ? (
+            <ChosenDaySheet side={side} me={me} />
+          ) : (
+            <PastDayButton side={side} me={me} />
+          )
+        ) : null}
         <p>{cold ? "Your cold lead activity" : "Your inbound lead activity"}</p>
       </div>
       <ul className={styles.cards} key={side} data-side={side}>

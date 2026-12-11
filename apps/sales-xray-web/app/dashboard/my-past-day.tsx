@@ -14,7 +14,7 @@ import {
   PhoneIncoming,
   Users,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { createContext, useEffect, useState } from "react";
 
 import {
   readEffort,
@@ -66,6 +66,10 @@ export function ownDay(effort: Effort, side: Side, me: string | null): OwnDay {
     : undefined;
   return row ? row[side] : NO_CALLS;
 }
+
+/** Whether Home shows the Team | Me row, whose date picks a past day; a
+ *  seller without it gets the Past days button (bug review, 12 Dec 2026). */
+export const DayInScopeRow = createContext(false);
 
 export function PastDayButton({
   side,

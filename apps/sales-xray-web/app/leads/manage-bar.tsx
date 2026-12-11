@@ -582,7 +582,12 @@ export function PhoneSelectTop({
           <X size={24} aria-hidden="true" />
         </button>
         <span className={styles.phoneCount} aria-live="polite">
-          {`${count.toLocaleString("en-IN")} selected`}
+          {/* The number bumps each time it changes (owner, live bench, 12
+              Dec 2026: "who will know exactly what is selected?"). */}
+          <span key={count} className={styles.phoneNumber}>
+            {count.toLocaleString("en-IN")}
+          </span>{" "}
+          selected
         </span>
         {allOnScreen ? null : (
           <button

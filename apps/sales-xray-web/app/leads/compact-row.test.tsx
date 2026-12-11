@@ -83,7 +83,7 @@ it("shows the name, stage and source, the next action, Call and WhatsApp", async
   ).toHaveLength(1);
 });
 
-it("leads line 2 with the stage's dot and draws WhatsApp in one colour", async () => {
+it("leads line 2 with the stage's drawn mark and draws WhatsApp in one colour", async () => {
   await act(async () =>
     root.render(
       <ul>
@@ -98,16 +98,18 @@ it("leads line 2 with the stage's dot and draws WhatsApp in one colour", async (
       </ul>,
     ),
   );
-  const dot = host.querySelector<HTMLElement>('[class*="stageDot"]')!;
-  expect(dot.style.getPropertyValue("--stage")).toBe("var(--lx-warning)");
-  expect(dot.getAttribute("aria-hidden")).toBe("true");
+  // The stage's own drawn mark, in its colour, not a dot (owner, 12 Dec 2026).
+  const mark = host.querySelector<HTMLElement>("[data-stage-mark]")!;
+  expect(mark.style.color).toBe("var(--lx-warning)");
+  expect(mark.getAttribute("aria-hidden")).toBe("true");
+  expect(host.querySelector('[class*="stageDot"]')).toBeNull();
   // The mark in the text's colour, not the green brand disc.
   const whatsapp = host.querySelector('button[data-channel="whatsapp"]')!;
   expect(
     whatsapp.querySelector('svg[fill="currentColor"] path'),
   ).not.toBeNull();
   expect(whatsapp.querySelector('[class*="channelMark"]')).toBeNull();
-  // A stage the list doesn't know still has a dot, in the line colour.
+  // A stage the list doesn't know still has its meaning's mark.
   await act(async () =>
     root.render(
       <ul>
@@ -116,10 +118,8 @@ it("leads line 2 with the stage's dot and draws WhatsApp in one colour", async (
     ),
   );
   expect(
-    host
-      .querySelector<HTMLElement>('[class*="stageDot"]')!
-      .style.getPropertyValue("--stage"),
-  ).toBe("var(--sx-line-strong)");
+    host.querySelector<HTMLElement>("[data-stage-mark]")!.style.color,
+  ).not.toBe("");
 });
 
 it("says a passed follow-up is late in words: Late · yesterday 7:36 pm", () => {

@@ -14,7 +14,7 @@
  */
 
 import { Hand, Inbox, Mail, Phone, X, type LucideIcon } from "lucide-react";
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { ChannelMark } from "../chats/channel-mark";
 import { haptic } from "../ui/haptics";
@@ -40,7 +40,8 @@ import {
 import styles from "./leads.module.css";
 import { reportCallPress } from "./phone-call-steps";
 import { placed } from "./row-window";
-import { shortSource, sourceText } from "./source-mark";
+import { StageGlyph } from "./journey/stage-glyph";
+import { shortSource, sourceKind, SourceMark, sourceText } from "./source-mark";
 import { TagChips } from "./tag-chips";
 import { WhatsAppGlyph } from "./whatsapp-glyph";
 
@@ -228,6 +229,43 @@ export type RowActions = {
 
 export type QuickChannel = "call" | "whatsapp" | "email";
 
+/** A meeting stage by its name, for its mark (as Home's follow-ups do). */
+function stageMilestone(label?: string | null): string | undefined {
+  const words = (label ?? "").toLowerCase();
+  if (/meeting (done|held)/.test(words)) return "appointment_done";
+  if (/meeting/.test(words)) return "appointment_booked";
+  return undefined;
+}
+
+/** "today, 6:02 pm", "yesterday, 10:19 pm", "10 Dec, 9:05 am". */
+export function cameWords(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "";
+  const time = at
+    .toLocaleTimeString("en-IN", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    })
+    .replace(/\s?(am|pm)$/i, (_, half: string) => ` ${half.toLowerCase()}`);
+  const start = (d: Date) =>
+    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((start(now) - start(at)) / 86_400_000);
+  const day =
+    days === 0
+      ? "today"
+      : days === 1
+        ? "yesterday"
+        : at.toLocaleDateString("en-IN", {
+            day: "numeric",
+            month: "short",
+            ...(at.getFullYear() === now.getFullYear()
+              ? {}
+              : { year: "numeric" }),
+          });
+  return `${day}, ${time}`;
+}
+
 export function LeadLine({
   row,
   onOpen,
@@ -307,12 +345,14 @@ export function LeadLine({
   const isNew = isNewSince(row, seenAt);
   const sub = compact ? (
     <>
-      <span
-        className={styles.stageDot}
-        style={
-          { "--stage": stageTone ?? "var(--sx-line-strong)" } as CSSProperties
-        }
-        aria-hidden="true"
+      {/* The stage's own drawn mark, not a dot (owner, live bench, 12 Dec
+          2026: "no dots on new leads, special specific icons"). */}
+      <StageGlyph
+        kind={row.stage}
+        milestone={stageMilestone(row.stage_label)}
+        color={stageTone}
+        size={18}
+        className={styles.stageGlyph}
       />
       <span className={styles.leadStage}>{stageWord ?? row.stage_label}</span>{" "}
       {/* One part, its "·" leading it, so a wrap never splits "Meta Ads" or
@@ -323,6 +363,9 @@ export function LeadLine({
       <span className={styles.leadMeta}>
         <span className={`${styles.leadPart} ${styles.leadSourcePart}`}>
           <span className={styles.leadSep}>· </span>
+          <span className={styles.leadSourceMark}>
+            <SourceMark kind={sourceKind(row)} />
+          </span>
           <span
             className={styles.leadSource}
             title={row.source_label || undefined}
@@ -364,7 +407,15 @@ export function LeadLine({
           data-lead-age=""
         >
           <span className={styles.leadSep}>· </span>
-          {arrivedShort(arrived)}
+          {/* A phone says when it came, to the minute (owner, live bench, 12
+              Dec 2026: "when it was generated is very important"); a
+              computer keeps the short age. */}
+          <span
+            className={styles.ageShort}
+            data-full={`Came in ${cameWords(arrived)}`}
+          >
+            {arrivedShort(arrived)}
+          </span>
         </span>
       </span>
     </>

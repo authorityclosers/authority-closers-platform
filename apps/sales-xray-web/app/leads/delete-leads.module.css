@@ -395,3 +395,90 @@
     min-height: 44px;
   }
 }
+
+/* Select, redrawn (owner, live bench, 12 Dec 2026): the row keeps the list
+   row's own layout (avatar column, same padding), the avatar becomes the
+   tick, the ring sits on the avatar's corner, and once anything is ticked the
+   rest step back so the picks stand out. */
+.pick {
+  grid-template-columns: 40px minmax(0, 1fr);
+  padding: 10px 16px 10px 12px;
+  transition:
+    background var(--sx-dur-fast) var(--sx-ease-out),
+    opacity 200ms var(--sx-ease-out);
+}
+
+.face {
+  position: relative;
+}
+
+.box {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--sx-line-strong);
+  background: var(--sx-surface);
+  box-shadow: 0 0 0 2px var(--sx-surface);
+}
+
+.checked {
+  grid-column: auto;
+  justify-self: auto;
+  box-shadow: 0 6px 14px -6px
+    color-mix(in oklab, var(--sx-accent) 70%, transparent);
+  animation: pickPop 260ms var(--sx-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+@keyframes pickPop {
+  from {
+    transform: scale(0.6) rotate(-20deg);
+    opacity: 0.3;
+  }
+}
+
+ul:has(.pick[aria-checked="true"]) .pick[aria-checked="false"] {
+  opacity: 0.55;
+}
+
+.pick[aria-checked="true"] .name {
+  color: var(--sx-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checked {
+    animation: none;
+  }
+}
+
+/* The picked row speaks as the list's card does (12 Dec 2026). */
+.sub {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+
+.glyph {
+  margin-right: 6px;
+}
+
+.main > .quiet {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  white-space: nowrap;
+}
+
+.quietText {
+  color: var(--sx-ink-2);
+}
+
+.nameText {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
