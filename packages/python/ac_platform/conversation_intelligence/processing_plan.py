@@ -1533,7 +1533,8 @@ class ConversationProcessingPlans:
         speakers yet and the words and the one-pass read agree, the call's first speaker
         revision is saved for its owner (``source: auto``, audited as the system), so the
         report's speakers card does not ask. Optional: any doubt or failure leaves the call
-        as before."""
+        as before, and a call transcribed in parts is never labelled (its speakers across
+        parts are joined on words, not voices; 11 Dec 2026)."""
         from ac_platform.audit.service import AuditRepository
         from ac_platform.conversation_intelligence import speaker_auto
 
@@ -1582,6 +1583,7 @@ class ConversationProcessingPlans:
                 predicted,
                 await self._one_pass_roles(recording, tasks, visible),
                 own_call=submission.capture_source in speaker_auto.OWN_CALL_SOURCES,
+                joined_parts=speaker_auto.joined_from_parts(transcript),
             )
             if labelled is None:
                 return

@@ -561,22 +561,28 @@ def test_a_member_cannot_upgrade_a_call(postgres_harness: Any, tmp_path: Path) -
     run(exercise())
 
 
+@pytest.mark.parametrize("in_parts", [False, True])
 def test_a_full_call_labels_its_speakers_before_the_report(
-    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, in_parts: bool
 ) -> None:
     """Owner, 11 Dec 2026 ("Get the speaker right"): when the call's speakers can be told
     apart without asking (``speaker_auto``), the plan saves the call's first speaker
     revision for its owner before C5, marked automatic and audited as the system, and the
-    speaker map then reads confirmed, so the report's speakers card does not ask."""
+    speaker map then reads confirmed, so the report's speakers card does not ask. A call
+    transcribed in parts is never labelled (its voices across parts are joined on words):
+    nothing is saved and the card still asks."""
     from ac_platform.conversation_intelligence import speaker_auto
 
     monkeypatch.setattr(RetryPolicy, "delay_for_attempt", lambda *a, **k: timedelta(microseconds=1))
-    asked: list[tuple[Any, Any, bool]] = []
+    monkeypatch.setattr(speaker_auto, "joined_from_parts", lambda transcript: in_parts)
+    asked: list[tuple[Any, Any, bool, bool]] = []
 
     def labelled(
-        predicted: Any, model_roles: Any, *, own_call: bool
-    ) -> tuple[list[dict[str, Any]], str]:
-        asked.append((predicted, model_roles, own_call))
+        predicted: Any, model_roles: Any, *, own_call: bool, joined_parts: bool = False
+    ) -> tuple[list[dict[str, Any]], str] | None:
+        asked.append((predicted, model_roles, own_call, joined_parts))
+        if joined_parts:
+            return None
         ids = sorted(str(row["speaker_id"]) for row in predicted["speakers"])
         return [
             {"speaker_id": key, "role": "you" if at == 0 else "other", "source": "auto"}
@@ -644,10 +650,23 @@ def test_a_full_call_labels_its_speakers_before_the_report(
                 # read to compare with) and a web upload is not the seller's own capture.
                 assert len(asked) == 1
                 assert asked[0][1] is None and asked[0][2] is False
+                assert asked[0][3] is in_parts
                 assert (await client.get(path + "/report")).status_code == 200
                 mapped = await client.get(path + "/speaker-map")
                 assert mapped.status_code == 200, mapped.text
                 body = mapped.json()
+                if in_parts:
+                    assert body["status"] != "confirmed" and body["user_revision"] == 0
+                    async with setup.sessions() as db:
+                        assert not (await db.scalars(select(ConversationSpeakerMapRevision))).all()
+                        assert not (
+                            await db.scalars(
+                                select(AuditEvent).where(
+                                    AuditEvent.action == "conversation.speaker_map_auto_labelled"
+                                )
+                            )
+                        ).all()
+                    return
                 assert body["status"] == "confirmed"
                 assert body["user_revision"] == 1
                 assert all(row["role_source"] == "confirmed" for row in body["speakers"])

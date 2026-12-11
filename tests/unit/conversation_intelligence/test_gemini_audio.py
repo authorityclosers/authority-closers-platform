@@ -308,6 +308,98 @@ def test_parts_join_on_the_calls_clock_with_one_speaker_per_voice() -> None:
     ]
 
 
+# Dipak's 30-minute call (11 Dec 2026), fictional words in the same shape: three parts;
+# the first two join on their overlap; at the end of the second part Flash-Lite heard the
+# prospect and the seller's "okay okay" as the seller's voice (A), and the third part,
+# hearing the prospect first (A), matched him to the seller through those turns. The
+# third part's ten minutes then went to the wrong side: the seller's own office became
+# the prospect's.
+CALL_1 = _turns(
+    ("A", "00:00", "00:20", "Hello, this is Ravi from Setu Fieldware."),
+    ("B", "00:21", "00:40", "Haan ji, boliye, main Manoj."),
+    ("A", "10:02", "10:12", "Aapki team mein abhi kitne sales log hain?"),
+    ("B", "10:13", "10:25", "Abhi do log hain, dono naye hain."),
+)
+CALL_2 = _turns(
+    ("A", "00:02", "00:12", "Aapki team mein abhi kitne sales log hain?"),
+    ("B", "00:13", "00:25", "Abhi do log hain, dono naye hain."),
+    ("A", "05:00", "05:30", "Hum hiring aur training dono karte hain."),
+    ("B", "09:00", "09:40", "Hamara apna software product hai hospitals ke liye."),
+    # The prospect, then the seller, then the prospect: all heard as A.
+    ("A", "10:01", "10:10", "Hamara platform aath din mein naya software banata hai."),
+    ("A", "10:11", "10:12", "Achha, okay okay."),
+    ("A", "10:14", "10:25", "Pehle isme chhe mahine lagte the."),
+)
+CALL_3 = _turns(
+    ("A", "00:01", "00:10", "Hamara platform aath din mein naya software banata hai."),
+    ("B", "00:11", "00:12", "Achha, okay okay."),
+    ("A", "00:14", "00:25", "Pehle isme chhe mahine lagte the."),
+    ("B", "05:00", "05:20", "Main aapko do tarah se help kar sakta hoon."),
+    ("A", "08:00", "08:10", "Aap Pune mein kahan ho?"),
+    ("B", "08:11", "08:20", "Mera office Station Road pe hai."),
+    ("A", "09:50", "09:55", "Theek hai Ravi, Monday baat karte hain."),
+    ("B", "09:56", "09:59", "Thank you Manoj ji."),
+)
+
+
+def _said(segments: list[dict], text: str) -> str:
+    return next(s["speaker_id"] for s in segments if s["text"] == text)
+
+
+def test_an_overlap_that_merges_two_voices_does_not_carry_them_into_the_next_part() -> None:
+    rows = gemini_audio.stitched_rows([(0, CALL_1), (600_000, CALL_2), (1_200_000, CALL_3)])
+    segments, _ = gemini_audio.normalized_segments(duration_ms=1_800_000, rows=rows)
+    seller, prospect = (
+        _said(segments, CALL_1["segments"][0]["text"]),
+        _said(segments, CALL_1["segments"][1]["text"]),
+    )
+    assert (seller, prospect) == ("speaker_0", "speaker_1")
+    # The first two parts still join on their clean overlap.
+    assert _said(segments, "Hum hiring aur training dono karte hain.") == seller
+    assert _said(segments, "Hamara apna software product hai hospitals ke liye.") == prospect
+    # The third part's voices stay its own: the seller's office is not the prospect's,
+    # and the prospect's questions are not the seller's.
+    office = _said(segments, "Mera office Station Road pe hai.")
+    asked = _said(segments, "Aap Pune mein kahan ho?")
+    assert office not in (seller, prospect) and asked not in (seller, prospect)
+    assert office != asked
+    assert _said(segments, "Thank you Manoj ji.") == office
+    assert _said(segments, "Theek hai Ravi, Monday baat karte hain.") == asked
+    assert {s["speaker_id"] for s in segments} == {
+        "speaker_0",
+        "speaker_1",
+        "speaker_2",
+        "speaker_3",
+    }
+
+
+def test_a_part_with_no_overlap_evidence_is_not_guessed_into_the_calls_speakers() -> None:
+    # The first part wrote the overlap in Latin letters, the second in Devanagari: no
+    # words match, and the second part happened to hear the prospect first (A). By order
+    # of first speech the prospect would have become the seller.
+    first = _turns(
+        ("A", "00:00", "00:20", "Namaste, main Rohan bol raha hoon, Setu Fieldware se."),
+        ("B", "00:21", "00:30", "Haan ji, boliye."),
+        ("B", "10:02", "10:12", "Barobar, amhala don lok pahije."),
+    )
+    second = _turns(
+        ("A", "00:02", "00:12", "बरोबर, आम्हाला दोन लोक पाहिजे."),
+        ("B", "00:20", "00:40", "ठीक आहे, मी तुम्हाला प्लॅन पाठवतो."),
+        ("A", "01:00", "01:10", "हो, पुढच्या आठवड्यात बोलूया."),
+    )
+    rows = gemini_audio.stitched_rows([(0, first), (600_000, second)])
+    segments, _ = gemini_audio.normalized_segments(duration_ms=700_000, rows=rows)
+    # The seller's promise is not the prospect's, nor the prospect's answer the seller's.
+    assert _said(segments, "ठीक आहे, मी तुम्हाला प्लॅन पाठवतो.") not in ("speaker_0", "speaker_1")
+    assert _said(segments, "हो, पुढच्या आठवड्यात बोलूया.") not in ("speaker_0", "speaker_1")
+    assert {s["speaker_id"] for s in segments} == {
+        "speaker_0",
+        "speaker_1",
+        "speaker_2",
+        "speaker_3",
+    }
+
+
 def test_long_audio_goes_as_parts_at_once_and_one_receipt(monkeypatch) -> None:
     minute_bytes = 60 * gemini_audio.BYTES_PER_SECOND
     monkeypatch.setattr(gemini_audio, "speech_mp3", lambda audio: b"x" * (11 * minute_bytes * 2))
@@ -342,7 +434,17 @@ def test_long_audio_goes_as_parts_at_once_and_one_receipt(monkeypatch) -> None:
     )
     assert transcript["revision"] == result.response_sha256
     speakers = [s["speaker_id"] for s in transcript["segments"]]
-    assert speakers[0] == "speaker_0" and set(speakers) == {"speaker_0", "speaker_1"}
+    # The second part joins the first on its overlap (one voice matched, the other the one
+    # left); the third part's overlap has nothing the second part heard, so its voice stays
+    # a new speaker rather than be guessed into the first two (11 Dec 2026).
+    assert speakers == [
+        "speaker_0",
+        "speaker_1",
+        "speaker_0",
+        "speaker_1",
+        "speaker_0",
+        "speaker_2",
+    ]
     assert transcript["segments"][-1]["start_ms"] == 1_200_000 + 40_000
 
 

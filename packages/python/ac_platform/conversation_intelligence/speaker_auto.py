@@ -20,12 +20,24 @@ speakers card asks. The label is saved as the call's first speaker revision, att
 to the call's owner with every speaker marked ``source: auto`` and an audit event by the
 system, so the card does not ask and a person can still change it (their change is a new
 revision). On a seller's own phone capture the seller is "you".
+
+Never on a call transcribed in parts (``joined_from_parts``; Dipak, 11 Dec 2026: in
+places the report mixes up the prospect and the salesperson). A Flash-Lite transcript
+longer than one request is ten-minute parts joined on 30-second overlaps, and a speaker id
+carries across parts only on the overlap's words, never on the voice. On his 30-minute
+call with a lead the last part's two voices came out swapped: both reads still agreed on
+the call as a whole (its first twenty minutes), so the call was labelled, the card stopped
+asking and the report was told its roles were confirmed, while the seller's words about
+his own office became the prospect's personal context. Unsure, so not labelled: the card
+asks.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
+
+from ac_platform.conversation_intelligence import gemini_audio
 
 # Phone captures of the seller's own calls: the seller is the account holder ("you").
 OWN_CALL_SOURCES: Final[frozenset[str]] = frozenset(
@@ -42,18 +54,39 @@ SOURCE: Final = "auto"
 SELLER_ROLES: Final[frozenset[str]] = frozenset({"you", "salesperson"})
 
 
+def joined_from_parts(transcript: Mapping[str, Any]) -> bool:
+    """Whether C2 heard this call as several Flash-Lite requests (``gemini_audio.plan_parts``:
+    longer than one request's 15 minutes), so its speaker ids across parts are joined on
+    words, not voices. The duration is the transcript's own, else its last word's end."""
+    if transcript.get("timebase_id") != gemini_audio.TIMEBASE:
+        return False
+    duration = transcript.get("duration_ms")
+    if type(duration) is not int:
+        ends: list[int] = [
+            row["end_ms"]
+            for row in transcript.get("segments") or []
+            if isinstance(row, Mapping) and type(row.get("end_ms")) is int
+        ]
+        duration = max(ends, default=0)
+    return bool(duration > gemini_audio.SINGLE_MAX_MS)
+
+
 def auto_decisions(
     predicted: Mapping[str, Any],
     model_roles: Mapping[str, str] | None,
     *,
     own_call: bool,
+    joined_parts: bool = False,
 ) -> tuple[list[dict[str, Any]], str] | None:
     """(speaker decisions, basis) when the call's two voices can be labelled without
     asking, else None. ``basis`` is ``one_pass_agrees`` or ``strong_cue`` (audit only).
 
     ``predicted`` is ``predict_speaker_map``'s result for the transcript the person sees;
     ``model_roles`` the one-pass read's speaker id -> salesperson/prospect/other, or None
-    when the call has no such read."""
+    when the call has no such read; ``joined_parts`` whether that transcript was heard in
+    parts (``joined_from_parts``), which is never labelled."""
+    if joined_parts:
+        return None
     speakers: Sequence[Mapping[str, Any]] = [
         row for row in predicted.get("speakers") or [] if isinstance(row, Mapping)
     ]

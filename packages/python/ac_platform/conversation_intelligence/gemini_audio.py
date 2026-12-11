@@ -19,7 +19,8 @@ Pure helpers; the bounded transport (``providers.BoundedProviders``) does the ne
   back as MM:SS and are normalised: ordered, at least 300 ms, inside the call; speakers
   (A, B, ...) become ``speaker_0``, ``speaker_1`` in order of first speech. Parts are
   joined on the call's clock, each overlap cut at its middle, and a part's voices are
-  matched to the previous part's from the turns both heard. The revision is the provider
+  matched to the previous part's from the turns both heard; a voice the overlap does not
+  clearly match stays a new speaker (``stitched_rows``). The revision is the provider
   response's own digest (all parts' responses together), as for Scribe and Deepgram.
 
 Nothing here logs audio, prompts or transcript text.
@@ -368,9 +369,17 @@ def _words(text: str) -> set[str]:
 
 def _speaker_map(
     before: list[dict[str, Any]], after: list[dict[str, Any]], window: tuple[int, int]
-) -> dict[str, str]:
+) -> tuple[dict[str, str], bool]:
     """The next part's labels as the previous part's speakers, from the turns both parts
-    heard in their overlap (same words at about the same time); one to one, best first."""
+    heard in their overlap (same words at about the same time; of two that read alike, the
+    nearer in time); one to one, best first.
+
+    The flag says the overlap contradicts itself: one of the next part's voices matched
+    turns of two speakers, or two of its voices matched turns of one speaker, so one of the
+    parts heard two people as one voice there. Then neither label can be trusted to carry
+    a speaker across: Dipak's 30-minute call (11 Dec 2026) had its second part call the
+    prospect by the seller's label in its last 50 seconds, overlap included, and the third
+    part inherited that, swapping the two sides for its whole ten minutes."""
     low, high = window
     heard = [row for row in before if low <= row["start_ms"] <= high]
     votes: dict[tuple[str, str], int] = {}
@@ -378,27 +387,44 @@ def _speaker_map(
         if not low <= row["start_ms"] <= high:
             continue
         words = _words(row["text"])
-        best, score = None, 0.0
+        best: dict[str, Any] | None = None
+        rank = (0.0, 0)
         for other in heard:
+            distance = abs(other["start_ms"] - row["start_ms"])
+            if distance > 10_000:
+                continue
             union = words | _words(other["text"])
             similar = len(words & _words(other["text"])) / len(union) if union else 0.0
-            if similar > score and abs(other["start_ms"] - row["start_ms"]) <= 10_000:
-                best, score = other, similar
-        if best is not None and score >= 0.3:
+            if similar >= 0.3 and (best is None or (similar, -distance) > rank):
+                best, rank = other, (similar, -distance)
+        if best is not None:
             key = (row["label"], best["speaker"])
             votes[key] = votes.get(key, 0) + 1
+    labels = [label for label, _speaker in votes]
+    speakers = [speaker for _label, speaker in votes]
+    contested = len(set(labels)) < len(labels) or len(set(speakers)) < len(speakers)
     mapping: dict[str, str] = {}
     for (label, speaker), _count in sorted(votes.items(), key=lambda item: -item[1]):
         if label not in mapping and speaker not in mapping.values():
             mapping[label] = speaker
-    return mapping
+    return mapping, contested
 
 
 def stitched_rows(parts: list[tuple[int, Mapping[str, Any]]]) -> list[dict[str, Any]]:
-    """Every part's turns on the call's own clock, each overlap cut at its middle, with
-    one speaker identity across parts (``speaker`` keys, not yet numbered)."""
+    """Every part's turns on the call's own clock, each overlap cut at its middle, with one
+    speaker identity across parts where the overlap shows it (``speaker`` keys, not yet
+    numbered).
+
+    A part's voice carries an earlier speaker only on evidence: its own turns in the
+    overlap matched that speaker's, or it is the one voice left once the other was matched
+    (two voices on each side). With no evidence (the overlap silent, or the two parts
+    writing the same words in different scripts) or evidence that contradicts itself, the
+    part's voices stay new speakers: guessed by order of first speech, a whole part's
+    words went to the wrong side of the call (11 Dec 2026). A split voice is one more
+    speaker to name; a wrong join cannot be undone by naming speakers."""
     rows: list[dict[str, Any]] = []
     previous: list[dict[str, Any]] = []
+    voices: list[str] = []
     for index, (offset, answer) in enumerate(parts):
         current = _rows(answer, offset_ms=offset)
         if index == 0:
@@ -406,21 +432,22 @@ def stitched_rows(parts: list[tuple[int, Mapping[str, Any]]]) -> list[dict[str, 
                 row["speaker"] = f"0:{row['label']}"
         else:
             window = (offset, offset + OVERLAP_MS)
-            mapping = _speaker_map(previous, current, window)
-            # Voices the overlap did not settle take the call's other known speakers, in
-            # order of first speech (a phone call is almost always the same two voices);
-            # only more voices than that are new speakers.
-            known = list(dict.fromkeys(row["speaker"] for row in rows))
-            spare = [key for key in known if key not in mapping.values()]
+            mapping, contested = _speaker_map(previous, current, window)
+            if contested:
+                mapping = {}
             unsettled = [
                 label
                 for label in dict.fromkeys(row["label"] for row in current)
                 if label not in mapping
             ]
-            if len(unsettled) <= len(spare):
-                mapping.update(zip(unsettled, spare, strict=False))
+            spare = [key for key in voices if key not in mapping.values()]
+            if mapping and len(unsettled) == 1 and len(spare) == 1:
+                mapping[unsettled[0]] = spare[0]
             for row in current:
                 row["speaker"] = mapping.get(row["label"], f"{index}:{row['label']}")
+        # This part's voices, for the one left over at the next part's overlap.
+        voices = list(dict.fromkeys(row["speaker"] for row in current))
+        if index:
             cut = offset + OVERLAP_MS // 2
             rows = [row for row in rows if row["start_ms"] < cut]
             current = [row for row in current if row["start_ms"] >= cut]
