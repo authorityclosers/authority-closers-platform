@@ -10152,55 +10152,6 @@ fieldset.form {
   text-decoration: none;
 }
 
-/* The test workspace's sample: a row like the page's others, saying what it
-   is and does, not a loose green line between cards (owner, 12 Dec 2026). */
-.sampleRow {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 18px;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 64px;
-  padding: 10px 16px;
-  border: 1px dashed var(--sx-line-strong);
-  border-radius: var(--sx-radius-lg);
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.sampleRow:focus-visible {
-  outline: none;
-  box-shadow: var(--sx-focus-ring);
-}
-
-.sampleMark {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  place-items: center;
-  border-radius: 12px;
-  background: color-mix(in oklab, var(--lx-warning) 14%, var(--sx-surface));
-  color: var(--lx-warning);
-}
-
-.sampleWords {
-  display: grid;
-  min-width: 0;
-  font-size: var(--sx-text-sm);
-  font-weight: 500;
-  line-height: var(--sx-leading-20);
-}
-
-.sampleWords small {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-  font-weight: 400;
-  line-height: var(--sx-leading-16);
-}
-
 /* Details edit in place (owner, live bench, 12 Dec 2026): the same rows, each
    value now its field; Cancel and Save where Edit was; a row's pencil and
    the row itself start it. */
@@ -10323,5 +10274,78 @@ fieldset.form {
 
   .editRows > label {
     grid-template-columns: 104px minmax(0, 1fr);
+  }
+}
+
+/* The recording terms one quiet line once agreed (owner, live bench, 12 Dec 2026). */
+.termsKnown {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+.termsKnown > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--lx-success);
+}
+
+.termsInline {
+  display: inline;
+}
+
+.termsInline > summary {
+  display: inline;
+  color: var(--sx-accent);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.termsInline > summary::-webkit-details-marker {
+  display: none;
+}
+
+.termsInline[open] > span {
+  display: block;
+  margin-top: 6px;
+  color: var(--sx-ink-2);
+}
+
+/* The recording row as one clear action (owner, live bench, 12 Dec 2026):
+   the words left, an Upload button at the end in the theme's accent. */
+.recordPick {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  text-align: left;
+  font: inherit;
+}
+
+.recordGo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (max-width: 599.98px) {
+  .recordPick {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 12px;
+  }
+
+  .recordGo {
+    grid-column: 1 / -1;
+    justify-content: center;
+    min-height: 44px;
   }
 }

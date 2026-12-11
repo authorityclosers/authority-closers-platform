@@ -11,7 +11,6 @@ import { appOrigin } from "../app-origin";
 import { usePhoneEvidenceRefresh } from "./use-phone-evidence-refresh";
 import { AutoCaptureState } from "./auto-capture-state";
 import {
-  FlaskConical,
   UserRound,
   MapPin,
   ChevronDown,
@@ -42,7 +41,6 @@ import {
   PhoneMissed,
   PhoneCall,
   PhoneOff,
-  Radio,
   Repeat,
   Shuffle,
   Trash2,
@@ -3376,12 +3374,39 @@ const STEPS: SimulationStep[] = [
   "starting",
 ];
 
+/** The terms version a person agreed to on this device: asked once, not per call. */
+const termsKey = (sha: string) => `sx.recording-terms.${sha}`;
+function agreedBefore(sha: string): boolean {
+  try {
+    return window.localStorage.getItem(termsKey(sha)) === "1";
+  } catch {
+    return false;
+  }
+}
+function rememberAgreed(sha: string) {
+  try {
+    window.localStorage.setItem(termsKey(sha), "1");
+  } catch {
+    // A private window keeps nothing: the tick is asked again next time.
+  }
+}
+
+/**
+ * A test workspace's call recording (owner, live bench, 12 Dec 2026: "show
+ * the card a normal user actually sees"): the same Call recording card a
+ * phone workspace has after a call, with a sample recording in the place of
+ * the phone's own. The terms are agreed once for their version; after that
+ * the card only says so.
+ */
 function SimulatedCall({
   detail,
   onDone,
+  onBusy,
 }: {
   detail: LeadDetail;
   onDone: (next: LeadDetail) => void;
+  /** The card is past its first row: the call dock steps aside. */
+  onBusy?: (busy: boolean) => void;
 }) {
   const [state, setState] = useState<
     "idle" | "loading" | "ready" | "running" | "done" | "error"
@@ -3389,12 +3414,16 @@ function SimulatedCall({
   const [pick, setPick] = useState<SimulationPick | null>(null);
   const [policy, setPolicy] = useState<UploadPolicy | null>(null);
   const [agreed, setAgreed] = useState(false);
+  const [known, setKnown] = useState(false);
   const [step, setStep] = useState<SimulationStep>("recording");
   const [error, setError] = useState<string | null>(null);
   const [submission, setSubmission] = useState<string | null>(null);
   const task = useRef<AbortController | null>(null);
 
   useEffect(() => () => task.current?.abort(), []);
+  useEffect(() => {
+    onBusy?.(state !== "idle" && state !== "done");
+  }, [state, onBusy]);
 
   if (!detail.can_assign)
     return (
@@ -3411,14 +3440,17 @@ function SimulatedCall({
         pickSimulation(detail.lead.lead_id),
         readUploadPolicy(),
       ]);
+      const before = agreedBefore(nextPolicy.policy_sha256);
       setPick(nextPick);
       setPolicy(nextPolicy);
+      setKnown(before);
+      setAgreed(before);
       setState("ready");
     } catch (reason) {
       setError(
         reason instanceof LeadsError
           ? reason.message
-          : "The simulated call couldn't start.",
+          : "The sample recording couldn't load.",
       );
       setState("error");
     }
@@ -3426,6 +3458,7 @@ function SimulatedCall({
 
   const run = async () => {
     if (!pick || !policy || !agreed) return;
+    rememberAgreed(policy.policy_sha256);
     const controller = new AbortController();
     task.current = controller;
     setState("running");
@@ -3447,51 +3480,92 @@ function SimulatedCall({
       setError(
         reason instanceof LeadsError
           ? reason.message
-          : "The simulated call stopped. Try again.",
+          : "The sample call stopped. Try again.",
       );
       setState("error");
     }
   };
 
-  if (state === "idle")
-    return (
-      <Button onClick={prepare}>
-        <Radio size={14} aria-hidden="true" />
-        Get a sample recording
-      </Button>
-    );
+  const minutes = pick
+    ? Math.max(1, Math.round(pick.duration_seconds / 60))
+    : null;
 
   return (
-    <div className={styles.simulation} aria-live="polite">
-      <strong className={styles.simulationTitle}>Sample call</strong>
+    <section
+      className={styles.panel}
+      aria-label="Call recording"
+      aria-live="polite"
+      data-sample=""
+    >
+      <div className={styles.panelHead}>
+        <h3>Call recording</h3>
+        {state === "done" ? <Badge tone="good">Added</Badge> : null}
+      </div>
+      {state === "idle" ? (
+        <button
+          type="button"
+          className={styles.recordPick}
+          onClick={() => void prepare()}
+        >
+          <span className={styles.wayIcon}>
+            <Mic size={20} aria-hidden="true" />
+          </span>
+          <span>
+            <strong>Recorded this call?</strong>
+            <small>Upload it and get its Report here.</small>
+          </span>
+          <span className={styles.recordGo} aria-hidden="true">
+            <Upload size={16} />
+            Upload
+          </span>
+        </button>
+      ) : null}
       {state === "loading" ? (
         <p className={styles.hint}>Getting a sample recording…</p>
       ) : null}
       {pick && (state === "ready" || state === "running") ? (
-        <p>
-          Uses a {Math.max(1, Math.round(pick.duration_seconds / 60))}-minute
-          sample recording as {pick.owner_name}&apos;s call and analyses it like
-          a real one. Nobody is dialled.
+        <p className={styles.fileLine}>
+          <strong>Sample call · {minutes} min</strong>
+          <small>saved as {pick.owner_name}&apos;s call</small>
         </p>
       ) : null}
       {state === "ready" && policy ? (
         <>
-          <details className={styles.terms}>
-            <summary>{policy.title}</summary>
-            <p>{policy.description}</p>
-          </details>
-          <label className={styles.toggle}>
-            <input
-              type="checkbox"
-              checked={agreed}
-              onChange={(event) => setAgreed(event.target.checked)}
-            />
-            I agree to these terms
-          </label>
+          {known ? (
+            <p className={styles.termsKnown}>
+              <Check size={14} aria-hidden="true" />
+              <span>
+                On the terms you agreed to ·{" "}
+                <details className={styles.termsInline}>
+                  <summary>Read</summary>
+                  <span>{policy.description}</span>
+                </details>
+              </span>
+            </p>
+          ) : (
+            <>
+              <details className={styles.terms}>
+                <summary>{policy.title}</summary>
+                <p>{policy.description}</p>
+              </details>
+              <label className={styles.toggle}>
+                <input
+                  type="checkbox"
+                  checked={agreed}
+                  onChange={(event) => setAgreed(event.target.checked)}
+                />
+                I agree to these terms (asked once)
+              </label>
+            </>
+          )}
           <div className={styles.row}>
             <Button onClick={() => setState("idle")}>Cancel</Button>
-            <Button variant="primary" onClick={run} disabled={!agreed}>
-              Analyse the sample call
+            <Button
+              variant="primary"
+              onClick={() => void run()}
+              disabled={!agreed}
+            >
+              Analyse the call
             </Button>
           </div>
         </>
@@ -3515,7 +3589,7 @@ function SimulatedCall({
         </ol>
       ) : null}
       {state === "done" ? (
-        <p>
+        <p className={styles.hint}>
           Analysis started. The call&apos;s Report appears in a few minutes;
           record what happened below in the meantime.{" "}
           {submission ? (
@@ -3531,11 +3605,11 @@ function SimulatedCall({
             {error}
           </p>
           <div className={styles.row}>
-            <Button onClick={prepare}>Try again</Button>
+            <Button onClick={() => void prepare()}>Try again</Button>
           </div>
         </>
       ) : null}
-    </div>
+    </section>
   );
 }
 
@@ -3804,6 +3878,10 @@ function RecordingUpload({
       <span>
         <strong>{label}</strong>
         <small>{sub}</small>
+      </span>
+      <span className={styles.recordGo} aria-hidden="true">
+        <Upload size={16} />
+        Upload
       </span>
       <input
         type="file"
@@ -5803,24 +5881,7 @@ export function LeadCard({
           and the few things the engine is unsure of, asked one at a time. */}
       <CallFacts detail={detail} onChanged={onChanged} />
       {detail.call_mode === "simulated" && detail.can_edit ? (
-        testing ? (
-          <SimulatedCall detail={detail} onDone={onChanged} />
-        ) : (
-          <button
-            type="button"
-            className={styles.sampleRow}
-            onClick={() => setTesting(true)}
-          >
-            <span className={styles.sampleMark} aria-hidden="true">
-              <FlaskConical size={18} />
-            </span>
-            <span className={styles.sampleWords}>
-              Test workspace: try with a sample recording
-              <small>See a full call report without a real call</small>
-            </span>
-            <ChevronRight size={18} aria-hidden="true" />
-          </button>
-        )
+        <SimulatedCall detail={detail} onDone={onChanged} onBusy={setTesting} />
       ) : null}
 
       <WhatsAppThread
