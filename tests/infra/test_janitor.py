@@ -347,13 +347,13 @@ def test_backups_keep_newest_three_and_never_touch_rings_or_held(box: dict) -> N
     assert out.returncode == 0, out.stderr
     queued = {j["kind"]: j for j in jobs(box)}
     oldest_two = [p.name for p in sorted(prod.glob("2026120[12]*.dump"))]
+    assert list(queued) == ["files"]
     assert sorted(queued["files"]["items"]) == oldest_two
     assert queued["files"]["dest"].endswith("/backups/application/production")
-    assert sorted(queued["existing"]["items"]) == [
-        "20261201T010000Z-scheduled",
-        "20261202T010000Z-scheduled",
-    ]
-    assert queued["existing"]["dest"] == "acadmin:AC Backups/postgres/production"
+    # Snapshots belong to the backup tools: even when configured as a family, monitor only.
+    manifest = next(box["log"].glob("*.md")).read_text()
+    assert "backups/production-snapshots: snapshots are owned by ac-postgres-backup" in manifest
+    assert len(list((box["backups"] / "production-snapshots").iterdir())) == 5
     # Queuing deletes nothing; rings, held sets and state files are never candidates.
     assert len(list(prod.glob("*.dump"))) == 5
     assert (prod / "logical/20261210T000000.1Z-1-production/backup.dump").exists()
@@ -361,7 +361,7 @@ def test_backups_keep_newest_three_and_never_touch_rings_or_held(box: dict) -> N
     assert not any(x in ("logical", "held", "write-aware-state.json") for x in all_items)
     # A second run does not queue the same files twice.
     janitor(box, "run", steps=("BACKUPS",))
-    assert len(jobs(box)) == 2
+    assert len(jobs(box)) == 1
 
 
 def test_apply_deletes_only_exactly_verified_unchanged_files(box: dict) -> None:
@@ -390,10 +390,10 @@ def test_apply_with_matching_receipt_deletes_and_logs(box: dict) -> None:
     kept = sorted(p.name[:8] for p in prod.glob("*.dump"))
     assert kept == ["20261203", "20261204", "20261205"]
     snaps = sorted(p.name for p in (box["backups"] / "production-snapshots").iterdir())
-    assert snaps == [f"2026120{n}T010000Z-scheduled" for n in (3, 4, 5)]
+    assert snaps == [f"2026120{n}T010000Z-scheduled" for n in (1, 2, 3, 4, 5)]  # untouched
     assert jobs(box) == []
     log = next(box["log"].glob("*.md")).read_text()
-    assert "deleted 2 verified file(s)" in log and "deleted 4 verified file(s)" in log
+    assert "deleted 2 verified file(s)" in log and "deleted 4 verified file(s)" not in log
 
 
 def test_dry_run_changes_nothing(box: dict) -> None:
@@ -416,7 +416,7 @@ def test_jobs_whose_items_are_gone_are_dropped(box: dict) -> None:
     for item in job["items"]:
         (prod / item).unlink()
     janitor(box, "run")
-    assert [j["kind"] for j in jobs(box)] == ["existing"]
+    assert jobs(box) == []
     assert list((box["spool"] / "done").glob("*.obsolete"))
 
 
@@ -651,28 +651,37 @@ def drive(env: dict) -> subprocess.CompletedProcess[str]:
 def test_drive_roundtrip_copies_verifies_applies_and_posts_mac_line(box: dict) -> None:
     prod = make_backups(box)
     make_lanes(box)
+    # An "existing" family: its producer already copied it to Drive (snapshots never are one).
+    exports = box["backups"] / "exports"
+    for n in range(1, 6):
+        d = exports / f"2026120{n}-export"
+        d.mkdir(parents=True)
+        (d / "data.bin").write_bytes(f"export {n}".encode())
+        age(d, 10 - n)
+    box["env"]["AC_JANITOR_BACKUP_FAMILIES"] += " exports:dir:existing"
     janitor(box, "run", steps=("BACKUPS", "LANES"), FAKE_WORKERS="run")
     snaps = box["backups"] / "production-snapshots"
-    existing = box["drive"] / "AC Backups/postgres/production"
-    for d in ("20261201T010000Z-scheduled", "20261202T010000Z-scheduled"):
+    existing = box["drive"] / "AC Backups/postgres/exports"
+    for d in ("20261201-export", "20261202-export"):
         (existing / d).mkdir(parents=True)
-        for f in (snaps / d).iterdir():
+        for f in (exports / d).iterdir():
             (existing / d / f.name).write_bytes(f.read_bytes())
     # One existing copy is corrupt on Drive: that job must keep its local files.
-    (existing / "20261201T010000Z-scheduled/backup.dump").write_bytes(b"corrupt")
+    (existing / "20261201-export/data.bin").write_bytes(b"corrupt")
     env = dict(box["env"], FAKE_WORKERS="run")
     out = drive(env)
     assert out.returncode == 0, out.stderr
     assert len(list(prod.glob("*.dump"))) == 3
     assert not (box["orch"] / "old-out").exists()
     assert (box["drive"] / "ac-server-archive").exists()
-    assert (snaps / "20261201T010000Z-scheduled").exists()  # not verified -> kept
+    assert (exports / "20261201-export").exists()  # not verified -> kept
+    assert len(list(snaps.iterdir())) == 5  # snapshots: monitor only
     assert "NOT verified on Drive" in out.stdout
     reports = {p.name: p.read_text() for p in box["mac"].glob("steward-ac-*.md")}
     assert len(reports) == 2, reports
     run = next(t for t in reports.values() if "kind: janitor" in t)
     archive = next(t for t in reports.values() if "kind: archive" in t)
-    assert "backups: removed=0 archived=0 queued=2 skipped=0" in run
+    assert "backups: removed=0 archived=0 queued=2 skipped=1" in run
     assert "lanes: removed=0 archived=0 queued=2 skipped=4" in run
     assert "backups: removed=0 archived=1 queued=0 skipped=1" in archive
     assert "lanes: removed=0 archived=2 queued=0 skipped=0" in archive
@@ -1306,3 +1315,14 @@ def test_drive_retries_a_failed_stream_and_then_verifies(box: dict) -> None:
     assert (box["root"] / "rcat-failed-once").exists()
     assert "failed" not in out.stdout, out.stdout
     assert not (box["orch"] / "old-out").exists()
+
+
+def test_cancel_withdraws_a_queued_job_and_deletes_nothing(box: dict) -> None:
+    prod = make_backups(box)
+    janitor(box, "run", steps=("BACKUPS",))
+    job = jobs(box)[0]
+    out = janitor(box, "cancel", job["id"])
+    assert out.returncode == 0 and "nothing deleted" in out.stdout
+    assert jobs(box) == [] and len(list(prod.glob("*.dump"))) == 5
+    assert (box["spool"] / "done" / f"{job['id']}.cancelled").is_dir()
+    assert janitor(box, "cancel", job["id"]).returncode == 1

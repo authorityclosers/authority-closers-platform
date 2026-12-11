@@ -11,7 +11,10 @@ ac-janitor.timer every 6 hours, never calls an LLM, and repeats the steps proven
   docker     builder prune, stopped containers older than 24 h, and tagged images of the
              configured repositories outside the keep set (running/any container, native
              unit refs, release-engine keeps, newest N per repository, anything < 24 h).
-  backups    per family keep the newest N locally; older entries become archive jobs.
+  backups    per family keep the newest N locally; older entries become archive jobs. Database
+             snapshots (production-/staging-snapshots) are never families: ac-postgres-backup and
+             ac-db-snapshot own them (encrypted copies, their own retention); the janitor only
+             measures them (11 Dec 2026).
   lanes      top-level lane/worker outputs idle > N days and unused -> archive jobs.
   tmp        /tmp and /var/tmp entries of non-root users idle > N days and not open.
 
@@ -37,7 +40,7 @@ only then deletes exactly the verified files. Anything uncertain is skipped and 
 
 Commands: run [--dry-run] | jobs | stream JOB | apply JOB (receipt JSON on stdin) |
 flush (Drive skips JSON on stdin) | status [--line] | alert [--force warn|act] | keep JOB |
-policy | archive [--dry-run] PATH... (outputs of DONE lanes -> quarantine). --dry-run lists
+policy | archive [--dry-run] PATH... (outputs of DONE lanes -> quarantine) | cancel JOB. --dry-run lists
 what would go and changes nothing.
 
 Every run (and every Drive pass that archived or skipped something) leaves one steward file,
@@ -94,9 +97,7 @@ DEFAULTS: dict[str, str] = {
     #   existing -> the producing tool already copied it to DRIVE_EXISTING/<env>/; verify only
     "BACKUP_FAMILIES": (
         "application/production:*-pre-*.dump:upload "
-        "application/staging:*-pre-*.dump:upload "
-        "production-snapshots:dir:existing "
-        "staging-snapshots:dir:existing"
+        "application/staging:*-pre-*.dump:upload"
     ),
     "DRIVE_ARCHIVE": "acadmin:ac-server-archive",
     "DRIVE_EXISTING": "acadmin:AC Backups/postgres",
@@ -1037,6 +1038,10 @@ def backups_step(r: Run) -> None:
     for spec in words(cfg["BACKUP_FAMILIES"]):
         family, selector, mode = (spec.split(":") + ["", ""])[:3]
         fdir = root / family
+        if "snapshot" in family.lower():
+            r.skip(f"backups/{family}", "snapshots are owned by ac-postgres-backup / ac-db-snapshot; "
+                   "janitor monitors only")
+            continue
         if mode not in ("upload", "existing") or not fdir.is_dir() or fdir.is_symlink():
             r.skip(f"backups/{family}", "family missing or misconfigured")
             continue
@@ -2182,6 +2187,23 @@ def cmd_archive(cfg: dict[str, str], paths: list[str], dry: bool) -> int:
     return 0
 
 
+def cmd_cancel(cfg: dict[str, str], job_id: str) -> int:
+    """Withdraw a queued archive job. Nothing on disk changes; the job goes to done/<id>.cancelled."""
+    with locked(cfg, wait=True):
+        jd = Path(cfg["SPOOL"]) / "jobs" / job_id
+        if not JOB_ID_RE.fullmatch(job_id) or not (jd / "job.json").is_file():
+            raise Fail("no queued job with that id (held quarantines: use keep)")
+        done = Path(cfg["SPOOL"]) / "done"
+        done.mkdir(parents=True, exist_ok=True, mode=0o700)
+        jd.rename(done / f"{job_id}.cancelled")
+        logdir = Path(cfg["LOGDIR"])
+        logdir.mkdir(parents=True, exist_ok=True, mode=0o750)
+        with (logdir / f"{now_utc():%Y-%m-%d}.md").open("a", encoding="utf-8") as f:
+            f.write(f"- {now_utc():%H:%MZ} job {job_id}: CANCELLED; its files stay where they are\n")
+        print(f"cancelled {job_id}; nothing deleted")
+        return 0
+
+
 def cmd_keep(cfg: dict[str, str], job_id: str) -> int:
     """Cancel a queued or held QUARANTINE: the data stays and is never queued again."""
     with locked(cfg, wait=True):
@@ -2433,6 +2455,8 @@ def main(argv: list[str]) -> int:
             return cmd_alert(cfg, argv[argv.index("--force") + 1] if "--force" in argv[:-1] else "")
         if argv[0] == "archive" and len(argv) > 1:
             return cmd_archive(cfg, [a for a in argv[1:] if a != "--dry-run"], "--dry-run" in argv)
+        if argv[0] == "cancel" and len(argv) == 2:
+            return cmd_cancel(cfg, argv[1])
         if argv[0] == "keep" and len(argv) == 2:
             return cmd_keep(cfg, argv[1])
         if argv[0] == "policy":

@@ -55,7 +55,7 @@ When you add something that grows, add or extend a class and give it a budget. I
 
 | Class | Paths | Budget | Retention | Enforced by |
 |---|---|---|---|---|
-| backups | `/srv/authority-closers/backups` | 6 GB | the backup tools' own settings; pre-deploy dumps and snapshot dirs beyond the newest 3 go to the Drive | ac-postgres-backup, ac-db-snapshot, ac-disk-guard, janitor (monitor only) |
+| backups | `/srv/authority-closers/backups` | 6 GB | **backups: owned by ac-postgres-backup / ac-db-snapshot; janitor monitors only.** Rings, production/staging snapshots, encrypted copies and their retention all belong to the backup tools. One exception: the release engine's pre-deploy dumps (`*-pre-<sha>.dump`) beyond the newest 3 still go to the Drive. | ac-postgres-backup, ac-db-snapshot, ac-disk-guard; janitor size/budget/alerts only |
 | release-store | `/srv/authority-closers/release-store` | 5 GB | what runs, plus the current and previous production release, plus the newest 3 builds and the native pins; `native/` is kept for good | release engine `prune_store`, daily via the janitor with keep 3 |
 | release-artifacts | `/srv/authority-closers/application/artifacts` | 3.5 GB | **current + 2** | `ac-release prune-artifacts --apply --keep-recent 3`, daily via the janitor |
 | release-installs | installed release trees, operator-inputs, edge routes, `/opt/ac-release` | 4 GB | kept by the release engine (containers mount approval files from here) | release engine only |
@@ -103,12 +103,14 @@ Better still, add `--tmpfs /var/lib/postgresql/data`, which keeps the test datab
 These are never cleaned:
 - `/srv/authority-closers/volumes`. The only exception is the crash-temp rule above, which has exact name, owner and age checks.
 - media-safety, release-store and application by hand. Only the release engine's own prune touches them.
-- the 5-minute logical backup rings, and held and pre-promote backups.
+- the 5-minute logical backup rings, the production and staging snapshots, and held and pre-promote backups. The janitor refuses any backup family named `*snapshot*`.
 - running containers and their images.
 - named Docker volumes.
 - the current release.
 - `.codex`, `.claude` and `.paperclip`.
 - `sx-release-*` worktrees and the protected source trees.
+
+**Git runs as the repo's owner.** Git in `/home/acdev/src/dev-backend` (and any acdev repo) runs as `sudo -u acdev`, never as root: root-owned refs break everyone's fetch. On 11 Dec a root fetch left `refs/remotes/origin/task/devenv/9001-release-v1-116-0` owned by root, and every acdev `git fetch` failed until it was fixed with chown.
 
 No cleaner runs `rm -rf` on a variable path. The janitor removes exact entries it has checked: it unlinks files and removes directories bottom-up, and never follows a link or crosses to another filesystem.
 
@@ -131,6 +133,7 @@ No cleaner runs `rm -rf` on a variable path. The janitor removes exact entries i
 - **See what would go:** `ac-janitor run --dry-run`.
 - **Last run:** `ac-janitor status --line`. Full manifests are in `/var/log/ac-janitor/<date>.md`.
 - **Archive the outputs of a lane marked DONE:** `ac-janitor archive [--dry-run] <path>...`. It takes items under the lane-output dirs that have been idle 7 days and that nothing uses or names. The item is quarantined: a Drive copy with every sha256 verified, a 7-day hold, then deletion. Each job's `job.json` is the manifest (path, sha256, destination). Lanes still in progress, and any lane whose status is unclear, stay.
+- **Withdraw a queued archive job:** `ac-janitor cancel <JOB-ID>`. The job moves to `done/<id>.cancelled` and nothing on disk changes.
 - **Keep something that is queued or held in quarantine:** `ac-janitor keep <JOB-ID>`. The job ID is in the manifest and the report. The item is added to `/var/lib/ac-janitor/keep.list` and is never quarantined again.
 - **Restore a quarantined or archived item:** it is in the AC Drive (remote `acadmin` on nivi), under `ac-server-archive/<date>/...`.
   - Docker volumes are under `docker-volumes/<name>.tar.zst`.
