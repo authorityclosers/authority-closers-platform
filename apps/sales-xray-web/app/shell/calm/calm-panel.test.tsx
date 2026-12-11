@@ -77,6 +77,7 @@ describe("the calm side panel", () => {
     expect(rows()).toEqual([
       ["Team & roles", "/settings/team", "page"],
       ["Targets & nudges", "/dashboard", null],
+      ["Connect leads", "/connect-leads?from=manage", null],
       ["Facebook & forms", "/settings/sources", null],
       ["Choose forms", "/settings/sources", null],
       ["Who gets which leads", "/settings/lead-rules", null],

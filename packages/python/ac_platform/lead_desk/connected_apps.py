@@ -1045,7 +1045,9 @@ KEPT_REFUSED: Final[str] = (
 )
 
 
-async def test_lead(desk: LeadDesk, page_id: str, form_id: str, *, api: Any = None) -> TestResult:
+async def test_lead(
+    desk: LeadDesk, page_id: str, form_id: str, *, api: Any = None, wizard: bool = False
+) -> TestResult:
     """Meta makes a test lead on the form (its earlier one deleted first: Meta keeps one
     at a time); Sales Xray then waits for it in Leads. An earlier test lead this connection
     doesn't own (Meta's #110, Wise Life 17 Nov 2026) is left alone and a new one asked for;
@@ -1061,10 +1063,14 @@ async def test_lead(desk: LeadDesk, page_id: str, form_id: str, *, api: Any = No
         ),
         None,
     )
-    if source is None:
+    if source is None or (wizard and not _live_page(source)):
         raise DeskError(404, "That Page isn't connected here.")
     token = meta.unseal(cfg.token_key, source.config["token"], page_id=page_id)
     client = api or meta.Graph(cfg)
+    if wizard:
+        listed = await client.forms(page_id, token)
+        if not any(form["id"] == form_id and form.get("status") == "ACTIVE" for form in listed):
+            raise DeskError(422, "Pick an active form from this Page.")
     clear = CLEAR_LABEL
     kept: list[str] = []
     try:

@@ -33,7 +33,7 @@ from collections.abc import AsyncIterator, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final, Literal
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import UUID
 
 import httpx
@@ -186,6 +186,7 @@ def make_state(
     app_challenge: str | None = None,
     card: str | None = None,
     hub_sources: bool = False,
+    wizard: bool = False,
 ) -> str:
     """Signed state for a provider sign-in. ``app_challenge`` marks a Connect started
     in the Sales Xray app, which finishes there (see ``app_return``); ``card`` one
@@ -202,6 +203,8 @@ def make_state(
         body["r"] = card
     if hub_sources:
         body["hs"] = True
+    if wizard:
+        body["w"] = True
     raw = _b64(json.dumps(body, separators=(",", ":")).encode())
     mac = hmac.new(secret.encode(), raw.encode(), hashlib.sha256).digest()
     return f"{raw}.{_b64(mac)}"
@@ -591,21 +594,58 @@ class Graph:
             raise MetaError("Meta didn't make the dataset. Try again.")
         return {"id": str(body["id"]), "name": name}
 
+    @staticmethod
+    def page_picture(picture: object) -> str | None:
+        data = picture.get("data") if isinstance(picture, Mapping) else None
+        if not isinstance(data, Mapping) or data.get("is_silhouette"):
+            return None
+        value = data.get("url")
+        if not isinstance(value, str):
+            return None
+        try:
+            url = urlsplit(value)
+        except ValueError:
+            return None
+        if (
+            url.scheme != "https"
+            or not url.hostname
+            or not url.hostname.endswith((".fbcdn.net", ".fbsbx.com", ".facebook.com"))
+            or url.username is not None
+            or "access_token" in parse_qs(url.query, keep_blank_values=True)
+        ):
+            return None
+        return value
+
     async def pages(self, user_token: str) -> list[dict[str, str]]:
         out = []
         async for rows in self._pages(
-            "me/accounts", limit=MAX_PAGES, fields="id,name,access_token", access_token=user_token
+            "me/accounts",
+            limit=MAX_PAGES,
+            fields="id,name,access_token,picture.width(80).height(80){url,is_silhouette}",
+            access_token=user_token,
         ):
             for row in rows:
                 if row.get("id") and row.get("access_token"):
+                    photo = self.page_picture(row.get("picture"))
                     out.append(
                         {
                             "id": str(row["id"]),
                             "name": str(row.get("name") or row["id"])[:100],
                             "token": str(row["access_token"]),
+                            **({"picture": photo} if photo else {}),
                         }
                     )
         return out[:MAX_PAGES]
+
+    async def token_permissions(self, user_token: str) -> dict[str, Any]:
+        body = await self._call(
+            "GET",
+            "debug_token",
+            input_token=user_token,
+            access_token=f"{self.cfg.app_id}|{self.cfg.app_secret}",
+        )
+        data = body.get("data")
+        return data if isinstance(data, dict) else {}
 
     async def forms(self, page_id: str, page_token: str) -> list[dict[str, Any]]:
         """Every Instant Form on the Page, archived ones too (their leads stay readable),
@@ -614,7 +654,7 @@ class Graph:
         async for rows in self._pages(
             f"{page_id}/leadgen_forms",
             limit=MAX_FORMS,
-            fields="id,name,status,leads_count",
+            fields="id,name,status,leads_count,created_time,questions{key,label,type}",
             filtering=FORM_STATUSES,
             access_token=page_token,
         ):
@@ -624,6 +664,26 @@ class Graph:
                     "name": str(row.get("name") or row["id"])[:120],
                     "status": str(row.get("status") or "")[:20],
                     "leads": _count(row.get("leads_count")),
+                    **(
+                        {"created_time": row["created_time"][:40]}
+                        if isinstance(row.get("created_time"), str)
+                        else {}
+                    ),
+                    **(
+                        {
+                            "questions": [
+                                {
+                                    "key": str(question.get("key") or "")[:160],
+                                    "label": str(question.get("label") or "")[:500],
+                                    "type": str(question.get("type") or "")[:80],
+                                }
+                                for question in row["questions"][:100]
+                                if isinstance(question, dict)
+                            ]
+                        }
+                        if isinstance(row.get("questions"), list)
+                        else {}
+                    ),
                 }
                 for row in rows
                 if row.get("id")

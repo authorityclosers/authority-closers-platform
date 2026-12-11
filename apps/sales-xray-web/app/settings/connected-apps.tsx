@@ -34,6 +34,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { useDesktopWidth } from "../hooks/desktop-width";
 import { notify } from "../notice-center";
 import { useAppConnect, type ConnectOutcome } from "../leads/app-connect";
 import { readSalesXrayWorkspaces } from "../sales-xray-workspaces";
@@ -357,6 +358,8 @@ function AppCard({
   onDismiss: () => void;
 }) {
   const titleId = useId();
+  const showWizard =
+    useDesktopWidth() && app.app === "meta_leads" && app.configured;
   // Set up on a page of its own (lead stages): not set up, never "not
   // connected", as an app would be (phone personas ph1-55, 1 Nov 2026).
   const status =
@@ -439,9 +442,14 @@ function AppCard({
           {app.blockers[0].short}
         </p>
       ) : null}
-      {main || testable ? (
+      {main || testable || showWizard ? (
         <div className={styles.actions}>
           {main}
+          {showWizard && (
+            <Link href="/connect-leads?from=apps" className={styles.linkButton}>
+              Connect leads
+            </Link>
+          )}
           {testable ? (
             // The test is the card's own action when nothing needs fixing;
             // beside a fix it steps back. Passed, it says so (bug #45).

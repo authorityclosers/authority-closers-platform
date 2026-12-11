@@ -59,13 +59,14 @@ from ac_platform.lead_desk.connectors import (
     meta_capi,
     meta_pull,
     meta_spend,
+    meta_wizard,
 )
 from ac_platform.lead_desk.connectors import google_ads_api as gads
 from ac_platform.lead_desk.connectors.app_return import AppComplete, AppCompleted
 from ac_platform.lead_desk.contracts import ImportPreview
 from ac_platform.lead_desk.intake import Intake, token_hash
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadSource
-from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
+from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, owner_names, person_name
 from ac_platform.tenancy.models import Membership, Organisation, Tenant
 
 log = logging.getLogger(__name__)
@@ -82,6 +83,39 @@ class MetaForm(BaseModel):
     status: str
     # How many leads Meta holds for the form (its last 90 days and older), when Meta says.
     leads: int | None = None
+
+
+class WizardPage(BaseModel):
+    page_id: str
+    name: str
+    picture: str | None = None
+    active: bool
+    picked_by: str | None = None
+    picked_by_you: bool = False
+    picked_at: datetime | None = None
+    forms: Literal["all"] | list[str]
+    form_count: int | None = None
+    forms_sending: int = 0
+    last_lead_at: datetime | None = None
+    leads_7: int = 0
+    problem: str | None = None
+
+
+class WizardPages(BaseModel):
+    configured: bool
+    hidden: int
+    pages: list[WizardPage]
+
+
+class WizardForm(meta_wizard.Rollup):
+    id: str
+    name: str
+    status: str
+    created_time: datetime | None = None
+    questions: list[dict[str, str]]
+    group: Literal["suggested", "other", "old"]
+    reason: str | None = None
+    possible_copy_of: str | None = None
 
 
 class MetaBackfill(BaseModel):
@@ -199,6 +233,7 @@ class MetaDisconnected(BaseModel):
 class ConnectPage(BaseModel):
     model_config = ConfigDict(extra="forbid")
     forms: Literal["all"] | list[str] = Field(default="all", max_length=meta.MAX_FORMS)
+    wizard: bool = False
 
 
 class Connected(BaseModel):
@@ -616,6 +651,100 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             404, "That Page isn't connected to this workspace. Continue with Meta first."
         )
 
+    @router.get("/meta/wizard/pages", response_model=WizardPages)
+    async def wizard_pages(request: Request, response: Response) -> WizardPages:
+        async with desk_for(request, response) as desk:
+            desk._require_manager()
+            sources = await meta_sources(desk)
+            visible = [source for source in sources if meta_wizard.visible(source, desk)]
+            owners: dict[UUID, UUID] = {}
+            for source in visible:
+                try:
+                    owners[source.id] = UUID(
+                        source.config.get("picked_by") or str(source.created_by_person_id)
+                    )
+                except (TypeError, ValueError):
+                    owners[source.id] = source.created_by_person_id
+            names = await owner_names(desk.db, owners.values())
+            views = [(source, page_view(source)) for source in visible]
+            stats = await meta_wizard.history(
+                desk, {form.id for _, view in views for form in view.forms_on_page}
+            )
+            pages = []
+            for source, view in views:
+                rollups = [stats[form.id] for form in view.forms_on_page if form.id in stats]
+                pages.append(
+                    WizardPage(
+                        page_id=view.page_id,
+                        name=view.name,
+                        picture=source.config.get("page_picture"),
+                        active=view.active,
+                        picked_by=names.get(owners[source.id]),
+                        picked_by_you=owners[source.id] == desk.viewer.person_id,
+                        picked_at=meta_wizard.form_date(_epoch_iso(source.config.get("picked_at")))
+                        or meta_wizard.form_date(view.connected_at)
+                        or source.created_at,
+                        forms=view.forms,
+                        form_count=len(view.forms_on_page)
+                        if "form_list" in source.config
+                        else None,
+                        forms_sending=sum(form.status == "ACTIVE" for form in view.forms_covered)
+                        if view.active
+                        else 0,
+                        last_lead_at=max(
+                            (row.last_lead_at for row in rollups if row.last_lead_at), default=None
+                        ),
+                        leads_7=sum(row.leads_7 for row in rollups),
+                        problem=view.problem.text if view.problem else None,
+                    )
+                )
+            _, settings = await desk.settings()
+            hidden = meta_wizard.hidden_pages(
+                settings.get(meta_capi.CONNECTION), str(desk.viewer.person_id)
+            )
+            return WizardPages(configured=meta.config() is not None, hidden=hidden, pages=pages)
+
+    @router.post("/meta/wizard/pages/{page_id}/forms", response_model=list[WizardForm])
+    async def wizard_forms(page_id: str, request: Request, response: Response) -> list[WizardForm]:
+        cfg = meta_config()
+        async with desk_for(request, response, write=True) as desk:
+            desk._require_manager()
+            source = await page_source(desk, page_id)
+            await desk.db.refresh(source, with_for_update=True)
+            if not meta_wizard.visible(source, desk):
+                raise DeskError(404, "Pick a Page connected to this workspace.")
+            now = int(desk.now.timestamp())
+            forms = meta_wizard.cached_forms(source.config, now=now)
+            if forms is None:
+                token = meta.unseal(cfg.token_key, source.config["token"], page_id=page_id)
+                forms = await meta.Graph(cfg).forms(page_id, token)
+                source.config = meta_backfill.remember_forms(source.config, forms, now=now)
+            stats = await meta_wizard.history(desk, {str(form["id"]) for form in forms})
+            copies = meta_wizard.possible_copies(forms)
+            result = []
+            for form in forms:
+                rollup = stats.get(str(form["id"]), meta_wizard.Rollup())
+                group, reason = meta_wizard.placement(
+                    form, rollup, page_running=source.active, now=desk.now
+                )
+                copy_of = copies.get(str(form["id"]))
+                if copy_of and not rollup.ad_leads_30 and group != "old":
+                    group, reason = "other", f"Possible copy of {copy_of}"
+                result.append(
+                    WizardForm(
+                        id=str(form["id"]),
+                        name=form["name"],
+                        status=form.get("status") or "",
+                        created_time=meta_wizard.form_date(form.get("created_time")),
+                        questions=form.get("questions") or [],
+                        group=group,
+                        reason=reason,
+                        possible_copy_of=copy_of,
+                        **rollup.model_dump(),
+                    )
+                )
+            return result
+
     @router.get("/meta/status", response_model=MetaStatus, response_model_by_alias=True)
     async def meta_status(request: Request, response: Response) -> MetaStatus:
         async with desk_for(request, response) as desk:
@@ -734,6 +863,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
         return_to: str | None = Query(default=None),
         card: str | None = Query(default=None),
         switch: bool = Query(default=False),
+        wizard: bool = Query(default=False),
     ) -> Response:
         cfg = meta_config()
         challenge = app_challenge(app_challenge_value)
@@ -747,6 +877,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                 app_challenge=challenge,
                 card=settings_card,
                 hub_sources=request.url.path.endswith(("/connect-sources", "/connect-another")),
+                wizard=wizard and challenge is None,
             )
         return started(
             meta.dialog_url(
@@ -771,13 +902,21 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             )
         card = returning(lambda: meta.peek_state(cfg.app_secret, state), META_CARDS)
         try:
-            hub_sources = meta.peek_state(cfg.app_secret, state).get("hs") is True
+            state_body = meta.peek_state(cfg.app_secret, state)
         except meta.MetaError:
-            hub_sources = False
+            state_body = {}
+        hub_sources = state_body.get("hs") is True
+        wizard = state_body.get("w") is True
         back_path = "/organisation?tab=leads&part=sources" if hub_sources else "/leads?tab=sources"
         back = f"{app_url(request)}{back_path}"
 
         def done(outcome: str) -> Response:
+            if wizard:
+                return RedirectResponse(
+                    f"{app_url(request)}/connect-leads/meta/page?meta={outcome}",
+                    status_code=303,
+                    headers=PRIVATE,
+                )
             url = (
                 app_return.settings_url(app_url(request), card, outcome)
                 if card
@@ -811,8 +950,10 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             if nonce and isinstance(seen, dict) and seen.get("n") == nonce:
                 return done(str(seen.get("result") or "connected"))
             try:
-                found = await finish_meta(desk, cfg, code, callback_url(request))
+                found = await finish_meta(desk, cfg, code, callback_url(request), wizard=wizard)
             except meta.MetaError:
+                if wizard:
+                    return done("failed")
                 # Meta refused the swap: never a 502 page. If this workspace already has
                 # its Facebook connection (an earlier return finished it), show that.
                 connected = bool((row.config or {}).get(meta_capi.CONNECTION)) or any(
@@ -846,12 +987,16 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             return AppCompleted(result=await finish_meta(desk, cfg, code, callback_url(request)))
 
     async def finish_meta(
-        desk: LeadDesk, cfg: meta.MetaConfig, code: str, redirect_uri: str
+        desk: LeadDesk, cfg: meta.MetaConfig, code: str, redirect_uri: str, *, wizard: bool = False
     ) -> str:
         """Swap Meta's code, keep the organisation's connection and its Pages (off)."""
         graph = meta.Graph(cfg)
         user = await graph.user_token(code=code, redirect_uri=redirect_uri)
         pages = await graph.pages(user.token)
+        if wizard:
+            pages = meta_wizard.scope_grants(pages, await graph.token_permissions(user.token))
+            if not pages:
+                return "nopages"
         # Who shared these Pages: each Page shows the account it came through, so a team
         # with several Facebook accounts sees which is which (bug report #8).
         account = await graph.me(user.token)
@@ -889,15 +1034,35 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             )
             or 0
         )
+        wizard_fields = (
+            {
+                "wizard_candidate": {
+                    "by": str(desk.viewer.person_id),
+                    "until": now + meta_wizard.CANDIDATE_SECONDS,
+                }
+            }
+            if wizard
+            else {}
+        )
+        saved = 0
+        hidden = 0
         for page in pages:
-            sealed = meta.seal(cfg.token_key, page["token"], page_id=page["id"])
             source = existing.get(page["id"])
+            if wizard and await page_on_elsewhere(page["id"], source.id if source else None):
+                hidden += 1
+                continue
+            if wizard and source is not None and source.config.get("removed") is True:
+                continue
+            sealed = meta.seal(cfg.token_key, page["token"], page_id=page["id"])
+            saved += 1
             if source is not None:
                 source.config = {
                     # Connected again: a disconnected account's Page is back, off.
                     **{k: v for k, v in (source.config or {}).items() if k != "disconnected_at"},
                     "page_name": page["name"],
+                    "page_picture": page.get("picture"),
                     "token": sealed,
+                    **(wizard_fields if not source.active else {}),
                     **(
                         {"account": shared_by((source.config or {}).get("account"))}
                         if account
@@ -920,8 +1085,10 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                     config={
                         "page_id": page["id"],
                         "page_name": page["name"],
+                        "page_picture": page.get("picture"),
                         "token": sealed,
                         "forms": "all",
+                        **wizard_fields,
                         **({"account": shared_by(None)} if account else {}),
                     },
                     active=False,
@@ -931,8 +1098,13 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                     updated_at=desk.now,
                 )
             )
+        if wizard:
+            row.config = {
+                **row.config,
+                meta_capi.CONNECTION: {**row.config[meta_capi.CONNECTION], "hidden_pages": hidden},
+            }
         await desk.db.flush()
-        return "connected" if pages else "nopages"
+        return "connected" if (saved if wizard else pages) else "nopages"
 
     # ----- lead stages back to Meta (Conversions API for CRM) -------------------------
 
@@ -1239,12 +1411,18 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
         now = int(time.time())
         async with desk_for(request, response, write=True) as desk:
             desk._require_manager()
+            if command.wizard:
+                await desk.db.execute(
+                    select(
+                        func.pg_advisory_xact_lock(func.hashtextextended(f"meta-page:{page_id}", 0))
+                    )
+                )
             source = await page_source(desk, page_id)
             await desk.db.refresh(source, with_for_update=True)
-            token = meta.unseal(cfg.token_key, source.config["token"], page_id=page_id)
-            graph = meta.Graph(cfg)
-            await graph.require_lead_access(page_id, token)
-            await graph.subscribe(page_id, token)
+            if command.wizard and not meta_wizard.visible(source, desk):
+                raise DeskError(404, "Pick a Page connected to this workspace.")
+            if command.wizard and await page_on_elsewhere(page_id, source.id):
+                raise DeskError(409, "This Page is already sending leads to another workspace.")
             # "all" (the default) reads every form on the Page each time, so a form made
             # later comes in by itself; a list keeps to the forms picked.
             forms = (
@@ -1252,8 +1430,26 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                 if command.forms == "all"
                 else [str(f)[:40] for f in command.forms][: meta.MAX_FORMS]
             )
+            if (
+                command.wizard
+                and source.active
+                and meta_wizard.same_forms(source.config.get("forms"), forms)
+            ):
+                return Connected(page=page_view(source), imported=0)
+            token = meta.unseal(cfg.token_key, source.config["token"], page_id=page_id)
+            graph = meta.Graph(cfg)
+            await graph.require_lead_access(page_id, token)
+            if not command.wizard:
+                await graph.subscribe(page_id, token)
             listed = await graph.forms(page_id, token)
-            config = meta_backfill.remember_forms({**source.config, "forms": forms}, listed)
+            if command.wizard:
+                if isinstance(forms, list) and meta_wizard.duplicates_or_inactive(forms, listed):
+                    raise DeskError(422, "Choose active forms from this Page and try again.")
+                if not source.active:
+                    await graph.subscribe(page_id, token)
+            config = meta_backfill.remember_forms(
+                {**source.config, "forms": forms}, listed, now=now
+            )
             if not source.active:
                 # Switched on: only leads sent from now on come in (owner, 2 Nov 2026).
                 # Nothing older is filed and no older leads start: a manager brings
@@ -1263,10 +1459,12 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                     **{
                         k: v
                         for k, v in config.items()
-                        if k not in {"last_error", meta_backfill.KEY, "removed"}
+                        if k not in {"last_error", meta_backfill.KEY, "removed", "wizard_candidate"}
                     },
                     meta_backfill.CONNECTED: now,
                     "last_pulled_at": now,
+                    "picked_by": str(desk.viewer.person_id),
+                    "picked_at": now,
                 }
             source.config = config
             source.active = True
@@ -1322,7 +1520,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             await desk.db.flush()
             return BackfillStarted(page=page_view(source), imported=imported)
 
-    async def page_on_elsewhere(page_id: str, source_id: UUID) -> bool:
+    async def page_on_elsewhere(page_id: str, source_id: UUID | None) -> bool:
         """Another source that is on, in this workspace or another, still takes this Page.
 
         Meta keeps one lead subscription per Page and app, so telling Meta to stop would

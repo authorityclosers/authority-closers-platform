@@ -136,6 +136,23 @@ export function fixtureFor(role, now = Date.now()) {
         },
       ],
     },
+    "/v1/lead-desk/meta/wizard/pages": {
+      configured: true,
+      hidden: 0,
+      pages: [
+        {
+          page_id: "10001",
+          name: "Brightline Enquiries",
+          active: false,
+          forms: "all",
+          form_count: 3,
+          forms_sending: 0,
+          last_lead_at: null,
+          leads_7: 0,
+          problem: null,
+        },
+      ],
+    },
     "/v1/conversation/acquisition/session": {
       allowance: {
         allowance_seconds: 36_000,

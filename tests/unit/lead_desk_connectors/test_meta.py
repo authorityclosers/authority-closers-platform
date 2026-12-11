@@ -223,18 +223,44 @@ def _graph(handler) -> meta.Graph:
 def test_graph_reads_pages_with_tokens() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/v23.0/me/accounts"
+        assert "picture" in request.url.params["fields"]
         return httpx.Response(
             200,
             json={
                 "data": [
-                    {"id": "111", "name": "Rao Solar", "access_token": "t1"},
+                    {
+                        "id": "111",
+                        "name": "Rao Solar",
+                        "access_token": "t1",
+                        "picture": {"data": {"url": "https://img.fbcdn.net/example.jpg"}},
+                    },
                     {"id": "222", "name": "No token"},
                 ]
             },
         )
 
     pages = asyncio.run(_graph(handler).pages("user-token"))
-    assert pages == [{"id": "111", "name": "Rao Solar", "token": "t1"}]
+    assert pages == [
+        {
+            "id": "111",
+            "name": "Rao Solar",
+            "token": "t1",
+            "picture": "https://img.fbcdn.net/example.jpg",
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"url": "https://img.fbcdn.net/example.jpg", "is_silhouette": True},
+        {"url": "https://graph.facebook.com/111/picture?access_token=placeholder"},
+        {"url": "https://example.org/111.jpg"},
+        {"url": "http://img.fbcdn.net/example.jpg"},
+    ],
+)
+def test_unusable_or_private_page_picture_has_a_fallback(data: dict[str, object]) -> None:
+    assert meta.Graph.page_picture({"data": data}) is None
 
 
 @pytest.mark.parametrize(

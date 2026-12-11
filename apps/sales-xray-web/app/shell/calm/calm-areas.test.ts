@@ -226,6 +226,7 @@ describe("Manage's groups (IA §1.5, last paragraph)", () => {
     ]);
   const PEOPLE = ["Team & roles", "Targets & nudges"];
   const LEADS = [
+    "Connect leads",
     "Facebook & forms",
     "Choose forms",
     "Who gets which leads",

@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { useDesktopWidth } from "../hooks/desktop-width";
+
 /**
  * Sales Xray CRM at /leads (code name Lead Desk; owner order 16 Oct 2026).
  *
@@ -1024,6 +1027,7 @@ export function LeadsRoute({
     leads: number;
   } | null>(null);
   const can = current && desk ? desk.me.can_manage : false;
+  const desktopWidth = useDesktopWidth();
   // Whoever sees the team (Viewers too) picks whose leads; a seller's are always
   // their own. Changing leads stays with `can`.
   const sees = current && desk ? listScope(desk.me) === "team" : false;
@@ -2259,6 +2263,14 @@ export function LeadsRoute({
                     >
                       <SettingsIcon size={20} aria-hidden="true" />
                     </button>
+                    {can && desktopWidth && (
+                      <Link
+                        className={styles.connectLeadsLink}
+                        href="/connect-leads"
+                      >
+                        Connect leads
+                      </Link>
+                    )}
                     <Button onClick={() => begin("menu", setMenu)}>
                       <Plus size={14} aria-hidden="true" />
                       Add leads

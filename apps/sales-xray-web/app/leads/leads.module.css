@@ -9241,3 +9241,16 @@ fieldset.form {
     box-shadow: var(--sx-focus-ring);
   }
 }
+
+@media (min-width: 900px) {
+  .connectLeadsLink {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--lx-line);
+    border-radius: 10px;
+    padding: 8px 10px;
+    color: var(--lx-teal);
+    font: var(--sx-text-label);
+    text-decoration: none;
+  }
+}

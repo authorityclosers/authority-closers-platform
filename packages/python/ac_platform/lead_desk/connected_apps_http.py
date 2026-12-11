@@ -37,6 +37,7 @@ class TestCommand(BaseModel):
         extra="forbid", alias_generator=to_camel, populate_by_name=True, str_strip_whitespace=True
     )
     page_id: str | None = Field(default=None, max_length=32)
+    wizard: bool = False
     form_id: str | None = Field(default=None, max_length=32)
     to: str | None = Field(default=None, max_length=32)
     number_id: UUID | None = None
@@ -152,6 +153,7 @@ def install_connected_apps_http(application: FastAPI, ctx: RouteContext) -> None
                     desk,
                     needs(command.page_id, "Pick a connected Page."),
                     needs(command.form_id, "Pick one of the Page's forms."),
+                    wizard=command.wizard,
                 )
             if app == "whatsapp":
                 return await apps.test_whatsapp(

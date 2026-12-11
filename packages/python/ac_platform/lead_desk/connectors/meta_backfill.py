@@ -166,6 +166,7 @@ def remember_forms(
             "name": form["name"],
             "status": form.get("status", ""),
             "leads": form.get("leads"),
+            **{key: form[key] for key in ("created_time", "questions") if key in form},
         }
         first = seen.get(str(form["id"]))
         if isinstance(first, int) and not isinstance(first, bool):
@@ -173,7 +174,10 @@ def remember_forms(
         elif now is not None:
             row["first_seen_at"] = now
         kept.append(row)
-    return {**config, "form_list": kept}
+    result = {**config, "form_list": kept}
+    if now is not None:
+        result["forms_read_at"] = now
+    return result
 
 
 UNPICKED: Final = "unpicked"

@@ -300,6 +300,16 @@ def check(repo: Path, base: str, head: str) -> list[str]:
     for path in names:
         if _calm_path(path):
             continue
+        if path == "apps/sales-xray-web/app/connect-leads/wizard.module.css":
+            # The new full-screen setup route intentionally has phone styles. Each
+            # selector must start with a local CSS Modules class.
+            for rule in parse_css(_show(repo, head, path)):
+                if ":global" in rule.prelude or any(
+                    not re.match(r"\.[a-zA-Z_]", selector)
+                    for selector in _selectors(rule.prelude)
+                ):
+                    problems.append(f"{path}: selector can escape the wizard: {rule.prelude}")
+            continue
         if path.endswith(".css") and path.startswith(STYLE_ROOTS):
             for rule in css_violations(_show(repo, merge_base, path), _show(repo, head, path)):
                 where = " ".join(rule.context)

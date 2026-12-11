@@ -46,6 +46,8 @@ export const PROTECTED = [
   "/organisation/invites",
   "/account",
   "/prospects",
+  "/connect-leads",
+  "/connect-leads/meta/page",
 ];
 
 /** A person in the fixture organisation (Neha Kulkarni, a member). */
@@ -58,6 +60,7 @@ const PARAMS = {
   section: "profile",
   // Settings groups (sx-redesign, 21 Nov 2026): the hub card opens Leads.
   group: "leads",
+  step: "page",
 };
 
 /** Pages drawn in the app shell (navigation rail on wide windows). */

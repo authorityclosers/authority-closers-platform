@@ -64,6 +64,13 @@ export const MANAGE_SECTIONS: readonly Section[] = [
   },
   {
     group: "leads",
+    key: "connect-leads",
+    label: "Connect leads",
+    href: "/connect-leads?from=manage",
+    edit: ["leads.manage"],
+  },
+  {
+    group: "leads",
     key: "facebook",
     label: "Facebook & forms",
     href: "/settings/sources",

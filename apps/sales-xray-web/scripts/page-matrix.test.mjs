@@ -21,6 +21,7 @@ describe("page matrix (AUT-1663)", () => {
       expect(routes).toContain(route);
     expect(routes).toContain(`/analysis/calls/${CALL_ID}`);
     expect(routes).toContain(`/organisation/people/${PERSON_ID}`);
+    expect(routes).toContain("/connect-leads/meta/page");
     expect(routes.every((route) => route.startsWith("/"))).toBe(true);
     expect(routes.some((route) => /[[\]()]/.test(route))).toBe(false);
     expect(new Set(routes).size).toBe(routes.length);
