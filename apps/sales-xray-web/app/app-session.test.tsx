@@ -390,9 +390,11 @@ it("keeps login and fixture routes outside both session boundaries", async () =>
 
 // Owner alerts' list and the day's summary (competitor teardown 19 and 20, 1 Nov
 // 2026) are app pages: otherwise they never get their workspace.
-it("counts the alert list and the day's summary as app pages", () => {
+it("counts the Leads and Tasks work lists as app pages", () => {
   expect(isShellRoute("/leads/alerts")).toBe(true);
   expect(isShellRoute("/leads/summary/")).toBe(true);
+  expect(isShellRoute("/tasks")).toBe(true);
+  expect(isShellRoute("/leads/older")).toBe(true);
 });
 
 // Ask Dipak (Dipak's spec, 13 Nov 2026): the middle tab's page reads your saved

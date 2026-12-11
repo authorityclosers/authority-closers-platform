@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect } from "react";
+import { Suspense } from "react";
 
 import { AcquisitionShell } from "../acquisition-shell";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
+import { OnlyCalm } from "../shell/calm/older/only-calm";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
 import { SkeletonRow } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
@@ -26,17 +27,16 @@ function TasksRoute() {
       ? asked
       : "today";
 
-  useEffect(() => {
-    if (calm) return;
-    const legacy =
-      view === "work"
-        ? "/leads?tab=work"
-        : `/leads?tab=tasks${view === "overdue" || view === "upcoming" ? `&tasks=${view}` : ""}`;
-    const timer = window.requestAnimationFrame(() => router.replace(legacy));
-    return () => window.cancelAnimationFrame(timer);
-  }, [calm, router, view]);
-
-  if (!calm) return null;
+  const legacy =
+    view === "work"
+      ? "/leads?tab=work"
+      : `/leads?tab=tasks${view === "overdue" || view === "upcoming" ? `&tasks=${view}` : ""}`;
+  if (!calm)
+    return (
+      <OnlyCalm calm={false} back={legacy}>
+        {null}
+      </OnlyCalm>
+    );
   const authenticated =
     access?.authenticated === true && access.status === "ready";
   const opening =

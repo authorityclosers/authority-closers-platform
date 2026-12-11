@@ -37,6 +37,8 @@ const SHELL_ROUTES = new Set([
   "/coaching",
   // Sales Xray CRM: the seller's lead desk (owner order 16 Oct 2026).
   "/leads",
+  "/tasks",
+  "/leads/older",
   // Notes, all written on the seller's leads (owner, 25 Oct 2026).
   "/leads/notes",
   // Archived and the Bin, each with Restore (owner's M3-A, 17 Nov 2026).
