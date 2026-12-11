@@ -50,6 +50,8 @@ const SHELL_ROUTES = new Set([
   "/chats",
   // Settings and each of its sections (owner, 20 Oct 2026).
   "/settings",
+  // The desktop Manage home reuses the same signed-in settings session.
+  "/manage",
   // Reports: every kind of report in one place (owner, 25 Oct 2026).
   "/reports",
   // Performance: each seller's calls, talk time and breaks (Leads section 6;

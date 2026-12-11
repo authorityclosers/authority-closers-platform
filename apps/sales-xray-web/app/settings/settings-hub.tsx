@@ -495,7 +495,7 @@ const RECORDING: Record<
 };
 
 /** Your call recording, read once; null while unknown or when it fails. */
-function useRecording(enabled: boolean): RecordingState | null {
+export function useRecording(enabled: boolean): RecordingState | null {
   const [state, setState] = useState<RecordingState | null>(null);
   useEffect(() => {
     if (!enabled) return;

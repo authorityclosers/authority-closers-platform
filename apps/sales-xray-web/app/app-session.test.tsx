@@ -407,3 +407,8 @@ it("gives the Older leads route its session only in Layout New on desktop", () =
   expect(isShellRoute("/leads/older")).toBe(false);
   expect(isShellRoute("/leads/older/", true)).toBe(true);
 });
+
+it("provides the signed-in session on the Manage home", () => {
+  expect(isShellRoute("/manage")).toBe(true);
+  expect(isShellRoute("/manage/")).toBe(true);
+});

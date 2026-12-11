@@ -1,7 +1,14 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { serverReads, serverReadsBuilt } from "../server-reads";
 import { hubQueryTarget } from "../settings/settings-sections";
+import {
+  DESKTOP_UI_COOKIE,
+  DESKTOP_UI_OFF_COOKIE,
+  PERSON_UI_COOKIE,
+  WORKSPACE_UI_COOKIE,
+} from "../shell/shell-store";
 import { OrganisationHub } from "./org-hub";
 import { serverOrganisation } from "./organisation-server";
 
@@ -28,8 +35,25 @@ export default async function OrganisationPage({
       for (const one of [value ?? []].flat()) query.append(key, one);
     const target = hubQueryTarget(query);
     if (target) {
-      const reads = await serverReads(["/v1/organisation"]);
-      if (reads?.["/v1/organisation"]?.status === 200) redirect(target);
+      // The old overview and these aliases gain a destination in the New
+      // frame. Give the browser its width and role check before redirecting.
+      const legacyHome = target.split("?")[0] === "/settings";
+      const jar = legacyHome ? await cookies() : null;
+      const selected = [
+        DESKTOP_UI_COOKIE,
+        PERSON_UI_COOKIE,
+        WORKSPACE_UI_COOKIE,
+      ]
+        .map((name) => jar?.get(name)?.value)
+        .find((value) => value === "classic" || value === "calm");
+      const deferToLayout =
+        legacyHome &&
+        selected === "calm" &&
+        jar?.get(DESKTOP_UI_OFF_COOKIE)?.value !== "1";
+      if (!deferToLayout) {
+        const reads = await serverReads(["/v1/organisation"]);
+        if (reads?.["/v1/organisation"]?.status === 200) redirect(target);
+      }
     }
   }
   return <OrganisationHub initial={await serverOrganisation()} />;

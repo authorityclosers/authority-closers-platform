@@ -38,3 +38,12 @@ The source is the Vitals OS production snapshot `eb359fae4`. Paths in the Sales 
 | `apps/web/app/kit/drawer.tsx`, `apps/web/app/kit/drawer.module.css`                   | `eb359fae4` | `ds/drawer.tsx`, `ds/drawer.module.css`             | The 480 px desktop drawer, context chips, sections and sticky footer use the existing Sales X-Ray Sheet's focus and dismissal.                                                                  |
 | `apps/web/app/kit/save-bar.tsx`, `apps/web/app/kit/kit.module.css`                    | `eb359fae4` | `ds/save-bar.tsx`, `ds/page-actions.module.css`     | Sticky dirty, saving and error states with Sales X-Ray buttons and the primary marker.                                                                                                          |
 | `apps/web/app/kit/dialogs.tsx`, `apps/web/app/kit/dialogs.module.css`                 | `eb359fae4` | `ds/page-actions.tsx`, `ds/page-actions.module.css` | Confirmation and undo notices use the existing Sheet and NoticeCenter.                                                                                                                          |
+
+## V4 desktop Settings
+
+| Vitals path | Commit | Sales X-Ray path | Adaptation |
+| --- | --- | --- | --- |
+| `apps/web/app/settings/frame.tsx`, `apps/web/app/settings/nav.tsx`, `apps/web/app/settings/crumbs.tsx` | `eb359fae4` | `desktop-shell/settings-frame.tsx` | Persistent Settings list, active-row visibility, independent detail scroll, section header and Back and Forward. Uses Sales X-Ray routes and profile. |
+| `apps/web/app/settings/home-live.tsx`, `apps/web/app/settings/search-items.ts`, `apps/web/app/settings/types.ts` | `eb359fae4` | `desktop-shell/settings-catalog.ts`, `desktop-shell/settings-frame.tsx` | Section search, area captions and one-line descriptions use Sales X-Ray's capability checks, labels and existing section addresses. |
+| `apps/web/app/settings/home.tsx`, `apps/web/app/settings/home-live.tsx` | `eb359fae4` | `desktop-shell/settings-home.tsx` | Account and company overview cards, Needs you and current values use the Sales X-Ray settings readers. |
+| `apps/web/app/settings/frame.module.css`, `apps/web/app/settings/settings.module.css`, `apps/web/app/settings/crumbs.module.css` | `eb359fae4` | `desktop-shell/settings-frame.module.css` | The inset lists, icon tiles, overview and history buttons use Sales X-Ray colour roles and type tokens at 900 px and above. |

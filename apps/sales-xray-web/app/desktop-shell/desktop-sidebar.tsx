@@ -683,7 +683,12 @@ function Sidebar({
     // Settings already has its own section list. Keep the shell's Manage
     // group folded there unless the person explicitly opens it.
     const besideSettingsList =
-      key === "manage" && pathname?.startsWith("/settings/");
+      key === "manage" &&
+      (pathname === "/manage" ||
+        pathname === "/settings" ||
+        pathname?.startsWith("/settings/") ||
+        (pathname === "/organisation" &&
+          new URLSearchParams(search).get("tab") === "analytics"));
     const pinnedOpen = besideSettingsList
       ? prefs.open?.manage === true
       : groupOpen(prefs, role, key, litKey === key, litKey === "home");

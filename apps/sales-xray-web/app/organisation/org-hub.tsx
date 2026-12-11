@@ -26,6 +26,9 @@ import { useEffect, type ReactNode } from "react";
 import { useBranding } from "../shell/branding-store";
 import { WorkspaceTile } from "../shell/workspace-picker";
 import { AcquisitionShell } from "../acquisition-shell";
+import { DesktopSettingsFrame } from "../desktop-shell/settings-frame";
+import { desktopOrganisationSetting } from "../desktop-shell/settings-catalog";
+import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { hubTarget } from "../settings/hub-redirect";
 import { SettingsSectionView } from "../settings/sections";
 import {
@@ -160,10 +163,14 @@ export function OrganisationHub({
     (item) => item.tenant_id === access.context?.tenantId,
   );
   const inOrganisation = current?.kind === "organisation";
+  const desktop = useDesktopUi();
+  const tab = query?.get("tab") ?? null;
   // Every tab but Analytics is a Settings section now (round-2 board 7).
-  const moved = inOrganisation
-    ? hubTabSetting(query?.get("tab") ?? null, query?.get("part") ?? null)
-    : null;
+  const part = query?.get("part") ?? null;
+  const target = desktop
+    ? desktopOrganisationSetting(tab, part, current)
+    : hubTabSetting(tab, part);
+  const moved = inOrganisation ? target : null;
   // A review page (its own base) shows the section where it is, for its pictures.
   const real = base === HUB_PATH;
   useEffect(() => {
@@ -174,9 +181,7 @@ export function OrganisationHub({
   }, [moved, real, router]);
   // Its Settings page loads while the workspace is still being checked, so
   // the move is instant once it is (sx-redesign, 21 Nov 2026).
-  const early = real
-    ? hubTabSetting(query?.get("tab") ?? null, query?.get("part") ?? null)
-    : null;
+  const early = real ? target : null;
   useEffect(() => {
     if (early) router.prefetch(early);
   }, [early, router]);
@@ -184,6 +189,24 @@ export function OrganisationHub({
   if (!inOrganisation)
     return <OrganisationView initial={initial} sections={["overview"]} />;
   if (moved && real) return <OrganisationSkeleton />;
+  if (desktop && real) {
+    return (
+      <AcquisitionShell
+        authenticated={access?.authenticated === true}
+        homeHref="/"
+        active="organisation"
+        mobileFit={false}
+      >
+        <DesktopSettingsFrame sectionHref="/organisation?tab=analytics">
+          <AnalyticsView
+            key={current.tenant_id}
+            team={can(current.role, "team.view")}
+            personId={access?.context?.personId}
+          />
+        </DesktopSettingsFrame>
+      </AcquisitionShell>
+    );
+  }
 
   const tabs = hubTabsFor(current.role);
   const section = moved?.split("/")[2] ?? null;

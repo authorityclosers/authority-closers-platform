@@ -93,7 +93,7 @@ describe("the rail's areas (IA §1.2, exact labels in order)", () => {
       calls: "/analysis/calls",
       ask: "/ask-dipak",
       results: "/reports",
-      manage: "/settings/team",
+      manage: "/manage",
     });
     // Finance opens Manage on Plan & billing (IA §1.2).
     expect(manageHref(FINANCE)).toBe("/settings/plan");

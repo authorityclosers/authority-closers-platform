@@ -33,9 +33,7 @@ function Crumbs({
     query,
   );
   const parent =
-    sub || group?.key === "manage" || (group && page?.href !== group.main.href)
-      ? group
-      : null;
+    group && (sub || page?.href !== group.main.href) ? group : null;
   const title =
     sub?.label ?? (parent ? page?.label : fallbackTitle) ?? page?.label;
   return (

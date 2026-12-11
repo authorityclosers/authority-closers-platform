@@ -233,7 +233,7 @@ export function manageNav(viewer: CalmViewer): ManageGroup[] {
 }
 
 /** Where the rail's Manage opens: Plan & billing for finance (IA §1.2),
- *  else the first section the role sees. */
+ *  else the role-gated company settings home. */
 export function manageHref(viewer: CalmViewer): string {
   if (
     can(viewer.role, "billing.view") &&
@@ -241,5 +241,5 @@ export function manageHref(viewer: CalmViewer): string {
     !can(viewer.role, "team.view")
   )
     return "/settings/plan";
-  return manageNav(viewer)[0]?.items[0]?.href ?? "/settings";
+  return manageNav(viewer).length ? "/manage" : "/settings";
 }
