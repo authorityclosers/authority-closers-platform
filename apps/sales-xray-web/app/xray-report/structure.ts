@@ -327,6 +327,23 @@ export function scoringPending(structure: unknown): boolean {
   );
 }
 
+/**
+ * True while a call has its pointer scores but not yet its Brain 4.0 read (the coaching
+ * lead's 18 skills). The server saves that read seconds after the scores (one pointer
+ * review, then its Brain 4.0 read), so a Report that stopped reading when the scores
+ * arrived kept showing the 27 pointers (Dipak, 11 Dec: "18 goshti finalize kelya
+ * hotya.. ithe old waal 27 distay").
+ */
+export function brain4Pending(structure: unknown): boolean {
+  return (
+    isObject(structure) &&
+    structure.version === "report-structure/1" &&
+    !scoringPending(structure) &&
+    structure.review_status === "ai_draft_not_dipak_reviewed" &&
+    !isObject(structure.brain4)
+  );
+}
+
 function scoringFrom(value: unknown): Scoring {
   if (!isObject(value)) return null;
   const status = value.status;
