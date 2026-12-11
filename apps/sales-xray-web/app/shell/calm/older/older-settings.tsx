@@ -26,6 +26,7 @@ import {
   type OlderPreview,
 } from "./older-client";
 import styles from "./older.module.css";
+import typeStyles from "../calm-type.module.css";
 
 const ACTIVITY = [
   [Clock3, "It came in"],
@@ -111,14 +112,16 @@ function Settings() {
   return (
     <main className={styles.settings}>
       <header className={styles.settingsHeading}>
-        <h1>Keep lists fresh</h1>
+        <h1 className={typeStyles.title}>Keep lists fresh</h1>
         <p>Leads nobody has touched for a while move into Leads › Older.</p>
       </header>
       {preview ? (
         <div className={styles.settingsGrid}>
           <div className={styles.settingsStack}>
             <section className={styles.card}>
-              <h2>When a lead moves to Older</h2>
+              <h2 className={typeStyles.headline}>
+                When a lead moves to Older
+              </h2>
               <p>This setting applies to the whole company.</p>
               <label className={styles.settingControl}>
                 Move a lead to Older after
@@ -197,7 +200,9 @@ function Settings() {
               </footer>
             </section>
             <section className={styles.card}>
-              <h2>Older leads come back by themselves</h2>
+              <h2 className={typeStyles.headline}>
+                Older leads come back by themselves
+              </h2>
               <p>
                 When something happens to a lead, it returns to your work lists.
                 To bring one back now, open it and choose Bring back to set a
@@ -206,7 +211,7 @@ function Settings() {
             </section>
           </div>
           <section className={`${styles.card} ${styles.activity}`}>
-            <h2>What keeps a lead fresh</h2>
+            <h2 className={typeStyles.headline}>What keeps a lead fresh</h2>
             <ul>
               {ACTIVITY.map(([Icon, words]) => (
                 <li key={words}>
