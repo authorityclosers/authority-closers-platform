@@ -9242,13 +9242,15 @@ fieldset.form {
   }
 }
 
-/* ---------- The phone lead card, redrawn (owner, live bench, 12 Dec 2026) ----------
-   "No dots: specific icons per stage; the full name, never cut; source, owner
-   and when it came in, clean; Call and WhatsApp aligned." Line 1 the whole
-   name; line 2 the stage's drawn mark and its name; line 3 the source's mark,
-   the source, the owner and the minute it came in; then the next step. Call
-   and WhatsApp stand one over the other at the right, so the name has the
-   row. A computer keeps its own row. */
+/* ---------- The phone lead card, in two bands (owner, live bench, 12 Dec 2026) ----------
+   "The profile icon stays up; Meta Ads and all the other details span the
+   lower part of the card; make it symmetric." The top band is who and where
+   they stand: the avatar, the whole name, the stage's own mark and name, with
+   Call and WhatsApp on the same band at the right, all centred on the avatar.
+   The lower band runs the card's full width on a soft inset: the source's
+   mark and name, the owner, the minute the lead came in, then the next step,
+   every part the same small size with its own icon. A computer keeps its
+   row. */
 .stageGlyph {
   margin-right: 6px;
 }
@@ -9260,13 +9262,49 @@ fieldset.form {
   margin-right: 4px;
 }
 
+.metaIcon {
+  display: none;
+}
+
 @media (max-width: 599.98px) {
-  .leadFace[data-compact] .leadName {
+  .leadLine > .leadFace[data-compact][data-quick] {
+    display: block;
+    position: relative;
+  }
+
+  /* One grid for the whole card: avatar | mark | words, then the band. */
+  .leadLine > .leadFace[data-compact] .leadButton {
+    grid-template-columns: 52px 24px minmax(0, 1fr);
+    grid-auto-rows: auto;
+    align-items: center;
+    column-gap: 0;
+    row-gap: 2px;
+    padding: 14px 14px 12px;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadButton > .leadAvatar {
+    grid-row: 1 / span 2;
+    grid-column: 1;
+    align-self: center;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadMain,
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged],
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadSubWords {
+    display: contents;
+  }
+
+  /* Room on the top band for the two buttons. */
+  .leadLine > .leadFace[data-compact] .leadName {
+    grid-row: 1;
+    grid-column: 2 / -1;
     align-items: flex-start;
+    margin-right: 96px;
+    padding-left: 0;
     white-space: normal;
   }
 
-  .leadFace[data-compact] .leadNameText {
+  .leadLine > .leadFace[data-compact] .leadNameText {
     display: -webkit-box;
     overflow: hidden;
     -webkit-box-orient: vertical;
@@ -9275,53 +9313,94 @@ fieldset.form {
     overflow-wrap: anywhere;
   }
 
-  .leadFace[data-compact] .leadSub[data-aged] > .leadSubWords {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    row-gap: 3px;
-    margin-top: 4px;
+  .leadLine > .leadFace[data-compact] .leadSubWords > .stageGlyph {
+    grid-row: 2;
+    grid-column: 2;
+    justify-self: start;
+    margin-right: 0;
   }
 
-  .leadFace[data-compact] .leadSubWords > .leadStage {
+  .leadLine > .leadFace[data-compact] .leadSubWords > .leadStage {
+    grid-row: 2;
+    grid-column: 3;
+    margin-right: 96px;
     color: var(--sx-ink);
+    font-size: var(--sx-text-sm);
     font-weight: 600;
   }
 
-  .leadFace[data-compact] .leadSub[data-aged] .leadMeta {
+  /* The lower band: a soft inset across the whole card. */
+  .leadLine > .leadFace[data-compact] .leadButton::after {
+    z-index: 0;
+    grid-row: 3 / span 2;
+    grid-column: 1 / -1;
+    align-self: stretch;
+    margin-top: 10px;
+    border-radius: 12px;
+    background: var(--sx-sunken);
+    content: "";
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] .leadMeta {
+    position: relative;
+    z-index: 1;
     display: flex;
     flex-wrap: wrap;
+    grid-row: 3;
     grid-column: 1 / -1;
     align-items: center;
-    column-gap: 0.3em;
-    margin-left: 0;
+    gap: 4px 0;
+    margin: 10px 0 0;
+    padding: 9px 12px 3px;
     color: var(--sx-muted);
+    font-size: var(--sx-text-sm);
     white-space: normal;
   }
 
-  .leadFace[data-compact] .leadSub[data-aged] .leadMeta > .leadPart,
-  .leadFace[data-compact] .leadSub[data-aged] .leadMeta > .leadSourcePart {
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] .leadMeta > .leadPart,
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSourcePart {
     display: inline-flex;
     flex: none;
     align-items: center;
+    gap: 4px;
     min-width: 0;
-    margin-left: 0;
+    margin: 0;
     overflow: visible;
+    font-size: var(--sx-text-sm);
     white-space: nowrap;
   }
 
-  .leadFace[data-compact] .leadSub[data-aged] .leadMeta > .leadSourcePart {
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSourcePart {
     color: var(--sx-ink-2);
+    font-weight: 600;
   }
 
-  .leadFace[data-compact]
+  .leadLine
+    > .leadFace[data-compact]
     .leadSub[data-aged]
     .leadMeta
     > .leadSourcePart::before {
     display: none;
   }
 
-  .leadFace[data-compact]
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    .leadSourceMark {
+    margin-right: 0;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
     .leadSub[data-aged]
     .leadMeta
     > .leadSourcePart
@@ -9329,48 +9408,107 @@ fieldset.form {
     display: none;
   }
 
-  .leadFace[data-compact]
+  /* Between parts: a quiet dot with room either side. */
+  .leadLine
+    > .leadFace[data-compact]
     .leadSub[data-aged]
     .leadMeta
-    > .leadPart:not(.leadSourcePart, .leadSubAge)
+    > .leadPart
     > .leadSep {
     display: inline;
-    margin-right: 0.3em;
+    margin: 0 6px 0 4px;
+    color: var(--sx-line-strong);
   }
 
-  /* "Came in 9 Dec, 7:54 pm": a line of its own. */
-  .leadFace[data-compact] .leadSub[data-aged] .leadMeta > .leadSubAge {
-    display: flex;
-    flex-basis: 100%;
-    color: var(--sx-muted);
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSubAge {
+    display: inline-flex;
   }
 
-  .leadFace[data-compact] .leadSub[data-aged] .leadSubAge > .leadSep {
-    display: none;
+  .leadLine > .leadFace[data-compact] .metaIcon {
+    display: inline-block;
+    flex: none;
+    color: var(--sx-ink-3, var(--sx-muted));
   }
 
-  .leadFace[data-compact] .leadSubAge > .ageShort {
+  .leadLine > .leadFace[data-compact] .leadSubAge > .ageShort {
     font-size: 0;
   }
 
-  .leadFace[data-compact] .leadSubAge > .ageShort::after {
+  .leadLine > .leadFace[data-compact] .leadSubAge > .ageShort::after {
     font-size: var(--sx-text-sm);
     content: attr(data-full);
   }
 
-  .leadFace[data-compact] .leadSub[data-aged] > .leadWhy {
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadWhy {
+    position: relative;
+    z-index: 1;
     display: block;
-    margin-top: 3px;
+    grid-row: 4;
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 2px 12px 9px;
+    font-size: var(--sx-text-sm);
   }
 
-  .leadFace[data-compact][data-quick] .leadQuick {
-    flex-direction: column;
+  /* No next step: the band closes under the details. */
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]:not(:has(> .leadWhy))
+    .leadMeta {
+    padding-bottom: 9px;
+  }
+
+  /* Call and WhatsApp side by side on the top band, centred on the avatar. */
+  .leadLine > .leadFace[data-compact][data-quick] > .leadEnd[data-quick] {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    height: 44px;
+    padding: 0;
+  }
+
+  .leadLine > .leadFace[data-compact][data-quick] .leadQuick {
+    flex-direction: row;
     gap: 8px;
   }
 
-  .leadFace[data-compact][data-quick] + .leadEnd,
-  .leadFace[data-compact] .leadEnd[data-quick] {
-    align-self: center;
+  /* The band's parts sit apart by space, not dots: the source and its owner
+     on one line (the owner at its end), when it came on the next, then the
+     next step. */
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] .leadMeta {
+    column-gap: 16px;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadPart
+    > .leadSep {
+    display: none;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadOwnerWord {
+    margin-left: auto;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSubAge {
+    flex-basis: 100%;
   }
 }
 

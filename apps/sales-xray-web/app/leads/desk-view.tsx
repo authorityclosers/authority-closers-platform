@@ -13,7 +13,16 @@
  * apps' own marks), and a long hold opens quick actions.
  */
 
-import { Hand, Inbox, Mail, Phone, X, type LucideIcon } from "lucide-react";
+import {
+  Clock3,
+  Hand,
+  Inbox,
+  Mail,
+  Phone,
+  UserRound,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 
 import { ChannelMark } from "../chats/channel-mark";
@@ -237,6 +246,9 @@ function stageMilestone(label?: string | null): string | undefined {
   return undefined;
 }
 
+const upFirst = (words: string) =>
+  words ? words[0].toLocaleUpperCase() + words.slice(1) : words;
+
 /** "today, 6:02 pm", "yesterday, 10:19 pm", "10 Dec, 9:05 am". */
 export function cameWords(iso: string, now: Date = new Date()): string {
   const at = new Date(iso);
@@ -379,6 +391,11 @@ export function LeadLine({
             {" "}
             <span className={`${styles.leadPart} ${styles.leadOwnerWord}`}>
               <span className={styles.leadSep}>· </span>
+              <UserRound
+                size={13}
+                className={styles.metaIcon}
+                aria-hidden="true"
+              />
               {row.owner_name.trim().split(/\s+/)[0]}
             </span>
           </>
@@ -410,9 +427,10 @@ export function LeadLine({
           {/* A phone says when it came, to the minute (owner, live bench, 12
               Dec 2026: "when it was generated is very important"); a
               computer keeps the short age. */}
+          <Clock3 size={13} className={styles.metaIcon} aria-hidden="true" />
           <span
             className={styles.ageShort}
-            data-full={`Came in ${cameWords(arrived)}`}
+            data-full={upFirst(cameWords(arrived))}
           >
             {arrivedShort(arrived)}
           </span>
