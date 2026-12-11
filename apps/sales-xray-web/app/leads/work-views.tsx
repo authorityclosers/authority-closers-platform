@@ -415,18 +415,42 @@ export function ViewTabs({
   onChange: (view: WorkView) => void;
   counts?: Partial<Record<WorkView, number>> | null;
 }) {
+  // The chosen tab's place, for the pill that slides under it on a phone
+  // (owner, live bench, 12 Dec 2026: "needs animation while shifting; the
+  // line under it is a very old UI").
+  const track = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = track.current;
+    if (!node) return;
+    const place = () => {
+      const chosen = node.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (!chosen) return;
+      const from = node.getBoundingClientRect();
+      const box = chosen.getBoundingClientRect();
+      node.style.setProperty("--pill-x", `${box.left - from.left}px`);
+      node.style.setProperty("--pill-w", `${box.width}px`);
+      node.dataset.placed = "";
+    };
+    place();
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(place);
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, [value, counts]);
   return (
-    <CountTabs
-      label="Work views"
-      // Unknown counts say so, "—", never nothing (Leads part 05).
-      items={WORK_VIEWS.map((view) => ({
-        ...view,
-        count: counts ? (counts[view.key] ?? null) : UNKNOWN,
-      }))}
-      value={value}
-      onChange={onChange}
-      format={(count) => (count === UNKNOWN ? "—" : tabCount(count))}
-    />
+    <div ref={track} className={styles.viewTrack}>
+      <CountTabs
+        label="Work views"
+        // Unknown counts say so, "—", never nothing (Leads part 05).
+        items={WORK_VIEWS.map((view) => ({
+          ...view,
+          count: counts ? (counts[view.key] ?? null) : UNKNOWN,
+        }))}
+        value={value}
+        onChange={onChange}
+        format={(count) => (count === UNKNOWN ? "—" : tabCount(count))}
+      />
+    </div>
   );
 }
 

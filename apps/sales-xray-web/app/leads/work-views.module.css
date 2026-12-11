@@ -118,7 +118,8 @@
    165, 3 Nov 2026: "if the mobile is redoing the font size then make sure that
    it does not"). The row is their measure. */
 @media (max-width: 899.98px) {
-  .head > :has(> [role="tablist"][aria-label="Work views"]) {
+  .head > :has(> [role="tablist"][aria-label="Work views"]),
+  .head > .viewTrack {
     container-type: inline-size;
   }
 
@@ -741,4 +742,119 @@
    dark, never the turquoise accent (v1.93). */
 .head [role="tablist"][aria-label="Work views"] [aria-selected="true"]::after {
   background: var(--sx-primary-ink);
+}
+
+/* The work views on a phone (owner, live bench, 12 Dec 2026: "needs animation
+   while shifting, and colour; the line under it is a very old UI"): a soft
+   track, a white pill that slides to the chosen view, its count in a small
+   badge (green on the chosen one). A computer keeps its text tabs. */
+.viewTrack {
+  position: relative;
+  min-width: 0;
+}
+
+@media (max-width: 599.98px) {
+  .viewTrack {
+    padding: 4px;
+    border-radius: var(--sx-radius-pill);
+    background: color-mix(in oklab, var(--sx-ink) 5%, var(--sx-paper));
+    box-shadow: inset 0 1px 2px
+      color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  }
+
+  .viewTrack > div {
+    border-bottom: 0;
+  }
+
+  .head .viewTrack [role="tablist"][aria-label="Work views"] {
+    width: 100%;
+    min-height: 40px;
+    gap: 0;
+  }
+
+  .viewTrack::before {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 0;
+    width: var(--pill-w, 0);
+    border-radius: var(--sx-radius-pill);
+    background: var(--sx-surface);
+    box-shadow:
+      0 1px 2px color-mix(in oklab, var(--sx-ink) 10%, transparent),
+      0 4px 12px -6px color-mix(in oklab, var(--sx-ink) 22%, transparent);
+    content: "";
+    opacity: 0;
+    transform: translateX(var(--pill-x, 0));
+  }
+
+  .viewTrack[data-placed]::before {
+    opacity: 1;
+    transition:
+      transform 320ms cubic-bezier(0.32, 1.28, 0.42, 1),
+      width 320ms cubic-bezier(0.32, 1.28, 0.42, 1);
+  }
+
+  .viewTrack [role="tab"] {
+    flex: 1 1 auto;
+    justify-content: center;
+    z-index: 1;
+    gap: 5px;
+    min-height: 40px;
+    padding: 0 6px;
+    border-radius: var(--sx-radius-pill);
+    color: var(--sx-muted);
+    font-weight: 500;
+    transition: color 200ms ease;
+  }
+
+  .viewTrack [role="tab"]::after {
+    display: none;
+  }
+
+  .viewTrack [role="tab"][aria-selected="true"] {
+    color: var(--sx-ink);
+    font-weight: 650;
+  }
+
+  .viewTrack [role="tab"]:active {
+    transform: scale(0.97);
+  }
+
+  .viewTrack [role="tab"] > :last-child {
+    display: inline-grid;
+    min-width: 20px;
+    padding: 1px 6px;
+    border-radius: var(--sx-radius-pill);
+    background: color-mix(in oklab, var(--sx-ink) 7%, transparent);
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    font-weight: 600;
+    place-items: center;
+    transition:
+      background-color 200ms ease,
+      color 200ms ease;
+  }
+
+  .viewTrack [role="tab"][aria-selected="true"] > :last-child {
+    background: var(--sx-accent);
+    color: var(--sx-surface);
+  }
+}
+
+/* A narrow phone: the words one size down so all three fit. */
+@media (max-width: 374.98px) {
+  .viewTrack [role="tab"] {
+    gap: 4px;
+    padding: 0 4px;
+    font-size: var(--sx-text-xs);
+  }
+}
+
+@media (max-width: 599.98px) and (prefers-reduced-motion: reduce) {
+  .viewTrack[data-placed]::before,
+  .viewTrack [role="tab"],
+  .viewTrack [role="tab"] > :last-child {
+    transition: none;
+  }
 }
