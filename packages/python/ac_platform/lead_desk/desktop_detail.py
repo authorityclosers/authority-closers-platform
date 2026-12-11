@@ -15,6 +15,7 @@ from ac_platform.conversation_intelligence.acquisition_sessions import Acquisiti
 from ac_platform.conversation_intelligence.application import ConversationError
 from ac_platform.conversation_intelligence.guest_ownership import GuestOwnership
 from ac_platform.conversation_intelligence.pointer_review import latest_review
+from ac_platform.conversation_intelligence.sensitive_segments import WITHHELD_MARKER
 from ac_platform.kernel.authz import ActorContext
 from ac_platform.lead_desk.contracts import (
     LeadEventView,
@@ -54,10 +55,17 @@ def _moments(content: dict[str, Any]) -> tuple[LeadReportMoment, ...]:
         moment = _object(item)
         label = moment.get("text") or moment.get("title")
         evidence = moment.get("evidence")
-        if not isinstance(label, str) or not label.strip() or not isinstance(evidence, list):
+        if (
+            not isinstance(label, str)
+            or not label.strip()
+            or label == WITHHELD_MARKER
+            or not isinstance(evidence, list)
+        ):
             continue
         for value in evidence:
             clip = _object(value)
+            if clip.get("quote") == WITHHELD_MARKER:
+                continue
             start, end = clip.get("start_ms"), clip.get("end_ms")
             if type(start) is not int or type(end) is not int or not 0 <= start < end:
                 continue

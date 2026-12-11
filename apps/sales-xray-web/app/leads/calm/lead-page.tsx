@@ -350,7 +350,9 @@ function eventWords(
     case "reassigned":
       return {
         title: event.owner_name
-          ? `Given to ${event.owner_name}${event.allocation_reason ? " by rule" : ""}`
+          ? event.kind === "reassigned"
+            ? `Reassigned to ${event.owner_name}`
+            : `Given to ${event.owner_name}${event.allocation_reason ? " by rule" : ""}`
           : "Owner changed",
         text: event.allocation_reason ?? actor,
       };
@@ -855,9 +857,11 @@ export function DesktopLeadPage({
         event.metaKey ||
         event.ctrlKey ||
         event.altKey ||
-        document.querySelector(
-          "dialog[open], [role=dialog][aria-modal=true]",
-        ) ||
+        Array.from(
+          document.querySelectorAll(
+            "dialog[open], [role=dialog][aria-modal=true]",
+          ),
+        ).some((item) => item.getClientRects().length > 0) ||
         (event.target instanceof HTMLElement &&
           event.target.closest(
             "input, textarea, select, [contenteditable=true]",
@@ -881,8 +885,8 @@ export function DesktopLeadPage({
         action();
       }
     };
-    window.addEventListener("keydown", shortcut);
-    return () => window.removeEventListener("keydown", shortcut);
+    window.addEventListener("keydown", shortcut, true);
+    return () => window.removeEventListener("keydown", shortcut, true);
   }, [navigation, onNote, onTask]);
 
   const arrived = arrivedAt(lead);
