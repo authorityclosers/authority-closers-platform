@@ -274,7 +274,7 @@ export function RecentReports({
 }
 
 export function CallActivityCard({ team }: { team: boolean }) {
-  const { value } = useHomeRead<{ days: readonly ActivityDay[] }>(
+  const { value } = useHomeRead<{ days: readonly ActivityDay[] } | null>(
     team ? "calm-home:team-call-activity" : "calm-home:own-call-activity",
     team ? readReceiptActivity : readCallActivity,
   );
