@@ -133,6 +133,7 @@ async def thinking_pass(
     limit: int = 10,
     spend_environment: str | None = None,
     routes: Any = None,
+    wizard_suggestions: bool = False,
 ) -> list[dict[str, Any]]:
     """One pass: the switch, the cap, then the queued replies.
 
@@ -198,6 +199,14 @@ async def thinking_pass(
             if stop is not None:
                 lines.append({**await _wait_for_budget(db, config, now), **stop})
                 break
+    # Form explanations share this worker's admitted text provider and spend gate.
+    # The release-pinned reply-only route does not authorize a different input purpose.
+    if wizard_suggestions and routes is None and not any("stopped" in line for line in lines):
+        from ac_platform.lead_desk.connectors import meta_wizard_suggestions
+
+        line = await meta_wizard_suggestions.run_one(sessions, config, now=now)
+        if line is not None:
+            lines.append(line)
     return lines
 
 
@@ -315,6 +324,7 @@ async def _run(
                     limit=arguments.limit,
                     spend_environment=spend_environment,
                     routes=routes,
+                    wizard_suggestions=True,
                 ):
                     stop = line.get("stopped")
                     if stop is not None:

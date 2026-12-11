@@ -77,3 +77,17 @@ async def test_saving_a_page_plan_preserves_the_other_workspaces_rules() -> None
     assert commands[0].value_answer == "price"
     with pytest.raises(DeskError, match="Lead rules changed"):
         await meta_wizard_routing.apply(desk, src, plan.model_copy(update={"revision": 1}), "all")
+
+
+def test_one_salesperson_plan_holds_leads_when_the_saved_person_has_left() -> None:
+    person, other = uuid4(), uuid4()
+    plan = meta_wizard_routing.Plan(mode="one", revision=0, people=(person,))
+    rules = routing_rules.pure(meta_wizard_routing.rules_for(source(), plan, "all"))
+    active = routing.Rule((), (other,), every=True)
+    lead = routing.LeadFacts(meta_page="12345", form="11111")
+    decision = routing.decide(
+        lead, [rules[0][1], active], [routing.Seat(other, "Other", True, 0, None)]
+    )
+    assert decision.rule == 1
+    assert decision.person_id is None
+    assert "no longer" in decision.why

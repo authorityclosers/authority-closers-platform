@@ -29,7 +29,7 @@ const groupNames = {
   old: "Old or paused",
 } as const;
 const groupOrder = ["suggested", "other", "old"] as const;
-type Sort = "newest" | "last" | "leads" | "name";
+type Sort = "newest" | "last" | "leads" | "name" | "suggested";
 
 export function matchingForms(
   forms: Form[],
@@ -53,6 +53,14 @@ export function matchingForms(
         (!made || when(form.created_time) >= after),
     )
     .sort((a, b) => {
+      if (
+        sort === "suggested" &&
+        a.group === "suggested" &&
+        b.group === "suggested"
+      ) {
+        const difference = (a.rank ?? Infinity) - (b.rank ?? Infinity);
+        if (difference) return difference;
+      }
       if (sort === "name") return a.name.localeCompare(b.name);
       if (sort === "last") return when(b.last_lead_at) - when(a.last_lead_at);
       if (sort === "leads") return b.leads_30 - a.leads_30;
@@ -101,14 +109,17 @@ function FormRow({
         </span>
         {form.reason && (
           <details className={styles.why}>
-            <summary title={form.reason}>
+            <summary title={form.explanation ?? form.reason}>
               Why?
               <ChevronDown size={12} />
             </summary>
             <span>
               {form.possible_copy_of
                 ? `Made ${date ?? "on an unknown date"} · Same name and questions as ${form.possible_copy_of}. Check this form first.`
-                : form.reason}
+                : (form.explanation ?? form.reason)}
+              {typeof form.confidence === "number" && (
+                <small>{Math.round(form.confidence * 100)}% confidence</small>
+              )}
             </span>
           </details>
         )}
@@ -315,6 +326,9 @@ export function FormPicker({
         value={sort}
         options={[
           { key: "newest", label: "Newest first" },
+          ...(forms.some((form) => form.rank)
+            ? [{ key: "suggested", label: "Suggested order" }]
+            : []),
           { key: "last", label: "Last lead" },
           { key: "leads", label: "Most leads in 30 days" },
           { key: "name", label: "Name A–Z" },

@@ -111,6 +111,7 @@ function WorkspaceWizard({
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
+  const [refreshCount, setRefreshCount] = useState(0);
   const ordered = [...(catalogue?.pages ?? [])].sort(
     (a, b) => Number(a.active) - Number(b.active) || b.leads_7 - a.leads_7,
   );
@@ -233,7 +234,15 @@ function WorkspaceWizard({
           );
       });
     return () => controller.abort();
-  }, [needsForms, pageId, attempt]);
+  }, [needsForms, pageId, attempt, refreshCount]);
+
+  const hasPendingExplanation =
+    forms?.some((form) => form.explanation_pending) ?? false;
+  useEffect(() => {
+    if (!hasPendingExplanation || step !== "forms" || refreshCount >= 4) return;
+    const timer = setTimeout(() => setRefreshCount((count) => count + 1), 6000);
+    return () => clearTimeout(timer);
+  }, [hasPendingExplanation, refreshCount, step]);
 
   useEffect(() => {
     if (!needsRouting) return;
@@ -274,6 +283,7 @@ function WorkspaceWizard({
 
   function pick(id: string) {
     if (id !== draft?.page || draft.completed) {
+      setRefreshCount(0);
       remember({ page: id });
     }
   }

@@ -236,6 +236,13 @@ def decide(
         reason = "; ".join(item.words(facts) for item in rule.conditions) or "Every new lead"
         seat = _turn(rule, by_person, (given or {}).get(rule.key or "", {}))
         if seat is None:
+            if rule.strict:
+                return Decision(
+                    None,
+                    number,
+                    "The assigned salesperson is no longer in this workspace.",
+                    tuple(passed),
+                )
             names = [by_person[p].name for p in rule.people if p in by_person] or ["nobody"]
             passed.append(f"Rule {number}: {', '.join(names)} away or at their limit")
             continue

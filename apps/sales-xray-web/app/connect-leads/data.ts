@@ -44,6 +44,11 @@ export type Form = {
   group: "suggested" | "other" | "old";
   reason: string | null;
   possible_copy_of?: string | null;
+  suggested?: boolean;
+  confidence?: number | null;
+  rank?: number | null;
+  explanation?: string | null;
+  explanation_pending?: boolean;
   questions: { key: string; label: string; type: string }[];
 };
 export type Draft = {

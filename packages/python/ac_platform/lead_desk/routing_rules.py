@@ -110,9 +110,9 @@ class Rule(Model):
         if self.strict and (
             len(self.give_to) != 1
             or self.shares
-            or not ({"form", "meta_page"} <= {condition.field for condition in self.when})
+            or not any(condition.field == "meta_page" for condition in self.when)
         ):
-            raise ValueError("A fixed form assignment needs one salesperson and a Page.")
+            raise ValueError("A fixed assignment needs one salesperson and a Facebook Page.")
         if not self.shares:
             return self
         if len(self.shares) != len(self.give_to):

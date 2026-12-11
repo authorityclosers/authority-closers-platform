@@ -55,6 +55,7 @@ def rules_for(source: LeadSource, plan: Plan, forms: str | list[str]) -> list[ro
                 give_to=plan.people,
                 when=(scope,),
                 shares=plan.shares,
+                strict=plan.mode == "one",
             )
         ]
     by_person: dict[UUID, list[str]] = defaultdict(list)

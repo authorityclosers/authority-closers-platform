@@ -61,6 +61,7 @@ from ac_platform.lead_desk.connectors import (
     meta_spend,
     meta_wizard,
     meta_wizard_routing,
+    meta_wizard_suggestions,
 )
 from ac_platform.lead_desk.connectors import google_ads_api as gads
 from ac_platform.lead_desk.connectors.app_return import AppComplete, AppCompleted
@@ -145,6 +146,11 @@ class WizardForm(meta_wizard.Rollup):
     group: Literal["suggested", "other", "old"]
     reason: str | None = None
     possible_copy_of: str | None = None
+    suggested: bool = False
+    confidence: float | None = None
+    rank: int | None = None
+    explanation: str | None = None
+    explanation_pending: bool = False
 
 
 class MetaBackfill(BaseModel):
@@ -782,6 +788,28 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                         **rollup.model_dump(),
                     )
                 )
+            candidates = [
+                {
+                    "id": form.id,
+                    "name": form.name,
+                    "made": form.created_time.isoformat() if form.created_time else None,
+                    "ad_leads_30": form.ad_leads_30,
+                    "campaign": form.last_campaign,
+                    "reason": form.reason,
+                }
+                for form in result
+                if form.group == "suggested"
+            ]
+            explanations, pending = await meta_wizard_suggestions.offered(desk, source, candidates)
+            for view in result:
+                if view.group != "suggested":
+                    continue
+                detail = explanations.get(view.id, {})
+                view.suggested = True
+                view.confidence = detail.get("confidence")
+                view.explanation = detail.get("reason")
+                view.rank = detail.get("rank")
+                view.explanation_pending = pending
             return result
 
     @router.get("/meta/status", response_model=MetaStatus, response_model_by_alias=True)

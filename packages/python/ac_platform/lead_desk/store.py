@@ -1033,6 +1033,7 @@ class LeadDesk:
                         Lead.owner_person_id.is_not(None),
                         Lead.stage.in_(OPEN_STAGES),
                         inbound_only(),
+                        or_(Lead.source != "meta", Lead.test_data.is_(False)),
                     )
                     .group_by(Lead.owner_person_id)
                 )
@@ -5079,7 +5080,7 @@ class LeadDesk:
         team = reps if reps is not None else await self._reps()
         # Routing rules first (owner, 27 Oct 2026); a returning lead goes back to its seller.
         decision = None if previous_owner is not None else await self._routed(lead, team, exclude)
-        if decision is None or decision.person_id is None:
+        if decision is None or (decision.person_id is None and decision.rule != "routing_hold"):
             fallback = allocation.allocate(
                 allocation.LeadFacts(
                     language=lead.language,
@@ -8277,6 +8278,8 @@ class LeadDesk:
             return allocation.Allocation(
                 decision.person_id, decision.why, "routing", split=decision.split
             )
+        if decision.rule is not None:
+            return allocation.Allocation(None, decision.why, "routing_hold")
         if decision.passed_over:
             return allocation.Allocation(None, "; ".join(decision.passed_over), "routing")
         return None
@@ -8396,11 +8399,11 @@ class LeadDesk:
             routing_rules.seats([rep.state for rep in team]),
             await self._splits_given(routing_rules.split_keys(config)),
         )
-        if routed is not None and (person := routed[0].person_id) is not None:
+        if routed is not None and routed[0].rule is not None:
             decision, name = routed
             return routing_rules.TryView(
-                person_id=person,
-                name=names.get(person),
+                person_id=decision.person_id,
+                name=names.get(decision.person_id) if decision.person_id else None,
                 rule=decision.rule,
                 rule_name=name,
                 why=decision.why,

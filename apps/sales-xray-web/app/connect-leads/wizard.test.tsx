@@ -160,3 +160,36 @@ describe("Meta lead setup", () => {
     expect(html).toContain("Older leads wait for you");
   });
 });
+
+it("keeps newest-first as the default and can show the model's suggested order", () => {
+  const earlier = {
+    ...first,
+    id: "104",
+    created_time: "2026-12-08T08:36:00Z",
+    rank: 1,
+  };
+  const newer = { ...first, rank: 2 };
+  expect(matchingForms([earlier, newer], "", "all", 0, "newest")).toEqual([
+    newer,
+    earlier,
+  ]);
+  expect(matchingForms([newer, earlier], "", "all", 0, "suggested")).toEqual([
+    earlier,
+    newer,
+  ]);
+});
+
+it("shows the explanation and confidence without changing an unticked form", () => {
+  const form = {
+    ...first,
+    suggested: true,
+    confidence: 0.93,
+    explanation: "Recent ads brought leads for this project.",
+  };
+  const html = renderToStaticMarkup(
+    <FormPicker page={page} forms={[form]} selected={[]} change={() => {}} />,
+  );
+  expect(html).toContain("93% confidence");
+  expect(html).toContain("Recent ads brought leads for this project.");
+  expect(html).not.toMatch(/aria-label="Select New flats"[^>]*checked/);
+});
