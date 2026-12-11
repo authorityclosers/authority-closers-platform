@@ -243,6 +243,7 @@ function TeamHome({
       side={side}
       onSide={setSide}
       controls={manages ? <TeamControls /> : null}
+      manages={manages}
       mine={mine ? <MyTasks desk={mine} side={side} /> : null}
       me={me}
       stages={stages}

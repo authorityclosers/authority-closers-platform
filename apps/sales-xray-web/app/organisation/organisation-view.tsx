@@ -1575,9 +1575,17 @@ function MembersPanel({
   // 6 Nov 2026: "just a plus, for giving you a nicer pop-up way to invite
   // people"), not a form above the list.
   const [inviting, setInviting] = useState(inviteOnOpen && canManage);
+  // Home's "Invite a seller" opens the form once this person may invite,
+  // even when the organisation arrives after the page (bug review, 12 Dec
+  // 2026): the ask is kept until then.
+  const [askAnswered, setAskAnswered] = useState(inviteOnOpen && canManage);
+  if (inviteOnOpen && canManage && !askAnswered) {
+    setAskAnswered(true);
+    setInviting(true);
+  }
   useEffect(() => {
-    if (inviteOnOpen) onInviteOpened?.();
-  }, [inviteOnOpen, onInviteOpened]);
+    if (inviteOnOpen && canManage) onInviteOpened?.();
+  }, [inviteOnOpen, canManage, onInviteOpened]);
   // Photos, titles and teams from the organisation's Pulse link, when it has one.
   const [pulsePeople, setPulsePeople] = useState<Record<string, PulsePerson>>(
     {},

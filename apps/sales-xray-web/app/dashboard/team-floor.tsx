@@ -541,7 +541,10 @@ function Sellers({
   side,
   me,
   chosenDay = null,
+  manages = false,
 }: {
+  /** May invite people (a Viewer sees no invite link; bug review, 12 Dec 2026). */
+  manages?: boolean;
   effort: Effort | null;
   side: Side;
   /** The viewer: their own row reads You. */
@@ -568,17 +571,19 @@ function Sellers({
         <span className={styles.noSellersWords}>
           <b>No sellers on {side === "cold" ? "Cold" : "Inbound"} yet</b>
           <small>
-            Invite your team: each seller&rsquo;s calls, talk time and
-            follow-ups show here.
+            {manages ? "Invite your team: each" : "Each"} seller&rsquo;s calls,
+            talk time and follow-ups show here.
           </small>
         </span>
-        <Link
-          className={styles.noSellersGo}
-          href="/organisation?tab=members&invite=1"
-        >
-          <UserPlus size={16} strokeWidth={2.4} aria-hidden="true" />
-          Invite a seller
-        </Link>
+        {manages ? (
+          <Link
+            className={styles.noSellersGo}
+            href="/organisation?tab=members&invite=1"
+          >
+            <UserPlus size={16} strokeWidth={2.4} aria-hidden="true" />
+            Invite a seller
+          </Link>
+        ) : null}
       </div>
     );
   const tones = faceTones(sellers);
@@ -791,6 +796,10 @@ function SellerDeck({
   const track = useRef<HTMLUListElement>(null);
   const touched = useRef(false);
   const [active, setActive] = useState(0);
+  // The deck's sellers, by who they are: a refresh that reorders them, or
+  // the other side's cards, marks the middle card again (bug review, 12 Dec
+  // 2026: every card stayed dimmed after Inbound | Cold).
+  const who = people.map((person) => person.key).join("|");
   useEffect(() => {
     const list = track.current;
     if (!list) return;
@@ -837,6 +846,7 @@ function SellerDeck({
     list.addEventListener("touchend", settle, { passive: true });
     // The first time the deck is in view this visit: one small nudge.
     let nudge: IntersectionObserver | null = null;
+    let back = 0;
     const still = window.matchMedia?.(
       "(prefers-reduced-motion: reduce)",
     ).matches;
@@ -847,7 +857,7 @@ function SellerDeck({
           nudge?.disconnect();
           sessionStorage.setItem(NUDGED, "1");
           list.scrollBy({ left: 64, behavior: "smooth" });
-          window.setTimeout(
+          back = window.setTimeout(
             () => list.scrollTo({ left: 0, behavior: "smooth" }),
             520,
           );
@@ -859,6 +869,7 @@ function SellerDeck({
     return () => {
       window.cancelAnimationFrame(frame);
       window.clearTimeout(rest);
+      window.clearTimeout(back);
       nudge?.disconnect();
       list.removeEventListener("scroll", onScroll);
       list.removeEventListener("pointerdown", touch);
@@ -866,7 +877,7 @@ function SellerDeck({
       list.removeEventListener("scrollend", settle);
       list.removeEventListener("touchend", settle);
     };
-  }, [people.length]);
+  }, [who, people.length]);
   const go = (index: number) => {
     const list = track.current;
     const card = list?.children[index] as HTMLElement | undefined;
@@ -1161,9 +1172,20 @@ function TopDeck({
       fold();
       if (list.querySelector(":scope > [data-open]")) open(current);
     });
-    faces().forEach((face) =>
-      [...face.children].forEach((part) => content.observe(part)),
-    );
+    const watchParts = () =>
+      faces().forEach((face) =>
+        [...face.children].forEach((part) => content.observe(part)),
+      );
+    watchParts();
+    // A part that arrives later (the Calls card's pick-up bar, once there are
+    // calls) is watched too, so an open card grows with it (bug review, 12
+    // Dec 2026: its bottom rows were cut).
+    const arrivals = new MutationObserver(() => {
+      watchParts();
+      fold();
+      if (list.querySelector(":scope > [data-open]")) open(current);
+    });
+    faces().forEach((face) => arrivals.observe(face, { childList: true }));
     const pick = () => {
       frame = 0;
       const cards = [...list.children] as HTMLElement[];
@@ -1253,6 +1275,7 @@ function TopDeck({
       window.clearTimeout(hintOff);
       window.clearTimeout(settleTimer);
       sizes.disconnect();
+      arrivals.disconnect();
       content.disconnect();
       view.disconnect();
       list.removeEventListener("scroll", onScroll);
@@ -1673,6 +1696,9 @@ function ExplainSheet({
   };
   const h = head[k];
   const split = k === "ring" || k === "calls" || k === "rate";
+  const leadsOpen = Math.max(day?.eligible ?? 0, 0);
+  const leadsCalled = Math.min(day?.leads_attempted ?? 0, leadsOpen);
+  const leadShare = leadsOpen ? Math.round((leadsCalled / leadsOpen) * 100) : 0;
   return (
     <Sheet
       open={what !== null}
@@ -1745,6 +1771,37 @@ function ExplainSheet({
               </ul>
             </>
           ) : null}
+        </>
+      ) : k === "leads" ? (
+        // Total leads: the leads, not the sellers (bug review, 12 Dec 2026:
+        // it listed every seller as Worked or Not yet).
+        <>
+          <div className={styles.explainBar} aria-hidden="true">
+            <i data-k="on" style={{ width: `${leadShare}%` }} />
+            <i data-k="off" style={{ width: `${100 - leadShare}%` }} />
+          </div>
+          <dl className={styles.explainRows}>
+            <div>
+              <dt>
+                <i data-k="on" />
+                Called today
+              </dt>
+              <dd>
+                {leadsCalled}
+                <small>{leadShare}%</small>
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <i data-k="off" />
+                Not called yet
+              </dt>
+              <dd>
+                {leadsOpen - leadsCalled}
+                <small>{100 - leadShare}%</small>
+              </dd>
+            </div>
+          </dl>
         </>
       ) : (
         <ul className={styles.explainPeople}>
@@ -1985,6 +2042,8 @@ type FloorProps = {
   onSide: (side: Side) => void;
   /** Team controls, for those who manage leads. */
   controls: ReactNode;
+  /** May give leads and invite people: Home's "Invite a seller" is theirs. */
+  manages?: boolean;
   /** The ways on: Performance, the team, reports. */
   more: ReactNode;
   /** The owner's own tasks and follow-ups, for those who work leads. */
@@ -2057,6 +2116,7 @@ function FloorBody({
   chosenDay = null,
   stale = false,
   older,
+  manages = false,
 }: FloorProps & {
   effort: Effort | null;
   /** The numbers are the last day's, while the chosen day's are read. */
@@ -2141,7 +2201,13 @@ function FloorBody({
               <ChevronRight size={16} aria-hidden="true" />
             </Link>
           </div>
-          <Sellers effort={effort} side={side} me={me} chosenDay={chosenDay} />
+          <Sellers
+            effort={effort}
+            side={side}
+            me={me}
+            chosenDay={chosenDay}
+            manages={manages}
+          />
         </section>
       </div>
       <aside className={styles.side} aria-label="Needs you">

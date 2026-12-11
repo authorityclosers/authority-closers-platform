@@ -69,14 +69,19 @@ export function matchCommands(
   commands: readonly Command[],
   text: string,
 ): Command[] {
-  const words = text.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return [...commands];
+  const typed = text.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  if (!typed.length) return [...commands];
+  // Filler words leave the typed text too ("help and support" finds Help &
+  // support), unless that is all there is (bug review, 12 Dec 2026).
+  const meant = typed.filter((word) => !FILLER.has(word));
+  const words = meant.length ? meant : typed;
+  const keepFiller = !meant.length;
   const scored = commands.flatMap((command) => {
     const known =
       `${command.label} ${command.hint ?? ""} ${command.keywords ?? ""}`
         .toLocaleLowerCase()
         .split(/[^\p{L}\p{N}]+/u)
-        .filter((each) => each && !FILLER.has(each));
+        .filter((each) => each && (keepFiller || !FILLER.has(each)));
     if (!words.every((word) => known.some((each) => each.startsWith(word))))
       return [];
     const label = command.label.toLocaleLowerCase();
@@ -153,6 +158,10 @@ export function CommandBar({
     NOTHING_FOUND,
   );
   const [active, setActive] = useState(0);
+  // The command the person moved to, by id: leads and calls that arrive a
+  // moment later sort above it, and Enter must still run this one (bug
+  // review, 12 Dec 2026).
+  const [pickedId, setPickedId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
 
@@ -164,6 +173,7 @@ export function CommandBar({
       setText("");
       setFound(NOTHING_FOUND);
       setActive(0);
+      setPickedId(null);
     }
   }
   useEffect(() => {
@@ -212,7 +222,17 @@ export function CommandBar({
       )
       .map(({ command }) => command);
   }, [commands, found, words]);
-  const shown = Math.min(active, Math.max(results.length - 1, 0));
+  const pickedAt = pickedId
+    ? results.findIndex((command) => command.id === pickedId)
+    : -1;
+  const shown =
+    pickedAt >= 0
+      ? pickedAt
+      : Math.min(active, Math.max(results.length - 1, 0));
+  const pick = (at: number) => {
+    setActive(at);
+    setPickedId(results[at]?.id ?? null);
+  };
 
   const run = (command: Pick<Command, "run">) => {
     onClose();
@@ -224,7 +244,7 @@ export function CommandBar({
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const step = event.key === "ArrowDown" ? 1 : -1;
-      setActive((shown + step + results.length) % results.length);
+      pick((shown + step + results.length) % results.length);
     } else if (event.key === "Enter") {
       event.preventDefault();
       run(results[shown]);
@@ -268,6 +288,7 @@ export function CommandBar({
           onChange={(event) => {
             setText(event.target.value);
             setActive(0);
+            setPickedId(null);
           }}
           onKeyDown={onKeyDown}
         />
@@ -279,6 +300,7 @@ export function CommandBar({
             onClick={() => {
               setText("");
               setActive(0);
+              setPickedId(null);
               inputRef.current?.focus();
             }}
           >
@@ -346,7 +368,7 @@ export function CommandBar({
                       data-tone={command.tone}
                       style={{ "--rise": Math.min(at, 12) } as CSSProperties}
                       onPointerMove={() => {
-                        if (at !== shown) setActive(at);
+                        if (at !== shown) pick(at);
                       }}
                       onClick={() => run(command)}
                     >

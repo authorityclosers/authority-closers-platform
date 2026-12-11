@@ -202,3 +202,31 @@ it("keeps the search sheet one height while a search answers", () => {
   expect(results).not.toContain("max-height");
   expect(results).toContain("overflow-y: auto;");
 });
+
+it("lets filler words in what was typed pass, and finds by them alone", () => {
+  const help = {
+    id: "help",
+    group: "Go to",
+    label: "Help & support",
+    icon: null,
+    run: () => undefined,
+  };
+  const roles = {
+    id: "roles",
+    group: "Go to",
+    label: "Team",
+    hint: "People and roles",
+    icon: null,
+    run: () => undefined,
+  };
+  expect(
+    matchCommands([help, roles], "help and support").map((c) => c.id),
+  ).toEqual(["help"]);
+  expect(
+    matchCommands([help, roles], "team and roles").map((c) => c.id),
+  ).toEqual(["roles"]);
+  // Only filler typed: it still finds the words it starts.
+  expect(matchCommands([help, roles], "and").map((c) => c.id)).toEqual([
+    "roles",
+  ]);
+});
