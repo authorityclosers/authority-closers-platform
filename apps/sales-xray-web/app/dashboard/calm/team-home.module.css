@@ -5,7 +5,7 @@
     font: var(--sx-text-secondary);
   }
 
-  :where(.home, .alerts) a {
+  :where(.home, .panelColumn) a {
     color: inherit;
     text-decoration: none;
   }
@@ -99,17 +99,21 @@
     box-shadow: inset 0 -1px 0 var(--sx-hairline);
   }
 
-  .tabs h2 {
+  .tabButtons button {
     display: inline-flex;
     min-height: 56px;
     align-items: center;
     gap: 8px;
     margin: 0;
-    box-shadow: inset 0 -2px 0 var(--lx-home-primary);
+    padding: 0;
+    border: 0;
+    color: var(--lx-ink-3);
+    background: none;
     font: var(--sx-text-panel);
+    cursor: pointer;
   }
 
-  .tabs h2 small {
+  .tabButtons small {
     color: var(--lx-ink-3);
     font: var(--sx-text-label);
   }
@@ -128,9 +132,26 @@
     color: var(--lx-ink-3);
   }
 
-  .tabs .reports {
-    margin-left: 12px;
-    font: var(--sx-text-panel);
+  .tabButtons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 24px;
+  }
+
+  .tabButtons button[aria-selected="true"] {
+    box-shadow: inset 0 -2px 0 var(--lx-home-primary);
+    color: var(--lx-ink);
+  }
+
+  .tabs .allReports {
+    margin-left: auto;
+  }
+
+  .tabPanel {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
   }
 
   .live {
@@ -616,18 +637,17 @@
   }
 
   .tabs,
-  .tabs h2 {
+  .tabButtons button {
     min-height: 42px;
   }
 
-  .tabs h2,
-  .tabs .reports {
-    font: var(--sx-text-label);
-    font-weight: 650;
+  .tabButtons {
+    column-gap: 8px;
   }
 
-  .tabs .reports {
-    margin-left: 0;
+  .tabButtons button {
+    font: var(--sx-text-label);
+    font-weight: 650;
   }
 
   .lead {
@@ -663,5 +683,285 @@
   .followUps h2,
   .followUps header > a {
     font: var(--sx-text-label);
+  }
+}
+
+@media (min-width: 900px) {
+  :global([data-calm-home-panel]):has(.panelColumn) {
+    display: flex;
+    flex: 1;
+  }
+
+  .panelColumn {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 14px;
+    padding-bottom: 3px;
+    min-width: 0;
+    font: var(--sx-text-label);
+  }
+
+  .teamToday {
+    margin: 0 8px;
+    color: var(--lx-ink-2);
+  }
+
+  .teamToday summary,
+  .recents summary {
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .teamToday summary {
+    display: grid;
+    gap: 4px;
+  }
+
+  .todayLabel,
+  .teamToday small,
+  .recents > summary > span {
+    font: var(--sx-text-meta);
+    color: var(--lx-ink-3);
+  }
+
+  .todayLabel {
+    font-weight: 650;
+  }
+
+  .roster {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .roster > .avatar {
+    width: 24px;
+    height: 24px;
+  }
+
+  .roster b {
+    margin-left: 3px;
+    font: var(--sx-text-label);
+    font-weight: 650;
+  }
+
+  .teamToday ul,
+  .recents ul {
+    margin: 8px 0 2px;
+    padding: 0;
+    list-style: none;
+  }
+
+  .teamToday li {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--sx-hairline);
+    font: var(--sx-text-meta);
+  }
+
+  .teamToday > a,
+  .planMinutes,
+  .recents summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font: var(--sx-text-label);
+  }
+
+  .teamToday > a,
+  .planMinutes {
+    margin-top: 5px;
+    color: var(--lx-home-primary);
+  }
+
+  .planMinutes {
+    margin-inline: 8px;
+    padding: 7px 0;
+    border-top: 1px solid var(--lx-line);
+  }
+
+  .planMinutes > svg {
+    flex: none;
+  }
+
+  .recents {
+    margin: auto 4px 0;
+    padding: 8px;
+    border: 1px solid var(--lx-line);
+    border-radius: 10px;
+  }
+
+  .recents > summary > span {
+    margin-left: auto;
+  }
+
+  .recents li a {
+    display: block;
+    padding: 5px 0;
+    font: var(--sx-text-meta);
+  }
+
+  .reportRows {
+    flex: 1;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .reportRows li + li {
+    border-top: 1px solid var(--sx-hairline);
+  }
+
+  .reportRows a {
+    display: grid;
+    min-height: 68px;
+    grid-template-columns: 36px minmax(0, 1fr) minmax(0, 38%) 16px;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 12px;
+  }
+
+  .reportGlyph {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--sx-tone-good-soft);
+    color: var(--sx-tone-good);
+  }
+
+  .reportTitle {
+    display: grid;
+    min-width: 0;
+    color: var(--lx-ink);
+  }
+
+  .reportTitle b {
+    font: var(--sx-text-headline);
+  }
+
+  .reportTitle small,
+  .reportMoment,
+  .trend footer {
+    color: var(--lx-ink-3);
+    font: var(--sx-text-meta);
+  }
+
+  .reportMoment {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .reportRows a:hover,
+  .recents li a:hover {
+    background: var(--sx-fill-soft);
+  }
+
+  .queue .reportEmpty {
+    margin: 28px 16px;
+    color: var(--lx-muted);
+  }
+
+  .trend {
+    box-sizing: border-box;
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+    min-height: 216px;
+    padding: 15px 17px;
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+
+  .trend header,
+  .trend footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .trend h2 {
+    color: var(--lx-ink-2);
+    font: var(--sx-text-label);
+  }
+
+  .trend header a {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--lx-home-primary);
+    font: var(--sx-text-meta);
+  }
+
+  .trend header a:hover,
+  .planMinutes:hover {
+    text-decoration: underline;
+  }
+
+  .trend strong {
+    font: var(--sx-text-kpi);
+    font-family: var(--lx-font-display);
+  }
+
+  .trend small {
+    color: var(--lx-ink-3);
+    font: var(--sx-text-meta);
+  }
+
+  .trend > svg {
+    display: block;
+    width: 100%;
+    height: 104px;
+  }
+
+  .trendGuide {
+    fill: none;
+    stroke: var(--lx-line);
+    stroke-dasharray: 4 4;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .trendFill {
+    fill: var(--sx-tone-good-soft);
+  }
+
+  .trendLine {
+    fill: none;
+    stroke: var(--sx-tone-good);
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+@media (min-width: 900px) and (max-height: 700px) {
+  .trend {
+    min-height: 0;
+    padding: 10px 12px;
+  }
+
+  .trend > svg {
+    height: 80px;
+  }
+
+  .trend strong {
+    font: var(--sx-text-kpi);
+    font-family: var(--lx-font-display);
+  }
+
+  .teamToday summary {
+    gap: 2px;
+  }
+
+  .panelColumn {
+    gap: 9px;
   }
 }

@@ -10,7 +10,7 @@ import {
   Phone,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
 import { displayName } from "../../display-name";
@@ -41,6 +41,14 @@ import {
   TO_CALL_TODAY,
   waitingMinutes,
 } from "./team-home-data";
+import {
+  CallActivityCard,
+  PlanMinutes,
+  RecentReports,
+  ReportRows,
+  TeamToday,
+  useReadyReports,
+} from "./team-home-details";
 import styles from "./team-home.module.css";
 
 const clock = new Intl.DateTimeFormat("en-IN", {
@@ -219,6 +227,11 @@ export function CalmTeamHome({
   const workspace = access?.workspaces?.find(
     (item) => item.tenant_id === access.context?.tenantId,
   );
+  const organisationReports =
+    workspace?.role === "owner" || workspace?.role === "admin";
+  const reports = useReadyReports(organisationReports);
+  const [selection, setSelection] = useState<"first" | "reports" | null>(null);
+  const tabsId = useId();
   const name = useProfileFirstName();
   const hour = useGreetingHour();
   const now = useSyncExternalStore(tick, currentMinute, noMinute);
@@ -256,6 +269,9 @@ export function CalmTeamHome({
     }),
   );
   const rows = queue?.rows ?? [];
+  const tab =
+    selection ??
+    (queue && rows.length === 0 && !queue.more ? "reports" : "first");
   const late = rows.filter(
     (lead) => waitingMinutes(lead, now) > FIRST_CALL_GOAL,
   ).length;
@@ -308,7 +324,17 @@ export function CalmTeamHome({
 
   return (
     <section className={styles.home} data-home="" data-calm-home="">
-      {panel && alerts ? createPortal(alerts, panel) : null}
+      {panel
+        ? createPortal(
+            <div className={styles.panelColumn}>
+              {alerts}
+              {day === null && <TeamToday effort={effort} now={now} />}
+              {can(workspace?.role, "billing.view") && <PlanMinutes />}
+              <RecentReports calls={reports.calls} />
+            </div>,
+            panel,
+          )
+        : null}
       <header className={styles.header}>
         <p>
           {greetingFor(hour)}
@@ -364,51 +390,114 @@ export function CalmTeamHome({
         <section
           className={styles.queue}
           aria-label="To call today"
-          aria-busy={(!queue && !failed) || undefined}
+          aria-busy={
+            (tab === "first"
+              ? !queue && !failed
+              : !reports.calls && !reports.failed) || undefined
+          }
         >
           <header className={styles.tabs}>
-            <h2>
-              Never called{" "}
-              {queue && (
-                <small>
-                  {rows.length}
-                  {queue.more ? "+" : ""}
-                </small>
-              )}
-            </h2>
-            <Link className={styles.reports} href="/analysis/calls?tab=ready">
-              Reports ready
-            </Link>
-            {queue && <span className={styles.live}>Live</span>}
-            <Link href={TO_CALL_TODAY}>
-              To call today{queue ? ` · ${queue.toCall}` : ""}
-              <ChevronRight size={16} aria-hidden="true" />
-            </Link>
-          </header>
-          {queue ? (
-            rows.length ? (
-              <ol className={styles.list}>
-                {rows.slice(0, 6).map((lead, index) => (
-                  <HomeLead
-                    key={lead.lead_id}
-                    lead={lead}
-                    now={now}
-                    index={index}
-                  />
-                ))}
-              </ol>
+            <div
+              className={styles.tabButtons}
+              role="tablist"
+              aria-label="Calls on Home"
+              onKeyDown={(event) => {
+                if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+                event.preventDefault();
+                const next = tab === "first" ? "reports" : "first";
+                setSelection(next);
+                event.currentTarget
+                  .querySelector<HTMLButtonElement>(`[data-tab="${next}"]`)
+                  ?.focus();
+              }}
+            >
+              <button
+                type="button"
+                role="tab"
+                data-tab="first"
+                id={`${tabsId}-first`}
+                aria-selected={tab === "first"}
+                aria-controls={`${tabsId}-panel`}
+                tabIndex={tab === "first" ? 0 : -1}
+                onClick={() => setSelection("first")}
+              >
+                Never called{" "}
+                {queue && (
+                  <small>
+                    {rows.length}
+                    {queue.more ? "+" : ""}
+                  </small>
+                )}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                data-tab="reports"
+                id={`${tabsId}-reports`}
+                aria-selected={tab === "reports"}
+                aria-controls={`${tabsId}-panel`}
+                tabIndex={tab === "reports" ? 0 : -1}
+                onClick={() => setSelection("reports")}
+              >
+                Reports ready{" "}
+                {reports.count !== null && <small>{reports.count}</small>}
+              </button>
+            </div>
+            {tab === "first" && queue && (
+              <span className={styles.live}>Live</span>
+            )}
+            {tab === "reports" ? (
+              <Link
+                className={styles.allReports}
+                href="/analysis/calls?tab=ready"
+              >
+                All calls <ChevronRight size={16} aria-hidden="true" />
+              </Link>
             ) : (
-              <p className={styles.empty}>
-                There are no new leads waiting for a first call.
-              </p>
-            )
-          ) : failed ? null : (
-            <div className={styles.loading} aria-label="Loading first calls" />
+              <Link href={TO_CALL_TODAY}>
+                To call today{queue ? ` · ${queue.toCall}` : ""}
+                <ChevronRight size={16} aria-hidden="true" />
+              </Link>
+            )}
+          </header>
+          <div
+            id={`${tabsId}-panel`}
+            role="tabpanel"
+            aria-labelledby={`${tabsId}-${tab}`}
+            className={styles.tabPanel}
+          >
+            {tab === "reports" ? (
+              <ReportRows reports={reports} />
+            ) : queue ? (
+              rows.length ? (
+                <ol className={styles.list}>
+                  {rows.slice(0, 6).map((lead, index) => (
+                    <HomeLead
+                      key={lead.lead_id}
+                      lead={lead}
+                      now={now}
+                      index={index}
+                    />
+                  ))}
+                </ol>
+              ) : (
+                <p className={styles.empty}>
+                  There are no new leads waiting for a first call.
+                </p>
+              )
+            ) : failed ? null : (
+              <div
+                className={styles.loading}
+                aria-label="Loading first calls"
+              />
+            )}
+          </div>
+          {tab === "first" && (
+            <footer className={styles.queueFoot}>
+              <Clock3 size={14} aria-hidden="true" /> Goal: a first call within{" "}
+              {FIRST_CALL_GOAL} minutes of Came in.
+            </footer>
           )}
-          <footer className={styles.queueFoot}>
-            <Clock3 size={14} aria-hidden="true" /> Goal: a first call within{" "}
-            {FIRST_CALL_GOAL} minutes of Came in.
-          </footer>
         </section>
         <div className={styles.side}>
           <section className={styles.goal} aria-label="First response">
@@ -486,6 +575,7 @@ export function CalmTeamHome({
               mayInvite={can(workspace.role, "members.manage")}
             />
           ) : null}
+          <CallActivityCard team={organisationReports} />
           {queue && queue.followUps.length > 0 ? (
             <section className={styles.followUps}>
               <header>
