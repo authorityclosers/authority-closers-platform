@@ -120,3 +120,81 @@ def test_from_a_real_shaped_transcript() -> None:
         "speaker_0": "prospect",
         "speaker_1": "you",
     }
+
+
+def _segment(number: int, speaker_id: str, start_ms: int, text: str) -> dict[str, Any]:
+    return {
+        "id": f"s{number}",
+        "speaker_id": speaker_id,
+        "start_ms": start_ms,
+        "end_ms": start_ms + 4_000,
+        "text": text,
+    }
+
+
+def _long_call(*, duration_ms: int | None, timebase_id: str) -> dict[str, Any]:
+    """Dipak's 30-minute call (11 Dec 2026) in fictional words: speaker_0 sells for its
+    first twenty minutes, then the joined third part swapped the two voices, so speaker_1
+    carries the seller's own office and his thanks to the prospect by name."""
+    lines = [
+        ("speaker_0", 0, "Hi, this is Ravi from Setu Fieldware. Do you have a minute?"),
+        ("speaker_1", 5_000, "Yes, tell me."),
+        ("speaker_0", 60_000, "Tell me about your current sales team?"),
+        ("speaker_1", 66_000, "We have two people, both new."),
+        ("speaker_0", 700_000, "We offer hiring and a three-day training."),
+        ("speaker_1", 760_000, "Okay, that helps."),
+        ("speaker_0", 1_400_000, "Our company has fifty people."),
+        ("speaker_1", 1_500_000, "I can help you in two ways."),
+        ("speaker_0", 1_700_000, "Where in Pune is your office?"),
+        ("speaker_1", 1_706_000, "My office is on Station Road."),
+        ("speaker_1", 1_790_000, "Thank you, Manoj ji."),
+    ]
+    transcript: dict[str, Any] = {
+        "revision": "r-long",
+        "timebase_id": timebase_id,
+        "segments": [
+            _segment(number, speaker, start, text)
+            for number, (speaker, start, text) in enumerate(lines, 1)
+        ],
+    }
+    if duration_ms is not None:
+        transcript["duration_ms"] = duration_ms
+    return transcript
+
+
+def test_a_call_heard_in_parts_is_never_labelled_even_when_both_reads_agree() -> None:
+    """Regression (11 Dec 2026): both reads named speaker_0 the seller from the call's first
+    twenty minutes, so the call was labelled and its report told the roles were confirmed,
+    while its last part had the two voices swapped. Unsure, so the card asks."""
+    call = _long_call(duration_ms=30 * 60_000, timebase_id="gemini-audio-mmss-v1")
+    predicted = predict_speaker_map(call, account_holder_name="Ravi Kulkarni")
+    assert [row["role"] for row in predicted["speakers"]] == ["you", "prospect"]
+    roles = {"speaker_0": "salesperson", "speaker_1": "prospect"}
+    assert speaker_auto.joined_from_parts(call)
+    assert (
+        speaker_auto.auto_decisions(
+            predicted, roles, own_call=False, joined_parts=speaker_auto.joined_from_parts(call)
+        )
+        is None
+    )
+    # The same words heard in one request (or by Scribe's own voices) still label.
+    assert speaker_auto.auto_decisions(predicted, roles, own_call=False) is not None
+
+
+def test_which_transcripts_were_heard_in_parts() -> None:
+    minute = 60_000
+    gemini = "gemini-audio-mmss-v1"
+    assert speaker_auto.joined_from_parts(_long_call(duration_ms=30 * minute, timebase_id=gemini))
+    # One request covers up to 15 minutes.
+    assert not speaker_auto.joined_from_parts(
+        _long_call(duration_ms=15 * minute, timebase_id=gemini)
+    )
+    # Scribe hears the whole call at once.
+    assert not speaker_auto.joined_from_parts(
+        _long_call(duration_ms=30 * minute, timebase_id="elevenlabs-scribe-native-seconds")
+    )
+    # Without a duration, the last word's end.
+    assert speaker_auto.joined_from_parts(_long_call(duration_ms=None, timebase_id=gemini))
+    short = _long_call(duration_ms=None, timebase_id=gemini)
+    short["segments"] = short["segments"][:4]
+    assert not speaker_auto.joined_from_parts(short)
