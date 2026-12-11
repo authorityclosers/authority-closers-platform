@@ -28,3 +28,12 @@ This is the code-facing projection of `docs/security/AUTHORIZATION_MATRIX.md`. C
 | `POST /internal/v1/providers/{provider}/webhooks` | verified provider                     | signature, timestamp, inbox dedupe, server-derived ownership                                                             | AUTHZ-14    |
 
 Every row requires a positive case and denial cases for arbitrary subject, wrong tenant, inactive membership/entitlement, guessed identifier, stale revision, duplicate intent, and unsupported role as applicable.
+
+## Generated route × role table
+
+Every route listed above, and every other registered route, has executed expectations in
+`docs/security/authorization_expectations.json` (see `docs/security/AUTHORIZATION_MATRIX.md`,
+"Executable expectation table"). Regenerate locally with
+`uv run python scripts/ci/authorization_gate.py generate` against a loopback PostgreSQL
+(`AC_TEST_DATABASE_URL`); CI runs `check` and prints
+`authorization-gate: PASS (<routes> routes, 0 drift)`.

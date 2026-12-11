@@ -22,3 +22,15 @@ This is the minimum executable policy inventory. Each row requires allow and den
 ## Required tenant-negative suite
 
 `TEN-NEG-001` through `TEN-NEG-012` are defined in the controlled security/data synthesis and must cover cross-tenant reads, writes, relationships, context selection, support view-as, playback, caches/search/retrieval, jobs/webhooks, export/deletion, restored side effects, and analytics.
+
+## Executable expectation table
+
+`docs/security/authorization_expectations.json` is the machine-checked projection of this
+matrix: one row per registered HTTP route × actor (guest, learner, member, admin, owner,
+staff) × context (own tenant, foreign tenant, operations tenant, active or revoked platform
+grant). `scripts/ci/authorization_gate.py` composes the real application against fictional
+fixtures, sends every request and records `allowed` or `denied` only when the response
+proves it. The `authorization-gate` CI job regenerates the table and fails on any
+difference, so changing who can do what means editing that file in the same PR on purpose.
+Rows marked `finding` record outcomes that look wrong against this matrix; they stay at the
+real outcome until the CEO/CTO decide the fix.

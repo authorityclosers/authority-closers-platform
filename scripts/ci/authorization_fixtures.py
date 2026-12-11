@@ -67,6 +67,7 @@ SESSIONS: dict[str, tuple[str, UUID | None]] = {
     "staff_revoked@platform": ("staff_revoked", None),
     "operator@operations": ("operator", OPERATIONS_TENANT),
     "foreign_owner@foreign_organisation": ("foreign_owner", FOREIGN_ORGANISATION_TENANT),
+    "foreign_owner@foreign_academy": ("foreign_owner", FOREIGN_ACADEMY_TENANT),
 }
 MEMBERSHIPS = (
     ("owner", ORGANISATION_TENANT, "owner"),
@@ -325,6 +326,14 @@ async def seed_world(sessions: Any, settings: Any) -> World:
                         grant_id=grant.id,
                         reason="Authorization gate fixture revocation",
                     )
+    from scripts.ci.authorization_world import seed_resources
+
+    resources["_secrets"] = {
+        "email_challenge_secret": settings.email_challenge_secret.get_secret_value()
+    }
+    async with sessions() as db, db.begin():
+        await seed_resources(db, resources)
+    del resources["_secrets"]
     for name in PEOPLE:
         for world in resources.values():
             world.setdefault(f"{name}_person_id", person_id(name))
@@ -352,6 +361,8 @@ def resources_for(world: World, world_name: str, session: str | None) -> dict[st
     merged.update(world.resources.get(world_name, {}))
     if session is not None and not foreign:
         merged.update(world.resources.get(f"person:{session.split('@')[0]}", {}))
+        merged["session_id"] = session_id(session)
+    merged.setdefault("session_id", session_id("learner@academy"))
     return merged
 
 
@@ -409,9 +420,12 @@ def _query_string(route: Any, resources: dict[str, Any]) -> str:
 
     from pydantic import TypeAdapter
 
+    from fastapi.dependencies.utils import get_flat_dependant
+
     dependant = getattr(route, "dependant", None)
     values: dict[str, Any] = {}
-    for param in getattr(dependant, "query_params", ()):
+    flat = get_flat_dependant(dependant) if dependant is not None else None
+    for param in getattr(flat, "query_params", ()):
         if not param.field_info.is_required():
             continue
         annotation = getattr(param.field_info, "annotation", None) or str
@@ -549,10 +563,19 @@ def request_plan(world: World, settings: Any, method: str, path: str, route: Any
         base_context = context.removesuffix("_foreign")
         plan = Plan(actor=actor, context=context, base_context=base_context, foreign=foreign)
         plan.client = (f"10.77.{index // 200}.{index % 200 + 1}", 40000)
-        url_path, missing = resolve_path(path, resources)
         if foreign and "{" not in path:
             continue
         custom = override(method, path, actor, context, resources)
+        if custom and "params" in custom:
+            resources = {
+                **resources,
+                **{
+                    param: resources[key]
+                    for param, key in custom["params"].items()
+                    if key in resources
+                },
+            }
+        url_path, missing = resolve_path(path, resources)
         if custom is not None and custom.get("skip"):
             plan.skip = str(custom["skip"])
             plans.append(plan)

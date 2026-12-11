@@ -51,6 +51,26 @@ UNPROVEN_FORBIDDEN_CODES = frozenset(
 )
 
 
+# Conflicts raised by domain logic that only runs after the route's permission
+# check.  A 409 with one of these codes therefore proves the caller was admitted.
+POST_AUTHORIZATION_CODES = frozenset(
+    {
+        "enrollment_duplicate",
+        "username_already_claimed",
+        "learner_consent_version_conflict",
+        "studio_draft_conflict",
+        "resource_conflict",
+        "seats_full",
+        "community_discovery_username_required",
+        "username_required",
+        "sensitive_segment_revision_unknown",
+    }
+)
+# Rejections of a caller's credential that arrive with a non-401/403 status.
+DENIAL_CODES = frozenset({"invalid_signature"})
+DENIAL_DETAILS = ("Use the AC operations workspace",)
+
+
 class GateError(RuntimeError):
     """A bounded failure suitable for the one-line CI result."""
 
@@ -162,6 +182,12 @@ def classify(status: int, body: Any, *, route_allowed: bool = False) -> tuple[st
     code = body.get("code") if isinstance(body, dict) else None
     if 200 <= status < 400:
         return "allowed", ""
+    if code in DENIAL_CODES:
+        return "denied", f"{status} {code}"
+    if status == 409 and code in POST_AUTHORIZATION_CODES:
+        return "allowed", f"409 {code} after authorization"
+    if status == 422 and _detail(body).startswith(DENIAL_DETAILS):
+        return "denied", "422 workspace admission (finding: denial reported as 422)"
     if status == 401:
         return "denied", "authentication required"
     if status == 403:
@@ -238,13 +264,10 @@ def carry_findings(previous: Table | None, table: Table) -> Table:
     if previous is None:
         return table
     findings = {row.key: row.finding for row in previous.rows if row.finding}
+    from dataclasses import replace
+
     return Table(
-        [
-            Row(**{**row.__dict__, "finding": findings.get(row.key, "")})
-            if row.key in findings
-            else row
-            for row in table.rows
-        ]
+        [replace(row, finding=findings[row.key]) if row.key in findings else row for row in table.rows]
     )
 
 
@@ -331,6 +354,8 @@ def _settings(configuration: str, database_url: str, scratch: Path) -> Any:
         "operations_tenant_id": OPERATIONS_TENANT,
         "practice_arcade_preview_enabled": True,
         "learner_consent_version": "2026-01",
+        "media_max_upload_bytes": 1024**2,
+        "media_max_processing_output_bytes": 8 * 1024**2,
         "session_token_pepper": SecretStr(stable_token("session-pepper")),
         "release_id": "authorization-gate",
     }
@@ -381,7 +406,7 @@ async def composed_app(configuration: str, database_url: str, scratch: Path):
         app_module.compose_hosted_intake = lambda _settings: runtime.intake
         app_module.compose_acquisition = lambda _settings, _intake: runtime
     try:
-        app = app_module.create_app()
+        app = app_module.create_app(media_runtime=_media_runtime(settings, sessions, scratch))
         yield app, settings, sessions, connection
     finally:
         (
@@ -395,6 +420,25 @@ async def composed_app(configuration: str, database_url: str, scratch: Path):
         await outer.rollback()
         await connection.close()
         await engine.dispose()
+
+
+def _media_runtime(settings: Any, sessions: Any, scratch: Path) -> Any:
+    """The local studio video graph the unit tests compose; private scratch storage."""
+
+    from ac_platform.media.clamav_scanner import ClamAVScannerConfig
+    from ac_platform.media.runtime import create_media_runtime
+    from ac_platform.media.scanner import SignatureContentScanner
+    from ac_platform.media.studio_video_runtime import compose_local_studio_video_runtime
+
+    return compose_local_studio_video_runtime(
+        settings,
+        create_media_runtime(settings),
+        sessions=sessions,
+        root=scratch / "video-objects",
+        max_store_bytes=4 * 1024**2,
+        scanner_config=ClamAVScannerConfig(host="127.0.0.1", max_content_bytes=512 * 1024),
+        testing_scanner=SignatureContentScanner(),
+    )
 
 
 def enumerate_routes(app: Any) -> list[tuple[str, str, Any]]:
@@ -459,13 +503,17 @@ async def _send(client: Any, connection: Any, method: str, plan: Any) -> tuple[i
             ):
                 value: Any = probe.json()
                 for part in (plan.etag_json or "etag").split("."):
-                    value = (
-                        value[int(part)]
-                        if isinstance(value, list) and part.isdigit() and int(part) < len(value)
-                        else value.get(part)
-                        if isinstance(value, dict)
-                        else None
-                    )
+                    if isinstance(value, list) and "=" in part:
+                        field_name, wanted = part.split("=", 1)
+                        value = next(
+                            (item for item in value if str(item.get(field_name)) == wanted), None
+                        )
+                    elif isinstance(value, list) and part.isdigit() and int(part) < len(value):
+                        value = value[int(part)]
+                    elif isinstance(value, dict):
+                        value = value.get(part)
+                    else:
+                        value = None
                 etag = value if isinstance(value, str) else None
             if etag:
                 plan.headers["if-match"] = etag

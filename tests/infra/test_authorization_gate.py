@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -33,35 +34,22 @@ DENIED = _row("GET", "/v1/me", "guest", "anonymous", "denied", 401)
 
 
 def test_classification_only_trusts_proving_responses() -> None:
-    assert gate.classify(200, {}, foreign=False, owner_allowed=None)[0] == "allowed"
-    assert gate.classify(302, None, foreign=False, owner_allowed=None)[0] == "allowed"
-    assert (
-        gate.classify(401, {"code": "authentication_required"}, foreign=False, owner_allowed=None)[
-            0
-        ]
-        == "denied"
-    )
-    assert (
-        gate.classify(
-            403, {"code": "admin_authorization_denied"}, foreign=False, owner_allowed=None
-        )[0]
-        == "denied"
-    )
+    assert gate.classify(200, {})[0] == "allowed"
+    assert gate.classify(302, None)[0] == "allowed"
+    assert gate.classify(401, {"code": "authentication_required"})[0] == "denied"
+    assert gate.classify(403, {"code": "admin_authorization_denied"})[0] == "denied"
     for status in (404, 422, 429, 500, 503):
-        assert (
-            gate.classify(status, {"code": "x"}, foreign=False, owner_allowed=True)[0] == "unproven"
-        )
+        assert gate.classify(status, {"code": "x"})[0] == "unproven"
+    for status in (422, 429, 500, 503):
+        assert gate.classify(status, {"code": "x"}, route_allowed=True)[0] == "unproven"
     # A surface or origin rejection says nothing about the caller's authority.
-    assert (
-        gate.classify(403, {"code": "admin_surface_required"}, foreign=False, owner_allowed=None)[0]
-        == "unproven"
-    )
-    # A hidden foreign resource is a denial only once the owner's context proved it exists.
-    assert gate.classify(404, {}, foreign=True, owner_allowed=True) == (
+    assert gate.classify(403, {"code": "admin_surface_required"})[0] == "unproven"
+    # A hidden resource is a denial only once another context proved the route works.
+    assert gate.classify(404, {}, route_allowed=True) == (
         "denied",
-        "foreign resource hidden (owner context allowed)",
+        "hidden: 404 on a route another context reached",
     )
-    assert gate.classify(404, {}, foreign=True, owner_allowed=False)[0] == "unproven"
+    assert gate.classify(404, {}, route_allowed=False)[0] == "unproven"
 
 
 def test_route_without_a_row_fails() -> None:
@@ -115,8 +103,7 @@ def test_render_is_sorted_stable_and_round_trips(tmp_path: Path) -> None:
 
 
 def test_findings_survive_regeneration_only_for_existing_rows() -> None:
-    noted = gate.Row(*ALLOWED.__dict__.values())
-    noted = gate.Row(**{**noted.__dict__, "finding": "looks too wide"})
+    noted = replace(ALLOWED, finding="looks too wide")
     gone = gate.Row("GET", "/v1/gone", "owner", "academy", "allowed", 200, "academy", finding="x")
     carried = gate.carry_findings(_table(noted, gone), _table(ALLOWED, DENIED))
     assert {row.key: row.finding for row in carried.rows} == {
