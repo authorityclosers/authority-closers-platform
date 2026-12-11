@@ -333,7 +333,10 @@ it("still rejects unrecognized engines and out-of-bound settings", () => {
 it("offers the long-call depth engine (coaching-v10) as English only", () => {
   const parsed = responseSchema.parse({
     ...current,
-    settings: { ...current.settings, c5_coaching_prompt_revision: "coaching-v10" },
+    settings: {
+      ...current.settings,
+      c5_coaching_prompt_revision: "coaching-v10",
+    },
     bounds: {
       ...current.bounds,
       c5_coaching_prompt_revision: {
