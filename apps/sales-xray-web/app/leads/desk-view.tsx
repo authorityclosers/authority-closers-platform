@@ -54,6 +54,7 @@ import styles from "./leads.module.css";
 import { reportCallPress } from "./phone-call-steps";
 import { placed } from "./row-window";
 import { StageGlyph } from "./journey/stage-glyph";
+import { LeadPeek, type PeekPart } from "./lead-peek";
 import { shortSource, sourceKind, SourceMark, sourceText } from "./source-mark";
 import { TagChips } from "./tag-chips";
 import { WhatsAppGlyph } from "./whatsapp-glyph";
@@ -375,6 +376,9 @@ export function LeadLine({
   // source, and an older enquiry's day; then, when someone needs to act, the
   // next step (a new enquiry's wait among them).
   const step = compact ? stepLine(row) : null;
+  const [peek, setPeek] = useState<{ part: PeekPart; open: boolean } | null>(
+    null,
+  );
   // An owner's row for a lead nobody has (owner, 16 Nov 2026: "new meta ad ·
   // no owner yet · waiting for an owner" read lopsided): one status line,
   // "New · Meta ad · No owner", and no owner or waiting line under it.
@@ -407,7 +411,10 @@ export function LeadLine({
           on a phone (v1.96 device polish: "· Venkatesh" and "· Meta Ads"
           wrapped onto lines of their own at 360). */}
       <span className={styles.leadMeta}>
-        <span className={`${styles.leadPart} ${styles.leadSourcePart}`}>
+        <span
+          className={`${styles.leadPart} ${styles.leadSourcePart}`}
+          data-peek="source"
+        >
           <span className={styles.leadSep}>· </span>
           <span className={styles.leadSourceMark}>
             <SourceMark kind={sourceKind(row)} />
@@ -423,7 +430,10 @@ export function LeadLine({
         {showOwner && row.owner_name ? (
           <>
             {" "}
-            <span className={`${styles.leadPart} ${styles.leadOwnerWord}`}>
+            <span
+              className={`${styles.leadPart} ${styles.leadOwnerWord}`}
+              data-peek="owner"
+            >
               <span className={styles.leadSep}>· </span>
               <UserRound
                 size={13}
@@ -456,6 +466,7 @@ export function LeadLine({
           className={`${styles.leadPart} ${styles.leadSubAge}`}
           title={`Came in ${fullTime(arrived)}`}
           data-lead-age=""
+          data-peek="time"
         >
           <span className={styles.leadSep}>· </span>
           {/* A phone says when it came, to the minute (owner, live bench, 12
@@ -561,7 +572,21 @@ export function LeadLine({
         <button
           type="button"
           className={styles.leadButton}
-          onClick={() => onOpen(row.lead_id)}
+          onClick={(event) => {
+            // A tapped source, time, owner or next step opens its quick
+            // look; the rest of the card opens the lead (owner, live bench,
+            // 12 Dec 2026).
+            const part = compact
+              ? (event.target as HTMLElement).closest<HTMLElement>(
+                  "[data-peek]",
+                )?.dataset.peek
+              : undefined;
+            if (part) {
+              setPeek({ part: part as PeekPart, open: true });
+              return;
+            }
+            onOpen(row.lead_id);
+          }}
           aria-label={`Open ${row.name}`}
         >
           {compact ? (
@@ -619,6 +644,7 @@ export function LeadLine({
                     <span
                       className={styles.leadWhy}
                       data-tagged={chips ? "" : undefined}
+                      data-peek={line ? "step" : undefined}
                       data-tone={
                         // Red only for Late (part 01; L1): a wait is quiet.
                         row.missed_at || red
@@ -696,6 +722,23 @@ export function LeadLine({
             <span className={styles.leadEnd}>{tags}</span>
           )}
         </button>
+        {peek ? (
+          <LeadPeek
+            row={row}
+            part={peek.part}
+            open={peek.open}
+            onClose={() => setPeek({ ...peek, open: false })}
+            onOpen={() => {
+              setPeek({ ...peek, open: false });
+              onOpen(row.lead_id);
+            }}
+            stageWord={stageWord ?? row.stage_label}
+            stageTone={stageTone}
+            stageMilestone={stageMilestone(row.stage_label)}
+            nextWords={step?.late ? `Late · ${line}` : line}
+            late={!!step?.late}
+          />
+        ) : null}
         {tap ? (
           // Beside the card's tap area, never inside it: the stage above the
           // buttons on a phone. A lead with no number shows them greyed, with why.

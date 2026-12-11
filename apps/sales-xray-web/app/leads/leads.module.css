@@ -9975,3 +9975,16 @@ fieldset.form {
     white-space: nowrap;
   }
 }
+
+/* The parts of a phone's card that open a quick look press in when tapped
+   (lead-peek.tsx). */
+@media (max-width: 599.98px) {
+  .leadLine > .leadFace[data-compact] [data-peek] {
+    border-radius: 6px;
+    transition: background-color 140ms ease;
+  }
+
+  .leadLine > .leadFace[data-compact] [data-peek]:active {
+    background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  }
+}
