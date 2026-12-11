@@ -1,0 +1,275 @@
+@media (min-width: 900px) {
+  :global([data-ui="calm"]) .grid {
+    min-width: 0;
+    container-type: inline-size;
+    background: var(--sx-surface);
+  }
+
+  :global([data-ui="calm"]) .table {
+    width: 100%;
+    border-spacing: 0;
+    table-layout: fixed;
+    text-align: start;
+    font: var(--sx-text-secondary);
+    color: var(--lx-ink);
+  }
+
+  :global([data-ui="calm"]) .table :is(td, th) {
+    box-sizing: border-box;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--sx-hairline);
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  :global([data-ui="calm"]) .table thead th {
+    height: 36px;
+    color: var(--sx-muted);
+    font: var(--sx-text-meta);
+    white-space: nowrap;
+  }
+
+  :global([data-ui="calm"]) .table tbody tr {
+    height: 56px;
+    cursor: pointer;
+  }
+
+  :global([data-ui="calm"]) .table tbody tr:is(:hover, :focus-within) {
+    background: var(--sx-fill-soft);
+  }
+
+  :global([data-ui="calm"]) .table tbody tr[data-current] {
+    background: color-mix(in oklab, var(--sx-accent) 9%, var(--sx-surface));
+    box-shadow: inset 3px 0 var(--sx-accent);
+  }
+
+  :global([data-ui="calm"]) .table button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  :global([data-ui="calm"]) .table thead button {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  :global([data-ui="calm"]) .reverse {
+    transform: rotate(180deg);
+  }
+
+  :global([data-ui="calm"]) .table .check {
+    width: 31px;
+    padding: 0 0 0 14px;
+    box-sizing: border-box;
+  }
+
+  :global([data-ui="calm"]) .check input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--sx-accent);
+    vertical-align: middle;
+    cursor: pointer;
+  }
+
+  :global([data-ui="calm"]) .nameColumn {
+    width: 21%;
+  }
+  :global([data-ui="calm"]) .arrivalColumn {
+    width: 13%;
+  }
+  :global([data-ui="calm"]) .formColumn {
+    width: 20%;
+  }
+  :global([data-ui="calm"]) .ownerColumn {
+    width: 11%;
+  }
+  :global([data-ui="calm"]) .stageColumn {
+    width: 12%;
+  }
+  :global([data-ui="calm"]) .budgetColumn {
+    width: 7%;
+  }
+
+  :global([data-ui="calm"]) .table .taskColumn {
+    width: 13%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  :global([data-ui="calm"]) .actionsColumn {
+    width: 58px;
+  }
+
+  :global([data-ui="calm"]) .table .person {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 6px;
+    text-align: start;
+  }
+
+  :global([data-ui="calm"]) .person strong {
+    overflow: hidden;
+    font: var(--sx-text-headline);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :global([data-ui="calm"]) .table small {
+    display: block;
+    color: var(--sx-muted);
+    font: var(--sx-text-meta);
+  }
+
+  :global([data-ui="calm"]) .person small {
+    flex-basis: 100%;
+  }
+  :global([data-ui="calm"]) .table small[data-late] {
+    color: var(--lx-warning);
+  }
+  :global([data-ui="calm"]) .missing {
+    color: var(--sx-muted);
+  }
+
+  :global([data-ui="calm"]) .test {
+    border-radius: 4px;
+    padding-inline: 5px;
+    color: var(--lx-warning);
+    background: color-mix(in oklab, var(--lx-warning) 12%, var(--sx-surface));
+    font: var(--sx-text-badge);
+  }
+
+  :global([data-ui="calm"]) :is(.owner, .stage, .rowActions) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  :global([data-ui="calm"]) .clip {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :global([data-ui="calm"]) .stage .clip {
+    white-space: normal;
+    overflow-wrap: normal;
+  }
+
+  :global([data-ui="calm"]) :is(.ownerMark, .noOwner) {
+    display: grid;
+    flex: 0 0 22px;
+    width: 22px;
+    height: 22px;
+    box-sizing: border-box;
+    place-items: center;
+    overflow: hidden;
+    border: 1px solid color-mix(in oklab, var(--sx-accent) 18%, transparent);
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--sx-accent) 10%, var(--sx-surface));
+    color: var(--sx-accent);
+    font: var(--sx-text-badge);
+    font-weight: 650;
+  }
+
+  :global([data-ui="calm"]) .ownerMark img {
+    object-fit: cover;
+  }
+
+  :global([data-ui="calm"]) .noOwner {
+    border-color: var(--lx-warning);
+    background: transparent;
+  }
+
+  :global([data-ui="calm"]) .stage i {
+    flex: 0 0 7px;
+    height: 7px;
+    box-sizing: border-box;
+    border: 2px solid var(--stage);
+    border-radius: 50%;
+    background: var(--stage);
+  }
+
+  :global([data-ui="calm"]) .stage i[data-new] {
+    border-color: var(--sx-muted);
+    background: transparent;
+  }
+
+  :global([data-ui="calm"]) .rowActions {
+    opacity: 0;
+  }
+  :global([data-ui="calm"]) .table tr:is(:hover, :focus-within) .rowActions {
+    opacity: 1;
+  }
+
+  :global([data-ui="calm"]) .rowActions button {
+    display: grid;
+    min-width: 24px;
+    min-height: 28px;
+    place-items: center;
+    border-radius: 6px;
+  }
+
+  :global([data-ui="calm"]) .rowActions button:hover {
+    background: var(--sx-fill);
+  }
+
+  :global([data-ui="calm"]) .srOnly {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  :global([data-ui="calm"])
+    .table[data-compact]
+    :is(.budgetColumn, .taskColumn, .actionsColumn) {
+    display: none;
+  }
+
+  :global([data-ui="calm"]) .table[data-compact] .nameColumn {
+    width: 26%;
+  }
+  :global([data-ui="calm"]) .table[data-compact] .formColumn {
+    width: 25%;
+  }
+  :global([data-ui="calm"]) .table[data-compact] .stageColumn {
+    width: 18%;
+  }
+
+  @container (max-width: 850px) {
+    :global([data-ui="calm"]) .table :is(.budgetColumn, .taskColumn) {
+      display: none;
+    }
+    :global([data-ui="calm"]) .table .nameColumn {
+      width: 26%;
+    }
+    :global([data-ui="calm"]) .table .formColumn {
+      width: 22%;
+    }
+    :global([data-ui="calm"]) .table .stageColumn {
+      width: 18%;
+    }
+  }
+
+  @container (max-width: 620px) {
+    :global([data-ui="calm"]) .table .actionsColumn {
+      display: none;
+    }
+    :global([data-ui="calm"]) .table .ownerColumn {
+      width: 17%;
+    }
+  }
+}

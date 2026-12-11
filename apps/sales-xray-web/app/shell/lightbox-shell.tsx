@@ -6,6 +6,7 @@ import {
   Bell,
   Building2,
   ChevronDown,
+  ChevronRight,
   Contact,
   GraduationCap,
   LineChart,
@@ -208,6 +209,8 @@ export type LightboxShellProps = {
    * route, e.g. "Report" while a call's report is open.
    */
   pageName?: string;
+  /** A page's breadcrumb in the New desktop header. */
+  calmPage?: { section: string; label: string; count?: number | null };
   /** Kept for API compatibility; the shell shows no greeting banner. */
   displayName?: string | null;
   /** Label the explicit local review fixture without implying a real job. */
@@ -367,6 +370,7 @@ function LightboxShellFrame({
   welcome = false,
   heroStage,
   pageName,
+  calmPage,
   previewHero = false,
   allowance = null,
   displayName = null,
@@ -376,6 +380,7 @@ function LightboxShellFrame({
   // The calm desktop (desktop_calm, BUILD-PLAN S1a): true only at 900 px and
   // wider with the switch on, so a phone always draws today's shell.
   const calm = useDesktopUi();
+  const calmHeader = calm ? calmPage : undefined;
   const cached = getShellState();
   // Until the server answers, the session is unknown: keep the signed-in
   // frame with placeholders instead of flashing guest labels.
@@ -1634,7 +1639,7 @@ function LightboxShellFrame({
             uploadHref={newAnalysisHref}
             collapsed={collapsed}
             toggle={toggleCollapsed}
-            head={workspaceSwitch}
+            head={calmHeader ? undefined : workspaceSwitch}
             leadsLive={leadsLive}
             reviewLive={leadsBadgeLive}
             news={
@@ -2003,6 +2008,7 @@ function LightboxShellFrame({
       <div
         className={styles.content}
         data-shell-content=""
+        data-calm-page={calmHeader ? "" : undefined}
         data-arrived={arrived ? "" : undefined}
       >
         <header
@@ -2249,37 +2255,51 @@ function LightboxShellFrame({
         ) : null}
         <header className={styles.topBar}>
           <div className={styles.topBarLeft}>
-            {pageTitle && (
-              <div className={styles.titleWrap}>
-                <div className={styles.topBarTitle}>
-                  <span className={styles.contextRow}>
-                    {workspaceLabel ? workspaceMark : null}
-                    <span
-                      className={styles.titleContext}
-                      title={
-                        workspaceLabel
-                          ? `Workspace: ${workspaceLabel}`
-                          : undefined
-                      }
-                    >
-                      {workspaceLabel ?? "Sales X-Ray"}
-                    </span>
-                  </span>
-                  {heading ? (
-                    <h1 key={heading.title} className={styles.titleText}>
-                      {heading.title}
-                    </h1>
-                  ) : (
-                    <span key={pageTitle} className={styles.titleText}>
-                      {phoneTab === "ask" ? (
-                        <AskDipakLockup inBar />
-                      ) : (
-                        pageTitle
-                      )}
-                    </span>
-                  )}
+            {calmHeader ? (
+              <>
+                <div className={styles.calmWorkspace}>{workspaceSwitch}</div>
+                <div className={styles.calmBreadcrumb}>
+                  <span>{calmHeader.section}</span>
+                  <ChevronRight size={12} aria-hidden="true" />
+                  <h1>{calmHeader.label}</h1>
+                  {calmHeader.count != null ? (
+                    <span>{calmHeader.count.toLocaleString("en-IN")}</span>
+                  ) : null}
                 </div>
-              </div>
+              </>
+            ) : (
+              pageTitle && (
+                <div className={styles.titleWrap}>
+                  <div className={styles.topBarTitle}>
+                    <span className={styles.contextRow}>
+                      {workspaceLabel ? workspaceMark : null}
+                      <span
+                        className={styles.titleContext}
+                        title={
+                          workspaceLabel
+                            ? `Workspace: ${workspaceLabel}`
+                            : undefined
+                        }
+                      >
+                        {workspaceLabel ?? "Sales X-Ray"}
+                      </span>
+                    </span>
+                    {heading ? (
+                      <h1 key={heading.title} className={styles.titleText}>
+                        {heading.title}
+                      </h1>
+                    ) : (
+                      <span key={pageTitle} className={styles.titleText}>
+                        {phoneTab === "ask" ? (
+                          <AskDipakLockup inBar />
+                        ) : (
+                          pageTitle
+                        )}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )
             )}
           </div>
           {/* Pages can host their own toolbar here (the report's sections). */}
@@ -2295,7 +2315,7 @@ function LightboxShellFrame({
                 aria-keyshortcuts="Control+K Meta+K"
               >
                 <Search size={15} aria-hidden="true" />
-                Search
+                {calmHeader ? "Search or jump" : "Search"}
                 <kbd aria-hidden="true">{shortcut}</kbd>
               </button>
             )}
@@ -2309,7 +2329,7 @@ function LightboxShellFrame({
                 aria-expanded={addOpen}
               >
                 <Plus size={15} aria-hidden="true" />
-                Add
+                {calmHeader ? "New" : "Add"}
               </button>
             ) : sessionPending && place !== "analyse" ? (
               <Link className={styles.newAnalysisButton} href={newAnalysisHref}>
@@ -2317,13 +2337,15 @@ function LightboxShellFrame({
                 {UPLOAD_CALLS}
               </Link>
             ) : null}
-            <ThemeToggle />
-            <ProfileMenu
-              authenticated={authenticated}
-              accountHref={accountHref}
-              variant="header"
-              pending={chromePending}
-            />
+            {!calmHeader ? <ThemeToggle /> : null}
+            {!calmHeader ? (
+              <ProfileMenu
+                authenticated={authenticated}
+                accountHref={accountHref}
+                variant="header"
+                pending={chromePending}
+              />
+            ) : null}
           </div>
         </header>
         {heading?.description ? (

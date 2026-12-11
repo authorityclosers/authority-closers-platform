@@ -16,6 +16,7 @@ import pytest
 from sqlalchemy import update
 
 from ac_platform.lead_desk.errors import DeskError
+from ac_platform.lead_desk.models import Lead
 from ac_platform.lead_desk.store import LeadDesk, Viewer
 from ac_platform.tenancy.models import Membership
 from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
@@ -63,7 +64,12 @@ def test_leads_filter_sort_and_count_by_when_they_came_in(
                     ("Fictional Fresh Lead", "9800000063", None),
                 ):
                     lead, outcome = await desk.ingest(
-                        {"name": name, "phone": phone},
+                        {
+                            "name": name,
+                            "phone": phone,
+                            "budget": "₹75–85 L",
+                            "form_name": "Fictional homes",
+                        },
                         source="meta",
                         assign="person",
                         person_id=seller.person_id,
@@ -71,6 +77,8 @@ def test_leads_filter_sort_and_count_by_when_they_came_in(
                     )
                     assert outcome == "created" and lead is not None
                     ids[name.split()[1].lower()] = lead.id
+                # Nobody talked to this person, but one dial was placed.
+                await db.execute(update(Lead).where(Lead.id == ids["yesterday"]).values(attempts=1))
 
             async with setup.sessions() as db:
                 desk = LeadDesk(db, owner, now=now)
@@ -100,6 +108,25 @@ def test_leads_filter_sort_and_count_by_when_they_came_in(
                     "Fictional Old Lead",
                     "Fictional Yesterday Lead",
                 ]
+
+                # Never called differs from never talked, and the desktop keeps the
+                # unfiltered sidebar numbers when the viewer uses that filter.
+                assert len(await names(contact="never")) == 3
+                page = await desk.leads(
+                    scope="team",
+                    stage=None,
+                    search=None,
+                    offset=0,
+                    fresh=True,
+                    side="inbound",
+                    view="to_call",
+                    attempts=0,
+                )
+                assert {lead.lead_id for lead in page.leads} == {ids["old"], ids["fresh"]}
+                assert page.view_counts["never_called"] == 2
+                assert page.view_counts["waiting_first_call"] == 1
+                assert page.leads[0].form_name == "Fictional homes"
+                assert page.leads[0].budget_label == "₹75–85 L"
 
                 # Each row says when it was added, changed and given out.
                 row = (await desk.detail(ids["old"])).lead
@@ -142,6 +169,21 @@ def test_leads_filter_sort_and_count_by_when_they_came_in(
                     params={"scope": "team", "since": str(today), "until": str(ten_ago)},
                 )
                 assert backwards.status_code == 422
+                never_called = await client.get(
+                    f"{BASE}/leads",
+                    params={
+                        "scope": "team",
+                        "view": "to_call",
+                        "side": "inbound",
+                        "fresh": "1",
+                        "attempts": "0",
+                    },
+                )
+                assert never_called.status_code == 200
+                assert {lead["lead_id"] for lead in never_called.json()["leads"]} == {
+                    str(ids["old"]),
+                    str(ids["fresh"]),
+                }
         finally:
             await setup.engine.dispose()
 

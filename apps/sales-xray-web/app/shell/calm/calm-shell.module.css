@@ -75,6 +75,18 @@
     transition: background var(--sx-dur-fast) var(--sx-ease-out);
   }
 
+  :global([data-ui="calm"]:has([data-calm-page])) .railLogo {
+    margin-bottom: 8px;
+  }
+
+  :global([data-ui="calm"]:has([data-calm-page])) .railItem {
+    padding: 3px 0 4px;
+  }
+
+  :global([data-ui="calm"]:has([data-calm-page])) .railItem .railIcon {
+    height: 26px;
+  }
+
   :global([data-ui="calm"]) .railItem:hover .railIcon {
     background: var(--sx-fill);
   }
@@ -342,6 +354,18 @@
     flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  :global([data-ui="calm"]) .rowCount {
+    flex: none;
+    color: var(--lx-muted);
+    font: var(--sx-text-meta);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :global([data-ui="calm"]) .rowCount[data-attention="true"] {
+    color: var(--sx-tone-problem);
+    font-weight: 650;
   }
 
   :global([data-ui="calm"]) .rowChip {

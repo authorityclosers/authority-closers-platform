@@ -79,6 +79,7 @@ async def _count(desk: LeadDesk, query: LeadFilter) -> int | None:
             source=query.source,
             due=query.due,
             contact=query.contact,
+            attempts=query.attempts,
             created=query.created,
             duplicates=query.duplicates,
             side=query.side,

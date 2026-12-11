@@ -3295,3 +3295,119 @@ span.homeName {
     right: 13px;
   }
 }
+
+@media (min-width: 900px) {
+  .shell[data-ui="calm"] .content[data-calm-page] {
+    height: calc(100dvh - 14px);
+    margin: 7px 7px 7px 0;
+    border: 1px solid var(--lx-line);
+    border-radius: 14px;
+    background: var(--sx-surface);
+  }
+
+  .shell[data-ui="calm"] .content[data-calm-page] .main {
+    width: 100%;
+    max-width: none;
+    padding: 0;
+    scrollbar-gutter: auto;
+  }
+
+  .shell[data-ui="calm"] .content[data-calm-page] .topBar {
+    height: 52px;
+    justify-content: initial;
+    gap: 12px;
+    padding: 0 12px;
+    background: var(--sx-surface) !important;
+  }
+
+  .shell[data-ui="calm"] .content[data-calm-page] .topBarLeft {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 10px;
+  }
+
+  .shell[data-ui="calm"] .content[data-calm-page] .topBarCenter {
+    position: static;
+    flex: none;
+    min-width: 0;
+    padding: 0;
+    transform: none;
+    pointer-events: auto;
+    container: none;
+  }
+
+  .shell[data-ui="calm"] .content[data-calm-page] .topBarRight {
+    flex: none;
+    gap: 10px;
+  }
+
+  .shell[data-ui="calm"] .calmWorkspace {
+    width: 238px;
+    flex: 0 1 238px;
+    min-width: 118px;
+  }
+
+  .shell[data-ui="calm"] .calmWorkspace button[aria-haspopup="menu"] {
+    box-sizing: border-box;
+    min-height: 42px;
+    padding: 4px 8px 4px 5px;
+    border: 1px solid var(--lx-line);
+    border-radius: 11px;
+    background: var(--sx-surface);
+    box-shadow: var(--sx-shadow-1);
+  }
+
+  .shell[data-ui="calm"] .calmBreadcrumb {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+    color: var(--sx-muted);
+    font: var(--sx-text-label);
+    white-space: nowrap;
+  }
+
+  .shell[data-ui="calm"] .calmBreadcrumb h1 {
+    margin: 0;
+    overflow: hidden;
+    color: var(--lx-ink);
+    font: var(--sx-text-label);
+    font-weight: 650;
+    text-overflow: ellipsis;
+  }
+
+  .shell[data-ui="calm"]
+    .content[data-calm-page]
+    :is(.commandButton, .newAnalysisButton) {
+    height: 32px;
+    min-height: 32px;
+    border: 1px solid var(--lx-line);
+    border-radius: 8px;
+    box-shadow: none;
+    font: var(--sx-text-label);
+    white-space: nowrap;
+  }
+
+  .shell[data-ui="calm"] .content[data-calm-page] .newAnalysisButton {
+    background: var(--sx-surface);
+    color: var(--lx-ink);
+  }
+
+  .shell[data-ui="calm"] .content[data-calm-page] .newAnalysisButton:hover {
+    background: var(--sx-fill-soft);
+  }
+}
+
+@media (min-width: 900px) and (max-width: 1100px) {
+  .shell[data-ui="calm"] .content[data-calm-page] .topBar {
+    gap: 6px;
+  }
+
+  .shell[data-ui="calm"] .calmWorkspace {
+    flex-basis: 172px;
+  }
+
+  .shell[data-ui="calm"] .content[data-calm-page] .commandButton kbd {
+    display: none;
+  }
+}

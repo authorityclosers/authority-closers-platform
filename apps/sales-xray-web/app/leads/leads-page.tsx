@@ -43,6 +43,8 @@ import {
 
 import { AcquisitionShell } from "../acquisition-shell";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
+import { CalmLeadsToolbar, CalmListActions } from "./calm/leads-toolbar";
+import calmStyles from "./calm/leads-toolbar.module.css";
 import { OlderNotice } from "../shell/calm/older/older-notice";
 import { useCommandSource, type CommandSource } from "../ui/command-registry";
 
@@ -110,6 +112,7 @@ import {
   sharedLead,
   type Desk,
   type LeadRow,
+  type LeadViewCounts,
   type PickedContact,
   type RepView,
   likelyNext,
@@ -346,7 +349,10 @@ const VIEW_KEYS = new Set(["to_call", "follow_ups", "all"]);
 const WHEN_KEYS = new Set(["today", "overdue", "upcoming"]);
 
 /** The list's sort and filters from the address (a saved view, a shared link). */
-function moreFrom(params: { get: (key: string) => string | null }): ListMore {
+function moreFrom(
+  params: { get: (key: string) => string | null },
+  calm = false,
+): ListMore {
   const pick = (key: string, allowed: Set<string>) => {
     const value = params.get(key);
     return value && allowed.has(value) ? value : null;
@@ -374,6 +380,7 @@ function moreFrom(params: { get: (key: string) => string | null }): ListMore {
     source: source && /^[a-z_]{1,16}$/.test(source) ? source : null,
     due: pick("due", DUE) as ListDue | null,
     contact: pick("contact", SINCE) as ListSince | null,
+    ...(calm && params.get("attempts") === "0" ? { attempts: "0" } : {}),
     created: pick("created", MADE) as ListMade | null,
     since: DAY.test(params.get("since") ?? "") ? params.get("since") : null,
     until: DAY.test(params.get("until") ?? "") ? params.get("until") : null,
@@ -706,13 +713,31 @@ export function LeadsRoute({
   } | null>(null);
   const [search, setSearch] = useState(() => params.get("q") ?? "");
   // Sort and the other filters, over the whole list (owner, 24 Oct 2026).
-  const [more, setMore] = useState<ListMore>(() => moreFrom(params));
+  const [more, setMore] = useState<ListMore>(() => moreFrom(params, calm));
   // The list the address opened with (a Home tile, a link): shown, never kept
   // as the last view.
   const [openedWith] = useState<ListMore | null>(() =>
     params.toString() ? moreFrom(params) : null,
   );
   const [query, setQuery] = useState(() => (params.get("q") ?? "").trim());
+  const calmAddress = calm ? new URLSearchParams(addressKey) : null;
+  calmAddress?.delete("lead");
+  calmAddress?.delete("full");
+  calmAddress?.delete("q");
+  const routeFilters = calmAddress?.toString() ?? null;
+  const [lastRouteFilters, setLastRouteFilters] = useState(routeFilters);
+  if (routeFilters !== lastRouteFilters) {
+    setLastRouteFilters(routeFilters);
+    if (calm) {
+      setMore(moreFrom(params, true));
+      setScopeChoice(asScope(params.get("who")));
+      setSellerOwner(params.get("seller") || null);
+      setSearch(params.get("q") ?? "");
+      setQuery((params.get("q") ?? "").trim());
+    } else if (more.attempts) {
+      setMore({ ...more, attempts: null });
+    }
+  }
   // Counts answer a question (who, search, pipeline); a refresh asks it again
   // and the last answer stays on the tabs meanwhile (Redmi, 22 Oct 2026: the
   // counts vanished while the ⋯ sheet was open).
@@ -758,7 +783,9 @@ export function LeadsRoute({
     begin("importing", setImporting);
   });
 
-  const refresh = useCallback(() => setVersion((value) => value + 1), []);
+  const refresh = useCallback(() => setVersion((value) => value + 1), [
+    setVersion,
+  ]);
   // A lead added from the + sheet, or Home's "Call <name>", opens here
   // (owner, 22 Oct); a call tapped on Calls opens at its line (27 Oct).
   useEffect(() => {
@@ -1070,6 +1097,7 @@ export function LeadsRoute({
   const work = view === WORK;
   const tasks = view === TASKS;
   const stageView = !manage && view !== "desk" && !board && !work && !tasks;
+  const calmList = calm && stageView;
   // Several pipelines: a stage view shows one pipeline's leads, or all of them.
   const fromAddressPipeline =
     several(pipesShown) &&
@@ -1131,7 +1159,9 @@ export function LeadsRoute({
   // All Leads with no sort picked says "Due soonest": ask the server for
   // exactly that, so a lead with no next step or a closed one is not first
   // (round-2 board 3, glitch "Sort looks wrong", 20 Nov 2026).
-  const sayFollowUp = workView === "all" && !more.sort && !newestFirst;
+  const sayFollowUp =
+    !calmList && workView === "all" && !more.sort && !newestFirst;
+  const untouched = calmList && more.attempts === "0";
   const listMore: ListMore | null =
     view === TEST
       ? null
@@ -1140,6 +1170,10 @@ export function LeadsRoute({
           side,
           view: workView,
           ...(calm && view !== TEST ? { fresh: "1" as const } : {}),
+          ...(untouched ? { attempts: "0" as const } : {}),
+          ...(calmList && workView === "all" && !more.sort
+            ? { sort: "created" as const, order: "desc" as const }
+            : {}),
           ...(sayFollowUp
             ? { sort: "next_action" as const, order: "asc" as const }
             : {}),
@@ -1317,7 +1351,7 @@ export function LeadsRoute({
   // first page; Inbound To Call is the badge's number (competitor teardown #9).
   const [viewCounts, setViewCounts] = useState<{
     key: string;
-    value: Partial<Record<WorkView, number>>;
+    value: LeadViewCounts;
   } | null>(null);
   // The follow-up filter counts too; inside Follow-ups it is the tab's own split
   // (robot J181, 2 Nov 2026).
@@ -1338,8 +1372,7 @@ export function LeadsRoute({
     },
   ]);
   const onViewCounts = useCallback(
-    (value: Partial<Record<WorkView, number>>) =>
-      setViewCounts({ key: viewCountsKey, value }),
+    (value: LeadViewCounts) => setViewCounts({ key: viewCountsKey, value }),
     [viewCountsKey],
   );
   // A bare /leads opens the last work view (type, view, stage and filters),
@@ -1348,7 +1381,7 @@ export function LeadsRoute({
   if (authenticated && hydrated && restoredFor !== contextKey) {
     setRestoredFor(contextKey);
     const last = addressKey ? null : lastView(contextKey);
-    if (last) setMore(moreFrom(new URLSearchParams(last)));
+    if (last) setMore(moreFrom(new URLSearchParams(last), calm));
   }
   const restoredNow = restoredFor === contextKey;
   useEffect(() => {
@@ -1392,6 +1425,13 @@ export function LeadsRoute({
   const addressQuery = (params.get("q") ?? "").trim();
   useEffect(() => {
     if (!stageView || query === addressQuery) return;
+    if (calmList) {
+      const address = new URL(window.location.href);
+      if (query) address.searchParams.set("q", query);
+      else address.searchParams.delete("q");
+      window.history.replaceState(null, "", address);
+      return;
+    }
     window.history.replaceState(
       null,
       "",
@@ -1401,7 +1441,17 @@ export function LeadsRoute({
         more,
       }),
     );
-  }, [stageView, query, addressQuery, view, pipeline, sees, scopeChoice, more]);
+  }, [
+    stageView,
+    query,
+    addressQuery,
+    view,
+    pipeline,
+    sees,
+    scopeChoice,
+    more,
+    calmList,
+  ]);
 
   // The command bar (Ctrl K, the header's search) while Leads is open: Start
   // calling, Add lead, and each lead found to open or to call. A call asks
@@ -1725,6 +1775,7 @@ export function LeadsRoute({
     !!query ||
     (sees && scopeChoice !== null && scopeChoice !== "team") ||
     !!sellerOwner ||
+    untouched ||
     !!(
       more.source ||
       more.due ||
@@ -1859,6 +1910,23 @@ export function LeadsRoute({
   };
 
   const menuItems: LeadsMenuItem[] = [
+    ...(calmList && filterable
+      ? [
+          {
+            key: "filters",
+            label: "More filters",
+            note: "Filter by pipeline, tags or follow-up",
+            onPick: () => {
+              setSettingsOpen(false);
+              leavingOverlay();
+              setFiltering((current) => ({
+                round: (current?.round ?? 0) + 1,
+                open: true,
+              }));
+            },
+          },
+        ]
+      : []),
     {
       key: "export",
       label: "Export leads",
@@ -2179,7 +2247,10 @@ export function LeadsRoute({
   // A wide screen shows the lead beside the list (owner, 31 Oct 2026: the
   // computer's full width, a list and a detail pane); elsewhere a sheet.
   const paneShown =
-    wide && stageView && view !== TEST && (!tableMode || !!shownLead);
+    wide &&
+    stageView &&
+    view !== TEST &&
+    (calmList ? !!shownLead : !tableMode || !!shownLead);
   const leadSheet = (inline: boolean) =>
     shownLead ? (
       <LeadSheet
@@ -2212,14 +2283,46 @@ export function LeadsRoute({
       />
     ) : null;
 
+  const calmLabel =
+    view === TEST
+      ? "Test leads"
+      : untouched
+        ? "Never called"
+        : workView === "all"
+          ? "All leads"
+          : workView === "follow_ups"
+            ? more.when === "today"
+              ? "Follow-ups today"
+              : "Follow-ups"
+            : "To call today";
   return (
-    <AcquisitionShell authenticated active="leads">
+    <AcquisitionShell
+      authenticated
+      active="leads"
+      calmPage={
+        calmList
+          ? { section: "Leads", label: calmLabel, count: matching }
+          : undefined
+      }
+    >
+      {calmList ? (
+        <CalmListActions
+          onCall={
+            canStart && roleCan(role, "leads.work") && !shownLead
+              ? () => void callToCall()
+              : undefined
+          }
+          onMore={() => setSettingsOpen(true)}
+        />
+      ) : null}
       <MessageSetup.Provider
         value={{ templates: desk.templates ?? [], myName: desk.me.name, org }}
       >
         <div
           ref={area}
-          className={styles.root}
+          className={
+            calmList ? `${styles.root} ${calmStyles.workspace}` : styles.root
+          }
           data-tab={manage ?? (stageView ? "all" : "desk")}
         >
           <PullMark mark={spinner} />
@@ -2293,7 +2396,7 @@ export function LeadsRoute({
               {/* One header on every view (owner, 25 Oct 2026): Taking leads and the
                   gear for Leads settings, in the same place on each (on a
                   computer they sit in the page header's row). */}
-              {stageView && view !== TEST ? null : (
+              {calmList || (stageView && view !== TEST) ? null : (
                 <div className={styles.viewHeader}>
                   {stageView ? null : (
                     <button
@@ -2322,7 +2425,7 @@ export function LeadsRoute({
                   </div>
                 </div>
               )}
-              {stageView && view !== TEST ? (
+              {!calmList && stageView && view !== TEST ? (
                 // Dipak's handoff (31 Oct 2026, items 44-73): the lead type,
                 // search with one Filter, the work views and one stage pick.
                 <WorkHead
@@ -2479,7 +2582,7 @@ export function LeadsRoute({
                   />
                 </ViewTools>
               ) : null}
-              {filterable ? (
+              {filterable && !calmList ? (
                 <ActiveFilters
                   filters={{ ...shownFilters, q: "" }}
                   defaultWho={defaultWho}
@@ -2537,6 +2640,79 @@ export function LeadsRoute({
             // The list takes the whole width until a lead is open (persona QA,
             // 31 Oct 2026: an empty pane left 1,000 px of nothing at 1920).
             <WorkSplit pane={paneShown ? leadSheet(true) : null}>
+              {calmList ? (
+                <CalmLeadsToolbar
+                  key={contextKey}
+                  search={search}
+                  onSearch={setSearch}
+                  filter={more}
+                  stages={pickable.map((stage) => ({
+                    key: stage.key,
+                    label: stageName(stage, side),
+                    tone: stageTone(stage),
+                  }))}
+                  people={sellersToPick.map((person) => ({
+                    key: person.id,
+                    label: person.name,
+                  }))}
+                  owner={scope === "team" ? sellerOwner : null}
+                  noPerson={scope === "unassigned"}
+                  canScope={sees && view !== TEST}
+                  unassigned={desk.counts.unassigned}
+                  waiting={
+                    viewCounts?.key === viewCountsKey
+                      ? viewCounts.value.waiting_first_call
+                      : undefined
+                  }
+                  untouched={untouched}
+                  onUntouched={() =>
+                    applyFilters({
+                      ...shownFilters,
+                      more: {
+                        ...more,
+                        view: "to_call",
+                        when: null,
+                        attempts: untouched ? null : "0",
+                      },
+                    })
+                  }
+                  onOwner={(owner) =>
+                    applyFilters({
+                      ...shownFilters,
+                      who: owner === "none" ? "unassigned" : "team",
+                      owner: owner === "none" ? null : owner,
+                    })
+                  }
+                  onFilter={(next) =>
+                    applyFilters({
+                      ...shownFilters,
+                      more: { ...more, ...next },
+                    })
+                  }
+                  onSettings={() => setSettingsOpen(true)}
+                  extra={
+                    view !== TEST && (bothSides || more.side) ? (
+                      <SideSelector
+                        value={side}
+                        onChange={(next) => pickWork({ side: next })}
+                        tone="home"
+                      />
+                    ) : null
+                  }
+                  activeFilters={
+                    filterable && countFilters(shownFilters, defaultWho) > 0 ? (
+                      <ActiveFilters
+                        filters={{ ...shownFilters, q: "" }}
+                        defaultWho={defaultWho}
+                        pipes={pipes?.pipelines ?? []}
+                        sellers={sellersToPick}
+                        onChange={(next) => applyFilters({ ...next, q: query })}
+                        onClear={clearFilters}
+                      />
+                    ) : null
+                  }
+                />
+              ) : null}
               {/* The list's first card, which scrolls away with it (Leads L1
                   judge, 8 Nov 2026: pinned in the head it cost a row at 363):
                   an answer never lost (competitor teardown 3), held unseen
@@ -2570,10 +2746,10 @@ export function LeadsRoute({
                 fresh={fresh}
                 heading={null}
                 bare
-                layoutSlot={wide ? headLayoutSlot : null}
+                layoutSlot={!calmList && wide ? headLayoutSlot : null}
                 // The list's sort in its own row (Leads part 03), out of Filter.
                 sortPick={
-                  view !== TEST ? (
+                  !calmList && view !== TEST ? (
                     <SortPick
                       more={more}
                       defaultLabel={listOrder.label}
@@ -2599,7 +2775,11 @@ export function LeadsRoute({
                 query={query}
                 onOpen={(leadId) => open(leadId)}
                 version={version}
-                actions={rowActions}
+                actions={
+                  !calmList || roleCan(role, "leads.work")
+                    ? rowActions
+                    : undefined
+                }
                 onChanged={refresh}
                 onCounts={onCounts}
                 onTable={setTableMode}
@@ -2647,7 +2827,8 @@ export function LeadsRoute({
                   an owner viewing the team's list has none (their own list,
                   or "Assigned to" themselves, keeps it); and with a lead open
                   beside the list, that lead's own Call is the one green. */}
-              {(workView === "all"
+              {!calmList &&
+              (workView === "all"
                 ? (bandCount ?? 0) > 0
                 : !!topLead || bandCount !== 0) &&
               !(paneShown && shownLead) &&

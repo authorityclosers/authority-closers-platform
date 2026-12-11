@@ -103,6 +103,7 @@ export function filterOf(ask: {
   put("source", more.source);
   put("due", more.due);
   put("contact", more.contact);
+  if (more.attempts === "0") put("attempts", 0);
   put("created", more.created);
   put("since", more.since);
   put("until", more.until);

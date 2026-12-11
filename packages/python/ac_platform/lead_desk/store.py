@@ -2287,6 +2287,7 @@ class LeadDesk:
         source: str | None = None,
         due: LeadDue | None = None,
         contact: LeadSince | None = None,
+        attempts: Literal[0] | None = None,
         created: LeadMade | None = None,
         duplicates: bool = False,
         side: Side | None = None,
@@ -2467,6 +2468,9 @@ class LeadDesk:
                 }
             )
         )
+        attempts_clause = Lead.attempts == attempts if attempts is not None else None
+        if attempts_clause is not None:
+            where.append(attempts_clause)
         if inactive_only:
             if offset == 0:
                 activity = select(older_leads.last_touched().label("at")).where(*where).subquery()
@@ -2524,7 +2528,10 @@ class LeadDesk:
             rest = [
                 item
                 for item in where
-                if item is not view_clause and item is not split and item is not step_clause
+                if item is not view_clause
+                and item is not split
+                and item is not step_clause
+                and item is not attempts_clause
             ]
             to_call = in_view("to_call", day_end, waiting)
             follow_ups = in_view("follow_ups", day_end)
@@ -2534,20 +2541,33 @@ class LeadDesk:
                 counted = await self._counted_leads()
                 to_call = and_(to_call, *counted)
                 follow_ups = and_(follow_ups, *counted)
-            found = (
-                await self.db.execute(
-                    select(
-                        func.count().filter(to_call),
-                        func.count().filter(follow_ups),
-                        func.count(),
-                    ).where(*rest)
+            counters = [
+                func.count().filter(to_call),
+                func.count().filter(follow_ups),
+                func.count(),
+            ]
+            if fresh:
+                counters.extend(
+                    (
+                        func.count().filter(to_call, Lead.attempts == 0),
+                        func.count().filter(follow_ups, in_when("today", self._day_start())),
+                        func.count().filter(
+                            to_call, Lead.attempts == 0, self.now - timedelta(hours=1) >= ARRIVED
+                        ),
+                    )
                 )
-            ).one()
+            found = (await self.db.execute(select(*counters).where(*rest))).one()
             view_counts = {
                 "to_call": int(found[0]),
                 "follow_ups": int(found[1]),
                 "all": int(found[2]),
             }
+            if fresh:
+                view_counts.update(
+                    never_called=int(found[3]),
+                    follow_ups_today=int(found[4]),
+                    waiting_first_call=int(found[5]),
+                )
         if stage == "open":
             where.append(Lead.stage.in_(OPEN_STAGES))
         elif stage is not None:
@@ -2613,6 +2633,8 @@ class LeadDesk:
             )
         ).all()
         rows = await self._rows(leads)
+        if fresh:
+            rows = await self._with_desktop_list_fields(leads, rows)
         if inactive_only or mark_older:
             rows = await self.mark_older(rows)
         if view == "to_call" and waiting:
@@ -2640,6 +2662,38 @@ class LeadDesk:
             age_counts=age_counts,
             older_after_days=(threshold or "never") if inactive_only else None,
         )
+
+    async def _with_desktop_list_fields(
+        self, leads: Sequence[Lead], rows: tuple[LeadRow, ...]
+    ) -> tuple[LeadRow, ...]:
+        """Show only a named intake form and the person's actual budget answer."""
+        forms = [attribution(lead.payload).get("form") for lead in leads]
+        names = {form.id: form.name for form in await self._lead_forms()} if any(forms) else {}
+        result = []
+        for lead, row, form in zip(leads, rows, forms, strict=True):
+            can_read_answers = (
+                self.viewer.can_manage
+                or lead.owner_person_id == self.viewer.person_id
+                or (
+                    lead.owner_person_id is None
+                    and lead.created_by_person_id == self.viewer.person_id
+                )
+            )
+            budget = (
+                next(
+                    (
+                        field.value
+                        for field in self._source_fields(lead.payload)
+                        if field.label.casefold() == "budget"
+                    ),
+                    None,
+                )
+                if can_read_answers
+                else None
+            )
+            name = names.get(form, form) if form and not form.isdecimal() else names.get(form or "")
+            result.append(row.model_copy(update={"form_name": name, "budget_label": budget}))
+        return tuple(result)
 
     def _list_filters(
         self,

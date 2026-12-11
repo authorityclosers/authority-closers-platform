@@ -124,6 +124,7 @@ export type CalmPanelProps = {
   setupHref?: string | null;
   onAddLead?: () => void;
   older?: number;
+  leadCounts?: Readonly<Record<string, number | undefined>>;
 };
 
 function Row({
@@ -131,23 +132,28 @@ function Row({
   item,
   here,
   onAddLead,
-  older,
+  count,
 }: {
   section: string;
   item: CalmItem;
   here: boolean;
   onAddLead?: () => void;
-  older?: number;
+  count?: number;
 }) {
   const Icon = item.sub ? null : ICONS[`${section}:${item.key}`];
   const body = (
     <>
       {Icon ? <Icon size={16} strokeWidth={1.75} aria-hidden="true" /> : null}
       <span className={styles.rowLabel}>{item.label}</span>
-      {older !== undefined ? (
-        <span className={styles.rowChip}>{older.toLocaleString("en-IN")}</span>
+      {count !== undefined ? (
+        <span
+          className={styles.rowCount}
+          data-attention={(item.key === "never" && count > 0) || undefined}
+        >
+          {count.toLocaleString("en-IN")}
+        </span>
       ) : null}
-      {item.readOnly && older === undefined ? (
+      {item.readOnly && count === undefined ? (
         <span className={styles.rowChip}>Read only</span>
       ) : null}
     </>
@@ -194,6 +200,7 @@ export function CalmPanel({
   setupHref = null,
   onAddLead,
   older,
+  leadCounts,
 }: CalmPanelProps) {
   const panel = useRef<HTMLDivElement>(null);
   const lit = litItem(sections, pathname, search);
@@ -229,16 +236,28 @@ export function CalmPanel({
             {section.title}
           </p>
           {section.note ? <p className={styles.note}>{section.note}</p> : null}
-          {section.items.map((item) => (
-            <Row
-              key={item.key}
-              section={section.key}
-              item={item}
-              here={lit === `${section.key}:${item.key}`}
-              onAddLead={onAddLead}
-              older={item.key === "older" ? older : undefined}
-            />
-          ))}
+          {section.items
+            .filter(
+              (item) =>
+                section.key !== "leads" ||
+                item.key !== "test" ||
+                leadCounts?.test !== 0,
+            )
+            .map((item) => (
+              <Row
+                key={item.key}
+                section={section.key}
+                item={item}
+                here={lit === `${section.key}:${item.key}`}
+                onAddLead={onAddLead}
+                count={
+                  section.key === "leads"
+                    ? (leadCounts?.[item.key] ??
+                      (item.key === "older" ? older : undefined))
+                    : undefined
+                }
+              />
+            ))}
           {section.key === "results" ? extra : null}
         </div>
       ))}
