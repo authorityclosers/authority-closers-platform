@@ -18,7 +18,7 @@ import { callHref } from "../../acquisition-client";
 import { displayName } from "../../display-name";
 import { notify } from "../../notice-center";
 import { Avatar } from "../../ui/kit";
-import { arrivedAt, fullTime } from "../arrival";
+import { arrivedAt } from "../arrival";
 import { ago, when, type LeadDetail } from "../leads-client";
 import { OwnerMark } from "./leads-grid";
 import styles from "./lead-peek.module.css";
