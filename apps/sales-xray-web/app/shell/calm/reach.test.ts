@@ -16,7 +16,7 @@ const APP = join(__dirname, "..", "..");
 
 /** The IA's new canonical pages, not built yet. Only shrinks: a slice that
  *  adds one of these pages removes it here. */
-const PLANNED = ["/manage", "/manage/setup", "/results/numbers", "/tasks"];
+const PLANNED = ["/manage", "/manage/setup", "/results/numbers"];
 
 function pagePatterns(root = APP): RegExp[] {
   const found: RegExp[] = [];
