@@ -3333,10 +3333,23 @@ span.homeName {
     button[aria-haspopup="menu"] {
     width: 100%;
     min-height: 42px;
+    padding: 3px 10px 3px 5px;
     border-radius: 12px;
     background: var(--sx-tile-fill);
     box-shadow: var(--sx-shadow-1);
     border: var(--sx-tile-edge);
+  }
+
+  .shell[data-ui="calm"][data-calm-team-home]
+    .topBarLeft
+    button[aria-haspopup="menu"]
+    > span:nth-child(2)
+    > b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: var(--sx-text-label);
+    font-weight: 650;
   }
 
   .shell[data-ui="calm"][data-calm-team-home] .commandButton,

@@ -584,9 +584,11 @@
 
 @media (min-width: 900px) {
   .controls :global([role="radiogroup"]) {
+    box-sizing: border-box;
     width: 162px;
     height: 36px;
     min-height: 36px;
+    padding: 3px;
   }
 
   .controls :global([role="radio"]) {
@@ -629,11 +631,24 @@
   }
 
   .lead {
-    min-height: 48px;
+    min-height: 52px;
   }
 
   .lead[data-first] {
     min-height: 60px;
+  }
+
+  .leadName a {
+    font: var(--sx-text-label);
+    font-weight: 650;
+  }
+
+  .leadName span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    font: var(--sx-text-meta);
   }
 
   .figure {
@@ -643,5 +658,10 @@
   .figure h2 {
     font: var(--sx-text-meta);
     font-weight: 650;
+  }
+
+  .followUps h2,
+  .followUps header > a {
+    font: var(--sx-text-label);
   }
 }
