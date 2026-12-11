@@ -14,6 +14,7 @@
  */
 
 import {
+  ChevronRight,
   Clock3,
   Hand,
   Inbox,
@@ -539,7 +540,14 @@ export function LeadLine({
           )}
           <span className={styles.leadMain}>
             <span className={styles.leadName}>
-              <span className={styles.leadNameText}>{row.name}</span>
+              <span
+                className={styles.leadNameText}
+                // A long name steps down a size before it takes two lines
+                // (owner, live bench, 12 Dec 2026).
+                data-long={compact && row.name.length > 22 ? "" : undefined}
+              >
+                {row.name}
+              </span>
               {/* When it came in, at the line's end; New since the last
                 visit (owner, 16 Nov 2026). A work-view row keeps the name
                 line for the whole name (v1.93): its age ends line 2. */}
@@ -609,7 +617,15 @@ export function LeadLine({
                       {chips}
                     </span>
                   </>
-                ) : null}
+                ) : (
+                  // No next step: the strip's right end says the card opens,
+                  // so it is never half empty (owner, live bench, 12 Dec 2026).
+                  <ChevronRight
+                    size={16}
+                    className={styles.leadStripEnd}
+                    aria-hidden="true"
+                  />
+                )}
               </span>
             ) : sub ? (
               <span className={styles.leadSub}>{sub}</span>

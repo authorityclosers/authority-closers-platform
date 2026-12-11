@@ -1550,6 +1550,25 @@ function LightboxShellFrame({
     phoneTab !== "leads"
       ? barTitle
       : null;
+  // The + floats on a phone page with the tab bar (owner, live bench, 12
+  // Dec 2026); Ask Dipak's own box sits at the bottom, so it keeps the bar's.
+  const addFloats = phoneTab !== "ask" && !immersive;
+  const addButton = (
+    <button
+      type="button"
+      className={styles.barAdd}
+      data-float={addFloats ? "" : undefined}
+      onClick={() => {
+        tick();
+        setAddOpen(true);
+      }}
+      aria-label="Add a lead, a call or a task"
+      aria-haspopup="dialog"
+      aria-expanded={addOpen}
+    >
+      <Plus size={18} strokeWidth={2.5} aria-hidden="true" />
+    </button>
+  );
   const homeWords = (workspaceLabel ?? "").trim().split(/\s+/);
   const homeNameTop =
     homeWords.length > 1 ? homeWords.slice(0, -1).join(" ") : null;
@@ -2252,23 +2271,11 @@ function LightboxShellFrame({
                 <ChatsTabIcon size={20} live={leadsLive} />
               </ScreenLink>
             )}
-            {/* The + lives up here now (28 Oct 2026 meeting): small and
-                highlighted; it opens Add lead, Add a call and Add task. */}
-            {guest ? null : (
-              <button
-                type="button"
-                className={styles.barAdd}
-                onClick={() => {
-                  tick();
-                  setAddOpen(true);
-                }}
-                aria-label="Add a lead, a call or a task"
-                aria-haspopup="dialog"
-                aria-expanded={addOpen}
-              >
-                <Plus size={18} strokeWidth={2.5} aria-hidden="true" />
-              </button>
-            )}
+            {/* The + lived up here (28 Oct 2026 meeting); on a phone it now
+                floats in the corner above the tab bar, so the workspace's
+                name keeps its room (owner, live bench, 12 Dec 2026). Ask
+                Dipak, with its own box at the bottom, keeps it up here. */}
+            {guest || addFloats ? null : addButton}
             {/* On Ask Dipak the bar's search is his: Search and Saved
                 lessons (Dipak's spec, 13 Nov 2026, section 2). */}
             {guest ? null : phoneTab === "ask" ? (
@@ -2439,6 +2446,9 @@ function LightboxShellFrame({
           Ask Dipak, Reports and Growth. The + is in the top bar, Chats is an
           icon in the Leads header, and your avatar opens You (your settings,
           the organisation's, the other places, Log out). */}
+      {/* The floating + (owner, live bench, 12 Dec 2026): bottom right,
+          above the tab bar and any corner card. */}
+      {guest || !addFloats ? null : addButton}
       <nav
         ref={tabBarRef}
         className={styles.bottomNav}

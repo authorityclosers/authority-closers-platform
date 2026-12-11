@@ -69,7 +69,8 @@ it("keeps navigation, one main landmark and help, without placeholder chrome", a
       .querySelector('a[aria-label="Upload calls"]')
       ?.getAttribute("href"),
   ).toBe("/analysis/new");
-  // Phones: the + sits in the top bar since the 28 Oct meeting and asks what
+  // Phones: the + (top bar from the 28 Oct meeting, floating bottom right
+  // since 12 Dec 2026) asks what
   // to add; the tab bar's middle is Ask Dipak, so no tab is lit here.
   expect(
     shell.querySelector(
@@ -77,9 +78,7 @@ it("keeps navigation, one main landmark and help, without placeholder chrome", a
     ),
   ).toBeNull();
   expect(
-    shell.querySelector(
-      'header button[aria-label="Add a lead, a call or a task"]',
-    ),
+    shell.querySelector('button[aria-label="Add a lead, a call or a task"]'),
   ).not.toBeNull();
   expect(shell.querySelector('a[href="/analysis/calls"]')).not.toBeNull();
   // Account is its own destination, not a second link to Calls.
