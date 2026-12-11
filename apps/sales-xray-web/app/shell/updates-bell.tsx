@@ -26,7 +26,7 @@ import {
   UserRoundPlus,
   type LucideIcon,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Sheet } from "../ui/sheet";
 import { leadName, leadSource } from "./missed-alert-rules";
@@ -292,6 +292,18 @@ export function UpdatesBell({
     trigger.current?.focus();
   };
   const [filter, setFilter] = useState<Filter>("all");
+  // The bell rings when something new comes in, and once when the page
+  // opens with unread lines; then it stays still (owner, live bench, 12 Dec
+  // 2026: "the bell can get motion and alert-based attention").
+  const [ring, setRing] = useState(0);
+  const heard = useRef<number | null>(null);
+  useEffect(() => {
+    if (status !== "ready") return;
+    const before = heard.current;
+    heard.current = unreadCount;
+    if (unreadCount > 0 && (before === null || unreadCount > before))
+      setRing((count) => count + 1);
+  }, [unreadCount, status]);
   const unread = notifications.filter((entry) => !entry.read);
   // The switch shows only when the list holds more than one sort of thing.
   const sorts = new Set(notifications.map((entry) => KINDS[entry.kind].filter));
@@ -341,6 +353,7 @@ export function UpdatesBell({
         ref={trigger}
         type="button"
         className={styles.trigger}
+        data-ring={ring % 2 ? "a" : ring ? "b" : undefined}
         aria-label="Notifications"
         title="Notifications"
         aria-haspopup="dialog"
@@ -352,7 +365,11 @@ export function UpdatesBell({
       >
         <Bell size={20} strokeWidth={1.75} aria-hidden="true" />
         {unreadCount > 0 ? (
-          <span className={styles.badge} aria-label={`${unreadCount} unread`}>
+          <span
+            key={unreadCount}
+            className={styles.badge}
+            aria-label={`${unreadCount} unread`}
+          >
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         ) : null}

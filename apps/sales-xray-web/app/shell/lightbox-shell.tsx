@@ -6,6 +6,7 @@ import {
   Bell,
   Building2,
   ChevronDown,
+  ChevronRight,
   Contact,
   GraduationCap,
   LineChart,
@@ -2632,6 +2633,41 @@ function LightboxShellFrame({
                 : undefined
             }
           />
+          {/* People tap the workspace's name looking for its settings
+              (owner, live bench, 12 Dec 2026): the way there, last, in the
+              sheet's own rows. */}
+          <nav className={styles.placeLinks} aria-label="Settings">
+            <ScreenLink
+              href="/settings"
+              className={styles.placeLink}
+              onClick={() => setWorkspaceSheetOpen(false)}
+            >
+              <span className={styles.placeIcon} aria-hidden="true">
+                <Settings size={18} />
+              </span>
+              <span className={styles.placeWords}>
+                <b>Settings</b>
+                <small>Your profile, alerts and apps</small>
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </ScreenLink>
+            {shownWorkspace?.kind === "organisation" ? (
+              <ScreenLink
+                href="/organisation"
+                className={styles.placeLink}
+                onClick={() => setWorkspaceSheetOpen(false)}
+              >
+                <span className={styles.placeIcon} aria-hidden="true">
+                  <Building2 size={18} />
+                </span>
+                <span className={styles.placeWords}>
+                  <b>Organisation settings</b>
+                  <small>Team, lead stages and connections</small>
+                </span>
+                <ChevronRight size={18} aria-hidden="true" />
+              </ScreenLink>
+            ) : null}
+          </nav>
         </Sheet>
       ) : null}
       {/* Mounted while signed in (once quiet, or at the first open), so
