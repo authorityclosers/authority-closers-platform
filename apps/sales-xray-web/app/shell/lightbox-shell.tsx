@@ -1561,8 +1561,13 @@ function LightboxShellFrame({
     return () => window.removeEventListener(SELECT_WORKSPACE_EVENT, onSelect);
   }, []);
 
-  // The workspace switch heads the panel (classic, and calm until S1b moves
-  // it to the top bar).
+  const calmTeamHome =
+    calm &&
+    place === "dashboard" &&
+    can(roleHere, "team.view") &&
+    can(roleHere, "leads.work");
+
+  // Home puts the existing workspace switch alongside Search and New.
   const workspaceSwitch = guest ? (
     <GuestSwitcher href={accountHref} onSignIn={openAccount} />
   ) : (
@@ -1607,6 +1612,7 @@ function LightboxShellFrame({
       className={`${styles.shell} ${collapsed ? styles.collapsed : ""}`}
       data-lightbox-shell
       data-ui={calm ? "calm" : undefined}
+      data-calm-team-home={calmTeamHome || undefined}
       data-authenticated={authenticated}
       data-loading={chromePending || undefined}
       data-sidebar-collapsed={collapsed}
@@ -1634,7 +1640,7 @@ function LightboxShellFrame({
             uploadHref={newAnalysisHref}
             collapsed={collapsed}
             toggle={toggleCollapsed}
-            head={workspaceSwitch}
+            head={calmTeamHome ? null : workspaceSwitch}
             leadsLive={leadsLive}
             reviewLive={leadsBadgeLive}
             news={
@@ -2249,38 +2255,40 @@ function LightboxShellFrame({
         ) : null}
         <header className={styles.topBar}>
           <div className={styles.topBarLeft}>
-            {pageTitle && (
-              <div className={styles.titleWrap}>
-                <div className={styles.topBarTitle}>
-                  <span className={styles.contextRow}>
-                    {workspaceLabel ? workspaceMark : null}
-                    <span
-                      className={styles.titleContext}
-                      title={
-                        workspaceLabel
-                          ? `Workspace: ${workspaceLabel}`
-                          : undefined
-                      }
-                    >
-                      {workspaceLabel ?? "Sales X-Ray"}
-                    </span>
-                  </span>
-                  {heading ? (
-                    <h1 key={heading.title} className={styles.titleText}>
-                      {heading.title}
-                    </h1>
-                  ) : (
-                    <span key={pageTitle} className={styles.titleText}>
-                      {phoneTab === "ask" ? (
-                        <AskDipakLockup inBar />
+            {calmTeamHome
+              ? workspaceSwitch
+              : pageTitle && (
+                  <div className={styles.titleWrap}>
+                    <div className={styles.topBarTitle}>
+                      <span className={styles.contextRow}>
+                        {workspaceLabel ? workspaceMark : null}
+                        <span
+                          className={styles.titleContext}
+                          title={
+                            workspaceLabel
+                              ? `Workspace: ${workspaceLabel}`
+                              : undefined
+                          }
+                        >
+                          {workspaceLabel ?? "Sales X-Ray"}
+                        </span>
+                      </span>
+                      {heading ? (
+                        <h1 key={heading.title} className={styles.titleText}>
+                          {heading.title}
+                        </h1>
                       ) : (
-                        pageTitle
+                        <span key={pageTitle} className={styles.titleText}>
+                          {phoneTab === "ask" ? (
+                            <AskDipakLockup inBar />
+                          ) : (
+                            pageTitle
+                          )}
+                        </span>
                       )}
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
+                    </div>
+                  </div>
+                )}
           </div>
           {/* Pages can host their own toolbar here (the report's sections). */}
           <div className={styles.topBarCenter} data-shell-toolbar />
@@ -2295,7 +2303,7 @@ function LightboxShellFrame({
                 aria-keyshortcuts="Control+K Meta+K"
               >
                 <Search size={15} aria-hidden="true" />
-                Search
+                {calmTeamHome ? "Search or jump" : "Search"}
                 <kbd aria-hidden="true">{shortcut}</kbd>
               </button>
             )}
@@ -2309,7 +2317,7 @@ function LightboxShellFrame({
                 aria-expanded={addOpen}
               >
                 <Plus size={15} aria-hidden="true" />
-                Add
+                {calmTeamHome ? "New" : "Add"}
               </button>
             ) : sessionPending && place !== "analyse" ? (
               <Link className={styles.newAnalysisButton} href={newAnalysisHref}>
@@ -2317,13 +2325,17 @@ function LightboxShellFrame({
                 {UPLOAD_CALLS}
               </Link>
             ) : null}
-            <ThemeToggle />
-            <ProfileMenu
-              authenticated={authenticated}
-              accountHref={accountHref}
-              variant="header"
-              pending={chromePending}
-            />
+            {calmTeamHome ? null : (
+              <>
+                <ThemeToggle />
+                <ProfileMenu
+                  authenticated={authenticated}
+                  accountHref={accountHref}
+                  variant="header"
+                  pending={chromePending}
+                />
+              </>
+            )}
           </div>
         </header>
         {heading?.description ? (

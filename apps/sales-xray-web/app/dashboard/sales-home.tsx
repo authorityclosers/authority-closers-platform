@@ -65,6 +65,7 @@ import { OlderNotice } from "../shell/calm/older/older-notice";
 import { InCorner } from "../notice-center";
 import { ScopeRow } from "./scope-row";
 import { OutcomeTiles, TILE_SETS } from "./outcome-tiles";
+import { CalmTeamHome } from "./calm/team-home";
 import type { HomeDesk } from "./my-day-client";
 import styles from "./sales-home.module.css";
 
@@ -468,7 +469,7 @@ export function SalesHome({
     setSwitched(true);
     setView(next);
   };
-  const teamLeads = useTeamLeadCount(manager);
+  const teamLeads = useTeamLeadCount(manager && !(calm && view === "team"));
   // A Viewer sees the team and works no leads (Roles B, 27 Oct 2026): the Team
   // view only, with no My day and no first steps; editing stays with managers.
   const me = desk.status === "ready" ? desk.desk.me : null;
@@ -490,10 +491,25 @@ export function SalesHome({
   useEffect(() => {
     if (answered && (starting || shown === "team")) onDrawn?.();
   }, [answered, starting, shown, onDrawn]);
+  if (calm && shown === "team" && works) {
+    return (
+      <div ref={area}>
+        <PullMark mark={spinner} />
+        <HomeLoadWatch />
+        <CalmTeamHome
+          newStep={stagesOf(desk)?.newKey ?? null}
+          onMe={() => chooseView("mine")}
+        />
+      </div>
+    );
+  }
   if (starting)
     return (
       <div className={styles.home}>
         <HomeHello />
+        {calm && manager ? (
+          <ScopeRow value={view} onChange={chooseView} />
+        ) : null}
         {layout === "v2" ? (
           <SetupStart desk={desk.desk} manager={manager && manages} />
         ) : (
