@@ -226,7 +226,10 @@ export function CalmTeamHome({
   const [picking, setPicking] = useState(false);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    setPanel(document.querySelector<HTMLElement>("[data-calm-home-panel]"));
+    const frame = window.requestAnimationFrame(() => {
+      setPanel(document.querySelector<HTMLElement>("[data-calm-home-panel]"));
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, []);
   const today = indiaToday();
   const shownDay = day ?? today;
