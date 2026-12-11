@@ -36,6 +36,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -604,7 +605,7 @@ export function LeadsRoute({
     }
   }
   const [error, setError] = useState<LeadsError | null>(null);
-  const [version, setVersion] = useState(0);
+  const [version, refresh] = useReducer((value: number) => value + 1, 0);
   const [openLead, setOpenLead] = useState<string | null>(null);
   // A lead handed over from another page that its Back returns to (R2).
   const [returnTo, setReturnTo] = useState<string | null>(null);
@@ -783,9 +784,6 @@ export function LeadsRoute({
     begin("importing", setImporting);
   });
 
-  const refresh = useCallback(() => setVersion((value) => value + 1), [
-    setVersion,
-  ]);
   // A lead added from the + sheet, or Home's "Call <name>", opens here
   // (owner, 22 Oct); a call tapped on Calls opens at its line (27 Oct).
   useEffect(() => {
@@ -1018,7 +1016,7 @@ export function LeadsRoute({
     const ids = arrived.split(" ");
     setPulsed(arrived);
     setFresh(new Set(ids));
-    setVersion((value) => value + 1);
+    refresh();
     // Only a round running now takes them first; one started later keeps
     // the list's order, so a lead already called is never offered again.
     if (queue)
@@ -2690,6 +2688,9 @@ export function LeadsRoute({
                     })
                   }
                   onSettings={() => setSettingsOpen(true)}
+                  onAssign={
+                    can && view !== TEST ? () => setSharing(true) : undefined
+                  }
                   extra={
                     view !== TEST && (bothSides || more.side) ? (
                       <SideSelector

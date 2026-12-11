@@ -179,3 +179,21 @@ a.trigger {
     min-height: var(--lx-row-min-h, 44px);
   }
 }
+
+@media (min-width: 900px) {
+  :global([data-ui="calm"]) .copy[data-header] {
+    min-width: 0;
+  }
+
+  :global([data-ui="calm"]) .copy[data-header] b {
+    overflow: hidden;
+    font: var(--sx-text-label);
+    font-weight: 650;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :global([data-ui="calm"]) .copy[data-header] small {
+    font: var(--sx-text-meta);
+  }
+}

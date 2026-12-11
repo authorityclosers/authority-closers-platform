@@ -6,6 +6,7 @@ import {
   Phone,
   Search,
   Settings,
+  TriangleAlert,
   UserRound,
   X,
 } from "lucide-react";
@@ -63,6 +64,7 @@ export function CalmLeadsToolbar({
   onOwner,
   onFilter,
   onSettings,
+  onAssign,
   extra,
   activeFilters,
 }: {
@@ -81,6 +83,7 @@ export function CalmLeadsToolbar({
   onOwner: (value: string | null) => void;
   onFilter: (value: ListMore) => void;
   onSettings: () => void;
+  onAssign?: () => void;
   extra?: ReactNode;
   activeFilters?: ReactNode;
 }) {
@@ -235,6 +238,16 @@ export function CalmLeadsToolbar({
             </button>
           ) : null}
           {activeFilters}
+          {onAssign && unassigned ? (
+            <span className={styles.assignment}>
+              <TriangleAlert size={13} aria-hidden="true" />
+              No person: {unassigned.toLocaleString("en-IN")}{" "}
+              {unassigned === 1 ? "lead" : "leads"}
+              <button type="button" aria-haspopup="dialog" onClick={onAssign}>
+                Assign
+              </button>
+            </span>
+          ) : null}
         </div>
       ) : null}
     </div>

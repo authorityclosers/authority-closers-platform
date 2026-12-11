@@ -58,6 +58,7 @@ export function WorkspaceSwitcher({
   personPhotoUrl = null,
   personEmail = null,
   branding = null,
+  inHeader = false,
   pending,
   open,
   setOpen,
@@ -77,6 +78,7 @@ export function WorkspaceSwitcher({
   personEmail?: string | null;
   /** The selected workspace's logo, when it has one. */
   branding?: Branding | null;
+  inHeader?: boolean;
   pending: boolean;
   open: boolean;
   setOpen: (next: boolean) => void;
@@ -103,6 +105,8 @@ export function WorkspaceSwitcher({
     name: you,
   };
   const title = current?.name ?? you;
+  const headerRole =
+    shown.role === "member" ? "Salesperson" : workspaceShortLine(shown);
   const waiting = invites.length;
   const logo =
     branding && current && branding.tenantId === current.tenant_id
@@ -160,9 +164,21 @@ export function WorkspaceSwitcher({
           />
           {waiting ? <i className={styles.dot} /> : null}
         </span>
-        <span className={styles.copy}>
-          <b>{workspaceName(shown)}</b>
-          <small>{workspaceShortLine(shown)}</small>
+        <span className={styles.copy} data-header={inHeader ? "" : undefined}>
+          {inHeader ? (
+            <>
+              <small>Workspace</small>
+              <b>
+                {workspaceName(shown)}
+                {shown.kind === "organisation" ? ` · ${headerRole}` : null}
+              </b>
+            </>
+          ) : (
+            <>
+              <b>{workspaceName(shown)}</b>
+              <small>{workspaceShortLine(shown)}</small>
+            </>
+          )}
         </span>
         <ChevronsUpDown
           size={14}
