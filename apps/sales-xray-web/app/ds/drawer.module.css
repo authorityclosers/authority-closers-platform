@@ -1,0 +1,102 @@
+/* Ported from Vitals OS (Vitals Technology Pvt Ltd) ui-shell/kit, eb359fae4, for Authority Closers Sales X-Ray under the owner's instruction of 11 Dec 2026. */
+@media (min-width: 900px) {
+  .drawer {
+    --sx-sheet-width: 480px;
+  }
+  .drawer :global([data-sheet-body]) {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .context {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px;
+    color: var(--lx-muted);
+    font: var(--sx-text-secondary);
+  }
+  .chip {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+    min-height: 26px;
+    padding-inline: 8px;
+    border: 1px solid var(--lx-line);
+    border-radius: 999px;
+    background: var(--lx-paper);
+    color: var(--lx-muted);
+    font: var(--sx-text-meta);
+    text-decoration: none;
+  }
+  .chip > svg {
+    flex: none;
+  }
+  .chip > span {
+    overflow-wrap: anywhere;
+  }
+  .help {
+    flex: 1;
+    min-width: 140px;
+  }
+  .help summary {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    color: var(--lx-teal);
+    font: var(--sx-text-meta);
+    cursor: pointer;
+  }
+  .help[open] summary {
+    margin-block-end: 6px;
+  }
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--lx-line);
+    border-radius: 14px;
+    background: var(--lx-surface);
+  }
+  .sectionHead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .sectionHead h3 {
+    margin: 0;
+    font: var(--sx-text-panel);
+  }
+  .sectionHead > span,
+  .sectionHelp {
+    color: var(--lx-muted);
+    font: var(--sx-text-secondary);
+  }
+  .foot {
+    display: grid;
+    gap: 8px;
+  }
+  .status {
+    margin: 0;
+    color: var(--lx-muted);
+    font: var(--sx-text-secondary);
+  }
+  .status[data-tone="error"] {
+    color: var(--lx-danger);
+  }
+  .status[data-tone="warning"] {
+    color: var(--lx-warning);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+}

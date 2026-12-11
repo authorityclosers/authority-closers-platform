@@ -1,0 +1,16 @@
+@media (min-width: 900px) {
+  .gallery {
+    min-height: 100dvh;
+    padding: 30px 28px;
+    box-sizing: border-box;
+    background: var(--lx-paper);
+  }
+  .tones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .archive {
+    align-self: flex-start;
+  }
+}
