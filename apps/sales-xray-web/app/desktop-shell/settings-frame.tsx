@@ -326,7 +326,9 @@ export function DesktopSettingsFrame({
             {title && (
               <>
                 <SettingsCrumbs space={space} group={area} title={title} />
-                <PageHeader title={title} lede={lede} />
+                {row?.href !== "/settings/team" ? (
+                  <PageHeader title={title} lede={lede} />
+                ) : null}
               </>
             )}
             {children}

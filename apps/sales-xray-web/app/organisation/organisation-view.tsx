@@ -64,6 +64,8 @@ import { useWorkspaceAccess } from "../workspace-access";
 import { useBranding } from "../shell/branding-store";
 import { useInvites } from "../shell/invites-store";
 import { CREATE_ORGANISATION_EVENT } from "../shell/shell-store";
+import { useDesktopUi } from "../shell/calm/desktop-ui";
+import { TeamDirectory } from "../desktop-shell/team-directory";
 import { OrgLogo } from "../shell/org-logo";
 import {
   CALLS_SHOWN,
@@ -365,7 +367,7 @@ export function OrganisationView({
     isOrganisation && tenantId !== null,
     seed.organisation?.tenantId === tenantId ? seed.organisation : undefined,
   );
-  const [members, reloadMembers] = useLive(
+  const [members, reloadMembers, refreshMembers] = useLive(
     readMembers,
     isOrganisation,
     isOrganisation ? seed.members : undefined,
@@ -436,6 +438,7 @@ export function OrganisationView({
   // 185, 6 Nov 2026: "Seats should be managed ... at a separate level"). Team
   // still reads them, so Invite closes with the reason when no seat is free.
   const onTeam = shows("members");
+  const desktopTeam = useDesktopUi();
   useEffect(() => {
     if (!seesSeats || !onTeam) return;
     const controller = new AbortController();
@@ -605,7 +608,10 @@ export function OrganisationView({
               />
             )}
 
-            {shows("members") && seesPhones && capture.team?.people.length ? (
+            {!desktopTeam &&
+            shows("members") &&
+            seesPhones &&
+            capture.team?.people.length ? (
               <SectionBoundary name="Phones ready">
                 <TeamHero rows={capture.team.people} />
               </SectionBoundary>
@@ -614,10 +620,24 @@ export function OrganisationView({
             {shows("members") && (
               <SectionBoundary name="Members">
                 <MembersPanel
+                  key={desktopTeam ? tenantId : undefined}
                   members={members}
+                  desktop={desktopTeam}
+                  hero={
+                    desktopTeam && seesPhones && capture.team?.people.length ? (
+                      <SectionBoundary name="Phones ready">
+                        <TeamHero rows={capture.team.people} desktop />
+                      </SectionBoundary>
+                    ) : undefined
+                  }
                   reload={() => {
-                    reloadMembers();
-                    reloadOrg();
+                    if (desktopTeam && members.status === "ready") {
+                      refreshMembers();
+                      refreshOrganisation();
+                    } else {
+                      reloadMembers();
+                      reloadOrg();
+                    }
                     setSeatsVersion((value) => value + 1);
                   }}
                   canManage={canManage}
@@ -704,11 +724,20 @@ export function OrganisationView({
  * Team's one hero (sx-redesign board, pick 03 C): how many of the team's
  * phones are ready to record, and one button to help whoever isn't.
  */
-function TeamHero({ rows }: { rows: readonly CaptureTeamRow[] }) {
+function TeamHero({
+  rows,
+  desktop = false,
+}: {
+  rows: readonly CaptureTeamRow[];
+  desktop?: boolean;
+}) {
   const [helping, setHelping] = useState(false);
   const waiting = rows.filter(needsAction);
   const ready =
-    rows.length - rows.filter((row) => row.state !== "set_up").length;
+    rows.length -
+    (desktop
+      ? waiting.length
+      : rows.filter((row) => row.state !== "set_up").length);
   const first = (name: string) => name.trim().split(/\s+/)[0] || name;
   const left = rows.length - ready;
   return (
@@ -743,7 +772,7 @@ function TeamHero({ rows }: { rows: readonly CaptureTeamRow[] }) {
           <div className={family.heroActions}>
             <button
               type="button"
-              className={family.primary}
+              className={desktop ? family.outline : family.primary}
               onClick={() => setHelping(true)}
             >
               {waiting.length === 1
@@ -1533,6 +1562,8 @@ type MemberAction = {
 
 function MembersPanel({
   members,
+  desktop = false,
+  hero,
   reload,
   canManage,
   seesTeam = canManage,
@@ -1549,6 +1580,8 @@ function MembersPanel({
   /** Each person's phone, by person id (Sellers' phones), when it was read. */
   capture?: ReadonlyMap<string, CaptureTeamRow> | null;
   members: Live<OrgMember[]>;
+  desktop?: boolean;
+  hero?: ReactNode;
   reload: () => void;
   canManage: boolean;
   /** Sees everyone's row (team.view), not only their own. */
@@ -1754,14 +1787,14 @@ function MembersPanel({
   // Who isn't taking leads today (the lead desk's own switch), for managers.
   const [reps, setReps] = useState<Map<string, RepView> | null>(null);
   useEffect(() => {
-    if (!canManage) return;
+    if (!canManage && !(desktop && can(giver, "leads.manage"))) return;
     const controller = new AbortController();
     readTeam(controller.signal).then(
       (team) => setReps(new Map(team.reps.map((rep) => [rep.person_id, rep]))),
       () => undefined,
     );
     return () => controller.abort();
-  }, [canManage]);
+  }, [canManage, desktop, giver]);
   const awayNames = reps
     ? rows
         .filter(
@@ -1771,6 +1804,288 @@ function MembersPanel({
         )
         .map((member) => memberName(member).split(/\s+/)[0])
     : [];
+
+  const memberActions = (member: OrgMember): MemberAction[] => {
+    const isYou = member.personId !== null && member.personId === yourPersonId;
+    const name = memberName(member);
+    const manageable =
+      canManage &&
+      !isYou &&
+      member.role !== "owner" &&
+      ((!desktop && member.status === "invited") ||
+        mayManage(giver, member.role));
+    // The same actions, checks and confirmations as before; only
+    // where they sit changed (owner bugs #182, #185).
+    const actions: MemberAction[] = [];
+    if (manageable && isOwner && member.status === "active")
+      actions.push({
+        key: "owner",
+        label: "Make owner",
+        icon: <Crown size={20} />,
+        tone: "accent",
+        run: () => {
+          setTyped("");
+          setConfirming({
+            message: `Make ${name} the owner of ${orgName}?`,
+            points: [
+              `${name} gets everything, including billing and closing the organisation.`,
+              "You become an admin.",
+              `Only ${name} can give ownership back.`,
+              "You both get an email.",
+            ],
+            typeName: orgName,
+            verb: "Make owner",
+            danger: true,
+            action: (confirmName) =>
+              transferOwnership(member.personId, confirmName),
+          });
+        },
+      });
+    if (
+      manageable &&
+      member.status === "invited" &&
+      mayManage(giver, member.role)
+    )
+      actions.push({
+        key: "resend",
+        label: "Resend invite",
+        icon: <Send size={20} />,
+        tone: "accent",
+        run: () =>
+          void run(async () => {
+            await resendInvite(member.inviteId);
+            notify({
+              id: ACTION_NOTICE,
+              tone: "success",
+              title: `Invite sent again to ${member.email ?? name}`,
+              message: "The new link works for 7 days.",
+            });
+          }),
+      });
+    if (manageable)
+      actions.push(
+        member.status === "invited"
+          ? {
+              key: "revoke",
+              label: "Revoke invite",
+              icon: <X size={20} />,
+              tone: "bad",
+              run: () =>
+                setConfirming({
+                  message: `Revoke the invite for ${name}? Its seat becomes free for someone else.`,
+                  verb: "Revoke invite",
+                  danger: true,
+                  action: () => revokeInvite(member.inviteId),
+                }),
+            }
+          : {
+              key: "remove",
+              label: "Remove",
+              icon: <Trash2 size={20} />,
+              tone: "bad",
+              run: () =>
+                setConfirming({
+                  message: `Remove ${name} from the organisation? Their API keys stop working and their seat becomes free; their leads stay as they are. Their calls stay with the organisation.`,
+                  verb: "Remove",
+                  danger: true,
+                  action: () => removeMember(member.personId),
+                }),
+            },
+      );
+    return actions;
+  };
+  const expiredActions = (invite: ExpiredInvite): MemberAction[] => {
+    const may = mayManage(giver, invite.role);
+    const actions: MemberAction[] = may
+      ? [
+          {
+            key: "resend",
+            label: "Resend invite",
+            icon: <Send size={20} />,
+            tone: "accent",
+            run: () =>
+              void run(async () => {
+                await resendInvite(invite.inviteId);
+                notify({
+                  id: ACTION_NOTICE,
+                  tone: "success",
+                  title: `Invite sent again to ${invite.email}`,
+                  message: "The new link works for 7 days.",
+                });
+              }),
+          },
+          {
+            key: "revoke",
+            label: "Remove from list",
+            icon: <X size={20} />,
+            tone: "bad",
+            run: () => void run(() => revokeInvite(invite.inviteId)),
+          },
+        ]
+      : [];
+    return actions;
+  };
+  const actionLayers = (
+    <>
+      <Sheet
+        open={more !== null}
+        onClose={() => setMore(null)}
+        title={shownMore?.name ?? ""}
+        wide="center"
+      >
+        {shownMore ? (
+          <ActionList label={`Actions for ${shownMore.name}`}>
+            {shownMore.actions.map((item) => (
+              <ActionRow
+                key={item.key}
+                icon={item.icon}
+                tone={item.tone}
+                title={item.label}
+                chevron={false}
+                disabled={busy || confirming !== null}
+                onClick={() => {
+                  setMore(null);
+                  item.run();
+                }}
+              />
+            ))}
+          </ActionList>
+        ) : null}
+      </Sheet>
+
+      {/* Design system v2: a member change is confirmed in a sheet, a
+            card in the middle on computers and from the bottom on phones. */}
+      <Sheet
+        open={confirming !== null}
+        onClose={() => {
+          if (!busy) setConfirming(null);
+        }}
+        title="Confirm member change"
+        hideTitle
+        closeButton={false}
+        wide="center"
+        footer={
+          <div className={styles.confirmActions}>
+            <button
+              type="button"
+              className={styles.ghost}
+              disabled={busy}
+              onClick={() => setConfirming(null)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={shownConfirm?.danger ? styles.danger : styles.primary}
+              disabled={
+                busy ||
+                !confirming ||
+                (confirming.typeName !== undefined &&
+                  (!confirming.typeName ||
+                    !sameName(typed, confirming.typeName)))
+              }
+              onClick={() => {
+                const current = confirming;
+                if (!current) return;
+                void run(() => current.action(typed)).then((saved) => {
+                  if (saved) {
+                    if (current.added) setEmail("");
+                    setConfirming(null);
+                  }
+                });
+              }}
+            >
+              {busy ? "Saving…" : shownConfirm?.verb}
+            </button>
+          </div>
+        }
+      >
+        <p className={styles.confirmMessage}>{shownConfirm?.message}</p>
+        {shownConfirm?.points ? (
+          <ul className={styles.footnote}>
+            {shownConfirm.points.map((point) => (
+              <li key={point}>{point}</li>
+            ))}
+          </ul>
+        ) : null}
+        {shownConfirm?.typeName !== undefined ? (
+          <label className={styles.field}>
+            <span className={styles.footnote}>
+              Type <strong>{shownConfirm.typeName}</strong> to confirm
+            </span>
+            <input
+              value={typed}
+              autoComplete="off"
+              spellCheck={false}
+              aria-label="Organisation name"
+              onChange={(event) => setTyped(event.target.value)}
+            />
+          </label>
+        ) : null}
+      </Sheet>
+    </>
+  );
+  const leaveFor = (member: Extract<OrgMember, { status: "active" }>) => {
+    const value = availability.get(member.personId);
+    return value ? (
+      <LeaveControl
+        value={value}
+        self={member.personId === yourPersonId}
+        canEdit={canManage}
+        showLeads={seesTeam}
+        onChanged={(next) => {
+          setAvailability((previous) =>
+            new Map(previous).set(next.person_id, next),
+          );
+          setLeaveVersion((count) => count + 1);
+        }}
+      />
+    ) : null;
+  };
+  const openActions = (name: string, actions: MemberAction[]) =>
+    actions.length ? () => setMore({ name, actions }) : null;
+  if (desktop)
+    return (
+      <>
+        <TeamDirectory
+          rows={rows}
+          expired={canManage ? expired : []}
+          pending={members.status === "loading"}
+          failed={members.status !== "loading" && members.status !== "ready"}
+          viewer={giver}
+          viewerId={yourPersonId}
+          phones={capture}
+          reps={reps}
+          face={faceOf}
+          hero={hero}
+          blocked={inviteBlocked}
+          busy={busy || confirming !== null}
+          openOnArrival={inviting}
+          onChanged={reload}
+          onMissing={onMissing}
+          actionsFor={(member) =>
+            openActions(memberName(member), memberActions(member))
+          }
+          inviteActions={(invite) =>
+            openActions(invite.email, expiredActions(invite))
+          }
+          leaveFor={leaveFor}
+        />
+        {leaveFailed ? (
+          <p role="status" className={family.note}>
+            Availability could not be loaded.{" "}
+            <button
+              type="button"
+              className={family.link}
+              onClick={() => setLeaveVersion((count) => count + 1)}
+            >
+              Try again
+            </button>
+          </p>
+        ) : null}
+        {actionLayers}
+      </>
+    );
 
   return (
     <section className={family.stack} aria-labelledby="org-members">
@@ -1895,193 +2210,14 @@ function MembersPanel({
           </form>
         </Sheet>
 
-        <Sheet
-          open={more !== null}
-          onClose={() => setMore(null)}
-          title={shownMore?.name ?? ""}
-          wide="center"
-        >
-          {shownMore ? (
-            <ActionList label={`Actions for ${shownMore.name}`}>
-              {shownMore.actions.map((item) => (
-                <ActionRow
-                  key={item.key}
-                  icon={item.icon}
-                  tone={item.tone}
-                  title={item.label}
-                  chevron={false}
-                  disabled={busy || confirming !== null}
-                  onClick={() => {
-                    setMore(null);
-                    item.run();
-                  }}
-                />
-              ))}
-            </ActionList>
-          ) : null}
-        </Sheet>
-
-        {/* Design system v2: a member change is confirmed in a sheet, a
-            card in the middle on computers and from the bottom on phones. */}
-        <Sheet
-          open={confirming !== null}
-          onClose={() => {
-            if (!busy) setConfirming(null);
-          }}
-          title="Confirm member change"
-          hideTitle
-          closeButton={false}
-          wide="center"
-          footer={
-            <div className={styles.confirmActions}>
-              <button
-                type="button"
-                className={styles.ghost}
-                disabled={busy}
-                onClick={() => setConfirming(null)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className={
-                  shownConfirm?.danger ? styles.danger : styles.primary
-                }
-                disabled={
-                  busy ||
-                  !confirming ||
-                  (confirming.typeName !== undefined &&
-                    (!confirming.typeName ||
-                      !sameName(typed, confirming.typeName)))
-                }
-                onClick={() => {
-                  const current = confirming;
-                  if (!current) return;
-                  void run(() => current.action(typed)).then((saved) => {
-                    if (saved) {
-                      if (current.added) setEmail("");
-                      setConfirming(null);
-                    }
-                  });
-                }}
-              >
-                {busy ? "Saving…" : shownConfirm?.verb}
-              </button>
-            </div>
-          }
-        >
-          <p className={styles.confirmMessage}>{shownConfirm?.message}</p>
-          {shownConfirm?.points ? (
-            <ul className={styles.footnote}>
-              {shownConfirm.points.map((point) => (
-                <li key={point}>{point}</li>
-              ))}
-            </ul>
-          ) : null}
-          {shownConfirm?.typeName !== undefined ? (
-            <label className={styles.field}>
-              <span className={styles.footnote}>
-                Type <strong>{shownConfirm.typeName}</strong> to confirm
-              </span>
-              <input
-                value={typed}
-                autoComplete="off"
-                spellCheck={false}
-                aria-label="Organisation name"
-                onChange={(event) => setTyped(event.target.value)}
-              />
-            </label>
-          ) : null}
-        </Sheet>
+        {actionLayers}
 
         <div className={family.plainList} role="table" aria-label="People">
           {shownRows.map((member) => {
             const isYou =
               member.personId !== null && member.personId === yourPersonId;
             const name = memberName(member);
-            const manageable =
-              canManage &&
-              !isYou &&
-              member.role !== "owner" &&
-              (member.status === "invited" || mayManage(giver, member.role));
-            // The same actions, checks and confirmations as before; only
-            // where they sit changed (owner bugs #182, #185).
-            const actions: MemberAction[] = [];
-            if (manageable && isOwner && member.status === "active")
-              actions.push({
-                key: "owner",
-                label: "Make owner",
-                icon: <Crown size={20} />,
-                tone: "accent",
-                run: () => {
-                  setTyped("");
-                  setConfirming({
-                    message: `Make ${name} the owner of ${orgName}?`,
-                    points: [
-                      `${name} gets everything, including billing and closing the organisation.`,
-                      "You become an admin.",
-                      `Only ${name} can give ownership back.`,
-                      "You both get an email.",
-                    ],
-                    typeName: orgName,
-                    verb: "Make owner",
-                    danger: true,
-                    action: (confirmName) =>
-                      transferOwnership(member.personId, confirmName),
-                  });
-                },
-              });
-            if (
-              manageable &&
-              member.status === "invited" &&
-              mayManage(giver, member.role)
-            )
-              actions.push({
-                key: "resend",
-                label: "Resend invite",
-                icon: <Send size={20} />,
-                tone: "accent",
-                run: () =>
-                  void run(async () => {
-                    await resendInvite(member.inviteId);
-                    notify({
-                      id: ACTION_NOTICE,
-                      tone: "success",
-                      title: `Invite sent again to ${member.email ?? name}`,
-                      message: "The new link works for 7 days.",
-                    });
-                  }),
-              });
-            if (manageable)
-              actions.push(
-                member.status === "invited"
-                  ? {
-                      key: "revoke",
-                      label: "Revoke invite",
-                      icon: <X size={20} />,
-                      tone: "bad",
-                      run: () =>
-                        setConfirming({
-                          message: `Revoke the invite for ${name}? Its seat becomes free for someone else.`,
-                          verb: "Revoke invite",
-                          danger: true,
-                          action: () => revokeInvite(member.inviteId),
-                        }),
-                    }
-                  : {
-                      key: "remove",
-                      label: "Remove",
-                      icon: <Trash2 size={20} />,
-                      tone: "bad",
-                      run: () =>
-                        setConfirming({
-                          message: `Remove ${name} from the organisation? Their API keys stop working and their seat becomes free; their leads stay as they are. Their calls stay with the organisation.`,
-                          verb: "Remove",
-                          danger: true,
-                          action: () => removeMember(member.personId),
-                        }),
-                    },
-              );
+            const actions = memberActions(member);
             const phone = member.personId
               ? (capture?.get(member.personId) ?? null)
               : null;
@@ -2207,35 +2343,7 @@ function MembersPanel({
           })}
           {canManage && list === "invites" && members.status === "ready"
             ? expired.map((invite) => {
-                const may = mayManage(giver, invite.role);
-                const actions: MemberAction[] = may
-                  ? [
-                      {
-                        key: "resend",
-                        label: "Resend invite",
-                        icon: <Send size={20} />,
-                        tone: "accent",
-                        run: () =>
-                          void run(async () => {
-                            await resendInvite(invite.inviteId);
-                            notify({
-                              id: ACTION_NOTICE,
-                              tone: "success",
-                              title: `Invite sent again to ${invite.email}`,
-                              message: "The new link works for 7 days.",
-                            });
-                          }),
-                      },
-                      {
-                        key: "revoke",
-                        label: "Remove from list",
-                        icon: <X size={20} />,
-                        tone: "bad",
-                        run: () =>
-                          void run(() => revokeInvite(invite.inviteId)),
-                      },
-                    ]
-                  : [];
+                const actions = expiredActions(invite);
                 return (
                   <div
                     key={`expired:${invite.inviteId}`}

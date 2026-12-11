@@ -67,6 +67,14 @@ import { saveOwnDisplayName } from "./person-name-client";
 import { PersonWork } from "./person-work";
 import { SellerSections } from "./seller-profile";
 import { PersonSkeleton } from "./person-skeleton";
+import { useDesktopUi } from "../../shell/calm/desktop-ui";
+import {
+  DesktopPersonBack,
+  DesktopPersonBody,
+} from "../../desktop-shell/person-frame";
+import { PRIMARY } from "../../ds/page-kit";
+import calmKit from "../../ds/page-kit.module.css";
+import desktopPerson from "../../desktop-shell/person-frame.module.css";
 
 /** Reports read for outcomes and skills: this person's newest ready calls. */
 const REPORTS_READ = 12;
@@ -126,6 +134,7 @@ async function readPersonSummary(
 
 /** One person in the organisation: who they are, their calls and reports. */
 export function PersonView({ id }: { id: string }) {
+  const desktop = useDesktopUi();
   const access = useWorkspaceAccess();
   const authenticated = access?.authenticated === true;
   const current =
@@ -149,7 +158,12 @@ export function PersonView({ id }: { id: string }) {
       // says Team, the page's own title row names the person.
       pageName="Team"
     >
-      <div className={styles.page}>
+      <div
+        className={
+          desktop ? `${styles.page} ${desktopPerson.fullWidth}` : styles.page
+        }
+        data-vshell-profile-page={desktop ? "" : undefined}
+      >
         {access?.authenticated === false ? (
           <Empty
             icon={UserRound}
@@ -184,6 +198,7 @@ export function PersonView({ id }: { id: string }) {
             <PersonPage
               key={`${access.context.tenantId}:${id}`}
               id={id}
+              desktop={desktop}
               viewerId={access.context.personId}
               viewerRole={current?.role ?? "member"}
             />
@@ -196,10 +211,12 @@ export function PersonView({ id }: { id: string }) {
 
 function PersonPage({
   id,
+  desktop,
   viewerId,
   viewerRole,
 }: {
   id: string;
+  desktop: boolean;
   viewerId: string;
   viewerRole: OrgRole;
 }) {
@@ -312,7 +329,8 @@ function PersonPage({
     canManage &&
     !isYou &&
     member.role !== "owner" &&
-    (member.status === "invited" || mayManage(viewerRole, member.role));
+    ((!desktop && member.status === "invited") ||
+      mayManage(viewerRole, member.role));
 
   const phone =
     personId && capture.team
@@ -326,30 +344,195 @@ function PersonPage({
   const callsHref = personId
     ? `/analysis/calls?rep=${encodeURIComponent(personId)}`
     : null;
+  const phoneCard = phone ? (
+    <section className={family.card} aria-label="Phone setup">
+      <div className={family.row}>
+        <span className={family.tile}>
+          <Smartphone aria-hidden="true" />
+        </span>
+        <span className={family.rowText}>
+          <span className={family.rowTitle}>Phone setup</span>
+          <span className={family.chips}>
+            {phoneBadge ? (
+              <span className={family.chip} data-tone={phoneBadge.tone}>
+                {desktop && phone.call_log_off
+                  ? "Call logging off"
+                  : phone.state === "set_up" &&
+                      (!desktop || phoneBadge.tone === "good")
+                    ? "Call recording on"
+                    : phoneBadge.label}
+              </span>
+            ) : null}
+            {(phone.phones?.length
+              ? phone.phones
+              : phone.phone
+                ? [phone.phone]
+                : []
+            ).map((name) => (
+              <span key={name} className={family.chip}>
+                {name}
+              </span>
+            ))}
+            {phone.recording?.last_at ? (
+              <span className={family.chip}>
+                {`Last file ${new Date(phone.recording.last_at).toLocaleString(
+                  "en-IN",
+                  {
+                    day: "numeric",
+                    month: "short",
+                    hour: "numeric",
+                    minute: "2-digit",
+                    timeZone: "Asia/Kolkata",
+                  },
+                )}`}
+              </span>
+            ) : null}
+          </span>
+        </span>
+        <span />
+      </div>
+    </section>
+  ) : null;
+  const profile = personId ? (
+    <SellerSections
+      desktop={desktop}
+      personId={personId}
+      isYou={isYou}
+      canManage={can(viewerRole, "leads.manage")}
+      canSeeTeam={can(viewerRole, "team.view")}
+      firstName={firstName}
+      today={today}
+      cards={
+        desktop ? null : (
+          <>
+            {phoneCard}
+            {member && member.status === "active" ? (
+              <section className={family.card} aria-label="Role and access">
+                <div className={family.row}>
+                  <span className={family.tile}>
+                    <ShieldCheck aria-hidden="true" />
+                  </span>
+                  <span className={family.rowText}>
+                    <span className={family.rowTitle}>Role &amp; access</span>
+                    <span className={family.rowSub} data-wrap="">
+                      {roleLabel(member.role)}: {ROLE_HINT[member.role]}
+                    </span>
+                  </span>
+                  {canChangeRole ? (
+                    <button
+                      type="button"
+                      className={family.outline}
+                      disabled={busy}
+                      onClick={() => setRequest({ step: "role" })}
+                    >
+                      Change role
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                </div>
+              </section>
+            ) : null}
+          </>
+        )
+      }
+      overview={
+        <>
+          <PersonWork
+            key={personId}
+            personId={personId}
+            onToday={setToday}
+            saved={
+              activity.status === "ready" ? activity.value.data.listed : []
+            }
+          />
+          {activity.status === "ready" ? (
+            <details className={styles.reports}>
+              <summary className={styles.reportToggle}>
+                <span>
+                  Reports and coaching
+                  <small>
+                    {activity.value.data.reportsReady} ready · charts, skills
+                    and calls
+                  </small>
+                </span>
+                <ChevronRight size={18} aria-hidden="true" />
+              </summary>
+              <PersonActivityView
+                summary={activity.value}
+                personId={personId}
+                isYou={isYou}
+              />
+            </details>
+          ) : activity.status === "error" ? (
+            <p className={`${styles.quietLine} ${styles.retryLine}`}>
+              Reports are unavailable.{" "}
+              <button
+                type="button"
+                className={styles.retryChip}
+                onClick={retryActivity}
+              >
+                Try again
+              </button>
+            </p>
+          ) : activity.status === "loading" ? (
+            <p className={styles.quietLine}>Reading saved calls…</p>
+          ) : (
+            <p className={styles.quietLine}>
+              Reports appear after a recorded call is analysed.
+            </p>
+          )}
+        </>
+      }
+    />
+  ) : null;
+  const content =
+    member?.status === "invited" ? (
+      <Empty
+        icon={UserRound}
+        title="No calls yet: invitation sent"
+        text="Their calls, reports and charts appear here once they join and analyse a call."
+      />
+    ) : !sees ? (
+      <p className={styles.quietLine}>
+        You see your own calls and reports here, not a teammate&apos;s.
+      </p>
+    ) : personId ? (
+      profile
+    ) : null;
   return (
     <>
-      <Link
-        href="/settings/team"
-        className={styles.backLink}
-        aria-label="Back to Team"
-      >
-        <ArrowLeft size={18} aria-hidden="true" className={styles.backArrow} />
-        <ChevronLeft
-          size={24}
-          aria-hidden="true"
-          className={styles.backChevron}
-        />
-        <span className={styles.backTeam}>Team</span>
-        {/* A phone's title row is the person (the hero then skips the name). */}
-        {member ? (
-          <span className={styles.backName}>{memberName(member)}</span>
-        ) : null}
-      </Link>
+      {desktop ? (
+        <DesktopPersonBack />
+      ) : (
+        <Link
+          href="/settings/team"
+          className={styles.backLink}
+          aria-label="Back to Team"
+        >
+          <ArrowLeft
+            size={18}
+            aria-hidden="true"
+            className={styles.backArrow}
+          />
+          <ChevronLeft
+            size={24}
+            aria-hidden="true"
+            className={styles.backChevron}
+          />
+          <span className={styles.backTeam}>Team</span>
+          {/* A phone's title row is the person (the hero then skips the name). */}
+          {member ? (
+            <span className={styles.backName}>{memberName(member)}</span>
+          ) : null}
+        </Link>
+      )}
       {member ? (
         <PersonHeader
+          desktop={desktop}
           request={request}
           chips={
-            phoneBadge && member.status === "active" ? (
+            !desktop && phoneBadge && member.status === "active" ? (
               <span className={family.chip} data-tone={phoneBadge.tone}>
                 {phone?.state === "set_up" ? "Phone ready" : phoneBadge.label}
               </span>
@@ -357,7 +540,17 @@ function PersonPage({
           }
           actions={
             sees && callsHref && member.status === "active" ? (
-              <Link className={family.primary} href={callsHref}>
+              <Link
+                className={
+                  desktop
+                    ? isYou
+                      ? calmKit.button
+                      : calmKit.primary
+                    : family.primary
+                }
+                href={callsHref}
+                {...(desktop && !isYou ? PRIMARY : {})}
+              >
                 <Phone size={17} aria-hidden="true" />
                 {isYou ? "See my calls" : `See ${firstName}'s calls`}
               </Link>
@@ -401,154 +594,20 @@ function PersonPage({
       ) : (
         <PageHeader title="Person" />
       )}
-      {member?.status === "invited" ? (
-        <Empty
-          icon={UserRound}
-          title="No calls yet: invitation sent"
-          text="Their calls, reports and charts appear here once they join and analyse a call."
-        />
-      ) : !sees ? (
-        <p className={styles.quietLine}>
-          You see your own calls and reports here, not a teammate&apos;s.
-        </p>
-      ) : personId ? (
-        <SellerSections
-          personId={personId}
-          isYou={isYou}
-          canManage={can(viewerRole, "leads.manage")}
-          canSeeTeam={can(viewerRole, "team.view")}
-          firstName={firstName}
-          today={today}
-          cards={
-            <>
-              {phone ? (
-                <section className={family.card} aria-label="Phone setup">
-                  <div className={family.row}>
-                    <span className={family.tile}>
-                      <Smartphone aria-hidden="true" />
-                    </span>
-                    <span className={family.rowText}>
-                      <span className={family.rowTitle}>Phone setup</span>
-                      <span className={family.chips}>
-                        {phoneBadge ? (
-                          <span
-                            className={family.chip}
-                            data-tone={phoneBadge.tone}
-                          >
-                            {phone.state === "set_up"
-                              ? "Call recording on"
-                              : phoneBadge.label}
-                          </span>
-                        ) : null}
-                        {(phone.phones?.length
-                          ? phone.phones
-                          : phone.phone
-                            ? [phone.phone]
-                            : []
-                        ).map((name) => (
-                          <span key={name} className={family.chip}>
-                            {name}
-                          </span>
-                        ))}
-                        {phone.recording?.last_at ? (
-                          <span className={family.chip}>
-                            {`Last file ${new Date(
-                              phone.recording.last_at,
-                            ).toLocaleString("en-IN", {
-                              day: "numeric",
-                              month: "short",
-                              hour: "numeric",
-                              minute: "2-digit",
-                              timeZone: "Asia/Kolkata",
-                            })}`}
-                          </span>
-                        ) : null}
-                      </span>
-                    </span>
-                    <span />
-                  </div>
-                </section>
-              ) : null}
-              {member && member.status === "active" ? (
-                <section className={family.card} aria-label="Role and access">
-                  <div className={family.row}>
-                    <span className={family.tile}>
-                      <ShieldCheck aria-hidden="true" />
-                    </span>
-                    <span className={family.rowText}>
-                      <span className={family.rowTitle}>Role &amp; access</span>
-                      <span className={family.rowSub} data-wrap="">
-                        {roleLabel(member.role)}: {ROLE_HINT[member.role]}
-                      </span>
-                    </span>
-                    {canChangeRole ? (
-                      <button
-                        type="button"
-                        className={family.outline}
-                        disabled={busy}
-                        onClick={() => setRequest({ step: "role" })}
-                      >
-                        Change role
-                      </button>
-                    ) : (
-                      <span />
-                    )}
-                  </div>
-                </section>
-              ) : null}
-            </>
+      {desktop && member ? (
+        <DesktopPersonBody
+          member={member}
+          phone={phoneCard}
+          onRole={
+            canChangeRole ? () => setRequest({ step: "role" }) : undefined
           }
-          overview={
-            <>
-              <PersonWork
-                key={personId}
-                personId={personId}
-                onToday={setToday}
-                saved={
-                  activity.status === "ready" ? activity.value.data.listed : []
-                }
-              />
-              {activity.status === "ready" ? (
-                <details className={styles.reports}>
-                  <summary className={styles.reportToggle}>
-                    <span>
-                      Reports and coaching
-                      <small>
-                        {activity.value.data.reportsReady} ready · charts,
-                        skills and calls
-                      </small>
-                    </span>
-                    <ChevronRight size={18} aria-hidden="true" />
-                  </summary>
-                  <PersonActivityView
-                    summary={activity.value}
-                    personId={personId}
-                    isYou={isYou}
-                  />
-                </details>
-              ) : activity.status === "error" ? (
-                <p className={`${styles.quietLine} ${styles.retryLine}`}>
-                  Reports are unavailable.{" "}
-                  <button
-                    type="button"
-                    className={styles.retryChip}
-                    onClick={retryActivity}
-                  >
-                    Try again
-                  </button>
-                </p>
-              ) : activity.status === "loading" ? (
-                <p className={styles.quietLine}>Reading saved calls…</p>
-              ) : (
-                <p className={styles.quietLine}>
-                  Reports appear after a recorded call is analysed.
-                </p>
-              )}
-            </>
-          }
-        />
-      ) : null}
-      {member && manageable ? (
+        >
+          {content}
+        </DesktopPersonBody>
+      ) : (
+        content
+      )}
+      {!desktop && member && manageable ? (
         <button
           type="button"
           className={family.dangerText}

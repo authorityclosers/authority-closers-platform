@@ -39,9 +39,12 @@ import {
   type Week,
 } from "./person-data";
 import family from "../family.module.css";
+import { Initials } from "../family";
 import styles from "./person.module.css";
 import { PersonDisplayName } from "./person-display-name";
 import { PersonSettingsMenu } from "./person-settings-menu";
+import { DesktopPersonIdentity } from "../../desktop-shell/person-frame";
+import { teamRoleLabel } from "../../desktop-shell/team-roles";
 
 const shortDate = (at: number | string, dates: DisplayDates) =>
   new Intl.DateTimeFormat(dates.locale, {
@@ -59,6 +62,7 @@ export type PersonAction = { kind: "role"; role: OrgRole } | { kind: "remove" };
 
 export function PersonHeader({
   member,
+  desktop = false,
   isYou,
   test,
   canChangeRole,
@@ -80,6 +84,7 @@ export function PersonHeader({
       Remove from team); a new object each time. */
   request?: { step: "role" | "remove" } | null;
   member: OrgMember;
+  desktop?: boolean;
   isYou: boolean;
   test: boolean;
   canChangeRole: boolean;
@@ -119,6 +124,176 @@ export function PersonHeader({
       setStep("confirm");
     }
   }
+  const settingsMenu =
+    canChangeRole || canRemove || onRename ? (
+      <PersonSettingsMenu
+        desktop={desktop}
+        name={name}
+        open={step !== null}
+        onOpen={() => setStep("menu")}
+        onClose={close}
+        title={
+          step === "role"
+            ? "Change role"
+            : step === "rename"
+              ? "Display name"
+              : step === "confirm"
+                ? "Confirm change"
+                : "Person settings"
+        }
+        footer={
+          step === "confirm" && confirming ? (
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={busy}
+              onClick={() => {
+                onAction(confirming);
+                close();
+              }}
+            >
+              {confirming.kind === "remove"
+                ? invited
+                  ? "Revoke invitation"
+                  : "Remove person"
+                : "Change role"}
+            </button>
+          ) : step === "rename" ? (
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={!valid || savingName}
+              onClick={async () => {
+                if (!onRename || savingName) return;
+                setSavingName(true);
+                try {
+                  await onRename(draft.trim());
+                  close();
+                } catch {
+                  // Keep the draft open; the caller reports the save error.
+                } finally {
+                  setSavingName(false);
+                }
+              }}
+            >
+              {savingName ? "Saving…" : "Save display name"}
+            </button>
+          ) : undefined
+        }
+      >
+        <div className={styles.menuChoices}>
+          {step === "menu" ? (
+            <>
+              {onRename ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraft(name);
+                    setStep("rename");
+                  }}
+                >
+                  Rename
+                </button>
+              ) : null}
+              {canChangeRole ? (
+                <button type="button" onClick={() => setStep("role")}>
+                  Change role
+                </button>
+              ) : null}
+              {canRemove ? (
+                <button
+                  type="button"
+                  onClick={() => confirm({ kind: "remove" })}
+                >
+                  {invited ? "Revoke invitation" : "Remove person"}
+                </button>
+              ) : null}
+            </>
+          ) : null}
+          {step === "role" ? (
+            <div role="group" aria-label={`Role for ${name}`}>
+              {roleChoices.map((role) => (
+                <button
+                  key={role}
+                  type="button"
+                  aria-pressed={role === member.role}
+                  disabled={busy || role === member.role}
+                  onClick={() => confirm({ kind: "role", role })}
+                >
+                  {ROLE_LABEL[role]}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {step === "confirm" && confirming ? (
+            <>
+              <p>
+                {confirming.kind === "remove"
+                  ? invited
+                    ? `Revoke ${name}'s invitation?`
+                    : `Remove ${name}? Their API keys stop working; their leads stay as they are. Their calls stay with the organisation.`
+                  : `Make ${name} ${ROLE_LABEL[confirming.role].toLowerCase()}?`}
+              </p>
+              <button type="button" onClick={() => setStep("menu")}>
+                Cancel
+              </button>
+            </>
+          ) : null}
+          {step === "rename" ? (
+            <label className={styles.renameField}>
+              <span>Display name</span>
+              <input
+                value={draft}
+                maxLength={40}
+                autoCapitalize="words"
+                autoComplete="name"
+                onChange={(event) => setDraft(event.target.value)}
+                aria-describedby="display-name-limit"
+              />
+              <small id="display-name-limit">
+                Use 1–40 characters. This is the name shown to the team.
+              </small>
+              {!valid ? (
+                <small role="alert">
+                  Enter a display name of 40 characters or fewer.
+                </small>
+              ) : null}
+            </label>
+          ) : null}
+          {step === "menu" && member.joinedAt ? (
+            <p className={styles.menuHint}>
+              Joined {callDate(member.joinedAt, undefined, dates)}
+            </p>
+          ) : null}
+        </div>
+      </PersonSettingsMenu>
+    ) : null;
+  if (desktop)
+    return (
+      <DesktopPersonIdentity
+        name={name}
+        self={isYou}
+        avatar={
+          <Initials
+            name={name}
+            size={92}
+            id={member.personId ?? member.inviteId}
+            photo={photoUrl}
+          />
+        }
+        labels={
+          <>
+            {teamRoleLabel(member.role)}
+            {isYou ? " · you" : null}
+            {invited ? " · Waiting to join" : null}
+            {test ? " · Test account" : null}
+            {chips}
+          </>
+        }
+        calls={actions}
+        more={settingsMenu}
+      />
+    );
   return (
     <header className={`${family.hero} ${styles.header}`}>
       <Avatar name={name} size={64} photoUrl={photoUrl} />
@@ -161,148 +336,7 @@ export function PersonHeader({
           {actions}
         </div>
       ) : null}
-      {canChangeRole || canRemove || onRename ? (
-        <PersonSettingsMenu
-          name={name}
-          open={step !== null}
-          onOpen={() => setStep("menu")}
-          onClose={close}
-          title={
-            step === "role"
-              ? "Change role"
-              : step === "rename"
-                ? "Display name"
-                : step === "confirm"
-                  ? "Confirm change"
-                  : "Person settings"
-          }
-          footer={
-            step === "confirm" && confirming ? (
-              <button
-                type="button"
-                className={styles.primary}
-                disabled={busy}
-                onClick={() => {
-                  onAction(confirming);
-                  close();
-                }}
-              >
-                {confirming.kind === "remove"
-                  ? invited
-                    ? "Revoke invitation"
-                    : "Remove person"
-                  : "Change role"}
-              </button>
-            ) : step === "rename" ? (
-              <button
-                type="button"
-                className={styles.primary}
-                disabled={!valid || savingName}
-                onClick={async () => {
-                  if (!onRename || savingName) return;
-                  setSavingName(true);
-                  try {
-                    await onRename(draft.trim());
-                    close();
-                  } catch {
-                    // Keep the draft open; the caller reports the save error.
-                  } finally {
-                    setSavingName(false);
-                  }
-                }}
-              >
-                {savingName ? "Saving…" : "Save display name"}
-              </button>
-            ) : undefined
-          }
-        >
-          <div className={styles.menuChoices}>
-            {step === "menu" ? (
-              <>
-                {onRename ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDraft(name);
-                      setStep("rename");
-                    }}
-                  >
-                    Rename
-                  </button>
-                ) : null}
-                {canChangeRole ? (
-                  <button type="button" onClick={() => setStep("role")}>
-                    Change role
-                  </button>
-                ) : null}
-                {canRemove ? (
-                  <button
-                    type="button"
-                    onClick={() => confirm({ kind: "remove" })}
-                  >
-                    {invited ? "Revoke invitation" : "Remove person"}
-                  </button>
-                ) : null}
-              </>
-            ) : null}
-            {step === "role" ? (
-              <div role="group" aria-label={`Role for ${name}`}>
-                {roleChoices.map((role) => (
-                  <button
-                    key={role}
-                    type="button"
-                    aria-pressed={role === member.role}
-                    disabled={busy || role === member.role}
-                    onClick={() => confirm({ kind: "role", role })}
-                  >
-                    {ROLE_LABEL[role]}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            {step === "confirm" && confirming ? (
-              <>
-                <p>
-                  {confirming.kind === "remove"
-                    ? invited
-                      ? `Revoke ${name}'s invitation?`
-                      : `Remove ${name}? Their API keys stop working; their leads stay as they are. Their calls stay with the organisation.`
-                    : `Make ${name} ${ROLE_LABEL[confirming.role].toLowerCase()}?`}
-                </p>
-                <button type="button" onClick={() => setStep("menu")}>
-                  Cancel
-                </button>
-              </>
-            ) : null}
-            {step === "rename" ? (
-              <label className={styles.renameField}>
-                <span>Display name</span>
-                <input
-                  value={draft}
-                  maxLength={40}
-                  autoCapitalize="words"
-                  autoComplete="name"
-                  onChange={(event) => setDraft(event.target.value)}
-                  aria-describedby="display-name-limit"
-                />
-                <small id="display-name-limit">
-                  Use 1–40 characters. This is the name shown to the team.
-                </small>
-                {!valid ? (
-                  <small role="alert">
-                    Enter a display name of 40 characters or fewer.
-                  </small>
-                ) : null}
-              </label>
-            ) : null}
-            {step === "menu" && member.joinedAt ? (
-              <p className={styles.menuHint}>
-                Joined {callDate(member.joinedAt, undefined, dates)}
-              </p>
-            ) : null}
-          </div>
-        </PersonSettingsMenu>
-      ) : null}
+      {settingsMenu}
     </header>
   );
 }

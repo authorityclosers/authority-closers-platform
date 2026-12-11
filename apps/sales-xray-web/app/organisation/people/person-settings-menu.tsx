@@ -3,11 +3,13 @@
 import { MoreHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
 import { Sheet } from "../../ui/sheet";
+import { Drawer } from "../../ds/drawer";
 import styles from "./person.module.css";
 
 /** Reusable person settings entry point; pickers and confirmations are steps in one sheet. */
 export function PersonSettingsMenu({
   name,
+  desktop = false,
   open,
   onOpen,
   onClose,
@@ -16,6 +18,7 @@ export function PersonSettingsMenu({
   footer,
 }: {
   name: string;
+  desktop?: boolean;
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
@@ -34,9 +37,15 @@ export function PersonSettingsMenu({
       >
         <MoreHorizontal size={21} aria-hidden />
       </button>
-      <Sheet open={open} onClose={onClose} title={title} footer={footer}>
-        {children}
-      </Sheet>
+      {desktop ? (
+        <Drawer open={open} onClose={onClose} title={title} footer={footer}>
+          {children}
+        </Drawer>
+      ) : (
+        <Sheet open={open} onClose={onClose} title={title} footer={footer}>
+          {children}
+        </Sheet>
+      )}
     </>
   );
 }

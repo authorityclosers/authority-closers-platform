@@ -64,6 +64,7 @@ import { notify } from "../../notice-center";
 import { PersonCapture } from "./person-capture";
 import family from "../family.module.css";
 import styles from "./seller-profile.module.css";
+import personFrame from "../../desktop-shell/person-frame.module.css";
 
 export type SellerTab = "overview" | "leads" | "settings";
 const TABS: SellerTab[] = ["overview", "leads", "settings"];
@@ -119,6 +120,7 @@ const problem = (id: string, title: string, reason: unknown) =>
 
 export function SellerSections({
   personId,
+  desktop = false,
   firstName,
   isYou,
   canManage,
@@ -128,6 +130,7 @@ export function SellerSections({
   cards = null,
 }: {
   personId: string;
+  desktop?: boolean;
   firstName: string;
   isYou: boolean;
   canManage: boolean;
@@ -179,7 +182,7 @@ export function SellerSections({
       ? [
           {
             key: "settings",
-            label: "Settings",
+            label: desktop ? "Lead settings" : "Settings",
             icon: <SlidersHorizontal aria-hidden />,
           },
         ]
@@ -202,7 +205,9 @@ export function SellerSections({
   return (
     <DsScope className={styles.scope}>
       <div
-        className={`${family.switch} ${styles.tabs}`}
+        className={
+          desktop ? personFrame.tabs : `${family.switch} ${styles.tabs}`
+        }
         role="tablist"
         aria-label={`${firstName}'s profile`}
       >
@@ -242,7 +247,9 @@ export function SellerSections({
           <>
             <div
               className={styles.overviewTop}
-              data-two={cards || canManage || isYou ? "" : undefined}
+              data-two={
+                !desktop && (cards || canManage || isYou) ? "" : undefined
+              }
             >
               <div className={styles.column}>
                 <section className={family.card} aria-label="Today">

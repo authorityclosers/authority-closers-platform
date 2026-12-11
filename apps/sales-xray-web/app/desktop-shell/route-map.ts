@@ -335,7 +335,7 @@ export function calmPanel(
         items.push({
           key: "invite",
           label: "Invite people",
-          href: "/settings/team",
+          href: "/settings/team?invite=1",
         });
       return [{ key: "shortcuts", title: "Shortcuts", items }];
     }

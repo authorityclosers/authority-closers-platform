@@ -1,0 +1,126 @@
+/* Ported from Vitals OS (Vitals Technology Pvt Ltd) ui-shell/kit, eb359fae4, for Authority Closers Sales X-Ray under the owner's instruction of 11 Dec 2026. */
+@media (min-width: 900px) {
+  .fullWidth[data-vshell-profile-page] {
+    max-width: 1240px;
+    margin-inline: auto;
+  }
+  .profile {
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--lx-line);
+    border-radius: 16px;
+    background: var(--lx-surface);
+  }
+  .cover {
+    height: 106px;
+    background: linear-gradient(
+      125deg,
+      color-mix(in srgb, var(--lx-home-emerald) 35%, var(--lx-surface)),
+      var(--lx-home-emerald-soft) 50%,
+      var(--lx-home-sky-soft)
+    );
+  }
+  .identity {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 12px 18px;
+    padding: 0 20px 18px;
+    min-width: 0;
+  }
+  .avatar {
+    flex: none;
+    display: grid;
+    margin-block-start: -40px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 4px var(--lx-surface);
+    background: var(--lx-surface);
+  }
+  .avatar > i {
+    font: var(--sx-text-kpi);
+  }
+  .who {
+    display: grid;
+    flex: 1 1 220px;
+    gap: 5px;
+    min-width: min(220px, 100%);
+    padding-block-start: 12px;
+  }
+  .who h1 {
+    margin: 0;
+    color: var(--lx-ink);
+    font: var(--sx-text-title);
+    overflow-wrap: anywhere;
+  }
+  .labels,
+  .actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .labels {
+    color: var(--lx-muted);
+    font: var(--sx-text-secondary);
+  }
+  .actions {
+    padding-block-start: 8px;
+  }
+  .back {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    gap: 5px;
+    color: var(--lx-muted);
+    font: var(--sx-text-label);
+    text-decoration: none;
+  }
+  .body {
+    min-width: 0;
+  }
+  .body aside > * {
+    min-width: 0;
+  }
+  .body aside a {
+    color: var(--lx-teal);
+    overflow-wrap: anywhere;
+  }
+  .tabs {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    border-bottom: 1px solid var(--lx-line);
+  }
+  .tabs button {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 35px;
+    padding: 0 3px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--lx-muted);
+    font: var(--sx-text-label);
+    cursor: pointer;
+  }
+  .tabs button[aria-selected="true"] {
+    border-bottom-color: var(--lx-teal);
+    color: var(--lx-ink);
+    font-weight: 650;
+  }
+  .visibility {
+    color: var(--lx-ink);
+    font: var(--sx-text-label);
+  }
+  .visibility summary {
+    cursor: pointer;
+  }
+}
+@media (min-width: 900px) and (pointer: fine) {
+  .back:hover {
+    color: var(--lx-teal);
+    text-decoration: underline;
+  }
+}
