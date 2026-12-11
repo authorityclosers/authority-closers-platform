@@ -1010,6 +1010,13 @@
   .formName {
     grid-area: 1 / 2 / 2 / -1;
   }
+  .formRow .formActions {
+    grid-area: 1 / 3;
+    justify-self: end;
+  }
+  .formName {
+    padding-inline-end: 42px;
+  }
   .reason {
     grid-area: 2 / 2 / 3 / -1;
     flex-wrap: wrap;
@@ -1042,6 +1049,12 @@
     flex-basis: 100%;
     padding-inline-start: 32px;
   }
+  .ownerPicker {
+    grid-area: 5 / 2 / 6 / -1;
+  }
+  .contextPlan {
+    display: none;
+  }
   .reviewRow {
     grid-template-columns: 1fr auto;
   }
@@ -1050,6 +1063,304 @@
   }
   .connectedTitle {
     align-items: start;
+  }
+}
+
+.planHeading {
+  margin: 20px 0 9px !important;
+}
+.planGrid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.planGrid[data-layout="two"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.planOption,
+.teamStrip {
+  border: 1px solid var(--lx-line);
+  border-radius: 14px;
+  background: var(--lx-surface);
+  padding: 14px;
+}
+.planOption {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  cursor: pointer;
+  text-align: start;
+}
+.planOption[data-picked="true"] {
+  border-color: var(--lx-teal);
+  background: var(--lx-teal-tint);
+  box-shadow: 0 0 0 1px var(--lx-teal);
+}
+.planOption svg {
+  flex: none;
+  color: var(--lx-teal);
+}
+.planPicker,
+.ownerPicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font: var(--sx-text-label);
+}
+.ownerPicker {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+}
+.ownerPicker > div {
+  min-width: 0;
+  width: 100%;
+}
+.ownerPicker button {
+  width: 100%;
+}
+.teamStrip {
+  margin-top: 12px;
+}
+.teamHeader,
+.teamPeople,
+.teamPerson label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+.teamHeader {
+  justify-content: space-between;
+}
+.teamPeople {
+  margin-top: 12px;
+}
+.teamPerson {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 8px;
+  background: var(--sx-fill-soft);
+  padding: 5px 8px;
+}
+.teamPerson input[type="number"] {
+  width: 58px;
+}
+
+.formActions {
+  position: relative;
+}
+.iconButton {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  min-height: 30px;
+  min-width: 30px;
+  border-radius: 8px;
+}
+.iconButton:hover {
+  background: var(--sx-fill);
+}
+.actionMenu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 187px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  padding: 5px;
+  border-radius: 11px;
+  border: 1px solid var(--lx-line);
+  background: var(--lx-surface);
+  box-shadow: var(--sx-shadow-float);
+}
+.actionMenu:popover-open {
+  display: grid;
+}
+.actionMenu > b {
+  padding: 6px 9px;
+  font: var(--sx-text-meta);
+  color: var(--lx-muted);
+}
+.screen .actionMenu :where(button, a) {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  border: none;
+  background: transparent;
+  border-radius: 7px;
+  padding: 8px;
+  white-space: nowrap;
+  font: var(--sx-text-label);
+  color: var(--lx-ink);
+}
+.actionMenu :where(button, a):hover {
+  background: var(--sx-fill) !important;
+}
+.actionMenu button:disabled {
+  opacity: 0.5;
+}
+.copyStatus {
+  position: absolute;
+  inset-inline-end: 0;
+  min-width: max-content;
+  background: var(--lx-surface);
+  z-index: 2;
+  padding: 5px;
+  border-radius: 6px;
+}
+.drawer {
+  max-width: min(440px, 100%);
+  height: 100%;
+  max-height: none;
+  width: 100%;
+  inset: 0 0 0 auto;
+  margin: 0;
+  border: none;
+  background: var(--lx-surface);
+  color: var(--lx-ink);
+  padding: 0;
+}
+.drawer[open] {
+  display: flex;
+  flex-direction: column;
+}
+.drawer::backdrop {
+  background: color-mix(in oklab, var(--lx-ink) 45%, transparent);
+}
+.drawerHeader,
+.drawerBody,
+.drawerFooter {
+  padding: 15px 19px;
+}
+.drawerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.drawerBody {
+  flex: 1;
+  overflow: auto;
+}
+.drawerBody .stats {
+  margin-top: 12px;
+}
+.drawerFooter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  border-top: 1px solid var(--lx-line);
+  padding-bottom: max(15px, env(safe-area-inset-bottom));
+}
+.drawerFooter p {
+  flex-basis: 100%;
+  color: var(--lx-muted);
+  font: var(--sx-text-meta);
+}
+.questions {
+  list-style: none;
+  padding: 0;
+}
+.questions li {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--lx-line);
+}
+
+.manageStats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+.manageStats > div {
+  background: var(--lx-surface);
+  border-radius: 12px;
+  padding: 11px;
+  border: 1px solid var(--lx-line);
+}
+.manageGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr);
+  gap: 14px;
+}
+.manageGrid aside {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.manageHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px;
+}
+.manageTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 5px 9px;
+}
+.manageTabs button {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--sx-fill-soft);
+  font: var(--sx-text-meta);
+}
+.manageTabs button[aria-pressed="true"] {
+  color: var(--lx-teal);
+  background: var(--lx-teal-tint);
+}
+.manageRow {
+  display: grid;
+  grid-template-columns:
+    minmax(95px, 1fr) minmax(80px, 0.9fr) minmax(90px, 1fr)
+    auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--lx-line);
+  font: var(--sx-text-meta);
+}
+.manageRow .secondary {
+  min-height: 32px;
+  padding-inline: 7px;
+}
+.manageRow button:disabled {
+  opacity: 0.55;
+}
+@media (max-width: 899px) {
+  .planGrid,
+  .planGrid[data-layout="two"],
+  .manageGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .planPicker {
+    flex-wrap: wrap;
+  }
+  .manageStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .manageRow {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .manageRow > :nth-child(2),
+  .manageRow > :nth-child(3) {
+    grid-column: 1;
+  }
+  .manageRow > :nth-child(4) {
+    grid-column: 2;
+    grid-row: 1 / 4;
+  }
+  .manageRow > :nth-child(5) {
+    grid-column: 3;
+    grid-row: 1 / 4;
   }
 }
 
@@ -1111,12 +1422,15 @@
 
 .scope,
 .hiddenLine summary,
+.planPreview,
+.planHeading,
 .timeline li {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.scope svg {
+.scope svg,
+.planPreview svg {
   color: var(--lx-teal);
   flex: none;
 }
@@ -1162,6 +1476,46 @@
 .sheetFilters {
   display: grid;
   gap: 10px;
+}
+.planHeading {
+  margin: 25px 0 11px !important;
+}
+.planHeading i {
+  display: grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 50%;
+  font: var(--sx-text-meta);
+  background: var(--lx-ink);
+  color: var(--lx-surface);
+}
+.planOption {
+  min-height: 91px;
+  box-shadow: var(--sx-shadow-1);
+}
+.planIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--lx-teal-tint);
+  color: var(--lx-teal);
+}
+.planPicker {
+  margin-bottom: 8px;
+}
+.planPreview {
+  flex-wrap: wrap;
+  margin-top: 20px;
+  min-height: 52px;
+  padding: 10px 16px;
+  border: 1px solid var(--lx-line);
+  border-radius: 12px;
+  background: var(--lx-teal-tint);
+  font: var(--sx-text-label);
 }
 .connectedIcon {
   display: grid;
@@ -1209,11 +1563,88 @@
     inline-size: 48px;
     block-size: 48px;
   }
+  .planOption {
+    min-height: 74px;
+  }
 }
 @media (min-width: 900px) and (max-width: 1080px) {
   .formTable[data-assignment="true"] {
     --form-cols: 20px minmax(100px, 1fr) minmax(100px, 1fr) 100px 75px
       max-content minmax(100px, 0.8fr) 30px;
+  }
+}
+
+.manageTitle {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 14px 0 20px;
+}
+.manageTitle .pageIcon {
+  width: 64px;
+  height: 64px;
+}
+.manageTitle h1 {
+  margin: 0;
+  font: var(--sx-text-title);
+}
+.manageTitle > button {
+  margin-inline-start: auto;
+  flex: none;
+}
+.manageStats > div {
+  min-width: 0;
+}
+.manageStats > div small + b + small {
+  display: inline;
+}
+.manageColumns,
+.manageRow {
+  display: grid;
+  grid-template-columns:
+    minmax(135px, 1fr) minmax(104px, 0.64fr)
+    minmax(70px, 0.46fr) 44px auto 30px;
+  gap: 9px;
+  align-items: center;
+  padding: 9px 13px;
+}
+.manageColumns {
+  color: var(--lx-muted);
+  font: var(--sx-text-meta);
+  border-block-start: 1px solid var(--lx-line);
+  background: var(--sx-fill-soft);
+}
+.manageRow > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 899px) {
+  .manageTitle {
+    flex-wrap: wrap;
+  }
+  .manageTitle > button {
+    margin: 0;
+  }
+  .manageColumns {
+    display: none;
+  }
+  .manageRow {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .manageRow > :nth-child(2),
+  .manageRow > :nth-child(3),
+  .manageRow > :nth-child(4) {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .manageRow > :nth-child(4)::after {
+    content: " leads in 7 days";
+  }
+  .manageRow > :nth-child(5) {
+    grid-area: 1 / 2 / 5;
+  }
+  .manageRow > :nth-child(6) {
+    grid-area: 1 / 3 / 5;
   }
 }
 
@@ -1227,9 +1658,47 @@
 .reviewChoice {
   grid-column: 2 / -1;
 }
+.pause {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--lx-line);
+}
+.pause button {
+  flex: none;
+}
 @media (max-width: 899px) {
   .reviewChoice {
     grid-column: 1 / -1;
+  }
+}
+
+.waitingBanner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 13px;
+  margin: 0 0 14px;
+  border: 1px solid var(--sx-tone-action);
+  border-radius: 14px;
+  background: var(--sx-tone-action-soft);
+  font: var(--sx-text-secondary);
+}
+.waitingBanner svg {
+  flex: none;
+  color: var(--sx-tone-action);
+}
+.waitingBanner button {
+  margin-inline-start: auto;
+  flex: none;
+}
+@media (max-width: 899px) {
+  .waitingBanner {
+    flex-wrap: wrap;
+  }
+  .waitingBanner > span {
+    flex: 1;
   }
 }
 
@@ -1266,7 +1735,15 @@
   .lastLead {
     max-width: 128px;
   }
-  .stage[data-step="done"] > .context {
+  .stage[data-step="done"] > .context,
+  .stage[data-step="done"] .setupDetails,
+  .timeline li > small:last-child {
     display: none;
+  }
+  .timeline li {
+    min-height: 49px;
+  }
+  .pause {
+    margin-top: 8px;
   }
 }

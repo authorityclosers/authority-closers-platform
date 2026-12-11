@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Info } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { readRouting, type Routing } from "../leads/routing-client";
 import { can } from "../organisation/roles";
 import { useWorkspaceAccess } from "../workspace-access";
 import {
@@ -24,12 +25,16 @@ import { FormPicker } from "./forms";
 import { Footer, Frame } from "./frame";
 import { Done, Review } from "./results";
 import { PagePicker, Sources } from "./sources";
+import { planFrom, RoutePlan, type Plan } from "./plan";
+import { ManagePage } from "./manage";
 import styles from "./wizard.module.css";
 
 const back: Partial<Record<Step, Step>> = {
   page: "source",
-  forms: "page",
+  plan: "page",
+  forms: "plan",
   review: "forms",
+  manage: "page",
 };
 const returns: Record<string, string> = {
   apps: "/settings/apps",
@@ -96,6 +101,8 @@ function WorkspaceWizard({
   const [draft, setDraft] = useState<Draft | null>(() =>
     typeof window === "undefined" ? null : readDraft(storageKey),
   );
+  const [routing, setRouting] = useState<Routing>();
+  const [routingError, setRoutingError] = useState("");
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
   const [formList, setFormList] = useState<{ page: string; rows: Form[] }>();
   const [pageError, setPageError] = useState("");
@@ -107,18 +114,82 @@ function WorkspaceWizard({
   const ordered = [...(catalogue?.pages ?? [])].sort(
     (a, b) => Number(a.active) - Number(b.active) || b.leads_7 - a.leads_7,
   );
+  const requested = params.get("page");
   const page =
-    ordered.find((item) => item.page_id === draft?.page) ??
+    (step === "manage" && requested
+      ? ordered.find((item) => item.page_id === requested && item.active)
+      : ordered.find((item) => item.page_id === draft?.page)) ??
     (step === "page" ? ordered[0] : undefined);
   const pageId = page?.page_id;
-  const needsForms = step === "forms" || step === "review" || step === "done";
+  const needsForms =
+    step === "forms" ||
+    step === "review" ||
+    step === "done" ||
+    step === "manage";
+  const needsRouting =
+    step === "plan" ||
+    step === "forms" ||
+    step === "review" ||
+    step === "manage";
   const forms = formList?.page === pageId ? formList?.rows : undefined;
+  const plan =
+    page && routing
+      ? planFrom(draft?.page === pageId ? draft : null, page, routing.revision)
+      : undefined;
+  const all =
+    !!plan &&
+    plan.mode !== "forms" &&
+    (draft?.formScope === "all" ||
+      (draft?.formScope === undefined &&
+        (page?.active ? page.forms === "all" : !!draft?.plan)));
+  const people = routing?.people ?? [];
   const selected =
     page && forms ? (draft?.forms ?? initialForms(page, forms)) : [];
   const picked =
     forms?.filter(
-      (form) => form.status === "ACTIVE" && selected.includes(form.id),
+      (form) => form.status === "ACTIVE" && (all || selected.includes(form.id)),
     ) ?? [];
+  const assignments = Object.fromEntries(
+    picked.flatMap((form) => {
+      const id = plan?.by_form[form.id];
+      return id && people.some((person) => person.person_id === id)
+        ? [[form.id, id]]
+        : [];
+    }),
+  );
+  const validPeople =
+    !!plan?.people.length &&
+    plan.people.every((id) => people.some((person) => person.person_id === id));
+  const validRecipients =
+    !!plan &&
+    (plan.mode === "forms"
+      ? picked.length === Object.keys(assignments).length
+      : validPeople &&
+        (!plan.shares.length ||
+          plan.shares.reduce((a, b) => a + b, 0) === 100));
+  const validPlan = (all || picked.length > 0) && validRecipients;
+  const routeNames = plan?.people
+    .map((id) => people.find((person) => person.person_id === id)?.name)
+    .filter(Boolean);
+  const missingAssignments = picked.length - Object.keys(assignments).length;
+  const routingIssue = !validPeople
+    ? plan?.mode === "team"
+      ? "Choose at least one salesperson for the team."
+      : "Choose a salesperson to continue."
+    : "Set each person’s share so they add up to 100%.";
+  const formIssue = !picked.length
+    ? "Pick at least one form to continue."
+    : plan?.mode === "forms"
+      ? `Pick a salesperson for ${amount(missingAssignments, "form")} to continue.`
+      : routingIssue;
+  const routes =
+    plan?.mode === "forms"
+      ? "A salesperson for each form"
+      : plan?.mode === "team"
+        ? plan.shares.length
+          ? "Your team shares leads"
+          : "Your team takes turns"
+        : routeNames?.join(", ") || "Choose a salesperson";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -164,25 +235,58 @@ function WorkspaceWizard({
     return () => controller.abort();
   }, [needsForms, pageId, attempt]);
 
+  useEffect(() => {
+    if (!needsRouting) return;
+    const control = new AbortController();
+    readRouting(control.signal)
+      .then((value) => {
+        if (!control.signal.aborted) {
+          setRouting(value);
+          setRoutingError("");
+        }
+      })
+      .catch((error) => {
+        if (!control.signal.aborted)
+          setRoutingError(
+            error instanceof Error
+              ? error.message
+              : "Couldn’t read the lead rules.",
+          );
+      });
+    return () => control.abort();
+  }, [needsRouting, attempt]);
+
+  function updatePlan(value: Plan) {
+    if (pageId)
+      remember({
+        ...draft,
+        page: pageId,
+        plan: value,
+        formScope: all && value.mode !== "forms" ? "all" : "picked",
+        completed: false,
+      });
+  }
+
   function remember(next: Draft) {
     setDraft(next);
     saveDraft(storageKey, next);
   }
 
   function pick(id: string) {
-    if (id !== draft?.page) remember({ page: id });
+    if (id !== draft?.page || draft.completed) {
+      remember({ page: id });
+    }
   }
 
   async function turnOn() {
-    if (!pageId || !picked.length || writing.current) return;
+    if (!pageId || !plan || !validPlan || writing.current) return;
     writing.current = true;
     setBusy(true);
     setSaveError("");
     try {
-      await connect(
-        pageId,
-        picked.map((form) => form.id),
-      );
+      const choices = all ? "all" : picked.map((form) => form.id);
+      const command = { ...plan, by_form: all ? {} : assignments };
+      await connect(pageId, choices, command);
       setCatalogue(
         (current) =>
           current && {
@@ -192,7 +296,10 @@ function WorkspaceWizard({
                 ? {
                     ...item,
                     active: true,
-                    forms: picked.map((form) => form.id),
+                    forms: choices,
+                    routing: command,
+                    paused_forms: [],
+                    paused: false,
                     forms_sending: picked.length,
                   }
                 : item,
@@ -202,8 +309,10 @@ function WorkspaceWizard({
       remember({
         page: pageId,
         forms: picked.map((form) => form.id),
-        completed: true,
+        plan: command,
+        formScope: all ? "all" : "picked",
         testForm: draft?.testForm,
+        completed: true,
       });
       setAttempt((value) => value + 1);
       router.push(stepHref("done"));
@@ -225,17 +334,22 @@ function WorkspaceWizard({
     body = (
       <Sources catalogue={catalogue} resume={!!draft && !draft.completed} />
     );
-  } else if (pageError || (needsForms && formsError && !forms)) {
+  } else if (
+    pageError ||
+    (needsForms && formsError && !forms) ||
+    (needsRouting && routingError)
+  ) {
     body = (
       <>
         <h1>Couldn’t open this step</h1>
-        <p role="alert">{pageError || formsError}</p>
+        <p role="alert">{pageError || formsError || routingError}</p>
         <button
           className={styles.secondary}
           type="button"
           onClick={() => {
             setPageError("");
             setFormsError("");
+            setRoutingError("");
             setAttempt((value) => value + 1);
           }}
         >
@@ -257,12 +371,12 @@ function WorkspaceWizard({
     );
     footer = (
       <Footer
-        label="Next: choose forms"
+        label="Next: leads plan"
         disabled={!pageId}
         onNext={() => {
           if (!pageId) return;
           pick(pageId);
-          router.push(stepHref("forms"));
+          router.push(stepHref("plan"));
         }}
       >
         <Info size={16} />
@@ -278,6 +392,38 @@ function WorkspaceWizard({
         </Link>
       </>
     );
+  } else if (needsRouting && (!plan || !routing)) {
+    body = <h1>Loading lead rules…</h1>;
+  } else if (step === "plan" && plan) {
+    body = (
+      <RoutePlan
+        page={page}
+        plan={plan}
+        people={people}
+        update={updatePlan}
+        all={all}
+        setAll={(value) =>
+          remember({
+            ...draft,
+            page: page.page_id,
+            formScope: value ? "all" : "picked",
+            completed: false,
+          })
+        }
+      />
+    );
+    footer = (
+      <Footer
+        label={all ? "Next: review" : "Next: choose forms"}
+        to={stepHref(all ? "review" : "forms")}
+        disabled={plan.mode !== "forms" && !validRecipients}
+      >
+        <Info size={16} />
+        {plan.mode !== "forms" && !validRecipients
+          ? routingIssue
+          : "Nothing is turned on until the last step."}
+      </Footer>
+    );
   } else if (!forms) {
     body = <h1>Loading this Page’s forms…</h1>;
   } else if (step === "forms") {
@@ -287,20 +433,37 @@ function WorkspaceWizard({
         page={page}
         forms={forms}
         selected={selected}
-        change={(ids) => remember({ ...draft, page: page.page_id, forms: ids })}
+        change={(ids) =>
+          remember({ ...draft, page: page.page_id, forms: ids, plan })
+        }
+        planLabel={routes}
+        people={people}
+        byForm={plan?.by_form ?? {}}
+        assign={
+          plan?.mode === "forms"
+            ? (ids, id) =>
+                updatePlan({
+                  ...plan,
+                  by_form: {
+                    ...plan.by_form,
+                    ...Object.fromEntries(ids.map((form) => [form, id])),
+                  },
+                })
+            : undefined
+        }
       />
     );
     footer = (
       <Footer
         label="Next: review"
         to={stepHref("review")}
-        disabled={!picked.length}
+        disabled={!validPlan}
       >
         <b>{amount(picked.length, "form")} selected</b>
         <span role="status">
-          {picked.length
+          {validPlan
             ? `Leads from the other ${amount(forms.length - picked.length, "form")} wait for you to assign. Nothing is lost.`
-            : "Pick at least one form to continue."}
+            : formIssue}
         </span>
       </Footer>
     );
@@ -311,10 +474,20 @@ function WorkspaceWizard({
           page={page}
           picked={picked}
           total={forms.length}
+          routes={routes}
+          mode={plan?.mode}
+          shares={!!plan?.shares.length}
+          all={all}
           testForm={draft?.testForm}
           setTestForm={(id) =>
             remember({ ...draft, page: page.page_id, testForm: id })
           }
+          recipients={Object.fromEntries(
+            Object.entries(assignments).map(([form, id]) => [
+              form,
+              people.find((person) => person.person_id === id)?.name ?? "",
+            ]),
+          )}
         />
         {saveError && (
           <p className={styles.notice} role="alert">
@@ -328,14 +501,31 @@ function WorkspaceWizard({
         label={
           busy
             ? "Connecting…"
-            : `Turn on leads from ${amount(picked.length, "form")}`
+            : all
+              ? "Turn on leads from this Page"
+              : `Turn on leads from ${amount(picked.length, "form")}`
         }
-        disabled={busy || !picked.length}
+        disabled={busy || !validPlan}
         onNext={() => void turnOn()}
       >
         <Info size={16} />
-        Applies to new leads from the moment you connect.
+        {validPlan
+          ? "Applies to new leads from the moment you connect."
+          : formIssue}
       </Footer>
+    );
+  } else if (step === "manage" && page.active) {
+    body = (
+      <ManagePage
+        key={page.page_id}
+        page={page}
+        forms={forms}
+        people={people}
+        change={() => {
+          remember({ page: page.page_id });
+          router.push(stepHref("plan"));
+        }}
+      />
     );
   } else if (step === "done" && page.active) {
     body = (
@@ -345,6 +535,7 @@ function WorkspaceWizard({
         eligible={forms.filter(
           (form) =>
             form.status === "ACTIVE" &&
+            !page.paused_forms?.includes(form.id) &&
             (page.forms === "all" || page.forms.includes(form.id)),
         )}
       />
@@ -368,7 +559,7 @@ function WorkspaceWizard({
     <Frame
       step={step}
       close={close}
-      back={back[step]}
+      back={step === "review" && all ? "plan" : back[step]}
       footer={footer}
       busy={busy}
     >

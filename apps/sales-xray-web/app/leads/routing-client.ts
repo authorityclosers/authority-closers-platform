@@ -16,12 +16,13 @@ export type ConditionField =
   | "language"
   | "interest"
   | "form"
+  | "meta_page"
   | "answer"
   | "value";
 
 export type Condition =
   | {
-      field: "source" | "city" | "language" | "interest";
+      field: "source" | "city" | "language" | "interest" | "meta_page";
       values: string[];
     }
   | {
@@ -50,6 +51,7 @@ export type RoutingRule = {
   /** A split by percent: one share per person in give_to, adding to 100
    *  (lead rules page's "Who gets new leads"); absent or empty: turns. */
   shares?: number[];
+  strict?: boolean;
 };
 
 /** Said on the window after a save of the rules, so the page's other parts
@@ -109,6 +111,7 @@ export type TryLead = {
   value?: string;
   /** A lead form's id. */
   form?: string;
+  meta_page?: string;
   answers?: Record<string, string>;
 };
 
@@ -215,6 +218,13 @@ export function conditionWords(
   switch (condition.field) {
     case "source":
       return `Source is ${list(condition.values.map((value) => routing.sources[value] ?? value))}`;
+    case "meta_page":
+      return `Facebook Page is ${list(
+        condition.values.map(
+          (id) =>
+            routing.forms?.find((form) => form.page_id === id)?.page_name ?? id,
+        ),
+      )}`;
     case "city":
       return `City is ${list(condition.values)}`;
     case "language":

@@ -68,6 +68,7 @@ describe("Meta lead setup", () => {
       />,
     );
     expect(html).toContain("1 of 2 forms send leads");
+    expect(html).toContain("Ananya Kulkarni");
     expect(html).toContain("No lead yet");
     expect(html).toContain("1 Page from other businesses is hidden.");
     expect(html).toContain("wizard=1");
@@ -131,12 +132,23 @@ describe("Meta lead setup", () => {
         close="/leads"
         footer={<Footer label="Next" disabled />}
       >
-        <Review page={page} picked={[first]} total={2} />
+        <Review
+          page={page}
+          picked={[first]}
+          total={2}
+          mode="forms"
+          routes="A salesperson for each form"
+          recipients={{ [first.id]: "Ananya Kulkarni" }}
+        />
       </Frame>,
     );
     expect(html).toContain('aria-current="step"');
     expect(html).toContain("New leads from the other 1 form");
-    expect(html).toContain("Your current lead rules");
+    expect(html).toContain(
+      "Each chosen form goes to the salesperson listed below.",
+    );
+    expect(html).toContain("Ananya Kulkarni");
+    expect(html).not.toContain("workspace’s current lead rules");
     expect(html).toMatch(/<button [^>]*disabled/);
   });
 

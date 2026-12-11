@@ -1044,7 +1044,11 @@ class LeadDesk:
             (
                 await self.db.execute(
                     select(Lead.owner_person_id, func.max(Lead.assigned_at))
-                    .where(Lead.tenant_id == self.tenant_id, Lead.owner_person_id.is_not(None))
+                    .where(
+                        Lead.tenant_id == self.tenant_id,
+                        Lead.owner_person_id.is_not(None),
+                        or_(Lead.source != "meta", Lead.test_data.is_(False)),
+                    )
                     .group_by(Lead.owner_person_id)
                 )
             )
@@ -5053,6 +5057,7 @@ class LeadDesk:
         command_id: UUID | None = None,
         extra: Mapping[str, Any] | None = None,
     ) -> allocation.Allocation:
+        meta_test = lead.source == "meta" and lead.test_data
         _, config = await self.settings()
         hours = work_hours.parse(config)
         if hours is not None and work_hours.paused(hours, self.now):
@@ -5112,10 +5117,10 @@ class LeadDesk:
             actor=actor,
             kind=kind,
             command_id=command_id,
-            split=decision.split,
+            split=None if meta_test else decision.split,
             extra=extra,
         )
-        if reps is not None and decision.person_id is not None:
+        if reps is not None and decision.person_id is not None and not meta_test:
             # Keep the caller's load counts current inside a batch import.
             for index, rep in enumerate(reps):
                 if rep.state.person_id == decision.person_id:
@@ -8385,6 +8390,7 @@ class LeadDesk:
                 value_answer=None,
                 value=lead.value,
                 form=lead.form,
+                meta_page=lead.meta_page,
                 form_names={form.id: form.name for form in await self._lead_forms()},
             ),
             routing_rules.seats([rep.state for rep in team]),

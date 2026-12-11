@@ -8,14 +8,18 @@ import {
 import { useId, useState, type ReactNode } from "react";
 import { Picker } from "../ui/picker";
 import { Sheet } from "../ui/sheet";
+import Link from "next/link";
 import {
   amount,
   compactDate,
   dateText,
   recent,
+  stepHref,
   type Form,
   type Page,
 } from "./data";
+import type { RoutingPerson } from "../leads/routing-client";
+import { FormActions } from "./form-actions";
 import { PageBadge } from "./sources";
 import styles from "./wizard.module.css";
 
@@ -63,10 +67,14 @@ function FormRow({
   form,
   checked,
   toggle,
+  actions,
+  owner,
 }: {
   form: Form;
   checked: boolean;
   toggle: () => void;
+  actions: ReactNode;
+  owner?: ReactNode;
 }) {
   const id = useId();
   const date = dateText(form.created_time, true);
@@ -120,6 +128,8 @@ function FormRow({
       <span className={styles.volume}>
         <b>{form.leads_7}</b> this week, <b>{form.leads_30}</b> this month
       </span>
+      {owner}
+      {actions}
     </div>
   );
 }
@@ -130,6 +140,8 @@ function Group({
   selected,
   toggle,
   expanded,
+  actions,
+  owner,
   summary,
   columns,
 }: {
@@ -138,6 +150,8 @@ function Group({
   selected: string[];
   toggle: (ids: string[]) => void;
   expanded: boolean;
+  actions: (form: Form) => ReactNode;
+  owner: (form: Form) => ReactNode;
   summary: string;
   columns?: ReactNode;
 }) {
@@ -183,6 +197,8 @@ function Group({
           form={form}
           checked={selected.includes(form.id)}
           toggle={() => toggle([form.id])}
+          actions={actions(form)}
+          owner={owner(form)}
         />
       ))}
       {!all && rows.length > limit && (
@@ -222,11 +238,19 @@ export function FormPicker({
   forms,
   selected,
   change,
+  planLabel,
+  people = [],
+  byForm = {},
+  assign,
 }: {
   page: Page;
   forms: Form[];
   selected: string[];
   change: (ids: string[]) => void;
+  planLabel?: string;
+  people?: RoutingPerson[];
+  byForm?: Record<string, string>;
+  assign?: (forms: string[], id: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
@@ -253,6 +277,10 @@ export function FormPicker({
   ]
     .filter(Boolean)
     .join(" · ");
+  const owners = people.map((person) => ({
+    key: person.person_id,
+    label: person.name + (person.on_leave ? " · on leave" : ""),
+  }));
   const filterControls = (inline: boolean) => (
     <>
       <Picker
@@ -303,11 +331,21 @@ export function FormPicker({
       <span>Made</span>
       <span>Last lead</span>
       <span>Leads</span>
+      {assign && <span>Salesperson</span>}
     </div>
   );
   return (
     <>
-      <PageBadge page={page} />
+      <PageBadge page={page}>
+        {planLabel && (
+          <>
+            <span className={styles.contextPlan}>{planLabel}</span>
+            <Link href={stepHref("plan")}>
+              Change<span className={styles.srOnly}> leads plan</span>
+            </Link>
+          </>
+        )}
+      </PageBadge>
       <h1>Which forms should send leads?</h1>
       <div className={styles.filters}>
         <label className={styles.field}>
@@ -347,6 +385,22 @@ export function FormPicker({
           </button>
         </div>
       </Sheet>
+      {assign && selected.length > 0 && (
+        <div className={styles.planPicker}>
+          Give all {amount(selected.length, "selected form")} to
+          <Picker
+            title="Salesperson for selected forms"
+            value={null}
+            options={owners}
+            disabled={!owners.length}
+            placeholder="Pick a salesperson"
+            onChange={(id) => {
+              if (id) assign(selected, id);
+            }}
+            mode="float"
+          />
+        </div>
+      )}
       {!forms.length ? (
         <p className={styles.notice}>
           This Page has no forms yet. Create a lead form in Meta and come back
@@ -367,7 +421,11 @@ export function FormPicker({
           </button>
         </p>
       ) : (
-        <section className={styles.formTable} aria-label="Lead forms">
+        <section
+          className={styles.formTable}
+          aria-label="Lead forms"
+          data-assignment={!!assign}
+        >
           {!rows.some((form) => form.group === "suggested") && columns}
           {groupOrder.map((group) => {
             const matching = rows.filter((form) => form.group === group);
@@ -380,8 +438,29 @@ export function FormPicker({
                   selected={selected}
                   toggle={toggle}
                   expanded={!!query || status !== "all" || !!made}
+                  actions={(form) => <FormActions page={page} form={form} />}
                   summary={summary}
                   columns={group === "suggested" ? columns : undefined}
+                  owner={(form) =>
+                    assign && (
+                      <div className={styles.ownerPicker}>
+                        {selected.includes(form.id) ? (
+                          <Picker
+                            title={`Salesperson for ${form.name}`}
+                            ariaLabel={`Salesperson for ${form.name}`}
+                            value={byForm[form.id] ?? null}
+                            options={owners}
+                            all={{ label: "Pick a salesperson" }}
+                            disabled={!owners.length}
+                            onChange={(id) => assign([form.id], id ?? "")}
+                            mode="cell"
+                          />
+                        ) : (
+                          <span>—</span>
+                        )}
+                      </div>
+                    )
+                  }
                 />
               )
             );

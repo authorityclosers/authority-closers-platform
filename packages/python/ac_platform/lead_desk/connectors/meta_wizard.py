@@ -4,9 +4,10 @@ import re
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 
 from ac_platform.lead_desk.connectors import meta
 from ac_platform.lead_desk.models import Lead, LeadSource
@@ -157,6 +158,21 @@ async def history(desk: LeadDesk, form_ids: set[str]) -> dict[str, Rollup]:
     }
 
 
+def waiting_leads(tenant_id: UUID, page_id: str) -> Select[tuple[Lead]]:
+    details = Lead.payload["meta"]
+    return select(Lead).where(
+        Lead.tenant_id == tenant_id,
+        Lead.source == "meta",
+        details["page_id"].as_string() == page_id,
+        details["waiting_for_form_assignment"].as_string() == "yes",
+        Lead.owner_person_id.is_(None),
+        Lead.test_data.is_(False),
+        Lead.archived_at.is_(None),
+        Lead.binned_at.is_(None),
+        Lead.merged_into_id.is_(None),
+    )
+
+
 def form_date(value: object) -> datetime | None:
     if not isinstance(value, str):
         return None
@@ -248,3 +264,19 @@ def sending_ids(config: Mapping[str, Any], listed: list[dict[str, Any]]) -> list
         for form in listed[: meta.MAX_FORMS]
         if form.get("status") == "ACTIVE" and meta.wants_form(forms, str(form["id"]))
     ]
+
+
+def delivery(config: Mapping[str, Any], form_id: str, *, enabled: bool) -> dict[str, Any]:
+    if config.get("forms", "all") == "all":
+        paused = set(config.get("paused_forms") or ())
+        if enabled:
+            paused.discard(form_id)
+        else:
+            paused.add(form_id)
+        return {**config, "paused_forms": sorted(paused)}
+    forms = set(config["forms"])
+    if enabled:
+        forms.add(form_id)
+    else:
+        forms.discard(form_id)
+    return {**config, "forms": sorted(forms)}

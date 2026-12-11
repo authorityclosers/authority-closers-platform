@@ -303,6 +303,14 @@ def wants_form(forms: object, form_id: str | None) -> bool:
     return isinstance(forms, list) and form_id is not None and form_id in forms
 
 
+def wants_page_form(config: Mapping[str, Any], form_id: str | None) -> bool:
+    return (
+        not config.get("wizard_paused")
+        and form_id not in (config.get("paused_forms") or ())
+        and wants_form(config.get("forms"), form_id)
+    )
+
+
 def lead_record(lead: Mapping[str, Any], *, page_name: str) -> dict[str, Any]:
     """One CRM record: every answer (``field_data``) plus Meta's ids, nothing else."""
     record: dict[str, Any] = {}

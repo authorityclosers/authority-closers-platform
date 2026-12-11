@@ -23,8 +23,10 @@ import {
   type Form,
   type Page,
 } from "./data";
+import type { PlanChoice } from "./plan";
 import { Marks } from "./frame";
 import { PageBadge } from "./sources";
+import { metaRequest } from "../organisation/setup/meta-client";
 import styles from "./wizard.module.css";
 
 export function Review({
@@ -32,6 +34,10 @@ export function Review({
   picked,
   total,
   routes = "Your current lead rules",
+  mode,
+  shares,
+  all = false,
+  recipients = {},
   testForm,
   setTestForm,
 }: {
@@ -39,9 +45,23 @@ export function Review({
   picked: Form[];
   total: number;
   routes?: string;
+  mode?: PlanChoice;
+  shares?: boolean;
+  all?: boolean;
+  recipients?: Record<string, string>;
   testForm?: string;
   setTestForm?: (id: string) => void;
 }) {
+  const routingDetail =
+    mode === "forms"
+      ? "Each chosen form goes to the salesperson listed below."
+      : mode === "team"
+        ? shares
+          ? "Your team shares leads by the percentages you set."
+          : "Your chosen salespeople take turns."
+        : mode === "one"
+          ? "All leads from the selected forms go to this salesperson."
+          : "Your workspace’s current lead rules decide who gets each lead.";
   const [editTest, setEditTest] = useState(false);
   const other = Math.max(0, total - picked.length);
   return (
@@ -67,37 +87,51 @@ export function Review({
             <dt>Who gets leads</dt>
             <dd>
               <b>{routes}</b>
-              <small>
-                Your workspace’s current lead rules decide who gets each lead.
-              </small>
+              <small>{routingDetail}</small>
             </dd>
+            <Link href={stepHref("plan")}>
+              Change<span className={styles.srOnly}> who gets leads</span>
+            </Link>
           </div>
           <div className={styles.reviewRow}>
             <dt>Forms</dt>
             <dd>
-              <b>{`${amount(picked.length, "form")} ready to connect`}</b>
+              <b>
+                {all
+                  ? "All forms, now and later"
+                  : `${amount(picked.length, "form")} ready to connect`}
+              </b>
               <div className={styles.pills}>
                 {picked.slice(0, 5).map((form) => (
-                  <span key={form.id}>{form.name}</span>
+                  <span key={form.id}>
+                    {form.name}
+                    {recipients[form.id] && ` → ${recipients[form.id]}`}
+                  </span>
                 ))}
                 {picked.length > 5 && <span>+{picked.length - 5} more</span>}
               </div>
             </dd>
-            <Link href={stepHref("forms")}>
+            <Link href={stepHref(all ? "plan" : "forms")}>
               Change<span className={styles.srOnly}> forms</span>
             </Link>
           </div>
           <div className={styles.reviewRow}>
             <dt>Other forms</dt>
             <dd>
-              <b>Their leads wait for you to assign</b>
+              <b>
+                {all
+                  ? "New forms follow the same plan"
+                  : "Their leads wait for you to assign"}
+              </b>
               <small>
-                {other
-                  ? `New leads from the other ${amount(other, "form")} and from forms made later wait for you.`
-                  : "New leads from forms made later wait for you."}
+                {all
+                  ? "Forms you make later send leads automatically."
+                  : other
+                    ? `New leads from the other ${amount(other, "form")} and from forms made later wait for you.`
+                    : "New leads from forms made later wait for you."}
               </small>
             </dd>
-            <Link href={stepHref("forms")}>
+            <Link href={stepHref("plan")}>
               Change
               <span className={styles.srOnly}> which forms send leads</span>
             </Link>
@@ -172,8 +206,16 @@ export function Review({
               <li>
                 <ClipboardList size={18} />
                 <span>
-                  <b>One of your {amount(picked.length, "selected form")}</b>
-                  <small>Other forms wait for you</small>
+                  <b>
+                    {all
+                      ? "Any form on this Page"
+                      : `One of your ${amount(picked.length, "selected form")}`}
+                  </b>
+                  <small>
+                    {all
+                      ? "Forms you make later also send leads"
+                      : "Other forms wait for you"}
+                  </small>
                 </span>
               </li>
               <li>
@@ -186,11 +228,8 @@ export function Review({
               <li>
                 <Smartphone size={18} />
                 <span>
-                  <b>Your lead rules take over</b>
-                  <small>
-                    Your workspace’s current lead rules decide who gets each
-                    lead.
-                  </small>
+                  <b>{mode ? routes : "Your lead rules take over"}</b>
+                  <small>{routingDetail}</small>
                 </span>
               </li>
             </ol>
@@ -209,11 +248,15 @@ export function TestLead({
   page,
   eligible,
   onResult,
+  confirmOnly = false,
+  pickerInline = false,
   initialForm,
 }: {
   page: Page;
   eligible: Form[];
   onResult?: (result: TestResult) => void;
+  confirmOnly?: boolean;
+  pickerInline?: boolean;
   initialForm?: string;
 }) {
   const [selected, setSelected] = useState(initialForm ?? "");
@@ -278,25 +321,27 @@ export function TestLead({
   }
   return (
     <div className={styles.test}>
-      <h2>Check your connection</h2>
+      <h2>{confirmOnly ? "Send a test lead?" : "Check your connection"}</h2>
       <p>
         Facebook sends a lead marked TEST to Sales X-Ray. It won’t use a
         salesperson’s turn.
       </p>
       <div className={styles.testActions}>
-        <Picker
-          title="Form for test lead"
-          ariaLabel="Form for test lead"
-          value={form ?? null}
-          options={eligible.map((item) => ({
-            key: item.id,
-            label: item.name,
-          }))}
-          disabled={sending || !!testId || !form}
-          placeholder="No active forms"
-          onChange={(value) => setSelected(value ?? "")}
-          mode="float"
-        />
+        {!confirmOnly && (
+          <Picker
+            title="Form for test lead"
+            ariaLabel="Form for test lead"
+            value={form ?? null}
+            options={eligible.map((item) => ({
+              key: item.id,
+              label: item.name,
+            }))}
+            disabled={sending || !!testId || !form}
+            placeholder="No active forms"
+            onChange={(value) => setSelected(value ?? "")}
+            mode={pickerInline ? "inline" : "float"}
+          />
+        )}
         <button
           className={styles.secondary}
           type="button"
@@ -326,6 +371,27 @@ export function Done({
   initialForm?: string;
 }) {
   const [result, setResult] = useState<TestResult>();
+  const [paused, setPaused] = useState(!!page.paused);
+  const [saving, setSaving] = useState(false);
+  const [pauseError, setPauseError] = useState("");
+  const [changed, setChanged] = useState(false);
+  async function togglePause() {
+    if (saving) return;
+    setSaving(true);
+    setPauseError("");
+    try {
+      await metaRequest(
+        `/wizard/pages/${encodeURIComponent(page.page_id)}/delivery`,
+        { enabled: paused },
+      );
+      setPaused(!paused);
+      setChanged(true);
+    } catch {
+      setPauseError("Couldn’t change lead delivery. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
   return (
     <>
       <PageBadge page={page} />
@@ -338,7 +404,9 @@ export function Done({
       <p className={styles.doneMeta}>
         <span className={styles.good}>
           <span className={styles.liveDot} />
-          Live · {amount(page.forms_sending, "form")}
+          {paused
+            ? "Paused"
+            : `Live · ${amount(changed ? eligible.length : page.forms_sending, "form")}`}
         </span>{" "}
         {page.picked_at && (
           <span>
@@ -346,7 +414,11 @@ export function Done({
             {connectedBy(page) && ` by ${connectedBy(page)}`}
           </span>
         )}
-        <Link href="/settings/sources">Manage this Page</Link>
+        <Link
+          href={`${stepHref("manage")}?page=${encodeURIComponent(page.page_id)}`}
+        >
+          Manage this Page
+        </Link>
       </p>
       <div className={styles.reviewGrid}>
         <section className={styles.timeline}>
@@ -426,15 +498,50 @@ export function Done({
         </section>
         <aside>
           <section className={styles.flow}>
-            <h2>What’s set up</h2>
+            <div className={styles.manageHeader}>
+              <h2>What’s set up</h2>
+              <Link href={stepHref("plan")}>Edit</Link>
+            </div>
             <dl className={styles.setupDetails}>
               <dt>Who gets leads</dt>
-              <dd>Your workspace’s lead rules</dd>
+              <dd>
+                {page.routing?.mode === "forms"
+                  ? "A salesperson for each form"
+                  : page.routing?.mode === "team"
+                    ? "Your team"
+                    : page.routing?.mode === "one"
+                      ? "One salesperson"
+                      : "Your workspace’s lead rules"}
+              </dd>
               <dt>Forms</dt>
-              <dd>{amount(eligible.length, "form")} sending leads</dd>
+              <dd>
+                {paused
+                  ? "Paused"
+                  : `${amount(eligible.length, "form")} sending leads`}
+              </dd>
               <dt>New forms</dt>
-              <dd>Wait for you to assign</dd>
+              <dd>
+                {page.forms === "all"
+                  ? "Follow the same plan"
+                  : "Wait for you to assign"}
+              </dd>
             </dl>
+            <div className={styles.pause}>
+              <button
+                className={styles.secondary}
+                type="button"
+                disabled={saving}
+                onClick={() => void togglePause()}
+              >
+                {paused ? "Resume leads" : "Pause leads"}
+              </button>
+              <small>
+                {pauseError ||
+                  (paused
+                    ? "New leads wait for you to assign."
+                    : "Paused leads wait for you. Nothing is lost.")}
+              </small>
+            </div>
           </section>
           <TestLead
             page={page}

@@ -30,7 +30,7 @@ from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
@@ -60,10 +60,11 @@ from ac_platform.lead_desk.connectors import (
     meta_pull,
     meta_spend,
     meta_wizard,
+    meta_wizard_routing,
 )
 from ac_platform.lead_desk.connectors import google_ads_api as gads
 from ac_platform.lead_desk.connectors.app_return import AppComplete, AppCompleted
-from ac_platform.lead_desk.contracts import ImportPreview
+from ac_platform.lead_desk.contracts import ImportPreview, Reassign
 from ac_platform.lead_desk.intake import Intake, token_hash
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadSource
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, owner_names, person_name
@@ -99,12 +100,40 @@ class WizardPage(BaseModel):
     last_lead_at: datetime | None = None
     leads_7: int = 0
     problem: str | None = None
+    routing: meta_wizard_routing.Plan | None = None
+    paused_forms: list[str] = Field(default_factory=list)
+    paused: bool = False
 
 
 class WizardPages(BaseModel):
     configured: bool
     hidden: int
     pages: list[WizardPage]
+
+
+class WizardDelivery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
+
+
+class WizardWaitingLead(BaseModel):
+    id: UUID
+    revision: int
+    name: str
+    form_id: str | None = None
+    received_at: datetime
+
+
+class WizardWaiting(BaseModel):
+    total: int
+    leads: list[WizardWaitingLead]
+
+
+class WizardAssignWaiting(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    person_id: UUID
+    command_id: UUID
+    leads: dict[UUID, int] = Field(min_length=1, max_length=20)
 
 
 class WizardForm(meta_wizard.Rollup):
@@ -234,6 +263,7 @@ class ConnectPage(BaseModel):
     model_config = ConfigDict(extra="forbid")
     forms: Literal["all"] | list[str] = Field(default="all", max_length=meta.MAX_FORMS)
     wizard: bool = False
+    routing: meta_wizard_routing.Plan | None = None
 
 
 class Connected(BaseModel):
@@ -634,7 +664,11 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             if source.last_received_at
             else None,
             last_pulled_at=_epoch_iso(config.get("last_pulled_at")),
-            forms_covered=_covered(config.get("form_list"), forms),
+            forms_covered=[
+                form
+                for form in _covered(config.get("form_list"), forms)
+                if meta.wants_page_form(config, form.id)
+            ],
             forms_on_page=_covered(config.get("form_list"), "all"),
             account=_account_view(config.get("account")),
             backfill=_backfill_view(meta_backfill.state(config)),
@@ -696,6 +730,9 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                         ),
                         leads_7=sum(row.leads_7 for row in rollups),
                         problem=view.problem.text if view.problem else None,
+                        routing=source.config.get("wizard_routing"),
+                        paused_forms=source.config.get("paused_forms", []),
+                        paused=bool(source.config.get("wizard_paused")),
                     )
                 )
             _, settings = await desk.settings()
@@ -705,7 +742,9 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             return WizardPages(configured=meta.config() is not None, hidden=hidden, pages=pages)
 
     @router.post("/meta/wizard/pages/{page_id}/forms", response_model=list[WizardForm])
-    async def wizard_forms(page_id: str, request: Request, response: Response) -> list[WizardForm]:
+    async def wizard_forms(
+        page_id: str, request: Request, response: Response, refresh: bool = False
+    ) -> list[WizardForm]:
         cfg = meta_config()
         async with desk_for(request, response, write=True) as desk:
             desk._require_manager()
@@ -715,7 +754,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                 raise DeskError(404, "Pick a Page connected to this workspace.")
             now = int(desk.now.timestamp())
             forms = meta_wizard.cached_forms(source.config, now=now)
-            if forms is None:
+            if forms is None or refresh:
                 token = meta.unseal(cfg.token_key, source.config["token"], page_id=page_id)
                 forms = await meta.Graph(cfg).forms(page_id, token)
                 source.config = meta_backfill.remember_forms(source.config, forms, now=now)
@@ -1360,6 +1399,123 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             token = meta.unseal(cfg.token_key, source.config["token"], page_id=page_id)
             return [MetaForm(**form) for form in await meta.Graph(cfg).forms(page_id, token)]
 
+    @router.get("/meta/wizard/pages/{page_id}/forms/{form_id}/verify")
+    async def wizard_verify(
+        page_id: str, form_id: str, request: Request, response: Response
+    ) -> dict[str, Any]:
+        cfg = meta_config()
+        async with desk_for(request, response) as desk:
+            desk._require_manager()
+            source = await page_source(desk, page_id)
+            if not meta_wizard.visible(source, desk):
+                raise DeskError(404, "Pick a Page connected to this workspace.")
+            token = meta.unseal(cfg.token_key, source.config["token"], page_id=page_id)
+            graph = meta.Graph(cfg)
+            listed = await graph.forms(page_id, token)
+            if not any(form["id"] == form_id for form in listed):
+                raise DeskError(404, "This form isn't on the Page.")
+            await graph.require_lead_access(page_id, token)
+            subscribed = await graph.lead_subscribed(page_id, token) if source.active else False
+            stats = await meta_wizard.history(desk, {form_id})
+            return {
+                "subscribed": subscribed,
+                "last_lead_at": stats.get(form_id, meta_wizard.Rollup()).last_lead_at,
+            }
+
+    @router.get("/meta/wizard/pages/{page_id}/waiting", response_model=WizardWaiting)
+    async def wizard_waiting(page_id: str, request: Request, response: Response) -> WizardWaiting:
+        async with desk_for(request, response) as desk:
+            desk._require_manager()
+            source = await page_source(desk, page_id)
+            if not source.active or not meta_wizard.visible(source, desk):
+                raise DeskError(404, "Pick an active Page in this workspace.")
+            query = meta_wizard.waiting_leads(desk.tenant_id, page_id)
+            arrived = func.coalesce(Lead.received_at, Lead.created_at)
+            leads = await desk.db.scalars(query.order_by(arrived.desc(), Lead.id).limit(20))
+            total = await desk.db.scalar(select(func.count()).select_from(query.subquery()))
+            return WizardWaiting(
+                total=total or 0,
+                leads=[
+                    WizardWaitingLead(
+                        id=lead.id,
+                        revision=lead.revision,
+                        name=lead.name,
+                        form_id=lead.payload["meta"].get("form_id"),
+                        received_at=lead.received_at or lead.created_at,
+                    )
+                    for lead in leads
+                ],
+            )
+
+    @router.post("/meta/wizard/pages/{page_id}/waiting")
+    async def wizard_assign_waiting(
+        page_id: str, command: WizardAssignWaiting, request: Request, response: Response
+    ) -> dict[str, int]:
+        async with desk_for(request, response, write=True) as desk:
+            desk._require_manager()
+            source = await page_source(desk, page_id)
+            if not source.active or not meta_wizard.visible(source, desk):
+                raise DeskError(404, "Pick an active Page in this workspace.")
+            query = meta_wizard.waiting_leads(desk.tenant_id, page_id)
+            locked = set(
+                await desk.db.scalars(
+                    query.with_only_columns(Lead.id)
+                    .where(Lead.id.in_(command.leads))
+                    .order_by(Lead.id)
+                    .with_for_update()
+                )
+            )
+            for lead_id, revision in sorted(command.leads.items()):
+                one = uuid5(command.command_id, str(lead_id))
+                if lead_id not in locked and await desk._command_seen(one) is None:
+                    raise DeskError(409, "These leads changed. Review the list again.")
+                await desk.reassign(
+                    lead_id,
+                    Reassign(
+                        command_id=one, person_id=command.person_id, expected_revision=revision
+                    ),
+                )
+            return {"assigned": len(command.leads)}
+
+    @router.post("/meta/wizard/pages/{page_id}/delivery")
+    async def wizard_page_delivery(
+        page_id: str, command: WizardDelivery, request: Request, response: Response
+    ) -> WizardDelivery:
+        async with desk_for(request, response, write=True) as desk:
+            desk._require_manager()
+            source = await page_source(desk, page_id)
+            await desk.db.refresh(source, with_for_update=True)
+            if not source.active or not meta_wizard.visible(source, desk):
+                raise DeskError(404, "Pick an active Page in this workspace.")
+            source.config = {**source.config, "wizard_paused": not command.enabled}
+            source.updated_at = desk.now
+            await desk.db.flush()
+            return command
+
+    @router.post("/meta/wizard/pages/{page_id}/forms/{form_id}/delivery")
+    async def wizard_delivery(
+        page_id: str, form_id: str, command: WizardDelivery, request: Request, response: Response
+    ) -> dict[str, Any]:
+        cfg = meta_config()
+        async with desk_for(request, response, write=True) as desk:
+            desk._require_manager()
+            source = await page_source(desk, page_id)
+            await desk.db.refresh(source, with_for_update=True)
+            if not source.active or not meta_wizard.visible(source, desk):
+                raise DeskError(404, "Pick an active Page in this workspace.")
+            token = meta.unseal(cfg.token_key, source.config["token"], page_id=page_id)
+            listed = await meta.Graph(cfg).forms(page_id, token)
+            row = next((form for form in listed if form["id"] == form_id), None)
+            if row is None or (command.enabled and row.get("status") != "ACTIVE"):
+                raise DeskError(422, "Choose an active form from this Page.")
+            config = meta_wizard.delivery(source.config, form_id, enabled=command.enabled)
+            source.config = meta_backfill.remember_forms(
+                config, listed, now=int(desk.now.timestamp())
+            )
+            source.updated_at = desk.now
+            await desk.db.flush()
+            return {"enabled": command.enabled}
+
     @router.get(
         "/meta/pages/{page_id}/older", response_model=OlderCounts, response_model_by_alias=True
     )
@@ -1411,6 +1567,11 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
         now = int(time.time())
         async with desk_for(request, response, write=True) as desk:
             desk._require_manager()
+            if command.routing and not command.wizard:
+                raise DeskError(422, "Save the Page plan in Connect leads.")
+            if command.routing:
+                # Lock in the same order as the Facebook callback (settings then Page).
+                await desk.db.get(LeadDeskSettings, desk.tenant_id, with_for_update=True)
             if command.wizard:
                 await desk.db.execute(
                     select(
@@ -1430,10 +1591,14 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                 if command.forms == "all"
                 else [str(f)[:40] for f in command.forms][: meta.MAX_FORMS]
             )
+            plan = command.routing.model_dump(mode="json") if command.routing else None
             if (
                 command.wizard
                 and source.active
                 and meta_wizard.same_forms(source.config.get("forms"), forms)
+                and (not plan or not source.config.get("paused_forms"))
+                and not source.config.get("wizard_paused")
+                and (plan is None or source.config.get("wizard_routing") == plan)
             ):
                 return Connected(page=page_view(source), imported=0)
             token = meta.unseal(cfg.token_key, source.config["token"], page_id=page_id)
@@ -1442,14 +1607,24 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             if not command.wizard:
                 await graph.subscribe(page_id, token)
             listed = await graph.forms(page_id, token)
+            if (
+                command.wizard
+                and isinstance(forms, list)
+                and meta_wizard.duplicates_or_inactive(forms, listed)
+            ):
+                raise DeskError(422, "Choose active forms from this Page and try again.")
+            before = {**source.config, "forms": forms}
             if command.wizard:
-                if isinstance(forms, list) and meta_wizard.duplicates_or_inactive(forms, listed):
-                    raise DeskError(422, "Choose active forms from this Page and try again.")
-                if not source.active:
-                    await graph.subscribe(page_id, token)
-            config = meta_backfill.remember_forms(
-                {**source.config, "forms": forms}, listed, now=now
-            )
+                before.pop("wizard_paused", None)
+            if command.routing:
+                rules = await meta_wizard_routing.apply(desk, source, command.routing, forms)
+                before.pop(meta_backfill.ASSIGN, None)
+                before.pop("paused_forms", None)
+                before["wizard_rules"] = rules
+                before["wizard_routing"] = plan
+            if command.wizard and not source.active:
+                await graph.subscribe(page_id, token)
+            config = meta_backfill.remember_forms(before, listed, now=now)
             if not source.active:
                 # Switched on: only leads sent from now on come in (owner, 2 Nov 2026).
                 # Nothing older is filed and no older leads start: a manager brings
@@ -1847,7 +2022,6 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                 for source_id, config, tenant_id in matches:
                     # A form the Page was not set to take: the lead is kept, parked (on
                     # Cold, given to nobody), never dropped (9 Dec 2026).
-                    parked = not meta.wants_form(config.get("forms"), event.form_id)
                     token = meta.unseal(cfg.token_key, config["token"], page_id=event.page_id)
                     lead = await graph.lead(event.leadgen_id, token)
                     # The webhook names the ad even when Graph's lead does not.
@@ -1879,6 +2053,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                             ),
                         )
                         made: list[UUID] = []
+                        parked = not meta.wants_page_form(source.config, event.form_id)
                         outcome = await meta_backfill.file_lead(
                             desk,
                             source,

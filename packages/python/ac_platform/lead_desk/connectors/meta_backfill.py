@@ -313,6 +313,9 @@ async def file_lead(
     (``parked``) is kept the same way, never dropped: on Cold, given to nobody, no
     clock, alert or push, until a manager decides (9 Dec 2026: such leads were lost)."""
     record = meta.lead_record(lead, page_name=page_name)
+    record["meta"] = {**record.get("meta", {}), "page_id": str(source.config.get("page_id") or "")}
+    if parked and not older:
+        record["meta"]["waiting_for_form_assignment"] = "yes"
     ref = str(lead.get("id") or "")[:200] or None
     test = meta.is_test_lead(lead)
     sent = submitted_at(lead)

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
 from ac_platform.lead_desk.connectors import http, meta, meta_wizard
+from ac_platform.lead_desk.models import Lead
 
 NOW = datetime(2026, 12, 10, 12, tzinfo=UTC)
 
@@ -244,3 +245,54 @@ def test_hidden_pages_only_show_the_count_from_this_admins_setup() -> None:
     assert meta_wizard.hidden_pages(saved, "admin") == 4
     assert meta_wizard.hidden_pages(saved, "other") == 0
     assert meta_wizard.hidden_pages(None, "admin") == 0
+
+
+def test_pause_keeps_the_page_and_its_chosen_forms() -> None:
+    config = {"forms": ["12345"], "wizard_paused": True}
+    assert not meta.wants_page_form(config, "12345")
+    assert not meta.wants_page_form({"forms": "all", "wizard_paused": True}, "54321")
+    assert meta.wants_page_form({**config, "wizard_paused": False}, "12345")
+    assert not meta.wants_page_form({**config, "wizard_paused": False}, "54321")
+
+
+def test_waiting_review_only_finds_this_pages_real_unassigned_leads() -> None:
+    engine = create_engine("sqlite://")
+    tenant_id, page_id = uuid4(), "12345"
+    waiting_id = uuid4()
+    with engine.begin() as connection:
+        connection.execute(
+            text("""
+            CREATE TABLE lead_desk_leads (
+                id TEXT, tenant_id TEXT, source TEXT, payload JSON, owner_person_id TEXT,
+                test_data INTEGER, archived_at TEXT, binned_at TEXT, merged_into_id TEXT
+            )
+        """)
+        )
+        for lead_id, tenant, page, marked, owner, is_test in [
+            (waiting_id, tenant_id, page_id, "yes", None, False),
+            (uuid4(), uuid4(), page_id, "yes", None, False),
+            (uuid4(), tenant_id, "67890", "yes", None, False),
+            (uuid4(), tenant_id, page_id, "yes", uuid4().hex, False),
+            (uuid4(), tenant_id, page_id, "yes", None, True),
+            (uuid4(), tenant_id, page_id, None, None, False),
+        ]:
+            connection.execute(
+                text("""
+                INSERT INTO lead_desk_leads VALUES (
+                    :id, :tenant, 'meta', json_object('meta', json_object(
+                        'page_id', :page, 'waiting_for_form_assignment', :marked
+                    )), :owner, :is_test, NULL, NULL, NULL
+                )
+            """),
+                {
+                    "id": lead_id.hex,
+                    "tenant": tenant.hex,
+                    "page": page,
+                    "marked": marked,
+                    "owner": owner,
+                    "is_test": is_test,
+                },
+            )
+        assert connection.scalars(
+            meta_wizard.waiting_leads(tenant_id, page_id).with_only_columns(Lead.id)
+        ).all() == [waiting_id]

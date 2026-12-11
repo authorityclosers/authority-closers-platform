@@ -34,7 +34,7 @@ from ac_platform.lead_desk import allocation
 from ac_platform.lead_desk.facets import Band, band_words, rupees
 
 ValueOp = Literal["at_least", "below", "between"]
-FieldName = Literal["source", "city", "language", "interest", "form"]
+FieldName = Literal["source", "city", "language", "interest", "form", "meta_page"]
 
 
 def fold(text: str | None) -> str:
@@ -101,7 +101,7 @@ class FieldIn:
         if self.name == "language":
             wanted = {code for value in self.values for code in allocation.language_codes(value)}
             return bool(wanted & set(allocation.language_codes(given)))
-        if self.name == "form":
+        if self.name in {"form", "meta_page"}:
             return given.strip() in {value.strip() for value in self.values}
         if self.name in {"city", "interest"}:
             return allocation.key(given) in {allocation.key(value) for value in self.values}
@@ -110,6 +110,8 @@ class FieldIn:
     def words(self, facts: LeadFacts) -> str:
         if self.name == "form":
             return f"Form {facts.form_name or facts.form or ''}".strip()
+        if self.name == "meta_page":
+            return "Facebook Page"
         return str(getattr(facts, self.name) or "")
 
 
@@ -129,6 +131,7 @@ class LeadFacts:
     # The lead form's id (Meta or Google Ads) and, when known, its name for the reason.
     form: str | None = None
     form_name: str | None = None
+    meta_page: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +145,7 @@ class Rule:
     key: str | None = None
     # For every new lead, with no conditions (a split of all leads).
     every: bool = False
+    strict: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +185,8 @@ def matches(rule: Rule, facts: LeadFacts) -> bool:
 def _turn(rule: Rule, seats: Mapping[UUID, Seat], given: Mapping[UUID, int]) -> Seat | None:
     """The person in the rule whose turn it is: with room, given a lead longest ago; in a
     split, the one furthest behind their share."""
+    if rule.strict:
+        return seats.get(rule.people[0])
     order = {person: index for index, person in enumerate(rule.people)}
     if rule.shares:
         share = dict(zip(rule.people, rule.shares, strict=False))

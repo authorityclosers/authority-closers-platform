@@ -83,10 +83,11 @@ export function Frame({
   const exit = useRef<HTMLDialogElement>(null);
   const [exitOpen, setExitOpen] = useState(false);
   useBackClose(exitOpen, () => exit.current?.close());
-  const unfinished = step === "page" || step === "forms" || step === "review";
+  const unfinished =
+    step === "page" || step === "plan" || step === "forms" || step === "review";
   const closeText = unfinished ? "Save and finish later" : "Close";
-  const steps = ["Page", "Forms", "Review", "Done"];
-  const current = ["page", "forms", "review", "done"].indexOf(step);
+  const steps = ["Page", "Leads plan", "Forms", "Review"];
+  const current = ["page", "plan", "forms", "review", "done"].indexOf(step);
   return (
     <main className={styles.screen}>
       <header className={styles.top}>
@@ -119,7 +120,7 @@ export function Frame({
               <li
                 key={label}
                 data-state={
-                  index < current || step === "done"
+                  index < current
                     ? "done"
                     : index === current
                       ? "current"
@@ -128,9 +129,7 @@ export function Frame({
                 aria-current={index === current ? "step" : undefined}
               >
                 <span className={styles.stepDot}>
-                  {(index < current || step === "done") && (
-                    <Check size={11} strokeWidth={3} />
-                  )}
+                  {index < current && <Check size={11} strokeWidth={3} />}
                   {index > current && (
                     <small aria-hidden="true">{index + 1}</small>
                   )}

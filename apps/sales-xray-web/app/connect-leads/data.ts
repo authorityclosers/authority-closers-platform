@@ -1,7 +1,15 @@
+import type { Plan } from "./plan";
 import { metaRequest } from "../organisation/setup/meta-client";
 
 export const root = "/connect-leads";
-export type Step = "source" | "page" | "forms" | "review" | "done";
+export type Step =
+  | "source"
+  | "page"
+  | "plan"
+  | "forms"
+  | "review"
+  | "done"
+  | "manage";
 export const stepHref = (step: Step) =>
   step === "source" ? root : `${root}/meta/${step}`;
 
@@ -19,6 +27,9 @@ export type Page = {
   last_lead_at: string | null;
   leads_7: number;
   problem: string | null;
+  routing?: Plan | null;
+  paused_forms?: string[];
+  paused?: boolean;
 };
 export type Catalogue = { configured: boolean; hidden: number; pages: Page[] };
 export type Form = {
@@ -39,7 +50,9 @@ export type Draft = {
   page: string;
   forms?: string[];
   completed?: boolean;
+  formScope?: "all" | "picked";
   testForm?: string;
+  plan?: Plan;
 };
 
 export function readDraft(key: string): Draft | null {
@@ -70,16 +83,17 @@ export function saveDraft(key: string, draft: Draft) {
 
 export const pages = (signal?: AbortSignal) =>
   metaRequest<Catalogue>("/wizard/pages", undefined, signal);
-export const formsFor = (id: string, signal?: AbortSignal) =>
+export const formsFor = (id: string, signal?: AbortSignal, refresh = false) =>
   metaRequest<Form[]>(
-    `/wizard/pages/${encodeURIComponent(id)}/forms`,
+    `/wizard/pages/${encodeURIComponent(id)}/forms${refresh ? "?refresh=true" : ""}`,
     {},
     signal,
   );
-export const connect = (id: string, forms: string[]) =>
+export const connect = (id: string, forms: string[] | "all", routing?: Plan) =>
   metaRequest(`/pages/${encodeURIComponent(id)}`, {
     forms,
     wizard: true,
+    routing,
   });
 
 export function initialForms(page: Page, forms: Form[]) {
@@ -87,6 +101,7 @@ export function initialForms(page: Page, forms: Form[]) {
   const picked = forms.filter(
     (form) =>
       form.status === "ACTIVE" &&
+      !page.paused_forms?.includes(form.id) &&
       (page.active
         ? existing === "all" || existing.includes(form.id)
         : form.group === "suggested"),

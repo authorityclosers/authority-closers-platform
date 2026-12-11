@@ -1,7 +1,9 @@
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return ["page", "forms", "review", "done"].map((step) => ({ step }));
+  return ["page", "plan", "forms", "review", "done", "manage"].map((step) => ({
+    step,
+  }));
 }
 
 export default function Page() {

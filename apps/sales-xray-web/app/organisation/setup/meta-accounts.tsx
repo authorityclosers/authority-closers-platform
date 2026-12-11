@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { useDesktopWidth } from "../../hooks/desktop-width";
+
 /**
  * Leads setup → Sources → Facebook & Instagram, by Facebook account (owner, 2 Nov
  * 2026: he couldn't tell which account connected which Pages or which Pages bring
@@ -578,6 +581,7 @@ function PageCard({
   const [busy, setBusy] = useState(false);
   const [older, setOlder] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const desktop = useDesktopWidth();
   // The forms being picked, not saved until Save forms; null: what is saved.
   const [draft, setDraft] = useState<Set<string> | null>(null);
   const all = page.forms === "all" || !page.forms;
@@ -638,6 +642,13 @@ function PageCard({
         />
         All forms, new ones too
       </label>
+      {desktop && (
+        <Link
+          href={`/connect-leads/meta/manage?page=${encodeURIComponent(page.pageId)}`}
+        >
+          Manage this Page
+        </Link>
+      )}
       {all ? null : (
         <>
           <FormChecklist

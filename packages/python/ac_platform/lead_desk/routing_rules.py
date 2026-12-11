@@ -51,7 +51,7 @@ class Condition(Model):
     form ids); ``answer`` matches the form answer ``key`` against ``values``; ``value``
     compares the lead's value band (``op`` with ``low`` and/or ``high``, in rupees)."""
 
-    field: Literal["source", "city", "language", "interest", "form", "answer", "value"]
+    field: Literal["source", "city", "language", "interest", "form", "answer", "value", "meta_page"]
     # Up to 20 words; a form condition may name up to MAX_FORMS forms.
     values: tuple[str, ...] = Field(default=(), max_length=MAX_FORMS)
     key: str | None = Field(default=None, max_length=80)
@@ -81,7 +81,9 @@ class Condition(Model):
             raise ValueError("Pick at least one value for each condition.")
         if self.field != "form" and len(self.values) > MAX_WORDS:
             raise ValueError("Pick at most 20 values for a condition.")
-        if self.field == "form" and any(not FORM_ID.fullmatch(value) for value in self.values):
+        if self.field in {"form", "meta_page"} and any(
+            not FORM_ID.fullmatch(value) for value in self.values
+        ):
             raise ValueError("Pick the forms from the list.")
         if self.field == "answer" and not (self.key or "").strip():
             raise ValueError("Pick the form question.")
@@ -101,9 +103,16 @@ class Rule(Model):
     # A split by percent instead of turns: one share per person in ``give_to``, adding up
     # to 100; a share of 0 gets none. Empty: the group takes turns.
     shares: tuple[int, ...] = Field(default=(), max_length=30)
+    strict: bool = False
 
     @model_validator(mode="after")
     def _split(self) -> Rule:
+        if self.strict and (
+            len(self.give_to) != 1
+            or self.shares
+            or not ({"form", "meta_page"} <= {condition.field for condition in self.when})
+        ):
+            raise ValueError("A fixed form assignment needs one salesperson and a Page.")
         if not self.shares:
             return self
         if len(self.shares) != len(self.give_to):
@@ -183,6 +192,7 @@ class TryLead(Model):
     value: str | None = Field(default=None, max_length=80)
     # The lead form's id, for a "form is" condition.
     form: str | None = Field(default=None, max_length=40)
+    meta_page: str | None = Field(default=None, max_length=40)
     answers: dict[str, str] = Field(default_factory=dict, max_length=30)
 
 
@@ -219,13 +229,18 @@ def pure(rules: Iterable[Rule]) -> tuple[tuple[Rule, routing.Rule], ...]:
                 conditions.append(routing.ValueIs(item.op, low=item.low, high=item.high))
             elif item.field == "answer" and item.key:
                 conditions.append(routing.AnswerIn(item.key, item.values))
-            elif item.field in {"source", "city", "language", "interest", "form"}:
+            elif item.field in {"source", "city", "language", "interest", "form", "meta_page"}:
                 conditions.append(routing.FieldIn(item.field, item.values))
         made.append(
             (
                 rule,
                 routing.Rule(
-                    tuple(conditions), rule.give_to, rule.shares, rule.id, every=not rule.when
+                    tuple(conditions),
+                    rule.give_to,
+                    rule.shares,
+                    rule.id,
+                    every=not rule.when,
+                    strict=rule.strict,
                 ),
             )
         )
@@ -261,6 +276,7 @@ def facts(
     value_answer: str | None,
     value: str | None = None,
     form: str | None = None,
+    meta_page: str | None = None,
     form_names: Mapping[str, str] | None = None,
 ) -> routing.LeadFacts:
     """What a rule reads of a lead: never its name, number or free text. ``form`` overrides
@@ -269,7 +285,10 @@ def facts(
     form_id = (form or "").strip() or lead_form(payload)
     answers = {item.key: item.value for item in facets(payload or {})}
     raw = value if value is not None else (answers.get(value_answer) if value_answer else None)
+    details = (payload or {}).get("meta")
+    page_id = details.get("page_id") if isinstance(details, Mapping) else None
     return routing.LeadFacts(
+        meta_page=meta_page or (str(page_id) if page_id and source == "meta" else None),
         value=value_band(raw) if raw else None,
         answers=answers,
         source=lead_source(source, source_label),

@@ -154,7 +154,12 @@ async def fetch(
     if forms == "all":
         # Every form on the Page, read afresh each time, so a new form comes in by itself.
         listed = await graph.forms(page_id, token)
-        form_ids = [str(form["id"]) for form in listed]
+        form_ids = [
+            str(form["id"]) for form in listed if meta.wants_page_form(config, str(form["id"]))
+        ]
+        others = [
+            str(form["id"]) for form in listed if not meta.wants_page_form(config, str(form["id"]))
+        ]
     else:
         form_ids = [str(form) for form in forms or []]
         # The Page's other forms too: their leads are kept (parked) and a new form is
@@ -183,20 +188,20 @@ async def file(desk: LeadDesk, source: LeadSource, fetched: Fetched, *, now: int
     result = Pulled()
     page_name = str(config.get("page_name") or "")
     made: list[UUID] = []
-    for lead in fetched.leads:
+    for lead, previously_parked in [(lead, False) for lead in fetched.leads] + [
+        (lead, True) for lead in fetched.parked
+    ]:
         result.fetched += 1
-        outcome = await meta_backfill.file_lead(desk, source, lead, page_name=page_name, made=made)
-        key = outcome if outcome in _OUTCOMES else "skipped"
-        setattr(result, key, getattr(result, key) + 1)
-    for lead in fetched.parked:
-        result.fetched += 1
+        form_id = str(lead.get("form_id") or "") or None
+        parked = not meta.wants_page_form(config, form_id) if form_id else previously_parked
         outcome = await meta_backfill.file_lead(
-            desk, source, lead, page_name=page_name, made=made, parked=True
+            desk, source, lead, page_name=page_name, made=made, parked=parked
         )
         key = outcome if outcome in _OUTCOMES else "skipped"
         setattr(result, key, getattr(result, key) + 1)
-        result.parked += outcome == "created"
-        config = meta_backfill.note_parked(config, lead, outcome, now=now)
+        if parked:
+            result.parked += outcome == "created"
+            config = meta_backfill.note_parked(config, lead, outcome, now=now)
     await duplicate_intake.after_intake(desk, made)
     config["last_pulled_at"] = now
     config.pop("last_error", None)
