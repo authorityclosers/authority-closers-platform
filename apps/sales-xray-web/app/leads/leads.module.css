@@ -9309,7 +9309,7 @@ fieldset.form {
     overflow: hidden;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
-    line-height: 1.25;
+    line-height: var(--sx-leading-28);
     overflow-wrap: anywhere;
   }
 
@@ -9649,7 +9649,7 @@ fieldset.form {
 
   .leadLine > .leadFace[data-compact] .leadSubWords > .leadStage {
     padding-top: 7px;
-    line-height: 1.35;
+    line-height: var(--sx-leading-16);
   }
 
   .leadLine > .leadFace[data-compact] .leadSubWords > .stageGlyph {
@@ -9658,7 +9658,7 @@ fieldset.form {
 
   .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadWhy {
     margin-bottom: 7px;
-    line-height: 1.35;
+    line-height: var(--sx-leading-16);
   }
 
   .leadLine
@@ -9719,7 +9719,7 @@ fieldset.form {
     order: 0;
     flex: 0 0 100%;
     margin: 8px 0 15px;
-    line-height: 1.5;
+    line-height: var(--sx-leading-24);
   }
 
   .leadLine > .leadFace[data-compact] .leadSubWords > .stageGlyph,
@@ -9744,7 +9744,7 @@ fieldset.form {
     order: 2;
     flex: 1 0 auto;
     padding: 0;
-    line-height: 1.5;
+    line-height: var(--sx-leading-24);
   }
 
   .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadWhy {
@@ -9759,7 +9759,7 @@ fieldset.form {
     border: 0;
     white-space: nowrap;
     text-align: left;
-    line-height: 1.5;
+    line-height: var(--sx-leading-24);
   }
 
   .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadStripEnd {
@@ -9772,7 +9772,10 @@ fieldset.form {
 
 /* With no next step the strip is as tall as one with it. */
 @media (max-width: 599.98px) {
-  .leadLine > .leadFace[data-compact] .leadSub[data-aged]:not(:has(.leadWhy)) .leadStage {
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]:not(:has(.leadWhy))
+    .leadStage {
     padding-bottom: 0;
   }
 }
@@ -9781,7 +9784,7 @@ fieldset.form {
 @media (max-width: 599.98px) {
   .leadLine > .leadFace[data-compact] .leadNameText[data-long] {
     font-size: var(--sx-text-sm);
-    line-height: 1.3;
+    line-height: var(--sx-leading-28);
   }
 }
 
@@ -9861,5 +9864,89 @@ fieldset.form {
   .sideChats:focus-visible {
     outline: 2px solid var(--sx-accent);
     outline-offset: 2px;
+  }
+}
+
+/* "Updating…" takes no room (owner, live bench, 12 Dec 2026: "this is where
+   updating comes and moves the entire layout"): a thin light that runs along
+   the head's lower edge while the list refreshes, so Sort and the switch never
+   move. Its words stay for a screen reader; a failed sync still says so. */
+.listHead:has(> .syncLine) {
+  position: relative;
+}
+
+.syncLine:not([data-quiet]):not([data-bad]) {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  z-index: 1;
+  height: 2px;
+  margin: 0;
+  overflow: hidden;
+  background: linear-gradient(
+      90deg,
+      transparent,
+      var(--sx-accent) 40%,
+      var(--sx-accent) 60%,
+      transparent
+    )
+    0 0 / 40% 100% no-repeat;
+  color: transparent;
+  font-size: 0;
+  animation:
+    sync-run 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite,
+    sync-in 240ms ease both;
+  pointer-events: none;
+}
+
+.syncLine:not([data-quiet]):not([data-bad]) + .listTools {
+  margin-inline-start: auto;
+}
+
+@keyframes sync-run {
+  from {
+    background-position: -60% 0;
+  }
+
+  to {
+    background-position: 160% 0;
+  }
+}
+
+@keyframes sync-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .syncLine:not([data-quiet]):not([data-bad]) {
+    background: var(--sx-accent);
+    opacity: 0.5;
+    animation: none;
+  }
+}
+
+/* Rows that come in fade up into place, so a switch between To Call,
+   Follow-ups and All Leads settles instead of jumping (owner, live bench,
+   12 Dec 2026: "the entire screen feels unstable"). A row that stays put
+   doesn't move. */
+.leadLine {
+  transition:
+    opacity 280ms cubic-bezier(0.2, 0, 0, 1),
+    translate 280ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@starting-style {
+  .leadLine {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leadLine {
+    transition: none;
   }
 }

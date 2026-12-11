@@ -118,7 +118,10 @@
    165, 3 Nov 2026: "if the mobile is redoing the font size then make sure that
    it does not"). The row is their measure. */
 @media (max-width: 899.98px) {
-  .head > :has(> [role="tablist"][aria-label="Work views"]),
+  .head > :has(> [role="tablist"][aria-label="Work views"]) {
+    container-type: inline-size;
+  }
+
   .head > .viewTrack {
     container-type: inline-size;
   }
@@ -618,6 +621,29 @@
 /* All stages' count, its figures even (owner bug 193). */
 .stageCount {
   font-variant-numeric: tabular-nums;
+}
+
+.stageCount[data-wait] {
+  display: inline-block;
+  width: 3ch;
+  height: 0.8em;
+  margin-inline-start: 0.3em;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  vertical-align: -0.05em;
+  animation: count-wait 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes count-wait {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stageCount[data-wait] {
+    animation: none;
+  }
 }
 
 /* Home's finish on Leads (owner, 15 Nov 2026): the one Call in Home's glossy

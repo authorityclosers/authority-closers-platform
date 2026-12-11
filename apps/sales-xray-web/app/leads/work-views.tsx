@@ -17,6 +17,7 @@
 
 import {
   ChevronRight,
+  Layers,
   PhoneCall,
   Search,
   SlidersHorizontal,
@@ -37,6 +38,7 @@ import { Picker, type PickerOption } from "../ui/picker";
 import { can as roleCan } from "../organisation/roles";
 import { MAIN_PIPELINE, type StageView } from "./journey/journey-client";
 import { stageName, stageTone, type Side } from "./journey/stage-look";
+import { StageGlyph } from "./journey/stage-glyph";
 import {
   moreParams,
   type FollowUpWhen,
@@ -534,18 +536,40 @@ const keyWords = (key: string) => {
 
 /** Every stage, each with its colour dot and count; a stage a link names that
  *  this list does not offer still shows. */
+/** The All stages row's mark: every stage, stacked. */
+const ALL_STAGES_MARK = (
+  <Layers size={20} strokeWidth={2} color="var(--sx-muted)" />
+);
+
 function stageOptions(
   stages: readonly StageView[],
   side: Side,
   value: string | null,
   counts: Readonly<Record<string, number>> | null,
 ): PickerOption[] {
-  const options: PickerOption[] = stages.map((stage) => ({
-    key: stage.key,
-    label: stageName(stage, side),
-    tone: stageTone(stage),
-    count: counts ? (counts[stage.key] ?? 0) : null,
-  }));
+  const total = counts
+    ? Object.values(counts).reduce((sum, count) => sum + count, 0)
+    : 0;
+  // Each stage with its own drawn mark and a bar of its share (owner, live
+  // bench, 12 Dec 2026: "icons should have been updated here").
+  const options: PickerOption[] = stages.map((stage) => {
+    const count = counts ? (counts[stage.key] ?? 0) : null;
+    return {
+      key: stage.key,
+      label: stageName(stage, side),
+      tone: stageTone(stage),
+      count,
+      icon: (
+        <StageGlyph
+          kind={stage.kind}
+          milestone={stage.milestone}
+          color={stageTone(stage)}
+          size={26}
+        />
+      ),
+      share: count != null && total > 0 ? count / total : null,
+    };
+  });
   if (value && !stages.some((stage) => stage.key === value))
     options.push({ key: value, label: keyWords(value) });
   return options;
@@ -578,7 +602,7 @@ export function StagePicker({
       label="Pipeline stage:"
       value={value}
       options={options}
-      all={{ label: "All stages", count: total }}
+      all={{ label: "All stages", count: total, icon: ALL_STAGES_MARK }}
       onChange={onChange}
     />
   );
@@ -652,7 +676,7 @@ export function StageChips({
             title="Pipeline stage"
             value={value}
             options={stageOptions(stages, side, value, counts)}
-            all={{ label: "All stages", count: total }}
+            all={{ label: "All stages", count: total, icon: ALL_STAGES_MARK }}
             onChange={onChange}
             display={
               <span>
@@ -662,7 +686,11 @@ export function StageChips({
                     {" "}
                     <span className={styles.stageCount}>{tabCount(total)}</span>
                   </>
-                ) : null}
+                ) : (
+                  // Its place held while the count comes, so the chips
+                  // beside it never move (owner, live bench, 12 Dec 2026).
+                  <span className={styles.stageCount} data-wait="" />
+                )}
               </span>
             }
           />
