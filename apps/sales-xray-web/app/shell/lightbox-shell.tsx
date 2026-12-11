@@ -1553,7 +1553,13 @@ function LightboxShellFrame({
       : null;
   // The + floats on a phone page with the tab bar (owner, live bench, 12
   // Dec 2026); Ask Dipak's own box sits at the bottom, so it keeps the bar's.
-  const addFloats = phoneTab !== "ask" && !immersive;
+  // A report is for reading: the + floated onto its words (Dipak's report
+  // on a 360 px phone, 12 Dec 2026), so there it stays in the bar too.
+  const readingReport =
+    /^\/(analysis\/calls\/[^/]+|analysis\/sample|review-fixture\/report)/.test(
+      shownPath ?? "",
+    );
+  const addFloats = phoneTab !== "ask" && !readingReport && !immersive;
   const addButton = (
     <button
       type="button"
