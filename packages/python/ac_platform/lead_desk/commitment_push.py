@@ -43,6 +43,7 @@ from ac_platform.conversation_intelligence.acquisition_models import (
 )
 from ac_platform.conversation_intelligence.models import ConversationProcessingPlan
 from ac_platform.lead_desk import report_push
+from ac_platform.lead_desk.call_evidence import OUTCOME as NO_CONVERSATION_FOR
 from ac_platform.lead_desk.contracts import AlertText
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent
 
@@ -172,6 +173,7 @@ async def heard_calls(db: AsyncSession, now: datetime) -> list[Heard]:
     return [
         Heard(tenant, lead, recording, UUID(submission) if submission else None, first)
         for tenant, lead, recording, submission, first in rows.tuples()
+        if lead is not None
     ]
 
 
@@ -239,7 +241,7 @@ async def _silent(db: AsyncSession, heard: Heard) -> bool:
         data = event.data or {}
         if event.kind == "call" and str(event.id) in calls and data.get("connected") is False:
             return True
-        if str(data.get(report_push.OUTCOME) or "") in calls:
+        if str(data.get(NO_CONVERSATION_FOR) or "") in calls:
             return True
     return False
 
@@ -294,7 +296,11 @@ async def collect(
             things_key, added_key = f"things:{heard.recording_id}", f"added:{heard.recording_id}"
             if things_key in decided and added_key in decided:
                 continue
-            cards = await db.run_sync(lambda session, heard=heard: _cards(session, heard, now))
+
+            def load_cards(session: Any, heard: Heard = heard) -> list[Any]:
+                return _cards(session, heard, now)
+
+            cards = await db.run_sync(load_cards)
             if not cards:
                 continue
             due: list[tuple[str, int, dict[str, Any]]] = []
