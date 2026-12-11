@@ -1,11 +1,11 @@
+// @vitest-environment node
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { auditCalmType } from "./style-audit.mjs";
 
 it("uses typography roles in the calm desktop, including shared styles scoped to it", () => {
-  const app = fileURLToPath(new URL("../app/", import.meta.url));
+  const app = join(process.cwd(), "app");
   const files = readdirSync(app, { recursive: true }).filter((file) =>
     file.endsWith(".css"),
   );
