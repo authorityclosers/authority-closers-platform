@@ -2708,7 +2708,10 @@ export function LeadsRoute({
           ) : stageView ? (
             // The list takes the whole width until a lead is open (persona QA,
             // 31 Oct 2026: an empty pane left 1,000 px of nothing at 1920).
-            <WorkSplit pane={paneShown ? leadSheet(true) : null}>
+            <WorkSplit
+              compactPane={previewShown}
+              pane={paneShown ? leadSheet(true) : null}
+            >
               {calmList ? (
                 <CalmLeadsToolbar
                   key={contextKey}
