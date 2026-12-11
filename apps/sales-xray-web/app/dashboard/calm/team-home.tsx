@@ -226,7 +226,7 @@ export function CalmTeamHome({
   const [picking, setPicking] = useState(false);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    setPanel(document.querySelector("[data-calm-home-panel]"));
+    setPanel(document.querySelector<HTMLElement>("[data-calm-home-panel]"));
   }, []);
   const today = indiaToday();
   const shownDay = day ?? today;
