@@ -100,6 +100,17 @@ import {
   type AnswerPicks,
 } from "./after-call-draft";
 import { haptic } from "../ui/haptics";
+import { isPlaying, playSound } from "../sounds/player";
+import { playsFor } from "../sounds/prefs";
+
+/** A done thing felt and heard (owner, live bench, 12 Dec 2026): a success
+ *  haptic and the person's own Success sound (Settings, Sounds; "None" is
+ *  quiet), never over a ringing call. */
+function cheer() {
+  haptic("success");
+  if (isPlaying(playsFor("sx.incoming_call"))) return;
+  playSound(playsFor("sx.report_ready"));
+}
 import { useFlow } from "../telemetry-flows";
 import { CallFacts } from "../call-engine/call-facts";
 import { Avatar, Badge, Button, Empty, Field } from "../ui/kit";
@@ -3153,6 +3164,54 @@ export function History({
 }) {
   const list = useRef<HTMLOListElement>(null);
   const [all, setAll] = useState(false);
+  const [pulse, setPulse] = useState(0);
+  // The lines past the first `shown` (and their day chips), for See more's
+  // entrance and See less's exit (owner, live bench, 12 Dec 2026).
+  const extraLines = () => {
+    const rows = [...(list.current?.children ?? [])] as HTMLElement[];
+    let seen = 0;
+    return rows.filter((row) => {
+      if (row.dataset.at) seen += 1;
+      return (
+        shown !== undefined && (row.dataset.at ? seen > shown : seen >= shown)
+      );
+    });
+  };
+  useLayoutEffect(() => {
+    if (!all) return;
+    const rows = extraLines();
+    rows.forEach((row, index) => {
+      row.style.setProperty("--i", String(index));
+      row.dataset.enter = "";
+    });
+    const timer = window.setTimeout(
+      () => rows.forEach((row) => delete row.dataset.enter),
+      900 + rows.length * 60,
+    );
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all]);
+  const toggleAll = () => {
+    haptic("tap");
+    setPulse((count) => count + 1);
+    if (!all) {
+      setAll(true);
+      return;
+    }
+    const rows = extraLines().reverse();
+    const still = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    if (still || !rows.length) {
+      setAll(false);
+      return;
+    }
+    rows.forEach((row, index) => {
+      row.style.setProperty("--i", String(Math.min(index, 6)));
+      row.dataset.leave = "";
+    });
+    window.setTimeout(() => setAll(false), 260 + Math.min(rows.length, 6) * 40);
+  };
   useEffect(() => {
     if (!focusAt) return;
     const line = [
@@ -3357,9 +3416,20 @@ export function History({
           type="button"
           className={page.textAction}
           aria-expanded={!folded}
-          onClick={() => setAll((now) => !now)}
+          data-more-toggle=""
+          onClick={toggleAll}
         >
-          {folded ? "See more" : "See less"}
+          <span key={folded ? "more" : "less"} className={page.moreWords}>
+            {folded ? "See more" : "See less"}
+          </span>
+          <ChevronDown
+            size={16}
+            className={page.moreChevron}
+            aria-hidden="true"
+          />
+          {pulse ? (
+            <span key={pulse} className={page.morePulse} aria-hidden="true" />
+          ) : null}
         </button>
       ) : null}
     </>
@@ -4697,6 +4767,7 @@ export function LeadCard({
           ? (detail.email ?? "")
           : (detail.lead[key] ?? "");
   const startEdit = (key: EditKey) => {
+    haptic("tap");
     flushSync(() => {
       setEditKey(key);
       setDraft(valueOf(key));
@@ -4709,6 +4780,12 @@ export function LeadCard({
     field?.select();
     field?.scrollIntoView?.({ block: "center", behavior: "smooth" });
   };
+  const [savedKey, setSavedKey] = useState<EditKey | null>(null);
+  useEffect(() => {
+    if (!savedKey) return;
+    const timer = window.setTimeout(() => setSavedKey(null), 1400);
+    return () => window.clearTimeout(timer);
+  }, [savedKey]);
   const saveRow = async () => {
     if (!editKey || savingRow) return;
     const next = draft.trim();
@@ -4720,9 +4797,12 @@ export function LeadCard({
     setRowError(null);
     try {
       const saved = await editLead(detail.lead, { [editKey]: next });
+      setSavedKey(editKey);
       setEditKey(null);
       onChanged(saved);
+      cheer();
     } catch (reason) {
+      haptic("error");
       setRowError(
         reason instanceof LeadsError ? reason.message : "Not saved. Try again.",
       );
@@ -5855,11 +5935,24 @@ export function LeadCard({
                   data-edit-key={key ?? undefined}
                   data-editable={key ? "" : undefined}
                   data-editing={open ? "" : undefined}
+                  data-saved={key && key === savedKey ? "" : undefined}
                   onClick={
                     key && !open
                       ? (event) => {
                           // A number or address still calls or writes.
                           if ((event.target as Element).closest("a")) return;
+                          // A tap anywhere on the Phone (or Email) row calls
+                          // (or writes), as Call does; its pencil edits
+                          // (owner, live bench, 12 Dec 2026).
+                          const link =
+                            event.currentTarget.querySelector<HTMLAnchorElement>(
+                              "dd a",
+                            );
+                          if (link) {
+                            haptic("tap");
+                            link.click();
+                            return;
+                          }
                           startEdit(key);
                         }
                       : undefined
@@ -6053,10 +6146,18 @@ function CopyLeadLink({
   /** A row in More or ⋯ (lead page P5). */
   row?: boolean;
 }) {
+  const [copied, setCopied] = useState(0);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(0), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
   const copy = async () => {
     const link = leadLink(leadId, appOrigin(window.location.origin));
     try {
       await navigator.clipboard.writeText(link);
+      setCopied((count) => count + 1);
+      cheer();
       notify({
         id: "lead-link",
         tone: "success",
@@ -6065,6 +6166,7 @@ function CopyLeadLink({
         timeout: 4000,
       });
     } catch {
+      haptic("error");
       notify({
         id: "lead-link",
         tone: "error",
@@ -6077,10 +6179,34 @@ function CopyLeadLink({
     <button
       type="button"
       className={row ? page.moreItem : styles.copyLink}
+      data-copied={copied ? "" : undefined}
       onClick={() => void copy()}
     >
-      <Link2 size={row ? 20 : 13} aria-hidden="true" />
-      Copy link
+      {row ? (
+        <>
+          <Link2 size={20} aria-hidden="true" />
+          Copy link
+        </>
+      ) : (
+        <>
+          <span key={copied} className={styles.copyIcon} aria-hidden="true">
+            {copied ? <Check size={14} /> : <Link2 size={14} />}
+          </span>
+          <span className={styles.copyWords}>
+            <span data-shown={copied ? undefined : ""}>Copy link</span>
+            <span data-shown={copied ? "" : undefined} aria-hidden={!copied}>
+              Copied
+            </span>
+          </span>
+          {copied ? (
+            <span
+              key={`b${copied}`}
+              className={styles.copyBurst}
+              aria-hidden="true"
+            />
+          ) : null}
+        </>
+      )}
     </button>
   );
 }

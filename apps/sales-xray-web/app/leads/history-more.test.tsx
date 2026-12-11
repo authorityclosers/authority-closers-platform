@@ -63,7 +63,11 @@ it("shows the three newest, then See more opens all of them", async () => {
   await act(async () => more()?.click());
   expect(rows()).toBe(5);
   expect(more()?.textContent).toBe("See less");
+  // See less folds the extra lines away first (owner, live bench, 12 Dec 2026).
   await act(async () => more()?.click());
+  await act(async () => {
+    await new Promise((done) => setTimeout(done, 700));
+  });
   expect(rows()).toBe(3);
 });
 

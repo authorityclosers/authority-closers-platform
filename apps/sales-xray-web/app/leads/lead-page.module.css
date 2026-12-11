@@ -2240,3 +2240,151 @@ section.pane {
     margin-top: 8px;
   }
 }
+
+/* See more / See less with life (owner, live bench, 12 Dec 2026: "crazy
+   animation"): the lines fly in one after another, flipping up off the
+   rail; See less folds them back down before they go. */
+.textAction[data-more-toggle] {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
+  transition: transform 160ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.textAction[data-more-toggle]:active {
+  transform: scale(0.94);
+}
+
+.moreWords {
+  display: inline-block;
+  animation: more-words 420ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.moreChevron {
+  transition: transform 520ms cubic-bezier(0.3, 1.8, 0.4, 1);
+}
+
+.textAction[aria-expanded="true"] .moreChevron {
+  transform: rotate(180deg);
+}
+
+.textAction[aria-expanded="false"] .moreChevron {
+  animation: more-nudge 2.4s ease-in-out 1.2s infinite;
+}
+
+.morePulse {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--sx-accent) 22%, transparent);
+  pointer-events: none;
+  animation: more-pulse 620ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+.timeline > li[data-enter] {
+  transform-origin: 0 0;
+  animation: line-in 640ms cubic-bezier(0.2, 1.35, 0.35, 1) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+.timeline > li[data-enter] .disc {
+  animation: disc-pop 700ms cubic-bezier(0.3, 1.9, 0.4, 1) both;
+  animation-delay: calc(var(--i, 0) * 60ms + 120ms);
+}
+
+.timeline > li[data-leave] {
+  transform-origin: 0 0;
+  animation: line-out 260ms cubic-bezier(0.5, 0, 0.8, 0.4) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+
+@keyframes line-in {
+  0% {
+    opacity: 0;
+    filter: blur(6px);
+    transform: perspective(600px) translateY(28px) rotateX(-70deg) scale(0.9);
+  }
+  60% {
+    opacity: 1;
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes line-out {
+  to {
+    opacity: 0;
+    filter: blur(4px);
+    transform: perspective(600px) translateY(-16px) rotateX(60deg) scale(0.92);
+  }
+}
+
+@keyframes disc-pop {
+  0% {
+    transform: scale(0) rotate(-140deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes more-words {
+  0% {
+    opacity: 0;
+    transform: translateY(70%) scale(0.8);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes more-nudge {
+  0%,
+  70%,
+  100% {
+    transform: none;
+  }
+  80% {
+    transform: translateY(3px);
+  }
+  90% {
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes more-pulse {
+  0% {
+    opacity: 1;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(7);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moreWords,
+  .morePulse,
+  .timeline > li[data-enter],
+  .timeline > li[data-enter] .disc,
+  .timeline > li[data-leave],
+  .textAction[aria-expanded="false"] .moreChevron {
+    animation: none;
+  }
+
+  .moreChevron,
+  .textAction[data-more-toggle] {
+    transition: none;
+  }
+}

@@ -10240,10 +10240,12 @@ fieldset.form {
   border-radius: 0;
   outline: none;
   background: transparent;
-  box-shadow: inset 0 -1.5px 0 var(--sx-accent);
+  background: linear-gradient(var(--sx-accent), var(--sx-accent)) 0 100% / 100%
+    2px no-repeat;
   color: var(--sx-ink);
   font: inherit;
   caret-color: var(--sx-accent);
+  animation: edit-line 520ms cubic-bezier(0.2, 1.2, 0.3, 1) both;
 }
 
 .detailRows > div[data-editing] input::placeholder {
@@ -10410,5 +10412,289 @@ fieldset.form {
 
   .timelineRows dt {
     color: var(--sx-ink);
+  }
+}
+
+/* The pencil, the open row and the save with life (owner, live bench, 12 Dec
+   2026: "crazy animation"): the pencil scribbles as it's pressed, the row
+   washes in the accent, the line draws itself under the value, the cross
+   spins in and the tick bounces; a saved row glows and its value pops. */
+.rowEdit[aria-label]:active svg {
+  animation: pencil-scribble 360ms ease-in-out;
+}
+
+.detailRows > div[data-editing] {
+  background-image: linear-gradient(
+    100deg,
+    transparent 0%,
+    color-mix(in oklab, var(--sx-accent) 14%, transparent) 45%,
+    transparent 90%
+  );
+  background-repeat: no-repeat;
+  background-size: 220% 100%;
+  animation: row-wash 760ms cubic-bezier(0.3, 0.7, 0.3, 1) both;
+}
+
+.detailRows > div[data-editing] .rowActs > :first-child {
+  animation: act-spin 520ms cubic-bezier(0.3, 1.7, 0.4, 1) 60ms both;
+}
+
+.detailRows > div[data-editing] .rowSave {
+  animation: act-bounce 640ms cubic-bezier(0.3, 2, 0.4, 1) 140ms both;
+}
+
+.detailRows > div[data-editing] .rowSave::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0 var(--sx-accent);
+  content: "";
+  animation: save-ring 1.6s ease-out 700ms infinite;
+}
+
+.rowSave {
+  position: relative;
+}
+
+.rowSave:not(:disabled):active {
+  transform: scale(0.86);
+}
+
+.detailRows > div[data-editing] .rowNote {
+  animation: note-drop 420ms cubic-bezier(0.2, 1.3, 0.4, 1) 160ms both;
+}
+
+.detailRows > div[data-saved] {
+  animation: row-saved 1.3s ease-out both;
+}
+
+.detailRows > div[data-saved] dd {
+  animation: value-pop 620ms cubic-bezier(0.3, 1.8, 0.4, 1) both;
+}
+
+@keyframes pencil-scribble {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translate(-2px, 1px) rotate(-18deg);
+  }
+  50% {
+    transform: translate(2px, -1px) rotate(12deg);
+  }
+  75% {
+    transform: translate(-1px, 1px) rotate(-8deg);
+  }
+}
+
+@keyframes row-wash {
+  0% {
+    background-position: 160% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+@keyframes edit-line {
+  0% {
+    background-size: 0% 2px;
+  }
+  100% {
+    background-size: 100% 2px;
+  }
+}
+
+@keyframes act-spin {
+  0% {
+    opacity: 0;
+    transform: rotate(-200deg) scale(0.2);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes act-bounce {
+  0% {
+    opacity: 0;
+    transform: scale(0) translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes save-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--sx-accent) 55%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+@keyframes note-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes row-saved {
+  0% {
+    background-color: color-mix(in oklab, var(--sx-good) 26%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes value-pop {
+  0% {
+    transform: scale(0.85);
+    color: var(--sx-good);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* Copy link: the icon flips to a tick, "Copied" rolls up in the same width,
+   and a ring of sparks bursts from the pill. */
+.copyLink {
+  position: relative;
+  transition:
+    background-color 200ms ease,
+    color 200ms ease,
+    border-color 200ms ease,
+    transform 160ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.copyLink:active {
+  transform: scale(0.92);
+}
+
+.copyLink[data-copied] {
+  border-color: var(--sx-accent);
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+  animation: copy-jolt 520ms cubic-bezier(0.3, 1.8, 0.4, 1);
+}
+
+.copyIcon {
+  display: inline-grid;
+  place-items: center;
+  animation: copy-flip 560ms cubic-bezier(0.3, 1.8, 0.4, 1) both;
+}
+
+.copyWords {
+  display: inline-grid;
+  overflow: hidden;
+}
+
+.copyWords > span {
+  grid-area: 1 / 1;
+  text-align: center;
+  transition:
+    transform 360ms cubic-bezier(0.3, 1.5, 0.4, 1),
+    opacity 200ms ease;
+}
+
+.copyWords > span:not([data-shown]) {
+  opacity: 0;
+  transform: translateY(110%);
+}
+
+.copyWords > span[data-shown] + span:not([data-shown]) {
+  transform: translateY(110%);
+}
+
+.copyWords > span:first-child:not([data-shown]) {
+  transform: translateY(-110%);
+}
+
+.copyBurst {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow:
+    0 -26px 0 -1px var(--sx-accent),
+    22px -14px 0 -1px var(--lx-warning),
+    26px 8px 0 -1px var(--lx-info),
+    12px 24px 0 -1px var(--sx-accent),
+    -12px 24px 0 -1px var(--lx-warning),
+    -26px 8px 0 -1px var(--lx-info),
+    -22px -14px 0 -1px var(--sx-accent),
+    0 30px 0 -2px var(--lx-success);
+  animation: copy-burst 700ms cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+}
+
+@keyframes copy-jolt {
+  0% {
+    transform: scale(0.9);
+  }
+  45% {
+    transform: scale(1.08) rotate(-2deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes copy-flip {
+  0% {
+    transform: rotateY(180deg) scale(0.4);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes copy-burst {
+  0% {
+    opacity: 1;
+    transform: scale(0.3);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rowEdit[aria-label]:active svg,
+  .detailRows > div[data-editing],
+  .detailRows > div[data-editing] input,
+  .detailRows > div[data-editing] .rowActs > :first-child,
+  .detailRows > div[data-editing] .rowSave,
+  .detailRows > div[data-editing] .rowSave::after,
+  .detailRows > div[data-editing] .rowNote,
+  .detailRows > div[data-saved],
+  .detailRows > div[data-saved] dd,
+  .copyLink[data-copied],
+  .copyIcon,
+  .copyBurst {
+    animation: none;
+  }
+
+  .copyLink,
+  .copyWords > span {
+    transition: none;
   }
 }
