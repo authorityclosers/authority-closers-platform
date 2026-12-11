@@ -76,7 +76,7 @@
       "app": "sales-x-ray",
       "label": "Incoming call",
       "kind": "ringtone",
-      "default": "glass-v3.ringtone",
+      "default": "warm-v2.ringtone",
       "choices": "every sound whose kind is 'ringtone' (any pack), plus 'none' and 'system'"
     },
     {
@@ -84,7 +84,7 @@
       "app": "sales-x-ray",
       "label": "New lead given to me",
       "kind": "mention",
-      "default": "glass-v2.mention",
+      "default": "warm-v2.mention",
       "choices": "every sound whose kind is 'mention' (any pack), plus 'none' and 'system'"
     },
     {
@@ -92,7 +92,7 @@
       "app": "sales-x-ray",
       "label": "New message / update",
       "kind": "message",
-      "default": "glass-v2.message",
+      "default": "warm-v2.message",
       "choices": "every sound whose kind is 'message' (any pack), plus 'none' and 'system'"
     },
     {
@@ -100,7 +100,7 @@
       "app": "sales-x-ray",
       "label": "Follow-up due",
       "kind": "reminder",
-      "default": "glass-v2.reminder",
+      "default": "warm-v2.reminder",
       "choices": "every sound whose kind is 'reminder' (any pack), plus 'none' and 'system'"
     },
     {
@@ -108,7 +108,7 @@
       "app": "sales-x-ray",
       "label": "Call report ready",
       "kind": "success",
-      "default": "glass-v1.success",
+      "default": "warm-v2.success",
       "choices": "every sound whose kind is 'success' (any pack), plus 'none' and 'system'"
     },
     {
@@ -116,7 +116,7 @@
       "app": "sales-x-ray",
       "label": "Recording/upload problem",
       "kind": "error",
-      "default": "glass-v3.error",
+      "default": "warm-v2.error",
       "choices": "every sound whose kind is 'error' (any pack), plus 'none' and 'system'"
     },
     {

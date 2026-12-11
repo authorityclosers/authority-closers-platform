@@ -111,7 +111,7 @@ it("lists every moment in the library's groups, the team's or mine", async () =>
     "Feedback",
   ]);
   expect(host.textContent).toContain("Incoming call");
-  expect(host.textContent).toContain("Glass V3 · Ringtone");
+  expect(host.textContent).toContain("Warm V2 · Ringtone");
   expect(host.textContent).toContain("Warm V1 · Success");
   expect(host.textContent).toContain("Mine");
   expect(host.textContent).toContain("Team default");
@@ -192,8 +192,8 @@ it("lets the owner set the team's sound per moment, who may pick their own, and 
   expect(
     host.querySelectorAll('[data-sx-feature="team_sound_pick"]'),
   ).toHaveLength(6);
-  await act(async () => button("Play Glass V3 · Ringtone")?.click());
-  expect(mocks.played).toEqual(["glass-v3.ringtone"]);
+  await act(async () => button("Play Warm V2 · Ringtone")?.click());
+  expect(mocks.played).toEqual(["warm-v2.ringtone"]);
   await act(async () =>
     host.querySelector<HTMLButtonElement>('button[role="switch"]')?.click(),
   );
