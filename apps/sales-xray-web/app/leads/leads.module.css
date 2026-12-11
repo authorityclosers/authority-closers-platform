@@ -10009,3 +10009,77 @@ fieldset.form {
     transition: none;
   }
 }
+
+/* The Sort row on a phone (owner, live bench, 12 Dec 2026: "can be more
+   polished"): Sort as a soft pill like the filter chips, List | Table as a
+   small track with a white pill, like the view tabs above. */
+@media (max-width: 599.98px) {
+  .listHead[data-bare]:has(.listSort) {
+    min-height: 56px;
+    padding: 0 10px 0 12px;
+  }
+
+  .listSort button[aria-haspopup="listbox"] {
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 10px 0 14px;
+    border-radius: var(--sx-radius-pill);
+    background: color-mix(in oklab, var(--sx-ink) 5%, var(--sx-surface));
+    color: var(--sx-ink);
+    transition:
+      transform 160ms ease,
+      background-color 160ms ease;
+  }
+
+  .listSort button[aria-haspopup="listbox"]:active {
+    transform: scale(0.97);
+    background: color-mix(in oklab, var(--sx-ink) 9%, var(--sx-surface));
+  }
+
+  .listSort button[aria-haspopup="listbox"] svg {
+    color: var(--sx-muted);
+  }
+
+  .listHead[data-bare]:has(.listSort) .listTools:has(> .layoutSwitch) {
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .listHead[data-bare]:has(.listSort) .layoutSwitch {
+    gap: 0;
+    padding: 3px;
+    background: color-mix(in oklab, var(--sx-ink) 5%, var(--sx-surface));
+    box-shadow: inset 0 1px 2px
+      color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  }
+
+  .listHead[data-bare]:has(.listSort) .layoutSwitch button {
+    min-width: 40px;
+    min-height: 32px;
+    padding: 0 10px;
+    color: var(--sx-muted);
+    transition:
+      background-color 200ms ease,
+      color 200ms ease,
+      box-shadow 200ms ease;
+  }
+
+  .listHead[data-bare]:has(.listSort)
+    .layoutSwitch
+    button[aria-pressed="true"] {
+    background: var(--sx-surface);
+    color: var(--sx-ink);
+    box-shadow:
+      0 1px 2px color-mix(in oklab, var(--sx-ink) 10%, transparent),
+      0 3px 8px -4px color-mix(in oklab, var(--sx-ink) 22%, transparent);
+  }
+}
+
+@media (max-width: 599.98px) and (prefers-reduced-motion: reduce) {
+  .listSort button[aria-haspopup="listbox"],
+  .listHead[data-bare]:has(.listSort) .layoutSwitch button {
+    transition: none;
+  }
+}
