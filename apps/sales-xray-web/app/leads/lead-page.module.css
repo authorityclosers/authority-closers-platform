@@ -1358,3 +1358,185 @@ section.pane {
     content: "";
   }
 }
+
+/* ---- The lead's head on a phone (owner, live bench, 12 Dec 2026: "do
+   something about this entire page"): the name; one quiet row of facts with
+   marks, as the list's card says them; the follow-up as a strip in the
+   stage's colour; the tags under it; touches in one soft block. ---- */
+.factRow {
+  display: contents;
+}
+
+.factMark {
+  display: none;
+}
+
+@media (max-width: 599.98px) {
+  .head[data-lead-head] {
+    gap: 14px;
+  }
+
+  .head[data-lead-head] .name {
+    grid-column: 2;
+    align-self: center;
+    font-size: var(--sx-text-lg);
+  }
+
+  /* The avatar beside the name and its facts; the follow-up strip and the
+     tags under them take the card's whole width, no gutter under the face. */
+  .head[data-lead-head] .headTop {
+    row-gap: 0;
+  }
+
+  .head[data-lead-head] .headTop > :first-child {
+    grid-row: 1 / span 3;
+  }
+
+  .head[data-lead-head] .headWords {
+    display: contents;
+  }
+
+  .head[data-lead-head] .headWords > * {
+    grid-column: 2;
+  }
+
+  .head[data-lead-head] .headWords > .followRow {
+    grid-column: 1 / -1;
+  }
+
+  .factRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin-top: 6px;
+  }
+
+  .factRow > p {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    line-height: var(--sx-leading-20);
+  }
+
+  .factRow > p[data-meta-time] {
+    color: var(--sx-ink);
+    font-weight: 500;
+  }
+
+  .factMark {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    color: var(--sx-muted);
+  }
+
+  /* The follow-up: one strip, the stage's colour, the pencil at its end. */
+  .head[data-lead-head] .followRow {
+    display: grid;
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .head[data-lead-head] .follow {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 48px;
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid
+      color-mix(in oklab, var(--stage-tone, var(--sx-accent)) 24%, transparent);
+    border-radius: 14px;
+    background: color-mix(
+      in oklab,
+      var(--stage-tone, var(--sx-accent)) 9%,
+      var(--sx-surface)
+    );
+    transition: transform 160ms ease;
+  }
+
+  .head[data-lead-head] .follow:active {
+    transform: scale(0.98);
+  }
+
+  .head[data-lead-head] .follow > svg:first-child {
+    color: var(--stage-tone, var(--sx-accent));
+  }
+
+  .head[data-lead-head] .follow > span {
+    flex: 1;
+  }
+
+  .head[data-lead-head] .follow .followWhen {
+    white-space: nowrap;
+  }
+
+  /* Touches: one soft block, its words small, Touches a pill at its end. */
+  .head[data-lead-head] .outreachRow {
+    padding: 12px;
+    border: 0;
+    border-radius: 14px;
+    background: color-mix(in oklab, var(--sx-ink) 4%, var(--sx-surface));
+  }
+
+  .outreachRow [data-sx-feature="outreach_line"] p {
+    font-size: var(--sx-text-xs);
+    line-height: var(--sx-leading-20);
+  }
+
+  /* The words take the block's width; why under them; Touches last. */
+  .outreachRow [data-sx-feature="outreach_line"] {
+    grid-template-columns: 22px minmax(0, 1fr);
+    column-gap: 8px;
+    row-gap: 2px;
+  }
+
+  .outreachRow [data-sx-feature="outreach_line"] > p:first-child {
+    display: contents;
+  }
+
+  .outreachRow
+    [data-sx-feature="outreach_line"]
+    > p:first-child
+    > span:first-child {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .outreachRow
+    [data-sx-feature="outreach_line"]
+    > p:first-child
+    > span:nth-child(2) {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .outreachRow [data-sx-feature="outreach_line"] > p:nth-child(2) {
+    grid-row: 2;
+    grid-column: 2;
+    padding-left: 0;
+  }
+
+  .outreachRow [data-sx-feature="outreach_touches_open"] {
+    grid-row: 3;
+    grid-column: 2;
+    justify-self: start;
+    margin-top: 8px;
+    align-self: start;
+    min-height: 32px;
+    padding: 0 12px;
+    border-radius: var(--sx-radius-pill);
+    background: var(--sx-surface);
+    box-shadow: inset 0 0 0 1px var(--sx-line);
+    font-size: var(--sx-text-xs);
+  }
+}
+
+@media (max-width: 599.98px) and (prefers-reduced-motion: reduce) {
+  .head[data-lead-head] .follow {
+    transition: none;
+  }
+}

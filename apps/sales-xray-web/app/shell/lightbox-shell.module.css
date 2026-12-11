@@ -3512,3 +3512,9 @@ span.homeName {
 body:has([data-select-bar]) .barAdd[data-float] {
   display: none;
 }
+
+/* On a lead's page Call is the action: the floating + steps aside so it
+   never sits on the Call band (owner, live bench, 12 Dec 2026). */
+body:has([data-lead-head]) .barAdd[data-float] {
+  display: none;
+}

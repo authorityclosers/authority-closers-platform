@@ -11,6 +11,8 @@ import { appOrigin } from "../app-origin";
 import { usePhoneEvidenceRefresh } from "./use-phone-evidence-refresh";
 import { AutoCaptureState } from "./auto-capture-state";
 import {
+  UserRound,
+  MapPin,
   ChevronDown,
   ArrowLeft,
   ArrowRightLeft,
@@ -259,7 +261,7 @@ import { LeadPageFrame } from "./lead-page-frame";
 import page from "./lead-page.module.css";
 import wrap from "./wrap-up.module.css";
 import { WrapBack, WrapUpDone, WrapUpFrame } from "./wrap-up";
-import { shortSource, sourceKind } from "./source-mark";
+import { shortSource, sourceKind, SourceMark } from "./source-mark";
 import { mainPath, StageStepper } from "./stage-stepper";
 import { LeadTagsLine } from "./tag-sheet";
 
@@ -5066,7 +5068,16 @@ export function LeadCard({
           age was a line of its own): the avatar, the name and the × on one
           line, the subtitle two lines until tapped, then one row of chips
           with the stage, the source and why to call now. */}
-      <section className={page.head} aria-label={lead.name}>
+      <section
+        className={page.head}
+        aria-label={lead.name}
+        data-lead-head=""
+        style={
+          {
+            "--stage-tone": stageDot({ kind: lead.stage }),
+          } as CSSProperties
+        }
+      >
         <div className={page.headTop}>
           <Avatar name={lead.name} size={48} />
           <div className={page.headWords}>
@@ -5078,16 +5089,42 @@ export function LeadCard({
                 onChanged={onChanged}
               />
             ) : null}
-            {metaTime ? (
-              <p className={page.facts} data-meta-time="">
-                {metaTime}
-              </p>
-            ) : null}
-            {facts ? <p className={page.facts}>{facts}</p> : null}
-            {/* Whose lead it is, for whoever sees the team's (Leads part 06). */}
-            {me?.can_manage && lead.owner_name ? (
-              <p className={page.ownerLine}>Owner: {lead.owner_name}</p>
-            ) : null}
+            {/* Where they came from, when, where and whose, in one quiet
+                row with marks, as the list's card says them (owner, live
+                bench, 12 Dec 2026: "do something about this entire page"). */}
+            <div className={page.factRow}>
+              {metaTime ? (
+                <p className={page.facts} data-meta-time="">
+                  <span className={page.factMark} aria-hidden="true">
+                    <SourceMark kind={sourceKind(lead)} />
+                  </span>
+                  {metaTime}
+                </p>
+              ) : null}
+              {facts ? (
+                <p className={page.facts}>
+                  {lead.city ? (
+                    <MapPin
+                      size={14}
+                      className={page.factMark}
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  {facts}
+                </p>
+              ) : null}
+              {/* Whose lead it is, for whoever sees the team's (Leads part 06). */}
+              {me?.can_manage && lead.owner_name ? (
+                <p className={page.ownerLine}>
+                  <UserRound
+                    size={14}
+                    className={page.factMark}
+                    aria-hidden="true"
+                  />
+                  Owner: {lead.owner_name}
+                </p>
+              ) : null}
+            </div>
             {/* The follow-up, then its tags (0165) and Tag for whoever may
                 change the lead: beside it when they fit, else on the next
                 line, clear of the follow-up's 48 dp target (v1.94). */}
