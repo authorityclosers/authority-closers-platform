@@ -961,11 +961,18 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
 
     @router.get("/leads/{lead_id}", response_model=LeadDetail, response_model_by_alias=True)
     async def lead(
-        lead_id: UUID, request: Request, response: Response, older_marks: Literal["1"] | None = None
+        lead_id: UUID,
+        request: Request,
+        response: Response,
+        older_marks: Literal["1"] | None = None,
+        include_report: bool = False,
     ) -> LeadDetail:
-        no_query(request, frozenset({"older_marks"}))
+        # ?include_report=1: each call in the history carries its report (event.report).
+        no_query(request, frozenset({"older_marks", "include_report"}))
         async with desk_for(request, response) as lead_desk:
-            return await lead_desk.detail(lead_id, mark_older=older_marks == "1")
+            return await lead_desk.detail(
+                lead_id, mark_older=older_marks == "1", include_report=include_report
+            )
 
     @router.post("/leads/{lead_id}/bring-back")
     async def bring_back(

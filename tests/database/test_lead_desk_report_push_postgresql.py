@@ -132,8 +132,8 @@ def test_report_ready_reaches_the_seller_once(postgres_harness: Any, tmp_path: P
             said = await here.client.get(f"{BASE}/leads/{mandeep}/alert")
             assert said.status_code == 200, said.text
             assert said.json()["title"] == "Report ready: Mandeep Sharma, 1 min call"
-            assert said.json()["body"] == "Tap to open the lead, then View report."
-            assert said.json()["url"] == f"/leads#lead={mandeep}"
+            assert said.json()["body"] == "Tap to open the report."
+            assert said.json()["url"] == f"/leads#lead={mandeep}&report={ready}"
             # Not someone else's words: the admin never hears this seller's report.
             here.as_admin()
             other = await here.client.get(f"{BASE}/leads/{mandeep}/alert")
@@ -218,6 +218,24 @@ def test_report_state_on_call_rows(postgres_harness: Any, tmp_path: Path) -> Non
             assert reports[1] == {"id": str(waiting), "state": "none", "eta_s": None}
             assert reports[0]["id"] is None
 
+            # The lead page's call history: the same field, only when asked for.
+            plain = await here.client.get(f"{BASE}/leads/{lead}")
+            assert plain.status_code == 200, plain.text
+            assert all("report" not in event for event in plain.json()["events"])
+            asked = await here.client.get(f"{BASE}/leads/{lead}", params={"include_report": "1"})
+            assert asked.status_code == 200, asked.text
+            events = asked.json()["events"]
+            calls = [event for event in events if event["kind"] == "call"]
+            assert [event["report"]["state"] for event in calls] == [
+                "no_recording",
+                "none",
+                "ready",
+            ], calls
+            assert calls[2]["report"] == {"id": str(ready), "state": "ready", "eta_s": None}
+            assert all("report" not in event for event in events if event["kind"] != "call")
+            junk = await here.client.get(f"{BASE}/leads/{lead}", params={"other": "1"})
+            assert junk.status_code == 422
+
     run(exercise())
 
 
@@ -289,6 +307,33 @@ def test_report_state_rules() -> None:
     }
 
 
+def test_report_link_opens_the_report_and_commitments_open_after_call() -> None:
+    from ac_platform.lead_desk import commitment_push
+
+    lead, call = uuid4(), uuid4()
+    assert report_push.url(lead, str(call)) == f"/leads#lead={lead}&report={call}"
+    assert report_push.url(lead, None) == f"/leads#lead={lead}"
+    assert commitment_push._url(lead, str(call)) == f"/leads#lead={lead}&after_call={call}"
+
+
+def test_event_report_is_left_out_until_set() -> None:
+    from datetime import UTC, datetime
+
+    from ac_platform.lead_desk.contracts import CallReportState, LeadEventView
+
+    event = LeadEventView(kind="call", at=datetime.now(UTC), actor_name=None)
+    assert "report" not in event.model_dump(mode="json", by_alias=True)
+    call = uuid4()
+    with_report = event.model_copy(
+        update={"report": CallReportState(id=call, state="ready", eta_s=None)}
+    )
+    assert with_report.model_dump(mode="json", by_alias=True)["report"] == {
+        "id": str(call),
+        "state": "ready",
+        "eta_s": None,
+    }
+
+
 def test_words_and_lengths() -> None:
     assert report_push.length_words(None) == "call"
     assert report_push.length_words(12) == "12 sec call"
@@ -297,6 +342,6 @@ def test_words_and_lengths() -> None:
     assert report_push.length_words(125) == "2 min call"
     assert report_push.report_words("asha patil", 61) == (
         "Report ready: Asha Patil, 1 min call",
-        "Tap to open the lead, then View report.",
+        "Tap to open the report.",
     )
     assert report_push.report_words("", None)[0] == "Report ready: call"

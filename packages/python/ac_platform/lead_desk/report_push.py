@@ -1,9 +1,9 @@
 """The "Report ready" push on the seller's phone (11 Dec 2026).
 
 When a call's full report is ready, the seller who made the call hears it once on their
-phone: "Report ready: Mandeep, 1 min call". Tapping it opens the call's lead, whose call row
-has "View report", the report screen as it is. The push itself carries ids only, like every
-lead alert; the app reads the words on the seller's own session (``/leads/{id}/alert``).
+phone: "Report ready: Mandeep, 1 min call". Tapping it opens that call's report screen as it
+is (``/leads#lead={lead}&report={call}``). The push itself carries ids only, like every lead
+alert; the app reads the words on the seller's own session (``/leads/{id}/alert``).
 
 - Only a call that is on a lead (the phone's call capture puts it there) and whose first
   full report was written in the last two hours. A report run again later is not news.
@@ -86,6 +86,11 @@ def length_words(seconds: int | None) -> str:
     return f"{max(1, round(seconds / 60))} min call"
 
 
+def url(lead_id: UUID, submission_id: object) -> str:
+    """The push's link: the lead, and the call whose report opens (the web's deep link)."""
+    return f"/leads#lead={lead_id}" + (f"&report={submission_id}" if submission_id else "")
+
+
 def report_words(name: str, seconds: int | None) -> tuple[str, str]:
     """The alert's title and body: plain and short (owner, 11 Dec 2026)."""
     from ac_platform.lead_desk.store import _proper, _short
@@ -94,7 +99,7 @@ def report_words(name: str, seconds: int | None) -> tuple[str, str]:
     length = length_words(seconds)
     return (
         (f"Report ready: {who}, {length}" if who else f"Report ready: {length}")[:120],
-        "Tap to open the lead, then View report.",
+        "Tap to open the report.",
     )
 
 
@@ -416,7 +421,8 @@ async def latest_words(
             return None
         seconds = entry.get("seconds")
         title, body = report_words(lead.name, seconds if isinstance(seconds, int) else None)
-        return at, AlertText(title=title, body=body, lead_id=lead.id, url=f"/leads#lead={lead.id}")
+        link = url(lead.id, entry.get("submission"))
+        return at, AlertText(title=title, body=body, lead_id=lead.id, url=link)
     return None
 
 
