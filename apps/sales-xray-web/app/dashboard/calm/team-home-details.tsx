@@ -149,7 +149,7 @@ export function TeamToday({
   const away = roles.people.find((person) => person.state === "on_leave");
   const summary = [
     latest?.last_call_at
-      ? `${firstName(displayName(latest.name))} last called at ${shortTime.format(new Date(latest.last_call_at)).toUpperCase()}`
+      ? `${firstName(displayName(latest.name))} called at ${shortTime.format(new Date(latest.last_call_at)).toUpperCase()}`
       : null,
     away ? `${firstName(displayName(away.name))} on leave` : null,
   ]
@@ -176,11 +176,7 @@ export function TeamToday({
                 .toUpperCase()}
             </span>
           ))}
-          <b>
-            {working.length
-              ? `${working.length} started today`
-              : "No calls yet"}
-          </b>
+          <b>{working.length ? `${working.length} started` : "No calls yet"}</b>
         </span>
         {summary && <small>{summary}</small>}
       </summary>
@@ -295,21 +291,30 @@ export function CallActivityCard({ team }: { team: boolean }) {
     >
       <header>
         <h2>{team ? "Team call activity" : "Your call activity"}</h2>
-        <Link href={team ? "/growth" : READY}>
-          {team ? "Team call trends" : "Call reports"}
+        <Link
+          href={team ? "/growth" : READY}
+          aria-label={team ? "Team call trends" : "Call reports"}
+        >
+          {team ? (
+            <span>
+              <span className={styles.trendTeamWord}>Team </span>call trends
+            </span>
+          ) : (
+            "Call reports"
+          )}
           <ChevronRight size={14} aria-hidden="true" />
         </Link>
       </header>
       <div>
         <strong>{value ? count : "—"}</strong> <small>reports analysed</small>
       </div>
-      {days.length > 1 ? (
+      {days.length > 1 && last ? (
         <>
           <svg
-            viewBox="0 0 320 104"
+            viewBox="0 0 324 104"
             preserveAspectRatio="none"
             role="img"
-            aria-label={`Daily report counts. Latest: ${last?.analysed ?? 0}.`}
+            aria-label={`Daily report counts. Latest: ${last.analysed}.`}
           >
             <path d="M0 99h320M0 55h320" className={styles.trendGuide} />
             <polygon
@@ -317,11 +322,17 @@ export function CallActivityCard({ team }: { team: boolean }) {
               className={styles.trendFill}
             />
             <polyline points={points} className={styles.trendLine} />
+            <circle
+              cx="320"
+              cy={99 - (88 * last.analysed) / max}
+              r="3"
+              className={styles.trendPoint}
+            />
           </svg>
           <footer>
             <span>{shortDate.format(noonOf(days[0].date))}</span>
             <span>Last 14 days</span>
-            <span>{last ? shortDate.format(noonOf(last.date)) : ""}</span>
+            <span>{shortDate.format(noonOf(last.date))}</span>
           </footer>
         </>
       ) : (
