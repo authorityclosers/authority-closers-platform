@@ -251,6 +251,12 @@ import { useBackClose } from "../ui/back-close";
 import { Sheet as Picker } from "../ui/sheet";
 import deleteStyles from "./delete-leads.module.css";
 import { keepDraft, readDraft } from "./drafts";
+import {
+  hasRecording,
+  LinkUploadedCall,
+  recordingPickWords,
+  uploadProblem,
+} from "./another-recording";
 import styles from "./leads.module.css";
 import { LeadOpeningSkeleton } from "./lead-opening-skeleton";
 import lens from "../ui/call-lens/call-lens.module.css";
@@ -3707,7 +3713,7 @@ function RecordingUpload({
       }
       setError(
         reason instanceof LeadsError
-          ? reason.message
+          ? uploadProblem(reason)
           : "The recording didn't upload. Check your connection and try again.",
       );
       setState("error");
@@ -3780,19 +3786,6 @@ function RecordingUpload({
     return () => controller.abort();
   }, [found, silent, warning]);
 
-  if (nativeCapture)
-    return (
-      <section className={styles.panel} aria-label="Call recording">
-        <h3>Automatic upload on</h3>
-        <p>
-          Recordings with a lead&apos;s number and matching time upload in the
-          background. Use Undo in the upload notification to keep this call on
-          your phone.
-        </p>
-        <AutoCaptureState eventId={callEventId} />
-      </section>
-    );
-
   const picker = (label: string, sub: string) => (
     <label className={styles.recordPick}>
       <span className={styles.wayIcon}>
@@ -3813,6 +3806,35 @@ function RecordingUpload({
       />
     </label>
   );
+  // A lead holds one recording per call (Rajesh, 11 Dec 2026): another call's
+  // recording, from the files or a call already uploaded, is always one tap
+  // away, also while the phone uploads this call's by itself.
+  const words = recordingPickWords(detail, !!found && !nativeCapture, next);
+  const another = hasRecording(detail);
+  const linkUploaded =
+    !next && (!found || nativeCapture) ? (
+      <LinkUploadedCall detail={detail} onDone={onDone} />
+    ) : null;
+
+  if (nativeCapture && state === "idle")
+    return (
+      <section className={styles.panel} aria-label="Call recording">
+        <h3>Automatic upload on</h3>
+        <p>
+          Recordings with a lead&apos;s number and matching time upload in the
+          background. Use Undo in the upload notification to keep this call on
+          your phone.
+        </p>
+        <AutoCaptureState eventId={callEventId} />
+        {picker(
+          another ? words.label : "Add another call’s recording",
+          another
+            ? words.sub
+            : "A call from another number, say. It’s saved as its own call with its own Report.",
+        )}
+        {linkUploaded}
+      </section>
+    );
 
   return (
     <section
@@ -3872,14 +3894,8 @@ function RecordingUpload({
           Looking for your phone&apos;s recording of this call…
         </p>
       ) : null}
-      {state === "idle"
-        ? picker(
-            found ? "Pick a different recording" : "Add the recording",
-            found
-              ? "From your phone's recordings or files."
-              : "Pick the call your phone just recorded. Sales X-Ray analyses it and puts its Report here.",
-          )
-        : null}
+      {state === "idle" ? picker(words.label, words.sub) : null}
+      {state === "idle" ? linkUploaded : null}
       {state === "reading" ? (
         <p className={styles.hint}>Getting the recording from your phone…</p>
       ) : null}
@@ -4715,7 +4731,10 @@ export function LeadCard({
     detail.call_mode === "phone" &&
     me &&
     afterCall?.step !== "outcome" &&
-    (lead.calls > 0 || phoneCall || company.found) ? (
+    (lead.calls > 0 ||
+      detail.events.some((event) => event.kind === "call") ||
+      phoneCall ||
+      company.found) ? (
       <RecordingUpload
         detail={detail}
         onDone={onChanged}

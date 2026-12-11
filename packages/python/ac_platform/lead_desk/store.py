@@ -6334,6 +6334,10 @@ class LeadDesk:
         With ``call_event_id`` (a call already on this lead, such as one the phone
         logged by itself) the recording joins that call in the history. The call's
         own event is never changed: this event names it, and the newest one wins.
+        Without it the recording is a call of its own: a lead holds one recording per
+        call, as many as it had (Rajesh, 11 Dec 2026: a dropped call captured by the
+        phone, then a 30-minute call from his other number uploaded by hand). The same
+        audio twice is still refused (recording_guard).
         """
         seen = await self._command_seen(command_id)
         if seen is not None:

@@ -1,0 +1,64 @@
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sx-accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.body {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.body h2,
+.body p {
+  margin: 0;
+}
+.body h2 {
+  padding-inline-end: 44px;
+}
+.list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+  cursor: pointer;
+}
+.row:has(input:checked) {
+  border-color: var(--sx-accent);
+}
+.row input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--sx-accent);
+}
+.row > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.row small {
+  color: var(--sx-muted);
+}
+.footer {
+  padding: 16px;
+  display: grid;
+}

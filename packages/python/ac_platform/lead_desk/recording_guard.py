@@ -15,6 +15,12 @@ own check, in the same transaction as the attach (LeadDesk.attach_recording):
   take one recording at once.
 
 Only the hash's first 12 characters are kept in the audit event.
+
+A lead holds as many recordings as it had calls (Dipak, 11 Dec 2026: Rajesh's first call dropped
+after a minute and was captured; the 30-minute call came from his other number and was uploaded
+by hand). A seller puts a call on a lead through ``POST /leads/{id}/recordings`` (``may_link``):
+their own upload, or anyone's for a manager. The lead's stored number is not checked: the seller
+picks the lead.
 """
 
 from __future__ import annotations
@@ -44,6 +50,9 @@ DUPLICATE = (
 LOOK_AT = 50
 
 
+NOT_YOURS = "This call was uploaded by someone else. Ask them or a manager to add it."
+
+
 class DuplicateRecording(DeskError):
     """The recording's audio is already on another call: retry with this call's own file."""
 
@@ -62,6 +71,26 @@ async def source_of(desk: LeadDesk, submission_id: UUID) -> str | None:
         .limit(1)
     )
     return found
+
+
+async def may_link(desk: LeadDesk, submission_id: UUID) -> None:
+    """A seller adds only their own uploads to a lead (a manager adds anyone's): a call id
+    from someone else's upload is refused with 403. A submission with no upload in this
+    workspace is not checked (as before)."""
+    if desk.viewer.can_manage:
+        return
+    found = (
+        await desk.db.execute(
+            select(ConversationAcquisitionUsage.person_id)
+            .where(
+                ConversationAcquisitionUsage.tenant_id == desk.tenant_id,
+                ConversationAcquisitionUsage.submission_id == submission_id,
+            )
+            .limit(1)
+        )
+    ).first()
+    if found is not None and found[0] != desk.viewer.person_id:
+        raise DeskError(403, NOT_YOURS)
 
 
 async def _holding(desk: LeadDesk, source: str) -> list[LeadEvent]:

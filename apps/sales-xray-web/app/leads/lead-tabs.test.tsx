@@ -286,6 +286,46 @@ it("keeps an idle recording card under the call history, and one to act on now o
   expect(after(now!, historyCard())).toBe(false);
 });
 
+// Rajesh (Dipak, 11 Dec 2026): a dropped call was captured, the 30-minute one
+// came from another number. A recorded lead still offers another call's
+// recording, from the files or a call already uploaded.
+it("offers another call's recording on a lead whose call is recorded", async () => {
+  const me = {
+    person_id: "22222222-2222-4222-8222-222222222222",
+    name: "Seller",
+    role: "member",
+    can_manage: false,
+  };
+  const recorded = {
+    ...detail,
+    events: [
+      event({
+        kind: "call",
+        at: "2026-10-26T07:00:00Z",
+        connected: true,
+        recording: true,
+        submission_id: "33333333-3333-4333-8333-333333333333",
+      } as Partial<LeadEvent>),
+      ...detail.events,
+    ],
+  } as LeadDetail;
+  await act(async () =>
+    root.render(
+      <LeadCard
+        detail={recorded}
+        me={me}
+        onChanged={() => undefined}
+        outcome={null}
+      />,
+    ),
+  );
+  const panel = host.querySelector('[aria-label="Call recording"]');
+  expect(panel?.textContent).toContain("Add another call’s recording");
+  expect(panel?.textContent).toContain("from another number");
+  expect(panel?.textContent).toContain("Add a call you already uploaded");
+  expect(panel?.textContent).not.toContain("Add the recording");
+});
+
 // ph2-19 (phone QA, 1 Nov 2026): a note draft survives the app being closed.
 it("keeps a note draft on the phone until it is saved", async () => {
   const { NoteBox } = await import("./lead-sheet");
