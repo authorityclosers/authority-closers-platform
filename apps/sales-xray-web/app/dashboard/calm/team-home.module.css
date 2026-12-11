@@ -908,6 +908,10 @@
     text-decoration: underline;
   }
 
+  .trendLinkNarrow {
+    display: none;
+  }
+
   .trend strong {
     font: var(--sx-text-kpi);
     font-family: var(--lx-font-display);
@@ -963,13 +967,31 @@
     font: var(--sx-text-meta);
   }
 
+  .alerts {
+    padding-inline: 8px;
+  }
+
   .alerts h2 {
-    font: var(--sx-text-label);
+    font: var(--sx-text-meta);
     font-weight: 650;
+  }
+
+  .alerts header {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .alerts header > a {
+    white-space: nowrap;
   }
 
   .alert {
     gap: 6px;
+  }
+
+  .alert > span {
+    width: 26px;
+    height: 28px;
   }
 
   .alert b {
@@ -981,14 +1003,48 @@
     font-weight: 650;
   }
 
-  .trendTeamWord {
+  .trendLinkWide {
     display: none;
+  }
+
+  .trendLinkNarrow {
+    display: inline;
   }
 }
 
 @media (min-width: 900px) and (max-width: 1150px) and (max-height: 700px) {
-  .live {
-    display: none;
+  .live > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .tabs > a {
+    white-space: nowrap;
+  }
+
+  .leadName span {
+    display: block;
+    white-space: nowrap;
+  }
+
+  .goal {
+    grid-template-columns: 68px minmax(0, 1fr);
+    min-height: 92px;
+    padding: 8px 10px;
+  }
+
+  .goal h2,
+  .goal p {
+    font: var(--sx-text-meta);
+  }
+
+  .figure {
+    min-height: 80px;
+    gap: 3px;
   }
 }
 

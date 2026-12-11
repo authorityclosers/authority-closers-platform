@@ -149,7 +149,7 @@ export function TeamToday({
   const away = roles.people.find((person) => person.state === "on_leave");
   const summary = [
     latest?.last_call_at
-      ? `${firstName(displayName(latest.name))} called at ${shortTime.format(new Date(latest.last_call_at)).toUpperCase()}`
+      ? `${firstName(displayName(latest.name))} called`
       : null,
     away ? `${firstName(displayName(away.name))} on leave` : null,
   ]
@@ -297,7 +297,8 @@ export function CallActivityCard({ team }: { team: boolean }) {
         >
           {team ? (
             <span>
-              <span className={styles.trendTeamWord}>Team </span>call trends
+              <span className={styles.trendLinkWide}>Team call trends</span>
+              <span className={styles.trendLinkNarrow}>Call trends</span>
             </span>
           ) : (
             "Call reports"

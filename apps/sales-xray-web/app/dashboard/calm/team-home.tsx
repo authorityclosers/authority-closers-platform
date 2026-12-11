@@ -86,6 +86,11 @@ function timeLabel(at: string) {
   return clock.format(Date.parse(at)).toUpperCase();
 }
 
+function rupees(value: number) {
+  const parts = amount.formatToParts(value);
+  return `₹${parts.map(({ type, value }) => (type === "compact" ? ` ${value}` : value)).join("")}`;
+}
+
 function leadUrl(lead: LeadRow, call = false) {
   return `/leads#lead=${encodeURIComponent(lead.lead_id)}${call ? "&call=1" : ""}`;
 }
@@ -444,7 +449,9 @@ export function CalmTeamHome({
               </button>
             </div>
             {tab === "first" && queue && (
-              <span className={styles.live}>Live</span>
+              <span className={styles.live}>
+                <span>Live</span>
+              </span>
             )}
             {tab === "reports" ? (
               <Link
@@ -561,7 +568,7 @@ export function CalmTeamHome({
               <strong>{revenue?.deals ?? "—"}</strong>
               <small>
                 {revenue && revenue.won > 0 && revenue.currency === "INR"
-                  ? `₹${amount.format(revenue.won)} this month`
+                  ? `${rupees(revenue.won)} this month`
                   : "This month"}
               </small>
             </Link>
