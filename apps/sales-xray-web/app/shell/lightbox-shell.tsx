@@ -1540,8 +1540,14 @@ function LightboxShellFrame({
   const homeBar = authenticated && !guest;
   // Ask Dipak shows no title row: the tab bar already says it (owner, 17
   // Nov 2026: "no big Ask Dipak page title").
+  // Leads shows none either; its Chats moves up into the bar (owner, live
+  // bench, 12 Dec 2026: "so much space at the top, feels empty").
   const pageRow =
-    homeBar && barTitle && barTitle !== "Home" && phoneTab !== "ask"
+    homeBar &&
+    barTitle &&
+    barTitle !== "Home" &&
+    phoneTab !== "ask" &&
+    phoneTab !== "leads"
       ? barTitle
       : null;
   const homeWords = (workspaceLabel ?? "").trim().split(/\s+/);
@@ -2237,6 +2243,7 @@ function LightboxShellFrame({
             {guest || phoneTab !== "leads" || pageRow ? null : (
               <ScreenLink
                 className={styles.barSearch}
+                data-bar-chats=""
                 href="/chats"
                 aria-label={
                   unreadChats ? `Chats, ${unreadChats} unread` : "Chats"

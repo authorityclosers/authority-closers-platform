@@ -9625,6 +9625,50 @@ fieldset.form {
   }
 }
 
+/* Compact rhythm (owner, live bench, 12 Dec 2026: "compaction of this
+   card is required"): 12 px around the card, 8 between its rows, 7 inside
+   the strip. Nothing is hidden; the rows only sit closer. */
+@media (max-width: 599.98px) {
+  .leadLine > .leadFace[data-compact] .leadButton {
+    padding-block: 12px;
+  }
+
+  .leadLine > .leadFace[data-compact] > .leadEnd[data-quick] {
+    top: 12px;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] .leadMeta {
+    margin-top: 8px;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadButton::after,
+  .leadLine > .leadFace[data-compact] .leadSubWords > .stageGlyph,
+  .leadLine > .leadFace[data-compact] .leadSubWords > .leadStage {
+    margin-top: 8px;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSubWords > .leadStage {
+    padding-top: 7px;
+    line-height: 1.35;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSubWords > .stageGlyph {
+    margin-top: 16px;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadWhy {
+    margin-bottom: 7px;
+    line-height: 1.35;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]:not(:has(.leadWhy))
+    .leadStage {
+    padding-bottom: 7px;
+  }
+}
+
 /* The list's head on a phone (owner, live bench, 12 Dec 2026: "the sort
    button is half cut and the whole line is junk"): one quiet line, the sort
    whole, and List | Table as two small icons (the owner uses the table on his
@@ -9662,5 +9706,44 @@ fieldset.form {
     color: var(--sx-ink-2);
     font-size: var(--sx-text-sm);
     font-weight: 600;
+  }
+}
+
+/* Inbound / Cold with Chats at its end (owner, live bench, 12 Dec 2026). */
+.sideRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sideRow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.sideChats {
+  display: none;
+}
+
+@media (max-width: 599.98px) {
+  .sideChats {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 999px;
+    background: var(--sx-surface);
+    box-shadow: inset 0 0 0 1px var(--sx-line);
+    color: var(--sx-ink);
+  }
+
+  .sideChats:active {
+    transform: scale(0.96);
+  }
+
+  .sideChats:focus-visible {
+    outline: 2px solid var(--sx-accent);
+    outline-offset: 2px;
   }
 }

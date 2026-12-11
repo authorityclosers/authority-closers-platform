@@ -3295,3 +3295,11 @@ span.homeName {
     right: 13px;
   }
 }
+
+/* Leads draws Chats at the end of its Inbound / Cold switch; the bar's own
+   then steps aside (owner, live bench, 12 Dec 2026). */
+@media (max-width: 599.98px) {
+  body:has([data-leads-chats-here]) [data-bar-chats] {
+    display: none;
+  }
+}
