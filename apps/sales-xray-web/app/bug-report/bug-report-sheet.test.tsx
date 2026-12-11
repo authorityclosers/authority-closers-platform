@@ -74,6 +74,13 @@ const pause = (ms: number) =>
     await new Promise((resolve) => setTimeout(resolve, ms));
   });
 
+async function waitFor(check: () => void) {
+  await vi.waitFor(async () => {
+    await pause(0);
+    check();
+  });
+}
+
 beforeEach(async () => {
   notify.mockReset();
   keep.mockReset();
@@ -360,6 +367,7 @@ it.each(["429", "network"] as const)(
       await act(async () => button("Stop").click());
       expect(document.querySelector("dialog audio")).not.toBeNull();
       await submit();
+      await waitFor(() => expect(button("Try again").disabled).toBe(false));
 
       expect(document.querySelector("dialog")?.open).toBe(true);
       expect(document.querySelector("textarea")?.value).toBe(
@@ -370,7 +378,6 @@ it.each(["429", "network"] as const)(
       expect(button("This stops my work").getAttribute("aria-pressed")).toBe(
         "true",
       );
-      expect(button("Try again").disabled).toBe(false);
       const first = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
       expect(first.screenshot).toEqual({
         content_type: "image/webp",
@@ -402,16 +409,17 @@ it.each(["429", "network"] as const)(
       } else {
         await act(async () => button("Try again").click());
       }
-      await pause(20);
+      await waitFor(() =>
+        expect(document.querySelector("dialog")?.textContent).toContain(
+          "Sent. We'll tell you when it's fixed.",
+        ),
+      );
       expect(fetcher).toHaveBeenCalledTimes(2);
       const retried = JSON.parse(String(fetcher.mock.calls[1][1]?.body));
       expect(retried).toEqual({
         ...first,
         words: "The note vanished after saving",
       });
-      expect(document.querySelector("dialog")?.textContent).toContain(
-        "Sent. We'll tell you when it's fixed.",
-      );
     } finally {
       if (mediaDevices)
         Object.defineProperty(navigator, "mediaDevices", mediaDevices);
