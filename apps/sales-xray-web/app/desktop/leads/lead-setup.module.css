@@ -30,7 +30,7 @@
 
   :global([data-ui="calm"]) .card > span:nth-child(2) {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: baseline;
     white-space: nowrap;
     gap: 0 5px;
@@ -51,10 +51,6 @@
   :global([data-ui="calm"]) .card small {
     color: var(--sx-muted);
     font: var(--sx-text-meta);
-  }
-
-  :global([data-ui="calm"]) .card svg {
-    margin-inline-start: auto;
   }
 
   :global([data-ui="calm"]) .assign {

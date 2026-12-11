@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type CSSProperties } from "react";
 
@@ -68,7 +68,6 @@ export function LeadSetup() {
           <small>Setup {step}/5</small>
           <strong>{label}</strong>
         </span>
-        <ChevronRight size={14} aria-hidden="true" />
       </Link>
     </div>
   );

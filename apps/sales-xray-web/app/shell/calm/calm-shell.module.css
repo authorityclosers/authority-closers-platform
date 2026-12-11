@@ -346,6 +346,24 @@
     font: var(--sx-text-meta);
   }
 
+  :global([data-ui="calm"])
+    .row:is([data-calm-row="leads:archived"], [data-calm-row="leads:bin"]):has(
+      + .row[data-calm-row="leads:older"]
+    ) {
+    width: calc(100% - 72px);
+  }
+
+  :global([data-ui="calm"])
+    .row:is([data-calm-row="leads:archived"], [data-calm-row="leads:bin"])
+    + .row[data-calm-row="leads:older"] {
+    width: 66px;
+    height: 30px;
+    margin-block-start: -30px;
+    margin-inline-start: auto;
+    gap: 5px;
+    padding-inline: 4px;
+  }
+
   :global([data-ui="calm"]) .row[data-sub] {
     padding-left: 36px;
     font: var(--sx-text-secondary);

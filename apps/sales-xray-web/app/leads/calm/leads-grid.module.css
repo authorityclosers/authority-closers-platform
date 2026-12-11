@@ -38,7 +38,8 @@
     background: var(--sx-fill-soft);
   }
 
-  :global([data-ui="calm"]) .table tbody tr[data-current] {
+  :global([data-ui="calm"]) .table tbody tr[data-current],
+  :global([data-ui="calm"]) .table tbody tr:has(.person:focus-visible) {
     background: color-mix(in oklab, var(--sx-accent) 9%, var(--sx-surface));
     box-shadow: inset 3px 0 var(--sx-accent);
   }
@@ -123,7 +124,7 @@
     width: 100%;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0 6px;
+    gap: 2px 6px;
     text-align: start;
   }
 
@@ -299,10 +300,10 @@
       width: 26%;
     }
     :global([data-ui="calm"]) .table .formColumn {
-      width: 26%;
+      width: 25%;
     }
     :global([data-ui="calm"]) .table .ownerColumn {
-      width: 14%;
+      width: 15%;
     }
     :global([data-ui="calm"]) .table .stageColumn {
       width: 15%;

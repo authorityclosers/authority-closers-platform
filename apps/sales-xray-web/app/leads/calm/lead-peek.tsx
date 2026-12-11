@@ -18,7 +18,6 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { callHref } from "../../acquisition-client";
 import { displayName } from "../../display-name";
 import { notify } from "../../notice-center";
-import { Avatar } from "../../ui/kit";
 import { arrivedAt, hasClockTime } from "../arrival";
 import { ago, when, type LeadDetail } from "../leads-client";
 import { LANGUAGES, languageKey } from "../team-choices-client";
@@ -60,6 +59,13 @@ export function LeadPeek({
   const { lead } = detail;
   const keys = useRef(navigation);
   const name = displayName(lead.name);
+  const initials = name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join("")
+    .toUpperCase();
   const spoken = lead.language
     ? LANGUAGES.find((item) => item.code === languageKey(lead.language ?? ""))
     : undefined;
@@ -184,12 +190,14 @@ export function LeadPeek({
           {navigation.place ? <small>{navigation.place}</small> : null}
         </div>
         <Link href={navigation.href} className={styles.open}>
-          Open lead page <ArrowUpRight size={14} aria-hidden="true" />
+          Open lead page <kbd aria-hidden="true">↵</kbd>
         </Link>
       </div>
       <div className={styles.body}>
         <div className={styles.person}>
-          <Avatar name={name} size={44} />
+          <span className={styles.avatar} aria-hidden="true">
+            {initials}
+          </span>
           <div>
             <h2>{name}</h2>
             <p>
@@ -344,7 +352,10 @@ export function LeadPeek({
             <div>
               <p>Report ready</p>
               <time dateTime={report.at}>
-                {when(report.at)}
+                Call{" "}
+                {when(report.at).replace(/\b(am|pm)$/i, (period) =>
+                  period.toUpperCase(),
+                )}
                 {duration == null
                   ? ""
                   : ` · ${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, "0")}`}
@@ -357,7 +368,9 @@ export function LeadPeek({
               Open <ArrowUpRight size={12} aria-hidden="true" />
             </Link>
             {report.report_summary?.assessment ? (
-              <blockquote>{report.report_summary.assessment}</blockquote>
+              <blockquote>
+                <q>{report.report_summary.assessment}</q>
+              </blockquote>
             ) : null}
           </section>
         ) : null}

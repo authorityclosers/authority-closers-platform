@@ -215,4 +215,10 @@
     background: var(--sx-fill);
     font-weight: 650;
   }
+
+  :global([data-ui="calm"]) .chips .chip {
+    border-radius: 999px;
+    font: var(--sx-text-meta);
+    font-weight: 550;
+  }
 }

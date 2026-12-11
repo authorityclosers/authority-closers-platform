@@ -43,10 +43,13 @@
   }
 
   :global([data-ui="calm"]) .item {
+    position: relative;
     padding-inline: 3px;
   }
 
   :global([data-ui="calm"]) .item button {
+    position: absolute;
+    inset-inline-end: 22px;
     opacity: 0;
   }
 
@@ -57,7 +60,7 @@
   :global([data-ui="calm"]) .item a {
     min-height: 30px;
     flex: 1;
-    padding-inline: 6px;
+    padding-inline: 8px;
     color: var(--lx-ink);
     font: var(--sx-text-secondary);
     font-weight: 500;

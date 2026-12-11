@@ -112,6 +112,35 @@
     padding: 18px 20px 12px;
   }
 
+  :global([data-ui="calm"]) .avatar {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    place-items: center;
+    border: 1px solid color-mix(in oklab, var(--lx-closing) 14%, transparent);
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--lx-closing) 10%, var(--sx-surface));
+    color: var(--lx-closing);
+    font: var(--sx-text-label);
+  }
+
+  :global([data-ui="calm"]) .open kbd {
+    padding: 0 3px;
+    border: 1px solid var(--sx-hairline);
+    border-radius: 4px;
+    font: var(--sx-text-meta);
+  }
+
+  :global([data-ui="calm"]) .phone button {
+    min-height: 26px;
+    border-color: transparent;
+  }
+
+  :global([data-ui="calm"]) .phone button:hover {
+    background: var(--sx-fill-soft);
+  }
+
   :global([data-ui="calm"]) .person {
     gap: 12px;
   }
@@ -131,8 +160,8 @@
 
   :global([data-ui="calm"]) .admin {
     padding: 2px 5px;
-    border: 1px solid var(--sx-hairline);
     border-radius: 5px;
+    background: var(--sx-fill-soft);
     color: var(--lx-ink-2);
     font: var(--sx-text-meta);
   }
@@ -151,7 +180,7 @@
   :global([data-ui="calm"]) .facts > div {
     display: grid;
     min-height: 34px;
-    grid-template-columns: 70px minmax(0, 1fr);
+    grid-template-columns: 90px minmax(0, 1fr);
     align-items: center;
     gap: 6px;
     padding-block: 3px;
@@ -161,7 +190,7 @@
   :global([data-ui="calm"]) .arrival {
     display: grid;
     gap: 2px;
-    padding: 13px 14px;
+    padding: 14px;
     border: var(--sx-tile-edge);
     border-radius: 12px;
     background: var(--sx-tile-fill);
@@ -209,8 +238,10 @@
   }
 
   :global([data-ui="calm"]) .answers h3 {
-    margin: 0 0 5px;
-    font: var(--sx-text-panel);
+    margin: 0 0 8px;
+    color: var(--lx-muted);
+    font: var(--sx-text-meta);
+    font-weight: 600;
   }
 
   :global([data-ui="calm"]) .answers dl > div {
@@ -225,7 +256,7 @@
     bottom: 0;
     flex-wrap: wrap;
     gap: 6px;
-    padding: 10px 12px 12px;
+    padding: 14px 16px 17px;
     border-top: 1px solid var(--sx-hairline);
     background: var(--sx-surface);
   }
