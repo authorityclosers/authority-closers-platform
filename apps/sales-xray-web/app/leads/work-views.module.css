@@ -921,6 +921,23 @@
     padding-bottom: 8px;
   }
 
+  /* Pinned flush under the app bar, which is 56 px on a phone: it sat at
+     64 px and rows slid through the 8 px band above it, so the head looked
+     to float (owner, live bench, 12 Dec 2026: "floating vaattatamy ... te
+     fixed paahije"). The band above is solid, so nothing shows through. */
+  .head {
+    top: min(
+      calc(56px + env(safe-area-inset-top, 0px)),
+      calc(40dvh - var(--work-head-h, 0px))
+    );
+  }
+
+  .head::before {
+    background: var(--sx-paper);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
   @supports (animation-timeline: scroll()) {
     .headSide {
       animation: side-tuck linear both;
