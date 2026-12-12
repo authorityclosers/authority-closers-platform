@@ -58,24 +58,56 @@
   gap: 4px;
 }
 
+/* The progress: one segment per ask, filling green; the one now shimmers. */
 .dots {
-  display: flex;
-  gap: 8px;
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 5px;
+  width: min(220px, 100%);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .dots li {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+  position: relative;
+  height: 5px;
+  overflow: hidden;
+  border-radius: var(--sx-radius-pill);
   background: var(--sx-line-strong);
-  transition: background-color var(--sx-dur-base) var(--sx-ease-out);
 }
 
-.dots li[data-on] {
+.dots li::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   background: var(--sx-accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 520ms var(--sx-ease-out);
+}
+
+.dots li[data-on]::after {
+  transform: scaleX(1);
+}
+
+.dots li[data-now]::after {
+  background: linear-gradient(
+    90deg,
+    var(--sx-accent) 0%,
+    color-mix(in oklab, var(--sx-accent) 55%, var(--sx-surface)) 50%,
+    var(--sx-accent) 100%
+  );
+  background-size: 200% 100%;
+  animation: bar-shimmer 1.8s linear infinite;
+}
+
+@keyframes bar-shimmer {
+  to {
+    background-position: -200% 0;
+  }
 }
 
 .count {
@@ -85,9 +117,11 @@
 }
 
 .body {
+  position: relative;
   display: grid;
   align-content: start;
   gap: 12px;
+  animation: screen-in 420ms var(--sx-ease-out) both;
   flex: 1 0 auto;
   width: min(440px, 100%);
   margin: 0 auto;
@@ -151,7 +185,75 @@
   padding: 4px 0;
 }
 
-/* The welcome's list: what the walk will ask. */
+/* The step's own glyph: a soft brand tile with a halo, moving its own way. */
+.glyph {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 2px;
+  border-radius: 20px;
+  background: linear-gradient(
+    150deg,
+    color-mix(in oklab, var(--sx-accent) 16%, var(--sx-surface)),
+    var(--sx-accent-soft)
+  );
+  box-shadow:
+    0 10px 24px -12px color-mix(in oklab, var(--sx-accent) 70%, transparent),
+    inset 0 1px 0 color-mix(in oklab, var(--sx-surface) 70%, transparent);
+  color: var(--sx-accent);
+  animation: glyph-in 560ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.glyph svg {
+  position: relative;
+}
+
+.glyphHalo {
+  position: absolute;
+  inset: -6px;
+  border: 1.5px solid color-mix(in oklab, var(--sx-accent) 35%, transparent);
+  border-radius: 26px;
+  opacity: 0;
+  animation: halo 2.4s var(--sx-ease-out) 500ms infinite;
+}
+
+.glyph[data-glyph="alerts"] svg {
+  transform-origin: 50% 8%;
+  animation: bell 2.4s var(--sx-ease-out) 500ms infinite;
+}
+
+.glyph[data-glyph="phone"] svg,
+.glyph[data-glyph="test_call"] svg {
+  animation: buzz 2.4s linear 500ms infinite;
+}
+
+.glyph[data-glyph="call_log"] svg {
+  animation: rewind 2.8s var(--sx-ease-out) 500ms infinite;
+}
+
+.glyph[data-glyph="contacts"] svg,
+.glyph[data-glyph="recordings"] svg {
+  animation: bob 2.6s var(--sx-ease-out) 500ms infinite;
+}
+
+.glyph[data-glyph="battery"] svg {
+  animation: charge 2.2s var(--sx-ease-out) 500ms infinite;
+}
+
+/* "Android stopped asking": a gentle fix, not an error. */
+.fixLine {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-tone-action-soft);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+}
+
+/* The welcome's list: what the walk will ask, in order. */
 .plan {
   display: grid;
   gap: 8px;
@@ -164,19 +266,295 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 48px;
-  padding: 0 14px;
+  min-height: 52px;
+  padding: 0 14px 0 10px;
   border-radius: var(--sx-radius-md);
   background: var(--sx-surface);
   box-shadow: var(--sx-shadow-1);
   color: var(--sx-ink);
   font-size: var(--sx-text-md);
   font-weight: 600;
+  animation: row-in 420ms var(--sx-ease-out) both;
+  animation-delay: calc(var(--at, 0) * 60ms + 120ms);
 }
 
-.plan svg {
+.planIcon {
+  display: grid;
   flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--sx-accent-soft);
   color: var(--sx-accent);
+}
+
+.planCount {
+  margin-left: auto;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* The end: every tick, one after another. */
+.ticks {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ticks li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  animation: row-in 380ms var(--sx-ease-out) both;
+  animation-delay: calc(var(--at, 0) * 90ms + 200ms);
+}
+
+.ticks li[data-on] {
+  color: var(--sx-ink);
+}
+
+.tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--sx-line-strong);
+  border-radius: 50%;
+}
+
+.ticks li[data-on] .tick {
+  border-color: transparent;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+  animation: tick-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: calc(var(--at, 0) * 90ms + 260ms);
+}
+
+/* Granted: a green tick pops in the middle and lifts away to the progress. */
+.cheer {
+  position: fixed;
+  top: 42%;
+  left: 50%;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation:
+    cheer-in 360ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
+    cheer-out 420ms var(--sx-ease-in) 900ms forwards;
+}
+
+.cheerBadge {
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: var(--sx-accent);
+  box-shadow:
+    0 0 0 10px color-mix(in oklab, var(--sx-accent) 18%, transparent),
+    0 18px 40px -14px color-mix(in oklab, var(--sx-accent) 80%, transparent);
+}
+
+.cheerBadge svg {
+  width: 60px;
+  height: 60px;
+}
+
+.cheerRing {
+  fill: none;
+  stroke: var(--sx-accent-ink);
+  stroke-width: 2.5;
+  stroke-dasharray: 145;
+  stroke-dashoffset: 145;
+  opacity: 0.5;
+  animation: draw 520ms var(--sx-ease-out) 80ms forwards;
+}
+
+.cheerTick {
+  fill: none;
+  stroke: var(--sx-accent-ink);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 34;
+  stroke-dashoffset: 34;
+  animation: draw 340ms var(--sx-ease-out) 220ms forwards;
+}
+
+.cheerText {
+  padding: 6px 14px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-surface);
+  box-shadow: var(--sx-shadow-2);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+/* Fix in Settings: the icon beside the words. */
+.actions button.primary[data-fix] {
+  gap: 8px;
+}
+
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+
+@keyframes glyph-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6) rotate(-8deg);
+  }
+}
+
+@keyframes halo {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.9);
+  }
+
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes bell {
+  0%,
+  60%,
+  100% {
+    transform: rotate(0);
+  }
+
+  8% {
+    transform: rotate(16deg);
+  }
+
+  18% {
+    transform: rotate(-13deg);
+  }
+
+  28% {
+    transform: rotate(9deg);
+  }
+
+  38% {
+    transform: rotate(-5deg);
+  }
+
+  48% {
+    transform: rotate(2deg);
+  }
+}
+
+@keyframes buzz {
+  0%,
+  30%,
+  100% {
+    transform: translateX(0) rotate(0);
+  }
+
+  4%,
+  12%,
+  20% {
+    transform: translateX(-1.5px) rotate(-7deg);
+  }
+
+  8%,
+  16%,
+  24% {
+    transform: translateX(1.5px) rotate(7deg);
+  }
+}
+
+@keyframes rewind {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+
+  35% {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  40% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes charge {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  45% {
+    opacity: 0.75;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes tick-pop {
+  0% {
+    transform: scale(0);
+  }
+
+  70% {
+    transform: scale(1.18);
+  }
+}
+
+@keyframes cheer-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.5);
+  }
+}
+
+@keyframes cheer-out {
+  to {
+    opacity: 0;
+    transform: translate(-50%, -260%) scale(0.35);
+  }
+}
+
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 /* The sealed consent words, in full, at full width. */
@@ -262,7 +640,29 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dots li {
+  .dots li::after {
     transition: none;
+  }
+
+  .dots li[data-now]::after,
+  .body,
+  .glyph,
+  .glyph svg,
+  .glyphHalo,
+  .plan li,
+  .ticks li,
+  .ticks li[data-on] .tick,
+  .cheerRing,
+  .cheerTick {
+    animation: none;
+  }
+
+  .cheerRing,
+  .cheerTick {
+    stroke-dashoffset: 0;
+  }
+
+  .cheer {
+    animation: cheer-out 1ms linear 900ms forwards;
   }
 }

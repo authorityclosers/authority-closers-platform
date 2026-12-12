@@ -255,8 +255,99 @@
   }
 }
 
+/* The picture rises in, then a fingertip shows the tap (owner, 12 Dec
+   2026: "where to click" was the friction). */
+.art {
+  animation: art-in 520ms var(--sx-ease-out) both;
+}
+
+.touch {
+  animation: touch 2.6s var(--sx-ease-out) 600ms infinite both;
+}
+
+.finger {
+  fill: var(--sx-surface);
+  stroke: var(--sx-accent);
+  stroke-width: 2;
+  filter: drop-shadow(
+    0 2px 3px color-mix(in oklab, var(--sx-ink) 22%, transparent)
+  );
+}
+
+.ripple {
+  fill: none;
+  stroke: var(--sx-accent);
+  stroke-width: 2;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ripple 2.6s var(--sx-ease-out) 600ms infinite both;
+}
+
+@keyframes art-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+}
+
+@keyframes touch {
+  0% {
+    opacity: 0;
+    transform: translate(34px, 40px);
+  }
+
+  28% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+
+  36% {
+    transform: translate(0, 0) scale(0.82);
+  }
+
+  46% {
+    transform: translate(0, 0) scale(1);
+  }
+
+  80% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes ripple {
+  0%,
+  34% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+
+  38% {
+    opacity: 0.9;
+  }
+
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .ring {
+  .ring,
+  .art,
+  .touch,
+  .ripple {
     animation: none;
+  }
+
+  .touch {
+    opacity: 0;
   }
 }

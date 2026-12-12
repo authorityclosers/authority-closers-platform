@@ -95,6 +95,10 @@ export function batteryLines(status: SetupStatus): BatteryLine[] {
   return [battery, autostart];
 }
 
+/** Under the call screens: what stays on the phone. */
+const PRIVATE_NOTE =
+  "Only calls with your leads are logged. Other numbers stay on your phone.";
+
 export type StepWords = Readonly<{
   title: string;
   line: string;
@@ -139,7 +143,6 @@ export function stepWords(
   status: SetupStatus,
   {
     settings = false,
-    dialogs = 2,
     phase = "battery",
     test = "ready",
     logByHand = false,
@@ -152,8 +155,6 @@ export function stepWords(
     logByHand?: boolean;
     /** Android won't ask again: the button opens its settings. */
     settings?: boolean;
-    /** How many questions Android will show on the calls screen. */
-    dialogs?: number;
     /** Battery first, then Autostart. */
     phase?: "battery" | "autostart";
     /** The test call: not placed yet, waiting for its recording, or none found. */
@@ -165,8 +166,8 @@ export function stepWords(
       return settings
         ? {
             title: "Hear about new leads first",
-            line: "Android won't ask again here. Open settings and switch on notifications for Sales X-Ray.",
-            action: "Open settings",
+            line: "Android stopped asking. Tap Fix and switch on notifications for Sales X-Ray. Come back and we carry on.",
+            action: "Fix in Settings",
             later: "Not now",
           }
         : {
@@ -175,26 +176,51 @@ export function stepWords(
             action: "Allow alerts",
             later: "Not now",
           };
-    case "calls":
+    case "phone":
       return settings
         ? {
-            title: "Let Sales X-Ray see your work calls",
-            line: "Android won't ask again here. Open settings, then Permissions, and allow Phone and Call logs.",
-            note: "Only calls with your leads are logged. Other numbers stay on your phone.",
-            action: "Open settings",
+            title: "Know when a work call starts",
+            line: "Android stopped asking. Tap Fix, then Permissions, Phone, Allow. Come back and we carry on.",
+            note: PRIVATE_NOTE,
+            action: "Fix in Settings",
+            later: "Not now",
+          }
+        : {
+            title: "Know when a work call starts",
+            line: "So we can match each call to your lead. Your phone asks once: tap Allow.",
+            note: PRIVATE_NOTE,
+            action: "Allow phone",
+            later: "Not now",
+          };
+    case "call_log":
+      return settings
+        ? {
+            title: "Log your work calls",
+            line: "Android stopped asking. Tap Fix, then Permissions, Call logs, Allow. Come back and we carry on.",
+            note: PRIVATE_NOTE,
+            action: "Fix in Settings",
             later: logByHand ? LOG_BY_HAND_ACTION : "Not now",
           }
         : {
-            title: "Let Sales X-Ray see your work calls",
-            line:
-              dialogs <= 1
-                ? "Your phone will ask once. Tap Allow."
-                : dialogs === 2
-                  ? "Your phone will ask twice. Tap Allow both times."
-                  : "Your phone will ask a few times. Tap Allow each time.",
-            note: "Only calls with your leads are logged. Other numbers stay on your phone.",
-            action: "Continue",
+            title: "Log your work calls",
+            line: "Each call with a lead is saved to that lead by itself. Your phone asks once: tap Allow.",
+            note: PRIVATE_NOTE,
+            action: "Log work calls",
             later: logByHand ? LOG_BY_HAND_ACTION : "Not now",
+          };
+    case "contacts":
+      return settings
+        ? {
+            title: "Show your leads' names",
+            line: "Android stopped asking. Tap Fix, then Permissions, Contacts, Allow. Come back and we carry on.",
+            action: "Fix in Settings",
+            later: "Not now",
+          }
+        : {
+            title: "Show your leads' names",
+            line: "So calls show who you spoke to, not just a number. Your phone asks once: tap Allow.",
+            action: "Allow contacts",
+            later: "Not now",
           };
     case "recordings": {
       if (status.recorder?.kind === "private")

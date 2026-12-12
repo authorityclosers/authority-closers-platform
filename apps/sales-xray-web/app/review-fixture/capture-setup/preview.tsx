@@ -28,7 +28,7 @@ import { CaptureSetupFlow } from "../../capture-setup/capture-setup-flow";
 import type { CaptureStep } from "../../capture-setup/capture-setup-rules";
 import { SetupWalk } from "../../capture-setup/setup-walk";
 import walkStyles from "../../capture-setup/setup-walk.module.css";
-import type { WalkStep } from "../../capture-setup/setup-walk-steps";
+import type { AskStep, WalkStep } from "../../capture-setup/setup-walk-steps";
 import { parseSetup, type SetupStatus } from "../../leads/native-phone";
 import { MissingLine } from "../../capture-setup/recording-check";
 import { CaptureSetupPanel } from "../../organisation/capture-setup-panel";
@@ -279,7 +279,9 @@ const STARTS: Record<string, CaptureStep> = {
 const WALK: WalkStep[] = [
   "welcome",
   "alerts",
-  "calls",
+  "phone",
+  "call_log",
+  "contacts",
   "recordings",
   "battery",
   "analyse",
@@ -325,12 +327,17 @@ function walkPhone(family: string): SetupStatus {
   }) as SetupStatus;
 }
 
-/** One screen of the walk, its buttons inert. */
+/**
+ * One screen of the walk, its buttons inert; with &play=1 each button
+ * "grants" its screen, so the whole walk runs, ticks and all.
+ */
 function WalkFixture() {
   const step = (read("step") ?? "welcome") as WalkStep;
   const status = walkPhone(read("family") ?? "xiaomi");
   const stuck = read("stuck") === "1";
   const test = read("test");
+  const play = read("play") === "1";
+  const [granted, setGranted] = useState<ReadonlySet<AskStep>>(new Set());
   return (
     <div
       className={`${onboarding.page} ${walkStyles.walk}`}
@@ -340,13 +347,13 @@ function WalkFixture() {
         start={WALK.includes(step) ? step : "welcome"}
         steps={WALK}
         // At the end: all done, or (&almost=1) something put off.
-        stillOpen={() => step !== "all_set" || read("almost") === "1"}
+        stillOpen={(each) =>
+          play
+            ? !granted.has(each)
+            : step !== "all_set" || read("almost") === "1"
+        }
         status={status}
-        settingsFor={() => stuck}
-        questions={[
-          "Allow Sales X-Ray to make and manage phone calls?",
-          "Allow Sales X-Ray to access your phone call logs?",
-        ]}
+        settingsFor={(each) => stuck && each === "contacts"}
         batteryPhase={read("phase") === "autostart" ? "autostart" : "battery"}
         test={test === "waiting" || test === "missing" ? test : "ready"}
         consent={{
@@ -358,8 +365,16 @@ function WalkFixture() {
         }}
         busy={false}
         laterLabel={(each) => `Not now: ${each}`}
-        onAsk={() => undefined}
-        onLater={() => undefined}
+        onAsk={(each) =>
+          play &&
+          window.setTimeout(
+            () => setGranted((value) => new Set([...value, each])),
+            450,
+          )
+        }
+        onLater={(each) =>
+          play && setGranted((value) => new Set([...value, each]))
+        }
         onNoCalls={() => undefined}
         onShown={() => undefined}
         onEnd={() => undefined}
