@@ -60,7 +60,6 @@ import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderNotice } from "../shell/calm/older/older-notice";
 import { InCorner } from "../notice-center";
 import { ScopeRow } from "./scope-row";
-import { CalmTeamHome } from "./calm/team-home";
 import type { HomeDesk } from "./my-day-client";
 import styles from "./sales-home.module.css";
 
@@ -497,18 +496,9 @@ export function SalesHome({
   useEffect(() => {
     if (answered && (starting || shown === "team")) onDrawn?.();
   }, [answered, starting, shown, onDrawn]);
-  if (calm && shown === "team" && works) {
-    return (
-      <div ref={area}>
-        <PullMark mark={spinner} />
-        <HomeLoadWatch />
-        <CalmTeamHome
-          newStep={stagesOf(desk)?.newKey ?? null}
-          onMe={() => chooseView("mine")}
-        />
-      </div>
-    );
-  }
+  // On a computer in the New layout, Team is the callboard below (owner,
+  // desktop bench, 12 Dec 2026: "Callboard", chosen over the First calls
+  // Team Home of v1.121).
   if (starting)
     return (
       <div className={styles.home}>
