@@ -16,6 +16,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { useBackClose } from "../ui/back-close";
+import { Avatar } from "../ui/kit";
 import { useLeadOpener } from "./lead-opener";
 import styles from "./lead-page.module.css";
 
@@ -194,6 +195,13 @@ export function LeadPageFrame({
         >
           <ArrowLeft size={24} aria-hidden="true" />
         </button>
+        {/* On a phone the bar carries whose page this is (owner, live bench,
+            12 Dec 2026: the bar was "just empty space, no meaning"); the
+            card's own heading stays for readers and a computer. */}
+        <span className={styles.barTitle} aria-hidden="true">
+          <Avatar name={label} size={32} />
+          <span className={styles.barName}>{label}</span>
+        </span>
         <span ref={menuSlot} className={styles.barEnd} />
       </div>
       <div className={styles.body}>{children}</div>

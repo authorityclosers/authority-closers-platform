@@ -59,37 +59,37 @@ export const SX_EVENTS: readonly SoundEvent[] = [
     id: "sx.incoming_call",
     label: "Incoming call",
     kind: "ringtone",
-    default: "glass-v3.ringtone",
+    default: "warm-v2.ringtone",
   },
   {
     id: "sx.new_lead",
     label: "New lead given to me",
     kind: "mention",
-    default: "glass-v2.mention",
+    default: "warm-v2.mention",
   },
   {
     id: "sx.new_message",
     label: "New message / update",
     kind: "message",
-    default: "glass-v2.message",
+    default: "warm-v2.message",
   },
   {
     id: "sx.follow_up_due",
     label: "Follow-up due",
     kind: "reminder",
-    default: "glass-v2.reminder",
+    default: "warm-v2.reminder",
   },
   {
     id: "sx.report_ready",
     label: "Call report ready",
     kind: "success",
-    default: "glass-v1.success",
+    default: "warm-v2.success",
   },
   {
     id: "sx.upload_failed",
     label: "Recording/upload problem",
     kind: "error",
-    default: "glass-v3.error",
+    default: "warm-v2.error",
   },
 ];
 

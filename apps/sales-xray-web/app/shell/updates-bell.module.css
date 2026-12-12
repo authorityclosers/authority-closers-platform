@@ -376,3 +376,105 @@ li[data-unread="true"] .words strong {
     background: var(--sx-fill-soft, var(--sx-sunken));
   }
 }
+
+/* The bell's motion (owner, live bench, 12 Dec 2026): a new line swings it
+   and sends a halo out of the badge three times; a new number pops in. Two
+   names for the same ring, so each new arrival restarts it. Still when the
+   phone asks for less motion. */
+.trigger[data-ring] > svg {
+  transform-origin: 50% 4px;
+}
+
+.trigger[data-ring="a"] > svg {
+  animation: bell-swing-a 900ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.trigger[data-ring="b"] > svg {
+  animation: bell-swing-b 900ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes bell-swing-a {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  15% {
+    transform: rotate(16deg);
+  }
+  30% {
+    transform: rotate(-14deg);
+  }
+  45% {
+    transform: rotate(10deg);
+  }
+  60% {
+    transform: rotate(-6deg);
+  }
+  75% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes bell-swing-b {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  15% {
+    transform: rotate(16deg);
+  }
+  30% {
+    transform: rotate(-14deg);
+  }
+  45% {
+    transform: rotate(10deg);
+  }
+  60% {
+    transform: rotate(-6deg);
+  }
+  75% {
+    transform: rotate(3deg);
+  }
+}
+
+.badge {
+  animation: badge-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes badge-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+
+.trigger[data-ring] .badge::after {
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 0%, var(--sx-bad));
+  content: "";
+  animation: badge-halo 1.4s ease-out 3;
+  pointer-events: none;
+}
+
+@keyframes badge-halo {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--sx-bad) 55%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 10px color-mix(in oklab, var(--sx-bad) 0%, transparent);
+  }
+}
+
+.trigger:active > svg {
+  transform: scale(0.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trigger[data-ring] > svg,
+  .badge,
+  .trigger[data-ring] .badge::after {
+    animation: none;
+  }
+}

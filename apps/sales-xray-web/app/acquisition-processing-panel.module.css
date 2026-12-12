@@ -550,6 +550,31 @@
     grid-column: auto;
   }
 
+  /* Each column sizes its own words (Dipak's Redmi 13, 360 px at large text,
+     11 Dec 2026: "Listening" ran into "Understanding", "Preparing your report"
+     took three lines and "Done · 0:48" squeezed). The name and time follow the
+     phone's text size until the column is full, then stop growing, so a name
+     keeps to one or two lines inside its own column with room on both sides. */
+  .step {
+    container-type: inline-size;
+    padding: 12px 4px;
+  }
+
+  .stepCopy {
+    width: 100%;
+  }
+
+  .stepCopy strong {
+    font-size: min(var(--sx-text-xs), 13.5cqi);
+    line-height: var(--sx-leading-28);
+    overflow-wrap: break-word;
+    text-wrap: balance;
+  }
+
+  .stepStatus {
+    font-size: min(var(--sx-text-xs), 12.5cqi);
+  }
+
   /* A saved short call: the steps it skipped read as skipped, not as
      trouble. */
   .steps[data-saved-short] .step[data-state="attention"] .marker {

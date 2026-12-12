@@ -9113,7 +9113,7 @@ fieldset.form {
 
 .leadFace[data-compact] .leadSub .leadMeta > .leadSourcePart {
   flex: 0 1 auto;
-  min-width: 0;
+  min-width: 76px;
   margin-left: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -9240,4 +9240,1622 @@ fieldset.form {
     outline: none;
     box-shadow: var(--sx-focus-ring);
   }
+}
+
+/* ---------- The phone lead card, in three rows (owner, live bench, 12 Dec 2026) ----------
+   "Top row: the profile icon, the name, Call and WhatsApp. Middle row: Meta
+   Ads, when it came, the owner. Bottom: a strip of its own, coloured, for the
+   status and the next step (Not Connected, Try again today 6:24 pm): when
+   the lead came and what to do next are different data. And everything
+   aligned, left and right." One grid: every row starts at the avatar's left
+   edge and ends at WhatsApp's right edge; the strip's words sit 12 px in. A
+   computer keeps its row. */
+.stageGlyph {
+  margin-right: 6px;
+}
+
+.leadSourceMark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  margin-right: 4px;
+}
+
+.metaIcon {
+  display: none;
+}
+
+@media (max-width: 599.98px) {
+  .leadLine > .leadFace[data-compact] {
+    display: block;
+    position: relative;
+  }
+
+  /* Columns: the strip's inset | the mark | to the avatar's edge | the
+     status | the next step | the strip's inset. The avatar spans the first
+     three (52 px: 40 and its gap). */
+  .leadLine > .leadFace[data-compact] .leadButton {
+    grid-template-columns: 12px 24px 16px auto minmax(0, 1fr) 12px;
+    align-items: center;
+    column-gap: 0;
+    row-gap: 0;
+    padding: 14px 14px 14px;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadButton > .leadAvatar {
+    grid-row: 1;
+    grid-column: 1 / span 3;
+    justify-self: start;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadMain,
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged],
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadSubWords {
+    display: contents;
+  }
+
+  /* Row 1: the name, centred on the avatar, clear of the two buttons. */
+  .leadLine > .leadFace[data-compact] .leadName {
+    grid-row: 1;
+    grid-column: 4 / -1;
+    align-items: center;
+    min-height: 44px;
+    margin-right: 100px;
+    white-space: normal;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadNameText {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: var(--sx-leading-28);
+    overflow-wrap: anywhere;
+  }
+
+  /* Row 2: where it came from, when, and whose. */
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] .leadMeta {
+    display: flex;
+    flex-wrap: nowrap;
+    grid-row: 2;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 14px;
+    margin: 12px 0 0;
+    padding: 0;
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    white-space: normal;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] .leadMeta > .leadPart,
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSourcePart {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    margin: 0;
+    overflow: visible;
+    font-size: var(--sx-text-xs);
+    white-space: nowrap;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSourcePart {
+    order: 0;
+    color: var(--sx-ink-2);
+    font-weight: 600;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSubAge {
+    display: inline-flex;
+    order: 1;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadPart:not(.leadSourcePart, .leadSubAge, .leadOwnerWord) {
+    order: 3;
+  }
+
+  /* The owner closes the row, at its right edge. */
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadOwnerWord {
+    order: 2;
+    margin-left: auto;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSourcePart::before {
+    display: none;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    .leadSourceMark {
+    margin-right: 0;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] .leadMeta .leadSep {
+    display: none;
+  }
+
+  .leadLine > .leadFace[data-compact] .metaIcon {
+    display: inline-block;
+    flex: none;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSubAge > .ageShort {
+    font-size: 0;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSubAge > .ageShort::after {
+    font-size: var(--sx-text-xs);
+    content: attr(data-full);
+  }
+
+  /* Row 3: the status strip, in the stage's own colour. */
+  .leadLine > .leadFace[data-compact] .leadButton::after {
+    z-index: 0;
+    grid-row: 3;
+    grid-column: 1 / -1;
+    align-self: stretch;
+    margin-top: 12px;
+    border: 1px solid
+      color-mix(
+        in oklab,
+        var(--stage-tone, var(--sx-line-strong)) 22%,
+        transparent
+      );
+    border-radius: 12px;
+    background: color-mix(
+      in oklab,
+      var(--stage-tone, var(--sx-line-strong)) 9%,
+      var(--sx-surface)
+    );
+    content: "";
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSubWords > .stageGlyph,
+  .leadLine > .leadFace[data-compact] .leadSubWords > .leadStage,
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadWhy {
+    position: relative;
+    z-index: 1;
+    grid-row: 3;
+    margin-top: 12px;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSubWords > .stageGlyph {
+    grid-column: 2;
+    justify-self: start;
+    margin-right: 0;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSubWords > .leadStage {
+    grid-column: 3 / span 2;
+    padding: 10px 10px 10px 0;
+    color: color-mix(
+      in oklab,
+      var(--stage-tone, var(--sx-ink)) 72%,
+      var(--sx-ink)
+    );
+    font-size: var(--sx-text-xs);
+    font-weight: 650;
+    white-space: nowrap;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadWhy {
+    display: block;
+    grid-column: 5;
+    justify-self: start;
+    margin-block: 20px 8px;
+    padding: 2px 0 2px 10px;
+    border-left: 1px solid
+      color-mix(
+        in oklab,
+        var(--stage-tone, var(--sx-line-strong)) 35%,
+        transparent
+      );
+    color: var(--sx-ink-2);
+    font-size: var(--sx-text-xs);
+    font-weight: 500;
+    text-align: left;
+  }
+
+  /* Late: the strip says so in red. */
+  .leadLine[data-overdue] > .leadFace[data-compact] {
+    --stage-tone: var(--sx-bad);
+  }
+
+  /* Call and WhatsApp on the top row, centred on the avatar, their right
+     edge the rows' right edge. */
+  .leadLine > .leadFace[data-compact] > .leadEnd[data-quick] {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    height: 44px;
+    padding: 0;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadQuick {
+    flex-direction: row;
+    gap: 8px;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadQuick {
+    margin: 0;
+    padding: 0;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadQuick > * {
+    margin: 0;
+  }
+}
+
+/* The middle row holds every source (Meta Ads, Google Ads, Website, a sheet,
+   a referral...): the source shrinks first and ends in "...", the time
+   and the owner never break. The strip always stacks: the status, then
+   the next step, both starting at the status word. */
+@media (max-width: 599.98px) {
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSourcePart {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSourcePart
+    .leadSource {
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSubAge {
+    flex: none;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadOwnerWord {
+    display: block;
+    flex: none;
+    max-width: 26%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadButton::after {
+    grid-row: 3 / span 2;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSubWords > .leadStage {
+    grid-column: 3 / -2;
+    padding: 10px 0 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSubWords > .stageGlyph {
+    align-self: start;
+    margin-top: 23px;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSubWords > .leadStage {
+    align-self: start;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadWhy {
+    grid-row: 4;
+    grid-column: 3 / -2;
+    justify-self: stretch;
+    margin: 0 0 10px;
+    padding: 0;
+    border-left: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* No next step: the strip is the status alone, centred. */
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]:not(:has(.leadWhy))
+    .leadStage {
+    padding-bottom: 10px;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadButton:not(:has(.leadWhy))::after {
+    grid-row: 3;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadOwnerWord
+    > .metaIcon {
+    margin-right: 5px;
+    vertical-align: -2px;
+  }
+}
+
+/* A narrow phone: the middle row's gaps close a little. */
+@media (max-width: 374.98px) {
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] .leadMeta {
+    gap: 10px;
+  }
+}
+
+/* Compact rhythm (owner, live bench, 12 Dec 2026: "compaction of this
+   card is required"): 12 px around the card, 8 between its rows, 7 inside
+   the strip. Nothing is hidden; the rows only sit closer. */
+@media (max-width: 599.98px) {
+  .leadLine > .leadFace[data-compact] .leadButton {
+    padding-block: 12px;
+  }
+
+  .leadLine > .leadFace[data-compact] > .leadEnd[data-quick] {
+    top: 12px;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] .leadMeta {
+    margin-top: 8px;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadButton::after,
+  .leadLine > .leadFace[data-compact] .leadSubWords > .stageGlyph,
+  .leadLine > .leadFace[data-compact] .leadSubWords > .leadStage {
+    margin-top: 8px;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSubWords > .leadStage {
+    padding-top: 7px;
+    line-height: var(--sx-leading-16);
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSubWords > .stageGlyph {
+    margin-top: 16px;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadWhy {
+    margin-bottom: 7px;
+    line-height: var(--sx-leading-16);
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]:not(:has(.leadWhy))
+    .leadStage {
+    padding-bottom: 7px;
+  }
+}
+
+/* The strip, side by side (owner, live bench, 12 Dec 2026: "the right side
+   feels empty; not symmetrical"): the status at the left, the next step at
+   the right edge, one line when they fit. When they don't, the next step
+   takes a line of its own, still at the right, never split mid-phrase. The
+   middle row above and the strip share one container, so the strip's box
+   sits exactly under the middle row. */
+.leadStripEnd {
+  display: none;
+}
+
+@media (max-width: 599.98px) {
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    grid-row: 2;
+    grid-column: 1 / -1;
+    align-items: center;
+    row-gap: 2px;
+    padding: 0 0 7px;
+  }
+
+  /* The strip's box: from 8 px under the middle row to the card's end. */
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged]::before {
+    position: absolute;
+    inset: calc(16px + var(--sx-text-xs) * 1.5) 0 0;
+    z-index: 0;
+    border: 1px solid
+      color-mix(
+        in oklab,
+        var(--stage-tone, var(--sx-line-strong)) 22%,
+        transparent
+      );
+    border-radius: 12px;
+    background: color-mix(
+      in oklab,
+      var(--stage-tone, var(--sx-line-strong)) 9%,
+      var(--sx-surface)
+    );
+    content: "";
+  }
+
+  .leadLine > .leadFace[data-compact] .leadButton::after {
+    display: none;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] .leadMeta {
+    order: 0;
+    flex: 0 0 100%;
+    margin: 8px 0 15px;
+    line-height: var(--sx-leading-24);
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSubWords > .stageGlyph,
+  .leadLine > .leadFace[data-compact] .leadSubWords > .leadStage,
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadWhy,
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadStripEnd {
+    position: relative;
+    z-index: 1;
+    grid-row: auto;
+    grid-column: auto;
+    align-self: center;
+    margin: 0;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSubWords > .stageGlyph {
+    order: 1;
+    margin-left: 12px;
+    margin-right: 8px;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSubWords > .leadStage {
+    order: 2;
+    flex: 1 0 auto;
+    padding: 0;
+    line-height: var(--sx-leading-24);
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadWhy {
+    display: block;
+    flex: none;
+    order: 3;
+    justify-self: auto;
+    /* Pushed right by the status on its line; on a line of its own it
+       starts where the strip's mark does. */
+    margin: 0 12px 0 12px;
+    padding: 0;
+    border: 0;
+    white-space: nowrap;
+    text-align: left;
+    line-height: var(--sx-leading-24);
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadStripEnd {
+    display: block;
+    order: 3;
+    margin: 0 10px 0 auto;
+    color: var(--sx-muted);
+  }
+}
+
+/* With no next step the strip is as tall as one with it. */
+@media (max-width: 599.98px) {
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]:not(:has(.leadWhy))
+    .leadStage {
+    padding-bottom: 0;
+  }
+}
+
+/* A long name: one size down, two lines at most, clear of Call and WhatsApp. */
+@media (max-width: 599.98px) {
+  .leadLine > .leadFace[data-compact] .leadNameText[data-long] {
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-28);
+  }
+}
+
+/* The list's head on a phone (owner, live bench, 12 Dec 2026: "the sort
+   button is half cut and the whole line is junk"): one quiet line, the sort
+   whole, and List | Table as two small icons (the owner uses the table on his
+   phone, bug 194), not a big pill. */
+@media (max-width: 599.98px) {
+  .listHead[data-bare]:has(.listSort) .layoutSwitch {
+    padding: 2px;
+    background: var(--sx-sunken);
+  }
+
+  .listHead[data-bare]:has(.listSort) .layoutSwitch button {
+    min-width: 36px;
+    min-height: 32px;
+    padding: 0;
+  }
+
+  .listHead[data-bare]:has(.listSort) .layoutSwitch button::before {
+    position: absolute;
+    inset: -6px -2px;
+    content: "";
+  }
+
+  .listHead[data-bare]:has(.listSort) .layoutSwitch button {
+    position: relative;
+  }
+
+  .listHead[data-bare] {
+    min-height: 40px;
+    padding: 2px 8px 2px 4px;
+  }
+
+  .listHead[data-bare] .listSort button[aria-haspopup="listbox"] {
+    min-height: 36px;
+    padding: 0 8px 0 12px;
+    color: var(--sx-ink-2);
+    font-size: var(--sx-text-sm);
+    font-weight: 600;
+  }
+}
+
+/* Inbound / Cold with Chats at its end (owner, live bench, 12 Dec 2026). */
+.sideRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sideRow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.sideChats {
+  display: none;
+}
+
+@media (max-width: 599.98px) {
+  .sideChats {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 999px;
+    background: var(--sx-surface);
+    box-shadow: inset 0 0 0 1px var(--sx-line);
+    color: var(--sx-ink);
+  }
+
+  .sideChats:active {
+    transform: scale(0.96);
+  }
+
+  .sideChats:focus-visible {
+    outline: 2px solid var(--sx-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* "Updating…" takes no room (owner, live bench, 12 Dec 2026: "this is where
+   updating comes and moves the entire layout"): a thin light that runs along
+   the head's lower edge while the list refreshes, so Sort and the switch never
+   move. Its words stay for a screen reader; a failed sync still says so. */
+.listHead:has(> .syncLine) {
+  position: relative;
+}
+
+.syncLine:not([data-quiet]):not([data-bad]) {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  z-index: 1;
+  height: 2px;
+  margin: 0;
+  overflow: hidden;
+  background: linear-gradient(
+      90deg,
+      transparent,
+      var(--sx-accent) 40%,
+      var(--sx-accent) 60%,
+      transparent
+    )
+    0 0 / 40% 100% no-repeat;
+  color: transparent;
+  font-size: 0;
+  animation:
+    sync-run 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite,
+    sync-in 240ms ease both;
+  pointer-events: none;
+}
+
+.syncLine:not([data-quiet]):not([data-bad]) + .listTools {
+  margin-inline-start: auto;
+}
+
+@keyframes sync-run {
+  from {
+    background-position: -60% 0;
+  }
+
+  to {
+    background-position: 160% 0;
+  }
+}
+
+@keyframes sync-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .syncLine:not([data-quiet]):not([data-bad]) {
+    background: var(--sx-accent);
+    opacity: 0.5;
+    animation: none;
+  }
+}
+
+/* Rows that come in fade up into place, so a switch between To Call,
+   Follow-ups and All Leads settles instead of jumping (owner, live bench,
+   12 Dec 2026: "the entire screen feels unstable"). A row that stays put
+   doesn't move. */
+.leadLine {
+  transition:
+    opacity 280ms cubic-bezier(0.2, 0, 0, 1),
+    translate 280ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@starting-style {
+  .leadLine {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leadLine {
+    transition: none;
+  }
+}
+
+/* The next step's word as a mark on a phone's strip (see StepWords): the
+   mark in the strip's tone, the time beside it, so a long time never
+   wraps. A wider screen keeps the word. */
+.stepMark {
+  display: none;
+}
+
+@media (max-width: 599.98px) {
+  .leadLine > .leadFace[data-compact] .stepMark {
+    display: inline-block;
+    margin-inline-end: 5px;
+    vertical-align: -0.15em;
+    color: var(--stage-tone, currentColor);
+  }
+
+  .leadLine > .leadFace[data-compact] .stepWord {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* The parts of a phone's card that open a quick look press in when tapped
+   (lead-peek.tsx). */
+@media (max-width: 599.98px) {
+  .leadLine > .leadFace[data-compact] [data-peek] {
+    border-radius: 6px;
+    transition: background-color 140ms ease;
+  }
+
+  .leadLine > .leadFace[data-compact] [data-peek]:active {
+    background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  }
+}
+
+/* The face opens the lead's menu on a phone (as a long press does): it
+   presses in, with a ring in the stage's tone. */
+@media (max-width: 599.98px) {
+  .leadLine > .leadFace[data-compact] [data-face-menu] {
+    border-radius: 50%;
+    transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .leadLine > .leadFace[data-compact] [data-face-menu]:active {
+    transform: scale(0.9);
+    box-shadow: 0 0 0 3px
+      color-mix(in oklab, var(--stage-tone, var(--sx-accent)) 35%, transparent);
+  }
+}
+
+@media (max-width: 599.98px) and (prefers-reduced-motion: reduce) {
+  .leadLine > .leadFace[data-compact] [data-face-menu] {
+    transition: none;
+  }
+}
+
+/* The Sort row on a phone (owner, live bench, 12 Dec 2026: "can be more
+   polished"): Sort as a soft pill like the filter chips, List | Table as a
+   small track with a white pill, like the view tabs above. */
+@media (max-width: 599.98px) {
+  .listHead[data-bare]:has(.listSort) {
+    min-height: 56px;
+    padding: 0 10px 0 12px;
+  }
+
+  .listSort button[aria-haspopup="listbox"] {
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 10px 0 14px;
+    border-radius: var(--sx-radius-pill);
+    background: color-mix(in oklab, var(--sx-ink) 5%, var(--sx-surface));
+    color: var(--sx-ink);
+    transition:
+      transform 160ms ease,
+      background-color 160ms ease;
+  }
+
+  .listSort button[aria-haspopup="listbox"]:active {
+    transform: scale(0.97);
+    background: color-mix(in oklab, var(--sx-ink) 9%, var(--sx-surface));
+  }
+
+  .listSort button[aria-haspopup="listbox"] svg {
+    color: var(--sx-muted);
+  }
+
+  .listHead[data-bare]:has(.listSort) .listTools:has(> .layoutSwitch) {
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .listHead[data-bare]:has(.listSort) .layoutSwitch {
+    gap: 0;
+    padding: 3px;
+    background: color-mix(in oklab, var(--sx-ink) 5%, var(--sx-surface));
+    box-shadow: inset 0 1px 2px
+      color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  }
+
+  .listHead[data-bare]:has(.listSort) .layoutSwitch button {
+    min-width: 40px;
+    min-height: 32px;
+    padding: 0 10px;
+    color: var(--sx-muted);
+    transition:
+      background-color 200ms ease,
+      color 200ms ease,
+      box-shadow 200ms ease;
+  }
+
+  .listHead[data-bare]:has(.listSort)
+    .layoutSwitch
+    button[aria-pressed="true"] {
+    background: var(--sx-surface);
+    color: var(--sx-ink);
+    box-shadow:
+      0 1px 2px color-mix(in oklab, var(--sx-ink) 10%, transparent),
+      0 3px 8px -4px color-mix(in oklab, var(--sx-ink) 22%, transparent);
+  }
+}
+
+@media (max-width: 599.98px) and (prefers-reduced-motion: reduce) {
+  .listSort button[aria-haspopup="listbox"],
+  .listHead[data-bare]:has(.listSort) .layoutSwitch button {
+    transition: none;
+  }
+}
+
+/* Select on a phone keeps the card (owner, live bench, 12 Dec 2026: "in
+   select the cards go back to the old layout"): the face turns into the
+   tick, an unticked face wears a small ring, a ticked card is tinted, and
+   Call and WhatsApp step aside without moving anything. */
+.leadTick {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sx-accent);
+  color: var(--sx-surface);
+  animation: lead-tick-in 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes lead-tick-in {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+.leadTickRing {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--sx-line-strong);
+  border-radius: 50%;
+  background: var(--sx-surface);
+}
+
+.leadLine > .leadFace[data-picking] .leadButton > .leadAvatar {
+  position: relative;
+  display: grid;
+  align-self: start;
+  width: 40px;
+  height: 40px;
+}
+
+.leadFace[data-picking] .leadQuick {
+  visibility: hidden;
+}
+
+.leadLine > .leadFace[data-picked] {
+  background: color-mix(in oklab, var(--sx-accent) 8%, var(--sx-surface));
+  box-shadow: inset 3px 0 0 var(--sx-accent);
+}
+
+.leadFace[data-picking] [data-peek]:active {
+  background: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leadTick {
+    animation: none;
+  }
+}
+
+/* Details: a number or address reads as text, not an underlined link
+   (owner, live bench, 12 Dec 2026); still a tap away, in the accent. */
+.detailRows a {
+  color: var(--sx-accent);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+/* The recording terms one quiet line once agreed (owner, live bench, 12 Dec 2026). */
+.termsKnown {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+.termsKnown > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--lx-success);
+}
+
+.termsInline {
+  display: inline;
+}
+
+.termsInline > summary {
+  display: inline;
+  color: var(--sx-accent);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.termsInline > summary::-webkit-details-marker {
+  display: none;
+}
+
+.termsInline[open] > span {
+  display: block;
+  margin-top: 6px;
+  color: var(--sx-ink-2);
+}
+
+/* The recording row as one clear action (owner, live bench, 12 Dec 2026):
+   the words left, an Upload button at the end in the theme's accent. */
+.recordPick {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  text-align: left;
+  font: inherit;
+}
+
+.recordGo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Details edited a row at a time, in place (owner, live bench, 12 Dec 2026):
+   the value becomes its field on the same line, same type and height; the
+   pencil becomes a cross and a tick; no Edit in the head. */
+.detailRows > div[data-editable] {
+  grid-template-columns: 128px minmax(0, 1fr) auto;
+  align-items: center;
+  cursor: pointer;
+}
+
+.detailRows > div[data-editing] {
+  cursor: default;
+}
+
+.detailRows > div[data-editable]:not([data-editing]):active {
+  background: color-mix(in oklab, var(--sx-ink) 4%, transparent);
+}
+
+.detailRows > div[data-editing] input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: var(--sx-leading-24);
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  background: linear-gradient(var(--sx-accent), var(--sx-accent)) 0 100% / 100%
+    2px no-repeat;
+  color: var(--sx-ink);
+  font: inherit;
+  caret-color: var(--sx-accent);
+  animation: edit-line 520ms cubic-bezier(0.2, 1.2, 0.3, 1) both;
+}
+
+.detailRows > div[data-editing] input::placeholder {
+  color: var(--sx-muted);
+}
+
+.rowEdit,
+.rowSave {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--sx-muted);
+  cursor: pointer;
+}
+
+.rowSave {
+  border-radius: 50%;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+}
+
+.rowSave:disabled {
+  opacity: 0.6;
+}
+
+.rowEdit:focus-visible,
+.rowSave:focus-visible,
+.addChip:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.rowActs {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.rowNote {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 0;
+  color: color-mix(in oklab, var(--lx-warning) 70%, var(--sx-ink));
+  font-size: var(--sx-text-xs);
+}
+
+.rowNote[data-tone="bad"] {
+  color: var(--sx-bad);
+}
+
+.addRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--sx-line);
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+.addChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px dashed var(--sx-line-strong);
+  border-radius: var(--sx-radius-pill);
+  background: transparent;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 599.98px) {
+  .detailRows > div[data-editable] {
+    grid-template-columns: 104px minmax(0, 1fr) auto;
+  }
+
+  /* The recording row compact: mark, two short lines, a small Upload. */
+  .recordPick {
+    gap: 12px;
+    min-height: 0;
+    padding: 10px 12px;
+  }
+
+  .recordPick strong {
+    font-size: var(--sx-text-sm);
+  }
+
+  .recordPick small {
+    font-size: var(--sx-text-xs);
+  }
+
+  .recordPick .wayIcon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .recordGo {
+    gap: 4px;
+    min-height: 34px;
+    padding: 0 12px;
+    font-size: var(--sx-text-xs);
+  }
+
+  /* The test workspace's card is the row alone. */
+  .panel[data-sample]:has(> .recordPick) {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .panel[data-sample] > .recordPick {
+    border-style: solid;
+    border-color: var(--sx-line);
+    border-radius: var(--sx-radius-lg);
+    background: var(--sx-surface);
+  }
+
+  /* Who has the lead: the name and Reassign; the why is in the history. */
+  .ownerNote {
+    display: none;
+  }
+
+  /* Timeline: what happened and its full date on the left, how long ago
+     at the right, every row one height. */
+  .timelineRows > div {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    row-gap: 0;
+    column-gap: 10px;
+  }
+
+  .timelineRows dd {
+    display: contents;
+  }
+
+  .timelineRows dd time {
+    grid-row: 2;
+    grid-column: 2;
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    text-align: start;
+  }
+
+  .timelineRows dd small {
+    grid-row: 1;
+    grid-column: 3;
+    align-self: center;
+    color: var(--sx-ink-2);
+    font-size: var(--sx-text-xs);
+    white-space: nowrap;
+  }
+
+  .timelineRows dt {
+    color: var(--sx-ink);
+  }
+}
+
+/* The pencil, the open row and the save with life (owner, live bench, 12 Dec
+   2026: "crazy animation"): the pencil scribbles as it's pressed, the row
+   washes in the accent, the line draws itself under the value, the cross
+   spins in and the tick bounces; a saved row glows and its value pops. */
+.rowEdit[aria-label]:active svg {
+  animation: pencil-scribble 360ms ease-in-out;
+}
+
+.detailRows > div[data-editing] {
+  background-image: linear-gradient(
+    100deg,
+    transparent 0%,
+    color-mix(in oklab, var(--sx-accent) 14%, transparent) 45%,
+    transparent 90%
+  );
+  background-repeat: no-repeat;
+  background-size: 220% 100%;
+  animation: row-wash 760ms cubic-bezier(0.3, 0.7, 0.3, 1) both;
+}
+
+.detailRows > div[data-editing] .rowActs > :first-child {
+  animation: act-spin 520ms cubic-bezier(0.3, 1.7, 0.4, 1) 60ms both;
+}
+
+.detailRows > div[data-editing] .rowSave {
+  animation: act-bounce 640ms cubic-bezier(0.3, 2, 0.4, 1) 140ms both;
+}
+
+.detailRows > div[data-editing] .rowSave::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0 var(--sx-accent);
+  content: "";
+  animation: save-ring 1.6s ease-out 700ms infinite;
+}
+
+.rowSave {
+  position: relative;
+}
+
+.rowSave:not(:disabled):active {
+  transform: scale(0.86);
+}
+
+.detailRows > div[data-editing] .rowNote {
+  animation: note-drop 420ms cubic-bezier(0.2, 1.3, 0.4, 1) 160ms both;
+}
+
+.detailRows > div[data-saved] {
+  animation: row-saved 1.3s ease-out both;
+}
+
+.detailRows > div[data-saved] dd {
+  animation: value-pop 620ms cubic-bezier(0.3, 1.8, 0.4, 1) both;
+}
+
+@keyframes pencil-scribble {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translate(-2px, 1px) rotate(-18deg);
+  }
+  50% {
+    transform: translate(2px, -1px) rotate(12deg);
+  }
+  75% {
+    transform: translate(-1px, 1px) rotate(-8deg);
+  }
+}
+
+@keyframes row-wash {
+  0% {
+    background-position: 160% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+@keyframes edit-line {
+  0% {
+    background-size: 0% 2px;
+  }
+  100% {
+    background-size: 100% 2px;
+  }
+}
+
+@keyframes act-spin {
+  0% {
+    opacity: 0;
+    transform: rotate(-200deg) scale(0.2);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes act-bounce {
+  0% {
+    opacity: 0;
+    transform: scale(0) translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes save-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--sx-accent) 55%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+@keyframes note-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes row-saved {
+  0% {
+    background-color: color-mix(in oklab, var(--sx-good) 26%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes value-pop {
+  0% {
+    transform: scale(0.85);
+    color: var(--sx-good);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* Copy link: the icon flips to a tick, "Copied" rolls up in the same width,
+   and a ring of sparks bursts from the pill. */
+.copyLink {
+  position: relative;
+  transition:
+    background-color 200ms ease,
+    color 200ms ease,
+    border-color 200ms ease,
+    transform 160ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.copyLink:active {
+  transform: scale(0.92);
+}
+
+.copyLink[data-copied] {
+  border-color: var(--sx-accent);
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+  animation: copy-jolt 520ms cubic-bezier(0.3, 1.8, 0.4, 1);
+}
+
+.copyIcon {
+  display: inline-grid;
+  place-items: center;
+  animation: copy-flip 560ms cubic-bezier(0.3, 1.8, 0.4, 1) both;
+}
+
+.copyWords {
+  display: inline-grid;
+  overflow: hidden;
+}
+
+.copyWords > span {
+  grid-area: 1 / 1;
+  text-align: center;
+  transition:
+    transform 360ms cubic-bezier(0.3, 1.5, 0.4, 1),
+    opacity 200ms ease;
+}
+
+.copyWords > span:not([data-shown]) {
+  opacity: 0;
+  transform: translateY(110%);
+}
+
+.copyWords > span[data-shown] + span:not([data-shown]) {
+  transform: translateY(110%);
+}
+
+.copyWords > span:first-child:not([data-shown]) {
+  transform: translateY(-110%);
+}
+
+.copyBurst {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow:
+    0 -26px 0 -1px var(--sx-accent),
+    22px -14px 0 -1px var(--lx-warning),
+    26px 8px 0 -1px var(--lx-info),
+    12px 24px 0 -1px var(--sx-accent),
+    -12px 24px 0 -1px var(--lx-warning),
+    -26px 8px 0 -1px var(--lx-info),
+    -22px -14px 0 -1px var(--sx-accent),
+    0 30px 0 -2px var(--lx-success);
+  animation: copy-burst 700ms cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+}
+
+@keyframes copy-jolt {
+  0% {
+    transform: scale(0.9);
+  }
+  45% {
+    transform: scale(1.08) rotate(-2deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes copy-flip {
+  0% {
+    transform: rotateY(180deg) scale(0.4);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes copy-burst {
+  0% {
+    opacity: 1;
+    transform: scale(0.3);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rowEdit[aria-label]:active svg,
+  .detailRows > div[data-editing],
+  .detailRows > div[data-editing] input,
+  .detailRows > div[data-editing] .rowActs > :first-child,
+  .detailRows > div[data-editing] .rowSave,
+  .detailRows > div[data-editing] .rowSave::after,
+  .detailRows > div[data-editing] .rowNote,
+  .detailRows > div[data-saved],
+  .detailRows > div[data-saved] dd,
+  .copyLink[data-copied],
+  .copyIcon,
+  .copyBurst {
+    animation: none;
+  }
+
+  .copyLink,
+  .copyWords > span {
+    transition: none;
+  }
+}
+
+/* The call waiting for its answer (owner, live bench, 12 Dec 2026): one
+   question with Yes and No, a phone mark in the accent, on a soft accent
+   wash; as compact as before. */
+.finish {
+  gap: 6px;
+  padding-right: 8px;
+  border-color: color-mix(in oklab, var(--sx-accent) 26%, var(--sx-line));
+  background: linear-gradient(
+    100deg,
+    color-mix(in oklab, var(--sx-accent) 10%, var(--sx-surface)) 0%,
+    var(--sx-surface) 70%
+  );
+  box-shadow: 0 6px 18px -12px
+    color-mix(in oklab, var(--sx-accent) 60%, transparent);
+  animation: finish-in 520ms cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+
+.finish .finishOpen {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 4px 8px 10px;
+}
+
+.finish .finishOpen .finishMark {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+}
+
+.finishMark::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0 color-mix(in oklab, var(--sx-accent) 45%, transparent);
+  content: "";
+  animation: finish-ring 2.2s ease-out 600ms infinite;
+}
+
+.finishWords {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.finish .finishWords strong {
+  overflow: hidden;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.finish .finishWords span {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.finish .finishAway,
+.finishGo {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--sx-radius-pill);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.finish .finishAway {
+  border: 1px solid var(--sx-line-strong);
+  background: var(--sx-surface);
+  color: var(--sx-ink-2);
+}
+
+.finishGo {
+  flex: none;
+  border: 0;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+  transition: transform 140ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.finish .finishAway:active,
+.finishGo:active {
+  transform: scale(0.93);
+}
+
+.finishGo:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@keyframes finish-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes finish-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--sx-accent) 45%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .finish,
+  .finishMark::after {
+    animation: none;
+  }
+
+  .finishGo {
+    transition: none;
+  }
+}
+
+/* The list's colours (owner, live bench, 12 Dec 2026: "colours, contrast,
+   gradients, the feeling"): Call and WhatsApp in their own colours, the
+   stage box in its stage's tone, the Meta mark in its blue. */
+.leadFace .quickAct[data-channel="call"],
+.leadFace[data-compact] .leadQuick .quickAct[data-channel="call"] {
+  border-color: transparent;
+  background: linear-gradient(
+    160deg,
+    color-mix(in oklab, var(--sx-accent) 88%, var(--sx-surface)),
+    var(--sx-accent)
+  );
+  box-shadow: 0 4px 12px -6px
+    color-mix(in oklab, var(--sx-accent) 70%, transparent);
+  color: var(--sx-accent-ink);
+}
+
+.leadFace .quickAct[data-channel="whatsapp"],
+.leadFace[data-compact] .leadQuick .quickAct[data-channel="whatsapp"] {
+  border-color: color-mix(in oklab, var(--lx-success) 24%, transparent);
+  background: linear-gradient(
+    160deg,
+    color-mix(in oklab, var(--lx-success) 16%, var(--sx-surface)),
+    color-mix(in oklab, var(--lx-success) 7%, var(--sx-surface))
+  );
+  color: color-mix(in oklab, var(--lx-success) 85%, var(--sx-ink));
 }

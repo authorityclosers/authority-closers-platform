@@ -1127,21 +1127,15 @@ it("uses one floating composer on home and only offers Send for a written questi
   expect(host.querySelector("[data-notice-bar] textarea")).not.toBeNull();
   expect(button("Send")).toBeUndefined();
   expect(host.querySelector('[aria-label="Speak question"]')).not.toBeNull();
-  const picker = host.querySelector<HTMLSelectElement>(
-    '[aria-label="Reply language"]',
-  )!;
-  await act(async () => {
-    picker.value = "mr";
-    picker.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  // No language picker: Dipak follows the language you write in.
+  expect(host.querySelector('[aria-label="Reply language"]')).toBeNull();
   await type("A question about my next call");
   expect(button("Send").disabled).toBe(false);
   await click("Send");
-  expect(readState(storageKey("chat-test", "workspace")).language).toBe("mr");
   const request = vi
     .mocked(fetch)
     .mock.calls.find(([, init]) => init?.method === "POST")!;
-  expect(JSON.parse(String(request[1]?.body)).language).toBe("mr");
+  expect(JSON.parse(String(request[1]?.body)).language).toBe("auto");
 });
 
 it("opens learning in the shared sheet and closes it before opening saved history", async () => {

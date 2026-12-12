@@ -145,9 +145,8 @@ export async function chatRequest<T>(
   const data = await response.json().catch(() => null);
   if (!response.ok || !data)
     throw new ChatRequestError(
-      typeof data?.detail === "string"
-        ? data.detail
-        : "Couldn’t load your chat. Your draft is kept. Try again.",
+      humanDetail(data?.detail) ??
+        "Couldn’t load your chat. Your draft is kept. Try again.",
       response.status,
     );
   const isList = path === "" || path === "/saved";
@@ -167,3 +166,17 @@ export const speechLanguage = (
   const chosen = language === "auto" ? recent : language;
   return chosen === "mr" ? "mr-IN" : chosen === "en" ? "en-IN" : "hi-IN";
 };
+
+/** The server's own sentence, never a bare HTTP phrase like "Not Found". */
+export function humanDetail(detail: unknown): string | undefined {
+  if (typeof detail !== "string") return undefined;
+  const text = detail.trim();
+  if (!text || text.length > 280) return undefined;
+  if (
+    /^(not found|method not allowed|internal server error|bad gateway|service unavailable|gateway timeout|unauthorized|forbidden|bad request|unprocessable (entity|content)|too many requests|conflict|request timeout)\.?$/i.test(
+      text,
+    )
+  )
+    return undefined;
+  return text;
+}

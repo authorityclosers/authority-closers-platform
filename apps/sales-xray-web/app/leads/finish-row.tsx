@@ -14,6 +14,7 @@
  * server too, and the call counts and waits again.
  */
 
+import { PhoneOutgoing } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
 import { displayName } from "../display-name";
@@ -152,10 +153,20 @@ export function FinishRow({
 
   if (!hydrated || !call) return null;
   const more = waiting.length - 1;
+  const name = displayName(call.name);
+  const first = name.split(" ")[0] || name;
+  // A dial the phone never showed may not have been placed (phone QA, 3 Nov
+  // 2026: a back-out from the dialler read "called"): one plain question,
+  // Yes or No. A call the phone saw: how it went (owner, live bench, 12 Dec
+  // 2026: "Finish: …, Did you call?, Didn't call" said it three times).
+  // Unsure unless the phone saw the call: a "No" puts it away (the server
+  // refuses that for a call the phone logged).
+  const unsure = call.phone_saw !== true;
   return (
     <div
       className={styles.finish}
       role="status"
+      data-unsure={unsure || undefined}
       data-held={held || undefined}
       aria-hidden={held || undefined}
     >
@@ -164,23 +175,38 @@ export function FinishRow({
         className={styles.finishOpen}
         onClick={() => onFinish(call.lead_id)}
       >
-        <strong>Finish: {displayName(call.name)}</strong>
-        <span>
-          {/* A dial the phone never showed may not have been placed (phone
-              QA, 3 Nov 2026: a back-out from the dialler read "called"). */}
-          {call.phone_saw === false
-            ? `Dialled ${ago(call.called_at, now)} · Did you call?`
-            : `Called ${ago(call.called_at, now)} · How did it go?`}
-          {more > 0 ? ` · ${more} more` : ""}
+        <span className={styles.finishMark} aria-hidden="true">
+          <PhoneOutgoing size={16} />
+        </span>
+        <span className={styles.finishWords}>
+          <strong>
+            {unsure ? `Did you call ${first}?` : `How did ${first}'s call go?`}
+          </strong>
+          <span>
+            {call.phone_saw === false
+              ? `Dialled ${ago(call.called_at, now)}`
+              : `Called ${ago(call.called_at, now)}`}
+            {more > 0 ? ` · ${more} more` : ""}
+          </span>
         </span>
       </button>
+      {unsure ? (
+        <button
+          type="button"
+          className={styles.finishAway}
+          aria-label={`Didn't call ${name}`}
+          onClick={() => void putAway(call)}
+        >
+          No
+        </button>
+      ) : null}
       <button
         type="button"
-        className={styles.finishAway}
-        aria-label={`Didn't call ${displayName(call.name)}`}
-        onClick={() => void putAway(call)}
+        className={styles.finishGo}
+        aria-label={unsure ? `Yes, I called ${name}` : `Log ${name}'s call`}
+        onClick={() => onFinish(call.lead_id)}
       >
-        Didn&rsquo;t call
+        {unsure ? "Yes" : "Log it"}
       </button>
     </div>
   );

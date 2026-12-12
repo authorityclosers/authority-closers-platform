@@ -13,7 +13,21 @@
  * apps' own marks), and a long hold opens quick actions.
  */
 
-import { Hand, Inbox, Mail, Phone, X, type LucideIcon } from "lucide-react";
+import {
+  RotateCcw,
+  CalendarClock,
+  AlarmClock,
+  Check,
+  ChevronRight,
+  Clock3,
+  Hand,
+  Inbox,
+  Mail,
+  Phone,
+  UserRound,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { ChannelMark } from "../chats/channel-mark";
@@ -40,7 +54,9 @@ import {
 import styles from "./leads.module.css";
 import { reportCallPress } from "./phone-call-steps";
 import { placed } from "./row-window";
-import { shortSource, sourceText } from "./source-mark";
+import { StageGlyph } from "./journey/stage-glyph";
+import { LeadPeek, type PeekPart } from "./lead-peek";
+import { shortSource, sourceKind, SourceMark, sourceText } from "./source-mark";
 import { TagChips } from "./tag-chips";
 import { WhatsAppGlyph } from "./whatsapp-glyph";
 
@@ -228,6 +244,76 @@ export type RowActions = {
 
 export type QuickChannel = "call" | "whatsapp" | "email";
 
+/** A meeting stage by its name, for its mark (as Home's follow-ups do). */
+function stageMilestone(label?: string | null): string | undefined {
+  const words = (label ?? "").toLowerCase();
+  if (/meeting (done|held)/.test(words)) return "appointment_done";
+  if (/meeting/.test(words)) return "appointment_booked";
+  return undefined;
+}
+
+const upFirst = (words: string) =>
+  words ? words[0].toLocaleUpperCase() + words.slice(1) : words;
+
+/** The next step's word as a small mark on a phone's strip, its time in full
+ *  (owner, live bench, 12 Dec 2026: "Try again or the time makes it a bit
+ *  long and it crunches; make Try again a small icon"). The word stays for a
+ *  screen reader, and on a wider screen it shows. */
+const STEP_MARKS: Record<string, typeof RotateCcw> = {
+  "Try again": RotateCcw,
+  "Follow-up": CalendarClock,
+  "Next call": CalendarClock,
+  Due: AlarmClock,
+};
+
+function StepWords({ line }: { line: string }) {
+  const cut = line.indexOf(" · ");
+  const word = cut > 0 ? line.slice(0, cut) : "";
+  const Mark = STEP_MARKS[word];
+  if (!Mark) return <>{line}</>;
+  return (
+    <>
+      <Mark
+        size={14}
+        strokeWidth={2.25}
+        className={styles.stepMark}
+        aria-hidden="true"
+      />
+      <span className={styles.stepWord}>{`${word} · `}</span>
+      {line.slice(cut + 3)}
+    </>
+  );
+}
+
+/** "today, 6:02 pm", "yesterday, 10:19 pm", "10 Dec, 9:05 am". */
+export function cameWords(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "";
+  const time = at
+    .toLocaleTimeString("en-IN", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    })
+    .replace(/\s?(am|pm)$/i, (_, half: string) => ` ${half.toLowerCase()}`);
+  const start = (d: Date) =>
+    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((start(now) - start(at)) / 86_400_000);
+  const day =
+    days === 0
+      ? "today"
+      : days === 1
+        ? "yesterday"
+        : at.toLocaleDateString("en-IN", {
+            day: "numeric",
+            month: "short",
+            ...(at.getFullYear() === now.getFullYear()
+              ? {}
+              : { year: "numeric" }),
+          });
+  return `${day}, ${time}`;
+}
+
 export function LeadLine({
   row,
   onOpen,
@@ -238,6 +324,8 @@ export function LeadLine({
   stageTone,
   quietLate = false,
   onPick,
+  picking,
+  onToggle,
   fresh = false,
   current = false,
   at,
@@ -267,6 +355,11 @@ export function LeadLine({
   quietLate?: boolean;
   /** An owner's tick beside the row on a computer: start picking (bug report 130). */
   onPick?: (row: LeadRow) => void;
+  /** Select is on, and whether this lead is ticked: the same card, its face
+   *  the tick, a tap ticks it (owner, live bench, 12 Dec 2026: "in select
+   *  the cards go back to the old layout"). */
+  picking?: { picked: boolean } | null;
+  onToggle?: (row: LeadRow) => void;
   /** Just arrived: the row pulses once as it joins the list (competitor teardown 12). */
   fresh?: boolean;
   /** The lead open beside the list (round-2 board 3, option C): marked as
@@ -280,17 +373,23 @@ export function LeadLine({
     bind,
   } = useRowGestures({
     onSwipeRight:
-      reachable && actions?.onCall ? () => actions.onCall?.(row) : undefined,
+      !picking && reachable && actions?.onCall
+        ? () => actions.onCall?.(row)
+        : undefined,
     onSwipeLeft:
-      reachable && actions?.onMessage
+      !picking && reachable && actions?.onMessage
         ? () => actions.onMessage?.(row)
         : undefined,
-    onHold: actions?.onHold ? () => actions.onHold?.(row) : undefined,
+    onHold:
+      !picking && actions?.onHold ? () => actions.onHold?.(row) : undefined,
   });
   // A work-view row (Leads L1): the name; the stage's dot, its name and the
   // source, and an older enquiry's day; then, when someone needs to act, the
   // next step (a new enquiry's wait among them).
   const step = compact ? stepLine(row) : null;
+  const [peek, setPeek] = useState<{ part: PeekPart; open: boolean } | null>(
+    null,
+  );
   // An owner's row for a lead nobody has (owner, 16 Nov 2026: "new meta ad ·
   // no owner yet · waiting for an owner" read lopsided): one status line,
   // "New · Meta ad · No owner", and no owner or waiting line under it.
@@ -307,12 +406,14 @@ export function LeadLine({
   const isNew = isNewSince(row, seenAt);
   const sub = compact ? (
     <>
-      <span
-        className={styles.stageDot}
-        style={
-          { "--stage": stageTone ?? "var(--sx-line-strong)" } as CSSProperties
-        }
-        aria-hidden="true"
+      {/* The stage's own drawn mark, not a dot (owner, live bench, 12 Dec
+          2026: "no dots on new leads, special specific icons"). */}
+      <StageGlyph
+        kind={row.stage}
+        milestone={stageMilestone(row.stage_label)}
+        color={stageTone}
+        size={18}
+        className={styles.stageGlyph}
       />
       <span className={styles.leadStage}>{stageWord ?? row.stage_label}</span>{" "}
       {/* One part, its "·" leading it, so a wrap never splits "Meta Ads" or
@@ -321,8 +422,14 @@ export function LeadLine({
           on a phone (v1.96 device polish: "· Venkatesh" and "· Meta Ads"
           wrapped onto lines of their own at 360). */}
       <span className={styles.leadMeta}>
-        <span className={`${styles.leadPart} ${styles.leadSourcePart}`}>
+        <span
+          className={`${styles.leadPart} ${styles.leadSourcePart}`}
+          data-peek="source"
+        >
           <span className={styles.leadSep}>· </span>
+          <span className={styles.leadSourceMark}>
+            <SourceMark kind={sourceKind(row)} />
+          </span>
           <span
             className={styles.leadSource}
             title={row.source_label || undefined}
@@ -334,8 +441,16 @@ export function LeadLine({
         {showOwner && row.owner_name ? (
           <>
             {" "}
-            <span className={`${styles.leadPart} ${styles.leadOwnerWord}`}>
+            <span
+              className={`${styles.leadPart} ${styles.leadOwnerWord}`}
+              data-peek="owner"
+            >
               <span className={styles.leadSep}>· </span>
+              <UserRound
+                size={13}
+                className={styles.metaIcon}
+                aria-hidden="true"
+              />
               {row.owner_name.trim().split(/\s+/)[0]}
             </span>
           </>
@@ -362,9 +477,19 @@ export function LeadLine({
           className={`${styles.leadPart} ${styles.leadSubAge}`}
           title={`Came in ${fullTime(arrived)}`}
           data-lead-age=""
+          data-peek="time"
         >
           <span className={styles.leadSep}>· </span>
-          {arrivedShort(arrived)}
+          {/* A phone says when it came, to the minute (owner, live bench, 12
+              Dec 2026: "when it was generated is very important"); a
+              computer keeps the short age. */}
+          <Clock3 size={13} className={styles.metaIcon} aria-hidden="true" />
+          <span
+            className={styles.ageShort}
+            data-full={upFirst(cameWords(arrived))}
+          >
+            {arrivedShort(arrived)}
+          </span>
         </span>
       </span>
     </>
@@ -440,6 +565,14 @@ export function LeadLine({
         className={styles.leadFace}
         data-quick={tap ? "" : undefined}
         data-compact={compact ? "" : undefined}
+        data-picking={picking ? "" : undefined}
+        data-picked={picking?.picked ? "" : undefined}
+        // The stage's colour, for the phone card's status strip.
+        style={
+          compact && stageTone
+            ? ({ "--stage-tone": stageTone } as CSSProperties)
+            : undefined
+        }
       >
         {onPick ? (
           <button
@@ -452,19 +585,75 @@ export function LeadLine({
         <button
           type="button"
           className={styles.leadButton}
-          onClick={() => onOpen(row.lead_id)}
-          aria-label={`Open ${row.name}`}
+          {...(picking
+            ? {
+                role: "checkbox",
+                "aria-checked": picking.picked,
+                "aria-label": `Select ${row.name}`,
+              }
+            : {})}
+          onClick={(event) => {
+            if (picking) {
+              onToggle?.(row);
+              return;
+            }
+            // A tapped source, time, owner or next step opens its quick
+            // look; the rest of the card opens the lead (owner, live bench,
+            // 12 Dec 2026).
+            const part = compact
+              ? (event.target as HTMLElement).closest<HTMLElement>(
+                  "[data-peek]",
+                )?.dataset.peek
+              : undefined;
+            if (part) {
+              setPeek({ part: part as PeekPart, open: true });
+              return;
+            }
+            // The face picks the lead and opens its menu, as a long press
+            // does (owner, live bench, 12 Dec 2026: "click to select and
+            // open the selector menu").
+            if (
+              compact &&
+              actions?.onHold &&
+              (event.target as HTMLElement).closest("[data-face-menu]")
+            ) {
+              haptic("tap");
+              actions.onHold(row);
+              return;
+            }
+            onOpen(row.lead_id);
+          }}
+          {...(picking ? {} : { "aria-label": `Open ${row.name}` })}
         >
           {compact ? (
-            <span className={styles.leadAvatar}>
-              <Avatar name={row.name} size={40} />
+            <span
+              className={styles.leadAvatar}
+              data-face-menu={actions?.onHold ? "" : undefined}
+            >
+              {picking?.picked ? (
+                <span className={styles.leadTick} aria-hidden="true">
+                  <Check size={20} strokeWidth={3} />
+                </span>
+              ) : (
+                <Avatar name={row.name} size={40} />
+              )}
+              {picking && !picking.picked ? (
+                <span className={styles.leadTickRing} aria-hidden="true" />
+              ) : null}
             </span>
           ) : (
             <Avatar name={row.name} size={34} />
           )}
           <span className={styles.leadMain}>
             <span className={styles.leadName}>
-              <span className={styles.leadNameText}>{row.name}</span>
+              <span
+                className={styles.leadNameText}
+                // A long name steps down a size before it takes two lines
+                // (owner, live bench, 12 Dec 2026).
+                data-long={compact && row.name.length > 22 ? "" : undefined}
+              >
+                {row.name}
+              </span>
               {/* When it came in, at the line's end; New since the last
                 visit (owner, 16 Nov 2026). A work-view row keeps the name
                 line for the whole name (v1.93): its age ends line 2. */}
@@ -503,6 +692,7 @@ export function LeadLine({
                     <span
                       className={styles.leadWhy}
                       data-tagged={chips ? "" : undefined}
+                      data-peek={line ? "step" : undefined}
                       data-tone={
                         // Red only for Late (part 01; L1): a wait is quiet.
                         row.missed_at || red
@@ -521,7 +711,7 @@ export function LeadLine({
                             {` · ${line}`}
                           </>
                         ) : (
-                          line
+                          <StepWords line={line} />
                         )}
                       </span>
                       {chips}
@@ -534,7 +724,15 @@ export function LeadLine({
                       {chips}
                     </span>
                   </>
-                ) : null}
+                ) : (
+                  // No next step: the strip's right end says the card opens,
+                  // so it is never half empty (owner, live bench, 12 Dec 2026).
+                  <ChevronRight
+                    size={16}
+                    className={styles.leadStripEnd}
+                    aria-hidden="true"
+                  />
+                )}
               </span>
             ) : sub ? (
               <span className={styles.leadSub}>{sub}</span>
@@ -572,6 +770,23 @@ export function LeadLine({
             <span className={styles.leadEnd}>{tags}</span>
           )}
         </button>
+        {peek ? (
+          <LeadPeek
+            row={row}
+            part={peek.part}
+            open={peek.open}
+            onClose={() => setPeek({ ...peek, open: false })}
+            onOpen={() => {
+              setPeek({ ...peek, open: false });
+              onOpen(row.lead_id);
+            }}
+            stageWord={stageWord ?? row.stage_label}
+            stageTone={stageTone}
+            stageMilestone={stageMilestone(row.stage_label)}
+            nextWords={step?.late ? `Late · ${line}` : line}
+            late={!!step?.late}
+          />
+        ) : null}
         {tap ? (
           // Beside the card's tap area, never inside it: the stage above the
           // buttons on a phone. A lead with no number shows them greyed, with why.

@@ -14,7 +14,7 @@ import {
   PhoneIncoming,
   Users,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { createContext, useEffect, useState } from "react";
 
 import {
   readEffort,
@@ -24,7 +24,7 @@ import {
 import type { Side } from "../ui/side-selector";
 import { Sheet } from "../ui/sheet";
 import { DaySheet } from "./day-sheet";
-import { dayName } from "./home-day";
+import { dayName, useHomeDay } from "./home-day";
 import styles from "./my-past-day.module.css";
 
 const talk = (seconds: number) => {
@@ -67,6 +67,10 @@ export function ownDay(effort: Effort, side: Side, me: string | null): OwnDay {
   return row ? row[side] : NO_CALLS;
 }
 
+/** Whether Home shows the Team | Me row, whose date picks a past day; a
+ *  seller without it gets the Past days button (bug review, 12 Dec 2026). */
+export const DayInScopeRow = createContext(false);
+
 export function PastDayButton({
   side,
   me,
@@ -101,6 +105,22 @@ export function PastDayButton({
         onClose={() => setDay(null)}
       />
     </>
+  );
+}
+
+/** On Me, the date at the top picks the past day (owner, live bench, 11 Dec
+ *  2026: a "Past days" pill under it was a second calendar): that day's own
+ *  numbers open in a sheet over Home, which stays on today. */
+export function ChosenDaySheet({
+  side,
+  me,
+}: {
+  side: Side;
+  me: string | null;
+}) {
+  const [day, setDay] = useHomeDay();
+  return (
+    <PastDaySheet day={day} side={side} me={me} onClose={() => setDay(null)} />
   );
 }
 

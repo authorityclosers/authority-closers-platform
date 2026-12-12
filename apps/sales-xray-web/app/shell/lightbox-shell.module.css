@@ -3377,3 +3377,226 @@ span.homeName {
     padding-top: 12px;
   }
 }
+
+/* Leads draws Chats at the end of its Inbound / Cold switch; the bar's own
+   then steps aside (owner, live bench, 12 Dec 2026). */
+@media (max-width: 599.98px) {
+  body:has([data-leads-chats-here]) [data-bar-chats] {
+    display: none;
+  }
+}
+
+/* The floating + on a phone (owner, live bench, 12 Dec 2026: "relocate
+   things, a floating button in a corner, so the organisation's name is done
+   nicely"): bottom right, above the tab bar and any corner card. A computer
+   keeps its own + in the page. */
+.barAdd[data-float] {
+  display: none;
+}
+
+@media (max-width: 899.98px) {
+  .barAdd[data-float] {
+    position: fixed;
+    z-index: 31;
+    right: max(16px, env(safe-area-inset-right, 0px));
+    bottom: calc(
+      max(
+          var(--lx-bottom-nav-h) + env(safe-area-inset-bottom, 0px),
+          var(--sx-corner-h, 0px)
+        ) +
+        12px
+    );
+    display: grid;
+    width: 56px;
+    height: 56px;
+    margin: 0;
+    color: var(--lx-on-teal);
+    transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .barAdd[data-float]::before {
+    width: 56px;
+    height: 56px;
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--lx-home-primary) 82%, white),
+      var(--lx-home-primary)
+    );
+    box-shadow:
+      0 10px 24px -8px
+        color-mix(in oklab, var(--lx-home-primary) 75%, transparent),
+      inset 0 1px 0 color-mix(in oklab, white 24%, transparent);
+  }
+
+  .barAdd[data-float] > svg {
+    width: 24px;
+    height: 24px;
+    transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .barAdd[data-float][aria-expanded="true"] > svg {
+    transform: rotate(45deg);
+  }
+
+  .barAdd[data-float]:active {
+    transform: scale(0.94);
+  }
+
+  /* The page's end keeps room for it, so the last row is never under it. */
+  .shell:has(.barAdd[data-float]) .main {
+    padding-bottom: calc(
+      max(
+          24px,
+          calc(
+            max(var(--sx-corner-h, 0px), var(--sx-guide-h, 0px)) -
+              var(--lx-bottom-nav-h) - env(safe-area-inset-bottom, 0px) + 16px
+          ),
+          var(--sx-end-hold, 0px)
+        ) +
+        68px
+    );
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: reduce) {
+  .barAdd[data-float],
+  .barAdd[data-float] > svg {
+    transition: none;
+  }
+}
+
+/* The workspace sheet's way to Settings and the organisation (owner, live
+   bench, 12 Dec 2026: "people click here hoping to find settings"): last,
+   one card of rows like the sheet's own. */
+.placeLinks {
+  display: grid;
+  margin: 12px 0 0;
+  overflow: hidden;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-lg);
+  background: var(--sx-surface);
+}
+
+.placeLink {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 12px;
+  color: var(--sx-ink);
+  text-decoration: none;
+  transition: background-color 160ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.placeLink + .placeLink {
+  border-top: 1px solid var(--sx-line);
+}
+
+.placeLink > svg {
+  color: var(--sx-muted);
+}
+
+.placeIcon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: var(--sx-radius-md);
+  background: color-mix(in oklab, var(--sx-accent) 12%, var(--sx-surface));
+  color: var(--sx-accent);
+}
+
+.placeWords {
+  display: grid;
+  min-width: 0;
+}
+
+.placeWords b {
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+}
+
+.placeWords small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+.placeLink:active {
+  background: var(--sx-fill-soft);
+}
+
+.placeLink:focus-visible {
+  outline: none;
+  box-shadow: inset var(--sx-focus-ring);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .placeLink:hover {
+    background: var(--sx-fill-soft);
+  }
+}
+
+/* The account mark's motion (owner, live bench, 12 Dec 2026: "can get
+   animations and better highlight and motion"): it lifts under a pointer,
+   presses in on a spring, and wears an accent ring while its sheet is open. */
+.homeMark {
+  position: relative;
+}
+
+.homeMark::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--sx-accent);
+  content: "";
+  opacity: 0;
+  transform: scale(0.9);
+  transition:
+    opacity 220ms ease,
+    transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  pointer-events: none;
+}
+
+.homeMark[aria-expanded="true"]::after {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.homeMark > span {
+  transition:
+    transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 220ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .homeMark:hover > span {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px -4px
+      color-mix(in oklab, var(--lx-ink) 35%, transparent);
+  }
+}
+
+.homeMark:active > span {
+  transform: scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .homeMark::after,
+  .homeMark > span {
+    transition: none;
+  }
+}
+
+/* While leads are selected the floating + steps aside, so the selection's
+   own bar (Assign, Stage, Tag, More) is whole (live bench, 12 Dec 2026). */
+body:has([data-select-bar]) .barAdd[data-float] {
+  display: none;
+}
+
+/* On a lead's page Call is the action: the floating + steps aside so it
+   never sits on the Call band (owner, live bench, 12 Dec 2026). */
+body:has([data-lead-head]) .barAdd[data-float] {
+  display: none;
+}

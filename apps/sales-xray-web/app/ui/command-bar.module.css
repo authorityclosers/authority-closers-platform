@@ -182,3 +182,449 @@
   font-size: var(--sx-text-sm);
   text-align: center;
 }
+
+/* Search, redrawn (owner, live bench, 11 Dec 2026: "far better"): a calm
+   pill box; at rest, quick actions as two big tiles and the places as a grid
+   of icons; while typing, rows with the matched letters in bold, a count per
+   group, rows of light while leads are looked up, and a proper "nothing". */
+.field {
+  min-height: 52px;
+  margin: 4px 0 6px;
+  padding: 0 8px 0 16px;
+  border: 1px solid var(--sx-hairline);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-elevated);
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 6px 16px -10px color-mix(in oklab, var(--lx-film) 30%, transparent);
+}
+
+.field:focus-within {
+  border-color: color-mix(in oklab, var(--sx-accent) 45%, transparent);
+  box-shadow:
+    0 0 0 4px var(--sx-accent-soft),
+    0 6px 16px -10px color-mix(in oklab, var(--lx-film) 30%, transparent);
+}
+
+.fieldIcon {
+  color: var(--sx-accent);
+}
+
+.clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sx-fill-strong);
+  color: var(--sx-ink-2);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.groupBox {
+  display: grid;
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 6px 8px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+}
+
+.group > b {
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-2xs);
+  font-weight: 800;
+  line-height: var(--sx-leading-16);
+  text-align: center;
+}
+
+.items {
+  display: grid;
+  gap: 2px;
+}
+
+.items[data-look="actions"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.items[data-look="grid"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 4px;
+}
+
+.option mark {
+  padding: 0;
+  background: none;
+  color: var(--sx-accent);
+  font-weight: 800;
+}
+
+.go {
+  color: color-mix(in oklab, var(--sx-muted) 60%, transparent);
+}
+
+/* Quick actions: tiles with the icon on top and what it does under it. */
+.option[data-look="actions"] {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+  min-height: 112px;
+  padding: 14px;
+  border-radius: 20px;
+  background: linear-gradient(
+    160deg,
+    color-mix(in oklab, var(--sx-accent) 12%, var(--sx-elevated)),
+    var(--sx-elevated)
+  );
+  box-shadow: inset 0 0 0 1px var(--sx-hairline);
+}
+
+.option[data-look="actions"] .icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--sx-accent);
+  color: white;
+}
+
+.option[data-look="actions"] .label {
+  white-space: normal;
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+}
+
+.option[data-look="actions"] .hint {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.option[data-look="actions"][aria-selected="true"] {
+  background: linear-gradient(
+    160deg,
+    color-mix(in oklab, var(--sx-accent) 18%, var(--sx-elevated)),
+    var(--sx-elevated)
+  );
+  box-shadow: inset 0 0 0 1.5px
+    color-mix(in oklab, var(--sx-accent) 40%, transparent);
+}
+
+/* Places: an icon grid, the name under each icon. */
+.option[data-look="grid"] {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 6px;
+  min-height: 0;
+  padding: 10px 2px 8px;
+  border-radius: 16px;
+  text-align: center;
+}
+
+.option[data-look="grid"] .icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  box-shadow: inset 0 1px 0 var(--sx-lit-top);
+}
+
+.option[data-look="grid"] .icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.option[data-look="grid"] .words {
+  justify-items: center;
+  width: 100%;
+}
+
+.option[data-look="grid"] .label {
+  max-width: 100%;
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+}
+
+.option[data-look="grid"][aria-selected="true"] {
+  background: none;
+}
+
+.option[data-look="grid"][aria-selected="true"] .icon,
+.option[data-look="grid"]:active .icon {
+  background: var(--sx-accent-soft);
+  color: var(--sx-accent);
+}
+
+/* Rows (settings, and everything while typing). */
+.option[data-look="rows"] {
+  min-height: 56px;
+  padding: 8px 10px;
+  border-radius: 14px;
+}
+
+.option[data-look="rows"] .icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+}
+
+/* While leads are looked up: three rows of light, not a line of words. */
+.searching {
+  display: grid;
+  gap: 6px;
+  padding: 10px 6px;
+}
+
+.skeleton {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+}
+
+.skeleton > i,
+.skeleton b,
+.skeleton small {
+  display: block;
+  border-radius: 10px;
+  background:
+    linear-gradient(
+        90deg,
+        transparent,
+        color-mix(in oklab, var(--sx-ink) 7%, transparent),
+        transparent
+      )
+      0 0 / 200% 100%,
+    var(--sx-fill);
+  animation: search-wait 1.1s linear infinite;
+}
+
+.skeleton > i {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+}
+
+.skeleton > span {
+  display: grid;
+  gap: 6px;
+}
+
+.skeleton b {
+  width: 60%;
+  height: 12px;
+}
+
+.skeleton small {
+  width: 38%;
+  height: 10px;
+}
+
+@keyframes search-wait {
+  from {
+    background-position:
+      100% 0,
+      0 0;
+  }
+
+  to {
+    background-position:
+      -100% 0,
+      0 0;
+  }
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Nothing found: an icon, the words, and what to try. */
+.none {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 40px 16px;
+  text-align: center;
+}
+
+.noneArt {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 6px;
+  border-radius: 18px;
+  background: var(--sx-fill);
+  color: var(--sx-muted);
+}
+
+.none > b {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+}
+
+.none > small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton > i,
+  .skeleton b,
+  .skeleton small {
+    animation: none;
+  }
+}
+
+.option[data-look="grid"] .label {
+  overflow: visible;
+  font-size: var(--sx-text-2xs);
+  letter-spacing: -0.01em;
+  text-overflow: clip;
+}
+
+.items[data-look="grid"] {
+  gap: 6px 2px;
+}
+
+.option[data-look="grid"] {
+  padding-inline: 0;
+}
+
+/* Quick actions as a row you swipe (owner, live bench, 11 Dec 2026: "a
+   slider and more quick actions"), each tile in its own colour. */
+.items[data-look="actions"] {
+  grid-template-columns: none;
+  grid-auto-columns: calc(50% - 26px);
+  grid-auto-flow: column;
+  gap: 10px;
+  margin-inline: -16px;
+  padding: 2px 16px 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 16px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.items[data-look="actions"]::-webkit-scrollbar {
+  display: none;
+}
+
+.option[data-look="actions"] {
+  --tile: var(--sx-accent);
+
+  scroll-snap-align: start;
+  background: linear-gradient(
+    160deg,
+    color-mix(in oklab, var(--tile) 14%, var(--sx-elevated)),
+    var(--sx-elevated) 75%
+  );
+}
+
+.option[data-look="actions"][aria-selected="true"] {
+  background: linear-gradient(
+    160deg,
+    color-mix(in oklab, var(--tile) 20%, var(--sx-elevated)),
+    var(--sx-elevated) 75%
+  );
+  box-shadow: inset 0 0 0 1.5px
+    color-mix(in oklab, var(--tile) 40%, transparent);
+}
+
+.option[data-look="actions"] .icon {
+  background: var(--tile);
+  box-shadow: 0 6px 14px -6px color-mix(in oklab, var(--tile) 70%, transparent);
+}
+
+.option[data-tone="emerald"] {
+  --tile: var(--lx-home-emerald);
+}
+
+.option[data-tone="violet"] {
+  --tile: var(--lx-home-violet);
+}
+
+.option[data-tone="orange"] {
+  --tile: var(--lx-home-orange);
+}
+
+.option[data-tone="sky"] {
+  --tile: var(--lx-home-sky);
+}
+
+.option[data-tone="rose"] {
+  --tile: var(--lx-home-rose);
+}
+
+/* Results rise in, one after another, as the sheet opens and as new ones
+   arrive while typing; the ones already there stay still. */
+.option {
+  animation: cmd-rise 380ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation-delay: calc(var(--rise, 0) * 24ms);
+}
+
+.option[data-look="grid"] {
+  animation-name: cmd-pop;
+}
+
+@keyframes cmd-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes cmd-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+}
+
+.option[data-look="grid"] .icon {
+  transition:
+    background var(--sx-dur-fast) var(--sx-ease-out),
+    color var(--sx-dur-fast) var(--sx-ease-out),
+    transform 200ms var(--sx-spring);
+}
+
+.option[data-look="grid"]:active .icon {
+  transform: scale(0.9);
+}
+
+.none,
+.searching {
+  animation: cmd-rise 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .option,
+  .none,
+  .searching {
+    animation: none;
+  }
+}

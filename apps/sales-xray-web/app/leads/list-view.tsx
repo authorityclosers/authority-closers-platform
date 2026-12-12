@@ -112,6 +112,9 @@ export type StagePickEmpty = {
 };
 
 const CachedLeadLine = memo(LeadLine);
+/** Stable, so a ticked card draws again only when its tick changes. */
+const PICKED = { picked: true } as const;
+const NOT_PICKED = { picked: false } as const;
 const subscribeHydration = () => () => {};
 
 /**
@@ -1579,7 +1582,26 @@ export function ListView({
                 rows={rows}
                 kinds={kinds}
                 row={(row, at, index, kind) =>
-                  selecting ? (
+                  selecting && stage === OPENING_STAGE ? (
+                    // The phone's work views keep their card in Select: its
+                    // face turns into the tick (owner, live bench, 12 Dec 2026).
+                    <CachedLeadLine
+                      key={row.lead_id}
+                      row={row}
+                      onOpen={openRow}
+                      showOwner={scope !== "mine" && row.owner_person_id !== me}
+                      compact
+                      picking={chosen.has(row.lead_id) ? PICKED : NOT_PICKED}
+                      onToggle={tapToggle}
+                      stageWord={stageWord?.(row)}
+                      stageTone={stageTone?.(row)}
+                      quietLate={quietLate}
+                      at={at}
+                      index={index}
+                      count={Math.max(rows.length, page?.total ?? 0)}
+                      kind={kind}
+                    />
+                  ) : selecting ? (
                     <SelectLine
                       key={row.lead_id}
                       row={row}

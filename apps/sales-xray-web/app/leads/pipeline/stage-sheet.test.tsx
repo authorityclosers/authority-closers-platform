@@ -249,9 +249,9 @@ it("keeps the stages in view, a check on the one picked and its questions under 
     Array.from(
       document.querySelectorAll<HTMLButtonElement>("section li button"),
     ).find((button) => button.querySelector("span")?.textContent === label)!;
-  // Every stage has its colour dot.
+  // Every stage has its own mark (owner, live bench, 12 Dec 2026).
   expect(
-    document.querySelectorAll("section li button svg circle"),
+    document.querySelectorAll("section li button [data-stage-mark]"),
   ).toHaveLength(6);
   act(() => row("Closed / Lost").click());
   expect(row("Closed / Lost").getAttribute("aria-pressed")).toBe("true");

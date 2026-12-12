@@ -27,27 +27,33 @@
 import {
   ArrowRight,
   CalendarCheck,
+  CalendarClock,
   CalendarDays,
   Check,
   ChevronRight,
   Clock,
   Layers,
+  ListChecks,
   Phone,
   PhoneCall,
   PhoneOutgoing,
   Plus,
   RotateCw,
+  Sparkles,
   SquareCheck,
   UserPlus,
+  UserRound,
   X,
 } from "lucide-react";
 import Link from "next/link";
 import {
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type HTMLAttributes,
   type ReactNode,
 } from "react";
@@ -73,7 +79,7 @@ import { putAway, readGone } from "../leads/finish-row";
 import { CallBand } from "../leads/work-views";
 import { HomeLeadHost, useHomeLead } from "./home-lead";
 import { LeadMeta } from "./lead-meta";
-import { PastDayButton } from "./my-past-day";
+import { ChosenDaySheet, DayInScopeRow, PastDayButton } from "./my-past-day";
 import {
   handOverAnswer,
   handOverLead,
@@ -94,6 +100,7 @@ import {
 import { callLogStatus, inPhoneApp } from "../leads/native-phone";
 import { notify } from "../notice-center";
 import { CallLens } from "../ui/call-lens/call-lens";
+import { initials } from "../ui/kit";
 import { SideSelector, type Side } from "../ui/side-selector";
 import { SlotLayout } from "../ui/slots/slot-layout";
 import { SELLER_HOME } from "./home-slots/plans";
@@ -102,6 +109,8 @@ import { LaterSheet, SwipeRow, type Later } from "./home-swipe";
 import { breakLength } from "./home-today";
 import { Count } from "./metric-pager";
 import type { HomeDesk, HomeSide } from "./my-day-client";
+import { StageGlyph } from "../leads/journey/stage-glyph";
+import { stageTone } from "../leads/journey/stage-look";
 import styles from "./seller-home.module.css";
 import {
   CallMark,
@@ -187,6 +196,44 @@ const dayWhen = (at: string | null) => {
     ? `Today, ${said}`
     : said;
 };
+
+/**
+ * When, as a stack on a row's right (owner, live bench, 11 Dec 2026: one row
+ * kit for tasks and follow-ups, the right side used): the day in a word over
+ * the time, and under them the row's kind or stage.
+ */
+function WhenStack({
+  at,
+  late = false,
+  tone,
+  children,
+}: {
+  at: string | null;
+  late?: boolean;
+  /** violet for a task, orange for a follow-up; red when late. */
+  tone: "violet" | "orange";
+  children?: ReactNode;
+}) {
+  const said = late ? `Late, ${whenDay(at)}` : dayWhen(at);
+  const cut = said.lastIndexOf(", ");
+  const day = cut === -1 ? said : said.slice(0, cut);
+  const time = cut === -1 ? "" : said.slice(cut + 2);
+  return (
+    <span className={styles.rowSide} aria-hidden="true">
+      {at ? (
+        <span
+          className={styles.whenStack}
+          data-tone={tone}
+          data-late-time={late || undefined}
+        >
+          <b>{day}</b>
+          {time ? <small>{time}</small> : null}
+        </span>
+      ) : null}
+      {children}
+    </span>
+  );
+}
 
 /** The Follow-ups list a follow-up sits in: Due Today until midnight, then
  *  Upcoming (bug report #92: Home's next follow-ups run from now, so one later
@@ -532,6 +579,7 @@ export function TodayCards({
 }) {
   const cold = side === "cold";
   const counts = own?.counts;
+  const dayInRow = useContext(DayInScopeRow);
   const cards: {
     key: string;
     label: string;
@@ -594,7 +642,13 @@ export function TodayCards({
     <section className={styles.block} aria-labelledby="today-title">
       <div className={styles.overview}>
         <h2 id="today-title">Today&apos;s overview</h2>
-        {own ? <PastDayButton side={side} me={me} /> : null}
+        {own ? (
+          dayInRow ? (
+            <ChosenDaySheet side={side} me={me} />
+          ) : (
+            <PastDayButton side={side} me={me} />
+          )
+        ) : null}
         <p>{cold ? "Your cold lead activity" : "Your inbound lead activity"}</p>
       </div>
       <ul className={styles.cards} key={side} data-side={side}>
@@ -735,11 +789,18 @@ export function NextCall({
         key={side}
         data-side={side}
         className={styles.next}
+        data-lead={lead ? "" : undefined}
         aria-labelledby="next-title"
         aria-busy={state === "loading" || undefined}
         {...(bind as unknown as HTMLAttributes<HTMLElement>)}
       >
+        {/* A head with its own icon, the lead's initials beside the name, and
+            an empty state that says you're caught up (owner, live bench,
+            11 Dec 2026: "Next action is so blunt and boring"). */}
         <div className={styles.nextHead}>
+          <span className={styles.nextBadge} aria-hidden="true">
+            <PhoneCall size={18} strokeWidth={2.2} />
+          </span>
           <h2 id="next-title">Next action</h2>
           {lead ? (
             <span className={styles.chip} data-tone="good">
@@ -766,6 +827,9 @@ export function NextCall({
           </>
         ) : lead ? (
           <>
+            <span className={styles.nextFace} aria-hidden="true">
+              {initials(name)}
+            </span>
             <Link
               className={styles.nextName}
               href={`/leads?lead=${lead.lead_id}`}
@@ -804,17 +868,23 @@ export function NextCall({
             </CallLens>
           </>
         ) : (
-          <>
-            <p className={styles.nextName}>
+          <div className={styles.nextClear}>
+            <span className={styles.nextArt} aria-hidden="true">
+              <i />
+              <i />
+              <Sparkles size={26} strokeWidth={2} />
+            </span>
+            <p className={styles.nextName}>You&apos;re all caught up</p>
+            <p className={styles.nextWhy}>
               {cold
-                ? "No cold leads to call right now"
-                : "No new leads right now"}
+                ? "No cold leads to call right now. New ones show here as they come."
+                : "No new leads right now. New ones show here as they come."}
             </p>
-            <p className={styles.nextWhy}>New ones show here as they come.</p>
             <Link className={styles.tonal} href={leadsHref(side, {})}>
               Open Leads
+              <ArrowRight size={18} strokeWidth={2.4} aria-hidden="true" />
             </Link>
-          </>
+          </div>
         )}
       </section>
       {lead ? (
@@ -951,19 +1021,45 @@ export function TodayTasks({
     }
   };
   const open = tasks?.filter((task) => task.status !== "done").length ?? 0;
+  const lateCount = tasks?.filter(late).length ?? 0;
   return (
     <section
       className={`${styles.block} ${styles.homeCard}`}
+      data-look="list"
       aria-labelledby="tasks-title"
     >
-      {/* One white card (owner's chosen lower Home, 05, 14 Nov 2026):
-          the title with its count, what it holds on the right. */}
-      <div className={styles.cardHead}>
-        <h2 id="tasks-title">
-          {title}
-          {open ? <span className={styles.countChip}>{open}</span> : null}
-        </h2>
-        <span className={styles.cardScope}>Today &amp; overdue</span>
+      {/* Its own icon, the title, and under it in plain words what it holds
+          (owner, live bench, 11 Dec 2026: "Today & overdue" said nothing,
+          and the headings didn't say where what is). */}
+      <div className={styles.listHead}>
+        <span
+          className={styles.listBadge}
+          data-tone="violet"
+          aria-hidden="true"
+        >
+          <ListChecks size={18} strokeWidth={2.2} />
+        </span>
+        <span className={styles.listTitle}>
+          <h2 id="tasks-title">{title}</h2>
+          <small>
+            {tasks === null
+              ? "Due today and late"
+              : open
+                ? `${open} due today`
+                : "Nothing due today"}
+          </small>
+        </span>
+        {/* The right of the head says how it stands (owner, 11 Dec 2026:
+            "empty space in the right side"), as Needs you now does. */}
+        {lateCount ? (
+          <span className={styles.headPill} data-tone="late">
+            {lateCount} late
+          </span>
+        ) : open ? (
+          <span className={styles.headPill} data-tone="violet">
+            {open} to do
+          </span>
+        ) : null}
       </div>
       {failed ? (
         <p className={styles.quiet} role="alert">
@@ -973,9 +1069,14 @@ export function TodayTasks({
           </button>
         </p>
       ) : tasks === null ? (
-        <p className={styles.quiet} role="status">
-          Loading tasks…
-        </p>
+        <ul
+          className={styles.listWait}
+          role="status"
+          aria-label="Loading tasks…"
+        >
+          <li />
+          <li />
+        </ul>
       ) : tasks.length ? (
         <ul className={`${styles.rows} ${styles.cardRows}`}>
           {[...tasks]
@@ -1016,37 +1117,54 @@ export function TodayTasks({
                   }
                 >
                   <strong>{task.title}</strong>
-                  <span className={styles.cardMeta}>
-                    {task.lead_name ? (
-                      <span>{displayName(task.lead_name)}</span>
-                    ) : null}
-                    {forWhom(task, me) ? (
-                      <span>{forWhom(task, me)}</span>
-                    ) : null}
-                    {task.starts_at ? (
-                      <span data-late-time={late(task) || undefined}>
-                        {late(task)
-                          ? `Overdue ${whenDay(task.starts_at)}`
-                          : dayWhen(task.starts_at)}
-                      </span>
-                    ) : null}
-                    {tagOf(task) ? (
-                      <span className={styles.tag} data-tag={tagOf(task)}>
-                        {TAG_WORDS[tagOf(task) as TaskTag]}
-                      </span>
-                    ) : null}
-                  </span>
+                  {/* For a reader: when, in words. */}
+                  {task.starts_at ? (
+                    <span className={styles.quietTitle}>
+                      {late(task)
+                        ? `Late · ${whenDay(task.starts_at)}`
+                        : dayWhen(task.starts_at)}
+                    </span>
+                  ) : null}
+                  {task.lead_name || forWhom(task, me) ? (
+                    <span className={styles.listWho}>
+                      {task.lead_name ? (
+                        <span>
+                          <UserRound
+                            size={12}
+                            strokeWidth={2.4}
+                            aria-hidden="true"
+                          />
+                          {displayName(task.lead_name)}
+                        </span>
+                      ) : null}
+                      {/* Whose task it is, as its own chip: their
+                          initials and first name (owner, 11 Dec 2026). */}
+                      {forWhom(task, me) ? (
+                        <span
+                          className={styles.sellerChip}
+                          title={`Task for ${task.owner_name ?? ""}`}
+                        >
+                          <i aria-hidden="true">
+                            {initials(task.owner_name ?? "")}
+                          </i>
+                          {forWhom(task, me).replace(/^for /, "")}
+                        </span>
+                      ) : null}
+                    </span>
+                  ) : null}
                 </Link>
-                <ChevronRight
-                  className={styles.cardChevron}
-                  size={18}
-                  aria-hidden="true"
-                />
+                <WhenStack at={task.starts_at} late={late(task)} tone="violet">
+                  {tagOf(task) ? (
+                    <span className={styles.listKind} data-tag={tagOf(task)}>
+                      {TAG_WORDS[tagOf(task) as TaskTag]}
+                    </span>
+                  ) : null}
+                </WhenStack>
               </SwipeRow>
             ))}
         </ul>
       ) : (
-        <AllClear side={side} />
+        <AllClear side={side} line="Nothing due today. Add a task, or call." />
       )}
       <div className={styles.cardFoot}>
         {canAdd ? (
@@ -1100,10 +1218,26 @@ const late = (task: ListedTask) =>
  *  (competitor teardown #1, 1 Nov 2026). Only Today's tasks offers the next
  *  call (ux-audit N9, 8 Nov 2026: an empty Upcoming follow-ups said "Call your
  *  next lead" a second time, just under it). */
-function AllClear({ side, call = true }: { side: Side; call?: boolean }) {
+function AllClear({
+  side,
+  call = true,
+  line,
+}: {
+  side: Side;
+  call?: boolean;
+  /** One quiet line under All clear: what will show here. */
+  line?: string;
+}) {
   return (
-    <p className={styles.allClear}>
-      <span>All clear</span>
+    <p className={styles.allClear} data-clear-tile="">
+      <span className={styles.clearArt} aria-hidden="true">
+        <i />
+        <Check size={20} strokeWidth={2.8} />
+      </span>
+      <span className={styles.clearWords}>
+        <b>All clear</b>
+        {line ? <small>{line}</small> : null}
+      </span>
       {call ? (
         <Link
           className={styles.nextAction}
@@ -1118,6 +1252,23 @@ function AllClear({ side, call = true }: { side: Side; call?: boolean }) {
 }
 
 type Upcoming = HomeSide["upcoming"][number];
+
+/** A follow-up's stage in its Leads colour (journey/stage-look.ts), so a
+ *  stage looks the same on Home as in Leads (owner, live bench, 11 Dec 2026).
+ *  Home has no stage list, so a meeting stage is known by its stock name. */
+function followLook(lead: Upcoming) {
+  const label = (lead.stage_label ?? "").toLowerCase();
+  const milestone = /meeting (done|held)/.test(label)
+    ? "appointment_done"
+    : /meeting/.test(label)
+      ? "appointment_booked"
+      : undefined;
+  return { kind: lead.stage, milestone };
+}
+
+function followTone(lead: Upcoming): string {
+  return stageTone(followLook(lead));
+}
 
 /** One follow-up: swipe right calls it (its after-call says what happened),
  *  left moves it. */
@@ -1138,27 +1289,42 @@ function FollowRow({
       onDone={() => call.current?.click()}
       onLater={() => onLater(lead)}
     >
+      {/* Their initials, the name, when you promised and what for, and a
+          round call button (owner, live bench, 11 Dec 2026: the time floated
+          apart from the name). */}
+      <span
+        className={styles.followFace}
+        style={{ "--stage": followTone(lead) } as CSSProperties}
+        aria-hidden="true"
+      >
+        {initials(displayName(lead.name))}
+      </span>
       <Link
         className={`${styles.rowText} ${styles.cardText}`}
         href={`/leads?lead=${lead.lead_id}`}
       >
         <strong>{displayName(lead.name)}</strong>
-        {lead.next_action_note || lead.stage_label ? (
-          <span>{lead.next_action_note || lead.stage_label}</span>
+        {lead.stage_label ? (
+          <span
+            className={styles.followStage}
+            style={{ "--stage": followTone(lead) } as CSSProperties}
+          >
+            <StageGlyph {...followLook(lead)} size={18} />
+            <span>{lead.stage_label}</span>
+          </span>
+        ) : null}
+        <span className={styles.quietTitle}>
+          {dayWhen(lead.next_action_at)}
+        </span>
+        {lead.next_action_note ? (
+          <span className={styles.followWhy}>{lead.next_action_note}</span>
         ) : null}
       </Link>
-      <span className={styles.cardWhen}>{dayWhen(lead.next_action_at)}</span>
-      <ChevronRight
-        className={styles.cardChevron}
-        size={18}
-        aria-hidden="true"
-      />
-      {/* A right swipe calls it through here, as before. */}
+      <WhenStack at={lead.next_action_at} tone="orange" />
+      {/* The call: a round button; a right swipe calls through it too. */}
       <Link
         ref={call}
-        hidden
-        tabIndex={-1}
-        className={styles.phone}
+        className={`${styles.phone} ${styles.followCall}`}
         href={leadsHref(side, {
           view: "follow_ups",
           when: followUpsDay(lead.next_action_at),
@@ -1211,11 +1377,26 @@ export function UpcomingFollowUps({
   return (
     <section
       className={`${styles.block} ${styles.homeCard}`}
+      data-look="list"
       aria-labelledby="follow-ups-title"
     >
-      <div className={styles.cardHead}>
-        <h2 id="follow-ups-title">Upcoming follow-ups</h2>
-        <span className={styles.cardScope}>Yours</span>
+      <div className={styles.listHead}>
+        <span className={styles.listBadge} data-tone="amber" aria-hidden="true">
+          <CalendarClock size={18} strokeWidth={2.2} />
+        </span>
+        <span className={styles.listTitle}>
+          <h2 id="follow-ups-title">Upcoming follow-ups</h2>
+          <small>
+            {rows.length
+              ? "Calls you promised, next first"
+              : "Calls you promised your leads show here"}
+          </small>
+        </span>
+        {rows.length ? (
+          <span className={styles.headPill} data-tone="amber">
+            {rows.length} next
+          </span>
+        ) : null}
       </div>
       {rows.length ? (
         <ul className={`${styles.rows} ${styles.cardRows}`}>
@@ -1229,7 +1410,11 @@ export function UpcomingFollowUps({
           ))}
         </ul>
       ) : (
-        <AllClear side={side} call={false} />
+        <AllClear
+          side={side}
+          call={false}
+          line="No calls promised yet. Set one after a call."
+        />
       )}
       {/* Every follow-up: the next two can be later today and tomorrow,
           which are two of its lists (bug report #92). */}
@@ -1827,12 +2012,23 @@ export function SellerBlocks({
 /** The owner's own work on the Team Home: three of today's tasks and the next
  *  two follow-ups on the side shown (Dipak: owners have their tasks too). */
 export function MyTasks({ desk, side }: { desk: HomeDesk; side: Side }) {
-  const { tasks, failed, reload, done } = useTaskList();
+  // Late ones too, first and in red (owner, live bench, 11 Dec 2026: a task
+  // past its time never showed on Home).
+  const { tasks, late, failed, reload, done } = useTaskList(true);
+  const shown =
+    tasks === null
+      ? null
+      : [
+          ...late.filter(
+            (one) => !tasks.some((t) => t.task_id === one.task_id),
+          ),
+          ...tasks,
+        ];
   return (
     <>
       <TodayTasks
         title="My tasks"
-        tasks={tasks}
+        tasks={shown}
         failed={failed}
         onDone={done}
         onRetry={reload}

@@ -1793,14 +1793,14 @@ it("desktop and mobile Analyse navigation explicitly starts a new call", async (
     'aside[aria-label="Sales Xray navigation"] a[aria-label="Upload calls"]',
   );
   expect(desktop?.getAttribute("href")).toBe("/analysis/new");
-  // Phones: a visitor's New goes straight there; a signed-in + (in the top
-  // bar since the 28 Oct meeting) asks first, and its Add a call goes there.
+  // Phones: a visitor's New goes straight there; a signed-in + (floating
+  // bottom right since 12 Dec 2026) asks first, and its Add a call goes there.
   const nav = container.querySelector(
     'nav[aria-label="Mobile Sales Xray navigation"]',
   )!;
   const visitorNew = nav.querySelector('a[aria-label="New analysis"]');
   const add = container.querySelector<HTMLButtonElement>(
-    'header button[aria-label="Add a lead, a call or a task"]',
+    'button[aria-label="Add a lead, a call or a task"]',
   );
   if (visitorNew) {
     expect(visitorNew.getAttribute("href")).toBe("/analysis/new");
@@ -4186,7 +4186,7 @@ it("can forget a saved selector when owner-authorized deletion is denied", async
 it("a page's own + (the Leads header on a computer) opens the same Add sheet (Dipak's handoff, item 41)", async () => {
   await mount();
   const signedIn = container.querySelector(
-    'header button[aria-label="Add a lead, a call or a task"]',
+    'button[aria-label="Add a lead, a call or a task"]',
   );
   await act(async () => {
     window.dispatchEvent(new Event(OPEN_ADD_EVENT));

@@ -23,15 +23,10 @@
  */
 
 import { HomeHello } from "./home-hello";
-import {
-  ChartColumn,
-  ChevronRight,
-  FileText,
-  UsersRound,
-  WifiOff,
-} from "lucide-react";
+import { ChartColumn, FileText, UsersRound, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { DayInScopeRow } from "./my-past-day";
 
 import type { LibrarySubmission } from "../acquisition-client";
 import { can } from "../organisation/roles";
@@ -64,7 +59,6 @@ import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderNotice } from "../shell/calm/older/older-notice";
 import { InCorner } from "../notice-center";
 import { ScopeRow } from "./scope-row";
-import { OutcomeTiles, TILE_SETS } from "./outcome-tiles";
 import { CalmTeamHome } from "./calm/team-home";
 import type { HomeDesk } from "./my-day-client";
 import styles from "./sales-home.module.css";
@@ -192,28 +186,34 @@ export function TeamMore({ sellers }: { sellers: number }) {
       href: "/reports",
     },
   ] as const;
+  // Go deeper, as tiles (owner, live bench, 11 Dec 2026: "clearer, for
+  // the team"): Performance across the top, then the team with its count
+  // and the call reports, side by side.
   return (
     <section className={styles.ways} aria-labelledby="ways-title">
       <div className={styles.waysHead}>
-        <h2 id="ways-title">Ways on</h2>
-        <p>More ways to understand your team</p>
+        <h2 id="ways-title">Go deeper</h2>
       </div>
-      <ul className={styles.wayList}>
+      <ul className={styles.wayTiles}>
         {ways.map((way) => {
           const Icon = way.icon;
           return (
-            <li key={way.key}>
-              <Link className={styles.way} href={way.href} data-tone={way.tone}>
+            <li key={way.key} data-way={way.key}>
+              <Link
+                className={styles.wayTile}
+                href={way.href}
+                data-tone={way.tone}
+                aria-label={`${way.title}: ${way.note}`}
+              >
+                {/* Quiet tiles (owner, live bench, 11 Dec 2026: "cluttered"):
+                    the icon, its name, the team's size as a small badge. */}
                 <span className={styles.wayIcon} aria-hidden="true">
                   <Icon size={20} strokeWidth={2} />
+                  {way.key === "team" && sellers ? (
+                    <b className={styles.wayCount}>{sellers}</b>
+                  ) : null}
                 </span>
-                <span className={styles.wayBody}>
-                  <span className={styles.wayText}>
-                    <strong>{way.title}</strong>
-                    <span>{way.note}</span>
-                  </span>
-                  <ChevronRight size={18} aria-hidden="true" />
-                </span>
+                <strong>{way.title}</strong>
               </Link>
             </li>
           );
@@ -236,7 +236,7 @@ function TeamHome({
   stages: StageKeys | undefined;
   older?: number;
 }) {
-  const { period, setPeriod, shown, failed } = usePerformance();
+  const { shown } = usePerformance();
   const [side, setSide] = useHomeSide();
   const sellers = shown?.sellers.length ?? 0;
   return (
@@ -244,20 +244,11 @@ function TeamHome({
       side={side}
       onSide={setSide}
       controls={manages ? <TeamControls /> : null}
+      manages={manages}
       mine={mine ? <MyTasks desk={mine} side={side} /> : null}
       me={me}
       stages={stages}
       older={older}
-      outcomes={
-        <OutcomeTiles
-          period={period}
-          onPeriod={setPeriod}
-          performance={shown}
-          failed={failed}
-          tiles={TILE_SETS.outcomes}
-          layout="grid"
-        />
-      }
       more={<TeamMore sellers={sellers} />}
     />
   );
@@ -518,54 +509,56 @@ export function SalesHome({
       </div>
     );
   return (
-    <div className={styles.home} data-home="" ref={area}>
-      <PullMark mark={spinner} />
-      <HomeLoadWatch />
-      <HomeHello />
-      {/* Offline: a corner card over the page, with the other corner cards,
+    <DayInScopeRow.Provider value={manager && works}>
+      <div className={styles.home} data-home="" ref={area}>
+        <PullMark mark={spinner} />
+        <HomeLoadWatch />
+        <HomeHello />
+        {/* Offline: a corner card over the page, with the other corner cards,
           so Home never moves as it comes and goes (ux-audit, 9 Nov 2026: in
           the page's flow it moved Home 28 to 40 px each way at 363). */}
-      {online ? null : (
-        <InCorner>
-          <p className={styles.offline} role="status">
-            <WifiOff size={16} aria-hidden="true" />
-            You&apos;re offline. Showing what was saved.
-          </p>
-        </InCorner>
-      )}
-      {/* Team | Me and today's date on a row of their own, as in the
-          owner's chosen Home (01_Home.png, 14 Nov 2026). */}
-      {manager && works ? (
-        <ScopeRow value={view} onChange={chooseView} />
-      ) : null}
-      {/* The month's revenue against its target, above both modes
-          (capture-setup session, 31 Oct 2026). */}
-      <RevenueBar scope={shown === "team" ? "team" : "mine"} />
-      <div
-        key={shown}
-        className={styles.mode}
-        data-mode={shown}
-        data-still={switched ? undefined : ""}
-      >
-        {shown === "team" ? (
-          <TeamHome
-            manages={manages}
-            mine={works && desk.status === "ready" ? desk.desk : null}
-            me={desk.status === "ready" ? desk.desk.me.person_id : null}
-            stages={stagesOf(desk)}
-            older={
-              calm && desk.status === "ready" ? desk.desk.older : undefined
-            }
-          />
-        ) : (
-          <SellerHome state={desk} onDrawn={onDrawn} />
+        {online ? null : (
+          <InCorner>
+            <p className={styles.offline} role="status">
+              <WifiOff size={16} aria-hidden="true" />
+              You&apos;re offline. Showing what was saved.
+            </p>
+          </InCorner>
         )}
+        {/* Team | Me and today's date on a row of their own, as in the
+          owner's chosen Home (01_Home.png, 14 Nov 2026). */}
+        {manager && works ? (
+          <ScopeRow value={view} onChange={chooseView} />
+        ) : null}
+        {/* The month's revenue against its target, above both modes
+          (capture-setup session, 31 Oct 2026). */}
+        <RevenueBar scope={shown === "team" ? "team" : "mine"} />
+        <div
+          key={shown}
+          className={styles.mode}
+          data-mode={shown}
+          data-still={switched ? undefined : ""}
+        >
+          {shown === "team" ? (
+            <TeamHome
+              manages={manages}
+              mine={works && desk.status === "ready" ? desk.desk : null}
+              me={desk.status === "ready" ? desk.desk.me.person_id : null}
+              stages={stagesOf(desk)}
+              older={
+                calm && desk.status === "ready" ? desk.desk.older : undefined
+              }
+            />
+          ) : (
+            <SellerHome state={desk} onDrawn={onDrawn} />
+          )}
+        </div>
+        {calm && shown === "mine" && desk.status === "ready" ? (
+          <OlderNotice count={desk.desk.older} />
+        ) : null}
+        <DesktopVisitMetrics scope={shown} />
+        {shown === "mine" ? <WorkQueue /> : null}
       </div>
-      {calm && shown === "mine" && desk.status === "ready" ? (
-        <OlderNotice count={desk.desk.older} />
-      ) : null}
-      <DesktopVisitMetrics scope={shown} />
-      {shown === "mine" ? <WorkQueue /> : null}
-    </div>
+    </DayInScopeRow.Provider>
   );
 }

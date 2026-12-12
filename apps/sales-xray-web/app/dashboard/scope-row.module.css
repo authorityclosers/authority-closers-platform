@@ -194,3 +194,20 @@
 .row {
   margin-top: -10px;
 }
+
+/* At 360 px the date fits beside Team | Me: its own width, no chevron. */
+@media (max-width: 389px) {
+  .row {
+    flex-wrap: nowrap;
+  }
+
+  .today {
+    min-width: 0;
+    width: auto;
+    padding-inline: 12px;
+  }
+
+  .today > svg:last-child {
+    display: none;
+  }
+}

@@ -11,6 +11,8 @@ import { appOrigin } from "../app-origin";
 import { usePhoneEvidenceRefresh } from "./use-phone-evidence-refresh";
 import { AutoCaptureState } from "./auto-capture-state";
 import {
+  UserRound,
+  MapPin,
   ChevronDown,
   ArrowLeft,
   ArrowRightLeft,
@@ -39,12 +41,13 @@ import {
   PhoneMissed,
   PhoneCall,
   PhoneOff,
-  Radio,
   Repeat,
   Shuffle,
   Trash2,
   Workflow,
   X,
+  Info,
+  Plus,
   ListChecks,
   ListPlus,
   Sparkles,
@@ -72,7 +75,7 @@ import {
   type CSSProperties,
 } from "react";
 
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 
 import { callHref, type UploadPolicy } from "../acquisition-client";
 import { dismissNotice, notify } from "../notice-center";
@@ -97,6 +100,17 @@ import {
   type AnswerPicks,
 } from "./after-call-draft";
 import { haptic } from "../ui/haptics";
+import { isPlaying, playSound } from "../sounds/player";
+import { playsFor } from "../sounds/prefs";
+
+/** A done thing felt and heard (owner, live bench, 12 Dec 2026): a success
+ *  haptic and the person's own Success sound (Settings, Sounds; "None" is
+ *  quiet), never over a ringing call. */
+function cheer() {
+  haptic("success");
+  if (isPlaying(playsFor("sx.incoming_call"))) return;
+  playSound(playsFor("sx.report_ready"));
+}
 import { useFlow } from "../telemetry-flows";
 import { CallFacts } from "../call-engine/call-facts";
 import { Avatar, Badge, Button, Empty, Field } from "../ui/kit";
@@ -265,7 +279,7 @@ import { LeadPageFrame } from "./lead-page-frame";
 import page from "./lead-page.module.css";
 import wrap from "./wrap-up.module.css";
 import { WrapBack, WrapUpDone, WrapUpFrame } from "./wrap-up";
-import { shortSource, sourceKind } from "./source-mark";
+import { shortSource, sourceKind, SourceMark } from "./source-mark";
 import { mainPath, StageStepper } from "./stage-stepper";
 import { LeadTagsLine } from "./tag-sheet";
 
@@ -3156,6 +3170,54 @@ export function History({
 }) {
   const list = useRef<HTMLOListElement>(null);
   const [all, setAll] = useState(false);
+  const [pulse, setPulse] = useState(0);
+  // The lines past the first `shown` (and their day chips), for See more's
+  // entrance and See less's exit (owner, live bench, 12 Dec 2026).
+  const extraLines = () => {
+    const rows = [...(list.current?.children ?? [])] as HTMLElement[];
+    let seen = 0;
+    return rows.filter((row) => {
+      if (row.dataset.at) seen += 1;
+      return (
+        shown !== undefined && (row.dataset.at ? seen > shown : seen >= shown)
+      );
+    });
+  };
+  useLayoutEffect(() => {
+    if (!all) return;
+    const rows = extraLines();
+    rows.forEach((row, index) => {
+      row.style.setProperty("--i", String(index));
+      row.dataset.enter = "";
+    });
+    const timer = window.setTimeout(
+      () => rows.forEach((row) => delete row.dataset.enter),
+      900 + rows.length * 60,
+    );
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all]);
+  const toggleAll = () => {
+    haptic("tap");
+    setPulse((count) => count + 1);
+    if (!all) {
+      setAll(true);
+      return;
+    }
+    const rows = extraLines().reverse();
+    const still = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    if (still || !rows.length) {
+      setAll(false);
+      return;
+    }
+    rows.forEach((row, index) => {
+      row.style.setProperty("--i", String(Math.min(index, 6)));
+      row.dataset.leave = "";
+    });
+    window.setTimeout(() => setAll(false), 260 + Math.min(rows.length, 6) * 40);
+  };
   useEffect(() => {
     if (!focusAt) return;
     const line = [
@@ -3217,7 +3279,7 @@ export function History({
             days &&
             (position === 0 || dayLabel(lines[position - 1].at) !== day) ? (
               <li className={page.tlDay} aria-hidden="true">
-                {day}
+                <span>{day}</span>
               </li>
             ) : null;
           if (item.chat)
@@ -3360,9 +3422,20 @@ export function History({
           type="button"
           className={page.textAction}
           aria-expanded={!folded}
-          onClick={() => setAll((now) => !now)}
+          data-more-toggle=""
+          onClick={toggleAll}
         >
-          {folded ? "See more" : "See less"}
+          <span key={folded ? "more" : "less"} className={page.moreWords}>
+            {folded ? "See more" : "See less"}
+          </span>
+          <ChevronDown
+            size={16}
+            className={page.moreChevron}
+            aria-hidden="true"
+          />
+          {pulse ? (
+            <span key={pulse} className={page.morePulse} aria-hidden="true" />
+          ) : null}
         </button>
       ) : null}
     </>
@@ -3379,12 +3452,39 @@ const STEPS: SimulationStep[] = [
   "starting",
 ];
 
+/** The terms version a person agreed to on this device: asked once, not per call. */
+const termsKey = (sha: string) => `sx.recording-terms.${sha}`;
+function agreedBefore(sha: string): boolean {
+  try {
+    return window.localStorage.getItem(termsKey(sha)) === "1";
+  } catch {
+    return false;
+  }
+}
+function rememberAgreed(sha: string) {
+  try {
+    window.localStorage.setItem(termsKey(sha), "1");
+  } catch {
+    // A private window keeps nothing: the tick is asked again next time.
+  }
+}
+
+/**
+ * A test workspace's call recording (owner, live bench, 12 Dec 2026: "show
+ * the card a normal user actually sees"): the same Call recording card a
+ * phone workspace has after a call, with a sample recording in the place of
+ * the phone's own. The terms are agreed once for their version; after that
+ * the card only says so.
+ */
 function SimulatedCall({
   detail,
   onDone,
+  onBusy,
 }: {
   detail: LeadDetail;
   onDone: (next: LeadDetail) => void;
+  /** The card is past its first row: the call dock steps aside. */
+  onBusy?: (busy: boolean) => void;
 }) {
   const [state, setState] = useState<
     "idle" | "loading" | "ready" | "running" | "done" | "error"
@@ -3392,12 +3492,16 @@ function SimulatedCall({
   const [pick, setPick] = useState<SimulationPick | null>(null);
   const [policy, setPolicy] = useState<UploadPolicy | null>(null);
   const [agreed, setAgreed] = useState(false);
+  const [known, setKnown] = useState(false);
   const [step, setStep] = useState<SimulationStep>("recording");
   const [error, setError] = useState<string | null>(null);
   const [submission, setSubmission] = useState<string | null>(null);
   const task = useRef<AbortController | null>(null);
 
   useEffect(() => () => task.current?.abort(), []);
+  useEffect(() => {
+    onBusy?.(state !== "idle" && state !== "done");
+  }, [state, onBusy]);
 
   if (!detail.can_assign)
     return (
@@ -3414,14 +3518,17 @@ function SimulatedCall({
         pickSimulation(detail.lead.lead_id),
         readUploadPolicy(),
       ]);
+      const before = agreedBefore(nextPolicy.policy_sha256);
       setPick(nextPick);
       setPolicy(nextPolicy);
+      setKnown(before);
+      setAgreed(before);
       setState("ready");
     } catch (reason) {
       setError(
         reason instanceof LeadsError
           ? reason.message
-          : "The simulated call couldn't start.",
+          : "The sample recording couldn't load.",
       );
       setState("error");
     }
@@ -3429,6 +3536,7 @@ function SimulatedCall({
 
   const run = async () => {
     if (!pick || !policy || !agreed) return;
+    rememberAgreed(policy.policy_sha256);
     const controller = new AbortController();
     task.current = controller;
     setState("running");
@@ -3450,51 +3558,96 @@ function SimulatedCall({
       setError(
         reason instanceof LeadsError
           ? reason.message
-          : "The simulated call stopped. Try again.",
+          : "The sample call stopped. Try again.",
       );
       setState("error");
     }
   };
 
-  if (state === "idle")
-    return (
-      <Button onClick={prepare}>
-        <Radio size={14} aria-hidden="true" />
-        Get a sample recording
-      </Button>
-    );
+  const minutes = pick
+    ? Math.max(1, Math.round(pick.duration_seconds / 60))
+    : null;
 
   return (
-    <div className={styles.simulation} aria-live="polite">
-      <strong className={styles.simulationTitle}>Sample call</strong>
+    <section
+      className={styles.panel}
+      aria-label="Call recording"
+      aria-live="polite"
+      data-sample=""
+    >
+      {state === "idle" ? (
+        <h3 className={styles.srOnly}>Call recording</h3>
+      ) : (
+        <div className={styles.panelHead}>
+          <h3>Call recording</h3>
+          {state === "done" ? <Badge tone="good">Added</Badge> : null}
+        </div>
+      )}
+      {state === "idle" ? (
+        <button
+          type="button"
+          className={styles.recordPick}
+          onClick={() => void prepare()}
+        >
+          <span className={styles.wayIcon}>
+            <Mic size={20} aria-hidden="true" />
+          </span>
+          <span>
+            <strong>Recorded this call?</strong>
+            <small>Upload it to get its Report.</small>
+          </span>
+          <span className={styles.recordGo} aria-hidden="true">
+            <Upload size={16} />
+            Upload
+          </span>
+        </button>
+      ) : null}
       {state === "loading" ? (
         <p className={styles.hint}>Getting a sample recording…</p>
       ) : null}
       {pick && (state === "ready" || state === "running") ? (
-        <p>
-          Uses a {Math.max(1, Math.round(pick.duration_seconds / 60))}-minute
-          sample recording as {pick.owner_name}&apos;s call and analyses it like
-          a real one. Nobody is dialled.
+        <p className={styles.fileLine}>
+          <strong>Sample call · {minutes} min</strong>
+          <small>saved as {pick.owner_name}&apos;s call</small>
         </p>
       ) : null}
       {state === "ready" && policy ? (
         <>
-          <details className={styles.terms}>
-            <summary>{policy.title}</summary>
-            <p>{policy.description}</p>
-          </details>
-          <label className={styles.toggle}>
-            <input
-              type="checkbox"
-              checked={agreed}
-              onChange={(event) => setAgreed(event.target.checked)}
-            />
-            I agree to these terms
-          </label>
+          {known ? (
+            <p className={styles.termsKnown}>
+              <Check size={14} aria-hidden="true" />
+              <span>
+                On the terms you agreed to ·{" "}
+                <details className={styles.termsInline}>
+                  <summary>Read</summary>
+                  <span>{policy.description}</span>
+                </details>
+              </span>
+            </p>
+          ) : (
+            <>
+              <details className={styles.terms}>
+                <summary>{policy.title}</summary>
+                <p>{policy.description}</p>
+              </details>
+              <label className={styles.toggle}>
+                <input
+                  type="checkbox"
+                  checked={agreed}
+                  onChange={(event) => setAgreed(event.target.checked)}
+                />
+                I agree to these terms (asked once)
+              </label>
+            </>
+          )}
           <div className={styles.row}>
             <Button onClick={() => setState("idle")}>Cancel</Button>
-            <Button variant="primary" onClick={run} disabled={!agreed}>
-              Analyse the sample call
+            <Button
+              variant="primary"
+              onClick={() => void run()}
+              disabled={!agreed}
+            >
+              Analyse the call
             </Button>
           </div>
         </>
@@ -3518,7 +3671,7 @@ function SimulatedCall({
         </ol>
       ) : null}
       {state === "done" ? (
-        <p>
+        <p className={styles.hint}>
           Analysis started. The call&apos;s Report appears in a few minutes;
           record what happened below in the meantime.{" "}
           {submission ? (
@@ -3534,11 +3687,11 @@ function SimulatedCall({
             {error}
           </p>
           <div className={styles.row}>
-            <Button onClick={prepare}>Try again</Button>
+            <Button onClick={() => void prepare()}>Try again</Button>
           </div>
         </>
       ) : null}
-    </div>
+    </section>
   );
 }
 
@@ -3795,6 +3948,10 @@ function RecordingUpload({
         <strong>{label}</strong>
         <small>{sub}</small>
       </span>
+      <span className={styles.recordGo} aria-hidden="true">
+        <Upload size={16} />
+        Upload
+      </span>
       <input
         type="file"
         accept={AUDIO}
@@ -4035,86 +4192,14 @@ const EDITABLE = [
   "interest",
 ] as const;
 
-function EditDetails({
-  detail,
-  onSaved,
-  onCancel,
-}: {
-  detail: LeadDetail;
-  onSaved: (next: LeadDetail) => void;
-  onCancel: () => void;
-}) {
-  const start: Record<(typeof EDITABLE)[number], string> = {
-    name: detail.lead.name,
-    phone: detail.phone ?? "",
-    email: detail.email ?? "",
-    company: detail.lead.company ?? "",
-    city: detail.lead.city ?? "",
-    language: detail.lead.language ?? "",
-    interest: detail.lead.interest ?? "",
-  };
-  const [form, setForm] = useState(start);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+type EditKey = (typeof EDITABLE)[number];
 
-  const save = async () => {
-    const changed = Object.fromEntries(
-      EDITABLE.filter((key) => form[key].trim() !== start[key].trim()).map(
-        (key) => [key, form[key].trim()],
-      ),
-    );
-    if (!Object.keys(changed).length) {
-      onCancel();
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    try {
-      onSaved(await editLead(detail.lead, changed));
-    } catch (reason) {
-      setError(
-        reason instanceof LeadsError ? reason.message : "Not saved. Try again.",
-      );
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className={styles.editForm}>
-      <div className={styles.formGrid}>
-        {EDITABLE.map((key) => (
-          <Field key={key} label={FIELD_LABELS[key]}>
-            <input
-              value={form[key]}
-              maxLength={key === "email" ? 320 : key === "phone" ? 40 : 200}
-              inputMode={
-                key === "phone" ? "tel" : key === "email" ? "email" : undefined
-              }
-              autoComplete="off"
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  [key]: event.target.value,
-                }))
-              }
-            />
-          </Field>
-        ))}
-      </div>
-      {error ? (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      ) : null}
-      <div className={styles.row}>
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button variant="primary" onClick={save} disabled={saving}>
-          {saving ? "Saving…" : "Save details"}
-        </Button>
-      </div>
-    </div>
+/** Which field a details row edits ("City" → city), if any. */
+function editKeyOf(label: string): EditKey | null {
+  const found = EDITABLE.find(
+    (key) => FIELD_LABELS[key].toLowerCase() === label.trim().toLowerCase(),
   );
+  return found ?? null;
 }
 
 const NOTE_MAX = 1000;
@@ -4680,18 +4765,68 @@ export function LeadCard({
     acted.current = true;
     act.current();
   }, [intent, detail.phone, detail.email, detail.can_edit]);
-  const [editing, setEditing] = useState(false);
-  // A greyed box's fix (competitor teardown 10): the Details editor, in view.
+  // Details are edited a row at a time, in place (owner, live bench, 12 Dec
+  // 2026: "the layout must not change; write right there"): the row's value
+  // becomes its field, its pencil a tick and a cross.
+  const [editKey, setEditKey] = useState<EditKey | null>(null);
+  const [draft, setDraft] = useState("");
+  const [savingRow, setSavingRow] = useState(false);
+  const [rowError, setRowError] = useState<string | null>(null);
+  const editing = editKey !== null;
   const detailsPanel = useRef<HTMLElement>(null);
-  const editDetails = () => {
-    setEditing(true);
-    window.requestAnimationFrame(() =>
-      detailsPanel.current?.scrollIntoView?.({
-        block: "start",
-        behavior: "smooth",
-      }),
+  const valueOf = (key: EditKey): string =>
+    key === "name"
+      ? lead.name
+      : key === "phone"
+        ? (detail.phone ?? "")
+        : key === "email"
+          ? (detail.email ?? "")
+          : (detail.lead[key] ?? "");
+  const startEdit = (key: EditKey) => {
+    haptic("tap");
+    flushSync(() => {
+      setEditKey(key);
+      setDraft(valueOf(key));
+      setRowError(null);
+    });
+    const field = detailsPanel.current?.querySelector<HTMLInputElement>(
+      `[data-edit-key="${key}"] input`,
     );
+    field?.focus({ preventScroll: true });
+    field?.select();
+    field?.scrollIntoView?.({ block: "center", behavior: "smooth" });
   };
+  const [savedKey, setSavedKey] = useState<EditKey | null>(null);
+  useEffect(() => {
+    if (!savedKey) return;
+    const timer = window.setTimeout(() => setSavedKey(null), 1400);
+    return () => window.clearTimeout(timer);
+  }, [savedKey]);
+  const saveRow = async () => {
+    if (!editKey || savingRow) return;
+    const next = draft.trim();
+    if (next === valueOf(editKey).trim()) {
+      setEditKey(null);
+      return;
+    }
+    setSavingRow(true);
+    setRowError(null);
+    try {
+      const saved = await editLead(detail.lead, { [editKey]: next });
+      setSavedKey(editKey);
+      setEditKey(null);
+      onChanged(saved);
+      cheer();
+    } catch (reason) {
+      haptic("error");
+      setRowError(
+        reason instanceof LeadsError ? reason.message : "Not saved. Try again.",
+      );
+    } finally {
+      setSavingRow(false);
+    }
+  };
+  const editDetails = () => startEdit(detail.phone ? "email" : "phone");
   const numberFix = detail.can_edit
     ? { label: "Add a number", run: editDetails }
     : undefined;
@@ -4802,6 +4937,35 @@ export function LeadCard({
       )
       .map((field) => ({ label: field.label, value: field.value })),
   ];
+  // The rows with what each edits; a field being added shows as a row too.
+  const keyed = [
+    {
+      key: "name" as EditKey | null,
+      label: FIELD_LABELS.name,
+      value: lead.name as ReactNode,
+    },
+    ...rows.map((row) => ({ key: editKeyOf(row.label), ...row })),
+  ];
+  const missing = EDITABLE.filter(
+    (key) => !valueOf(key).trim() && key !== editKey,
+  );
+  const shownRows =
+    editKey && !keyed.some((row) => row.key === editKey)
+      ? [...keyed, { key: editKey, label: FIELD_LABELS[editKey], value: "" }]
+      : keyed;
+  const fromForm = FORM_SOURCES.has(lead.source)
+    ? lead.source === "meta"
+      ? "Meta form"
+      : "lead form"
+    : null;
+  // The form's warning only on a value the form gave and nobody has changed
+  // since; an empty field is new information (owner, live bench, 12 Dec 2026).
+  const formGave = (key: EditKey) =>
+    Boolean(fromForm) &&
+    valueOf(key).trim() !== "" &&
+    !detail.events.some(
+      (event) => event.kind === "edited" && (event.changed ?? []).includes(key),
+    );
   // A lead typed in by hand has no form: its answers are the details above.
   // A lead that began as a chat has no form either: never Meta's raw ids.
   const origin = chatOrigin(lead);
@@ -5085,7 +5249,16 @@ export function LeadCard({
           age was a line of its own): the avatar, the name and the × on one
           line, the subtitle two lines until tapped, then one row of chips
           with the stage, the source and why to call now. */}
-      <section className={page.head} aria-label={lead.name}>
+      <section
+        className={page.head}
+        aria-label={lead.name}
+        data-lead-head=""
+        style={
+          {
+            "--stage-tone": stageDot({ kind: lead.stage }),
+          } as CSSProperties
+        }
+      >
         <div className={page.headTop}>
           <Avatar name={lead.name} size={48} />
           <div className={page.headWords}>
@@ -5097,20 +5270,52 @@ export function LeadCard({
                 onChanged={onChanged}
               />
             ) : null}
-            {metaTime ? (
-              <p className={page.facts} data-meta-time="">
-                {metaTime}
-              </p>
-            ) : null}
-            {facts ? <p className={page.facts}>{facts}</p> : null}
-            {/* Whose lead it is, for whoever sees the team's (Leads part 06). */}
-            {me?.can_manage && lead.owner_name ? (
-              <p className={page.ownerLine}>Owner: {lead.owner_name}</p>
-            ) : null}
+            {/* Where they came from, when, where and whose, in one quiet
+                row with marks, as the list's card says them (owner, live
+                bench, 12 Dec 2026: "do something about this entire page"). */}
+            <div className={page.factRow}>
+              {metaTime ? (
+                <p className={page.facts} data-meta-time="">
+                  <span className={page.factMark} aria-hidden="true">
+                    <SourceMark kind={sourceKind(lead)} />
+                  </span>
+                  {metaTime}
+                </p>
+              ) : null}
+              {/* How fresh the lead is, at the meta line's end on a phone
+                  (owner, live bench, 12 Dec 2026: the space there was empty). */}
+              <span className={page.factAge}>{ago(arrivedAt(lead))}</span>
+              <div className={page.factChips}>
+                <LeadSignals lead={lead} />
+                {facts ? (
+                  <p className={page.facts}>
+                    {lead.city ? (
+                      <MapPin
+                        size={14}
+                        className={page.factMark}
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    {facts}
+                  </p>
+                ) : null}
+                {/* Whose lead it is, for whoever sees the team's (Leads part 06). */}
+                {me?.can_manage && lead.owner_name ? (
+                  <p className={page.ownerLine}>
+                    <UserRound
+                      size={14}
+                      className={page.factMark}
+                      aria-hidden="true"
+                    />
+                    <span className={page.ownerWord}>Owner: </span>
+                    {lead.owner_name}
+                  </p>
+                ) : null}
+              </div>
+            </div>
             {/* The follow-up, then its tags (0165) and Tag for whoever may
                 change the lead: beside it when they fit, else on the next
                 line, clear of the follow-up's 48 dp target (v1.94). */}
-            <LeadSignals lead={lead} />
             <div className={page.followRow}>
               {followLine}
               <LeadTagsLine
@@ -5130,6 +5335,7 @@ export function LeadCard({
         {detail.outreach ? (
           <div className={page.outreachRow}>
             <OutreachLine
+              tight
               guard={detail.outreach}
               onOpen={() => setTouching(true)}
             />
@@ -5710,17 +5916,7 @@ export function LeadCard({
           and the few things the engine is unsure of, asked one at a time. */}
       <CallFacts detail={detail} onChanged={onChanged} />
       {detail.call_mode === "simulated" && detail.can_edit ? (
-        testing ? (
-          <SimulatedCall detail={detail} onDone={onChanged} />
-        ) : (
-          <button
-            type="button"
-            className={styles.linkButton}
-            onClick={() => setTesting(true)}
-          >
-            Test workspace: try with a sample recording
-          </button>
-        )
+        <SimulatedCall detail={detail} onDone={onChanged} onBusy={setTesting} />
       ) : null}
 
       <WhatsAppThread
@@ -5745,39 +5941,141 @@ export function LeadCard({
           {/* Rare, so here rather than among the stage and source. */}
           <span className={styles.panelEnd}>
             <CopyLeadLink leadId={lead.lead_id} />
-            {detail.can_edit && !editing ? (
-              <button
-                type="button"
-                className={styles.linkButton}
-                onClick={() => setEditing(true)}
-              >
-                <Pencil size={14} aria-hidden="true" />
-                Edit
-              </button>
-            ) : null}
           </span>
         </div>
-        {editing ? (
-          <EditDetails
-            detail={detail}
-            onCancel={() => setEditing(false)}
-            onSaved={(next) => {
-              setEditing(false);
-              onChanged(next);
-            }}
-          />
-        ) : rows.length ? (
+        {shownRows.length ? (
           <dl className={styles.detailRows}>
-            {rows.map((row) => (
-              <div key={row.label}>
-                <dt>{row.label}</dt>
-                <dd>{row.value}</dd>
-              </div>
-            ))}
+            {shownRows.map((row) => {
+              const key = detail.can_edit ? row.key : null;
+              const open = key !== null && key === editKey;
+              return (
+                <div
+                  key={row.label}
+                  data-edit-key={key ?? undefined}
+                  data-editable={key ? "" : undefined}
+                  data-editing={open ? "" : undefined}
+                  data-saved={key && key === savedKey ? "" : undefined}
+                  onClick={
+                    key && !open
+                      ? (event) => {
+                          // A number or address still calls or writes.
+                          if ((event.target as Element).closest("a")) return;
+                          // A tap anywhere on the Phone (or Email) row calls
+                          // (or writes), as Call does; its pencil edits
+                          // (owner, live bench, 12 Dec 2026).
+                          const link =
+                            event.currentTarget.querySelector<HTMLAnchorElement>(
+                              "dd a",
+                            );
+                          if (link) {
+                            haptic("tap");
+                            link.click();
+                            return;
+                          }
+                          startEdit(key);
+                        }
+                      : undefined
+                  }
+                >
+                  <dt>{row.label}</dt>
+                  <dd>
+                    {open ? (
+                      <input
+                        value={draft}
+                        aria-label={row.label}
+                        maxLength={
+                          key === "email" ? 320 : key === "phone" ? 40 : 200
+                        }
+                        inputMode={
+                          key === "phone"
+                            ? "tel"
+                            : key === "email"
+                              ? "email"
+                              : undefined
+                        }
+                        enterKeyHint="done"
+                        autoComplete="off"
+                        placeholder={`Add ${row.label.toLowerCase()}`}
+                        onChange={(event) => setDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            void saveRow();
+                          }
+                          if (event.key === "Escape") setEditKey(null);
+                        }}
+                      />
+                    ) : (
+                      row.value
+                    )}
+                  </dd>
+                  {open ? (
+                    <span className={styles.rowActs}>
+                      <button
+                        type="button"
+                        className={styles.rowEdit}
+                        onClick={() => setEditKey(null)}
+                      >
+                        <X size={15} aria-hidden="true" />
+                        <span className={styles.srOnly}>Cancel</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.rowSave}
+                        disabled={savingRow}
+                        onClick={() => void saveRow()}
+                      >
+                        <Check size={15} aria-hidden="true" />
+                        <span className={styles.srOnly}>Save details</span>
+                      </button>
+                    </span>
+                  ) : key ? (
+                    <button
+                      type="button"
+                      className={styles.rowEdit}
+                      aria-label={`Edit ${row.label}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        startEdit(key);
+                      }}
+                    >
+                      <Pencil size={14} aria-hidden="true" />
+                    </button>
+                  ) : null}
+                  {open && (rowError || formGave(key)) ? (
+                    <p
+                      className={styles.rowNote}
+                      data-tone={rowError ? "bad" : undefined}
+                      role={rowError ? "alert" : undefined}
+                    >
+                      <Info size={13} aria-hidden="true" />
+                      {rowError ??
+                        `Came in from the ${fromForm}. Change it only if it's wrong.`}
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })}
           </dl>
         ) : (
           <p className={styles.hint}>No details yet.</p>
         )}
+        {detail.can_edit && missing.length ? (
+          <p className={styles.addRow}>
+            <span>Add</span>
+            {missing.map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={styles.addChip}
+                onClick={() => startEdit(key)}
+              >
+                <Plus size={13} aria-hidden="true" />
+                {FIELD_LABELS[key]}
+              </button>
+            ))}
+          </p>
+        ) : null}
         {answers.length ? (
           <div className={styles.formAnswers}>
             <span className={styles.stepLabel}>
@@ -5867,10 +6165,18 @@ function CopyLeadLink({
   /** A row in More or ⋯ (lead page P5). */
   row?: boolean;
 }) {
+  const [copied, setCopied] = useState(0);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(0), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
   const copy = async () => {
     const link = leadLink(leadId, appOrigin(window.location.origin));
     try {
       await navigator.clipboard.writeText(link);
+      setCopied((count) => count + 1);
+      cheer();
       notify({
         id: "lead-link",
         tone: "success",
@@ -5879,6 +6185,7 @@ function CopyLeadLink({
         timeout: 4000,
       });
     } catch {
+      haptic("error");
       notify({
         id: "lead-link",
         tone: "error",
@@ -5891,10 +6198,34 @@ function CopyLeadLink({
     <button
       type="button"
       className={row ? page.moreItem : styles.copyLink}
+      data-copied={copied ? "" : undefined}
       onClick={() => void copy()}
     >
-      <Link2 size={row ? 20 : 13} aria-hidden="true" />
-      Copy link
+      {row ? (
+        <>
+          <Link2 size={20} aria-hidden="true" />
+          Copy link
+        </>
+      ) : (
+        <>
+          <span key={copied} className={styles.copyIcon} aria-hidden="true">
+            {copied ? <Check size={14} /> : <Link2 size={14} />}
+          </span>
+          <span className={styles.copyWords}>
+            <span data-shown={copied ? undefined : ""}>Copy link</span>
+            <span data-shown={copied ? "" : undefined} aria-hidden={!copied}>
+              Copied
+            </span>
+          </span>
+          {copied ? (
+            <span
+              key={`b${copied}`}
+              className={styles.copyBurst}
+              aria-hidden="true"
+            />
+          ) : null}
+        </>
+      )}
     </button>
   );
 }

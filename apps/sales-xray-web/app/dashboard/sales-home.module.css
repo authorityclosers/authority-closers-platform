@@ -13,6 +13,13 @@
   .home:has(> [data-mode="mine"]) {
     gap: 8px;
   }
+
+  /* The Team | Me and date row keeps 12 px to what's under it, as on Team:
+     with the 8 px gap its -8 px margin left Today's overview and Past days
+     touching the date (owner, live bench, 11 Dec 2026). */
+  .home:has(> [data-mode="mine"]) > [data-pull-still] {
+    margin-bottom: 4px;
+  }
 }
 
 /* Offline: one calm line in a corner card, over the page with the other
@@ -793,4 +800,84 @@
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   font-weight: 500;
+}
+
+/* Go deeper: three quiet tiles in a row, an icon and a name each (owner,
+   live bench, 11 Dec 2026: the bigger tiles looked cluttered). */
+.wayTiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wayTile {
+  --look: var(--lx-home-emerald);
+  --look-soft: var(--lx-home-emerald-soft);
+
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  height: 100%;
+  box-sizing: border-box;
+  min-height: 96px;
+  padding: 14px 6px 12px;
+  border-radius: 20px;
+  background: var(--sx-elevated);
+  box-shadow: inset 0 0 0 1px var(--sx-hairline);
+  color: var(--sx-ink);
+  text-align: center;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--sx-dur-base) var(--sx-spring);
+}
+
+.wayTile[data-tone="violet"] {
+  --look: var(--lx-home-violet);
+  --look-soft: var(--lx-home-violet-soft);
+}
+
+.wayTile[data-tone="orange"] {
+  --look: var(--lx-home-orange);
+  --look-soft: var(--lx-home-orange-soft);
+}
+
+.wayTile:active {
+  transform: scale(0.96);
+}
+
+.wayTile:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.wayTile .wayIcon {
+  position: relative;
+}
+
+.wayTile strong {
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+}
+
+.wayCount {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  min-width: 20px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border: 2px solid var(--sx-elevated);
+  border-radius: var(--sx-radius-pill);
+  background: var(--look);
+  color: white;
+  font-size: var(--sx-text-2xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: var(--sx-leading-16);
+  text-align: center;
 }

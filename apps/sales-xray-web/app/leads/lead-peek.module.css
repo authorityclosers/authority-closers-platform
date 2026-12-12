@@ -1,0 +1,140 @@
+/* A lead card's quick look (lead-peek.tsx; owner, live bench, 12 Dec 2026):
+   the tapped thing large on its tinted tile, then a few facts in one card. */
+.peek {
+  display: grid;
+  gap: 16px;
+  --peek: var(--peek-tone, var(--sx-accent));
+}
+
+.peek[data-part="source"],
+.peek[data-part="time"],
+.peek[data-part="owner"] {
+  --peek: var(--sx-accent);
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: var(--sx-radius-lg);
+  background: color-mix(in oklab, var(--peek) 9%, var(--sx-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--peek) 20%, transparent);
+}
+
+.mark {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border-radius: 16px;
+  background: var(--sx-surface);
+  box-shadow: 0 1px 3px color-mix(in oklab, var(--sx-ink) 12%, transparent);
+  color: var(--peek);
+}
+
+.mark svg {
+  width: 24px;
+  height: 24px;
+}
+
+.mark [data-stage-mark] {
+  transform: scale(1);
+}
+
+.heroWords {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.heroWords b {
+  overflow-wrap: anywhere;
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+}
+
+.heroWords small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+}
+
+.heroWords small[data-late] {
+  color: var(--sx-bad);
+}
+
+.facts {
+  display: grid;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-lg);
+  background: var(--sx-surface);
+}
+
+.fact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+  padding: 12px 14px;
+}
+
+.fact dt,
+.fact dd {
+  margin: 0;
+  padding: 0;
+  line-height: var(--sx-leading-20);
+}
+
+.fact + .fact {
+  border-top: 1px solid var(--sx-line);
+}
+
+.fact dt {
+  flex: none;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+}
+
+.fact dd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  text-align: right;
+}
+
+.fact dd svg {
+  color: var(--sx-muted);
+}
+
+.late {
+  padding: 1px 8px;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--sx-bad) 12%, var(--sx-surface));
+  color: var(--sx-bad);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+}
+
+.peek[data-part="step"] .mark {
+  background: none;
+  box-shadow: none;
+}
+
+.footer {
+  display: grid;
+  width: 100%;
+}
+
+.footer > button {
+  width: 100%;
+  min-height: 48px;
+}

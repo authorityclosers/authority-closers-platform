@@ -1358,3 +1358,1033 @@ section.pane {
     content: "";
   }
 }
+
+/* ---- The lead's head on a phone (owner, live bench, 12 Dec 2026: "so much
+   clutter", "no symmetry", "just empty space", "could be compacted by 3
+   times"). The bar says whose page it is; the card is facts in two lines
+   with the tags at their end, the follow-up strip, touches in one row, the
+   stage. ---- */
+.factRow,
+.factChips {
+  display: contents;
+}
+
+.factMark,
+.barTitle {
+  display: none;
+}
+
+@media (max-width: 599.98px) {
+  /* The bar: back, the face and name, the menu. */
+  .barTitle {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .barName {
+    overflow: hidden;
+    color: var(--sx-ink);
+    font-size: var(--sx-text-md);
+    font-weight: 600;
+    line-height: var(--sx-leading-24);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .head[data-lead-head] {
+    gap: 12px;
+    padding: 14px;
+  }
+
+  /* The card's own face and name give way to the bar's, kept for readers. */
+  .head[data-lead-head] .headTop > :first-child {
+    display: none;
+  }
+
+  .head[data-lead-head] .name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* One flowing run: source and when, city and side, owner, tries, tags. */
+  .head[data-lead-head] .headTop {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+  }
+
+  .head[data-lead-head] .headWords,
+  .head[data-lead-head] .followRow {
+    display: contents;
+  }
+
+  /* The meta line, then one chip run: the signals, the city and side, the
+     owner, each its own soft chip; a run wider than the card slides. */
+  .head[data-lead-head] .factRow {
+    display: grid;
+    flex: 1 0 100%;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .factChips {
+    display: flex;
+    gap: 6px;
+    margin-inline: -14px;
+    padding-inline: 14px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      var(--sx-ink) 14px,
+      var(--sx-ink) calc(100% - 20px),
+      transparent
+    );
+  }
+
+  .factChips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .factChips > p {
+    flex: none;
+    min-height: 26px;
+    padding: 0 10px 0 8px;
+    border-radius: var(--sx-radius-pill);
+    background: var(--sx-fill-soft, var(--sx-sunken));
+  }
+
+  .ownerWord {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .factRow > p,
+  .factChips > p {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    line-height: var(--sx-leading-20);
+    white-space: nowrap;
+  }
+
+  .factRow > p[data-meta-time] {
+    color: var(--sx-ink);
+    font-size: var(--sx-text-sm);
+    font-weight: 500;
+  }
+
+  .factMark {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    color: var(--sx-muted);
+  }
+
+  /* The facts end their run here; the follow-up and the tags share the
+     next row, the strip taking what the tags leave. */
+  .head[data-lead-head] .headTop::after {
+    order: 1;
+    flex-basis: 100%;
+    height: 4px;
+    content: "";
+  }
+
+  .head[data-lead-head] [data-lead-tags] {
+    order: 3;
+    flex-wrap: nowrap;
+  }
+
+  .head[data-lead-head] [data-lead-tags] button {
+    min-height: 44px;
+    border-radius: 12px;
+    padding: 0 10px;
+    font-size: var(--sx-text-xs);
+  }
+
+  /* The follow-up: one strip, the stage's colour, the pencil at its end. */
+  .head[data-lead-head] .follow {
+    order: 2;
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    min-width: 0;
+    gap: 6px;
+    min-height: 44px;
+    margin: 0;
+    padding: 10px;
+    font-size: var(--sx-text-sm);
+    border: 1px solid
+      color-mix(in oklab, var(--stage-tone, var(--sx-accent)) 24%, transparent);
+    border-radius: 12px;
+    background: color-mix(
+      in oklab,
+      var(--stage-tone, var(--sx-accent)) 9%,
+      var(--sx-surface)
+    );
+    transition: transform 160ms ease;
+  }
+
+  .head[data-lead-head] .follow:active {
+    transform: scale(0.98);
+  }
+
+  .head[data-lead-head] .follow > svg:first-child {
+    color: var(--stage-tone, var(--sx-accent));
+  }
+
+  .head[data-lead-head] .follow > span {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .head[data-lead-head] .follow .followWhen {
+    display: inline;
+  }
+
+  /* The whole strip is the button; its pencil steps aside for the words. */
+  .head[data-lead-head] .follow .followEdit {
+    display: none;
+  }
+
+  .head[data-lead-head] .follow .followWhen {
+    white-space: nowrap;
+  }
+
+  /* Touches: one row under a hairline, words beside the mark, Touches at the
+     end; the chip and why under the words. */
+  .head[data-lead-head] .outreachRow {
+    padding: 12px 0 0;
+    border-top: 1px solid var(--sx-hairline);
+  }
+}
+
+/* Narrow phones: a little less air, so the follow-up's words still fit. */
+@media (max-width: 379.98px) {
+  .head[data-lead-head] .headTop {
+    column-gap: 8px;
+  }
+
+  .head[data-lead-head] .follow {
+    padding-inline: 8px;
+  }
+
+  .head[data-lead-head] [data-lead-tags] button {
+    padding-inline: 8px;
+  }
+}
+
+@media (max-width: 599.98px) and (prefers-reduced-motion: reduce) {
+  .head[data-lead-head] .follow {
+    transition: none;
+  }
+}
+
+/* The path's steps wear their stage marks (owner, live bench, 12 Dec 2026):
+   reached ones in their colour, the current one larger with a ring of its
+   colour, those ahead grey and lighter. */
+.stepper .stepDot[data-glyph] {
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--sx-surface);
+}
+
+.stepper .step[data-state="current"] .stepDot[data-glyph] {
+  margin: -3px 0 -1px;
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 2px var(--sx-surface),
+    0 0 0 3.5px var(--stage-tone, var(--sx-primary-ink));
+}
+
+.stepper .stepDot[data-glyph] svg {
+  width: 70%;
+  height: 70%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.stepper .step[data-state="ahead"] .stepDot[data-glyph] {
+  opacity: 0.7;
+}
+
+/* The path slides on a phone (owner, live bench, 12 Dec 2026: "I thought
+   this was scrollable?"): every step shows, about three and a bit to the
+   card, the current one brought into view; the marks get room above so the
+   current one's ring is never cut. */
+.stepper:has([data-glyph]) {
+  padding-top: 5px;
+}
+
+.stepper:has([data-glyph]) > .step::before {
+  top: calc(5px + 12px);
+}
+
+@media (max-width: 599.98px) {
+  .stepper:has([data-glyph]) {
+    grid-template-columns: repeat(var(--step-count, 3), 92px);
+    justify-content: start;
+    padding-inline-end: 24px;
+    scroll-snap-type: x proximity;
+  }
+
+  .stepper:has([data-glyph]) > .step[data-far] {
+    display: block;
+  }
+
+  .stepper:has([data-glyph]) > .step {
+    scroll-snap-align: center;
+  }
+
+  .stepper:has([data-glyph]) > .step[data-more="before"]::before {
+    left: var(--line-from, -50%);
+    width: var(--line-span, 100%);
+    background: var(--sx-primary-ink);
+  }
+
+  .stepper:has([data-glyph]) > .step[data-more="after"]::after {
+    display: none;
+  }
+
+  .stepper:has([data-glyph])
+    > .step[data-state="ahead"][data-more="before"]::before {
+    background: var(--sx-line-strong);
+  }
+}
+
+/* The four actions on a phone (owner, live bench, 12 Dec 2026: the grey
+   circles "do not give good clean vibes"): one quiet card, each action a
+   soft tile in its own tone, its word under it. */
+@media (max-width: 599.98px) {
+  .row4 {
+    margin-inline: 0;
+    padding: 12px 4px;
+    border: 1px solid var(--sx-line);
+    border-radius: var(--sx-radius-lg);
+    background: var(--sx-surface);
+  }
+
+  .act {
+    --tone: var(--sx-ink);
+    gap: 6px;
+    color: var(--sx-ink-2, var(--sx-ink));
+  }
+
+  .act[data-channel="whatsapp"] {
+    --tone: var(--lx-success);
+  }
+
+  .act[data-kind="note"] {
+    --tone: var(--lx-warning);
+  }
+
+  .act[data-kind="task"] {
+    --tone: var(--lx-info);
+  }
+
+  .act[data-channel="more"] {
+    --tone: var(--sx-muted);
+  }
+
+  .actCircle {
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 14px;
+    background: color-mix(in oklab, var(--tone) 12%, var(--sx-surface));
+    color: var(--tone);
+    transition: transform 160ms ease;
+  }
+
+  .act:active .actCircle {
+    transform: scale(0.92);
+  }
+}
+
+@media (max-width: 599.98px) and (prefers-reduced-motion: reduce) {
+  .actCircle {
+    transition: none;
+  }
+}
+
+/* The stage row sits clear above the path, so the current mark's ring is
+   never under it (owner, live bench, 12 Dec 2026); the current step's name
+   on one line. */
+.head[data-lead-head] .stageTop {
+  margin-bottom: -4px;
+}
+
+@media (max-width: 599.98px) {
+  .stepper:has([data-glyph]) {
+    grid-template-columns: repeat(var(--step-count, 3), 104px);
+  }
+
+  .stepper:has([data-glyph]) > .step[data-state="current"] .stepLabel {
+    white-space: nowrap;
+  }
+}
+
+/* A call row already says who called and how it went: its touch line ("Sent")
+   repeats it (owner, live bench, 12 Dec 2026: "sent exactly kya matlab"). */
+.tlRow[data-kind="call"] [data-sx-feature="outreach_touch_line"] {
+  display: none;
+}
+
+/* The stage path, alive (owner, live bench, 12 Dec 2026: "low effort
+   animation, the line mismatched"). The line runs through every mark's
+   centre; the walked part draws in on open and a light keeps travelling
+   along it into the current stage; the current mark sits in a ring of its
+   own tone with two soft waves going out, and its glyph moves the way the
+   stage means: the retry arc turns, the flame flickers, the spark twinkles,
+   the calendar ticks, the crown bounces. Reduced motion keeps all still. */
+.stepper:has([data-glyph]) {
+  padding-top: 10px;
+}
+
+.stepper:has([data-glyph]) > .step::before {
+  top: 12px;
+  height: 2px;
+  border-radius: 2px;
+}
+
+.stepper:has([data-glyph])
+  > .step:is([data-state="done"], [data-state="current"])::before {
+  background:
+    linear-gradient(
+        90deg,
+        transparent 0%,
+        color-mix(in oklab, var(--sx-surface) 85%, transparent) 50%,
+        transparent 100%
+      )
+      no-repeat,
+    var(--stage-tone, var(--sx-primary-ink));
+  background-size:
+    40% 100%,
+    100% 100%;
+  transform-origin: left center;
+  animation:
+    path-draw 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    path-flow 2.6s 700ms ease-in-out infinite;
+}
+
+.stepper .step[data-state="current"] .stepDot[data-glyph] {
+  position: relative;
+  margin-block: -3px;
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 2px var(--sx-surface),
+    0 0 0 3.5px var(--stage-tone, var(--sx-primary-ink));
+  animation: step-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) 300ms both;
+}
+
+.stepper .step[data-state="current"] .stepDot[data-glyph]::before,
+.stepper .step[data-state="current"] .stepDot[data-glyph]::after {
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--stage-tone, var(--sx-primary-ink));
+  border-radius: 15px;
+  opacity: 0;
+  animation: step-wave 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+  content: "";
+  pointer-events: none;
+}
+
+.stepper .step[data-state="current"] .stepDot[data-glyph]::after {
+  animation-delay: 1.2s;
+}
+
+.stepper .step[data-state="current"] [data-stage-mark] svg {
+  transform-origin: 50% 50%;
+}
+
+.stepper
+  .step[data-state="current"]
+  :is([data-stage-mark="not_connected"], [data-stage-mark="follow_up"])
+  svg {
+  animation: glyph-retry 2.4s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+}
+
+.stepper .step[data-state="current"] [data-stage-mark="interested"] svg {
+  transform-origin: 50% 90%;
+  animation: glyph-flame 1.6s ease-in-out infinite;
+}
+
+.stepper .step[data-state="current"] [data-stage-mark="new"] svg {
+  animation: glyph-spark 2s ease-in-out infinite;
+}
+
+.stepper
+  .step[data-state="current"]
+  :is([data-stage-mark="meeting"], [data-stage-mark="met"])
+  svg {
+  transform-origin: 50% 20%;
+  animation: glyph-tick 2.4s ease-in-out infinite;
+}
+
+.stepper .step[data-state="current"] [data-stage-mark="won"] svg {
+  animation: glyph-bounce 1.8s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+}
+
+.stepper .step[data-state="current"] .stepLabel {
+  animation: label-in 420ms ease-out 400ms both;
+}
+
+@keyframes path-draw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes path-flow {
+  0% {
+    background-position:
+      -60% 0,
+      0 0;
+  }
+  70%,
+  100% {
+    background-position:
+      160% 0,
+      0 0;
+  }
+}
+
+@keyframes step-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes step-wave {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.55);
+    opacity: 0;
+  }
+}
+
+@keyframes glyph-retry {
+  0%,
+  15% {
+    transform: rotate(0deg);
+  }
+  65%,
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes glyph-flame {
+  0%,
+  100% {
+    transform: scale(1) skewX(0deg);
+  }
+  25% {
+    transform: scale(1.08, 1.14) skewX(-3deg);
+  }
+  50% {
+    transform: scale(0.96, 1.02) skewX(2deg);
+  }
+  75% {
+    transform: scale(1.05, 1.1) skewX(-1deg);
+  }
+}
+
+@keyframes glyph-spark {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.18) rotate(45deg);
+  }
+}
+
+@keyframes glyph-tick {
+  0%,
+  60%,
+  100% {
+    transform: rotate(0deg);
+  }
+  68% {
+    transform: rotate(-12deg);
+  }
+  76% {
+    transform: rotate(10deg);
+  }
+  84% {
+    transform: rotate(-6deg);
+  }
+  92% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes glyph-bounce {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  40% {
+    transform: translateY(-3px) scale(1.1);
+  }
+}
+
+@keyframes label-in {
+  from {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepper:has([data-glyph]) > .step::before,
+  .stepper .step[data-state="current"] .stepDot[data-glyph],
+  .stepper .step[data-state="current"] .stepDot[data-glyph]::before,
+  .stepper .step[data-state="current"] .stepDot[data-glyph]::after,
+  .stepper .step[data-state="current"] [data-stage-mark] svg,
+  .stepper .step[data-state="current"] .stepLabel {
+    animation: none;
+  }
+}
+
+/* The lead's age closes the meta line on a phone. */
+.factAge {
+  display: none;
+}
+
+@media (max-width: 599.98px) {
+  .head[data-lead-head] .factRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 8px;
+  }
+
+  .head[data-lead-head] .factRow > .factChips {
+    grid-column: 1 / -1;
+  }
+
+  .factAge {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 0 8px;
+    border-radius: var(--sx-radius-pill);
+    background: var(--sx-fill-soft, var(--sx-sunken));
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+/* The waves whole and on top (owner, live bench, 12 Dec 2026: "the rings go
+   under, hidden"): the sliding path keeps room above and below them, the
+   current step sits over its neighbours' lines. The track says the journey:
+   the walked part a solid line in the lead's tone with a bright comet running
+   into the current stage, the road ahead a row of quiet dots. */
+.stepper:has([data-glyph]) {
+  padding-top: 18px;
+  padding-bottom: 6px;
+}
+
+.stepper:has([data-glyph]) > .step {
+  position: relative;
+}
+
+.stepper:has([data-glyph]) > .step[data-state="current"] {
+  z-index: 2;
+}
+
+.stepper:has([data-glyph]) > .step::before {
+  z-index: 0;
+}
+
+.stepper:has([data-glyph]) .stepButton {
+  position: relative;
+  z-index: 1;
+}
+
+.stepper:has([data-glyph])
+  > .step:is([data-state="done"], [data-state="current"])::before,
+.stepper:has([data-glyph])
+  > .step:is([data-state="done"], [data-state="current"])[data-more]::before {
+  top: 11.5px;
+  height: 3px;
+  background:
+    radial-gradient(
+        closest-side,
+        var(--sx-surface) 0%,
+        color-mix(in oklab, var(--sx-surface) 60%, transparent) 45%,
+        transparent 100%
+      )
+      no-repeat,
+    linear-gradient(
+      90deg,
+      color-mix(
+        in oklab,
+        var(--stage-tone, var(--sx-primary-ink)) 45%,
+        transparent
+      ),
+      var(--stage-tone, var(--sx-primary-ink))
+    );
+  background-size:
+    18px 9px,
+    100% 100%;
+  box-shadow: 0 0 6px
+    color-mix(
+      in oklab,
+      var(--stage-tone, var(--sx-primary-ink)) 35%,
+      transparent
+    );
+}
+
+.stepper:has([data-glyph]) > .step[data-state="ahead"]::before,
+.stepper:has([data-glyph]) > .step[data-state="ahead"][data-more]::before {
+  top: 12px;
+  height: 2px;
+  background: radial-gradient(
+      circle,
+      var(--sx-line-strong) 1px,
+      transparent 1.5px
+    )
+    0 50% / 7px 2px repeat-x;
+  animation: path-ahead 1.6s linear infinite;
+}
+
+@keyframes path-ahead {
+  to {
+    background-position: 7px 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepper:has([data-glyph]) > .step[data-state="ahead"]::before {
+    animation: none;
+  }
+}
+
+/* The head's rhythm (owner, live bench, 12 Dec 2026: "the top feels
+   cluttered, the stage part below breathes"): every section the same 16 px
+   apart with a hairline between, the facts a little more air inside. */
+@media (max-width: 599.98px) {
+  .head[data-lead-head] {
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .head[data-lead-head] .headTop {
+    row-gap: 10px;
+  }
+
+  .head[data-lead-head] .outreachRow {
+    padding-top: 16px;
+  }
+
+  .head[data-lead-head] .stageTop {
+    margin-top: 0;
+    padding-top: 16px;
+    border-top: 1px solid var(--sx-hairline);
+  }
+}
+
+/* A day in the call history is a small chip sitting on the line, so each
+   row plainly sits under its day (owner, live bench, 12 Dec 2026). */
+.tlDay {
+  padding: 12px 0 4px 6px;
+}
+
+.tlDay > span {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-surface);
+  color: var(--sx-ink-2);
+  font-weight: 600;
+}
+
+/* The source's mark at the size of a letter (owner, live bench, 12 Dec
+   2026: "too small to look nice"); the chips' marks a step up too. */
+@media (max-width: 599.98px) {
+  .head[data-lead-head] .factMark {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+  }
+
+  .head[data-lead-head] .factMark svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .head[data-lead-head] .factChips svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+
+/* Balance on a phone (owner, live bench, 12 Dec 2026: "the whole right side
+   is empty"; "the line almost touches the icon"). */
+@media (max-width: 599.98px) {
+  /* The call dock: Log a call and Call side by side, one height. */
+  .dock [class*="primaryDock"]:has(> .dockLog) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+  }
+
+  .dockLog {
+    margin: 0;
+  }
+
+  .dockLog > p {
+    margin: 0;
+  }
+
+  .dockLog > p > span:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .dockLog button {
+    min-height: 56px;
+    padding: 0 16px;
+    border-radius: var(--sx-radius-pill);
+    background: var(--sx-surface);
+    font-size: var(--sx-text-sm);
+    white-space: nowrap;
+  }
+
+  /* History: Details at the row's end, by its title; See more a full
+     centred row closing the card. */
+  .timeline .tlAction {
+    grid-row: 1;
+    grid-column: 3;
+    font-size: var(--sx-text-xs);
+  }
+
+  .card > .textAction {
+    justify-self: stretch;
+    margin: 4px -16px -12px;
+    min-height: 44px;
+    border-top: 1px solid var(--sx-hairline);
+    text-align: center;
+  }
+
+  /* The stage marks keep a ring of the card's colour, so the line stops
+     short of each one; the current name a little lower. */
+  .stepper:has([data-glyph])
+    .step:not([data-state="current"])
+    .stepDot[data-glyph] {
+    box-shadow: 0 0 0 4px var(--sx-surface);
+  }
+
+  .stepper .step[data-state="current"] .stepDot[data-glyph] {
+    box-shadow:
+      0 0 0 2px var(--sx-surface),
+      0 0 0 3.5px var(--stage-tone, var(--sx-primary-ink)),
+      0 0 0 7px var(--sx-surface);
+  }
+
+  .stepper .step[data-state="current"] .stepLabel {
+    margin-top: 8px;
+  }
+}
+
+/* See more / See less with life (owner, live bench, 12 Dec 2026: "crazy
+   animation"): the lines fly in one after another, flipping up off the
+   rail; See less folds them back down before they go. */
+.textAction[data-more-toggle] {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
+  transition: transform 160ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.textAction[data-more-toggle]:active {
+  transform: scale(0.94);
+}
+
+.moreWords {
+  display: inline-block;
+  animation: more-words 420ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.moreChevron {
+  transition: transform 520ms cubic-bezier(0.3, 1.8, 0.4, 1);
+}
+
+.textAction[aria-expanded="true"] .moreChevron {
+  transform: rotate(180deg);
+}
+
+.textAction[aria-expanded="false"] .moreChevron {
+  animation: more-nudge 2.4s ease-in-out 1.2s infinite;
+}
+
+.morePulse {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--sx-accent) 22%, transparent);
+  pointer-events: none;
+  animation: more-pulse 620ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+.timeline > li[data-enter] {
+  transform-origin: 0 0;
+  animation: line-in 640ms cubic-bezier(0.2, 1.35, 0.35, 1) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+.timeline > li[data-enter] .disc {
+  animation: disc-pop 700ms cubic-bezier(0.3, 1.9, 0.4, 1) both;
+  animation-delay: calc(var(--i, 0) * 60ms + 120ms);
+}
+
+.timeline > li[data-leave] {
+  transform-origin: 0 0;
+  animation: line-out 260ms cubic-bezier(0.5, 0, 0.8, 0.4) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+
+@keyframes line-in {
+  0% {
+    opacity: 0;
+    filter: blur(6px);
+    transform: perspective(600px) translateY(28px) rotateX(-70deg) scale(0.9);
+  }
+  60% {
+    opacity: 1;
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes line-out {
+  to {
+    opacity: 0;
+    filter: blur(4px);
+    transform: perspective(600px) translateY(-16px) rotateX(60deg) scale(0.92);
+  }
+}
+
+@keyframes disc-pop {
+  0% {
+    transform: scale(0) rotate(-140deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes more-words {
+  0% {
+    opacity: 0;
+    transform: translateY(70%) scale(0.8);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes more-nudge {
+  0%,
+  70%,
+  100% {
+    transform: none;
+  }
+  80% {
+    transform: translateY(3px);
+  }
+  90% {
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes more-pulse {
+  0% {
+    opacity: 1;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(7);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moreWords,
+  .morePulse,
+  .timeline > li[data-enter],
+  .timeline > li[data-enter] .disc,
+  .timeline > li[data-leave],
+  .textAction[aria-expanded="false"] .moreChevron {
+    animation: none;
+  }
+
+  .moreChevron,
+  .textAction[data-more-toggle] {
+    transition: none;
+  }
+}

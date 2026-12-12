@@ -1305,3 +1305,292 @@
     animation-name: asks-fade;
   }
 }
+
+/* The Move sheet as tiles (owner, live bench, 12 Dec 2026: no icons, side
+   bars, the right half empty): open stages two to a row, each its own mark,
+   name and what the move asks; Won, Lost and Junk three across under one
+   heading; the one picked tinted in its tone with a check. */
+.targets[data-tiles] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.targets[data-tiles="closed"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.targets[data-tiles] > li {
+  display: grid;
+  min-width: 0;
+}
+
+.targets[data-tiles] > .asksRow {
+  grid-column: 1 / -1;
+}
+
+.targets[data-tiles] .target {
+  position: relative;
+  grid-template-areas:
+    "dot"
+    "label"
+    "hint";
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  align-items: start;
+  row-gap: 2px;
+  min-height: 112px;
+  padding: 12px;
+  border: 1px solid var(--sx-line);
+  border-left-width: 1px;
+  border-radius: var(--sx-radius-lg);
+  background: var(--sx-surface);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+
+.targets[data-tiles="closed"] .target {
+  min-height: 96px;
+}
+
+.targets[data-tiles] .target:active {
+  transform: scale(0.97);
+}
+
+.targets[data-tiles] .targetDot {
+  display: block;
+  width: auto;
+  height: auto;
+  margin-bottom: 8px;
+}
+
+.targets[data-tiles] .targetLabel {
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.targets[data-tiles] .targetHint {
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.targets[data-tiles] .targetCheck {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.targets[data-tiles] .target[aria-pressed="true"] {
+  border-color: var(--lx-teal);
+  background: color-mix(in oklab, var(--lx-teal) 8%, var(--sx-surface));
+  box-shadow: 0 0 0 1px var(--lx-teal);
+}
+
+.targets[data-tiles="closed"] .target[data-group="won"][aria-pressed="true"] {
+  border-color: var(--sx-good);
+  background: color-mix(in oklab, var(--sx-good) 8%, var(--sx-surface));
+  box-shadow: 0 0 0 1px var(--sx-good);
+}
+
+.targets[data-tiles="closed"]
+  .target:is([data-group="lost"], [data-group="junk"])[aria-pressed="true"] {
+  border-color: var(--sx-bad);
+  background: color-mix(in oklab, var(--sx-bad) 6%, var(--sx-surface));
+  box-shadow: 0 0 0 1px var(--sx-bad);
+}
+
+.groupLabel {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .targets[data-tiles] .target {
+    transition: none;
+  }
+}
+
+/* The note as a composer (owner, live bench, 12 Dec 2026: "not the old
+   box you drag"): a soft rounded field with its mark, one line that grows
+   with the words (field-sizing), no drag corner, a ring when it has focus. */
+.composer {
+  display: grid;
+  gap: 8px;
+}
+
+.composerBox {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: var(--sx-fill-soft, var(--sx-sunken));
+  color: var(--sx-muted);
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.composerBox > svg {
+  margin-top: 2px;
+}
+
+.composerBox:focus-within {
+  border-color: var(--sx-accent);
+  background: var(--sx-surface);
+  color: var(--sx-accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--sx-accent) 16%, transparent);
+}
+
+.composerBox textarea {
+  field-sizing: content;
+  min-height: var(--sx-leading-24);
+  max-height: 160px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+  resize: none;
+}
+
+.composerBox textarea::placeholder {
+  color: var(--sx-muted);
+}
+
+.composerCount {
+  align-self: end;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* With the tiles the picked one already says where the lead goes, and the
+   button says it again: the from → to line goes. */
+.sheetBody:has([data-tiles]) .fromTo {
+  display: none;
+}
+
+.targets[data-tiles] > .asksRow .asks {
+  padding: 4px 2px 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composerBox {
+    transition: none;
+  }
+}
+
+/* Tiles, polished (owner, live bench, 12 Dec 2026: "borders, padding,
+   corners, where the icon sits, symmetry"). One 14 px inset on every side;
+   the mark top-left, the check a filled badge top-right on the same line;
+   every tile in a row the same height; a last tile alone takes the whole row
+   and lays out sideways; Won, Lost and Junk centred, three equal columns. */
+.targets[data-tiles] {
+  gap: 10px;
+}
+
+.targets[data-tiles] > li:not(.asksRow) {
+  align-self: stretch;
+}
+
+.targets[data-tiles] .target {
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  grid-template-areas:
+    "dot check"
+    "label label"
+    "hint hint";
+  grid-template-columns: minmax(0, 1fr) 22px;
+  grid-template-rows: auto auto 1fr;
+  padding: 14px;
+  border-color: var(--sx-hairline, var(--sx-line));
+  border-radius: 18px;
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--sx-ink) 5%, transparent);
+}
+
+.targets[data-tiles] .targetDot {
+  margin-bottom: 12px;
+}
+
+.targets[data-tiles] .targetCheck {
+  position: static;
+  grid-area: check;
+  width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--lx-teal);
+  color: var(--sx-surface);
+}
+
+.targets[data-tiles] .targetLabel {
+  overflow-wrap: normal;
+}
+
+.targets[data-tiles] .targetHint {
+  margin-top: 2px;
+}
+
+/* A last open stage alone: the full row, mark beside the words. */
+.targets[data-tiles="active"]
+  > li:not(.asksRow):nth-child(odd of :not(.asksRow)):nth-last-child(
+    1 of :not(.asksRow)
+  ) {
+  grid-column: 1 / -1;
+}
+
+.targets[data-tiles="active"]
+  > li:not(.asksRow):nth-child(odd of :not(.asksRow)):nth-last-child(
+    1 of :not(.asksRow)
+  )
+  .target {
+  grid-template-areas:
+    "dot label check"
+    "dot hint check";
+  grid-template-columns: auto minmax(0, 1fr) 22px;
+  grid-template-rows: auto auto;
+  column-gap: 12px;
+  align-items: center;
+}
+
+.targets[data-tiles="active"]
+  > li:not(.asksRow):nth-child(odd of :not(.asksRow)):nth-last-child(
+    1 of :not(.asksRow)
+  )
+  .targetDot {
+  margin-bottom: 0;
+}
+
+/* Closing tiles: centred, the check a badge on the corner. */
+.targets[data-tiles="closed"] .target {
+  position: relative;
+  grid-template-areas:
+    "dot"
+    "label"
+    "hint";
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  padding: 14px 8px;
+  text-align: center;
+}
+
+.targets[data-tiles="closed"] .targetCheck {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+.targets[data-tiles="closed"] .targetDot {
+  margin-bottom: 10px;
+}

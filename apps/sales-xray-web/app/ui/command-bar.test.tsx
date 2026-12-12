@@ -103,12 +103,13 @@ it("lists places and actions, filters as you type, and opens with Enter", async 
   const chats = command("Chats");
   const add = command("Add a lead", "Actions");
   const bar = await render([home, chats, add]);
-  expect(bar.options()).toEqual(["Home", "Chats", "Add a lead"]);
+  // At rest the actions come first, as tiles, then the places (owner, 11 Dec 2026).
+  expect(bar.options()).toEqual(["Add a lead", "Home", "Chats"]);
   expect(
     [...document.querySelectorAll('[role="group"]')].map((group) =>
       group.getAttribute("aria-label"),
     ),
-  ).toEqual(["Go to", "Actions"]);
+  ).toEqual(["Actions", "Go to"]);
   await bar.type("ch");
   expect(bar.options()).toEqual(["Chats"]);
   await bar.press("Enter");
@@ -200,4 +201,32 @@ it("keeps the search sheet one height while a search answers", () => {
   expect(results).not.toContain("min-height");
   expect(results).not.toContain("max-height");
   expect(results).toContain("overflow-y: auto;");
+});
+
+it("lets filler words in what was typed pass, and finds by them alone", () => {
+  const help = {
+    id: "help",
+    group: "Go to",
+    label: "Help & support",
+    icon: null,
+    run: () => undefined,
+  };
+  const roles = {
+    id: "roles",
+    group: "Go to",
+    label: "Team",
+    hint: "People and roles",
+    icon: null,
+    run: () => undefined,
+  };
+  expect(
+    matchCommands([help, roles], "help and support").map((c) => c.id),
+  ).toEqual(["help"]);
+  expect(
+    matchCommands([help, roles], "team and roles").map((c) => c.id),
+  ).toEqual(["roles"]);
+  // Only filler typed: it still finds the words it starts.
+  expect(matchCommands([help, roles], "and").map((c) => c.id)).toEqual([
+    "roles",
+  ]);
 });

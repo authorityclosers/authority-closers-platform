@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { ChatMessage as Message, Suggestion } from "./chat-state";
 import type { Growth } from "./coaching-client";
 import { ReplyActions } from "./reply-actions";
+import { AnswerMarkdown } from "./answer-markdown";
 import { go } from "./nav";
 import css from "./chat.module.css";
 
@@ -127,6 +128,7 @@ export function ChatMessage({
           <AnswerText
             message={message}
             text={complete ? message.text : words.slice(0, shown).join("")}
+            onAsk={busy ? undefined : onAsk}
           />
           {!complete && <span className={css.cursor} aria-hidden="true" />}
         </div>
@@ -246,7 +248,17 @@ export function ChatMessage({
 }
 
 /** Presentation only: split the server's known label; never rewrite lesson wording. */
-function AnswerText({ message, text }: { message: Message; text: string }) {
+function AnswerText({
+  message,
+  text,
+  onAsk,
+}: {
+  message: Message;
+  text: string;
+  onAsk?: (text: string) => void;
+}) {
+  if (message.source === "ai")
+    return <AnswerMarkdown text={text} onAsk={onAsk} />;
   // Separate the existing server question without rewriting saved transcripts.
   // Use the full message boundary during reveal so the bold line never jumps.
   if (message.source === "diagnosis") {
