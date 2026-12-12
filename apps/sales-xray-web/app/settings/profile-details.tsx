@@ -22,9 +22,9 @@ import {
   ChevronRight,
   LogIn,
   Mail,
-  PawPrint,
   Pencil,
   Phone,
+  Smile,
   Trash2,
 } from "lucide-react";
 
@@ -152,11 +152,8 @@ export function ProfileDetailsPanel() {
     draft.team !== saved.team;
   const name = displayName(profile.name?.trim() ?? "") || profile.email;
   const completion = details.completion;
-  // Without a photo, the character picked for this person.
-  const avatarUrl =
-    details.avatarUrl ??
-    characters.find((item) => item.key === details.defaultCharacter)?.url ??
-    null;
+  // Without a photo: initials (no default face since 12 Dec 2026).
+  const avatarUrl = details.avatarUrl;
 
   const edit = (key: keyof Draft, value: string) => {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -356,8 +353,8 @@ export function ProfileDetailsPanel() {
                   disabled={busy !== null}
                   onClick={() => setChoosing(true)}
                 >
-                  <PawPrint size={15} aria-hidden="true" />
-                  Choose a character
+                  <Smile size={15} aria-hidden="true" />
+                  Choose your face
                 </Button>
               ) : null}
               {details.ownPhoto ? (
@@ -388,15 +385,12 @@ export function ProfileDetailsPanel() {
         </div>
         <CharacterSheet
           open={choosing}
-          current={
-            details.character ??
-            (details.avatarUrl ? null : details.defaultCharacter)
-          }
+          current={details.character}
           replacesPhoto={details.avatarUrl !== null && !details.character}
           onClose={() => setChoosing(false)}
           onChosen={() => {
             setChoosing(false);
-            void photoDone("Character saved");
+            void photoDone("Face saved");
           }}
         />
         {contact ? (

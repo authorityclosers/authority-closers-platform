@@ -428,7 +428,7 @@ def install_sales_xray_profile_http(
         actor = auth.resolved.actor
         await require_profile_surface(request, auth)
         require_safe_origin(request, settings)
-        if not await run_sync(characters.load):
+        if not await run_sync(characters.listed):
             raise HTTPException(409, "Characters are not available yet.")
         try:
             await person_photos.save_character(
@@ -467,8 +467,8 @@ def install_sales_xray_profile_http(
         response.headers.update({"Cache-Control": "private, no-cache", "Vary": "Cookie"})
         return {
             "characters": [
-                {"key": item.key, "label": item.label, "url": item.url}
-                for item in await run_sync(characters.load)
+                {"key": item.key, "label": item.label, "url": item.url, "kind": item.kind}
+                for item in await run_sync(characters.listed)
             ]
         }
 

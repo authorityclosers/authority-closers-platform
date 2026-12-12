@@ -14,9 +14,9 @@ describe("memberFace", () => {
     expect(memberFace(PERSON, { [PERSON]: photo }, CHARACTERS)).toBe(photo);
   });
 
-  it("shows their character without a photo, the same one the server picks", () => {
-    // 0x0000000a = 10; 10 % 2 = 0: the first character.
-    expect(memberFace(PERSON, {}, CHARACTERS)).toBe(CHARACTERS[0].url);
+  it("shows initials without a photo: no face is given as a default", () => {
+    // The animals out (owner, 12 Dec 2026): a face is only the person's own pick.
+    expect(memberFace(PERSON, {}, CHARACTERS)).toBeNull();
   });
 
   it("keeps the initials until the characters load, and for invites", () => {

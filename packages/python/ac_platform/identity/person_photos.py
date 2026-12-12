@@ -182,7 +182,9 @@ async def photo_urls(
         select(PersonPhoto.person_id, PersonPhoto.sha256).where(PersonPhoto.person_id.in_(ids))
     )
     for person_id, sha in own.all():
-        urls[person_id] = url_for(person_id, sha)  # the upload wins
+        # The upload wins; a retired character (12 Dec 2026) is never shown.
+        if not characters.is_retired(sha):
+            urls[person_id] = url_for(person_id, sha)
     return urls
 
 
@@ -194,7 +196,8 @@ async def read_photo(
         .where(PersonPhoto.person_id == person_id)
         .options(undefer(PersonPhoto.photo))
     )
-    if own is not None:
+    # A retired character (the animals, 12 Dec 2026) is not shown: Pulse's or Google's, else none.
+    if own is not None and not characters.is_retired(own.sha256):
         # The file first (v0.93), else the bytes column (photos saved before).
         key, digest = own.storage_key, own.sha256
         data = (

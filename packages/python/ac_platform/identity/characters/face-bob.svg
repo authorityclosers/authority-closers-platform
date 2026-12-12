@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Bob">
+<defs><clipPath id="head"><ellipse cx="128" cy="124" rx="50" ry="58"/></clipPath></defs>
+<rect width="256" height="256" fill="#E6F4E8"/>
+<g transform="translate(128 150) scale(1.1) translate(-128 -146)">
+<path d="M68 128 C64 68 98 52 128 52 C158 52 192 68 188 128 L190 176 C176 186 80 186 66 176 Z" fill="#1F1A18"/>
+<path d="M108 160 L108 200 L148 200 L148 160 Z" fill="#724A31"/>
+<path d="M30 256 C30 216 70 194 128 194 C186 194 226 216 226 256 Z" fill="#6A4C93"/>
+<path d="M104 194 L128 256 L152 194 Z" fill="#F3EEF9"/>
+<path d="M106 194 L128 216 L150 194 Z" fill="#724A31"/>
+<path d="M98 196 L128 256 L108 256 L84 204 Z" fill="#573E79"/>
+<path d="M158 196 L128 256 L148 256 L172 204 Z" fill="#573E79"/>
+<ellipse cx="78" cy="130" rx="10" ry="13" fill="#754B32"/>
+<ellipse cx="178" cy="130" rx="10" ry="13" fill="#754B32"/>
+<ellipse cx="128" cy="124" rx="50" ry="58" fill="#7F5236"/>
+<path d="M76 128 C72 76 100 60 128 60 C156 60 184 76 180 128 C176 104 160 88 132 82 C126 96 104 104 80 110 Z" fill="#1F1A18"/>
+<path d="M128 62 C130 70 132 76 132 82" stroke="#352C29" stroke-width="2.5" fill="none"/>
+<path d="M98 112 Q108 106 118 111" stroke="#1F1A18" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+<path d="M138 111 Q148 106 158 112" stroke="#1F1A18" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+<circle cx="108" cy="128" r="6" fill="#2B2B2B"/>
+<circle cx="148" cy="128" r="6" fill="#2B2B2B"/>
+<circle cx="110" cy="126" r="1.8" fill="#FFFFFF"/>
+<circle cx="150" cy="126" r="1.8" fill="#FFFFFF"/>
+<path d="M126 134 Q121 148 130 149" stroke="#5B3B27" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+<ellipse cx="96" cy="150" rx="9" ry="5" fill="#F28F8F" opacity="0.28"/>
+<ellipse cx="160" cy="150" rx="9" ry="5" fill="#F28F8F" opacity="0.28"/>
+<path d="M112 162 Q128 176 144 162" stroke="#8A3B2E" stroke-width="4" fill="none" stroke-linecap="round"/>
+<rect x="92" y="114" width="32" height="27" rx="9" fill="#FFFFFF" fill-opacity="0.18" stroke="#2B2B2B" stroke-width="3.5"/>
+<rect x="132" y="114" width="32" height="27" rx="9" fill="#FFFFFF" fill-opacity="0.18" stroke="#2B2B2B" stroke-width="3.5"/>
+<path d="M124 124 Q128 120 132 124" stroke="#2B2B2B" stroke-width="3" fill="none"/>
+<path d="M92 122 L82 120" stroke="#2B2B2B" stroke-width="3" stroke-linecap="round"/>
+<path d="M164 122 L174 120" stroke="#2B2B2B" stroke-width="3" stroke-linecap="round"/>
+</g>
+</svg>

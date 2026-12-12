@@ -1,37 +1,115 @@
 {
-  "version": 1,
+  "version": 3,
   "characters": [
     {
+      "key": "face-crew",
+      "label": "Short hair",
+      "kind": "person"
+    },
+    {
+      "key": "face-long",
+      "label": "Long hair",
+      "kind": "person"
+    },
+    {
+      "key": "face-specs",
+      "label": "Glasses",
+      "kind": "person"
+    },
+    {
+      "key": "face-hijab",
+      "label": "Hijab",
+      "kind": "person"
+    },
+    {
+      "key": "face-turban",
+      "label": "Turban",
+      "kind": "person"
+    },
+    {
+      "key": "face-bun",
+      "label": "Hair bun",
+      "kind": "person"
+    },
+    {
+      "key": "face-beard",
+      "label": "Beard",
+      "kind": "person"
+    },
+    {
+      "key": "face-bob",
+      "label": "Bob",
+      "kind": "person"
+    },
+    {
+      "key": "face-silver",
+      "label": "Grey hair",
+      "kind": "person"
+    },
+    {
+      "key": "face-ponytail",
+      "label": "Ponytail",
+      "kind": "person"
+    },
+    {
+      "key": "face-curly",
+      "label": "Short curls",
+      "kind": "person"
+    },
+    {
+      "key": "face-curls",
+      "label": "Long curls",
+      "kind": "person"
+    },
+    {
+      "key": "face-shaved",
+      "label": "Shaved",
+      "kind": "person"
+    },
+    {
+      "key": "face-pixie",
+      "label": "Short crop",
+      "kind": "person"
+    },
+    {
       "key": "fox",
-      "label": "Fox"
+      "label": "Fox",
+      "kind": "retired"
     },
     {
       "key": "owl",
-      "label": "Owl"
+      "label": "Owl",
+      "kind": "retired"
     },
     {
       "key": "panda",
-      "label": "Panda"
+      "label": "Panda",
+      "kind": "retired"
     },
     {
       "key": "cat",
-      "label": "Cat"
+      "label": "Cat",
+      "kind": "retired"
     },
     {
       "key": "bear",
-      "label": "Bear"
+      "label": "Bear",
+      "kind": "retired"
     },
     {
       "key": "rabbit",
-      "label": "Rabbit"
+      "label": "Rabbit",
+      "kind": "retired"
     },
     {
       "key": "penguin",
-      "label": "Penguin"
+      "label": "Penguin",
+      "kind": "retired"
     },
     {
       "key": "koala",
-      "label": "Koala"
+      "label": "Koala",
+      "kind": "retired"
     }
   ]
 }
