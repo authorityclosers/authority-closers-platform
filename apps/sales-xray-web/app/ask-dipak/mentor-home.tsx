@@ -81,7 +81,7 @@ function MentorLesson({
         tone: "error",
         title: "Mission isn’t active yet",
         message:
-          "You can keep up to six active missions. Open My missions to check, then try again.",
+          "You can keep up to five active missions. Open My missions to check, then try again.",
         action: { label: "My missions", run: () => go({ kind: "missions" }) },
       });
     } finally {

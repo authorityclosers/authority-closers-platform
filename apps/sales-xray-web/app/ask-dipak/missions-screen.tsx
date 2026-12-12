@@ -38,7 +38,7 @@ import { toneOfCategory } from "./tones";
 
 const WORDS = {
   title: "My Next-call missions",
-  sub: "Keep up to 6 active. After each call, say whether you did them.",
+  sub: "Keep up to 5 active. After each call, say whether you did them.",
   waiting: "Waiting for your answer",
   active: "Active",
   ticked: "Ticked, not active",
