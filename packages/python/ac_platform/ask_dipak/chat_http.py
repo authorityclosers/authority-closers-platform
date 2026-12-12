@@ -238,6 +238,16 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                 headers=PRIVATE,
             )
         served = await library.served(auth.database)
+        # Whether Ask Dipak's AI route is on decides the planner, not only the fallback.
+        selected: Any = None
+        operations = settings.operations_tenant_id
+        if operations is not None and not settings.external_side_effects_hold:
+            from ac_platform.provider_hub import features
+
+            selected = settings.ask_dipak_gemini_enabled or await auth.database.run_sync(
+                lambda db: features.latest(db, operations, settings.environment, "ask_dipak")
+            )
+        ai_on = bool(selected and (selected is True or selected.targets))
         try:
             answer = chat.plan(
                 command.text,
@@ -245,6 +255,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                 history,
                 choice=command.language,
                 suggestion_id=command.suggestion_id,
+                ai_first=ai_on,
             )
         except ValueError as error:
             raise HTTPException(409, str(error), headers=PRIVATE) from None
@@ -272,38 +283,31 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             )
         runtime, prepared = None, None
         if needs_ai:
-            from ac_platform.provider_hub import features, mentor
+            from ac_platform.provider_hub import mentor
             from ac_platform.provider_hub.adapters import Failure
 
-            operations = settings.operations_tenant_id
-            if operations is not None and not settings.external_side_effects_hold:
-                selected = settings.ask_dipak_gemini_enabled or await auth.database.run_sync(
-                    lambda db: features.latest(db, operations, settings.environment, "ask_dipak")
-                )
-                if selected and (selected is True or selected.targets):
-                    try:
-                        runtime = mentor.runtime_for(settings)
-                        prepared = await auth.database.run_sync(
-                            lambda db: mentor.prepare(
-                                runtime,
-                                db,
-                                tenant=tenant,
-                                person=person,
-                                question=question,
-                                lessons={code: served.lessons[code] for code in ids},
-                                version=served.version,
-                                history=history,
-                            )
+            if ai_on:
+                try:
+                    runtime = mentor.runtime_for(settings)
+                    prepared = await auth.database.run_sync(
+                        lambda db: mentor.prepare(
+                            runtime,
+                            db,
+                            tenant=tenant,
+                            person=person,
+                            question=question,
+                            lessons={code: served.lessons[code] for code in ids},
+                            version=served.version,
+                            history=history,
                         )
-                    except Failure as error:
-                        if error.code == "feature_daily_cap":
-                            assistant["text"] = (
-                                "Detailed AI answers are paused for today; "
-                                "here's Dipak's lesson\n\n"
-                                + chat.lesson_reply(ids[0], answer["language"], served, set())[
-                                    "text"
-                                ]
-                            )
+                    )
+                except Failure as error:
+                    if error.code == "feature_daily_cap":
+                        assistant["text"] = (
+                            "Detailed AI answers are paused for today; "
+                            "here's Dipak's lesson\n\n"
+                            + chat.lesson_reply(ids[0], answer["language"], served, set())["text"]
+                        )
         row.messages = [*history, user, assistant]
         row.updated_at = now
         if prepared is None:
