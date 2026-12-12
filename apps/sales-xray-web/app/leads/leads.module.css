@@ -10866,7 +10866,8 @@ fieldset.form {
    Phones only; a computer keeps its one list card. */
 @media (max-width: 899.98px) {
   .listPanel:has(> .leadList),
-  .listPanel[data-card]:has(> .leadList) {
+  .listPanel[data-card]:has(> .leadList),
+  .root[data-tab] .listPanel[data-card]:has(> .leadList) {
     overflow: visible;
     border: 0;
     border-radius: 0;
