@@ -5,6 +5,7 @@ import type { ChatMessage as Message, Suggestion } from "./chat-state";
 import type { Growth } from "./coaching-client";
 import { ReplyActions } from "./reply-actions";
 import { AnswerMarkdown } from "./answer-markdown";
+import { AnswerVideo } from "./answer-clip";
 import { go } from "./nav";
 import css from "./chat.module.css";
 
@@ -162,6 +163,9 @@ export function ChatMessage({
           Show full reply
         </button>
       )}
+      {/* Dipak's own clip of this point, right under the answer (owner,
+          12 Dec 2026); nothing at all while no video is approved. */}
+      {complete && <AnswerVideo message={message} active={active} />}
       {complete && message.translation_unavailable && (
         <p className={css.hint}>
           Original Hindi/Hinglish lesson. A translation in your selected
