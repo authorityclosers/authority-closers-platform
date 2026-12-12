@@ -13,12 +13,18 @@ import { WorkspaceAccessProvider } from "./workspace-access";
 
 // Owner bug #50 (29 Oct 2026): your own face in the app's frame is the same
 // picture everyone else sees for you, never bare initials when you have one.
+// Without a photo, initials (no default face since 12 Dec 2026).
 
 let root: Root;
 let host: HTMLDivElement;
+// Even with faces listed, none is given to you by default.
 const CHARACTERS = [
-  { key: "owl", label: "Owl", url: "/v1/people/characters/owl.svg" },
-  { key: "fox", label: "Fox", url: "/v1/people/characters/fox.svg" },
+  {
+    key: "face-crew",
+    label: "Short hair",
+    url: "/v1/people/characters/face-crew?v=0123abcd",
+    kind: "person",
+  },
 ];
 
 beforeEach(async () => {
@@ -47,7 +53,6 @@ const face = (photoUrl: string | null) =>
         value={{
           status: "ready",
           authenticated: true,
-          // 0x00000001 % 2 characters: the second, as the server picks it.
           context: {
             personId: "00000001-0000-4000-8000-000000000000",
             sessionId: "s",
@@ -68,16 +73,16 @@ it("shows your own photo, or the character you chose, when there is one", async 
   );
 });
 
-it("shows your default character instead of initials when you have no photo", async () => {
+it("shows your initials when you have no photo: no default face", async () => {
+  // The animals out (owner, 12 Dec 2026): a face is only your own pick, which
+  // arrives as your photo; nothing is read to choose one for you.
   await face(null);
-  expect(host.querySelector("img")?.getAttribute("src")).toBe(
-    "/v1/people/characters/fox.svg",
-  );
-  expect(host.textContent).toBe("");
+  expect(host.querySelector("img")).toBeNull();
+  expect(host.textContent).toBe("VE");
 });
 
-it("keeps the initials when the character can't load", async () => {
-  await face(null);
+it("keeps the initials when your photo can't load", async () => {
+  await face(ACCOUNT_PROFILE_PHOTO_PATH);
   await act(async () => {
     host.querySelector("img")!.dispatchEvent(new Event("error"));
   });
