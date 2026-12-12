@@ -9,6 +9,10 @@ export type ChatMessage = Readonly<{
   source?: "approved" | "diagnosis" | "fallback" | "ai";
   lesson_id?: string;
   related_lesson_id?: string;
+  /** The lessons an AI answer was written from. */
+  lesson_ids?: readonly string[];
+  /** The lesson clip the server chose for this answer (answer-clips.ts). */
+  clip?: Readonly<{ lesson_id: string; clip_id: string }>;
   version?: string;
   translated?: boolean;
   translation_unavailable?: boolean;
