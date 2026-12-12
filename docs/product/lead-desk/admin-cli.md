@@ -100,6 +100,21 @@ Selections: `--lead-id` (repeatable) or the Leads list's own filter: `--where-ow
 when the count changed since you looked. Every bulk change can be undone in the app for 30 minutes (its job id is in
 the receipt).
 
+### Any admin action (no `--tenant-id`)
+
+`action run --name <area.verb> --input '<JSON>'` runs an admin action from the catalog
+(docs/ops/ADMIN-ACTIONS.md) through its own runner, when `--actor-person-id` is one of the
+owner's accounts (the superadmin tier). A dry run is the action's own dry run. `--apply` needs
+`--snapshot-reference` on staging and production, and leaves two records: the action's
+`admin_action.applied` row, whose `run_id` `admin.undo` reverses, and this tool's receipt.
+For example, to merge two people who are one person (12 Dec 2026):
+
+    docker exec -i ac-application-production-api-1 python - action run \
+      --environment production --allow-production --actor-person-id <owner account> \
+      --approver <ref> --issue <ref> --name people.merge \
+      --input '{"keep_person_id": "<keep>", "merge_person_id": "<duplicate>"}' \
+      [--apply --snapshot-reference <ref>] < scripts/data-changes/admin.py
+
 ## API and MCP parity
 
 The same primitives for an organisation's API key (`/v1/api`) and its MCP tools (`/v1/mcp`), in

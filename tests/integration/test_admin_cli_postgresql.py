@@ -193,3 +193,75 @@ async def test_reassign_leads_moves_every_lead_through_lead_desk(admin_state, ca
         await tool._run(
             run_args(state, "reassign-leads", state.second, extra=("--to-person-id", str(uuid4())))
         )
+
+
+def _action_args(state, actor, *, apply=False, command_id=None):
+    merged = state.merged
+    argv = [
+        "action",
+        "run",
+        "--environment",
+        "staging",
+        "--actor-person-id",
+        str(actor),
+        "--command-id",
+        str(command_id or uuid4()),
+        "--approver",
+        "owner-chat-20261212",
+        "--issue-reference",
+        "orch:sx-multisignin-ankita",
+        "--name",
+        "people.merge",
+        "--input",
+        json.dumps({"keep_person_id": str(state.worker), "merge_person_id": str(merged)}),
+        "--json",
+    ]
+    if apply:
+        argv += ["--apply", "--snapshot-reference", "snapshot-fixture"]
+    return tool.parse(argv)
+
+
+@pytest.mark.asyncio
+async def test_action_run_merges_two_people_as_the_owner_with_a_snapshot(
+    admin_state, capsys, monkeypatch
+):
+    """admin.py action run (12 Dec 2026): any admin action through its runner, as one of the
+    owner's accounts; a dry run changes nothing, --apply needs a snapshot and is audited by
+    both the runner (undo ledger) and this tool (receipt)."""
+    import hashlib
+
+    from ac_platform.admin_actions import superadmins
+    from ac_platform.admin_actions.runner import LIMITS
+    from ac_platform.identity.models import PersonEmail
+
+    LIMITS.reset()
+    state = admin_state
+    merged = uuid4()
+    with Session(state.harness.engine) as db, db.begin():
+        db.add(Person(id=merged, email=f"hr-{merged.hex}@example.test", display_name="HR"))
+        db.flush()
+        db.add(Membership(tenant_id=state.tenant, person_id=merged, role="member"))
+        owner_email = db.get(Person, state.owner).email
+        db.get(Person, state.owner).email_verified_at = datetime.now(UTC)
+    state.merged = merged
+    with pytest.raises(OrganisationCommandError, match="owner's accounts"):
+        await tool._run(_action_args(state, state.owner))
+    monkeypatch.setattr(
+        superadmins,
+        "OWNER_EMAIL_SHA256",
+        frozenset({hashlib.sha256(owner_email.lower().encode()).hexdigest()}),
+    )
+    await tool._run(_action_args(state, state.owner))
+    dry = json.loads(capsys.readouterr().out)
+    assert dry["mode"] == "dry_run" and dry["answer"]["dry_run"] is True
+    with Session(state.harness.engine) as db:
+        assert db.get(Membership, (state.tenant, merged)).status == "active"
+    await tool._run(_action_args(state, state.owner, apply=True))
+    applied = json.loads(capsys.readouterr().out)
+    assert applied["status"] == "applied" and applied["answer"]["run_id"]
+    with Session(state.harness.engine) as db:
+        assert db.get(Membership, (state.tenant, merged)).status == "inactive"
+        assert db.get(Person, merged).merged_into_person_id == state.worker
+        assert [row.source for row in db.scalars(select(PersonEmail))] == ["merge"]
+        actions = set(db.scalars(select(AuditEvent.action)))
+        assert {"admin_action.applied", tool.ACTION} <= actions
