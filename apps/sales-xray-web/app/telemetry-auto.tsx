@@ -35,6 +35,7 @@ import { useReportWebVitals } from "next/web-vitals";
 import { useEffect, useRef } from "react";
 
 import { drainPhoneTelemetry, tellPhoneTelemetry } from "./leads/native-phone";
+import { afterFirstPaint } from "./shell/after-first-paint";
 import { isPassedCardClick } from "./ui/whole-card";
 import {
   deviceModel,
@@ -806,12 +807,14 @@ function listenAll(page: Page, cleanups: Array<() => void>) {
         // The phone app or the server didn't answer: next return.
       });
   };
-  phone();
+  // The first sync after the page's first paint (it reads the taxonomy).
+  const firstSync = afterFirstPaint(() => phone());
   const onVisible = () => {
     if (document.visibilityState === "visible") phone();
   };
   document.addEventListener("visibilitychange", onVisible);
   cleanups.push(() => {
+    firstSync();
     document.removeEventListener("visibilitychange", onVisible);
     if (phoneTimer) clearTimeout(phoneTimer);
   });

@@ -20,6 +20,7 @@ import {
 import styles from "./consent-renewal.module.css";
 import { dismissNotice, notify } from "./notice-center";
 import { Button } from "./ui/kit";
+import { afterFirstPaint } from "./shell/after-first-paint";
 import { useWorkspaceAccess } from "./workspace-access";
 
 const READ_NOTICE = "consent-read";
@@ -65,35 +66,40 @@ export function ConsentRenewal() {
   useEffect(() => {
     if (!signedIn) return;
     const controller = new AbortController();
-    void readConsent(controller.signal)
-      .then((record) => {
-        if (controller.signal.aborted) return;
-        dismissNotice(READ_NOTICE);
-        setLoaded({ key, record });
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        // Signed out, or an account that cannot accept here: nothing to ask.
-        if (
-          error instanceof ConsentRequestError &&
-          (error.status === 401 || error.status === 403)
-        ) {
-          setLoaded(null);
-          return;
-        }
-        // A background check that failed (the server busy, no connection)
-        // tries again quietly: the screen's own card already says what
-        // didn't load, so this never adds a second error (v1.96 device
-        // polish, lane P: Home showed two on a 502). After the last try
-        // the next page load checks again.
-        const wait = CONSENT_RETRY_MS[attempt];
-        if (wait !== undefined)
-          retry.current = window.setTimeout(
-            () => setAttempt((n) => n + 1),
-            wait,
-          );
-      });
+    // After the page's first paint (a retry, after it, goes at once).
+    const cancel = afterFirstPaint(
+      () =>
+        void readConsent(controller.signal)
+          .then((record) => {
+            if (controller.signal.aborted) return;
+            dismissNotice(READ_NOTICE);
+            setLoaded({ key, record });
+          })
+          .catch((error: unknown) => {
+            if (controller.signal.aborted) return;
+            // Signed out, or an account that cannot accept here: nothing to ask.
+            if (
+              error instanceof ConsentRequestError &&
+              (error.status === 401 || error.status === 403)
+            ) {
+              setLoaded(null);
+              return;
+            }
+            // A background check that failed (the server busy, no connection)
+            // tries again quietly: the screen's own card already says what
+            // didn't load, so this never adds a second error (v1.96 device
+            // polish, lane P: Home showed two on a 502). After the last try
+            // the next page load checks again.
+            const wait = CONSENT_RETRY_MS[attempt];
+            if (wait !== undefined)
+              retry.current = window.setTimeout(
+                () => setAttempt((n) => n + 1),
+                wait,
+              );
+          }),
+    );
     return () => {
+      cancel();
       controller.abort();
       window.clearTimeout(retry.current);
     };

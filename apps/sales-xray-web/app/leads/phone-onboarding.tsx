@@ -18,6 +18,7 @@ import { CAPTURE_SETUP_ATTRIBUTE } from "../capture-setup/capture-setup-rules";
 import { inCompanyWorkspace } from "../capture-setup/company-call-log";
 import { PERMISSIONS_ATTRIBUTE } from "../capture-setup/permissions-rules";
 import { readConsent } from "../consent-renewal-client";
+import { afterFirstPaint } from "../shell/after-first-paint";
 import { FIRST_RUN_ATTRIBUTE } from "../welcome/setup-state";
 import { useWorkspaceAccess } from "../workspace-access";
 import { callRecorderStatus, inPhoneApp, setupStatus } from "./native-phone";
@@ -126,7 +127,8 @@ export function PhoneOnboarding() {
       if (waiting()) return;
       setOpen(true);
     };
-    void start();
+    // The first look after the page's first paint (it reads the consent).
+    const cancel = afterFirstPaint(() => void start());
     const watch = new MutationObserver(() => void start());
     watch.observe(document.documentElement, {
       attributes: true,
@@ -139,6 +141,7 @@ export function PhoneOnboarding() {
     });
     return () => {
       stopped = true;
+      cancel();
       watch.disconnect();
     };
   }, [signedIn]);
