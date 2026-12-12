@@ -10881,15 +10881,38 @@ fieldset.form {
     border-bottom: 0;
   }
 
-  .listPanel:has(> .leadList) > .leadList {
-    gap: 10px;
-  }
-
+  /* The list draws only the rows near the view and stacks them by each row's
+     own height, so a gap or margin never shows; the air is the row's own
+     bottom room, and the card is its face (owner, live bench, 12 Dec 2026:
+     "beech mein thoda gap chahiye healthy sa ... shadow aur achhe se dekh
+     saken"). Its sides still clip a swiped face. */
   .listPanel:has(> .leadList) > .leadList > .leadLine,
   .listPanel:has(> .leadList) > .leadList > .leadLine + .leadLine {
+    padding-bottom: 14px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    overflow: visible;
+    clip-path: inset(-24px -6px 0 -6px);
+  }
+
+  .listPanel:has(> .leadList) > .leadList > .leadLine > .leadFace {
     border: var(--sx-tile-edge);
     border-radius: var(--sx-tile-radius);
-    background: var(--sx-tile-fill);
     box-shadow: var(--sx-tile-depth);
+  }
+
+  .listPanel:has(> .leadList)
+    > .leadList
+    > .leadLine:not([data-fresh])
+    > .leadFace {
+    background: var(--sx-tile-fill);
+  }
+
+  .listPanel:has(> .leadList) > .leadList > .leadLine > .swipeBack {
+    bottom: 14px;
+    overflow: hidden;
+    border-radius: var(--sx-tile-radius);
   }
 }
