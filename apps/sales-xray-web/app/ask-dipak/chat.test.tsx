@@ -894,7 +894,9 @@ it("does not confuse an older answer with completion, or carry a retry into anot
 
 it("returns home in one tap, preserves a draft, and resumes the same saved chat", async () => {
   await mount();
-  expect(host.querySelector('[aria-label="Learning options"]')).toBeNull();
+  // What sat behind More ways to learn is on Mentor's page now (owner, 12 Dec 2026).
+  expect(host.textContent).not.toContain("More ways to learn");
+  expect(host.querySelector('[aria-label="Learning options"]')).not.toBeNull();
   await type("A buyer-specific question");
   await click("Send");
   await click("Show full reply");
@@ -909,7 +911,6 @@ it("returns home in one tap, preserves a draft, and resumes the same saved chat"
   expect(host.querySelector('[aria-label="Ask Dipak home"]')).not.toBeNull();
   expect(host.querySelector("textarea")!.value).toBe("Keep my next question");
   expect(posts).toHaveLength(1);
-  await click("More ways to learn");
   await act(async () =>
     buttons()
       .find((b) => b.textContent?.includes("Continue learning"))!
@@ -999,7 +1000,6 @@ it("keeps home visible when an earlier resume request finishes after the home ta
       )!
       .click(),
   );
-  await click("More ways to learn");
   const original = vi.mocked(fetch).getMockImplementation()!;
   let finish!: (response: Response) => void;
   vi.mocked(fetch).mockImplementation((input, init) =>
@@ -1138,26 +1138,17 @@ it("uses one floating composer on home and only offers Send for a written questi
   expect(JSON.parse(String(request[1]?.body)).language).toBe("auto");
 });
 
-it("opens learning in the shared sheet and closes it before opening saved history", async () => {
+it("keeps learning on Mentor's page, and Saved answers opens saved history", async () => {
   await mount();
-  const pill = button("More ways to learn");
-  expect(pill.getAttribute("aria-expanded")).toBe("false");
-  await click("More ways to learn");
-  expect(pill.getAttribute("aria-expanded")).toBe("true");
-  expect(host.querySelector('[aria-label="Learning options"]')).not.toBeNull();
+  const options = host.querySelector('[aria-label="Learning options"]')!;
+  expect(options).not.toBeNull();
+  // Explore topics went: Dipak's ten topics are open above.
+  expect(options.textContent).not.toContain("Explore topics");
   await act(async () => {
-    [
-      ...host.querySelectorAll<HTMLButtonElement>(
-        '[aria-label="Learning options"] button',
-      ),
-    ]
+    [...options.querySelectorAll<HTMLButtonElement>("button")]
       .find((b) => b.textContent?.trim() === "Saved answers")!
       .click();
   });
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 350));
-  });
-  expect(host.querySelector('[aria-label="Learning options"]')).toBeNull();
   expect(
     host.querySelector<HTMLDialogElement>('[aria-label="Conversation history"]')
       ?.open,
@@ -1170,7 +1161,7 @@ it("defaults to Mentor, remembers the mode per user and keeps private drafts in 
   await type("Keep my private question");
   await click("Chat");
   expect(host.textContent).toContain("First call");
-  expect(host.textContent).not.toContain("More ways to learn");
+  expect(host.querySelector('[aria-label="Learning options"]')).toBeNull();
   expect(host.querySelector("textarea")?.value).toBe(
     "Keep my private question",
   );
@@ -1212,7 +1203,7 @@ it("switches modes within the same conversation without posting or losing its dr
       )!
       .click(),
   );
-  expect(host.textContent).toContain("More ways to learn");
+  expect(host.querySelector('[aria-label="Learning options"]')).not.toBeNull();
   expect(posts).toHaveLength(1);
 });
 
@@ -1226,7 +1217,6 @@ it("offers three Mentor starters and no card that repeats the box below", async 
 
 it("offers all fifteen practice formats and starts roleplay in the shared answer path", async () => {
   await mount();
-  await click("More ways to learn");
   await click("All practice formats");
   const formats = host.querySelector('[aria-label="Practice formats"]')!;
   expect(formats.querySelectorAll("button")).toHaveLength(15);
@@ -1365,7 +1355,7 @@ it("shows Dipak's ten topics on Mentor's first screen, each opening its lessons"
   const tiles = [...topics.querySelectorAll("button")];
   expect(tiles).toHaveLength(10);
   expect(tiles[0].textContent).toContain("Sales Mindset & Psychology");
-  expect(topics.textContent).toContain("150 lessons");
+  expect(topics.textContent).toContain("150+ lessons");
   await act(async () =>
     tiles
       .find((tile) => tile.textContent?.includes("Problem & Desire Discovery"))!
