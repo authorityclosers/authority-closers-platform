@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown, Mail } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -146,7 +147,24 @@ export function LeadEmail({ leadId }: { leadId: string }) {
       className={styles.card}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>Email in Sales X-Ray</summary>
+      {/* A row like the page's others (owner, live bench, 12 Dec 2026: "what
+          is this exactly?"): a mail mark, what it is, what it does. */}
+      <summary>
+        <span className={styles.summaryMark} aria-hidden="true">
+          <Mail size={18} />
+        </span>
+        <span className={styles.summaryWords}>
+          <span>Email in Sales X-Ray</span>
+          <span className={styles.summaryHint}>
+            Write to this lead from your own mailbox
+          </span>
+        </span>
+        <ChevronDown
+          size={18}
+          className={styles.summaryOpen}
+          aria-hidden="true"
+        />
+      </summary>
       {open ? (
         <div className={styles.stack}>
           {notice ? <p role="status">{notice}</p> : null}

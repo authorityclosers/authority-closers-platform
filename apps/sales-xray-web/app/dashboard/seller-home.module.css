@@ -1832,3 +1832,955 @@ a.nextName:active::after,
   justify-content: space-between;
   gap: 8px;
 }
+
+/* Next action, livelier (owner, live bench, 11 Dec 2026: "so blunt and
+   boring"): a tinted icon in the head, the lead's initials beside the name,
+   and an empty state that says you're caught up, with a little art. */
+.nextHead {
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.nextHead > .chip {
+  margin-left: auto;
+}
+
+.nextBadge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--lx-home-primary) 14%, transparent);
+  color: var(--lx-home-primary);
+}
+
+.next[data-side="cold"] .nextBadge {
+  background: color-mix(in oklab, var(--lx-home-violet) 14%, transparent);
+  color: var(--lx-home-violet);
+}
+
+.next[data-lead] {
+  grid-template-columns: 56px minmax(0, 1fr);
+  grid-template-areas:
+    "head head"
+    "face name"
+    "face meta"
+    "call call";
+  column-gap: 12px;
+  align-items: center;
+}
+
+.next[data-lead] > .nextHead {
+  grid-area: head;
+  margin-bottom: 12px;
+}
+
+.next[data-lead] > .nextFace {
+  display: grid;
+  grid-area: face;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: linear-gradient(
+    145deg,
+    color-mix(in oklab, white 18%, var(--lx-home-primary)),
+    var(--lx-home-primary)
+  );
+  color: white;
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  box-shadow: 0 10px 20px -12px var(--lx-home-primary);
+}
+
+.next[data-lead][data-side="cold"] > .nextFace {
+  background: linear-gradient(
+    145deg,
+    color-mix(in oklab, white 18%, var(--lx-home-violet)),
+    var(--lx-home-violet)
+  );
+  box-shadow: 0 10px 20px -12px var(--lx-home-violet);
+}
+
+.next[data-lead] > .nextName {
+  grid-area: name;
+  align-self: end;
+  min-height: 0;
+  margin: 0;
+  font-size: var(--sx-text-xl);
+  line-height: var(--sx-leading-28);
+}
+
+.next[data-lead] > .nextMeta {
+  grid-area: meta;
+  align-self: start;
+  margin: 4px 0 0;
+}
+
+.next[data-lead] > :last-child {
+  grid-area: call;
+  margin-top: 16px;
+}
+
+/* Nothing to call: caught up, said kindly, with the way on. */
+.nextClear {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 10px 4px 0;
+  text-align: center;
+}
+
+.nextArt {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 35% 30%,
+    color-mix(in oklab, white 40%, var(--lx-home-primary)),
+    var(--lx-home-primary)
+  );
+  color: white;
+  box-shadow: 0 14px 26px -14px var(--lx-home-primary);
+}
+
+.nextArt > svg {
+  animation: art-twinkle 3.6s ease-in-out infinite;
+}
+
+.nextArt > i {
+  position: absolute;
+  inset: 0;
+  border: 2px solid color-mix(in oklab, var(--lx-home-primary) 40%, transparent);
+  border-radius: 50%;
+  animation: art-ring 3.6s ease-out infinite;
+}
+
+.nextArt > i + i {
+  animation-delay: 1.8s;
+}
+
+@keyframes art-ring {
+  0% {
+    opacity: 0.7;
+    scale: 1;
+  }
+  70%,
+  100% {
+    opacity: 0;
+    scale: 1.6;
+  }
+}
+
+@keyframes art-twinkle {
+  0%,
+  100% {
+    rotate: 0deg;
+    scale: 1;
+  }
+  50% {
+    rotate: 12deg;
+    scale: 1.08;
+  }
+}
+
+.next .nextClear > .nextName {
+  justify-self: center;
+  min-height: 0;
+  margin: 0;
+  font-size: var(--sx-text-xl);
+  line-height: var(--sx-leading-28);
+}
+
+.next .nextClear > .nextWhy {
+  max-width: 30ch;
+  margin: 0 0 14px;
+}
+
+.nextClear > .tonal {
+  justify-self: stretch;
+  min-height: 52px;
+  background: color-mix(
+    in oklab,
+    var(--lx-home-primary) 12%,
+    var(--sx-elevated)
+  );
+  color: var(--lx-home-primary);
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nextArt > svg,
+  .nextArt > i {
+    animation: none;
+  }
+}
+
+/* My tasks and Upcoming follow-ups, rebuilt (owner, live bench, 11 Dec 2026:
+   the tick ran off the edge, "Today & overdue" said nothing, the headings
+   didn't say where what is, and empty it looked bare). An icon and a line of
+   plain words under each title; rows as soft tiles with the whole tick in
+   view; a time chip that turns red when late; skeleton rows while loading. */
+.homeCard[data-look="list"] {
+  gap: 10px;
+  padding: 16px 14px 0;
+  border-radius: 24px;
+}
+
+.listHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 2px;
+}
+
+.listBadge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: color-mix(in oklab, var(--tone) 14%, transparent);
+  color: var(--tone);
+}
+
+.listBadge[data-tone="violet"] {
+  --tone: var(--lx-home-violet);
+}
+
+.listBadge[data-tone="amber"] {
+  --tone: var(--lx-home-orange);
+}
+
+.listTitle {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.listTitle h2 {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  line-height: var(--sx-leading-24);
+  letter-spacing: -0.01em;
+}
+
+.listTitle small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+}
+
+.listLate {
+  color: var(--lx-danger);
+  font-weight: 800;
+}
+
+.homeCard[data-look="list"] .cardRows {
+  display: grid;
+  gap: 8px;
+}
+
+.homeCard[data-look="list"] .cardRow {
+  min-height: 0;
+  border: 0;
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.homeCard[data-look="list"] .cardRow .swipeFace {
+  gap: 8px;
+  min-height: 64px;
+  padding: 8px 10px 8px 4px;
+  border-radius: 18px;
+  background: color-mix(in oklab, var(--sx-ink) 3.5%, var(--sx-elevated));
+}
+
+.homeCard[data-look="list"] .check {
+  margin: 0;
+}
+
+.homeCard[data-look="list"] .box {
+  width: 24px;
+  height: 24px;
+  border-width: 2px;
+}
+
+.homeCard[data-look="list"] .cardText {
+  gap: 4px;
+  padding: 2px 0;
+}
+
+.homeCard[data-look="list"] .cardText strong {
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+}
+
+.homeCard[data-look="list"] .cardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.homeCard[data-look="list"] .cardMeta > span + span::before,
+.homeCard[data-look="list"] .cardMeta .tag::before {
+  content: none;
+}
+
+.homeCard[data-look="list"] .cardMeta .tag {
+  margin: 0;
+}
+
+.listWhen {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--lx-home-violet) 10%, transparent);
+  color: var(--lx-home-violet);
+  font-size: var(--sx-text-2xs);
+  font-weight: 800;
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+}
+
+.homeCard[data-look="list"] .listWhen[data-late-time] {
+  background: color-mix(in oklab, var(--lx-danger) 12%, transparent);
+  color: var(--lx-danger);
+}
+
+.listWho {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+}
+
+.listWho > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.listWho > span + span::before {
+  margin-right: 6px;
+  color: var(--sx-hairline);
+  content: "|";
+}
+
+/* Waiting: two soft rows where the tasks will be. */
+.listWait {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.listWait > li {
+  height: 64px;
+  border-radius: 18px;
+  background: linear-gradient(
+    90deg,
+    var(--sx-fill-soft, var(--sx-fill)) 30%,
+    color-mix(in oklab, white 50%, var(--sx-fill)) 50%,
+    var(--sx-fill-soft, var(--sx-fill)) 70%
+  );
+  background-size: 300% 100%;
+  animation: list-wait 1.4s ease-in-out infinite;
+}
+
+@keyframes list-wait {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* Nothing due: a green tick, the words, and the next thing to do. */
+.homeCard[data-look="list"] .allClear {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 0 4px;
+  border: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  text-align: center;
+}
+
+.clearArt {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--lx-home-primary) 14%, transparent);
+  color: var(--lx-home-primary);
+}
+
+.homeCard[data-look="list"] .allClear > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--lx-home-primary) 10%, transparent);
+  color: var(--lx-home-primary);
+  font-weight: 750;
+}
+
+/* The foot: Add task as a real button, See all beside it. */
+.homeCard[data-look="list"] .cardFoot {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+  padding: 4px 0 14px;
+  border-top: 0;
+}
+
+.homeCard[data-look="list"] .cardAction {
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--sx-ink) 5%, transparent);
+}
+
+.homeCard[data-look="list"] button.cardAction {
+  background: color-mix(in oklab, var(--lx-home-primary) 12%, transparent);
+  color: var(--lx-home-primary);
+}
+
+.homeCard[data-look="list"] .cardAction + .cardAction {
+  border-left: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listWait > li {
+    animation: none;
+  }
+}
+
+.homeCard[data-look="list"] .cardAction {
+  transition:
+    transform 120ms var(--sx-ease-out, ease-out),
+    background 160ms;
+}
+
+.homeCard[data-look="list"] .cardAction:active {
+  transform: scale(0.96);
+  background: color-mix(in oklab, var(--lx-home-primary) 20%, transparent);
+}
+
+/* A follow-up row: initials, name, a time chip and why, a round call. */
+.homeCard[data-look="list"] .followRow .swipeFace {
+  gap: 12px;
+  padding: 8px 8px 8px 10px;
+}
+
+.followFace {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--lx-home-orange) 16%, transparent);
+  color: var(--lx-home-orange);
+  font-size: var(--sx-text-xs);
+  font-weight: 800;
+}
+
+.homeCard[data-look="list"] .listWhen[data-follow] {
+  background: color-mix(in oklab, var(--lx-home-orange) 12%, transparent);
+  color: var(--lx-home-orange);
+}
+
+.followWhy {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.homeCard[data-look="list"] .followCall {
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  background: color-mix(in oklab, var(--lx-home-primary) 14%, transparent);
+  color: var(--lx-home-primary);
+}
+
+/* A task row (owner, live bench, 11 Dec 2026): the title in two lines at
+   most; a tap anywhere opens it, only the tick ticks; the kind a quiet word,
+   the lead and whose on one line. */
+.homeCard[data-look="list"] .taskRow .swipeFace {
+  padding: 10px 12px 10px 4px;
+}
+
+.homeCard[data-look="list"] .taskRow .cardText {
+  position: static;
+}
+
+.homeCard[data-look="list"] .taskRow .cardText::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  content: "";
+}
+
+.homeCard[data-look="list"] .taskRow .check {
+  position: relative;
+  z-index: 1;
+}
+
+.homeCard[data-look="list"] .taskRow .cardText strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.listKind {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.homeCard[data-look="list"] .listWho {
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.homeCard[data-look="list"] .listWho > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.homeCard[data-look="list"] .listWho > span:first-child {
+  flex: 0 1 auto;
+}
+
+.homeCard[data-look="list"] .listWho > span + span {
+  flex: 0 0 auto;
+}
+
+.homeCard[data-look="list"] .taskRow[data-late] .box,
+.homeCard[data-look="list"] .swipeRow:has([data-late-time]) .box {
+  border-color: var(--lx-danger);
+}
+
+/* A follow-up's stage, in its Leads colour: a dot and the name; the face
+   takes the same colour (owner, live bench, 11 Dec 2026). */
+.homeCard[data-look="list"] .followFace {
+  background: color-mix(in oklab, var(--stage) 16%, transparent);
+  color: color-mix(in oklab, var(--stage) 80%, var(--sx-ink));
+}
+
+.followStage {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.homeCard[data-look="list"] .cardText > .followStage::before {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--stage);
+  content: "";
+}
+
+.homeCard[data-look="list"] .followRow .cardText {
+  gap: 4px;
+}
+
+/* ── One row kit for My tasks and Upcoming follow-ups (owner, live bench,
+   11 Dec 2026): [mark] [what + who] [when stack + kind] (and the call).
+   The mark is a 40 px circle (the tick, or the lead's initials); what is
+   two lines at most; the right holds when, day over time, and the kind or
+   stage under it, so no side of the row sits empty. ── */
+.quietTitle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.homeCard[data-look="list"] .swipeFace {
+  gap: 12px;
+  min-height: 72px;
+  padding: 10px 12px 10px 10px;
+}
+
+.homeCard[data-look="list"] .taskRow .check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+}
+
+.homeCard[data-look="list"] .cardText {
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+}
+
+.homeCard[data-look="list"] .cardText strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.rowSide {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  gap: 4px;
+  max-width: 96px;
+  text-align: right;
+  pointer-events: none;
+}
+
+.whenStack {
+  display: grid;
+  justify-items: end;
+  line-height: var(--sx-leading-16);
+}
+
+.whenStack b {
+  font-size: var(--sx-text-xs);
+  font-weight: 800;
+}
+
+.whenStack small {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.whenStack[data-tone="violet"] b {
+  color: var(--lx-home-violet);
+}
+
+.whenStack[data-tone="orange"] b {
+  color: var(--lx-home-orange);
+}
+
+.whenStack[data-late-time] b,
+.whenStack[data-late-time] small {
+  color: var(--lx-danger);
+}
+
+.rowSide .listKind {
+  padding: 2px 8px;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--sx-ink) 6%, transparent);
+  font-size: var(--sx-text-2xs);
+  line-height: var(--sx-leading-16);
+}
+
+.homeCard[data-look="list"] .listWho {
+  margin-top: 0;
+}
+
+.homeCard[data-look="list"] .followRow .followCall {
+  position: relative;
+  z-index: 1;
+}
+
+.homeCard[data-look="list"] .followRow .cardText::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  content: "";
+}
+
+.homeCard[data-look="list"] .followRow .cardText {
+  position: static;
+}
+
+.homeCard[data-look="list"] .followRow .swipeFace,
+.homeCard[data-look="list"] .taskRow .swipeFace {
+  position: relative;
+}
+
+/* The lead's full name first; "for Aditya" drops under it when the two
+   don't fit, never cutting the name (owner, live bench, 11 Dec 2026). */
+.homeCard[data-look="list"] .listWho {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.homeCard[data-look="list"] .listWho > span:first-child {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.homeCard[data-look="list"] .listWho {
+  column-gap: 10px;
+}
+
+.homeCard[data-look="list"] .listWho > span + span::before {
+  content: none;
+}
+
+/* Nothing here (owner, live bench, 11 Dec 2026: All clear sat to one side,
+   the rest empty): one soft tile across the card, centred, the tick with a
+   slow ring, All clear, a line on what shows here, then the next step. */
+.allClear[data-clear-tile] {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 4px 0 0;
+  padding: 18px 16px;
+  border-radius: 18px;
+  background:
+    radial-gradient(
+      80% 90% at 50% 0%,
+      color-mix(in oklab, var(--lx-home-primary) 9%, transparent),
+      transparent 70%
+    ),
+    color-mix(in oklab, var(--sx-ink) 3%, transparent);
+}
+
+.allClear[data-clear-tile] .clearArt {
+  position: relative;
+  width: 48px;
+  height: 48px;
+}
+
+.clearArt > i {
+  position: absolute;
+  inset: -6px;
+  border: 1.5px solid
+    color-mix(in oklab, var(--lx-home-primary) 28%, transparent);
+  border-radius: 50%;
+  animation: art-ring 2.6s ease-out infinite;
+}
+
+.clearWords {
+  display: grid;
+  gap: 2px;
+}
+
+.clearWords b {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+}
+
+.clearWords small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 550;
+  line-height: var(--sx-leading-16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clearArt > i {
+    animation: none;
+  }
+}
+
+/* The ring stays round the tick wherever All clear shows. */
+.clearArt {
+  position: relative;
+  flex: none;
+}
+
+/* All clear is the same tile in every card, the seller's Today's list too. */
+.allClear[data-clear-tile] > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--lx-home-primary) 10%, transparent);
+  color: var(--lx-home-primary);
+  font-weight: 750;
+}
+
+.allClear[data-clear-tile] {
+  display: grid;
+  text-align: center;
+  border: 0;
+  color: var(--sx-ink);
+}
+
+/* A long stage ends in "…", never cut mid-letter (360 px, 11 Dec 2026). */
+.followStage {
+  max-width: 100%;
+}
+
+.followStage > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 389px) {
+  .homeCard[data-look="list"] .followRow .followCall {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* The stage's own icon in place of the dot (owner, live bench, 11 Dec 2026:
+   "no dots, proper SVGs, our own icons"). */
+.homeCard[data-look="list"] .cardText > .followStage::before {
+  display: none;
+}
+
+.followStage {
+  gap: 6px;
+}
+
+/* Whose task: their own chip, initials and first name (owner, 11 Dec 2026). */
+.sellerChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 8px 2px 2px;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--lx-home-sky) 10%, transparent);
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  white-space: nowrap;
+}
+
+.sellerChip > i {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--lx-home-sky) 22%, transparent);
+  color: var(--lx-home-sky);
+  font-size: var(--sx-text-2xs);
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.homeCard[data-look="list"] .listWho {
+  align-items: center;
+  row-gap: 4px;
+}
+
+/* The head's right side: how it stands, as a pill. */
+.listHead {
+  gap: 12px;
+}
+
+.listHead > .listTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.headPill {
+  flex: none;
+  align-self: center;
+  padding: 4px 11px;
+  border-radius: var(--sx-radius-pill);
+  font-size: var(--sx-text-xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+}
+
+.headPill[data-tone="late"] {
+  background: var(--lx-danger);
+  color: white;
+}
+
+.headPill[data-tone="violet"] {
+  background: color-mix(in oklab, var(--lx-home-violet) 14%, transparent);
+  color: var(--lx-home-violet);
+}
+
+.headPill[data-tone="amber"] {
+  background: color-mix(in oklab, var(--lx-home-orange) 14%, transparent);
+  color: var(--lx-home-orange);
+}
+
+:global(:root[data-theme="dark"]) .headPill[data-tone="violet"],
+:global(:root[data-theme="dark"]) .headPill[data-tone="amber"] {
+  filter: brightness(1.4);
+}
+
+/* Whose task always sits beside the lead, on the one line (owner, 11 Dec
+   2026: Aditya dropping under a long name "feels wrong"): the lead's name
+   gives way with "…", the chip keeps its size. */
+.homeCard[data-look="list"] .listWho {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.homeCard[data-look="list"] .listWho > span:not(.sellerChip) {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.homeCard[data-look="list"] .listWho > span:not(.sellerChip) > svg {
+  vertical-align: -1px;
+  margin-right: 4px;
+}
+
+.homeCard[data-look="list"] .listWho > .sellerChip {
+  flex: none;
+}

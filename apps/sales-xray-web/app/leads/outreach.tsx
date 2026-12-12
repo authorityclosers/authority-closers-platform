@@ -18,6 +18,8 @@ import {
   MessageSquareText,
   Phone,
   Send,
+  ChevronRight,
+  Clock3,
 } from "lucide-react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 
@@ -246,8 +248,11 @@ export function OutreachLine({
   guard,
   onOpen,
   label,
+  tight = false,
 }: {
   guard: OutreachGuard;
+  /** In a lead's head: one clear row (last contact, counts, See all). */
+  tight?: boolean;
   /** Opens the lead's touches (the touch sheet). */
   onOpen?: () => void;
   /** Before a send: which channel the line is for ("WhatsApp"). */
@@ -256,6 +261,51 @@ export function OutreachLine({
   const chip = chipWords(guard);
   const why = whyWords(guard);
   const parts = guard.words.split(" · ");
+  if (tight)
+    // In a lead's head (owner, live bench, 12 Dec 2026: nobody could tell
+    // what "Touches" meant, and the chip and why read as clutter): the last
+    // contact as the title, the counts under it, See all at the end; a limit,
+    // when there is one, a single quiet line with a clock.
+    return (
+      <div
+        className={`${styles.line} ${styles.tight}`}
+        data-verdict={guard.verdict}
+        data-sx-feature="outreach_line"
+      >
+        <span className={styles.tightMark} aria-hidden="true">
+          <ChannelIcon channel={guard.channel} size={16} />
+        </span>
+        <span className={styles.tightWords}>
+          <span className={styles.tightTitle}>{parts[0]}</span>
+          {parts.length > 1 ? (
+            <span className={styles.tightSub}>
+              {parts.slice(1).join(" · ")}
+            </span>
+          ) : null}
+        </span>
+        {onOpen ? (
+          <button
+            type="button"
+            className={styles.tightOpen}
+            data-sx-feature="outreach_touches_open"
+            aria-label="Touches: every call and message"
+            onClick={onOpen}
+          >
+            See all
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        ) : null}
+        {why ? (
+          <p
+            className={styles.tightWhy}
+            role={guard.verdict === "block" ? "status" : undefined}
+          >
+            <Clock3 size={13} aria-hidden="true" />
+            <span>{why}</span>
+          </p>
+        ) : null}
+      </div>
+    );
   return (
     <div
       className={styles.line}
@@ -643,7 +693,10 @@ export function TouchLine({
               : touch.call.outcome === "connected"
                 ? `Connected${touch.call.duration_seconds ? ` · ${clockTime(touch.call.duration_seconds)}` : ""}`
                 : "Not confirmed"
-            : (STATUS_WORDS[touch.status] ?? touch.status)}
+            : touch.channel === "call"
+              ? // A call is never "Sent" (owner, live bench, 12 Dec 2026).
+                null
+              : (STATUS_WORDS[touch.status] ?? touch.status)}
         </span>
         {touch.call?.ring_seconds != null ? (
           <span>Rang about {touch.call.ring_seconds}s</span>

@@ -1,13 +1,13 @@
 /* Team controls (owner, 31 Oct 2026): five cards, each with its value; one
    tap opens its detail. Soft glass like Home; tokens only. */
 .gear {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 38px; /* owner 15 Nov: 14% more compact top to bottom */
-  padding: 0 12px 0 14px;
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
   border: 1px solid var(--sx-hairline);
-  border-radius: var(--sx-radius-pill);
+  border-radius: 50%;
   background: var(--sx-elevated);
   color: var(--sx-ink);
   font: inherit;
@@ -23,6 +23,15 @@
 .gear svg {
   flex: none;
   color: var(--lx-home-emerald);
+}
+
+.gearWord {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .gear:active {
@@ -488,12 +497,10 @@
   }
 }
 
-/* Home's Controls (critique 01): the right column's 148 px, a 1 px line, no
-   shadow; no chevron, since it opens a sheet, not a menu. */
+/* Home's Controls (critique 01, then the owner's live bench, 11 Dec 2026): a
+   round button at the end of the Inbound | Cold row, a 1 px line, no shadow. */
 .gear {
-  width: 148px;
-  flex: none; /* never squeezed by the Today title: same edge as the date pill above */
-  justify-content: center;
+  flex: none;
   border-color: var(--sx-line);
   box-shadow: none;
 }

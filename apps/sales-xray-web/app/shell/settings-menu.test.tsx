@@ -369,11 +369,7 @@ it("puts the current workspace first on a phone, others one tap away", async () 
   expect(personal.querySelector("b")?.textContent).toBe("Personal");
   await act(async () => (current as HTMLButtonElement).click());
   expect(onSelectWorkspace).not.toHaveBeenCalled();
-  // One tap asks, "Switch to Personal?" (phone personas, ph2-15, 1 Nov
-  // 2026: one tap switched); the second switches.
-  await act(async () => personal.click());
-  expect(onSelectWorkspace).not.toHaveBeenCalled();
-  expect(personal.textContent).toContain("Switch to Personal?");
+  // One tap switches, no confirming (owner, live bench, 11 Dec 2026).
   await act(async () => personal.click());
   expect(onClose).toHaveBeenCalled();
   expect(onSelectWorkspace).toHaveBeenCalledWith("personal-one");
@@ -401,8 +397,8 @@ it("offers invitations and Create apart, even with one workspace", async () => {
   )!;
   expect(invitations.textContent).toContain("Invitations");
   expect(invitations.textContent).toContain("2");
-  const create = [...group.querySelectorAll("button")].find(
-    (row) => row.textContent === "Create an organisation",
+  const create = [...group.querySelectorAll("button")].find((row) =>
+    row.textContent?.startsWith("Create an organisation"),
   )!;
   await act(async () => create.click());
   expect(onClose).toHaveBeenCalled();

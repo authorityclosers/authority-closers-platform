@@ -127,3 +127,63 @@
   margin: 0;
   padding: 0;
 }
+
+/* The closed card reads as a row (owner, live bench, 12 Dec 2026): a mail
+   mark, what it is and does, a chevron that turns when open. */
+.card summary {
+  gap: 12px;
+  list-style: none;
+}
+
+.card summary::-webkit-details-marker {
+  display: none;
+}
+
+.summaryMark {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--lx-info) 12%, var(--sx-surface));
+  color: var(--lx-info);
+}
+
+.summaryWords {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.summaryHint {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 400;
+  line-height: var(--sx-leading-16);
+}
+
+.summaryOpen {
+  flex: none;
+  color: var(--sx-muted);
+  transition: rotate 200ms ease;
+}
+
+.card[open] .summaryOpen {
+  rotate: 180deg;
+}
+
+@media (max-width: 599.98px) {
+  .card:has(> summary) {
+    padding-block: 10px;
+    border-radius: var(--sx-radius-lg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .summaryOpen {
+    transition: none;
+  }
+}

@@ -252,6 +252,32 @@ it("opens a seller's day on Growth as tiles, with no table anywhere", async () =
   ).not.toBeNull();
 });
 
+// Owner, live bench, 11 Dec 2026: Home is what to do now, Growth is how it's
+// going; reach, Inbound against Cold and the period's outcomes moved here.
+it("shows on Growth what left Home: reach, Inbound and Cold, how sales go", async () => {
+  answer(effort(true));
+  await mount(true);
+  await act(async () => Promise.resolve());
+  const titles = Array.from(host.querySelectorAll("h2"), (h) => h.textContent);
+  expect(titles).toEqual(
+    expect.arrayContaining([
+      "Reach",
+      "Inbound and Cold",
+      "How sales are going",
+    ]),
+  );
+  expect(
+    Array.from(host.querySelectorAll("#reach-title + * [data-figure]"), (row) =>
+      row.getAttribute("data-figure"),
+    ),
+  ).toEqual(["interested", "reached", "meetings", "coverage"]);
+  expect(
+    host.querySelector('[aria-label^="Connected: Inbound"]'),
+  ).not.toBeNull();
+  // One period switch on the page: the tiles' own stays hidden.
+  expect(host.querySelectorAll('[aria-label="Period"]').length).toBe(0);
+});
+
 it("shows a seller only their own, and reads 7 days on request", async () => {
   answer(effort(false));
   await mount();

@@ -503,7 +503,7 @@ it("on a phone page with a dock, new leads and work are one line in it; problems
     vi.unstubAllGlobals();
   }
 });
-it("keeps a line in the dock until it is used or closed, so the page never jumps", async () => {
+it("floats a new lead over the top bar, so the page never moves, and tucks it away", async () => {
   // QA robot a4e9034c, 1 Nov 2026: "Fictional is your lead now" went by itself
   // after 8 s and lifted Leads by its height, a layout shift of 0.1 per load.
   vi.useFakeTimers();
@@ -531,15 +531,28 @@ it("keeps a line in the dock until it is used or closed, so the page never jumps
     );
     const docked = page.querySelector("[data-notice-dock]")!;
     expect(docked.textContent).toContain("Varun Fictional is your lead now");
-    await act(async () => vi.advanceTimersByTime(60_000));
-    expect(docked.textContent).toContain("Varun Fictional is your lead now");
-    // Its X still takes it away.
+    // It floats over the top bar, out of the page's flow, so nothing under it
+    // moves (owner, live bench, 12 Dec 2026), and its X takes it away.
+    expect(docked.querySelector("[data-float]")).not.toBeNull();
     await act(async () =>
       docked
         .querySelector<HTMLButtonElement>('[aria-label="Dismiss"]')!
         .click(),
     );
     expect(docked.textContent).not.toContain("Varun Fictional");
+    // Left alone, it tucks into the bell by itself.
+    await act(async () =>
+      raiseAlert({
+        id: "fictional-work-2",
+        level: "normal",
+        title: "Asha Fictional is your lead now",
+        action: { label: "Open lead", href: "/leads" },
+        timeout: 8_000,
+      }),
+    );
+    expect(docked.textContent).toContain("Asha Fictional is your lead now");
+    await act(async () => vi.advanceTimersByTime(60_000));
+    expect(docked.textContent).not.toContain("Asha Fictional");
     // In the corner (a computer, or another page) it still goes by itself.
     await act(async () => pageRoot.unmount());
     await act(async () =>
@@ -561,7 +574,7 @@ it("keeps a line in the dock until it is used or closed, so the page never jumps
   }
 });
 
-it("puts a line that arrives over a drawn page in the corner, never pushing the page down", async () => {
+it("floats a line that arrives over a drawn page, never pushing the page down", async () => {
   // QA robot 4b12c389, 3 Nov 2026: "QA Robot 2 is your lead now" came 4 to 8 s
   // into Leads Analytics and dropped it 52 px. Over a loading outline (Leads
   // raises its lines with the answer that draws the page) a line still docks,
@@ -598,19 +611,20 @@ it("puts a line that arrives over a drawn page in the corner, never pushing the 
   const dock = () => page.querySelector<HTMLElement>("[data-notice-dock]")!;
   try {
     await act(async () => pageRoot.render(<NoticeDock />));
-    // Over the drawn page: the corner, the page stays put.
+    // Over the drawn page: it floats over the top bar, out of the page's
+    // flow, so the page stays put (owner, live bench, 12 Dec 2026: at the
+    // foot it sat over the rows and the tab bar), and goes by itself ("Yes,
+    // let it fade", the owner, 8 Nov 2026); Open lead works while it shows.
     await act(async () => line("fictional-late"));
-    expect(dock().textContent).toBe("");
-    expect(host.textContent).toContain("QA Fictional is your lead now");
-    // In the corner it goes by itself like every card ("Yes, let it fade",
-    // the owner, 8 Nov 2026); Open lead works while it shows.
+    expect(dock().textContent).toContain("QA Fictional is your lead now");
+    expect(dock().querySelector("[data-float]")).not.toBeNull();
     expect(
-      [...host.querySelectorAll("a, button")].some((node) =>
+      [...dock().querySelectorAll("a, button")].some((node) =>
         /Open lead/.test(node.textContent ?? ""),
       ),
     ).toBe(true);
     await act(async () => vi.advanceTimersByTime(60_000));
-    expect(host.textContent).not.toContain("QA Fictional is your lead now");
+    expect(dock().textContent).not.toContain("QA Fictional is your lead now");
     await act(async () => clearAlert("fictional-late"));
     // Over a loading outline: it lands with the page, in the dock.
     under = outline;

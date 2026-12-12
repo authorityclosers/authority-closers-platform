@@ -911,3 +911,10 @@ a.counter:active::after,
     row-gap: 6px;
   }
 }
+
+/* Talk time on one line: "1 h 5 min" broke as "1 h 5" over "min" beside
+   its ring (owner, live bench, 11 Dec 2026). A smaller size, never wrapped. */
+[data-done="talk"] .doneValue {
+  font-size: var(--sx-text-xl);
+  white-space: nowrap;
+}

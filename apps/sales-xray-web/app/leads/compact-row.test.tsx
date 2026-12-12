@@ -83,7 +83,7 @@ it("shows the name, stage and source, the next action, Call and WhatsApp", async
   ).toHaveLength(1);
 });
 
-it("leads line 2 with the stage's dot and draws WhatsApp in one colour", async () => {
+it("leads line 2 with the stage's drawn mark and draws WhatsApp in one colour", async () => {
   await act(async () =>
     root.render(
       <ul>
@@ -98,16 +98,18 @@ it("leads line 2 with the stage's dot and draws WhatsApp in one colour", async (
       </ul>,
     ),
   );
-  const dot = host.querySelector<HTMLElement>('[class*="stageDot"]')!;
-  expect(dot.style.getPropertyValue("--stage")).toBe("var(--lx-warning)");
-  expect(dot.getAttribute("aria-hidden")).toBe("true");
+  // The stage's own drawn mark, in its colour, not a dot (owner, 12 Dec 2026).
+  const mark = host.querySelector<HTMLElement>("[data-stage-mark]")!;
+  expect(mark.style.color).toBe("var(--lx-warning)");
+  expect(mark.getAttribute("aria-hidden")).toBe("true");
+  expect(host.querySelector('[class*="stageDot"]')).toBeNull();
   // The mark in the text's colour, not the green brand disc.
   const whatsapp = host.querySelector('button[data-channel="whatsapp"]')!;
   expect(
     whatsapp.querySelector('svg[fill="currentColor"] path'),
   ).not.toBeNull();
   expect(whatsapp.querySelector('[class*="channelMark"]')).toBeNull();
-  // A stage the list doesn't know still has a dot, in the line colour.
+  // A stage the list doesn't know still has its meaning's mark.
   await act(async () =>
     root.render(
       <ul>
@@ -116,10 +118,8 @@ it("leads line 2 with the stage's dot and draws WhatsApp in one colour", async (
     ),
   );
   expect(
-    host
-      .querySelector<HTMLElement>('[class*="stageDot"]')!
-      .style.getPropertyValue("--stage"),
-  ).toBe("var(--sx-line-strong)");
+    host.querySelector<HTMLElement>("[data-stage-mark]")!.style.color,
+  ).not.toBe("");
 });
 
 it("says a passed follow-up is late in words: Late · yesterday 7:36 pm", () => {
@@ -457,4 +457,66 @@ it("gives an owner a tick that starts picking, and a seller none", async () => {
     ),
   );
   expect(host.querySelector('[aria-label="Select Fictional Neha"]')).toBeNull();
+});
+
+// Owner, live bench, 12 Dec 2026: the face picks the lead as a long press
+// does; the source, the time, the owner and the next step open a quick look,
+// and none of them opens the lead.
+it("picks the lead from its face and opens a quick look from its parts", async () => {
+  const onHold = vi.fn();
+  const onOpen = vi.fn();
+  await act(async () =>
+    root.render(
+      <ul>
+        <LeadLine
+          row={row}
+          onOpen={onOpen}
+          actions={{ onTap: () => undefined, onHold }}
+          compact
+        />
+      </ul>,
+    ),
+  );
+  await act(async () =>
+    host.querySelector<HTMLElement>("[data-face-menu]")!.click(),
+  );
+  expect(onHold).toHaveBeenCalledWith(row);
+  await act(async () =>
+    host.querySelector<HTMLElement>('[data-peek="source"]')!.click(),
+  );
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(document.querySelector("dialog")?.textContent).toContain("came from");
+});
+
+// Owner, live bench, 12 Dec 2026: Select keeps the card; its face is the
+// tick, a tap ticks it, and it never opens the lead.
+it("keeps the card in Select, its face the tick", async () => {
+  const onToggle = vi.fn();
+  const onOpen = vi.fn();
+  const draw = (picked: boolean) =>
+    act(async () =>
+      root.render(
+        <ul>
+          <LeadLine
+            row={row}
+            onOpen={onOpen}
+            actions={{ onTap: () => undefined }}
+            compact
+            picking={{ picked }}
+            onToggle={onToggle}
+          />
+        </ul>,
+      ),
+    );
+  await draw(false);
+  const card = host.querySelector<HTMLElement>('[role="checkbox"]')!;
+  expect(card.getAttribute("aria-checked")).toBe("false");
+  await act(async () => card.click());
+  expect(onToggle).toHaveBeenCalledWith(row);
+  expect(onOpen).not.toHaveBeenCalled();
+  await draw(true);
+  expect(
+    host.querySelector('[role="checkbox"]')!.getAttribute("aria-checked"),
+  ).toBe("true");
+  expect(host.querySelector("[data-picked]")).not.toBeNull();
 });

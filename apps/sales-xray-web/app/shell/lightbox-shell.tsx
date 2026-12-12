@@ -6,6 +6,7 @@ import {
   Bell,
   Building2,
   ChevronDown,
+  ChevronRight,
   Contact,
   GraduationCap,
   LineChart,
@@ -23,6 +24,10 @@ import {
   Search,
   Settings,
   UserPlus,
+  ListPlus,
+  PhoneOutgoing,
+  MessageCircleQuestion,
+  MailPlus,
   UserRound,
   Users,
   UsersRound,
@@ -1245,8 +1250,9 @@ function LightboxShellFrame({
               id: "add:lead",
               group: "Actions",
               label: "Add a lead",
-              hint: "A name and a number is enough",
+              hint: "Just a name and number",
               icon: <UserPlus size={17} />,
+              tone: "emerald" as const,
               run: openLeadForm,
             },
           ]
@@ -1257,9 +1263,61 @@ function LightboxShellFrame({
         label: "Analyse a call",
         hint: "Record or upload a call for its report",
         icon: <AudioLines size={17} />,
+        tone: "emerald" as const,
         keywords: "new analysis upload recording",
         run: () => go(newAnalysisHref),
       },
+      ...(inOrganisation
+        ? [
+            {
+              id: "add:task",
+              group: "Actions",
+              label: "Add a task",
+              hint: "A call back, a send, a meeting",
+              icon: <ListPlus size={17} />,
+              keywords: "todo reminder",
+              tone: "violet" as const,
+              run: () =>
+                setTaskForm((form) => ({ open: true, round: form.round + 1 })),
+            },
+            {
+              id: "go:call-next",
+              group: "Actions",
+              label: "Start calling",
+              hint: "The leads waiting for a first call",
+              icon: <PhoneOutgoing size={17} />,
+              keywords: "dial new leads",
+              tone: "sky" as const,
+              run: () => go("/leads?view=to_call&step=new"),
+            },
+          ]
+        : []),
+      // More quick actions (owner, live bench, 11 Dec 2026: "a slider and
+      // more quick actions").
+      {
+        id: "go:ask",
+        group: "Actions",
+        label: "Ask Dipak",
+        hint: "A question about a call or a lead",
+        icon: <MessageCircleQuestion size={17} />,
+        keywords: "coach help ai",
+        tone: "orange" as const,
+        run: () => go("/ask-dipak"),
+      },
+      ...(orgAdmin
+        ? [
+            {
+              id: "add:seller",
+              group: "Actions",
+              label: "Invite a seller",
+              hint: "Add someone to your team",
+              icon: <MailPlus size={17} />,
+              keywords: "member team invite",
+              tone: "rose" as const,
+              run: () => go("/organisation?tab=members&invite=1"),
+            },
+          ]
+        : []),
       setting(
         "Profile",
         "/settings/profile",
@@ -1325,7 +1383,14 @@ function LightboxShellFrame({
         "First call guide and support",
       ),
     ];
-  }, [go, inOrganisation, newAnalysisHref, openLeadForm, orgAdmin]);
+  }, [
+    go,
+    inOrganisation,
+    newAnalysisHref,
+    openLeadForm,
+    orgAdmin,
+    setTaskForm,
+  ]);
   // Screens add their own commands and searches while they are on screen
   // (ui/command-registry.ts).
   const registered = useRegisteredCommands();
@@ -1476,10 +1541,41 @@ function LightboxShellFrame({
   const homeBar = authenticated && !guest;
   // Ask Dipak shows no title row: the tab bar already says it (owner, 17
   // Nov 2026: "no big Ask Dipak page title").
+  // Leads shows none either; its Chats moves up into the bar (owner, live
+  // bench, 12 Dec 2026: "so much space at the top, feels empty").
   const pageRow =
-    homeBar && barTitle && barTitle !== "Home" && phoneTab !== "ask"
+    homeBar &&
+    barTitle &&
+    barTitle !== "Home" &&
+    phoneTab !== "ask" &&
+    phoneTab !== "leads"
       ? barTitle
       : null;
+  // The + floats on a phone page with the tab bar (owner, live bench, 12
+  // Dec 2026); Ask Dipak's own box sits at the bottom, so it keeps the bar's.
+  // A report is for reading: the + floated onto its words (Dipak's report
+  // on a 360 px phone, 12 Dec 2026), so there it stays in the bar too.
+  const readingReport =
+    /^\/(analysis\/calls\/[^/]+|analysis\/sample|review-fixture\/report)/.test(
+      shownPath ?? "",
+    );
+  const addFloats = phoneTab !== "ask" && !readingReport && !immersive;
+  const addButton = (
+    <button
+      type="button"
+      className={styles.barAdd}
+      data-float={addFloats ? "" : undefined}
+      onClick={() => {
+        tick();
+        setAddOpen(true);
+      }}
+      aria-label="Add a lead, a call or a task"
+      aria-haspopup="dialog"
+      aria-expanded={addOpen}
+    >
+      <Plus size={18} strokeWidth={2.5} aria-hidden="true" />
+    </button>
+  );
   const homeWords = (workspaceLabel ?? "").trim().split(/\s+/);
   const homeNameTop =
     homeWords.length > 1 ? homeWords.slice(0, -1).join(" ") : null;
@@ -2180,6 +2276,7 @@ function LightboxShellFrame({
             {guest || phoneTab !== "leads" || pageRow ? null : (
               <ScreenLink
                 className={styles.barSearch}
+                data-bar-chats=""
                 href="/chats"
                 aria-label={
                   unreadChats ? `Chats, ${unreadChats} unread` : "Chats"
@@ -2188,23 +2285,11 @@ function LightboxShellFrame({
                 <ChatsTabIcon size={20} live={leadsLive} />
               </ScreenLink>
             )}
-            {/* The + lives up here now (28 Oct 2026 meeting): small and
-                highlighted; it opens Add lead, Add a call and Add task. */}
-            {guest ? null : (
-              <button
-                type="button"
-                className={styles.barAdd}
-                onClick={() => {
-                  tick();
-                  setAddOpen(true);
-                }}
-                aria-label="Add a lead, a call or a task"
-                aria-haspopup="dialog"
-                aria-expanded={addOpen}
-              >
-                <Plus size={18} strokeWidth={2.5} aria-hidden="true" />
-              </button>
-            )}
+            {/* The + lived up here (28 Oct 2026 meeting); on a phone it now
+                floats in the corner above the tab bar, so the workspace's
+                name keeps its room (owner, live bench, 12 Dec 2026). Ask
+                Dipak, with its own box at the bottom, keeps it up here. */}
+            {guest || addFloats ? null : addButton}
             {/* On Ask Dipak the bar's search is his: Search and Saved
                 lessons (Dipak's spec, 13 Nov 2026, section 2). */}
             {guest ? null : phoneTab === "ask" ? (
@@ -2381,6 +2466,9 @@ function LightboxShellFrame({
           Ask Dipak, Reports and Growth. The + is in the top bar, Chats is an
           icon in the Leads header, and your avatar opens You (your settings,
           the organisation's, the other places, Log out). */}
+      {/* The floating + (owner, live bench, 12 Dec 2026): bottom right,
+          above the tab bar and any corner card. */}
+      {guest || !addFloats ? null : addButton}
       <nav
         ref={tabBarRef}
         className={styles.bottomNav}
@@ -2564,6 +2652,41 @@ function LightboxShellFrame({
                 : undefined
             }
           />
+          {/* People tap the workspace's name looking for its settings
+              (owner, live bench, 12 Dec 2026): the way there, last, in the
+              sheet's own rows. */}
+          <nav className={styles.placeLinks} aria-label="Settings">
+            <ScreenLink
+              href="/settings"
+              className={styles.placeLink}
+              onClick={() => setWorkspaceSheetOpen(false)}
+            >
+              <span className={styles.placeIcon} aria-hidden="true">
+                <Settings size={18} />
+              </span>
+              <span className={styles.placeWords}>
+                <b>Settings</b>
+                <small>Your profile, alerts and apps</small>
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </ScreenLink>
+            {shownWorkspace?.kind === "organisation" ? (
+              <ScreenLink
+                href="/organisation"
+                className={styles.placeLink}
+                onClick={() => setWorkspaceSheetOpen(false)}
+              >
+                <span className={styles.placeIcon} aria-hidden="true">
+                  <Building2 size={18} />
+                </span>
+                <span className={styles.placeWords}>
+                  <b>Organisation settings</b>
+                  <small>Team, lead stages and connections</small>
+                </span>
+                <ChevronRight size={18} aria-hidden="true" />
+              </ScreenLink>
+            ) : null}
+          </nav>
         </Sheet>
       ) : null}
       {/* Mounted while signed in (once quiet, or at the first open), so

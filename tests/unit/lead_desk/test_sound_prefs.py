@@ -48,7 +48,7 @@ def test_only_a_sound_of_the_moments_kind_none_or_the_phones_own() -> None:
 
 def test_library_default_then_team_then_mine() -> None:
     person, other = uuid4(), uuid4()
-    assert sound_prefs.resolve({}, person, "sx.new_lead") == "glass-v2.mention"
+    assert sound_prefs.resolve({}, person, "sx.new_lead") == "warm-v2.mention"
     config: dict[str, Any] = {
         "sounds": {
             "team": {"sx.new_lead": "warm-v1.mention", "sx.report_ready": "glass-v1.error"},
@@ -58,7 +58,7 @@ def test_library_default_then_team_then_mine() -> None:
     assert sound_prefs.resolve(config, person, "sx.new_lead") == "none"
     assert sound_prefs.resolve(config, other, "sx.new_lead") == "warm-v1.mention"
     # A stored sound of the wrong kind is left out, so the library's plays.
-    assert sound_prefs.resolve(config, other, "sx.report_ready") == "glass-v1.success"
+    assert sound_prefs.resolve(config, other, "sx.report_ready") == "warm-v2.success"
     view = sound_prefs.view_of(config, person, manager=False)
     row = next(row for row in view.events if row.id == "sx.new_lead")
     assert (row.team, row.mine, row.plays) == ("warm-v1.mention", "none", "none")
@@ -129,7 +129,7 @@ def test_wrong_kind_refused_and_own_sounds_refused_when_the_team_says_so() -> No
 def test_the_team_default_keeps_the_librarys_as_no_pick() -> None:
     desk = _desk(None, role_manager=True)
     command = sound_prefs.TeamSoundsCommand(
-        team={"sx.new_lead": "glass-v2.mention", "sx.incoming_call": "warm-v3.ringtone"},
+        team={"sx.new_lead": "warm-v2.mention", "sx.incoming_call": "warm-v3.ringtone"},
         sellers_pick=False,
     )
     view = asyncio.run(sound_prefs.save_team(desk, command))

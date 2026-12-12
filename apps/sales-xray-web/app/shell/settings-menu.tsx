@@ -36,11 +36,13 @@ import {
   LogOut,
   MailOpen,
   Percent,
+  Moon,
   PhoneCall,
   Rows3,
   Settings2,
   Smartphone,
   Sparkles,
+  Sun,
   UserRound,
   Users,
   UsersRound,
@@ -68,7 +70,7 @@ import { useFirstCallGuideSwitch } from "../guide-toggle";
 import { phoneCallsOpener, useInApp } from "../in-app-client";
 import { inPhoneApp } from "../leads/native-phone";
 import { openPhoneSetup } from "../leads/phone-onboarding";
-import { ThemeControl } from "../lightbox/theme-provider";
+import { useTheme } from "../lightbox/theme-provider";
 import {
   ANDROID_DOWNLOAD_READY,
   PHONE_APP_HREF,
@@ -84,7 +86,13 @@ import {
 import { ActionList, ActionRow } from "../ui/kit";
 import { Sheet, SHEET_PHONE_QUERY } from "../ui/sheet";
 import { useShellUpdates } from "./updates-store";
-import { WorkspacePicker, type PickerWorkspace } from "./workspace-picker";
+import {
+  WorkspacePicker,
+  WorkspaceTile,
+  workspaceLine,
+  workspaceName,
+  type PickerWorkspace,
+} from "./workspace-picker";
 import { LayoutChoice } from "./layout-choice/layout-choice";
 import { accountInitials } from "./account-initials";
 import styles from "./settings-menu.module.css";
@@ -231,6 +239,7 @@ export function SettingsMenu({
     if (open) setView(initialView);
   }
   const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
+  const theme = useTheme();
   // Phones: the sheet closes on Back by itself; computers: the card does.
   useBackClose(open && !phone, onClose);
   const [place, setPlace] = useState<{ left: number; bottom: number } | null>(
@@ -433,6 +442,14 @@ export function SettingsMenu({
     },
   ];
 
+  const dark = theme?.resolved === "dark";
+  const currentWorkspace =
+    workspaces.find(
+      (workspace) =>
+        workspace.tenant_id === currentWorkspaceId &&
+        workspace.kind !== "personal",
+    ) ?? null;
+
   const choose = (tenantId: string) => {
     if (tenantId === currentWorkspaceId) return;
     onClose();
@@ -489,21 +506,66 @@ export function SettingsMenu({
 
   const main = (
     <>
-      <div className={styles.who}>
-        <span className={styles.avatar} aria-hidden="true">
-          <AccountAvatarImage key={email} photoUrl={photoUrl}>
-            {accountInitials(name, email) || <UserRound size={20} />}
-          </AccountAvatarImage>
+      {/* Who you are, then three equal quick buttons (owner, live bench,
+          11 Dec 2026: the theme and Report a bug "immediately", and Log out
+          lined up, not hanging under the name). Log out stays one tap away
+          (owner, 17 Oct). */}
+      <div className={styles.who} data-quick={phone ? "" : undefined}>
+        <span className={styles.whoTop}>
+          <span className={styles.avatar} aria-hidden="true">
+            <AccountAvatarImage key={email} photoUrl={photoUrl}>
+              {accountInitials(name, email) || <UserRound size={20} />}
+            </AccountAvatarImage>
+          </span>
+          <span className={styles.whoText}>
+            <b>{name || "Your account"}</b>
+            {email ? (
+              <small>
+                {email.includes("@") ? (
+                  <>
+                    {email.slice(0, email.indexOf("@"))}
+                    <wbr />
+                    {email.slice(email.indexOf("@"))}
+                  </>
+                ) : (
+                  email
+                )}
+              </small>
+            ) : null}
+            {roleLine && !phone ? (
+              <small data-role-line="">{roleLine}</small>
+            ) : null}
+          </span>
         </span>
-        <span className={styles.whoText}>
-          <b>{name || "Your account"}</b>
-          {email ? <small>{email}</small> : null}
-          {roleLine && !phone ? (
-            <small data-role-line="">{roleLine}</small>
-          ) : null}
-        </span>
-        {/* Owner, 17 Oct: logging out is never more than one tap away
-            once this menu is open. */}
+        {phone && theme ? (
+          <button
+            type="button"
+            className={styles.quick}
+            aria-label={dark ? "Switch to light" : "Switch to dark"}
+            onClick={() => theme.setPreference(dark ? "light" : "dark")}
+          >
+            {dark ? (
+              <Sun size={18} aria-hidden="true" />
+            ) : (
+              <Moon size={18} aria-hidden="true" />
+            )}
+            <span>{dark ? "Light" : "Dark"}</span>
+          </button>
+        ) : null}
+        {phone ? (
+          <button
+            type="button"
+            className={styles.quick}
+            onClick={() => {
+              // Before the sheet starts closing: the picture leaves it out.
+              openBugReportFromMenu();
+              onClose();
+            }}
+          >
+            <Bug size={18} aria-hidden="true" />
+            <span>Report a bug</span>
+          </button>
+        ) : null}
         <button
           type="button"
           className={styles.logOut}
@@ -511,7 +573,7 @@ export function SettingsMenu({
           onClick={() => void signOut()}
           disabled={signingOut}
         >
-          <LogOut size={15} aria-hidden="true" />
+          <LogOut size={18} aria-hidden="true" />
           {signingOut ? "Signing out…" : "Sign out"}
         </button>
       </div>
@@ -532,16 +594,46 @@ export function SettingsMenu({
                 onClick={onClose}
               />
             ) : null}
-            {(insights ? theirs : []).map((item) => (
-              <ActionRow
-                key={item.href}
-                icon={item.icon}
-                title={item.label}
-                note={item.hint}
-                href={item.href}
-                onClick={onClose}
-              />
-            ))}
+            {/* The organisation as itself: its logo or initials and its
+                name (owner, 11 Dec 2026: "Organisation" said nothing). */}
+            {insights && currentWorkspace ? (
+              <li className={styles.orgItem}>
+                <Link
+                  href="/organisation"
+                  className={styles.orgCard}
+                  onClick={onClose}
+                >
+                  <WorkspaceTile
+                    workspace={currentWorkspace}
+                    logoUrl={currentWorkspace.logo_url ?? null}
+                    size="lg"
+                  />
+                  <span className={styles.orgCopy}>
+                    <b>{workspaceName(currentWorkspace)}</b>
+                    <small>{workspaceLine(currentWorkspace)}</small>
+                  </span>
+                  <ChevronRight
+                    size={18}
+                    className={styles.orgGo}
+                    aria-hidden="true"
+                  />
+                </Link>
+              </li>
+            ) : null}
+            {(insights ? theirs : [])
+              .filter(
+                (item) => !currentWorkspace || item.href !== "/organisation",
+              )
+              .map((item) => (
+                <ActionRow
+                  key={item.href}
+                  icon={item.icon}
+                  title={item.label}
+                  note={item.hint}
+                  href={item.href}
+                  onClick={onClose}
+                />
+              ))}
           </ActionList>
         </section>
       ) : null}
@@ -561,13 +653,6 @@ export function SettingsMenu({
               />
             ))}
           </ActionList>
-        </section>
-      ) : null}
-
-      {phone ? (
-        <section className={styles.group} aria-label="Appearance">
-          <h3 className={styles.heading}>Appearance</h3>
-          <ThemeControl className={styles.theme} />
         </section>
       ) : null}
 
@@ -642,17 +727,20 @@ export function SettingsMenu({
           badge={unseen > 0 ? `${unseen} new` : undefined}
           onClick={() => setView("news")}
         />
-        {/* Bug reporter (owner, 23 Oct 2026): two taps from any screen. */}
-        <Row
-          icon={<Bug size={17} />}
-          label="Report a problem"
-          shortcut={reportShortcut()}
-          onClick={() => {
-            // Before the sheet starts closing: the picture leaves it out.
-            openBugReportFromMenu();
-            onClose();
-          }}
-        />
+        {/* On a phone, Report a bug sits in the top row (owner, 11 Dec 2026);
+            a computer keeps this row and its shortcut (owner, 23 Oct 2026). */}
+        {phone ? null : (
+          <Row
+            icon={<Bug size={17} />}
+            label="Report a problem"
+            shortcut={reportShortcut()}
+            onClick={() => {
+              // Before the sheet starts closing: the picture leaves it out.
+              openBugReportFromMenu();
+              onClose();
+            }}
+          />
+        )}
         <Row
           icon={<LifeBuoy size={17} />}
           label="Help & support"

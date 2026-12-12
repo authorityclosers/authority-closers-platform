@@ -421,16 +421,12 @@ def _workspace_switch(page: Any, switches: list[dict[str, Any]]) -> Iterator[Non
 
 
 def _pick_workspace(menu: Any, name: re.Pattern[str]) -> None:
-    """Tap a workspace in the switcher, then confirm it.
+    """Tap a workspace in the switcher: one tap switches.
 
-    The first tap only asks, "Switch to <name>?" (phone personas, ph2-15,
-    1 Nov 2026: one tap switched); the second tap, on the row that is asking,
-    switches. That row is found by its state, not its words, which change.
+    The owner dropped the "Switch to <name>?" step (live bench, 11 Dec 2026:
+    "no confirmation, change directly"), which ph2-15 had added on 1 Nov 2026.
     """
     menu.get_by_role("menuitemradio", name=name).click()
-    asking = menu.locator('[role="menuitemradio"][data-asking]')
-    expect(asking).to_have_count(1)
-    asking.click()
 
 
 def _address(item: dict[str, Any]) -> str:

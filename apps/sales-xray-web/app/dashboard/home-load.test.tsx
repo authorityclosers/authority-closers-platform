@@ -83,7 +83,8 @@ it("keeps the last good answer, says so after 8 s, and reads again on Retry", as
   expect(mocks.notices).toEqual([]);
   await act(async () => vi.advanceTimersByTime(8_000));
   const card = mocks.notices.at(-1)!;
-  expect(card.title).toBe("Couldn't load");
+  // It names what is missing (owner, 11 Dec 2026), here a read called figure.
+  expect(card.title).toBe("Some numbers didn\u2019t load");
   // Retry reads again; the card goes once all is in.
   await act(async () => card.action!.run());
   expect(host.textContent).toBe("15");

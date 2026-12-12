@@ -256,12 +256,22 @@ const counts = (
   [`/v1/lead-desk/leads?scope=unassigned&side=${side}`]: page(unowned),
 });
 
-const figures = () =>
-  Array.from(host.querySelectorAll("[data-figure]"), (figure) => [
+const LEADS = ["new", "open", "late", "unowned"];
+const figures = () => {
+  const all = Array.from(host.querySelectorAll("[data-figure]"), (figure) => [
     figure.getAttribute("data-figure"),
     figure.querySelector("strong")?.textContent,
     figure.hasAttribute("data-red"),
   ]);
+  // The Leads page puts the worst first (11 Dec 2026); read its figures in
+  // their usual order, then the other pages' as drawn.
+  const leads = all
+    .filter(([key]) => LEADS.includes(key as string))
+    .sort(
+      ([a], [b]) => LEADS.indexOf(a as string) - LEADS.indexOf(b as string),
+    );
+  return [...leads, ...all.filter(([key]) => !LEADS.includes(key as string))];
+};
 
 // Owner and Dipak, 31 Oct 2026: the team's floor, one lead type at a time,
 // counts not shares, today's calls, what needs the owner, each seller's day.
@@ -305,29 +315,25 @@ it("gives an owner the team's floor, one side at a time", async () => {
     ["not_connected", "6"],
     ["talk", "25 min"],
   ]);
-  expect(
-    host.querySelector("[data-figure=first_call] strong")?.textContent,
-  ).toBe("8 min");
+  // Speed, Inbound against Cold and the period's outcomes live on Growth
+  // now (owner, 11 Dec 2026: Home is what to do now).
+  expect(host.querySelector("[data-figure=first_call]")).toBeNull();
   // Needs you now, worst first; a missing recording is not a missed call.
   expect(
     Array.from(host.querySelectorAll("[data-need]"), (need) =>
       need.getAttribute("data-need"),
     ),
   ).toEqual(["late", "fresh", "unowned", "gaps", "recordings"]);
-  // Each seller's day, the unexplained hour-long break as the row's line.
+  // Each seller's card: the unexplained hour-long gap as its chip (owner's
+  // pick B, 11 Dec 2026).
   const seller = host.querySelector('[aria-label="Each seller today"] a');
   expect(seller?.textContent?.toLowerCase()).toContain("priya example");
-  expect(seller?.querySelector("small[data-warn]")?.textContent).toBe(
-    "Break 1 h 15 min",
+  expect(seller?.querySelector("[data-gap]")?.textContent).toBe(
+    "Longest gap 1 h 15 min",
   );
-  // How sales are going: the outcomes in a grid, no sideways row.
-  expect(
-    Array.from(
-      host.querySelectorAll("[data-layout=grid] [data-tile]"),
-      (tile) => tile.getAttribute("data-tile"),
-    ),
-  ).toEqual(["won", "interested", "new_leads", "connected"]);
-  expect(host.querySelector("[data-layout=slider]")).toBeNull();
+  // How sales are going moved to Growth.
+  expect(host.textContent).not.toContain("How sales are going");
+  expect(host.querySelector("[data-tile]")).toBeNull();
   // Recent calls left Home (Dipak's handoff).
   expect(host.querySelector('[aria-label="Recent"]')).toBeNull();
   const buttons = Array.from(
@@ -512,29 +518,9 @@ it("says it is offline in the corner, over the page, not in Home's flow", async 
   }
 });
 
-// The Home studio (9 Nov 2026): the floor's hero grew 67 px under the pager at
-// 363 as the team's numbers landed. Until they do, its note and the faces drawn
-// last time hold their room, unseen.
-it("holds the floor's note and faces in their place until the numbers land", async () => {
-  answer({
-    "/v1/lead-desk": owner(desk([])),
-    "/v1/lead-desk/reports/performance*": performance(),
-    "/v1/lead-desk/team": team({ new: 4 }),
-    ...counts("inbound", 4, 7, 2),
-  });
-  await mount(true);
-  const waiting = () => host.querySelectorAll("li[data-wait]").length;
-  expect(waiting()).toBe(7);
-  // The hero's team line is chips now (owner, 15 Nov 2026).
-  expect(host.textContent).toContain("Team performance");
-  await act(async () => root.unmount());
-  host.remove();
-  window.localStorage.setItem("sx:home-floor-faces", "3");
-  await mount(true);
-  expect(waiting()).toBe(3);
-});
-
-it("keeps how many faces the floor drew, for the next visit's room", async () => {
+// One hero card (owner, live bench, 11 Dec 2026): the ring, and Leads, Calls
+// and Picked up stacked beside it; the sellers live in the deck below.
+it("shows the side's leads and calls beside the ring", async () => {
   answer({
     "/v1/lead-desk": owner(desk([])),
     "/v1/lead-desk/reports/performance*": performance(),
@@ -543,14 +529,13 @@ it("keeps how many faces the floor drew, for the next visit's room", async () =>
     ...counts("inbound", 4, 7, 2),
   });
   await mount(true);
-  await act(async () => Promise.resolve());
-  expect(host.querySelectorAll("li[data-wait]")).toHaveLength(0);
-  expect(window.localStorage.getItem("sx:home-floor-faces")).toBe("1");
+  const rows = [...host.querySelectorAll("[data-row]")].map((row) =>
+    row.getAttribute("data-row"),
+  );
+  expect(rows).toEqual(["leads", "calls"]);
+  expect(host.textContent).not.toContain("Team performance");
 });
 
-// The owner (10 Nov 2026, his OnePlus): on Home, even as admin, he was
-// "redirected from Team to Me". A choice of Me kept on the device used to be
-// applied once the desk answered; Team is where an owner's Home opens.
 it("opens an owner's Home on Team, whatever was chosen on an earlier visit", async () => {
   window.localStorage.setItem("sx:home-view:p-owner", "mine");
   window.localStorage.setItem("sx:home-view:person-1", "mine");
@@ -810,7 +795,7 @@ it("gives a Viewer the team's Home with nothing to change", async () => {
       (button) => button.textContent === "My day",
     ),
   ).toBe(false);
-  expect(host.textContent).toContain("How sales are going");
+  expect(host.textContent).toContain("Needs you now");
   // The team's floor, read only: no settings, no My work.
   expect(host.querySelector("a[data-figure=unowned]")).not.toBeNull();
   expect(host.querySelector('a[href="/settings/lead-rules"]')).toBeNull();

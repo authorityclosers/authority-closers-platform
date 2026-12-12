@@ -186,6 +186,8 @@ import {
   type RoundNumbers,
 } from "./call-round";
 import { SideSelector } from "../ui/side-selector";
+import { ChatsTabIcon } from "../chats/chats-badge";
+import { ScreenLink } from "../shell/screen-link";
 import { stageName, stageTone } from "./journey/stage-look";
 import { ViewTools } from "./view-switch";
 import { PipelinePicker } from "./pipeline-picker";
@@ -2328,11 +2330,27 @@ export function LeadsRoute({
                 <WorkHead
                   side={
                     bothSides || more.side ? (
-                      <SideSelector
-                        value={side}
-                        onChange={(next) => pickWork({ side: next })}
-                        tone="home"
-                      />
+                      // Chats sits at the switch's end on a phone, so the
+                      // page needs no title row of its own and the bar keeps
+                      // room for the workspace's name (owner, live bench, 12
+                      // Dec 2026: "so much space at the top").
+                      <div className={styles.sideRow} data-leads-chats-here="">
+                        <SideSelector
+                          value={side}
+                          onChange={(next) => pickWork({ side: next })}
+                          tone="home"
+                        />
+                        <ScreenLink
+                          className={styles.sideChats}
+                          href="/chats"
+                          aria-label="Chats"
+                        >
+                          <ChatsTabIcon
+                            size={20}
+                            live={!!numbers && process.env.NODE_ENV !== "test"}
+                          />
+                        </ScreenLink>
+                      </div>
                     ) : null
                   }
                   // Search is the app bar's (Leads L1); one on now stays here,

@@ -74,10 +74,7 @@ it("names where you are and offers only what works: no Soon items", async () => 
   expect(choices[1].textContent).toContain("Personal · Just you");
   await act(async () => (choices[0] as HTMLElement).click());
   expect(onSelect).not.toHaveBeenCalled();
-  // One tap asks first; the second switches.
-  await act(async () => (choices[1] as HTMLElement).click());
-  expect(onSelect).not.toHaveBeenCalled();
-  expect(choices[1].textContent).toContain("Switch to");
+  // One tap switches, no confirming (owner, live bench, 11 Dec 2026).
   await act(async () => (choices[1] as HTMLElement).click());
   expect(onSelect).toHaveBeenCalledWith(personal.tenant_id);
 });
@@ -194,7 +191,7 @@ it("keeps the role whole under the workspace's name", () => {
   ).toBe("Just you");
 });
 
-it("shows your profile photo in the computer switcher and its Personal row", async () => {
+it("shows your profile photo on the computer switcher, initials on its Personal row", async () => {
   const photo = "/v1/me/sales-xray-profile/photo";
   await act(async () =>
     root.render(
@@ -214,11 +211,11 @@ it("shows your profile photo in the computer switcher and its Personal row", asy
   expect(
     host.querySelector('[aria-haspopup="menu"] img')?.getAttribute("src"),
   ).toBe(photo);
+  // In the list, Personal is your initials, not the face (owner, live bench,
+  // 11 Dec 2026).
   expect(
-    host
-      .querySelector('[role="menuitemradio"][aria-checked="true"] img')
-      ?.getAttribute("src"),
-  ).toBe(photo);
+    host.querySelector('[role="menuitemradio"][aria-checked="true"] img'),
+  ).toBeNull();
 });
 
 // Owner, #66 (28 Oct 2026): on a 14-inch MacBook the list was clipped to the

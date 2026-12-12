@@ -96,13 +96,14 @@ describe("choices", () => {
   const lead = eventById("sx.new_lead")!;
 
   it("plays mine, else the team's, else the library default; only the moment's kind", () => {
-    expect(resolveChoice(lead)).toBe("glass-v2.mention");
+    // Warm V2 is the default (owner, live bench, 12 Dec 2026).
+    expect(resolveChoice(lead)).toBe("warm-v2.mention");
     expect(resolveChoice(lead, null, "warm-v1.mention")).toBe(
       "warm-v1.mention",
     );
     expect(resolveChoice(lead, "none", "warm-v1.mention")).toBe("none");
     expect(resolveChoice(lead, "A.ringtone", "B.error")).toBe(
-      "glass-v2.mention",
+      "warm-v2.mention",
     );
     expect(validFor(lead, "system")).toBe(true);
     expect(validFor(lead, "/sounds/glass-v1/mention.webm")).toBe(false);

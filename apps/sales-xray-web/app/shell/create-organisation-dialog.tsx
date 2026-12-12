@@ -1,5 +1,6 @@
 "use client";
 
+import { Check } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 
 import {
@@ -8,6 +9,8 @@ import {
 } from "../organisation/organisation-api";
 import { TRIAL_TERMS } from "../billing/trial-copy";
 import { Button, Dialog, Field } from "../ui/kit";
+import styles from "./create-organisation-dialog.module.css";
+import { WorkspaceTile } from "./workspace-picker";
 
 /**
  * "Create an organisation" from the workspace menu. The creator becomes its
@@ -102,6 +105,36 @@ export function CreateOrganisationDialog({
             disabled={busy}
           />
         </Field>
+        {/* How it will look, and what happens next (owner, live bench,
+            11 Dec 2026: "a serious form, like a real one"). */}
+        <div className={styles.preview} aria-hidden="true">
+          <WorkspaceTile
+            workspace={{
+              tenant_id: "new",
+              kind: "organisation",
+              name: name.trim() || "New organisation",
+            }}
+            size="lg"
+          />
+          <span>
+            <b>{name.trim() || "Your organisation"}</b>
+            <small>Organisation · Owner</small>
+          </span>
+        </div>
+        <ul className={styles.next} aria-label="What happens next">
+          <li>
+            <Check size={16} strokeWidth={2.6} aria-hidden="true" />
+            You become its owner.
+          </li>
+          <li>
+            <Check size={16} strokeWidth={2.6} aria-hidden="true" />
+            Invite your sellers from Members.
+          </li>
+          <li>
+            <Check size={16} strokeWidth={2.6} aria-hidden="true" />
+            Their calls and reports come together here.
+          </li>
+        </ul>
       </form>
     </Dialog>
   );

@@ -113,11 +113,12 @@ it("keeps same-shell navigation on the App Router client-link path", () => {
     'a[aria-label="Upload calls"][data-next-client-link="true"]',
   );
   expect(desktopNewAnalysis?.getAttribute("href")).toBe("/sales-xray?new=1");
-  // Phones (28 Oct 2026 meeting): the + is in the top bar and asks what to
+  // Phones: the + (top bar from the 28 Oct 2026 meeting, floating bottom
+  // right since the owner's live bench, 12 Dec 2026) asks what to
   // add; the tab bar's middle slot is Ask Dipak, his library's own page
   // (Dipak's spec, 13 Nov 2026).
   const mobileAdd = host.querySelector(
-    'header button[aria-label="Add a lead, a call or a task"]',
+    'button[aria-label="Add a lead, a call or a task"]',
   );
   expect(mobileAdd?.getAttribute("aria-haspopup")).toBe("dialog");
   const ask = mobileNav?.querySelector('a[href="/ask-dipak"]');

@@ -49,13 +49,15 @@ KIND: Final[Mapping[str, str]] = {
     "sx.report_ready": "success",
     "sx.upload_failed": "error",
 }
+# Warm V2 for every moment (owner, live bench, 12 Dec 2026: "Use Warm V2"; Glass's
+# "tong" was bad). Kept equal to public/sounds/library.json's defaults.
 DEFAULT: Final[Mapping[str, str]] = {
-    "sx.incoming_call": "glass-v3.ringtone",
-    "sx.new_lead": "glass-v2.mention",
-    "sx.new_message": "glass-v2.message",
-    "sx.follow_up_due": "glass-v2.reminder",
-    "sx.report_ready": "glass-v1.success",
-    "sx.upload_failed": "glass-v3.error",
+    "sx.incoming_call": "warm-v2.ringtone",
+    "sx.new_lead": "warm-v2.mention",
+    "sx.new_message": "warm-v2.message",
+    "sx.follow_up_due": "warm-v2.reminder",
+    "sx.report_ready": "warm-v2.success",
+    "sx.upload_failed": "warm-v2.error",
 }
 PACKS: Final = (
     "A",

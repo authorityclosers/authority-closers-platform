@@ -368,3 +368,100 @@
     animation: none;
   }
 }
+
+/* ---------- Select on a phone, louder (owner, live bench, 12 Dec 2026) ----------
+   "Who will know what is selected? The action card should grab attention:
+   colour, movement." The top bar is the brand's emerald and drops in; the
+   count sits in its own chip and bumps when it changes; the dock rises with a
+   spring, its actions on soft tiles, and glows once as it arrives. */
+.phoneTop {
+  background: var(--sx-accent);
+  box-shadow: 0 8px 24px -12px
+    color-mix(in oklab, var(--sx-accent) 70%, transparent);
+  animation: topDrop 280ms cubic-bezier(0.2, 0.9, 0.2, 1.15);
+}
+
+.phoneTop .phoneBar {
+  background: transparent;
+  color: var(--sx-surface);
+}
+
+.phoneTop .phoneClose,
+.phoneTop .phoneAll {
+  color: inherit;
+}
+
+.phoneTop .phoneAll {
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--sx-surface) 18%, transparent);
+}
+
+.phoneNumber {
+  display: inline-grid;
+  min-width: 1.6em;
+  padding: 0 0.35em;
+  place-items: center;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--sx-surface) 22%, transparent);
+  animation: countBump 320ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.dock {
+  border-color: color-mix(in oklab, var(--sx-accent) 35%, var(--sx-line));
+  animation:
+    dockRise 360ms cubic-bezier(0.2, 0.9, 0.25, 1.2),
+    dockGlow 1.4s 360ms ease-out;
+}
+
+.dock .dockAction > svg {
+  box-sizing: content-box;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--sx-accent-soft);
+  color: var(--sx-accent);
+  transition: transform 160ms ease-out;
+}
+
+.dock .dockAction:not(:disabled):active > svg {
+  transform: scale(0.9);
+}
+
+@keyframes topDrop {
+  from {
+    transform: translateY(-100%);
+  }
+}
+
+@keyframes countBump {
+  40% {
+    transform: scale(1.25);
+  }
+}
+
+@keyframes dockRise {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.96);
+  }
+}
+
+@keyframes dockGlow {
+  0% {
+    box-shadow:
+      var(--sx-shadow-float),
+      0 0 0 0 color-mix(in oklab, var(--sx-accent) 45%, transparent);
+  }
+  100% {
+    box-shadow:
+      var(--sx-shadow-float),
+      0 0 0 14px color-mix(in oklab, var(--sx-accent) 0%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phoneTop,
+  .phoneNumber,
+  .dock {
+    animation: none;
+  }
+}

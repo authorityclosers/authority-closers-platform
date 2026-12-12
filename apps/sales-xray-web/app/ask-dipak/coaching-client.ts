@@ -1,3 +1,4 @@
+import { humanDetail } from "./chat-state";
 /**
  * The coaching loop's reads and writes for the app (13 Nov 2026 meeting,
  * section 5; docs/product/ask-dipak.md): my missions with their counts, the
@@ -61,9 +62,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     | null;
   if (!response.ok || body === null) {
     const detail =
-      body && typeof body.detail === "string"
-        ? body.detail
-        : "Couldn’t reach Sales X-Ray just now.";
+      humanDetail(body?.detail) ?? "Couldn’t reach Sales X-Ray just now.";
     throw new CoachingError(response.status, detail);
   }
   return body;

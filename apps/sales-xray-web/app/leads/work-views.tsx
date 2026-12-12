@@ -17,6 +17,7 @@
 
 import {
   ChevronRight,
+  Layers,
   PhoneCall,
   Search,
   SlidersHorizontal,
@@ -37,6 +38,7 @@ import { Picker, type PickerOption } from "../ui/picker";
 import { can as roleCan } from "../organisation/roles";
 import { MAIN_PIPELINE, type StageView } from "./journey/journey-client";
 import { stageName, stageTone, type Side } from "./journey/stage-look";
+import { StageGlyph } from "./journey/stage-glyph";
 import {
   moreParams,
   type FollowUpWhen,
@@ -415,18 +417,42 @@ export function ViewTabs({
   onChange: (view: WorkView) => void;
   counts?: Partial<Record<WorkView, number>> | null;
 }) {
+  // The chosen tab's place, for the pill that slides under it on a phone
+  // (owner, live bench, 12 Dec 2026: "needs animation while shifting; the
+  // line under it is a very old UI").
+  const track = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = track.current;
+    if (!node) return;
+    const place = () => {
+      const chosen = node.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (!chosen) return;
+      const from = node.getBoundingClientRect();
+      const box = chosen.getBoundingClientRect();
+      node.style.setProperty("--pill-x", `${box.left - from.left}px`);
+      node.style.setProperty("--pill-w", `${box.width}px`);
+      node.dataset.placed = "";
+    };
+    place();
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(place);
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, [value, counts]);
   return (
-    <CountTabs
-      label="Work views"
-      // Unknown counts say so, "—", never nothing (Leads part 05).
-      items={WORK_VIEWS.map((view) => ({
-        ...view,
-        count: counts ? (counts[view.key] ?? null) : UNKNOWN,
-      }))}
-      value={value}
-      onChange={onChange}
-      format={(count) => (count === UNKNOWN ? "—" : tabCount(count))}
-    />
+    <div ref={track} className={styles.viewTrack}>
+      <CountTabs
+        label="Work views"
+        // Unknown counts say so, "—", never nothing (Leads part 05).
+        items={WORK_VIEWS.map((view) => ({
+          ...view,
+          count: counts ? (counts[view.key] ?? null) : UNKNOWN,
+        }))}
+        value={value}
+        onChange={onChange}
+        format={(count) => (count === UNKNOWN ? "—" : tabCount(count))}
+      />
+    </div>
   );
 }
 
@@ -510,18 +536,53 @@ const keyWords = (key: string) => {
 
 /** Every stage, each with its colour dot and count; a stage a link names that
  *  this list does not offer still shows. */
+/** The stage sheet's groups, by what each stage means for the lead: still
+ *  being worked, moving ahead, or closed (display only). */
+const STAGE_GROUP: Record<StageView["kind"], string> = {
+  new: "Still open",
+  not_connected: "Still open",
+  follow_up: "Still open",
+  interested: "Moving ahead",
+  won: "Closed",
+  lost: "Closed",
+  junk: "Closed",
+};
+
+/** The All stages row's mark: every stage, stacked. */
+const ALL_STAGES_MARK = (
+  <Layers size={20} strokeWidth={2} color="var(--sx-muted)" />
+);
+
 function stageOptions(
   stages: readonly StageView[],
   side: Side,
   value: string | null,
   counts: Readonly<Record<string, number>> | null,
 ): PickerOption[] {
-  const options: PickerOption[] = stages.map((stage) => ({
-    key: stage.key,
-    label: stageName(stage, side),
-    tone: stageTone(stage),
-    count: counts ? (counts[stage.key] ?? 0) : null,
-  }));
+  const total = counts
+    ? Object.values(counts).reduce((sum, count) => sum + count, 0)
+    : 0;
+  // Each stage with its own drawn mark and a bar of its share (owner, live
+  // bench, 12 Dec 2026: "icons should have been updated here").
+  const options: PickerOption[] = stages.map((stage) => {
+    const count = counts ? (counts[stage.key] ?? 0) : null;
+    return {
+      key: stage.key,
+      label: stageName(stage, side),
+      tone: stageTone(stage),
+      count,
+      icon: (
+        <StageGlyph
+          kind={stage.kind}
+          milestone={stage.milestone}
+          color={stageTone(stage)}
+          size={26}
+        />
+      ),
+      share: count != null && total > 0 ? count / total : null,
+      group: STAGE_GROUP[stage.kind],
+    };
+  });
   if (value && !stages.some((stage) => stage.key === value))
     options.push({ key: value, label: keyWords(value) });
   return options;
@@ -554,7 +615,7 @@ export function StagePicker({
       label="Pipeline stage:"
       value={value}
       options={options}
-      all={{ label: "All stages", count: total }}
+      all={{ label: "All stages", count: total, icon: ALL_STAGES_MARK }}
       onChange={onChange}
     />
   );
@@ -628,7 +689,7 @@ export function StageChips({
             title="Pipeline stage"
             value={value}
             options={stageOptions(stages, side, value, counts)}
-            all={{ label: "All stages", count: total }}
+            all={{ label: "All stages", count: total, icon: ALL_STAGES_MARK }}
             onChange={onChange}
             display={
               <span>
@@ -638,7 +699,11 @@ export function StageChips({
                     {" "}
                     <span className={styles.stageCount}>{tabCount(total)}</span>
                   </>
-                ) : null}
+                ) : (
+                  // Its place held while the count comes, so the chips
+                  // beside it never move (owner, live bench, 12 Dec 2026).
+                  <span className={styles.stageCount} data-wait="" />
+                )}
               </span>
             }
           />

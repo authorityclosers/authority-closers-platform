@@ -13,8 +13,13 @@
  *   mistaken for a place you can switch to.
  */
 import { roleLabel } from "../organisation/roles";
-import { Check, MailOpen, Plus, UserRound } from "lucide-react";
-import { useState } from "react";
+import {
+  Building2,
+  Check,
+  ChevronRight,
+  MailOpen,
+  UserRound,
+} from "lucide-react";
 
 import type { PendingInvite } from "../organisation/organisation-api";
 import type { SalesXrayWorkspace } from "../sales-xray-workspaces";
@@ -92,8 +97,12 @@ export function WorkspaceTile({
   personName = null,
   personPhotoUrl = null,
   personEmail = null,
+  plain = false,
 }: {
   workspace: PickerWorkspace;
+  /** Personal as your initials, not the profile face (owner, live bench,
+   *  11 Dec 2026: the bear in the workspace list looked childish). */
+  plain?: boolean;
   logoUrl?: string | null;
   /** xs: beside a name in a top bar; xl: a page's own header. */
   size?: "xs" | "sm" | "md" | "lg" | "xl";
@@ -110,7 +119,12 @@ export function WorkspaceTile({
       data-tint={workspaceTint(workspace.name)}
       aria-hidden="true"
     >
-      {workspace.kind === "personal" ? (
+      {workspace.kind === "personal" && plain ? (
+        // Initials only: no photo, no character (owner, 11 Dec 2026).
+        <span>
+          {accountInitials(personName, personEmail) || <UserRound size={18} />}
+        </span>
+      ) : workspace.kind === "personal" ? (
         <AccountAvatarImage photoUrl={personPhotoUrl}>
           {accountInitials(personName, personEmail) || <UserRound size={18} />}
         </AccountAvatarImage>
@@ -164,9 +178,8 @@ export function WorkspacePicker({
   personPhotoUrl?: string | null;
   personEmail?: string | null;
 }) {
-  // One tap asks, "Switch to <name>?", and a second one switches (phone
-  // personas, ph2-15, 1 Nov 2026: one tap in the account sheet switched).
-  const [asking, setAsking] = useState<string | null>(null);
+  // One tap switches (owner, live bench, 11 Dec 2026), replacing the
+  // "Switch to <name>?" step ph2-15 added on 1 Nov 2026.
   const current =
     workspaces.find((workspace) => workspace.tenant_id === currentId) ?? null;
   const others = workspaces.filter(
@@ -192,6 +205,7 @@ export function WorkspacePicker({
             workspace={current}
             logoUrl={logoFor(current)}
             size="lg"
+            plain
             personName={personName}
             personPhotoUrl={personPhotoUrl}
             personEmail={personEmail}
@@ -201,58 +215,63 @@ export function WorkspacePicker({
             <small>{workspaceLine(current)}</small>
           </span>
           {picked && picked !== current.tenant_id ? null : (
-            <Check size={16} className={styles.check} aria-label="Current" />
+            <span className={styles.currentTag}>
+              <Check size={14} strokeWidth={2.6} aria-label="Current" />
+              <span aria-hidden="true">Current</span>
+            </span>
           )}
         </button>
       ) : null}
       {others.length ? (
         <>
           <p className={styles.label}>Switch to</p>
-          {others.map((workspace) => {
-            const ask = asking === workspace.tenant_id && !picked;
-            return (
-              <button
-                key={workspace.tenant_id}
-                type="button"
-                role={itemRole}
-                aria-checked={menu ? workspace.tenant_id === picked : undefined}
-                className={styles.item}
-                data-picked={workspace.tenant_id === picked ? "" : undefined}
-                data-asking={ask ? "" : undefined}
-                onClick={() => {
-                  if (ask) onSelect(workspace.tenant_id);
-                  else setAsking(workspace.tenant_id);
-                }}
-              >
-                <WorkspaceTile
-                  workspace={workspace}
-                  logoUrl={logoFor(workspace)}
-                  personName={personName}
-                  personPhotoUrl={personPhotoUrl}
-                  personEmail={personEmail}
-                />
-                <span className={styles.copy}>
-                  <b title={workspaceName(workspace)}>
-                    {ask
-                      ? `Switch to ${workspaceName(workspace)}?`
-                      : workspaceName(workspace)}
-                  </b>
-                  <small>{workspaceLine(workspace)}</small>
-                </span>
-                {workspace.tenant_id === picked ? (
-                  <Check
-                    size={16}
-                    className={styles.check}
-                    aria-hidden="true"
+          <div className={styles.group}>
+            {others.map((workspace) => {
+              return (
+                <button
+                  key={workspace.tenant_id}
+                  type="button"
+                  role={itemRole}
+                  aria-checked={
+                    menu ? workspace.tenant_id === picked : undefined
+                  }
+                  className={styles.item}
+                  data-picked={workspace.tenant_id === picked ? "" : undefined}
+                  // One tap switches (owner, live bench, 11 Dec 2026: no
+                  // confirmation, change directly).
+                  onClick={() => onSelect(workspace.tenant_id)}
+                >
+                  <WorkspaceTile
+                    workspace={workspace}
+                    logoUrl={logoFor(workspace)}
+                    plain
+                    personName={personName}
+                    personPhotoUrl={personPhotoUrl}
+                    personEmail={personEmail}
                   />
-                ) : ask ? (
-                  <span className={styles.join} aria-hidden="true">
-                    Switch
+                  <span className={styles.copy}>
+                    <b title={workspaceName(workspace)}>
+                      {workspaceName(workspace)}
+                    </b>
+                    <small>{workspaceLine(workspace)}</small>
                   </span>
-                ) : null}
-              </button>
-            );
-          })}
+                  {workspace.tenant_id === picked ? (
+                    <Check
+                      size={16}
+                      className={styles.check}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <ChevronRight
+                      size={18}
+                      className={styles.go}
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </>
       ) : null}
       {invites.length && onJoin ? (
@@ -297,8 +316,14 @@ export function WorkspacePicker({
           className={styles.create}
           onClick={onCreate}
         >
-          <Plus size={15} aria-hidden="true" />
-          Create an organisation
+          <span className={styles.createIcon} aria-hidden="true">
+            <Building2 size={20} strokeWidth={2.1} />
+          </span>
+          <span className={styles.copy}>
+            <b>Create an organisation</b>
+            <small>For a team: sellers, calls and reports together</small>
+          </span>
+          <ChevronRight size={18} className={styles.go} aria-hidden="true" />
         </button>
       ) : null}
     </div>

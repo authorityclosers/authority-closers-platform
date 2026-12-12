@@ -6,6 +6,7 @@
  * connect, and a note. Each sheet shows only the parts its move asks for.
  */
 
+import { NotebookPen } from "lucide-react";
 import {
   localInputValue,
   nextCallTime,
@@ -317,18 +318,28 @@ export function NoteBlock({
   onChange: (value: string) => void;
   label?: string;
 }) {
+  // A composer, not a box to drag (owner, live bench, 12 Dec 2026): a
+  // soft field with its mark, growing with the words, a quiet count near
+  // the end of the room.
   return (
-    <label className={`${styles.block} ${styles.field}`}>
+    <label className={`${styles.block} ${styles.composer}`}>
       <span className={styles.blockLabel}>
         {label}
         <span className={styles.optional}> · optional</span>
       </span>
-      <textarea
-        rows={2}
-        maxLength={500}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      />
+      <span className={styles.composerBox}>
+        <NotebookPen size={16} aria-hidden="true" />
+        <textarea
+          rows={1}
+          maxLength={500}
+          value={value}
+          placeholder="What should the team know?"
+          onChange={(event) => onChange(event.target.value)}
+        />
+        {value.length > 400 ? (
+          <small className={styles.composerCount}>{500 - value.length}</small>
+        ) : null}
+      </span>
     </label>
   );
 }

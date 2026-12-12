@@ -637,3 +637,138 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* You, redrawn (owner, live bench, 11 Dec 2026): who you are on top, then
+   three equal buttons on one line (the theme, Report a bug, Log out), and the
+   organisation as itself, its logo and name. */
+.who[data-quick] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 8px;
+  padding: 6px 2px 4px;
+}
+
+/* On a computer: who you are, then Sign out under the name. */
+.who:not([data-quick]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.who:not([data-quick]) > .logOut {
+  grid-column: 1;
+  margin-left: 64px;
+}
+
+.whoTop {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.whoTop .avatar {
+  width: 52px;
+  height: 52px;
+  box-shadow:
+    0 0 0 3px var(--sx-elevated),
+    0 0 0 4px var(--sx-hairline);
+}
+
+.whoText b {
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+}
+
+.quick,
+.who[data-quick] > .logOut {
+  display: grid;
+  grid-column: auto;
+  justify-self: stretch;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  min-height: 68px;
+  padding: 10px 4px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+  line-height: var(--sx-leading-16);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+.quick > svg,
+.who[data-quick] > .logOut > svg {
+  color: var(--sx-accent);
+}
+
+.who[data-quick] > .logOut > svg {
+  color: var(--sx-bad);
+}
+
+.quick:active,
+.who[data-quick] > .logOut:active {
+  transform: scale(var(--sx-press-scale));
+}
+
+.quick:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.orgItem {
+  list-style: none;
+}
+
+.orgCard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  padding: 12px 14px;
+  color: var(--sx-ink);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.orgCard:active {
+  background: var(--sx-fill);
+}
+
+.orgCopy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.orgCopy b {
+  overflow: hidden;
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.orgCopy small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+.orgGo {
+  color: var(--sx-muted);
+}
+
+.orgItem + li {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+/* A long email breaks after its "@", never inside a word. */
+.whoTop .whoText small {
+  overflow-wrap: normal;
+  word-break: normal;
+}

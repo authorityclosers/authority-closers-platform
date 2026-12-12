@@ -21,30 +21,39 @@
  */
 
 import {
+  AlarmClock,
   ArrowRight,
+  BellRing,
+  Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
+  Clock,
+  Coffee,
+  MicOff,
   Phone,
+  PhoneMissed,
   RefreshCw,
-  RotateCcw,
-  Snowflake,
-  Target,
+  Rocket,
+  UserPlus,
+  UserX,
   Users,
-  CircleCheck,
-  Hourglass,
 } from "lucide-react";
 import Link from "next/link";
 import { createAvatar } from "@dicebear/core";
 import { micah } from "@dicebear/collection";
 import {
   useEffect,
+  useId,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from "react";
 
+import { displayName } from "../display-name";
 import { deskRequest, type LeadPage } from "../leads/leads-client";
 import {
   readEffort,
@@ -52,17 +61,11 @@ import {
   type SellerEffort,
   type SideEffort,
 } from "../performance/performance-client";
+import { haptic } from "../ui/haptics";
 import { Sheet } from "../ui/sheet";
 import { SideSelector, type Side } from "../ui/side-selector";
 import { breakLength } from "./home-today";
-import {
-  Count,
-  MetricPager,
-  MoreFigures,
-  minutes,
-  share,
-  type More,
-} from "./metric-pager";
+import { Count, FigureCard, minutes, share, type More } from "./metric-pager";
 import { leadsHref } from "./seller-home";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderNotice } from "../shell/calm/older/older-notice";
@@ -172,8 +175,9 @@ const LATE = (side: Side) =>
   `/leads?tab=all&due=late${side === "cold" ? "&side=cold" : ""}`;
 
 /** An unexplained gap of an hour or more: red. */
-const longGap = (seller: SellerEffort) =>
-  seller.breaks.some((gap) => !gap.planned && gap.minutes >= 60);
+const isLongGap = (gap: SellerEffort["breaks"][number]) =>
+  !gap.planned && gap.minutes >= 60;
+const longGap = (seller: SellerEffort) => seller.breaks.some(isLongGap);
 
 type Need = {
   key: string;
@@ -426,53 +430,107 @@ export function talkShort(seconds: number): string {
 
 /** How many working sellers Home lists; the rest are a tap away (piece 03). */
 const SELLERS_ON_HOME = 5;
+// Sellers not started on this side, shown before "Show all".
+const IDLE_SHOWN = 3;
 
-/** One seller's row: face, name and one quiet line, then their numbers in the
- *  table's columns. A zero is muted, never faded as if switched off. */
+function longCallGap(seller: SellerEffort) {
+  return worked(seller) ? seller.breaks.find(isLongGap) : undefined;
+}
+
+/** One seller's card (owner's pick B, live bench 11 Dec 2026): face, name and
+ *  their last call or a long gap on top, then Tried, Connected and Talk time in
+ *  three equal columns. A zero is muted, never faded as if switched off. */
 function SellerRow({
   seller,
   side,
   me,
   tone,
+  deck = false,
 }: {
   seller: SellerEffort;
   side: Side;
   me: string | null;
   tone: number | undefined;
+  /** In the swipe deck: one big card with the seller's connect ring. */
+  deck?: boolean;
 }) {
   const day = seller[side];
   const other: Side = side === "cold" ? "inbound" : "cold";
-  // A break is time between calls inside the working day: worth a line only when
+  const lastAt =
+    day.attempted && seller.last_call_at
+      ? CLOCK.format(new Date(seller.last_call_at))
+      : null;
+  const recent = lastAt
+    ? `Last call ${lastAt}`
+    : seller[other].attempted
+      ? `${seller[other].attempted} on ${other === "cold" ? "Cold" : "Inbound"}`
+      : "No calls yet";
+  // A gap is time between calls inside the working day: worth a chip only when
   // it was an hour or more and not a set break.
+  const unplanned = longCallGap(seller);
   const gap =
-    seller.inbound.attempted + seller.cold.attempted
-      ? seller.breaks[0]
-      : undefined;
-  const long = gap && !gap.planned && gap.minutes >= 60 ? gap : undefined;
-  const line = long
-    ? `Break ${breakLength(long.minutes)}`
-    : day.attempted && seller.last_call_at
-      ? `Last call ${CLOCK.format(new Date(seller.last_call_at))}`
-      : seller[other].attempted
-        ? `${seller[other].attempted} on ${other === "cold" ? "Cold" : "Inbound"}`
-        : "No calls yet";
+    unplanned && day.attempted
+      ? `Longest gap ${breakLength(unplanned.minutes)}`
+      : null;
+  const name = seller.person_id === me ? "You" : seller.name;
   return (
     <li>
-      <Link className={styles.sellerRow} href="/growth">
-        <span className={styles.rowWho}>
-          <span className={styles.rowFace} aria-hidden="true">
-            <Face seller={seller} tone={tone} />
-          </span>
-          <span className={styles.rowName}>
-            <strong>{seller.person_id === me ? "You" : seller.name}</strong>
-            <small data-warn={long ? "" : undefined}>{line}</small>
+      <Link
+        className={`${styles.sellerRow} ${styles.previewSeller}`}
+        href="/growth"
+      >
+        <span className={styles.sellerPreviewTop}>
+          <span className={styles.rowWho}>
+            {deck ? (
+              <SellerRing day={day}>
+                <Face seller={seller} tone={tone} />
+              </SellerRing>
+            ) : (
+              <span className={styles.rowFace} aria-hidden="true">
+                <Face seller={seller} tone={tone} />
+              </span>
+            )}
+            <span className={styles.previewName}>
+              <strong>{displayName(name)}</strong>
+            </span>
           </span>
         </span>
-        <b data-zero={!day.attempted || undefined}>{day.attempted}</b>
-        <b data-zero={!day.connected || undefined}>{day.connected}</b>
-        <b data-zero={!day.talk_seconds || undefined}>
-          {talkShort(day.talk_seconds)}
-        </b>
+        {/* Last call and the long gap share one line above the counts, so the
+            face and name keep their room (owner, live bench, 11 Dec 2026). */}
+        <span className={styles.sellerMeta}>
+          {lastAt ? (
+            <small aria-label={recent} title={recent}>
+              <Phone size={12} strokeWidth={2.4} aria-hidden="true" />
+              {lastAt}
+            </small>
+          ) : (
+            <small>{recent}</small>
+          )}
+          {gap ? (
+            <span className={styles.sellerStatus} data-gap="">
+              {gap}
+            </span>
+          ) : null}
+        </span>
+        <span className={styles.sellerCardStats}>
+          <span data-zero={!day.attempted || undefined}>
+            <b>{day.attempted}</b>
+            <small>Tried</small>
+          </span>
+          <span data-zero={!day.connected || undefined}>
+            <b>
+              {day.connected}
+              {deck && day.attempted ? (
+                <em> · {Math.round((day.connected / day.attempted) * 100)}%</em>
+              ) : null}
+            </b>
+            <small>Connected</small>
+          </span>
+          <span data-zero={!day.talk_seconds || undefined}>
+            <b>{minutes(day.talk_seconds)}</b>
+            <small>Talk time</small>
+          </span>
+        </span>
       </Link>
     </li>
   );
@@ -483,7 +541,10 @@ function Sellers({
   side,
   me,
   chosenDay = null,
+  manages = false,
 }: {
+  /** May invite people (a Viewer sees no invite link; bug review, 12 Dec 2026). */
+  manages?: boolean;
   effort: Effort | null;
   side: Side;
   /** The viewer: their own row reads You. */
@@ -493,17 +554,46 @@ function Sellers({
 }) {
   // The sellers with no calls on this side: one row until opened.
   const [idleOpen, setIdleOpen] = useState(false);
+  const idleListId = useId();
   if (!effort) return <div className={styles.loading} aria-busy="true" />;
   const sellers = [...effort.sellers].sort(
     (a, b) => b[side].attempted - a[side].attempted,
   );
+  // No one here yet: say who shows here and offer the one way to fix it
+  // (owner, live bench, 11 Dec 2026: "needs a call to action, an easy way
+  // to add a seller"). Members opens with its invite form (?invite=1).
   if (!sellers.length)
-    return <p className={styles.quiet}>No sellers on this side yet.</p>;
+    return (
+      <div className={styles.noSellers}>
+        <span className={styles.noSellersArt} aria-hidden="true">
+          <UserPlus size={22} strokeWidth={2.2} />
+        </span>
+        <span className={styles.noSellersWords}>
+          <b>No sellers on {side === "cold" ? "Cold" : "Inbound"} yet</b>
+          <small>
+            {manages ? "Invite your team: each" : "Each"} seller&rsquo;s calls,
+            talk time and follow-ups show here.
+          </small>
+        </span>
+        {manages ? (
+          <Link
+            className={styles.noSellersGo}
+            href="/organisation?tab=members&invite=1"
+          >
+            <UserPlus size={16} strokeWidth={2.4} aria-hidden="true" />
+            Invite a seller
+          </Link>
+        ) : null}
+      </div>
+    );
   const tones = faceTones(sellers);
   const sideName = side === "cold" ? "Cold" : "Inbound";
   const working = sellers.filter((seller) => seller[side].attempted > 0);
   const idle = sellers.filter((seller) => !seller[side].attempted);
   const shown = working.slice(0, SELLERS_ON_HOME);
+  // The viewer always sees their own card among the five.
+  const viewer = working.find((seller) => seller.person_id === me);
+  if (viewer && !shown.includes(viewer)) shown[shown.length - 1] = viewer;
   return (
     <>
       <p className={styles.sellersNote}>
@@ -515,14 +605,28 @@ function Sellers({
         </span>
       </p>
       <div className={styles.sellerTable}>
-        <div className={styles.sellerHead} aria-hidden="true">
-          <span>Seller</span>
-          <span>Tried</span>
-          <span>Connected</span>
-          <span>Talk</span>
-        </div>
         {shown.length ? (
-          <ul className={styles.sellerRows} aria-label="Each seller today">
+          <SellerDeck
+            label={
+              chosenDay
+                ? `Each seller · ${dayName(chosenDay)}`
+                : "Each seller today"
+            }
+            people={shown.map((seller) => ({
+              key: seller.person_id,
+              name: seller.person_id === me ? "You" : displayName(seller.name),
+              calls: seller[side].attempted,
+              connected: seller[side].connected,
+            }))}
+            team={working.reduce(
+              (sum, seller) => ({
+                calls: sum.calls + seller[side].attempted,
+                connected: sum.connected + seller[side].connected,
+              }),
+              { calls: 0, connected: 0 },
+            )}
+            ranks={working.map((seller) => seller.person_id)}
+          >
             {shown.map((seller) => (
               <SellerRow
                 key={seller.person_id}
@@ -530,45 +634,89 @@ function Sellers({
                 side={side}
                 me={me}
                 tone={tones.get(seller.person_id)}
+                deck
               />
             ))}
-          </ul>
+          </SellerDeck>
         ) : null}
         {idle.length ? (
-          <div className={styles.idleGroup} data-open={idleOpen || undefined}>
-            <button
-              type="button"
-              className={styles.idleRow}
-              aria-expanded={idleOpen}
-              onClick={() => setIdleOpen((open) => !open)}
-            >
-              <span className={styles.idleFaces} aria-hidden="true">
-                {idle.slice(0, 5).map((seller) => (
-                  <span key={seller.person_id}>
-                    <Face seller={seller} tone={tones.get(seller.person_id)} />
-                  </span>
-                ))}
-              </span>
-              <span className={styles.idleWords}>
-                {idle.length} {idle.length === 1 ? "seller" : "sellers"} with no{" "}
-                {sideName.toLowerCase()} calls {chosenDay ? "that day" : "yet"}
-              </span>
-              <ChevronDown size={18} strokeWidth={2.25} aria-hidden="true" />
-            </button>
-            <div className={styles.idleMore}>
-              <ul aria-label={`No ${sideName.toLowerCase()} calls`}>
-                {idle.map((seller) => (
-                  <SellerRow
-                    key={seller.person_id}
-                    seller={seller}
-                    side={side}
-                    me={me}
-                    tone={tones.get(seller.person_id)}
-                  />
-                ))}
-              </ul>
-            </div>
-          </div>
+          <section className={styles.notStarted} aria-labelledby={idleListId}>
+            <h3 id={idleListId}>
+              Not started on {sideName}
+              <span>{idle.length}</span>
+            </h3>
+            <ul>
+              {(idleOpen ? idle : idle.slice(0, IDLE_SHOWN)).map((seller) => {
+                const other: Side = side === "cold" ? "inbound" : "cold";
+                const elsewhere = seller[other].attempted;
+                return (
+                  <li key={seller.person_id}>
+                    <span className={styles.rowFace} aria-hidden="true">
+                      <Face
+                        seller={seller}
+                        tone={tones.get(seller.person_id)}
+                      />
+                    </span>
+                    <span className={styles.notStartedWho}>
+                      <strong>
+                        {seller.person_id === me
+                          ? "You"
+                          : displayName(seller.name)}
+                      </strong>
+                      <small>
+                        {elsewhere
+                          ? `${elsewhere} ${elsewhere === 1 ? "call" : "calls"} on ${other === "cold" ? "Cold" : "Inbound"}`
+                          : chosenDay
+                            ? "No calls that day"
+                            : "No calls yet today"}
+                        {/* Late follow-ups as a small chip of their own
+                            that never breaks mid-word (owner, live bench,
+                            11 Dec 2026). */}
+                        {seller.tasks_late ? (
+                          <em
+                            title={`${seller.tasks_late} follow-up${seller.tasks_late === 1 ? "" : "s"} late`}
+                          >
+                            <AlarmClock
+                              size={12}
+                              strokeWidth={2.4}
+                              aria-hidden="true"
+                            />
+                            {seller.tasks_late} late
+                          </em>
+                        ) : null}
+                      </small>
+                    </span>
+                    <Link
+                      className={styles.notStartedGo}
+                      href={leadsHref(side, {
+                        tab: "all",
+                        seller: seller.person_id,
+                      })}
+                      aria-label={`${displayName(seller.name)}'s ${sideName} leads`}
+                    >
+                      Leads
+                      <ChevronRight
+                        size={16}
+                        strokeWidth={2.25}
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+            {idle.length > IDLE_SHOWN ? (
+              <button
+                type="button"
+                className={styles.notStartedMore}
+                aria-expanded={idleOpen}
+                onClick={() => setIdleOpen((open) => !open)}
+              >
+                {idleOpen ? "Show fewer" : `Show all ${idle.length}`}
+                <ChevronDown size={16} strokeWidth={2.25} aria-hidden="true" />
+              </button>
+            ) : null}
+          </section>
         ) : null}
         {working.length > SELLERS_ON_HOME ? (
           <Link className={styles.viewAll} href="/growth">
@@ -581,43 +729,274 @@ function Sellers({
   );
 }
 
-function Split({ effort }: { effort: Effort | null }) {
-  const column = (side: Side, day: SideEffort | undefined) => {
-    const Icon = side === "inbound" ? ArrowRight : Snowflake;
-    return (
-      <div className={styles.splitSide} data-side={side}>
-        <span className={styles.splitName}>
-          <span className={styles.splitIcon} aria-hidden="true">
-            <Icon size={18} strokeWidth={2.25} />
-          </span>
-          {side === "inbound" ? "Inbound" : "Cold"}
-        </span>
-        <dl>
-          <div>
-            <dt>Tried</dt>
-            <dd>{day ? day.attempted.toLocaleString("en-IN") : "–"}</dd>
-          </div>
-          <div>
-            <dt>Connected</dt>
-            <dd>{day ? day.connected.toLocaleString("en-IN") : "–"}</dd>
-          </div>
-          <div>
-            <dt>Talk time</dt>
-            <dd>{day ? minutes(day.talk_seconds) : "–"}</dd>
-          </div>
-        </dl>
-        {/* Calls whose outcome the phone never told us: their own count. */}
-        <p className={styles.splitFoot}>
-          <span>Unknown outcomes</span>
-          <b>{day ? (day.unknown ?? 0).toLocaleString("en-IN") : "–"}</b>
-        </p>
-      </div>
-    );
+/** A seller's face inside their connect ring (owner, live bench, 11 Dec
+ *  2026): the green arc is the share of tried calls that connected, the same
+ *  rate the Connected count beside it gives in words. */
+function SellerRing({
+  day,
+  children,
+}: {
+  day: SellerEffort[Side];
+  children: ReactNode;
+}) {
+  const rate = day.attempted ? day.connected / day.attempted : 0;
+  return (
+    <span className={styles.sellerRing} aria-hidden="true">
+      <svg viewBox="0 0 120 120">
+        <circle className={styles.ringTrack} cx="60" cy="60" r="55" />
+        <circle
+          className={styles.ringDone}
+          cx="60"
+          cy="60"
+          r="55"
+          style={
+            {
+              "--ring-full": FACE_RING,
+              "--ring-off": FACE_RING * (1 - rate),
+            } as CSSProperties
+          }
+        />
+      </svg>
+      <span className={styles.ringFace}>{children}</span>
+    </span>
+  );
+}
+
+const FACE_RING = 2 * Math.PI * 55;
+
+/**
+ * Each seller today as a deck (owner, live bench, 11 Dec 2026): one seller's
+ * day per card, swiped sideways; the card nearest the middle is the one on,
+ * the phone ticks once as a new card lands, only for a swipe the person made
+ * on the deck (never while the page scrolls past it). The faces under it are
+ * a dock that follows the swipe and moves to a card when tapped. The first
+ * time the deck comes into view it nudges once, to show there is more.
+ */
+function SellerDeck({
+  label,
+  people,
+  team,
+  ranks,
+  children,
+}: {
+  label: string;
+  /** Each card's seller, in order, with their calls on this side. */
+  people: readonly {
+    key: string;
+    name: string;
+    calls: number;
+    connected: number;
+  }[];
+  /** The whole team's calls on this side, to compare the card with. */
+  team: { calls: number; connected: number };
+  /** Every seller with calls, most calls first: the card's rank. */
+  ranks: readonly string[];
+  children: ReactNode;
+}) {
+  const track = useRef<HTMLUListElement>(null);
+  const touched = useRef(false);
+  const [active, setActive] = useState(0);
+  // The deck's sellers, by who they are: a refresh that reorders them, or
+  // the other side's cards, marks the middle card again (bug review, 12 Dec
+  // 2026: every card stayed dimmed after Inbound | Cold).
+  const who = people.map((person) => person.key).join("|");
+  useEffect(() => {
+    const list = track.current;
+    if (!list) return;
+    let frame = 0;
+    let rest = 0;
+    let current = -1;
+    const pick = () => {
+      frame = 0;
+      const cards = [...list.children] as HTMLElement[];
+      const middle = list.scrollLeft + list.clientWidth / 2;
+      let best = 0;
+      let distance = Infinity;
+      cards.forEach((card, index) => {
+        const away = Math.abs(card.offsetLeft + card.offsetWidth / 2 - middle);
+        if (away < distance) {
+          distance = away;
+          best = index;
+        }
+      });
+      if (best === current) return;
+      cards.forEach((card, index) =>
+        card.toggleAttribute("data-on", index === best),
+      );
+      if (current !== -1 && touched.current) haptic("tap");
+      current = best;
+      setActive(best);
+    };
+    const onScroll = () => {
+      frame ||= window.requestAnimationFrame(pick);
+    };
+    const touch = () => {
+      touched.current = true;
+      window.clearTimeout(rest);
+    };
+    const settle = () => {
+      window.clearTimeout(rest);
+      rest = window.setTimeout(() => (touched.current = false), 400);
+    };
+    pick();
+    list.addEventListener("scroll", onScroll, { passive: true });
+    list.addEventListener("pointerdown", touch, { passive: true });
+    list.addEventListener("touchstart", touch, { passive: true });
+    list.addEventListener("scrollend", settle);
+    list.addEventListener("touchend", settle, { passive: true });
+    // The first time the deck is in view this visit: one small nudge.
+    let nudge: IntersectionObserver | null = null;
+    let back = 0;
+    const still = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    if (!still && people.length > 1 && !sessionStorage.getItem(NUDGED)) {
+      nudge = new IntersectionObserver(
+        ([entry]) => {
+          if (!entry?.isIntersecting) return;
+          nudge?.disconnect();
+          sessionStorage.setItem(NUDGED, "1");
+          list.scrollBy({ left: 64, behavior: "smooth" });
+          back = window.setTimeout(
+            () => list.scrollTo({ left: 0, behavior: "smooth" }),
+            520,
+          );
+        },
+        { threshold: 0.8 },
+      );
+      nudge.observe(list);
+    }
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(rest);
+      window.clearTimeout(back);
+      nudge?.disconnect();
+      list.removeEventListener("scroll", onScroll);
+      list.removeEventListener("pointerdown", touch);
+      list.removeEventListener("touchstart", touch);
+      list.removeEventListener("scrollend", settle);
+      list.removeEventListener("touchend", settle);
+    };
+  }, [who, people.length]);
+  const go = (index: number) => {
+    const list = track.current;
+    const card = list?.children[index] as HTMLElement | undefined;
+    if (!list || !card) return;
+    list.scrollTo({
+      left: card.offsetLeft + card.offsetWidth / 2 - list.clientWidth / 2,
+      behavior: "smooth",
+    });
   };
   return (
-    <div className={styles.split}>
-      {column("inbound", effort?.inbound)}
-      {column("cold", effort?.cold)}
+    <div className={styles.deck}>
+      <ul
+        ref={track}
+        className={`${styles.sellerRows} ${styles.deckTrack}`}
+        aria-label={label}
+      >
+        {children}
+      </ul>
+      {people.length ? (
+        <DeckInfo
+          person={people[active] ?? people[0]!}
+          rank={ranks.indexOf((people[active] ?? people[0]!).key) + 1}
+          of={ranks.length}
+          team={team}
+          onStep={
+            people.length > 1
+              ? (step) => {
+                  const next = Math.min(
+                    people.length - 1,
+                    Math.max(0, active + step),
+                  );
+                  if (next === active) return;
+                  haptic("tap");
+                  go(next);
+                }
+              : null
+          }
+          atStart={active === 0}
+          atEnd={active === people.length - 1}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+const NUDGED = "sx.seller-deck-nudged";
+
+const ORDINAL = new Intl.PluralRules("en-IN", { type: "ordinal" });
+const SUFFIX: Record<string, string> = {
+  one: "st",
+  two: "nd",
+  few: "rd",
+  other: "th",
+};
+
+/**
+ * Under the deck (owner, live bench, 11 Dec 2026: the faces were not needed):
+ * how the seller on the card stands in the team, and a step either way for
+ * those who would rather tap than swipe.
+ */
+function DeckInfo({
+  person,
+  rank,
+  of,
+  team,
+  onStep,
+  atStart,
+  atEnd,
+}: {
+  person: { name: string; calls: number; connected: number };
+  rank: number;
+  of: number;
+  team: { calls: number; connected: number };
+  onStep: ((step: number) => void) | null;
+  atStart: boolean;
+  atEnd: boolean;
+}) {
+  const rate = person.calls
+    ? Math.round((person.connected / person.calls) * 100)
+    : 0;
+  const teamRate = team.calls
+    ? Math.round((team.connected / team.calls) * 100)
+    : 0;
+  const place =
+    rank === 1
+      ? "Most calls"
+      : `${rank}${SUFFIX[ORDINAL.select(rank)] ?? "th"} in calls`;
+  return (
+    <div className={styles.deckInfo}>
+      {onStep ? (
+        <button
+          type="button"
+          aria-label="Previous seller"
+          disabled={atStart}
+          onClick={() => onStep(-1)}
+        >
+          <ChevronLeft size={18} strokeWidth={2.25} aria-hidden="true" />
+        </button>
+      ) : null}
+      <p aria-live="polite">
+        <strong>
+          {place}
+          {of > 1 && rank > 1 ? ` of ${of}` : ""}
+        </strong>
+        <span data-tone={rate >= teamRate ? "up" : "down"}>
+          {rate}% picked up
+        </span>
+        <small>team {teamRate}%</small>
+      </p>
+      {onStep ? (
+        <button
+          type="button"
+          aria-label="Next seller"
+          disabled={atEnd}
+          onClick={() => onStep(1)}
+        >
+          <ChevronRight size={18} strokeWidth={2.25} aria-hidden="true" />
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -673,33 +1052,449 @@ export function noCallsRingWord(side: Side, effort: Effort | null): string {
     : "No calls";
 }
 
-const FACES_KEY = "sx:home-floor-faces";
-const subscribeNothing = () => () => {};
-const readKeptFaces = (): string | null => {
-  try {
-    return window.localStorage.getItem(FACES_KEY);
-  } catch {
-    return null;
-  }
+/** One clock for the ring's middle and its name, so they turn together:
+ *  "a" (connected) then "b" (picked up), every 3.5 s; still when motion is
+ *  reduced or there is nothing to turn to. */
+function useRingTurn(on: boolean): "a" | "b" {
+  const [face, setFace] = useState<"a" | "b">("a");
+  useEffect(() => {
+    if (!on) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible")
+        setFace((was) => (was === "a" ? "b" : "a"));
+    }, 3500);
+    return () => window.clearInterval(timer);
+  }, [on]);
+  return on ? face : "a";
+}
+
+/**
+ * The team's numbers as a deck of panels (owner, live bench, 11 Dec 2026):
+ * swipe sideways, each settles with a tick; the deck takes the height of the
+ * panel in front. It never turns by itself; left alone on its first panel for
+ * a while, it nudges, like a game asking for a swipe, now and then (at most six
+ * times a visit), until someone swipes.
+ */
+function TopDeck({
+  label,
+  panels,
+  aside = null,
+}: {
+  label: string;
+  /** Beside the dots: when the numbers were read. */
+  aside?: ReactNode;
+  panels: readonly { key: string; label: string; content: ReactNode }[];
+}) {
+  const track = useRef<HTMLUListElement>(null);
+  const shell = useRef<HTMLDivElement>(null);
+  const touched = useRef(false);
+  const [active, setActive] = useState(0);
+  useEffect(() => {
+    const list = track.current;
+    const deck = shell.current;
+    if (!list || !deck) return;
+    let frame = 0;
+    let rest = 0;
+    let idle = 0;
+    let hintOff = 0;
+    let current = -1;
+    let seen = false;
+    let swiped = false;
+    let nudges = 0;
+    const still = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    // Every card the same height while the deck moves (the shortest one's);
+    // the card it lands on then opens to its full height (owner, live
+    // bench, 11 Dec 2026: "same length while scrolling, then extend").
+    let settleTimer = 0;
+    const faces = () =>
+      [...list.children]
+        .map((card) => card.firstElementChild)
+        .filter(Boolean) as HTMLElement[];
+    // A card's whole height, border included, however much is folded away.
+    // Its height once open: what a folded part ([data-fold-hide], the
+    // Calls card's pick-up line) hides is counted too.
+    const full = (face: HTMLElement) =>
+      face.scrollHeight +
+      face.offsetHeight -
+      face.clientHeight +
+      [...face.querySelectorAll<HTMLElement>("[data-fold-hide]")].reduce(
+        (sum, part) => sum + part.scrollHeight - part.clientHeight,
+        0,
+      );
+    const fold = () => {
+      const tallest = faces().map(full);
+      if (!tallest.length) return;
+      list.style.setProperty("--deck-fold", `${Math.min(...tallest)}px`);
+    };
+    const open = (index: number) => {
+      [...list.children].forEach((card, at) => {
+        const face = card.firstElementChild as HTMLElement | null;
+        const opening = at === index && !card.hasAttribute("data-open");
+        if (at === index && face) {
+          // Read its open height with no motion, put it back folded, then
+          // open it: one smooth move from folded to open (owner, 11 Dec 2026).
+          card.setAttribute("data-measure", "");
+          card.setAttribute("data-open", "");
+          face.style.setProperty("--deck-open", `${full(face)}px`);
+          if (opening) {
+            card.removeAttribute("data-open");
+            void face.offsetHeight;
+          }
+          card.removeAttribute("data-measure");
+          void face.offsetHeight;
+        }
+        card.toggleAttribute("data-open", at === index);
+      });
+    };
+    const fit = () => {
+      const card = list.children[Math.max(0, current)] as
+        | HTMLElement
+        | undefined;
+      if (!card) return;
+      // A content-box height: the track's padding, room for the cards'
+      // shadows, sits outside it.
+      list.style.height = `${card.offsetHeight}px`;
+    };
+    const landed = () => {
+      window.clearTimeout(settleTimer);
+      // Which card is in front now, even if no frame ran while it moved.
+      window.cancelAnimationFrame(frame);
+      pick();
+      fold();
+      open(Math.max(0, current));
+    };
+    const sizes = new ResizeObserver(fit);
+    [...list.children].forEach((card) => sizes.observe(card));
+    const content = new ResizeObserver(() => {
+      fold();
+      if (list.querySelector(":scope > [data-open]")) open(current);
+    });
+    const watchParts = () =>
+      faces().forEach((face) =>
+        [...face.children].forEach((part) => content.observe(part)),
+      );
+    watchParts();
+    // A part that arrives later (the Calls card's pick-up bar, once there are
+    // calls) is watched too, so an open card grows with it (bug review, 12
+    // Dec 2026: its bottom rows were cut).
+    const arrivals = new MutationObserver(() => {
+      watchParts();
+      fold();
+      if (list.querySelector(":scope > [data-open]")) open(current);
+    });
+    faces().forEach((face) => arrivals.observe(face, { childList: true }));
+    const pick = () => {
+      frame = 0;
+      const cards = [...list.children] as HTMLElement[];
+      const middle = list.scrollLeft + list.clientWidth / 2;
+      let best = 0;
+      let distance = Infinity;
+      cards.forEach((card, index) => {
+        const away = Math.abs(card.offsetLeft + card.offsetWidth / 2 - middle);
+        if (away < distance) {
+          distance = away;
+          best = index;
+        }
+      });
+      if (best === current) return;
+      cards.forEach((card, index) =>
+        card.toggleAttribute("data-on", index === best),
+      );
+      if (current !== -1 && touched.current) {
+        haptic("tap");
+        swiped = true;
+      }
+      current = best;
+      setActive(best);
+      fit();
+    };
+    // Left alone on the first panel while in view: a nudge, then rest.
+    const wait = (after: number) => {
+      window.clearTimeout(idle);
+      if (still || panels.length < 2 || swiped || nudges >= 6) return;
+      idle = window.setTimeout(() => {
+        if (!seen || current !== 0 || touched.current) return wait(8000);
+        nudges += 1;
+        deck.setAttribute("data-hint", "");
+        list.scrollBy({ left: 64, behavior: "smooth" });
+        window.setTimeout(
+          () => list.scrollTo({ left: 0, behavior: "smooth" }),
+          520,
+        );
+        window.clearTimeout(hintOff);
+        hintOff = window.setTimeout(
+          () => deck.removeAttribute("data-hint"),
+          2400,
+        );
+        wait(24000);
+      }, after);
+    };
+    const onScroll = () => {
+      frame ||= window.requestAnimationFrame(pick);
+      // Moving: every card at the fold; landing opens the one in front.
+      if (touched.current) open(-1);
+      window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(landed, 160);
+    };
+    const touch = () => {
+      touched.current = true;
+      window.clearTimeout(rest);
+      deck.removeAttribute("data-hint");
+      wait(8000);
+    };
+    const settle = () => {
+      window.clearTimeout(rest);
+      rest = window.setTimeout(() => (touched.current = false), 400);
+    };
+    const onScrollEnd = () => {
+      settle();
+      landed();
+    };
+    const view = new IntersectionObserver(
+      ([entry]) => {
+        seen = Boolean(entry?.isIntersecting);
+      },
+      { threshold: 0.6 },
+    );
+    view.observe(list);
+    pick();
+    landed();
+    wait(6000);
+    list.addEventListener("scroll", onScroll, { passive: true });
+    list.addEventListener("pointerdown", touch, { passive: true });
+    list.addEventListener("touchstart", touch, { passive: true });
+    list.addEventListener("scrollend", onScrollEnd);
+    list.addEventListener("touchend", settle, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(rest);
+      window.clearTimeout(idle);
+      window.clearTimeout(hintOff);
+      window.clearTimeout(settleTimer);
+      sizes.disconnect();
+      arrivals.disconnect();
+      content.disconnect();
+      view.disconnect();
+      list.removeEventListener("scroll", onScroll);
+      list.removeEventListener("pointerdown", touch);
+      list.removeEventListener("touchstart", touch);
+      list.removeEventListener("scrollend", onScrollEnd);
+      list.removeEventListener("touchend", settle);
+    };
+  }, [panels.length]);
+  const go = (index: number) => {
+    const list = track.current;
+    const card = list?.children[index] as HTMLElement | undefined;
+    if (!list || !card) return;
+    const still = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    list.scrollTo({
+      left: card.offsetLeft - (list.clientWidth - card.offsetWidth) / 2,
+      behavior: still ? "auto" : "smooth",
+    });
+  };
+  return (
+    <div
+      ref={shell}
+      className={styles.topDeck}
+      aria-roledescription="carousel"
+      aria-label={label}
+    >
+      <ul ref={track} className={styles.topTrack} data-deck="">
+        {panels.map((panel, index) => (
+          <li
+            key={panel.key}
+            aria-label={`${panel.label}, ${index + 1} of ${panels.length}`}
+            aria-roledescription="slide"
+            inert={index !== active || undefined}
+          >
+            {panel.content}
+          </li>
+        ))}
+      </ul>
+      {panels.length > 1 ? (
+        <div className={styles.topDots} role="tablist" aria-label={label}>
+          {panels.map((panel, index) => (
+            <button
+              key={panel.key}
+              type="button"
+              role="tab"
+              aria-selected={index === active}
+              onClick={() => {
+                haptic("tap");
+                go(index);
+              }}
+            >
+              <span>{panel.label}</span>
+            </button>
+          ))}
+          {aside ? <span className={styles.topAside}>{aside}</span> : null}
+          <span className={styles.topSwipe} aria-hidden="true">
+            Swipe
+            <ChevronRight size={14} strokeWidth={2.4} />
+          </span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Each job's face: its icon, a short name, why it matters and the one verb
+ *  that does it. */
+const NEED_LOOK: Record<
+  string,
+  { Icon: typeof Clock; title: string; why: string; verb: string; cta: string }
+> = {
+  missed: {
+    Icon: PhoneMissed,
+    title: "Missed calls",
+    why: "Nobody called them back",
+    verb: "Call back",
+    cta: "Call them back",
+  },
+  late: {
+    Icon: AlarmClock,
+    title: "Overdue follow-ups",
+    why: "Past their promised time",
+    verb: "Call",
+    cta: "Call them now",
+  },
+  fresh: {
+    Icon: Rocket,
+    title: "New leads to call",
+    why: "Going cold while they wait",
+    verb: "Call",
+    cta: "Call them now",
+  },
+  unowned: {
+    Icon: UserX,
+    title: "Leads with no owner",
+    why: "Nobody is working these",
+    verb: "Assign",
+    cta: "Give them a seller",
+  },
+  gaps: {
+    Icon: Coffee,
+    title: "Long breaks",
+    why: "1 h+ without a call",
+    verb: "See who",
+    cta: "See who",
+  },
+  recordings: {
+    Icon: MicOff,
+    title: "Calls with no recording",
+    why: "Nothing to analyse yet",
+    verb: "Check",
+    cta: "Check the calls",
+  },
 };
 
-/** How many faces the floor drew last on this device: seven, the most it
- *  draws, until it has drawn once. */
-function useKeptFaces(drawn: number | null): number {
-  const kept = useSyncExternalStore(
-    subscribeNothing,
-    readKeptFaces,
-    () => null,
+/** The lead figure a job stands for, so each count shows once (owner, live
+ *  bench, 11 Dec 2026: "merge them"). */
+const NEED_FIGURE: Record<string, string> = {
+  late: "late",
+  fresh: "new",
+  unowned: "unowned",
+};
+
+function NeedRow({
+  need,
+  first,
+  figure,
+}: {
+  need: Need;
+  first: boolean;
+  figure?: More;
+}) {
+  const look = NEED_LOOK[need.key] ?? {
+    Icon: BellRing,
+    title: need.label,
+    why: need.note ?? "",
+    verb: "Open",
+    cta: "Open",
+  };
+  return (
+    <Link
+      className={styles.need}
+      href={need.href}
+      title={need.label}
+      data-need={need.key}
+      data-figure={figure?.key}
+      data-red={figure ? figure.red || undefined : undefined}
+      data-tone={need.tone}
+      data-first={first || undefined}
+    >
+      <span className={styles.needIcon} aria-hidden="true">
+        <look.Icon size={first ? 22 : 18} strokeWidth={2.1} />
+      </span>
+      <span className={styles.needWhat}>
+        <span className={styles.needTitle}>{look.title}</span>
+        {look.why ? <small>{look.why}</small> : null}
+      </span>
+      <span className={styles.needCount}>
+        <strong>{need.count.toLocaleString("en-IN")}</strong>
+        {/* The count and a round arrow on one line, centred on the row
+            (owner, live bench, 11 Dec 2026: "3" over "Call ›" sat out of
+            line); the verb stays for screen readers. */}
+        {first ? null : (
+          <span className={styles.needArrow}>
+            <span className={styles.needVerb}>{look.verb}</span>
+            <ChevronRight size={16} strokeWidth={2.6} aria-hidden="true" />
+          </span>
+        )}
+      </span>
+      {first ? (
+        <span className={styles.needGo}>
+          {look.cta}
+          <ArrowRight size={16} strokeWidth={2.4} aria-hidden="true" />
+        </span>
+      ) : null}
+    </Link>
   );
-  useEffect(() => {
-    if (drawn === null) return;
-    try {
-      window.localStorage.setItem(FACES_KEY, String(drawn));
-    } catch {
-      // Not kept this time; the next visit holds room for seven.
-    }
-  }, [drawn]);
-  return kept !== null && /^[0-7]$/.test(kept) ? Number(kept) : 7;
+}
+
+/** The lead counts no job above already shows: the open leads, and any queue
+ *  at zero, as small chips under the jobs. */
+function LeadStrip({ figures }: { figures: More[] }) {
+  if (!figures.length) return null;
+  // Every figure zero: one calm strip that says so (owner, live bench,
+  // 11 Dec 2026: three "0" pills overflowed and looked broken).
+  const clear = figures.every((figure) => figure.value === "0");
+  return (
+    <div className={styles.leadStrip} data-clear={clear || undefined}>
+      {clear ? (
+        <p className={styles.leadClear}>
+          <Check size={14} strokeWidth={2.8} aria-hidden="true" />
+          All caught up
+        </p>
+      ) : null}
+      {figures.map((figure) => (
+        <Link
+          key={figure.key}
+          href={figure.href ?? "/leads"}
+          className={styles.leadChip}
+          title={figure.help}
+          data-figure={figure.key}
+          data-red={figure.red || undefined}
+          data-zero={figure.value === "0" || undefined}
+        >
+          {/* A tile: the number over its name (owner, live bench, 11 Dec
+              2026); it never overflows at 360 px. */}
+          <strong
+            aria-busy={figure.value === null || undefined}
+            data-wait={figure.value === null || undefined}
+          >
+            {figure.value ?? "\u2013"}
+          </strong>
+          <span className={styles.leadChipName}>{figure.label}</span>
+        </Link>
+      ))}
+    </div>
+  );
 }
 
 /** Called today, on either lead type (17_18_Hero_Spec.md: participation spans
@@ -757,7 +1552,6 @@ function Character({ id, name }: { id: string; name: string }) {
 const Wait = () => <i className={styles.wait} aria-hidden="true" />;
 
 /** How many faces the team's row shows at once on a phone (four 44 px cells). */
-const FACES_IN_VIEW = 4;
 
 /** The floor at a glance (owner's chosen Home, 01_Home.png; faces from
  *  17_Hero_Team_Faces; critique 02, 15 Nov 2026). Left: the connected ring, whose
@@ -795,7 +1589,14 @@ function ShareRing({
   );
 }
 
-type Explaining = "ring" | "calls" | "rate" | "sellers" | "worked" | "notyet";
+type Explaining =
+  | "ring"
+  | "leads"
+  | "calls"
+  | "rate"
+  | "sellers"
+  | "worked"
+  | "notyet";
 
 /** owner 15 Nov: a calm bottom sheet that says what a number means, with the detail
  *  behind it and "See all" for the full page. Slides up, fades the page behind. */
@@ -814,7 +1615,12 @@ function ExplainSheet({
 }: {
   what: Explaining | null;
   onClose: () => void;
-  day: { attempted: number; connected: number } | null;
+  day: {
+    attempted: number;
+    connected: number;
+    eligible?: number;
+    leads_attempted?: number;
+  } | null;
   notConnected: number;
   unknown: number;
   rate: number;
@@ -851,6 +1657,12 @@ function ExplainSheet({
       href: `${calls}&outcome=connected`,
       see: "See connected calls",
     },
+    leads: {
+      title: "Total leads",
+      line: `${day?.eligible ?? 0} leads open now or called today; ${day?.leads_attempted ?? 0} of them called today.`,
+      href: leadsHref(side, { tab: "all" }),
+      see: "See all leads",
+    },
     calls: {
       title: "Total calls",
       line: `Every call the team made today: ${total}.`,
@@ -884,6 +1696,9 @@ function ExplainSheet({
   };
   const h = head[k];
   const split = k === "ring" || k === "calls" || k === "rate";
+  const leadsOpen = Math.max(day?.eligible ?? 0, 0);
+  const leadsCalled = Math.min(day?.leads_attempted ?? 0, leadsOpen);
+  const leadShare = leadsOpen ? Math.round((leadsCalled / leadsOpen) * 100) : 0;
   return (
     <Sheet
       open={what !== null}
@@ -957,6 +1772,37 @@ function ExplainSheet({
             </>
           ) : null}
         </>
+      ) : k === "leads" ? (
+        // Total leads: the leads, not the sellers (bug review, 12 Dec 2026:
+        // it listed every seller as Worked or Not yet).
+        <>
+          <div className={styles.explainBar} aria-hidden="true">
+            <i data-k="on" style={{ width: `${leadShare}%` }} />
+            <i data-k="off" style={{ width: `${100 - leadShare}%` }} />
+          </div>
+          <dl className={styles.explainRows}>
+            <div>
+              <dt>
+                <i data-k="on" />
+                Called today
+              </dt>
+              <dd>
+                {leadsCalled}
+                <small>{leadShare}%</small>
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <i data-k="off" />
+                Not called yet
+              </dt>
+              <dd>
+                {leadsOpen - leadsCalled}
+                <small>{100 - leadShare}%</small>
+              </dd>
+            </div>
+          </dl>
+        </>
       ) : (
         <ul className={styles.explainPeople}>
           {people.map((x, n) => (
@@ -999,8 +1845,6 @@ function FloorHero({
   const rate = day && day.attempted ? day.connected / day.attempted : 0;
   const none = day !== null && day.attempted === 0;
   const sellers = effort?.sellers ?? [];
-  // Until the team's numbers land, the faces drawn last time hold their room unseen.
-  const faces = useKeptFaces(effort ? sellers.length : null);
   const tones = faceTones(sellers);
   // Worked first, each group in the engine's own order.
   const done = sellers.filter(worked);
@@ -1008,9 +1852,13 @@ function FloorHero({
   const calls = `/analysis/calls?day=today&team=1&side=${side}`;
   // owner 15 Nov: a tap explains, in a sheet; "See all" opens the full page.
   const [explain, setExplain] = useState<Explaining | null>(null);
+  const flipping = Boolean(day && day.attempted);
+  const showing = useRingTurn(flipping);
   return (
     <section
       className={styles.hero}
+      data-side={side}
+      data-look="one"
       aria-busy={effort ? undefined : true}
       aria-label={`Today's calls on ${side === "cold" ? "Cold" : "Inbound"}`}
     >
@@ -1047,162 +1895,100 @@ function FloorHero({
               />
             </svg>
             <span className={styles.ringText}>
-              <strong>
-                {day ? (
-                  <Count
-                    value={String(day.connected)}
-                    reveal={!past}
-                    context={countFor}
-                  />
-                ) : (
-                  <Wait />
-                )}
-              </strong>
-              <span>Connected</span>
-              <small>
-                {!day
-                  ? " "
-                  : none
+              {/* The middle turns between the connected calls and the share
+                  picked up (owner, live bench, 11 Dec 2026: "swaps the number
+                  38 and instead shows %"). */}
+              <span
+                className={styles.ringFlip}
+                data-flip={flipping ? "" : undefined}
+                data-show={showing}
+              >
+                <span className={styles.ringSlide}>
+                  <strong>
+                    {day ? (
+                      <Count
+                        value={String(day.connected)}
+                        reveal={!past}
+                        context={countFor}
+                      />
+                    ) : (
+                      <Wait />
+                    )}
+                  </strong>
+                </span>
+                {day && day.attempted ? (
+                  <span className={styles.ringSlide}>
+                    <strong>{Math.round(rate * 100)}%</strong>
+                  </span>
+                ) : null}
+              </span>
+              {/* Where the calls are when this side has none ("35 on
+                  Cold"; bugs #174 #175 239 244). */}
+              {none ? (
+                <small>
+                  {noCallsRingWord(side, effort) !== "No calls"
                     ? noCallsRingWord(side, effort)
-                    : `of ${count(day.attempted)} calls`}
-              </small>
+                    : past
+                      ? "None that day"
+                      : "None yet"}
+                </small>
+              ) : null}
             </span>
           </span>
+          <span
+            className={`${styles.ringFlip} ${styles.ringLabel}`}
+            data-flip={flipping ? "" : undefined}
+            data-show={showing}
+            aria-hidden="true"
+          >
+            <span className={styles.ringSlide}>Connected</span>
+            {day && day.attempted ? (
+              <span className={styles.ringSlide}>Picked up</span>
+            ) : null}
+          </span>
         </button>
-        {day && none ? (
-          <p className={styles.ringHint}>{noCallsNote(side, effort, past)}</p>
-        ) : null}
       </div>
+      {/* One card (owner, live bench, 11 Dec 2026: "redundant", "needs a
+          redesign"): the ring, and the side's three numbers stacked beside it,
+          each a tap that explains. The sellers live in the deck below. */}
       <div className={styles.stats}>
-        <button
-          type="button"
-          className={styles.stat}
-          onClick={() => setExplain("calls")}
-        >
-          <span className={styles.statName}>
-            <Phone strokeWidth={1.8} aria-hidden="true" />
-            Total calls
-          </span>
-          <strong>
-            {day ? (
-              <Count
-                value={String(day.attempted)}
-                reveal={!past}
-                context={countFor}
-              />
-            ) : (
-              <Wait />
-            )}
-          </strong>
-        </button>
-        <button
-          type="button"
-          className={styles.stat}
-          onClick={() => setExplain("rate")}
-        >
-          <span className={styles.statName}>
-            <Target strokeWidth={1.8} aria-hidden="true" />
-            Connection rate
-          </span>
-          <strong>
-            {!day ? (
-              <Wait />
-            ) : day.attempted ? (
-              `${Math.round(rate * 100)}%`
-            ) : (
-              "—"
-            )}
-          </strong>
-        </button>
-        <div className={styles.team} role="group" aria-label="Team performance">
-          <span className={styles.teamHead}>
-            <Users strokeWidth={1.8} aria-hidden="true" />
-            <span>Team performance</span>
-            <ChevronRight size={16} aria-hidden="true" />
-          </span>
-          <span className={styles.workLine}>
-            {effort && sellers.length ? (
-              <>
-                {/* owner 15 Nov: three quiet chips; a tap explains */}
-                <button
-                  type="button"
-                  className={styles.chip}
-                  onClick={() => setExplain("sellers")}
-                >
-                  <Users size={14} strokeWidth={2} aria-hidden="true" />
-                  {sellers.length}
-                  <span className={styles.chipWord}>
-                    {sellers.length === 1 ? " seller" : " sellers"}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={styles.chip}
-                  data-tone="good"
-                  data-none={done.length ? undefined : ""}
-                  onClick={() => setExplain("worked")}
-                >
-                  <CircleCheck
-                    size={14}
-                    strokeWidth={2.25}
-                    aria-hidden="true"
-                  />
-                  {done.length}
-                  <span className={styles.chipWord}> worked</span>
-                </button>
-                <button
-                  type="button"
-                  className={styles.chip}
-                  data-tone="wait"
-                  onClick={() => setExplain("notyet")}
-                >
-                  <Hourglass size={14} strokeWidth={2} aria-hidden="true" />
-                  {sellers.length - done.length}
-                  <span className={styles.chipWord}> not yet</span>
-                </button>
-              </>
-            ) : (
-              " "
-            )}
-          </span>
-          <ul className={styles.faces} aria-label={`${sellers.length} sellers`}>
-            {effort
-              ? null
-              : Array.from({ length: faces }, (_, index) => (
-                  <li key={index} data-wait="">
-                    <span />
-                  </li>
-                ))}
-            {ordered.map((seller) => {
-              const called = worked(seller);
-              return (
-                <li
-                  key={seller.person_id}
-                  data-worked={called ? "" : undefined}
-                  title={`${seller.name}: ${called ? "made calls today" : "no calls yet today"}`}
-                >
-                  <Face seller={seller} tone={tones.get(seller.person_id)} />
-                </li>
-              );
-            })}
-          </ul>
-          {/* His passive scroll line (17_18_Hero_Spec.md): how much of the team
-              is in view, and where. */}
-          {ordered.length > FACES_IN_VIEW ? (
-            <span
-              className={styles.stripLine}
-              aria-hidden="true"
-              style={
-                {
-                  "--share": FACES_IN_VIEW / ordered.length,
-                } as CSSProperties
-              }
-            />
-          ) : null}
-        </div>
+        {(
+          [
+            {
+              key: "leads",
+              icon: <Users strokeWidth={2} aria-hidden="true" />,
+              name: "Leads",
+              value: day ? count(day.eligible) : null,
+            },
+            {
+              key: "calls",
+              icon: <Phone strokeWidth={2} aria-hidden="true" />,
+              name: "Calls",
+              value: day ? (
+                <Count
+                  value={String(day.attempted)}
+                  reveal={!past}
+                  context={countFor}
+                />
+              ) : null,
+            },
+          ] as const
+        ).map((row) => (
+          <button
+            key={row.key}
+            type="button"
+            className={styles.stat}
+            data-row={row.key}
+            onClick={() => setExplain(row.key)}
+          >
+            <span className={styles.statName}>
+              {row.icon}
+              {row.name}
+            </span>
+            <strong>{row.value ?? <Wait />}</strong>
+          </button>
+        ))}
       </div>
-      {/* Connected | Not connected, as in his reference; Unknown beside them
-          only when there is any, never folded into either. */}
       <div className={styles.foot}>
         <Link href={`${calls}&outcome=connected`}>
           <span className={styles.statName}>
@@ -1256,8 +2042,8 @@ type FloorProps = {
   onSide: (side: Side) => void;
   /** Team controls, for those who manage leads. */
   controls: ReactNode;
-  /** How sales are going (the period's outcomes). */
-  outcomes: ReactNode;
+  /** May give leads and invite people: Home's "Invite a seller" is theirs. */
+  manages?: boolean;
   /** The ways on: Performance, the team, reports. */
   more: ReactNode;
   /** The owner's own tasks and follow-ups, for those who work leads. */
@@ -1271,7 +2057,7 @@ type FloorProps = {
 
 export function TeamFloor(props: FloorProps) {
   // Home's date: a chosen past day, or null for today (home-day.ts).
-  const [day, setDay] = useHomeDay();
+  const [day] = useHomeDay();
   const effortRead = useEffort(day);
   // While a newly chosen day's numbers are on the way, the last ones stay,
   // dimmed, rather than an empty outline (motion-research-2.md section 3).
@@ -1294,7 +2080,6 @@ export function TeamFloor(props: FloorProps) {
       counts={countsRead.value}
       settled={settled}
       chosenDay={day}
-      onToday={() => setDay(null)}
     />
   );
 }
@@ -1302,19 +2087,12 @@ export function TeamFloor(props: FloorProps) {
 /** The floor before anything is read (Home's outline, home-outline.tsx): the
  *  same blocks in the same places as TeamFloor draws them while its reads are
  *  on the way, with no reads of its own. */
-export function FloorOutline({
-  outcomes,
-  more,
-}: {
-  outcomes: ReactNode;
-  more: ReactNode;
-}) {
+export function FloorOutline({ more }: { more: ReactNode }) {
   return (
     <FloorBody
       side="inbound"
       onSide={() => {}}
       controls={null}
-      outcomes={outcomes}
       more={more}
       stages={undefined}
       effort={null}
@@ -1328,7 +2106,6 @@ function FloorBody({
   side,
   onSide,
   controls,
-  outcomes,
   more,
   mine = null,
   me = null,
@@ -1337,9 +2114,9 @@ function FloorBody({
   counts,
   settled,
   chosenDay = null,
-  onToday,
   stale = false,
   older,
+  manages = false,
 }: FloorProps & {
   effort: Effort | null;
   /** The numbers are the last day's, while the chosen day's are read. */
@@ -1348,7 +2125,6 @@ function FloorBody({
   settled: boolean;
   /** A chosen past day, or null for today. */
   chosenDay?: string | null;
-  onToday?: () => void;
 }) {
   const day = effort?.[side] ?? null;
   const figures = pages(side, counts, day, stages);
@@ -1365,61 +2141,45 @@ function FloorBody({
           className={`${styles.block} ${styles.today}`}
           aria-labelledby="floor-title"
         >
-          <div className={styles.head}>
-            {/* Today, then when its numbers were read (owner's chosen
-                Home, 01_Home.png, 14 Nov 2026). */}
-            <div className={styles.todayTitle}>
-              <h2 id="floor-title">
-                {chosenDay ? dayName(chosenDay) : "Today"}
-              </h2>
-              {chosenDay ? (
-                <button
-                  type="button"
-                  className={styles.backToday}
-                  onClick={onToday}
-                >
-                  <RotateCcw size={14} strokeWidth={2.25} aria-hidden="true" />
-                  Back to today
-                </button>
-              ) : at ? (
-                <Freshness at={at} />
-              ) : null}
-            </div>
+          {/* Two rows of controls, not three (owner, live bench, 11 Dec 2026:
+              "Today · just now · Controls" under Team | Me and the date felt
+              like clutter): the date above already says which day, so the
+              title is for screen readers; when the numbers were read sits
+              beside the deck's dots; Controls is a round button on the
+              Inbound | Cold row. */}
+          <h2 id="floor-title" className={styles.quietTitle}>
+            {chosenDay ? dayName(chosenDay) : "Today"}
+          </h2>
+          {/* No "Back to today" row (owner, live bench, 11 Dec 2026: it broke
+              the controls): the date pill opens the sheet, Today is first. */}
+          <div className={styles.head} data-controls="">
+            <SideSelector value={side} onChange={onSide} tone="home" />
             {controls}
           </div>
-          <SideSelector value={side} onChange={onSide} tone="home" />
-          <FloorHero effort={effort} side={side} past={Boolean(chosenDay)} />
-          <MetricPager
+          {/* One deck (owner, live bench, 11 Dec 2026: "panels for scroll, like
+              the sellers"): Today, then Calls, a swipe apart. Speed, Inbound
+              against Cold and the 7 and 30 days went to Growth (owner, 11 Dec
+              2026: Home is what to do now; Growth is how it's going). The
+              lead queues joined Needs you now (owner: "merge them"). */}
+          <TopDeck
             label="The team's numbers"
-            pages={[
+            aside={!chosenDay && at ? <Freshness at={at} /> : null}
+            panels={[
               {
-                key: "leads",
-                label: "Leads",
-                tab: "Leads",
+                key: "today",
+                label: "Today",
                 content: (
-                  <>
-                    {/* The lead queues are now's, whatever the day. */}
-                    {chosenDay ? (
-                      <p className={styles.nowNote}>
-                        <i aria-hidden="true" />
-                        Leads right now
-                      </p>
-                    ) : null}
-                    <MoreFigures figures={figures.leads} />
-                    {older ? <OlderNotice count={older} /> : null}
-                  </>
+                  <FloorHero
+                    effort={effort}
+                    side={side}
+                    past={Boolean(chosenDay)}
+                  />
                 ),
               },
               {
                 key: "calls",
-                label: "Calls today",
-                tab: "Calls",
-                content: <MoreFigures figures={figures.calls} />,
-              },
-              {
-                key: "speed",
-                label: side === "cold" ? "Coverage" : "Speed",
-                content: <MoreFigures figures={figures.speed} />,
+                label: "Calls",
+                content: <FigureCard figures={figures.calls} />,
               },
             ]}
           />
@@ -1427,6 +2187,8 @@ function FloorBody({
         <section
           className={`${styles.block} ${styles.sellers}`}
           aria-labelledby="sellers-title"
+          data-look="b"
+          data-side={side}
         >
           <div className={styles.head}>
             <h2 id="sellers-title">
@@ -1439,16 +2201,13 @@ function FloorBody({
               <ChevronRight size={16} aria-hidden="true" />
             </Link>
           </div>
-          <Sellers effort={effort} side={side} me={me} chosenDay={chosenDay} />
-        </section>
-        <section
-          className={`${styles.block} ${styles.sales}`}
-          aria-labelledby="sales-title"
-        >
-          <div className={styles.head}>
-            <h2 id="sales-title">How sales are going</h2>
-          </div>
-          {outcomes}
+          <Sellers
+            effort={effort}
+            side={side}
+            me={me}
+            chosenDay={chosenDay}
+            manages={manages}
+          />
         </section>
       </div>
       <aside className={styles.side} aria-label="Needs you">
@@ -1458,12 +2217,27 @@ function FloorBody({
         >
           {/* One card, worst first (owner's chosen lower Home, 05 and 15,
               14 Nov 2026). */}
-          <div className={styles.needsCard}>
+          <div className={styles.needsCard} data-look="todo">
+            {/* A to-do list, not a table (owner, live bench, 11 Dec 2026: "no
+                urgency, no iconography, no colour"): a bell, how many jobs,
+                the worst one as "Do first", each with its own verb. */}
             <div className={styles.cardHead}>
-              <h2 id="needs-title">Needs you now</h2>
-              <span className={styles.scope}>
-                Team · {side === "cold" ? "Cold" : "Inbound"} · Now
+              <span
+                className={styles.todoBell}
+                data-ring={settled && waiting.length ? "" : undefined}
+                aria-hidden="true"
+              >
+                <BellRing size={18} strokeWidth={2.2} />
               </span>
+              <span className={styles.todoTitle}>
+                <h2 id="needs-title">Needs you now</h2>
+                <span className={styles.scope}>
+                  Team · {side === "cold" ? "Cold" : "Inbound"} · Now
+                </span>
+              </span>
+              {settled && waiting.length ? (
+                <span className={styles.todoCount}>{waiting.length} to do</span>
+              ) : null}
             </div>
             {!settled ? (
               <ul className={styles.needs} aria-hidden="true">
@@ -1485,19 +2259,13 @@ function FloorBody({
                 >
                   {waiting.map((need, index) => (
                     <li key={need.key} data-extra={index >= 3 || undefined}>
-                      <Link
-                        className={styles.need}
-                        href={need.href}
-                        data-need={need.key}
-                        data-tone={need.tone}
-                      >
-                        <strong>{need.count.toLocaleString("en-IN")}</strong>
-                        <span>
-                          {need.label}
-                          {need.note ? <small>{need.note}</small> : null}
-                        </span>
-                        <ChevronRight size={18} aria-hidden="true" />
-                      </Link>
+                      <NeedRow
+                        need={need}
+                        first={index === 0}
+                        figure={figures.leads.find(
+                          (figure) => figure.key === NEED_FIGURE[need.key],
+                        )}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -1523,33 +2291,25 @@ function FloorBody({
                 {effort && counts ? "Nothing waiting. All clear." : " "}
               </p>
             )}
+            {settled ? (
+              <LeadStrip
+                figures={figures.leads
+                  .filter(
+                    (figure) =>
+                      !waiting.some(
+                        (need) => NEED_FIGURE[need.key] === figure.key,
+                      ),
+                  )
+                  .sort(
+                    (a, b) =>
+                      Number(b.key === "open") - Number(a.key === "open"),
+                  )}
+              />
+            ) : null}
+            {older ? <OlderNotice count={older} /> : null}
           </div>
         </section>
         {mine ? <div className={styles.mineBlock}>{mine}</div> : null}
-        <section
-          className={`${styles.block} ${styles.splitBlock}`}
-          aria-labelledby="split-title"
-        >
-          <div className={styles.head}>
-            <h2 id="split-title">
-              {chosenDay
-                ? `Inbound and Cold · ${dayName(chosenDay)}`
-                : "Inbound and Cold today"}
-            </h2>
-          </div>
-          {chosenDay ? (
-            <p className={styles.sellersNote}>
-              <span>
-                {dayName(chosenDay)} · Both lead types · the whole day
-              </span>
-            </p>
-          ) : at ? (
-            <p className={styles.sellersNote}>
-              <span>Today · Both lead types · As of {CLOCK.format(at)}</span>
-            </p>
-          ) : null}
-          <Split effort={effort} />
-        </section>
         {more}
       </aside>
     </div>

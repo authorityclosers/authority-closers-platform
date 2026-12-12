@@ -28,7 +28,11 @@ import {
   type LeadsDeleted,
   when,
 } from "./leads-client";
+import { arrivedAt } from "./arrival";
+import { cameWords } from "./desk-view";
 import styles from "./delete-leads.module.css";
+import { StageGlyph } from "./journey/stage-glyph";
+import { shortSource, sourceKind, SourceMark } from "./source-mark";
 import { placed } from "./row-window";
 
 /** A lead to delete: its id, and its name for the confirm. */
@@ -232,34 +236,51 @@ export function SelectLine({
         className={styles.pick}
         onClick={() => onToggle(row)}
       >
-        {selected ? (
-          <span className={styles.checked} aria-hidden="true">
-            <Check size={22} strokeWidth={3} />
-          </span>
-        ) : (
-          <>
-            <span className={styles.box} aria-hidden="true" />
-            <span className={styles.face} aria-hidden="true">
-              <Avatar name={row.name} size={40} />
+        {/* The avatar itself turns into the tick, in the row's own place, so
+            nothing shifts when Select starts (owner, live bench, 12 Dec 2026:
+            "it pushes the right side and misaligns"). Not ticked: a small
+            ring on the avatar's corner. */}
+        <span
+          className={styles.face}
+          data-on={selected ? "" : undefined}
+          aria-hidden="true"
+        >
+          {selected ? (
+            <span className={styles.checked}>
+              <Check size={20} strokeWidth={3} />
             </span>
-          </>
-        )}
+          ) : (
+            <>
+              <Avatar name={row.name} size={40} />
+              <span className={styles.box} />
+            </>
+          )}
+        </span>
         <span className={styles.main}>
           <span className={styles.name}>
             <span className={styles.nameText}>{row.name}</span>
             {row.test_data ? <span className={styles.test}>Test</span> : null}
           </span>
+          {/* As the list's card draws it: the stage's mark and name, then the
+              source's mark, the source and when it came in (12 Dec 2026). */}
           <span className={styles.sub}>
-            <span
-              className={styles.dot}
-              style={stageTone ? { background: stageTone } : undefined}
-              aria-hidden="true"
+            <StageGlyph
+              kind={row.stage}
+              color={stageTone}
+              size={18}
+              className={styles.glyph}
             />
             {stageWord ?? row.stage_label}
-            {source ? (
-              <span className={styles.quiet}>{` · ${source}`}</span>
-            ) : null}
           </span>
+          {source ? (
+            <span className={styles.quiet}>
+              <SourceMark kind={sourceKind(row)} />
+              <span className={styles.quietText}>
+                {shortSource(row).split(" · ")[0]}
+              </span>
+              <span>{` · ${cameWords(arrivedAt(row))}`}</span>
+            </span>
+          ) : null}
           <span className={styles.owner}>
             {row.owner_name ? `Owner: ${row.owner_name}` : "No owner yet"}
           </span>

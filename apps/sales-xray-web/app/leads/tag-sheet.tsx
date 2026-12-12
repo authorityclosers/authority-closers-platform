@@ -8,7 +8,7 @@
  * lead (its page) saves the ticks it changed.
  */
 
-import { Check, Plus, Search } from "lucide-react";
+import { Check, Pencil, Plus, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { notify } from "../notice-center";
@@ -419,10 +419,35 @@ export function LeadTagsLine({
   );
   const [shown, setShown] = useState<readonly TagChip[] | null>(null);
   const now = shown ?? tags ?? [];
+  // On a phone the tags keep one place, the size of "+ Tag": one shows at a
+  // time, the next sliding in every few seconds, the rest a count (owner,
+  // live bench, 12 Dec 2026: "the layout should never change").
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    if (now.length < 2) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = window.setInterval(() => setTurn((at) => at + 1), 2600);
+    return () => window.clearInterval(timer);
+  }, [now.length]);
   if (!now.length && !canEdit) return null;
+  const showing = now.length ? now[turn % now.length] : null;
   return (
-    <div className={styles.leadLine} data-lead-tags="">
+    <div
+      className={styles.leadLine}
+      data-lead-tags=""
+      data-has-tags={now.length ? "" : undefined}
+    >
       <TagChips tags={now} max={6} size="md" />
+      {showing ? (
+        <span className={styles.leadRotor} aria-hidden="true">
+          <span key={`${showing.tag_id}-${turn}`} className={styles.leadTurn}>
+            <TagChips tags={[showing]} max={1} size="md" />
+          </span>
+          {now.length > 1 ? (
+            <span className={styles.leadMore}>+{now.length - 1}</span>
+          ) : null}
+        </span>
+      ) : null}
       {canEdit ? (
         <button
           type="button"
@@ -434,7 +459,15 @@ export function LeadTagsLine({
             }))
           }
         >
-          {now.length ? null : <Plus size={14} aria-hidden="true" />}
+          {now.length ? (
+            <Pencil
+              size={14}
+              aria-hidden="true"
+              className={styles.leadPencil}
+            />
+          ) : (
+            <Plus size={14} aria-hidden="true" />
+          )}
           {now.length ? "Edit tags" : "Tag"}
         </button>
       ) : null}

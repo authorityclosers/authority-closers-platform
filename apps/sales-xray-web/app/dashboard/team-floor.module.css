@@ -2666,3 +2666,2631 @@ button.chip {
     padding: 0 10px;
   }
 }
+
+/* Team Home: Each seller today (cards, look B) and Inbound and Cold
+   (scorecard, look C), the owner's picks on the live bench, 11 Dec 2026. */
+.sellers[data-look] .sellerTable,
+.sellers[data-look] :is(.sellerRows, .idleMore > ul) {
+  row-gap: 8px;
+}
+
+.sellers[data-look] .seeAll {
+  min-width: 44px;
+  flex-shrink: 0;
+}
+
+.sellers[data-look] .previewSeller {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-height: 52px;
+  padding: 12px 14px;
+}
+
+.sellerPreviewTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.sellerPreviewTop > svg {
+  flex: none;
+  color: var(--sx-muted);
+}
+
+.previewName {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.previewName strong {
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-28);
+}
+
+.previewName small,
+.sellerCardStats small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+/* B: individual cards with room for the name and call status. */
+.sellers[data-look="b"] .sellerTable {
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.sellers[data-look="b"] :is(.sellerRows, .idleMore) li + li {
+  border-top: 0;
+}
+
+.sellers[data-look="b"] :is(.previewSeller, .idleGroup, .viewAll) {
+  border: 1px solid var(--sx-hairline);
+  border-radius: 16px;
+  background: var(--sx-elevated);
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--lx-film) 6%, transparent);
+}
+
+.sellers[data-look="b"] .previewSeller:is(:active, :focus-visible) {
+  background: color-mix(in oklab, var(--sx-ink) 5%, var(--sx-elevated));
+}
+
+.sellers[data-look="b"] .previewSeller:focus-visible {
+  box-shadow: inset var(--sx-focus-ring);
+}
+
+/* Name and last call on the left, a long gap's chip on the right: the same two
+   columns on every card, a long name wrapping inside its own column. */
+.sellers[data-look="b"] .sellerPreviewTop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.sellerStatus {
+  max-width: 100%;
+  margin-left: auto;
+  padding: 4px 8px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+  overflow-wrap: anywhere;
+}
+
+.sellerStatus[data-gap] {
+  background: var(--lx-home-orange-soft);
+  color: var(--lx-home-orange);
+}
+
+.sellerCardStats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.45fr);
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--sx-fill-soft);
+}
+
+.sellerCardStats > span {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sellerCardStats b {
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  line-height: var(--sx-leading-28);
+  font-variant-numeric: tabular-nums;
+}
+
+.sellerCardStats > :nth-child(2) b {
+  color: var(--lx-home-emerald);
+}
+
+.sellers[data-look="b"] .idleGroup[data-open] .idleMore > ul {
+  padding: 8px;
+}
+
+.sellers[data-look="b"] .idleGroup {
+  overflow: hidden;
+}
+
+.splitBlock[data-look] [data-side="inbound"] {
+  --look: var(--lx-home-emerald);
+  --look-soft: var(--lx-home-emerald-soft);
+}
+
+.splitBlock[data-look] [data-side="cold"] {
+  --look: var(--lx-home-violet);
+  --look-soft: var(--lx-home-violet-soft);
+}
+
+.splitScorecard {
+  min-width: 0;
+  border: 1px solid var(--sx-hairline);
+  border-radius: 16px;
+  background: var(--sx-elevated);
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--lx-film) 6%, transparent);
+}
+
+.splitScorecard .splitName {
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  color: var(--look);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-28);
+}
+
+.splitScorecard .splitIcon {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--look-soft);
+}
+
+.splitScorecard .splitIcon svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* C: head-to-head scoreboard with a shared column of metric names. */
+.splitScorecard {
+  overflow: hidden;
+}
+
+.splitScorecard table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  text-align: center;
+}
+
+.splitScorecard thead th,
+.splitScorecard thead td {
+  width: 33.333%;
+  padding: 10px 4px 8px;
+  background: var(--look-soft, var(--sx-fill-soft));
+}
+
+.splitScorecard .splitName {
+  flex-direction: column;
+  justify-content: center;
+}
+
+.splitScorecard tbody th,
+.splitScorecard tbody td {
+  padding: 7px 6px;
+  border-top: 1px solid var(--sx-hairline);
+  overflow-wrap: anywhere;
+}
+
+.splitScorecard tbody th {
+  background: var(--sx-fill-soft);
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+}
+
+.splitScorecard tbody td {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.splitScorecard tbody tr:first-child td {
+  font-size: var(--sx-text-2xl);
+  font-weight: 800;
+  line-height: var(--sx-leading-28);
+}
+
+.splitScorecard tbody tr:first-child td:first-child {
+  color: var(--lx-home-emerald);
+}
+
+.splitScorecard tbody tr:first-child td:last-child {
+  color: var(--lx-home-violet);
+}
+
+/* Team's top as one piece of glass in the chosen side's colour (owner, live
+   bench, 11 Dec 2026: "Cold thoda bluish, glass madhe reflect", "Apple sarkha
+   premium glass"). A soft wash of the side's colour sits behind the tiles; each
+   tile is see-through glass over it, lit along its top edge; the ring and the
+   tints follow the side, and a switch blends them over ~half a second. */
+.hero[data-side] {
+  --sx-side: var(--lx-home-emerald);
+
+  position: relative;
+  container-type: inline-size;
+  grid-template-columns: minmax(124px, 46%) minmax(0, 1fr);
+  isolation: isolate;
+  transition: --sx-side 480ms var(--sx-ease-out);
+}
+
+.hero[data-side="cold"] {
+  --sx-side: var(--lx-home-sky);
+}
+
+.hero[data-side]::before {
+  position: absolute;
+  inset: -18px -10px;
+  z-index: -1;
+  background:
+    radial-gradient(
+      60% 55% at 22% 30%,
+      color-mix(in oklab, var(--sx-side) var(--sx-glass-wash), transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      55% 50% at 85% 18%,
+      color-mix(
+        in oklab,
+        var(--sx-side) calc(var(--sx-glass-wash) * 0.7),
+        transparent
+      ),
+      transparent 70%
+    ),
+    radial-gradient(
+      70% 45% at 60% 95%,
+      color-mix(
+        in oklab,
+        var(--lx-home-orange) calc(var(--sx-glass-wash) * 0.35),
+        transparent
+      ),
+      transparent 70%
+    );
+  content: "";
+  filter: blur(18px);
+  pointer-events: none;
+}
+
+.hero[data-side] .ringSide,
+.hero[data-side] .stats > .stat,
+.hero[data-side] .stats > .team {
+  border: 1px solid transparent;
+  outline: 0;
+  background:
+    radial-gradient(
+        120% 90% at 0% 0%,
+        color-mix(in oklab, var(--sx-side) 10%, transparent),
+        transparent 60%
+      )
+      padding-box,
+    linear-gradient(var(--sx-glass-fill), var(--sx-glass-fill)) padding-box,
+    linear-gradient(
+        160deg,
+        var(--sx-glass-rim-hi),
+        var(--sx-glass-rim-lo) 38%,
+        var(--sx-glass-rim-lo) 70%,
+        color-mix(in oklab, var(--sx-glass-rim-hi) 60%, transparent)
+      )
+      border-box;
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 1px 2px color-mix(in oklab, var(--lx-film) 6%, transparent),
+    0 14px 30px -18px color-mix(in oklab, var(--sx-side) 45%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  backdrop-filter: blur(20px) saturate(1.8);
+}
+
+:global(:root[data-theme="dark"]) .hero[data-side] .ringSide,
+:global(:root[data-theme="dark"]) .hero[data-side] .stats > .stat,
+:global(:root[data-theme="dark"]) .hero[data-side] .stats > .team {
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 16px 32px -18px color-mix(in oklab, black 80%, transparent);
+}
+
+.hero[data-side] .ringDone {
+  stroke: var(--sx-side);
+}
+
+.hero[data-side] .ringTrack {
+  stroke: color-mix(in oklab, var(--sx-side) 20%, transparent);
+}
+
+/* The ring's tile is a square; Total calls and Connection rate share its
+   height exactly, so the two columns end on one line (owner: "this should be
+   square"). */
+.hero[data-side] .ringSide {
+  /* At least square on a phone (its column is max(124px, 46%) of the hero);
+     taller only when large text makes the two tiles beside it taller. */
+  align-self: stretch;
+  padding: 8px;
+  place-items: center;
+}
+
+.hero[data-side] .ringSide .dayRing {
+  width: min(100%, 136px);
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.hero[data-side] .stats > .stat {
+  align-self: stretch;
+  min-height: 0;
+  padding-block: 6px;
+}
+
+@media (max-width: 719px) {
+  .hero[data-side] .ringSide {
+    aspect-ratio: 1;
+  }
+}
+
+/* The faces run edge to edge under the counts when there are six or more, the
+   first and last face on the strip's own edges (owner: "space right and left");
+   fewer sit from the left. */
+.hero[data-side] .faces {
+  margin: 0 -2px;
+}
+
+.hero[data-side] .faces:has(> li:nth-child(6)) {
+  justify-content: space-between;
+}
+
+/* Seven faces fit a 360 px phone at large text: each cell gives up its spare
+   room before the row has to scroll. */
+.hero[data-side] .faces li {
+  flex: 0 1 44px;
+  min-width: 38px;
+}
+
+/* Team performance: the heading, then the three counts as three even columns
+   (number over word, no icons: the heading has the people icon), then the
+   faces; each on its own line with room between (owner: "aligned nahi",
+   "cluttered"). */
+.hero[data-side] .stats > .team {
+  gap: 12px;
+  padding: 14px 14px 12px;
+}
+
+.hero[data-side] .workLine {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  padding: 0;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--sx-ink) 4%, transparent);
+}
+
+.hero[data-side] .workLine .chip {
+  display: grid;
+  height: auto;
+  min-height: 48px;
+  align-content: center;
+  justify-items: center;
+  gap: 0;
+  padding: 6px 4px;
+  border-radius: 0;
+  background: none;
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  line-height: var(--sx-leading-28);
+}
+
+.hero[data-side] .workLine .chip + .chip {
+  box-shadow: inset 1px 0 0 var(--sx-hairline);
+}
+
+.hero[data-side] .workLine .chip > svg {
+  display: none;
+}
+
+.hero[data-side] .workLine .chipWord {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+}
+
+.hero[data-side] .workLine .chip[data-tone="good"] {
+  color: var(--sx-side);
+}
+
+.hero[data-side] .workLine .chip[data-tone="good"][data-none] {
+  color: var(--sx-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero[data-side] {
+    transition: none;
+  }
+}
+
+/* Each seller's card (owner, live bench, 11 Dec 2026): the whole name on its
+   own line beside the face, broken only between words; under it the last call
+   on one line and, when there was one, the long gap's chip, which moves under
+   the time when both do not fit. The three counts sit in even columns, as in
+   Team performance. */
+.sellers[data-look="b"] .sellerPreviewTop {
+  display: block;
+}
+
+.sellers[data-look="b"] .rowWho {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.sellers[data-look="b"] .rowFace {
+  width: 40px;
+  height: 40px;
+  margin-top: 2px;
+}
+
+.sellers[data-look="b"] .previewName {
+  flex: 1;
+  gap: 4px;
+  overflow-wrap: break-word;
+}
+
+.sellers[data-look="b"] .previewName strong {
+  line-height: var(--sx-leading-24);
+  text-wrap: balance;
+}
+
+.sellerMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.sellerMeta > small {
+  white-space: nowrap;
+}
+
+.sellers[data-look="b"] .sellerStatus {
+  margin-left: 0;
+  padding: 2px 8px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.sellers[data-look="b"] .sellerCardStats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  padding: 8px 0;
+}
+
+.sellers[data-look="b"] .sellerCardStats > span {
+  justify-items: center;
+  gap: 0;
+  padding-inline: 4px;
+  text-align: center;
+  overflow-wrap: normal;
+}
+
+.sellers[data-look="b"] .sellerCardStats > span + span {
+  border-left: 1px solid var(--sx-hairline);
+}
+
+.sellers[data-look="b"] .sellerCardStats b {
+  line-height: var(--sx-leading-24);
+  white-space: nowrap;
+}
+
+.sellers[data-look="b"] .sellerCardStats small {
+  white-space: nowrap;
+}
+
+/* Each seller today as a swipe deck (owner, live bench, 11 Dec 2026). The
+   track runs edge to edge; the next card peeks in so the swipe is plain; the
+   card in the middle stands forward and the others step back a little. */
+.deck {
+  display: grid;
+  gap: 12px;
+  margin-inline: -16px;
+}
+
+.sellers[data-look="b"] .deckTrack {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  padding: 4px 16px 8px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 16px;
+  scrollbar-width: none;
+}
+
+.deckTrack::-webkit-scrollbar {
+  display: none;
+}
+
+.sellers[data-look="b"] .deckTrack > li {
+  display: grid;
+  flex: 0 0 calc(100% - 44px);
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  transition:
+    scale 320ms cubic-bezier(0.34, 1.3, 0.5, 1),
+    opacity 240ms var(--sx-ease-out);
+}
+
+.sellers[data-look="b"] .deckTrack > li:not([data-on]) {
+  scale: 0.95;
+  opacity: 0.6;
+}
+
+.sellers[data-look="b"] .deckTrack > li + li {
+  border-top: 0;
+}
+
+.sellers[data-look="b"] .deckTrack .previewSeller {
+  gap: 14px;
+  padding: 16px;
+  border-radius: 20px;
+}
+
+.sellers[data-look="b"] .deckTrack .sellerPreviewTop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+}
+
+.sellers[data-look="b"] .deckTrack .rowFace {
+  width: 48px;
+  height: 48px;
+  margin-top: 0;
+}
+
+.sellerRing {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  flex: none;
+}
+
+.sellerRing > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  rotate: -90deg;
+}
+
+.sellerRing .ringTrack {
+  fill: none;
+  stroke: color-mix(in oklab, var(--sx-side) 18%, transparent);
+  stroke-width: 12;
+}
+
+.sellerRing .ringDone {
+  fill: none;
+  stroke: var(--sx-side);
+  stroke-width: 12;
+  stroke-linecap: round;
+}
+
+.sellerRing > span {
+  position: relative;
+  display: grid;
+  justify-items: center;
+}
+
+.sellers[data-look="b"] .deckTrack .sellerCardStats {
+  padding: 12px 0;
+  border-radius: 14px;
+}
+
+.sellers[data-look="b"] .deckTrack .sellerCardStats b {
+  font-size: var(--sx-text-xl);
+  line-height: var(--sx-leading-28);
+}
+
+.sellers[data-side] {
+  --sx-side: var(--lx-home-emerald);
+}
+
+.sellers[data-side="cold"] {
+  --sx-side: var(--lx-home-sky);
+}
+
+/* The ring draws itself when its card comes to the middle. */
+.sellerRing .ringDone {
+  stroke-dasharray: var(--ring-full);
+  stroke-dashoffset: var(--ring-off);
+  transition: stroke-dashoffset 800ms cubic-bezier(0.22, 1, 0.36, 1) 80ms;
+}
+
+.deckTrack > li:not([data-on]) .sellerRing .ringDone {
+  stroke-dashoffset: var(--ring-full);
+  transition-duration: 200ms;
+  transition-delay: 0ms;
+}
+
+/* The deck's cards: the same glass as the tiles above, tinted by the side. */
+.sellers[data-look="b"] .deckTrack .previewSeller {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(
+        160deg,
+        color-mix(in oklab, var(--sx-side) 8%, transparent),
+        transparent 60%
+      )
+      padding-box,
+    linear-gradient(var(--sx-glass-fill), var(--sx-glass-fill)) padding-box,
+    linear-gradient(160deg, var(--sx-glass-rim-hi), var(--sx-glass-rim-lo))
+      border-box;
+  box-shadow:
+    0 1px 2px color-mix(in oklab, var(--lx-film) 6%, transparent),
+    0 12px 28px -14px color-mix(in oklab, var(--lx-film) 22%, transparent);
+}
+
+/* Where the browser can tie it to the swipe itself, each card eases forward
+   and back with the finger instead of jumping when it lands. */
+@supports (animation-timeline: view(inline)) {
+  .sellers[data-look="b"] .deckTrack > li,
+  .sellers[data-look="b"] .deckTrack > li:not([data-on]) {
+    scale: 1;
+    opacity: 1;
+    transition: none;
+    animation: deck-card linear both;
+    animation-timeline: view(inline);
+  }
+}
+
+@keyframes deck-card {
+  0%,
+  100% {
+    scale: 0.92;
+    opacity: 0.45;
+  }
+  50% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sellers[data-look="b"] .deckTrack > li,
+  .sellerRing .ringDone {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* The deck card, calmer (owner, live bench, 11 Dec 2026: "misaligned",
+   "overflows the ring", "cluttered"): face, name and ring on one centre
+   line; the gap as plain orange words under the last call, no pill; the ring
+   holds only the rate; the counts without a box, under one hairline, at the
+   same height on every card. */
+.sellers[data-look="b"] .deckTrack .previewSeller {
+  grid-template-rows: 1fr auto;
+  gap: 16px;
+  padding: 18px 18px 16px;
+}
+
+.sellers[data-look="b"] .deckTrack .sellerPreviewTop {
+  align-items: center;
+  gap: 12px;
+}
+
+.sellers[data-look="b"] .deckTrack .rowWho {
+  align-items: center;
+}
+
+.sellers[data-look="b"] .deckTrack .previewName {
+  gap: 2px;
+}
+
+.sellers[data-look="b"] .deckTrack .sellerMeta {
+  display: grid;
+  gap: 2px;
+}
+
+/* The gap: plain orange words under the last call, no pill. */
+.sellers[data-look="b"] .deckTrack .sellerStatus {
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: var(--lx-home-orange);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sellers[data-look="b"] .deckTrack .sellerCardStats {
+  padding: 14px 0 0;
+  border-top: 1px solid var(--sx-hairline);
+  border-radius: 0;
+  background: none;
+}
+
+/* The face in its ring, and the faces under the deck all one size. */
+.sellerRing {
+  width: 60px;
+  height: 60px;
+}
+
+.sellerRing .ringTrack,
+.sellerRing .ringDone {
+  stroke-width: 7;
+}
+
+.ringFace {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.ringFace > :is(img, svg) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sellers[data-look="b"] .deckTrack .sellerCardStats b em {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-style: normal;
+  font-weight: 600;
+}
+
+/* A narrow card (a small phone, or large text): the counts drop a size so
+   the three columns never touch. */
+.sellers[data-look="b"] .deckTrack .previewSeller {
+  container-type: inline-size;
+}
+
+@container (max-width: 300px) {
+  .sellers[data-look="b"] .deckTrack .sellerCardStats b {
+    font-size: var(--sx-text-md);
+    line-height: var(--sx-leading-24);
+  }
+
+  .sellers[data-look="b"] .deckTrack .sellerCardStats b em {
+    font-size: var(--sx-text-xs);
+  }
+}
+
+.sellers[data-look="b"] .deckTrack .sellerCardStats {
+  grid-template-columns: repeat(3, minmax(max-content, 1fr));
+}
+
+/* The deck, more to see (owner, live bench, 11 Dec 2026): the cards on each
+   side show a good slice, so the swipe is plain. */
+.sellers[data-look="b"] .deckTrack > li {
+  flex-basis: calc(100% - 72px);
+}
+
+@keyframes deck-card {
+  0%,
+  100% {
+    scale: 0.94;
+    opacity: 0.7;
+  }
+  50% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+
+.sellers[data-look="b"] .deckTrack > li:not([data-on]) {
+  scale: 0.94;
+  opacity: 0.7;
+}
+
+/* Not started on this side: who, what they did on the other side, any late
+   follow-ups, and a way to their leads. */
+.notStarted {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 14px 14px 8px;
+  border: 1px solid var(--sx-hairline);
+  border-radius: 16px;
+  background: var(--sx-elevated);
+}
+
+.notStarted > h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.notStarted > h3 > span {
+  min-width: 22px;
+  padding: 0 7px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-20);
+  text-align: center;
+}
+
+.notStarted > ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notStarted li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+}
+
+.notStarted li + li {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.notStarted .rowFace {
+  width: 36px;
+  height: 36px;
+}
+
+.notStartedWho {
+  display: grid;
+  min-width: 0;
+}
+
+.notStartedWho strong {
+  overflow: hidden;
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notStartedWho small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.notStartedWho em {
+  color: var(--lx-home-orange);
+  font-style: normal;
+  font-weight: 600;
+}
+
+.notStartedGo {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+  padding: 0 10px 0 12px;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--sx-side) 10%, var(--sx-elevated));
+  color: var(--sx-side);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.notStartedGo:focus-visible,
+.notStartedMore:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.notStartedMore {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  border: 0;
+  border-top: 1px solid var(--sx-hairline);
+  background: none;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+}
+
+.notStartedMore[aria-expanded="true"] > svg {
+  rotate: 180deg;
+}
+
+/* Under the deck: where this seller stands, with a step either way. */
+.deckInfo {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  min-height: 44px;
+  margin-inline: 16px;
+}
+
+.deckInfo > button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--sx-ink-2);
+  transition: opacity 200ms var(--sx-ease-out);
+}
+
+.deckInfo > button:disabled {
+  opacity: 0.25;
+}
+
+.deckInfo > button:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.deckInfo > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px 8px;
+  margin: 0;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-align: center;
+}
+
+.deckInfo strong {
+  font-weight: 700;
+}
+
+.deckInfo span {
+  font-weight: 650;
+}
+
+.deckInfo span[data-tone="up"] {
+  color: var(--lx-home-emerald);
+}
+
+.deckInfo span[data-tone="down"] {
+  color: var(--lx-home-orange);
+}
+
+.deckInfo small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+/* One hero card (owner, live bench, 11 Dec 2026: "redundant", "needs a
+   redesign"): the glass card is the hero itself; the ring on the left and the
+   side's three numbers stacked on the right, a hairline between rows, like a
+   watch's activity summary. The tiles' own boxes go. */
+.hero[data-side][data-look="one"] {
+  grid-template-areas: "ring stats";
+  grid-template-columns: minmax(120px, 42%) minmax(0, 1fr);
+  grid-template-rows: auto;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 16px 12px 12px;
+  border: 1px solid transparent;
+  border-radius: 24px;
+  background:
+    radial-gradient(
+        110% 100% at 0% 0%,
+        color-mix(in oklab, var(--sx-side) 12%, transparent),
+        transparent 60%
+      )
+      padding-box,
+    linear-gradient(var(--sx-glass-fill), var(--sx-glass-fill)) padding-box,
+    linear-gradient(
+        160deg,
+        var(--sx-glass-rim-hi),
+        var(--sx-glass-rim-lo) 38%,
+        var(--sx-glass-rim-lo) 70%,
+        color-mix(in oklab, var(--sx-glass-rim-hi) 60%, transparent)
+      )
+      border-box;
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 1px 2px color-mix(in oklab, var(--lx-film) 6%, transparent),
+    0 16px 32px -18px color-mix(in oklab, var(--sx-side) 45%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  backdrop-filter: blur(20px) saturate(1.8);
+  animation: tileRise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+:global(:root[data-theme="dark"]) .hero[data-side][data-look="one"] {
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 16px 32px -18px color-mix(in oklab, black 80%, transparent);
+}
+
+.hero[data-side][data-look="one"] .ringSide,
+:global(:root[data-theme="dark"]) .hero[data-side][data-look="one"] .ringSide {
+  grid-area: ring;
+  aspect-ratio: auto;
+  align-self: center;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: none;
+}
+
+.hero[data-side][data-look="one"] .ringSide .dayRing {
+  width: min(100%, 140px);
+}
+
+.hero[data-side][data-look="one"] .stats {
+  display: flex;
+  grid-area: stats;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hero[data-side][data-look="one"] .stats > .stat,
+:global(:root[data-theme="dark"])
+  .hero[data-side][data-look="one"]
+  .stats
+  > .stat {
+  display: flex;
+  grid-area: auto;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 0 0 6px;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: none;
+  text-align: left;
+}
+
+.hero[data-side][data-look="one"] .stats > .stat + .stat {
+  border-top: 1px solid
+    color-mix(in oklab, var(--sx-side) 14%, var(--sx-hairline));
+}
+
+.hero[data-side][data-look="one"] .stats > .stat:active {
+  transform: none;
+  opacity: 0.6;
+}
+
+.hero[data-side][data-look="one"] .stats > .stat .statName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  white-space: nowrap;
+}
+
+.hero[data-side][data-look="one"] .stats > .stat .statName svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--sx-side);
+}
+
+.hero[data-side][data-look="one"] .stats > .stat strong {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xl);
+  font-weight: 750;
+  line-height: var(--sx-leading-28);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hero[data-side][data-look="one"] .stats > .stat[data-row="rate"] strong {
+  color: var(--sx-side);
+}
+
+/* The ring's middle turns between "38 Connected" and "37% Picked up": each
+   holds about three seconds, then lifts away as the other settles in. */
+.ringFlip {
+  display: grid;
+  place-items: center;
+}
+
+.ringFlip > .ringSlide {
+  display: flex;
+  grid-area: 1 / 1;
+  flex-direction: column;
+  align-items: center;
+}
+
+.ringSlide > span {
+  font-size: var(--sx-text-xs);
+  font-weight: 750;
+  line-height: var(--sx-leading-16);
+}
+
+/* Both turn on one clock (data-show): the leaving face rolls up and fades,
+   the coming one rises from below on a soft spring. */
+.ringFlip > .ringSlide {
+  transition:
+    opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 520ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.ringFlip[data-show="a"] > .ringSlide + .ringSlide,
+.ringFlip[data-show="b"] > .ringSlide:first-child {
+  opacity: 0;
+  transform: translateY(40%) scale(0.9);
+}
+
+.ringFlip[data-show="b"] > .ringSlide:first-child {
+  transform: translateY(-40%) scale(0.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ringFlip > .ringSlide {
+    transition: none;
+  }
+}
+
+/* Room between a row's name and its number. */
+.hero[data-side][data-look="one"] {
+  grid-template-columns: minmax(112px, 40%) minmax(0, 1fr);
+}
+
+.hero[data-side][data-look="one"] .stats > .stat {
+  gap: 12px;
+  padding-left: 10px;
+}
+
+/* The ring's name sits under it, outside (owner, live bench, 11 Dec 2026),
+   turning with the number: Connected, then Picked up. The right side keeps
+   Leads and Calls, roomy. */
+.hero[data-side][data-look="one"] .ringCell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.hero[data-side][data-look="one"] .ringSide .dayRing {
+  width: min(100%, 120px);
+}
+
+.ringLabel > .ringSlide {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  white-space: nowrap;
+}
+
+.hero[data-side][data-look="one"] .stats > .stat {
+  min-height: 60px;
+}
+
+.hero[data-side][data-look="one"] .stats > .stat strong {
+  font-size: var(--sx-text-2xl);
+}
+
+/* Fix first: the Leads page as one card of rows, worst first. */
+.fixFirst {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.fixRows {
+  display: grid;
+  margin: 0;
+  padding: 4px 14px;
+  list-style: none;
+  border: 1px solid transparent;
+  border-radius: 22px;
+  background:
+    linear-gradient(var(--sx-glass-fill), var(--sx-glass-fill)) padding-box,
+    linear-gradient(
+        160deg,
+        var(--sx-glass-rim-hi),
+        var(--sx-glass-rim-lo) 40%,
+        var(--sx-glass-rim-lo)
+      )
+      border-box;
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 12px 26px -18px color-mix(in oklab, var(--lx-film) 40%, transparent);
+}
+
+.fixRows > li + li {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.fixRow {
+  --tone: var(--lx-home-emerald);
+
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding-block: 8px;
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.fixRow[data-tone="orange"] {
+  --tone: var(--lx-home-orange);
+}
+
+.fixRow[data-tone="rose"] {
+  --tone: var(--lx-home-rose);
+}
+
+.fixRow:active {
+  opacity: 0.6;
+}
+
+.fixRow:focus-visible,
+.fixOpen:focus-visible,
+.fixClear a:focus-visible {
+  outline: none;
+  border-radius: 12px;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.fixIcon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--tone) 14%, transparent);
+  color: var(--tone);
+}
+
+.fixWhat {
+  display: grid;
+  min-width: 0;
+}
+
+.fixLine {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fixLine strong {
+  color: var(--tone);
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  line-height: var(--sx-leading-28);
+  font-variant-numeric: tabular-nums;
+}
+
+.fixLine > span {
+  min-width: 0;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.fixWhat small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.fixGo {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+  padding: 0 10px 0 12px;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--tone) 14%, transparent);
+  color: var(--tone);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+:global(:root[data-theme="dark"]) .fixGo,
+:global(:root[data-theme="dark"]) .fixLine strong,
+:global(:root[data-theme="dark"]) .fixIcon {
+  color: color-mix(in oklab, var(--tone) 70%, white);
+}
+
+.fixClear {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  padding-inline: 14px;
+  color: var(--lx-home-emerald);
+  font-size: var(--sx-text-sm);
+}
+
+.fixClear a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  color: var(--sx-muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.fixClear strong {
+  color: var(--sx-ink-2);
+}
+
+.fixOpen {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--lx-home-violet) 8%, transparent);
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.fixOpen strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.fixAll {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  color: var(--lx-home-violet);
+  font-weight: 700;
+}
+
+/* The team's numbers as a deck (owner, live bench, 11 Dec 2026). The panel in
+   front is full size; its neighbours peek at both edges, a step smaller and
+   dimmer; the deck takes the front panel's height. */
+.topDeck {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  margin-inline: -16px;
+}
+
+.topTrack {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  box-sizing: content-box;
+  margin: -8px 0 -28px;
+  padding: 8px 16px 28px;
+  list-style: none;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 16px;
+  scrollbar-width: none;
+  transition: height 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.topTrack::-webkit-scrollbar {
+  display: none;
+}
+
+.topTrack > li {
+  flex: 0 0 calc(100% - 28px);
+  min-width: 0;
+  padding-block: 2px 4px;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  transform-origin: center top;
+  transition:
+    scale 420ms cubic-bezier(0.34, 1.4, 0.64, 1),
+    opacity 320ms var(--sx-ease-out);
+}
+
+.topTrack > li:not([data-on]) {
+  scale: 0.94;
+  opacity: 0.7;
+}
+
+/* A panel coming to the front: its rows rise in, one after another. */
+.topTrack > li[data-on] :is([data-row], ul > li, [class*="figSplit"]) {
+  animation: deck-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.topTrack > li[data-on] :is([data-row], ul > li):nth-child(2) {
+  animation-delay: 60ms;
+}
+
+.topTrack > li[data-on] :is([data-row], ul > li):nth-child(3) {
+  animation-delay: 120ms;
+}
+
+.topTrack > li[data-on] :is([data-row], ul > li):nth-child(4) {
+  animation-delay: 180ms;
+}
+
+@keyframes deck-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+
+/* Under the deck: a dot for each panel; the one in front opens into a pill
+   with its name. */
+.topDots {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+}
+
+.topDots > button {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.topDots > button > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  max-width: 8px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--sx-ink) 22%, transparent);
+  color: transparent;
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+  transition:
+    max-width 460ms cubic-bezier(0.34, 1.3, 0.64, 1),
+    height 300ms var(--sx-ease-out),
+    padding 300ms var(--sx-ease-out),
+    background-color 300ms var(--sx-ease-out),
+    color 200ms var(--sx-ease-out);
+}
+
+.topDots > button[aria-selected="true"] > span {
+  max-width: 120px;
+  height: 28px;
+  padding: 0 12px;
+  background: color-mix(in oklab, var(--lx-home-emerald) 16%, transparent);
+  color: var(--lx-home-emerald);
+}
+
+:global(:root[data-theme="dark"])
+  .topDots
+  > button[aria-selected="true"]
+  > span {
+  color: color-mix(in oklab, var(--lx-home-emerald) 65%, white);
+}
+
+.topDots > button:focus-visible {
+  outline: none;
+}
+
+.topDots > button:focus-visible > span {
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* The nudge: "Swipe ›" slides out beside the dots and taps its foot. */
+.topSwipe {
+  position: absolute;
+  right: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+  opacity: 0;
+  translate: -6px 0;
+  pointer-events: none;
+  transition:
+    opacity 300ms var(--sx-ease-out),
+    translate 300ms var(--sx-ease-out);
+}
+
+.topDeck[data-hint] .topSwipe {
+  opacity: 1;
+  translate: 0 0;
+  animation: swipe-tap 900ms cubic-bezier(0.34, 1.5, 0.64, 1) 2;
+}
+
+@keyframes swipe-tap {
+  40% {
+    transform: translateX(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topTrack,
+  .topTrack > li,
+  .topDots > button > span {
+    transition: none;
+  }
+
+  .topTrack > li[data-on] :is([data-row], ul > li, [class*="figSplit"]),
+  .topDeck[data-hint] .topSwipe {
+    animation: none;
+  }
+}
+
+/* The numbers follow the card's width, so large text never pushes them into
+   their names. */
+.hero[data-side][data-look="one"] .stats {
+  container-type: inline-size;
+}
+
+.hero[data-side][data-look="one"] .stats > .stat strong {
+  font-size: min(var(--sx-text-2xl), 16cqi);
+}
+
+/* Needs you now as a to-do list (owner, live bench, 11 Dec 2026): a bell and
+   how many jobs; the worst job leads with its own button; every other job
+   keeps its count and verb in one right-hand column, so the counts line up.
+   The lead counts no job shows sit under them as chips. */
+.needsCard[data-look="todo"] {
+  gap: 4px;
+  padding: 16px 14px 10px;
+  border: 1px solid transparent;
+  border-radius: 24px;
+  background:
+    radial-gradient(
+        140% 80% at 100% 0%,
+        color-mix(in oklab, var(--lx-home-rose) 7%, transparent),
+        transparent 70%
+      )
+      padding-box,
+    linear-gradient(var(--sx-glass-fill), var(--sx-glass-fill)) padding-box,
+    linear-gradient(
+        160deg,
+        var(--sx-glass-rim-hi),
+        var(--sx-glass-rim-lo) 40%,
+        var(--sx-glass-rim-lo)
+      )
+      border-box;
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 1px 2px color-mix(in oklab, var(--lx-film) 6%, transparent),
+    0 18px 36px -22px color-mix(in oklab, var(--lx-film) 45%, transparent);
+}
+
+.needsCard[data-look="todo"] .cardHead {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding-inline: 2px;
+}
+
+.todoBell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--lx-home-rose) 13%, transparent);
+  color: var(--lx-home-rose);
+}
+
+.todoBell[data-ring] > svg {
+  transform-origin: 50% 10%;
+  animation: bell-ring 7s ease-in-out 600ms infinite;
+}
+
+/* The red dot sends out a soft ring now and then (owner, live bench, 11 Dec
+   2026: "can get animation, taking the attention"). */
+.todoBell[data-ring]::before {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--lx-danger);
+  content: "";
+  animation: dot-ping 3.5s ease-out 1.2s infinite;
+}
+
+@keyframes dot-ping {
+  0% {
+    opacity: 0.55;
+    scale: 1;
+  }
+  45%,
+  100% {
+    opacity: 0;
+    scale: 2.8;
+  }
+}
+
+.todoBell[data-ring]::after {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--sx-elevated);
+  border-radius: 50%;
+  background: var(--lx-danger);
+  content: "";
+}
+
+@keyframes bell-ring {
+  0%,
+  30%,
+  100% {
+    rotate: 0deg;
+  }
+  5% {
+    rotate: 14deg;
+  }
+  10% {
+    rotate: -12deg;
+  }
+  15% {
+    rotate: 8deg;
+  }
+  20% {
+    rotate: -6deg;
+  }
+  25% {
+    rotate: 3deg;
+  }
+}
+
+.todoTitle {
+  display: grid;
+  min-width: 0;
+}
+
+.todoTitle h2 {
+  margin: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  line-height: var(--sx-leading-20);
+}
+
+.todoCount {
+  padding: 4px 10px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--lx-danger);
+  color: white;
+  font-size: var(--sx-text-xs);
+  font-weight: 800;
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+  box-shadow: 0 6px 14px -8px var(--lx-danger);
+}
+
+.needsCard[data-look="todo"] .needs {
+  gap: 8px;
+}
+
+.needsCard[data-look="todo"] .needs > li + li {
+  border-top: 0;
+}
+
+.needsCard[data-look="todo"] .need {
+  grid-template-areas: "icon what count";
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 68px;
+  padding: 12px 14px 12px 12px;
+  border-radius: 18px;
+  background: color-mix(in oklab, var(--tone) 6%, transparent);
+  transition:
+    transform 160ms var(--sx-ease-out),
+    background-color 160ms var(--sx-ease-out);
+}
+
+.needsCard[data-look="todo"] .need:active {
+  transform: scale(0.98);
+  background: color-mix(in oklab, var(--tone) 12%, transparent);
+}
+
+.needsCard[data-look="todo"] .need:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.needsCard[data-look="todo"] .need > .needIcon {
+  display: grid;
+  grid-area: icon;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: color-mix(in oklab, var(--tone) 15%, transparent);
+  color: var(--tone);
+}
+
+.needsCard[data-look="todo"] .need > .needWhat {
+  display: grid;
+  grid-area: what;
+  gap: 2px;
+  min-width: 0;
+}
+
+.needTitle {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+}
+
+.needsCard[data-look="todo"] .needWhat > small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+}
+
+.needsCard[data-look="todo"] .need > .needCount {
+  display: flex;
+  grid-area: count;
+  align-items: center;
+  gap: 10px;
+}
+
+/* A round arrow beside the count, the row's tone (owner, live bench, 11 Dec
+   2026: the count and the verb under it sat out of line). */
+.needsCard[data-look="todo"] .needCount > .needArrow {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--tone) 14%, transparent);
+  color: var(--tone);
+  transition: transform 160ms var(--sx-ease-out, ease-out);
+}
+
+.needsCard[data-look="todo"] .need:hover .needArrow,
+.needsCard[data-look="todo"] .need:active .needArrow {
+  transform: translateX(2px);
+}
+
+.needVerb {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.needsCard[data-look="todo"] .needCount strong {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--tone);
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+  font-variant-numeric: tabular-nums;
+  min-width: 1ch;
+  text-align: right;
+}
+
+.needsCard[data-look="todo"] .need svg {
+  color: inherit;
+}
+
+/* The first job: a soft wash of its colour spread from the icon's corner, a
+   solid icon, a "Do first" tag and a full-width button. */
+.needsCard[data-look="todo"] .need[data-first] {
+  grid-template-areas:
+    "icon what count"
+    "go go go";
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 14px 12px;
+  padding: 14px 16px 14px 14px;
+  border-radius: 20px;
+  background: radial-gradient(
+    130% 120% at 0% 0%,
+    color-mix(in oklab, var(--tone) 18%, transparent),
+    color-mix(in oklab, var(--tone) 7%, transparent) 70%
+  );
+  box-shadow: 0 14px 26px -22px var(--tone);
+}
+
+.needsCard[data-look="todo"] .need[data-first] > .needIcon {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  background: var(--tone);
+  color: white;
+  box-shadow: 0 10px 20px -12px var(--tone);
+}
+
+/* The first job calls for you (owner, live bench, 11 Dec 2026): its icon
+   gives a halo and a little shake every few seconds, and a light sweeps over
+   its button. Other rows' icons move once in a while, each its own way. */
+.needsCard[data-look="todo"] .need[data-first] > .needIcon::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 0 color-mix(in oklab, var(--tone) 45%, transparent);
+  content: "";
+  animation: need-halo 3.2s ease-out 0.8s infinite;
+}
+
+.needsCard[data-look="todo"] .need[data-first] > .needIcon > svg {
+  animation: need-shake 3.2s ease-in-out 0.8s infinite;
+}
+
+@keyframes need-halo {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--tone) 45%, transparent);
+  }
+  55%,
+  100% {
+    box-shadow: 0 0 0 12px color-mix(in oklab, var(--tone) 0%, transparent);
+  }
+}
+
+@keyframes need-shake {
+  0%,
+  16%,
+  100% {
+    rotate: 0deg;
+  }
+  3% {
+    rotate: -12deg;
+  }
+  6% {
+    rotate: 11deg;
+  }
+  9% {
+    rotate: -8deg;
+  }
+  12% {
+    rotate: 5deg;
+  }
+}
+
+.needsCard[data-look="todo"] .need > .needGo {
+  position: relative;
+  overflow: hidden;
+}
+
+.needsCard[data-look="todo"] .need > .needGo::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in oklab, white 34%, transparent) 50%,
+    transparent 70%
+  );
+  content: "";
+  translate: -120% 0;
+  animation: go-sweep 4.8s ease-in-out 1.6s infinite;
+}
+
+@keyframes go-sweep {
+  0% {
+    translate: -120% 0;
+  }
+  28%,
+  100% {
+    translate: 120% 0;
+  }
+}
+
+.needsCard[data-look="todo"] .need:not([data-first]) > .needIcon > svg {
+  animation: 6s ease-in-out infinite;
+}
+
+.needsCard[data-look="todo"]
+  .need[data-need="fresh"]:not([data-first])
+  > .needIcon
+  > svg {
+  animation-name: icon-lift;
+  animation-delay: 1.4s;
+}
+
+.needsCard[data-look="todo"]
+  .need[data-need="gaps"]:not([data-first])
+  > .needIcon
+  > svg,
+.needsCard[data-look="todo"]
+  .need[data-need="recordings"]:not([data-first])
+  > .needIcon
+  > svg,
+.needsCard[data-look="todo"]
+  .need[data-need="unowned"]:not([data-first])
+  > .needIcon
+  > svg {
+  animation-name: icon-tilt;
+  animation-delay: 2.6s;
+}
+
+.needsCard[data-look="todo"]
+  .need[data-need="missed"]:not([data-first])
+  > .needIcon
+  > svg,
+.needsCard[data-look="todo"]
+  .need[data-need="late"]:not([data-first])
+  > .needIcon
+  > svg {
+  animation-name: need-shake;
+  animation-delay: 2s;
+}
+
+@keyframes icon-lift {
+  0%,
+  14%,
+  100% {
+    translate: 0 0;
+  }
+  5% {
+    translate: 2px -3px;
+  }
+  9% {
+    translate: -1px 1px;
+  }
+}
+
+@keyframes icon-tilt {
+  0%,
+  14%,
+  100% {
+    rotate: 0deg;
+  }
+  4% {
+    rotate: -10deg;
+  }
+  9% {
+    rotate: 6deg;
+  }
+}
+
+.needFirst {
+  justify-self: start;
+  margin-bottom: 2px;
+  padding: 2px 8px;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--tone) 16%, transparent);
+  color: var(--tone);
+  font-size: var(--sx-text-2xs);
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: var(--sx-leading-16);
+  text-transform: uppercase;
+}
+
+.needsCard[data-look="todo"] .need[data-first] .needCount strong {
+  font-size: var(--sx-text-2xl);
+  line-height: var(--sx-leading-36);
+}
+
+.needsCard[data-look="todo"] .need > .needGo {
+  display: flex;
+  grid-area: go;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--tone);
+  color: white;
+  font-size: var(--sx-text-sm);
+  font-weight: 800;
+  box-shadow: 0 10px 20px -14px var(--tone);
+}
+
+/* The lead counts no job shows, as chips. */
+.leadStrip {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 12px 2px 4px;
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.leadStripName {
+  margin-right: 2px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+}
+
+.showMore + .leadStrip {
+  margin-top: 0;
+  padding-top: 6px;
+  border-top: 0;
+}
+
+.leadChip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 8px;
+  white-space: nowrap;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill-soft);
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.leadChip strong {
+  color: var(--sx-ink);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.leadChip > svg:last-child {
+  color: var(--sx-muted);
+}
+
+.leadChip[data-red] {
+  background: color-mix(in oklab, var(--lx-home-rose) 10%, transparent);
+}
+
+.leadChip[data-red] strong {
+  color: var(--lx-home-rose);
+}
+
+.leadChip[data-zero] {
+  color: var(--sx-muted);
+}
+
+.leadChip[data-zero] > svg:first-child {
+  color: var(--lx-home-emerald);
+}
+
+.leadChip[data-zero] strong {
+  color: var(--sx-muted);
+}
+
+.leadChip:active {
+  transform: scale(0.97);
+}
+
+:global(:root[data-theme="dark"]) :is(.needCount, .needFirst, .needIcon) {
+  filter: brightness(1.35);
+}
+
+:global(:root[data-theme="dark"]) .needsCard .need[data-first] > .needIcon {
+  filter: none;
+}
+
+:global(:root[data-theme="dark"]) .leadChip[data-red] strong {
+  filter: brightness(1.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .todoBell[data-ring] > svg,
+  .todoBell[data-ring]::before,
+  .needsCard[data-look="todo"] .need > .needIcon > svg,
+  .needsCard[data-look="todo"] .need[data-first] > .needIcon::after,
+  .needsCard[data-look="todo"] .need > .needGo::after {
+    animation: none;
+  }
+}
+
+/* The seller card (owner, live bench, 11 Dec 2026): face and name on top, the
+   name always given two lines so every card is the same height; last call
+   and the long gap on one line just above the counts. */
+.sellers[data-look="b"] .deckTrack .previewName strong {
+  display: -webkit-box;
+  min-height: calc(2 * var(--sx-leading-24));
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: var(--sx-leading-24);
+  align-content: center;
+}
+
+.sellers[data-look="b"] .deckTrack .previewName {
+  align-self: center;
+}
+
+.sellers[data-look="b"] .deckTrack .previewSeller > .sellerMeta {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 2px;
+}
+
+.sellers[data-look="b"] .deckTrack .previewSeller > .sellerMeta > small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sellers[data-look="b"]
+  .deckTrack
+  .previewSeller
+  > .sellerMeta
+  > .sellerStatus {
+  flex: none;
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+/* Home's controls in two rows (owner, live bench, 11 Dec 2026: "clutter"). */
+.quietTitle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.today > .head[data-controls] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.today > .head[data-controls] > :first-child {
+  min-width: 0;
+}
+
+.today > .backToday {
+  justify-self: start;
+}
+
+.topAside {
+  position: absolute;
+  left: 20px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.topAside .updated {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.topAside .updatedWord {
+  display: none;
+}
+
+.topDots:has(.topAside) .topSwipe {
+  display: none;
+}
+
+/* The deck (owner, live bench, 11 Dec 2026): every card the same height
+   while it moves, the one in front opening smoothly to its full height once
+   it lands; one light behind the whole deck, so the glass cards all sit in
+   the side's colour, not one card with its own glow. */
+.topTrack > li > :first-child {
+  box-sizing: border-box;
+  max-height: var(--deck-fold, none);
+  overflow: hidden;
+  transition: max-height 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.topTrack > li[data-open] > :first-child {
+  max-height: var(--deck-open, none);
+}
+
+.topTrack {
+  position: relative;
+  z-index: 1;
+}
+
+.topDeck::before {
+  --deck-light: var(--lx-home-emerald);
+
+  position: absolute;
+  inset: -24px 0 8px;
+  z-index: 0;
+  background:
+    radial-gradient(
+      45% 70% at 20% 40%,
+      color-mix(in oklab, var(--deck-light) 30%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      40% 60% at 78% 30%,
+      color-mix(in oklab, var(--deck-light) 20%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      50% 45% at 55% 95%,
+      color-mix(in oklab, var(--lx-home-orange) 12%, transparent),
+      transparent 70%
+    );
+  content: "";
+  filter: blur(22px);
+  pointer-events: none;
+  transition: opacity 480ms var(--sx-ease-out);
+}
+
+.topDeck:has(.hero[data-side="cold"])::before {
+  --deck-light: var(--lx-home-sky);
+}
+
+.topTrack .hero[data-side]::before {
+  display: none;
+}
+
+/* Glass that reads as glass: thinner fill over the light, a bright rim. */
+.topTrack > li > :is(.hero, section) {
+  background-color: color-mix(in oklab, var(--sx-elevated) 62%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.9);
+  backdrop-filter: blur(24px) saturate(1.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topTrack > li > :first-child {
+    transition: none;
+  }
+}
+
+/* The lead strip as three equal tiles: the number over its name; all zero,
+   one calm "All caught up" strip (owner, live bench, 11 Dec 2026). */
+.leadStrip {
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-auto-flow: row;
+  align-items: stretch;
+}
+
+.leadStrip .leadChip {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  min-height: 60px;
+  padding: 8px 6px;
+  border-radius: 16px;
+  white-space: normal;
+  text-align: center;
+}
+
+.leadStrip .leadChip strong {
+  font-size: var(--sx-text-xl);
+  line-height: var(--sx-leading-24);
+}
+
+.leadChipName {
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+}
+
+.leadStrip[data-clear] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.leadClear {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 2px;
+  color: var(--lx-home-emerald);
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+}
+
+.leadStrip[data-clear] .leadChip {
+  min-height: 52px;
+  background: color-mix(
+    in oklab,
+    var(--lx-home-emerald) 6%,
+    var(--sx-fill-soft)
+  );
+}
+
+.leadStrip[data-clear] .leadChip strong {
+  font-size: var(--sx-text-md);
+}
+
+/* No sellers on this side yet: who shows here, and Invite a seller (owner,
+   live bench, 11 Dec 2026). */
+.noSellers {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 14px;
+  padding: 16px;
+  border-radius: 22px;
+  background:
+    radial-gradient(
+      90% 120% at 0% 0%,
+      color-mix(in oklab, var(--lx-home-primary) 10%, transparent),
+      transparent 65%
+    ),
+    var(--sx-elevated);
+  box-shadow:
+    inset 0 0 0 1px var(--sx-hairline),
+    0 10px 24px -18px color-mix(in oklab, var(--lx-film) 30%, transparent);
+}
+
+.noSellersArt {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--lx-home-primary) 14%, transparent);
+  color: var(--lx-home-primary);
+}
+
+.noSellersWords {
+  display: grid;
+  gap: 2px;
+}
+
+.noSellersWords b {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+}
+
+.noSellersWords small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.noSellersGo {
+  display: inline-flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--lx-home-primary);
+  color: white;
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.noSellersGo:active {
+  transform: scale(0.97);
+}
+
+/* The ring with no calls: its short words sit inside the ring. */
+.ringText > small {
+  max-width: 72%;
+  margin-inline: auto;
+  text-align: center;
+}
+
+/* Not started (owner, live bench, 11 Dec 2026): a larger face, the line
+   under the name on one line, and late follow-ups as a chip beside it
+   (it drops whole under the line when there is no room). */
+.notStarted .rowFace {
+  width: 44px;
+  height: 44px;
+}
+
+.notStarted li {
+  min-height: 64px;
+}
+
+.notStartedWho small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.notStartedWho em {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--lx-home-orange) 12%, transparent);
+  font-size: var(--sx-text-2xs);
+  font-weight: 750;
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+}
+
+/* The deck's foot (owner, live bench, 11 Dec 2026: the right side sat
+   empty): freshness on the left, the panel names on the right, both on the
+   cards' edges. */
+.topDots:has(.topAside) {
+  justify-content: flex-end;
+  padding-inline: 20px;
+}
+
+.topDots:has(.topAside) > .topAside {
+  left: 20px;
+}
+
+/* One seller (owner, live bench, 11 Dec 2026): no arrows, so the line
+   takes the whole row, and the one card the whole width. */
+.deckInfo > p:only-child {
+  grid-column: 1 / -1;
+}
+
+.sellers[data-look="b"] .deckTrack > li:only-child {
+  flex: 1 1 auto;
+}
+
+/* A count still on its way: a soft dash, never a blank tile. */
+.leadStrip .leadChip strong[data-wait] {
+  color: var(--sx-muted);
+  opacity: 0.5;
+}
+
+/* Every state of a lead tile (owner, live bench, 11 Dec 2026): the number on
+   one line across the tiles, the name under it; on its way, a soft shimmer
+   bar where the number goes (a dash once it gives up); zero, a quiet grey 0;
+   red, tinted. */
+.leadStrip .leadChip {
+  grid-template-rows: 28px auto;
+  align-content: start;
+  padding-top: 12px;
+}
+
+.leadStrip .leadChip strong {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+}
+
+.leadStrip .leadChip strong[data-wait] {
+  width: 32px;
+  border-radius: 8px;
+  background:
+    linear-gradient(
+        90deg,
+        transparent,
+        color-mix(in oklab, var(--sx-ink) 8%, transparent),
+        transparent
+      )
+      0 0 / 200% 100%,
+    color-mix(in oklab, var(--sx-ink) 6%, transparent);
+  color: transparent;
+  opacity: 1;
+  animation: lead-wait 1.2s linear 6 forwards;
+}
+
+@keyframes lead-wait {
+  from {
+    background-position:
+      100% 0,
+      0 0;
+  }
+
+  to {
+    background-position:
+      -100% 0,
+      0 0;
+    color: transparent;
+  }
+}
+
+.leadStrip .leadChip[data-zero] strong {
+  color: color-mix(in oklab, var(--sx-muted) 70%, transparent);
+}
+
+.leadStrip .leadChip[data-zero] .leadChipName {
+  color: var(--sx-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leadStrip .leadChip strong[data-wait] {
+    animation: none;
+  }
+}
+
+/* Four tiles always inside the card (owner, live bench, 11 Dec 2026: "out of
+   border"): a tile never grows past its share, its name in a smaller size. */
+.leadStrip .leadChip {
+  min-width: 0;
+  padding-inline: 4px;
+  overflow: hidden;
+}
+
+.leadStrip .leadChipName {
+  max-width: 100%;
+  font-size: var(--sx-text-2xs);
+  line-height: var(--sx-leading-16);
+  overflow-wrap: anywhere;
+  hyphens: manual;
+}
+
+/* The deck opens on one curve, the same as the Calls card inside it
+   (owner, 11 Dec 2026: "not smooth"); no motion while it is measured. */
+.topTrack > li > :first-child {
+  transition: max-height 460ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.topTrack > li[data-measure] > :first-child {
+  transition: none;
+}

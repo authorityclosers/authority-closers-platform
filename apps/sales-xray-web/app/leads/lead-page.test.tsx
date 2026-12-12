@@ -201,8 +201,15 @@ it("says when Meta made a Meta lead at the top, not the source twice", async () 
   const line = host.querySelector("[data-meta-time]");
   // 05:12 UTC is 10:42 in India.
   expect(line?.textContent).toMatch(/^Meta ad · 16 Nov, \d{1,2}:12 (am|pm)$/);
-  expect(host.querySelector("h2")?.nextElementSibling).toBe(line);
-  expect(line?.nextElementSibling?.textContent).toBe("Pune · Inbound");
+  // The phone head (live bench, 12 Dec 2026) keeps the Meta time in its fact
+  // row under the name, with the place line beside it, and says the source once.
+  const head = host.querySelector("[data-lead-head]");
+  expect(line?.closest("[data-lead-head]")).toBe(head);
+  expect(head?.querySelector("h2")?.textContent).toBe(base.lead.name);
+  expect(head?.textContent).toContain("Pune · Inbound");
+  expect(
+    head?.textContent?.split("Wise Fictional").length ?? 0,
+  ).toBeLessThanOrEqual(2);
 });
 
 it("shows a closed lead's state on top, no follow-up, and Call again", async () => {

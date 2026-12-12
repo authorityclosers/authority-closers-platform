@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import type { LeadRow, SlaSignal } from "./leads-client";
+import { Gauge, PhoneCall, PhoneMissed, Repeat2, Timer } from "lucide-react";
+
 import styles from "./lead-signals.module.css";
 
 export function slaWords(
@@ -41,19 +43,36 @@ export function LeadSignals({ lead }: { lead: LeadRow }) {
     return null;
   return (
     <span className={styles.signals}>
+      {/* Each signal its own mark and tone in a lead's head on a phone
+          (owner, live bench, 12 Dec 2026: "its own icon and vibe"). */}
       {sla ? (
-        <span data-late={sla.late ? "" : undefined}>{sla.text}</span>
+        <span data-late={sla.late ? "" : undefined} data-signal="sla">
+          <Timer size={13} className={styles.mark} aria-hidden="true" />
+          {sla.text}
+        </span>
       ) : null}
       {lead.calls > 0 ? (
-        <span>
+        <span data-signal={lead.connected_calls ? "called" : "tried"}>
+          {lead.connected_calls ? (
+            <PhoneCall size={13} className={styles.mark} aria-hidden="true" />
+          ) : (
+            <PhoneMissed size={13} className={styles.mark} aria-hidden="true" />
+          )}
           {lead.connected_calls ? "Called" : "Tried calling"} ({lead.calls}x)
         </span>
       ) : null}
       {lead.re_enquiry_count ? (
-        <span>Re-enquiry ×{lead.re_enquiry_count}</span>
+        <span data-signal="again">
+          <Repeat2 size={13} className={styles.mark} aria-hidden="true" />
+          Re-enquiry ×{lead.re_enquiry_count}
+        </span>
       ) : null}
       {lead.buyer_intent_score != null ? (
-        <span title={`Buyer intent: ${lead.buyer_intent_score} out of 100`}>
+        <span
+          title={`Buyer intent: ${lead.buyer_intent_score} out of 100`}
+          data-signal="intent"
+        >
+          <Gauge size={13} className={styles.mark} aria-hidden="true" />
           Intent {lead.buyer_intent_score}/100
         </span>
       ) : null}

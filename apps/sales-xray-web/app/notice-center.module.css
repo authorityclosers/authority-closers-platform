@@ -576,3 +576,104 @@
 .card:active {
   transform: scale(0.99);
 }
+
+/* A new lead or work alert on a phone floats over the top bar instead of
+   pushing the page down (owner, live bench, 12 Dec 2026: "it shouldn't
+   stick here; the list goes half a page down"). It drops in, stays a few
+   seconds, then shrinks into the bell, which rings as it catches it. A
+   page's own docked lines (offline, setup) keep their place in its flow. */
+.docked:not(:has(> :not([data-float]))) {
+  margin: 0;
+}
+
+.docked > [data-float] {
+  position: fixed;
+  z-index: 70;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  right: 12px;
+  left: 12px;
+  width: auto;
+  max-width: none;
+  border: 1px solid var(--sx-line);
+  background: color-mix(in oklab, var(--sx-surface) 92%, transparent);
+  box-shadow:
+    0 12px 32px -12px color-mix(in oklab, var(--sx-ink) 35%, transparent),
+    0 2px 6px color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  transform-origin: calc(100% - 28px) 50%;
+  animation: float-drop 560ms cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+.docked > [data-float] ~ [data-float] {
+  top: calc(env(safe-area-inset-top, 0px) + 64px);
+}
+
+.docked > [data-float][data-again] {
+  animation: none;
+}
+
+.docked > [data-float][data-tucking] {
+  pointer-events: none;
+  animation: float-tuck 420ms cubic-bezier(0.6, 0, 0.8, 0.4) forwards;
+}
+
+:global(body):has(.pill[data-tucking], .card[data-tucking])
+  :global(button[aria-label="Notifications"] svg) {
+  transform-origin: 50% 10%;
+  animation: bell-catch 700ms cubic-bezier(0.3, 1.6, 0.4, 1) 260ms;
+}
+
+@keyframes float-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-140%) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes float-tuck {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  60% {
+    opacity: 0.9;
+    transform: translateY(2px) scaleX(0.35) scaleY(0.8);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(0) scale(0.08);
+  }
+}
+
+@keyframes bell-catch {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: rotate(18deg);
+  }
+  40% {
+    transform: rotate(-14deg);
+  }
+  60% {
+    transform: rotate(9deg);
+  }
+  80% {
+    transform: rotate(-4deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docked > [data-float],
+  .docked > [data-float][data-tucking],
+  :global(body):has(.pill[data-tucking], .card[data-tucking])
+    :global(button[aria-label="Notifications"] svg) {
+    animation: none;
+  }
+}
