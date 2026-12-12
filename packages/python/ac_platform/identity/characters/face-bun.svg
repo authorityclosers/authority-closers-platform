@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Hair bun">
+<defs><clipPath id="head"><ellipse cx="128" cy="124" rx="50" ry="58"/></clipPath></defs>
+<rect width="256" height="256" fill="#FFF1C9"/>
+<g transform="translate(128 150) scale(1.1) translate(-128 -146)">
+<circle cx="128" cy="52" r="26" fill="#2E211A"/>
+<path d="M108 160 L108 200 L148 200 L148 160 Z" fill="#CB9C73"/>
+<path d="M30 256 C30 216 70 194 128 194 C186 194 226 216 226 256 Z" fill="#2F8C83"/>
+<path d="M106 194 C110 208 146 208 150 194 Z" fill="#CB9C73"/>
+<rect x="125" y="204" width="6" height="40" rx="3" fill="#267069"/>
+<circle cx="128" cy="218" r="2.5" fill="#F6D365"/>
+<circle cx="128" cy="232" r="2.5" fill="#F6D365"/>
+<ellipse cx="78" cy="130" rx="10" ry="13" fill="#D09F76"/>
+<ellipse cx="178" cy="130" rx="10" ry="13" fill="#D09F76"/>
+<ellipse cx="128" cy="124" rx="50" ry="58" fill="#E2AD80"/>
+<circle cx="78" cy="150" r="4.5" fill="#E8B640"/>
+<circle cx="178" cy="150" r="4.5" fill="#E8B640"/>
+<path d="M76 124 C72 72 100 60 128 60 C156 60 184 72 180 124 C176 100 160 86 128 84 C100 86 80 100 76 124 Z" fill="#2E211A"/>
+<path d="M128 62 L128 84" stroke="#4E382C" stroke-width="2.5"/>
+<path d="M98 112 Q108 106 118 111" stroke="#2E211A" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+<path d="M138 111 Q148 106 158 112" stroke="#2E211A" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+<circle cx="108" cy="128" r="6" fill="#2B2B2B"/>
+<circle cx="148" cy="128" r="6" fill="#2B2B2B"/>
+<circle cx="110" cy="126" r="1.8" fill="#FFFFFF"/>
+<circle cx="150" cy="126" r="1.8" fill="#FFFFFF"/>
+<path d="M126 134 Q121 148 130 149" stroke="#A37D5C" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+<ellipse cx="96" cy="150" rx="9" ry="5" fill="#F28F8F" opacity="0.28"/>
+<ellipse cx="160" cy="150" rx="9" ry="5" fill="#F28F8F" opacity="0.28"/>
+<circle cx="128" cy="106" r="3.5" fill="#C8323C"/>
+<path d="M112 162 Q128 176 144 162" stroke="#8A3B2E" stroke-width="4" fill="none" stroke-linecap="round"/>
+</g>
+</svg>

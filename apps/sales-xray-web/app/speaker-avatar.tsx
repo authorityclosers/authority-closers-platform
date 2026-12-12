@@ -3,7 +3,6 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 
 import { ACCOUNT_PROFILE_PHOTO_PATH } from "./account-profile-client";
-import { characterFor, useCharacters } from "./people/characters";
 import { useShellProfile } from "./shell/profile-store";
 import { speakerIcon } from "./speaker-icons";
 import { initials, voiceStyle, type SpeakerProfile } from "./speaker-profiles";
@@ -11,10 +10,9 @@ import { useWorkspaceAccess } from "./workspace-access";
 import styles from "./speaker.module.css";
 
 /**
- * Your own face: your photo (or the character you chose), else your default
- * character, the one everyone else sees for you (owner bug #50, 29 Oct 2026:
- * the frame showed initials where the rest of the app shows your picture),
- * else each avatar's existing fallback.
+ * Your own face: your photo (or the face you chose), else each avatar's
+ * existing fallback, your initials, as everyone else sees you (owner bug #50,
+ * 29 Oct 2026; no default face since 12 Dec 2026: the animals out).
  */
 export function AccountAvatarImage({
   photoUrl,
@@ -24,13 +22,7 @@ export function AccountAvatarImage({
   children: ReactNode;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
-  const me = useWorkspaceAccess()?.context?.personId ?? null;
-  const own = photoUrl === ACCOUNT_PROFILE_PHOTO_PATH ? photoUrl : null;
-  // Pages under test count their reads: the characters are read live only.
-  const characters = useCharacters(
-    !own && me !== null && process.env.NODE_ENV !== "test",
-  );
-  const src = own ?? (me ? (characterFor(me, characters)?.url ?? null) : null);
+  const src = photoUrl === ACCOUNT_PROFILE_PHOTO_PATH ? photoUrl : null;
   if (!src || failed === src) return children;
   return (
     // eslint-disable-next-line @next/next/no-img-element -- The private photo must use the signed-in browser session directly.

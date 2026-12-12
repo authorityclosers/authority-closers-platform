@@ -1,12 +1,13 @@
 "use client";
 
 /**
- * The characters someone without a photo shows (owner #32, 26 Oct 2026): a
- * small set of illustrated animal faces, never chosen from a name (a name says
- * nothing about a person's gender). The server lists them in its order;
- * someone's default is the first 8 hex digits of their person id modulo the
- * count, as the server picks it. Read once a page; until the files ship the
- * list is empty and avatars keep their initials.
+ * The faces a person picks for themself (owner, 11 Dec 2026: "each person
+ * picks once"; 12 Dec 2026: the animals out everywhere, production included).
+ * Never chosen from a name (a name says nothing about how someone looks), and
+ * never given as a default: until a person picks, their avatar shows their
+ * initials. Only faces are kept from the server's list, so an older server's
+ * animals never show either. Read once a page; until the list is read the
+ * avatars keep their initials.
  */
 
 import { useEffect, useSyncExternalStore } from "react";
@@ -15,7 +16,15 @@ import { useFrameReads } from "../shell/frame-reads";
 
 export const CHARACTERS_PATH = "/v1/people/characters";
 
-export type Character = Readonly<{ key: string; label: string; url: string }>;
+export type CharacterKind = "person";
+
+export type Character = Readonly<{
+  key: string;
+  label: string;
+  url: string;
+  /** A face a person picks for themself (the only kind kept). */
+  kind?: CharacterKind;
+}>;
 
 const NONE: readonly Character[] = [];
 // A failed read is tried again after a minute, not on every avatar.
@@ -29,13 +38,16 @@ const listeners = new Set<() => void>();
 function parse(value: unknown): readonly Character[] {
   const items = (value as { characters?: unknown } | null)?.characters;
   if (!Array.isArray(items)) return NONE;
-  return items.filter(
-    (item): item is Character =>
-      typeof item?.key === "string" &&
-      typeof item?.label === "string" &&
-      typeof item?.url === "string" &&
-      item.url.startsWith(`${CHARACTERS_PATH}/`),
-  );
+  return items
+    .filter(
+      (item): item is Character =>
+        typeof item?.key === "string" &&
+        typeof item?.label === "string" &&
+        typeof item?.url === "string" &&
+        item.url.startsWith(`${CHARACTERS_PATH}/`) &&
+        (item as { kind?: unknown }).kind === "person",
+    )
+    .map(({ key, label, url }) => ({ key, label, url, kind: "person" }));
 }
 
 /** The characters, read from the API once a page. */
@@ -90,15 +102,22 @@ export function useCharacters(wanted = true): readonly Character[] {
   return shown;
 }
 
-/** Someone's default character: the same one the server picks. */
-export function characterFor(
+/** The faces a person can pick for themself. */
+export function peopleFaces(
+  characters: readonly Character[],
+): readonly Character[] {
+  return characters.filter((item) => item.kind === "person");
+}
+
+/**
+ * Someone's default character: none since the animals retired (12 Dec 2026),
+ * so every avatar without a photo shows initials. A face is only ever the
+ * person's own pick, which arrives as their photo.
+ */
+export const characterFor: (
   personId: string,
   characters: readonly Character[],
-): Character | null {
-  const first = Number.parseInt(personId.replace(/-/g, "").slice(0, 8), 16);
-  if (!characters.length || !Number.isFinite(first)) return null;
-  return characters[first % characters.length];
-}
+) => Character | null = () => null;
 
 /** For tests: forget what was read. */
 export function resetCharactersForTests() {
