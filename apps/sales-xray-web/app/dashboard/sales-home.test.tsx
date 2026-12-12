@@ -401,8 +401,10 @@ const withStages = (open_key: string | null) => {
 it("gives the New layout on a computer four number boxes and a seller table", async () => {
   desktopUi.calm = true;
   try {
+    // The New layout reads the desk fresh (?fresh=1): answer both reads.
     answer({
       "/v1/lead-desk": owner(desk([])),
+      "/v1/lead-desk?fresh=1": owner(desk([])),
       "/v1/lead-desk/reports/performance*": performance(),
       "/v1/lead-desk/team": team({ new: 4, not_connected: 3, won: 3 }),
       "/v1/lead-desk/performance/sellers*": effort(true),
@@ -410,8 +412,8 @@ it("gives the New layout on a computer four number boxes and a seller table", as
       ...counts("cold", 9, 11, 0),
     });
     await mount(true);
-    await act(async () => Promise.resolve());
-    await act(async () => Promise.resolve());
+    for (let tick = 0; tick < 6; tick += 1)
+      await act(async () => Promise.resolve());
     expect(
       Array.from(host.querySelectorAll("a[data-tile]"), (tile) => [
         tile.getAttribute("data-tile"),

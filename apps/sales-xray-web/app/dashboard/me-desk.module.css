@@ -91,7 +91,7 @@
 
   :global(html[data-ui="calm"]) .tabs h2 {
     margin: 0 8px 4px;
-    font-size: 18px;
+    font-size: var(--sx-text-xl);
     font-weight: 800;
   }
 
@@ -159,7 +159,7 @@
 
   :global(html[data-ui="calm"]) .panelHead h3 {
     margin: 0;
-    font-size: 16px;
+    font-size: var(--sx-text-md);
     font-weight: 800;
   }
 
@@ -376,7 +376,7 @@
   }
 
   :global(html[data-ui="calm"]) .stepTime small {
-    font-size: 11px;
+    font-size: var(--sx-text-2xs);
     font-weight: 600;
   }
 
