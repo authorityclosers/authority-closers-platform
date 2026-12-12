@@ -916,3 +916,59 @@
   font-size: var(--sx-text-xs);
   font-weight: 700;
 }
+
+/* The New layout on a computer (owner, desktop bench, 12 Dec 2026: the
+   pop-in "side panel se beech mein se dikh raha hai, ajeeb lag raha hai"):
+   a new lead arrives the way a computer's notifications do, sliding in at the
+   top right under the top bar, and slides back out to the right when its
+   seconds run out. 900 px and the New layout only; phones keep their island
+   at the top. */
+@media (min-width: 900px) {
+  :global(html[data-ui="calm"]) .islands {
+    top: 76px;
+    right: 24px;
+    left: auto;
+    width: min(400px, calc(100vw - 48px));
+    justify-items: stretch;
+  }
+
+  :global(html[data-ui="calm"]) .island {
+    width: 100%;
+    border-radius: 18px;
+    transform-origin: 100% 0;
+    animation: island-slide 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  :global(html[data-ui="calm"]) .island[data-tucking] {
+    animation: island-slide-out 320ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  }
+}
+
+@keyframes island-slide {
+  0% {
+    opacity: 0;
+    transform: translateX(calc(100% + 32px));
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes island-slide-out {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(calc(100% + 32px));
+  }
+}
+
+@media (min-width: 900px) and (prefers-reduced-motion: reduce) {
+  :global(html[data-ui="calm"]) .island,
+  :global(html[data-ui="calm"]) .island[data-tucking] {
+    animation: none;
+  }
+}
