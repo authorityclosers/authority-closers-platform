@@ -33,7 +33,9 @@ export function SellerPinned({ person }: { person: string }) {
     readTeam().then(
       (team) => {
         if (!live) return;
-        const seller = team.people.find((item) => item.person_id === person);
+        const seller = (team?.people ?? []).find(
+          (item) => item.person_id === person,
+        );
         setSkills(seller?.missions.filter((skill) => skill.active) ?? []);
       },
       // Not a team reader, or the read failed: the day stays as it was.
