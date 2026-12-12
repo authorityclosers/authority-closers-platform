@@ -1072,6 +1072,18 @@ function LeadIsland({
       }}
     >
       <span className={styles.islandAvatar} aria-hidden="true">
+        {/* The seven seconds run out as a thin ring round the initials
+            (owner, 12 Dec 2026: no loading bar under the card). */}
+        <svg className={styles.islandTimer} viewBox="0 0 52 52">
+          <circle className={styles.islandTrack} cx={26} cy={26} r={24} />
+          <circle
+            className={styles.islandRun}
+            cx={26}
+            cy={26}
+            r={24}
+            pathLength={100}
+          />
+        </svg>
         {initials}
       </span>
       <span className={styles.islandText}>
@@ -1109,7 +1121,6 @@ function LeadIsland({
           <X size={15} aria-hidden="true" />
         </button>
       )}
-      <span className={styles.islandRun} aria-hidden="true" />
     </div>
   );
 }
