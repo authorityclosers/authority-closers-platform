@@ -137,7 +137,7 @@ import {
 import { forgetUnknown, onPhoneSignal } from "./native-phone";
 import { LeadsSkeleton } from "./leads-skeleton";
 import { useServerSeedAllowed } from "../initial-session";
-import type { ServerLeads } from "./leads-seed";
+import { sidesFor, type ServerLeads } from "./leads-seed";
 import { legacyLeadSettings } from "./legacy-settings";
 import { ListView, TEST, type Scope } from "./list-view";
 
@@ -1115,6 +1115,8 @@ export function LeadsRoute({
     version,
     fresh: calm,
     wait: LEADS_SIDES_WAIT_MS,
+    // With the server's desk and list: the rows come with the page.
+    seed: sidesFor(serverSeed, identity, sidesScope),
   });
   const coldOnly =
     !!numbers && numbers.inbound.leads === 0 && numbers.cold.imported > 0;

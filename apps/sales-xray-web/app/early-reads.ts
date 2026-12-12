@@ -97,6 +97,18 @@ export const earlyLeadsList = (role: string | null | undefined, calm = false) =>
   }&${calm ? CALM_OPENING_QUERY : OPENING_QUERY}`;
 
 /**
+ * Both sides' numbers as the page asks for them (leads-client.ts readSides,
+ * side-numbers.ts): the team's for whoever sees the team, a seller's own
+ * otherwise; fresh leads only in the new desktop layout. The rows wait a
+ * moment for them on a first visit, so the inline script starts them beside
+ * the desk instead of the page asking once it has started (13 Dec 2026).
+ */
+export const earlySides = (role: string | null | undefined, calm = false) =>
+  `/v1/lead-desk/sides?scope=${
+    role && TEAM_VIEWERS.includes(role) ? "team" : "mine"
+  }${calm ? "&fresh=1" : ""}`;
+
+/**
  * The new desktop layout (html[data-ui="calm"], set before the first paint by
  * shell-store.ts desktopUiInitScript) asks for fresh leads only (?fresh=1,
  * Older leads): the desk as /v1/lead-desk?fresh=1, the list with fresh=1
@@ -216,7 +228,9 @@ export function earlyReadsScript(): string {
   // the team (earlyPersonWeeks); a seller's page reads for itself.
   // The new desktop layout (html[data-ui="calm"]) asks for fresh leads only:
   // the desk and the list with fresh=1, as the page does (earlyDesk).
-  return `(function(){try{if(typeof fetch!=="function")return;var t=${table},r=location.pathname.replace(/\\/$/,"")||"/",c=document.documentElement.getAttribute("data-ui")==="calm",k=c?${calmDesk}:${desk},m=new RegExp(${call},"i").exec(r),p,l=m?${callReadsJson}.concat(["","/transcript","/report"].map(function(x){return ${acquisition}+"/submissions/"+m[1].toLowerCase()+x})):(p=new RegExp(${person},"i").exec(r))?${personReadsJson}:t[r];if(!l||!l.length)return;l=l.map(function(u){return u===${desk}?k:u});var ok=false;try{ok=localStorage.getItem(${key})==="1"}catch(e){}if(!ok)l=l.filter(function(u){return u.indexOf("/v1/me/")===0});var s=window.__sxEarly={},a=Date.now(),g=function(u,at){s[u]={at:at,p:fetch(u,{method:"GET",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{accept:"application/json"}}).then(function(r){return r.text().then(function(b){var h=[];r.headers.forEach(function(v,k){h.push([k,v])});return{status:r.status,statusText:r.statusText,headers:h,body:b}})}).catch(function(){return null})}};l.forEach(function(u){if(!s[u])g(u,a)});var q=true,d=s[${directory}];new URLSearchParams(location.search).forEach(function(v,k){if(k!=="theme"&&!(k==="tab"&&v==="all")&&${JSON.stringify(OPENING_WORK)}[k]!==v)q=false});if(r==="/leads"&&d)d.p.then(function(x){var j=x&&x.status===200?JSON.parse(x.body):null,w=j&&j.workspaces&&j.workspaces.filter(function(i){return i.tenant_id===j.selected_tenant_id})[0],u;if(!w||w.sales_xray_enabled!==true||s[${directory}]!==d)return;if(!s[k])g(k,Date.now());u="/v1/lead-desk/leads?scope="+(${viewers}.indexOf(w.role)<0?"mine":"team")+"&"+(c?${JSON.stringify(CALM_OPENING_QUERY)}:${JSON.stringify(OPENING_QUERY)});if(q&&!s[u])g(u,Date.now())}).catch(function(){});if(p&&d&&ok)d.p.then(function(x){var j=x&&x.status===200?JSON.parse(x.body):null,w=j&&j.workspaces&&j.workspaces.filter(function(i){return i.tenant_id===j.selected_tenant_id})[0],u;if(!w||${viewers}.indexOf(w.role)<0||s[${directory}]!==d)return;u="/v1/organisation/members/"+p[1].toLowerCase()+"/activity?weeks=12";if(!s[u])g(u,Date.now())}).catch(function(){})}catch(e){}})();`;
+  // The sides' numbers too, on any Leads entry (earlySides): the first rows
+  // wait a moment for them.
+  return `(function(){try{if(typeof fetch!=="function")return;var t=${table},r=location.pathname.replace(/\\/$/,"")||"/",c=document.documentElement.getAttribute("data-ui")==="calm",k=c?${calmDesk}:${desk},m=new RegExp(${call},"i").exec(r),p,l=m?${callReadsJson}.concat(["","/transcript","/report"].map(function(x){return ${acquisition}+"/submissions/"+m[1].toLowerCase()+x})):(p=new RegExp(${person},"i").exec(r))?${personReadsJson}:t[r];if(!l||!l.length)return;l=l.map(function(u){return u===${desk}?k:u});var ok=false;try{ok=localStorage.getItem(${key})==="1"}catch(e){}if(!ok)l=l.filter(function(u){return u.indexOf("/v1/me/")===0});var s=window.__sxEarly={},a=Date.now(),g=function(u,at){s[u]={at:at,p:fetch(u,{method:"GET",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{accept:"application/json"}}).then(function(r){return r.text().then(function(b){var h=[];r.headers.forEach(function(v,k){h.push([k,v])});return{status:r.status,statusText:r.statusText,headers:h,body:b}})}).catch(function(){return null})}};l.forEach(function(u){if(!s[u])g(u,a)});var q=true,d=s[${directory}];new URLSearchParams(location.search).forEach(function(v,k){if(k!=="theme"&&!(k==="tab"&&v==="all")&&${JSON.stringify(OPENING_WORK)}[k]!==v)q=false});if(r==="/leads"&&d)d.p.then(function(x){var j=x&&x.status===200?JSON.parse(x.body):null,w=j&&j.workspaces&&j.workspaces.filter(function(i){return i.tenant_id===j.selected_tenant_id})[0],u;if(!w||w.sales_xray_enabled!==true||s[${directory}]!==d)return;if(!s[k])g(k,Date.now());u="/v1/lead-desk/leads?scope="+(${viewers}.indexOf(w.role)<0?"mine":"team")+"&"+(c?${JSON.stringify(CALM_OPENING_QUERY)}:${JSON.stringify(OPENING_QUERY)});if(q&&!s[u])g(u,Date.now());u="/v1/lead-desk/sides?scope="+(${viewers}.indexOf(w.role)<0?"mine":"team")+(c?"&fresh=1":"");if(!s[u])g(u,Date.now())}).catch(function(){});if(p&&d&&ok)d.p.then(function(x){var j=x&&x.status===200?JSON.parse(x.body):null,w=j&&j.workspaces&&j.workspaces.filter(function(i){return i.tenant_id===j.selected_tenant_id})[0],u;if(!w||${viewers}.indexOf(w.role)<0||s[${directory}]!==d)return;u="/v1/organisation/members/"+p[1].toLowerCase()+"/activity?weeks=12";if(!s[u])g(u,Date.now())}).catch(function(){})}catch(e){}})();`;
 }
 
 function store(): EarlyStore | null {
