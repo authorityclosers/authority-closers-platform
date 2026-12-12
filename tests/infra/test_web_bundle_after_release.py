@@ -106,6 +106,7 @@ def _run(
     run_file: str | None = None,
     outcome: str = "success",
     host: str = "salesxray.authorityclosers.com",
+    ship_log: str = SHIP_LOG,
 ) -> subprocess.CompletedProcess[str]:
     _fake(tmp_path / "gh", GH)
     _fake(tmp_path / "secrets", SECRETS)
@@ -117,7 +118,7 @@ def _run(
         tmp_path / "notify",
         "import sys\nopen(sys.argv[0] + '.log', 'a').write(' '.join(sys.argv[1:]) + '\\n')\n",
     )
-    (tmp_path / "ac-ship.log").write_text(SHIP_LOG)
+    (tmp_path / "ac-ship.log").write_text(ship_log)
     published = tmp_path / "app-web"
     (tmp_path / "conf").write_text(
         f'ENABLED={enabled}\nPUBLIC_KEY="{public_key}"\nROOT="{published}"\n'
@@ -250,3 +251,20 @@ def test_canonical_bundle_is_signed_and_verified_for_the_new_host(tmp_path: Path
     assert json.loads(manifest["payload"])["host"] == "app.salesxray.in"
     dispatch = next(c for c in _calls(tmp_path) if c[:2] == ["workflow", "run"])
     assert "host=app.salesxray.in" in dispatch
+
+
+def test_the_promoted_commit_wins_over_an_earlier_staging_build_of_the_same_version(
+    tmp_path: Path,
+) -> None:
+    # 12 Dec 2026: v1.123.0 first staged as 4a47a88 (held), then 8fee21d was promoted as v1.123.0.
+    log = (
+        "2026-10-28T05:00:00Z v1.2.0 merged to main as 1111111. Building images.\n"
+        "2026-10-28T06:49:56Z v1.2.1 merged to main as 4a6564b. Building images.\n"
+        "2026-10-28T07:30:00Z Promoting v1.2.0 (4a6564b) from staging to production.\n"
+        "2026-10-28T07:39:00Z v1.2.0 is live on production and its canary passed: https://sx.example\n"
+    )
+    result = _run(tmp_path, state="v1.1.0", ship_log=log)
+    assert result.returncode == 0, (result.stderr, (tmp_path / "hook.log").read_text())
+    dispatches = [c for c in _calls(tmp_path) if c[:2] == ["workflow", "run"]]
+    assert len(dispatches) == 1 and f"frozen_sha={FULL}" in dispatches[0]
+    assert not [c for c in _calls(tmp_path) if c[0] == "api" and c[1].endswith("/1111111")]
