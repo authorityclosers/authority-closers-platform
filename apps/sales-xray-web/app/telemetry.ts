@@ -21,6 +21,7 @@
  */
 
 import { IN_APP_ATTRIBUTE } from "./in-app";
+import { firstPaint, firstPaintDone } from "./shell/after-first-paint";
 
 export const TELEMETRY_SCHEMA = "telemetry/1";
 
@@ -1415,13 +1416,16 @@ export class TelemetryClient {
   /** The events the server takes, or null (none: telemetry stays off). */
   private taxonomy() {
     const generation = this.generation;
-    this.accepted ??= this.sender
-      .fetch("/v1/telemetry/taxonomy", {
+    const ask = () =>
+      this.sender.fetch("/v1/telemetry/taxonomy", {
         credentials: "same-origin",
         cache: "no-store",
         redirect: "error",
         headers: { accept: "application/json" },
-      })
+      });
+    // The first read waits for the page's first paint (it is never what the
+    // page waits for); later ones go at once.
+    this.accepted ??= (firstPaintDone() ? ask() : firstPaint().then(ask))
       .then(async (response) => {
         if (!response.ok) {
           this.taxonomyRetry =

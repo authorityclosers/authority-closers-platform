@@ -5,7 +5,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const notices = vi.hoisted(() => ({ notify: vi.fn(), dismissNotice: vi.fn() }));
 vi.mock("./notice-center", () => notices);
-vi.mock("./early-reads", () => ({ dropEarlyReads: vi.fn() }));
+// The read goes straight to the network here (no shared reads to take).
+vi.mock("./early-reads", () => ({
+  dropEarlyReads: vi.fn(),
+  earlyFetch: (url: string, init?: RequestInit) => fetch(url, init),
+}));
 
 import {
   WorkspaceAccessContext,
