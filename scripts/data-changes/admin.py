@@ -100,6 +100,11 @@ reassign-leads (= leads reassign) and remove-member.
       --role admin --actor-person-id <operator person> --approver <ref> --issue <ref> \\
       [--apply --snapshot-reference <ref>] < scripts/data-changes/admin.py
 
+Any admin action (docs/ops/ADMIN-ACTIONS.md) runs here too, through its own runner, when
+the operator person is one of the owner's accounts (superadmin): ``action run --name
+people.merge --input '{"keep_person_id": ..., "merge_person_id": ...}'``. The runner writes
+its own audit row with the undo ledger (``admin.undo {run_id}``); this tool adds its receipt.
+
 Usage notes: docs/product/lead-desk/admin-cli.md.
 """
 
@@ -167,11 +172,13 @@ COMMANDS: dict[str, tuple[str, ...]] = {
         "import",
     ),
     "ask-dipak": ("videos", "add-video", "remove-video"),
+    "action": ("run",),
 }
 READS = {("people", "list"), ("people", "show"), ("workspaces", "list"), ("workspaces", "show")}
 READS |= {("leads", "list")}
 NO_TENANT = {("workspaces", "list"), ("workspaces", "create")}
 NO_TENANT |= {("ask-dipak", name) for name in ("videos", "add-video", "remove-video")}
+NO_TENANT |= {("action", "run")}
 SHELF = {"archive": "archive", "restore-archive": "restore_archive", "bin": "bin"}
 SHELF["restore-bin"] = "restore_bin"
 SWITCHES = ("paused", "note", "task", "outcome", "update", "stage")
@@ -231,6 +238,19 @@ def _email(value: str) -> str:
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 320:
         raise ValueError("an e-mail address is required")
     return email
+
+
+def _action_name(value: str) -> str:
+    if not re.fullmatch(r"[a-z][a-z_]{0,30}\.[a-z][a-z_]{0,40}", value):
+        raise ValueError("an admin action name like people.merge is required")
+    return value
+
+
+def _action_input(value: str) -> dict[str, Any]:
+    data = json.loads(value)
+    if not isinstance(data, dict):
+        raise ValueError("--input is a JSON object")
+    return data
 
 
 def _on_off(value: str) -> bool:
@@ -323,6 +343,10 @@ def _parser() -> argparse.ArgumentParser:
             if (group, name) not in NO_TENANT:
                 sub.add_argument("--tenant-id", type=UUID, required=True)
             made[(group, name)] = sub
+    made[("action", "run")].add_argument("--name", type=_action_name, required=True)
+    made[("action", "run")].add_argument(
+        "--input", dest="action_input", type=_action_input, default={}
+    )
     roles = ASSIGNABLE_ROLES
     for name in ("show", "set-role", "transfer-owner", "rename", "remove-member", "taking-leads"):
         made[("people", name)].add_argument("--person-id", type=UUID, required=True)
@@ -420,6 +444,11 @@ def _writes(args: argparse.Namespace) -> bool:
         )
     if _key(args) == ("ask-dipak", "videos"):
         return args.state is not None
+    if _key(args) == ("action", "run"):
+        from ac_platform.admin_actions import REGISTRY
+
+        item = REGISTRY.get(args.name)
+        return bool(item and item.writes)
     return _key(args) not in READS
 
 
@@ -1453,6 +1482,48 @@ async def leads_import(ctx: Context) -> Result:
     }
 
 
+async def action_run(ctx: Context) -> Result:
+    """An admin action through its own runner, as the named operator, who must be one of the
+    owner's accounts (the superadmin tier: superadmins.py). A dry run here is the runner's dry
+    run; ``--apply`` applies it once, with this tool's snapshot reference."""
+    from ac_platform.admin_actions import REGISTRY
+    from ac_platform.admin_actions.core import ActionError, Caller
+    from ac_platform.admin_actions.runner import run
+    from ac_platform.admin_actions.superadmins import is_owner_account
+
+    args = ctx.args
+    if args.actor_person_id is None:
+        raise OrganisationCommandError("--actor-person-id is required")
+    actor = await ctx.database.get(Person, args.actor_person_id)
+    if (
+        actor is None
+        or actor.status != "active"
+        or not is_owner_account(actor.email, actor.email_verified_at is not None)
+    ):
+        raise OrganisationCommandError("admin actions run as one of the owner's accounts")
+    item = REGISTRY.get(args.name)
+    writes = bool(item and item.writes)
+    try:
+        answer = await run(
+            ctx.database,
+            Caller(person_id=actor.id, tier="superadmin", channel="cli"),
+            args.name,
+            args.action_input,
+            apply=bool(args.apply and writes),
+            reason=f"{args.issue_reference or 'read'} (approver {args.approver or '-'}, admin.py)",
+            request_id=str(ctx.child),
+            snapshot_reference=args.snapshot_reference,
+            settings=ctx.settings,
+        )
+    except ActionError as error:
+        raise OrganisationCommandError(f"{error.code}: {error.message}") from None
+    result: Result = {"action": args.name, "answer": answer}
+    if writes:
+        result["status"] = "eligible"
+        result["tenant_id"] = str(ctx.settings.operations_tenant_id)
+    return result
+
+
 HANDLERS: dict[tuple[str, str], Handler] = {
     ("people", "list"): people_list,
     ("people", "show"): people_show,
@@ -1478,6 +1549,7 @@ HANDLERS: dict[tuple[str, str], Handler] = {
     **{("leads", name): leads_shelf for name in SHELF},
     ("leads", "import"): leads_import,
     **{("ask-dipak", name): ask_dipak_videos for name in COMMANDS["ask-dipak"]},
+    ("action", "run"): action_run,
 }
 RESOURCES = {
     "people rename": "person",
@@ -1492,6 +1564,7 @@ RESOURCES = {
     "ask-dipak videos": "ask_dipak_library",
     "ask-dipak add-video": "ask_dipak_library",
     "ask-dipak remove-video": "ask_dipak_library",
+    "action run": "admin_action",
 }
 
 
