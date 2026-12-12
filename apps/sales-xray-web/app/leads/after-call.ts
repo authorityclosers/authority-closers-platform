@@ -42,10 +42,12 @@ const connected = (call: NativeCall) => call.connected !== false;
 
 const time = (event: LeadEvent) => Date.parse(event.at) || 0;
 
-/** The phone's own record of a dialler call, as the phone app would report it. */
+/** The phone's own record of a dialler call, as the phone app would report it
+ *  (its call history logged it: the wrap-up says so). */
 function fromDialler(leadId: string, event: LeadEvent): NativeCall {
   return {
     leadId,
+    confirmation: "call_log",
     number: "",
     startedMs: time(event),
     endedMs: null,

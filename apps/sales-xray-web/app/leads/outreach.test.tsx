@@ -15,6 +15,7 @@ vi.mock("../notice-center", () => ({
 
 import type { OutreachGuard, TouchView } from "./leads-client";
 import {
+  callFrom,
   chipWords,
   OutreachLine,
   pastLimitWords,
@@ -24,6 +25,7 @@ import {
   touchSender,
   TouchLine,
   TouchSheet,
+  touchTitle,
   whyWords,
 } from "./outreach";
 
@@ -319,4 +321,61 @@ it("shows measured call outcome and ring time instead of delivery Sent", async (
   expect(host.textContent).toContain("Not connected");
   expect(host.textContent).toContain("Rang about 39s");
   expect(host.textContent).not.toContain("Sent");
+});
+
+it("names a call touch an outgoing call from the phone dialer (Play review)", async () => {
+  const call = touch({
+    channel: "call",
+    via: "phone",
+    summary: null,
+    call: {
+      outcome: "connected",
+      confirmation: "call_log",
+      duration_seconds: 22,
+      ring_seconds: 3,
+    },
+  });
+  expect(touchTitle(call)).toBe("Outgoing call");
+  expect(touchTitle(touch())).toBe("WhatsApp");
+  expect(callFrom(call)).toBe("From the phone dialer");
+  expect(callFrom(touch())).toBeNull();
+  expect(
+    callFrom(
+      touch({ channel: "call", via: null, call: { outcome: "unknown" } }),
+    ),
+  ).toBeNull();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ touches: [call], next_cursor: null })),
+  );
+  await act(async () =>
+    root.render(
+      <TouchSheet open leadId={LEAD} name="Ravi" onClose={() => undefined} />,
+    ),
+  );
+  await act(async () => {
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+  });
+  const row = document.body.querySelector("li")!;
+  expect(row.querySelector("strong")!.textContent).toMatch(/^Outgoing call · /);
+  expect(row.textContent).toContain(
+    "Connected · 0:22Rang about 3sFrom the phone dialer",
+  );
+  expect(row.textContent).not.toContain("Sent");
+});
+
+it("leaves the dialer words off a history line, which says it already", async () => {
+  await act(async () =>
+    root.render(
+      <TouchLine
+        touch={touch({
+          channel: "call",
+          via: "phone",
+          summary: null,
+          call: { outcome: "connected", duration_seconds: 22 },
+        })}
+      />,
+    ),
+  );
+  expect(host.textContent).not.toContain("From the phone dialer");
 });
