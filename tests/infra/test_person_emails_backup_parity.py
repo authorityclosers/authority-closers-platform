@@ -14,4 +14,4 @@ def test_person_emails_head_has_a_reviewed_contract_in_every_consumer() -> None:
         assert module.parity_contract_for_head(HEAD) == CONTRACT
         assert module.parity_tables_for_head(HEAD) == module.parity_tables_for_head(
             "20261211_0173"
-        ) + ("person_emails",)
+        ) + ("person_emails", "person_merges")

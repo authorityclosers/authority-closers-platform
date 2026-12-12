@@ -232,7 +232,7 @@ async def test_action_run_merges_two_people_as_the_owner_with_a_snapshot(
 
     from ac_platform.admin_actions import superadmins
     from ac_platform.admin_actions.runner import LIMITS
-    from ac_platform.identity.models import PersonEmail
+    from ac_platform.identity.models import PersonEmail, PersonMerge
 
     LIMITS.reset()
     state = admin_state
@@ -261,7 +261,7 @@ async def test_action_run_merges_two_people_as_the_owner_with_a_snapshot(
     assert applied["status"] == "applied" and applied["answer"]["run_id"]
     with Session(state.harness.engine) as db:
         assert db.get(Membership, (state.tenant, merged)).status == "inactive"
-        assert db.get(Person, merged).merged_into_person_id == state.worker
+        assert db.get(PersonMerge, merged).into_person_id == state.worker
         assert [row.source for row in db.scalars(select(PersonEmail))] == ["merge"]
         actions = set(db.scalars(select(AuditEvent.action)))
         assert {"admin_action.applied", tool.ACTION} <= actions

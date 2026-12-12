@@ -15,7 +15,7 @@ merge folds the second person (``merge_person_id``) into the first (``keep_perso
 - sign-ins: Google, Apple, Facebook and Vitals OS keys move; a password moves when the kept
   person has none; the merged person's email becomes one of the kept person's addresses
   (``person_emails``, source ``merge``), and any extra addresses move too;
-- the merged person is suspended with ``merged_into_person_id`` set, and their open
+- the merged person is suspended and recorded in ``person_merges``, and their open
   sessions end. History (audit events, ledgers, who-did-what columns) is left as it was.
 
 The run's audit keeps a ledger of every row it moved; ``people.unmerge`` (the run's undo,
@@ -48,6 +48,7 @@ from ac_platform.identity.models import (
     PasswordCredential,
     Person,
     PersonEmail,
+    PersonMerge,
     PersonStatus,
     ProviderIdentity,
 )
@@ -91,15 +92,13 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _shown(person: Person) -> dict[str, Any]:
+def _shown(person: Person, into: UUID | None = None) -> dict[str, Any]:
     return {
         "person_id": str(person.id),
         "email": mask_email(person.email),
         "name": person.display_name,
         "status": person.status,
-        "merged_into_person_id": (
-            str(person.merged_into_person_id) if person.merged_into_person_id else None
-        ),
+        "merged_into_person_id": str(into) if into else None,
     }
 
 
@@ -263,9 +262,12 @@ async def _move_back(
 )
 async def merge(ctx: Ctx, data: MergeInput) -> Outcome:
     keep, merged = await _locked_pair(ctx, data.keep_person_id, data.merge_person_id)
-    if merged.merged_into_person_id is not None:
+    if await ctx.db.get(PersonMerge, merged.id) is not None:
         raise ActionError(409, "already_merged", "That person was already merged.")
-    if keep.merged_into_person_id is not None or keep.status != PersonStatus.ACTIVE.value:
+    if (
+        await ctx.db.get(PersonMerge, keep.id) is not None
+        or keep.status != PersonStatus.ACTIVE.value
+    ):
         raise ActionError(409, "keep_unavailable", "The person to keep must be active.")
     for person in (keep, merged):
         if await has_platform_staff_membership(ctx.db, person.id):
@@ -410,7 +412,7 @@ async def merge(ctx: Ctx, data: MergeInput) -> Outcome:
     # 5. The merged person.
     ledger["merged_status"] = merged.status
     merged.status = PersonStatus.SUSPENDED.value
-    merged.merged_into_person_id = keep.id
+    ctx.db.add(PersonMerge(merged_person_id=merged.id, into_person_id=keep.id, merged_at=now))
     merged.revision += 1
     revoked = 0
     for session in await ctx.db.scalars(
@@ -426,7 +428,7 @@ async def merge(ctx: Ctx, data: MergeInput) -> Outcome:
 
     after = {
         "keep": _shown(keep),
-        "merge": _shown(merged),
+        "merge": _shown(merged, keep.id),
         "workspaces_joined": len(created) + len(reactivated),
         "memberships_ended": len(ended),
         "rows_moved": {name: len(keys) for name, keys in ledger["moves"].items()},
@@ -471,10 +473,11 @@ async def merge(ctx: Ctx, data: MergeInput) -> Outcome:
 )
 async def unmerge(ctx: Ctx, data: UnmergeInput) -> Outcome:
     keep, merged = await _locked_pair(ctx, data.keep_person_id, data.merge_person_id)
-    if merged.merged_into_person_id != keep.id:
+    marker = await ctx.db.get(PersonMerge, merged.id)
+    if marker is None or marker.into_person_id != keep.id:
         raise ActionError(409, "not_merged", "That person is not merged into the kept one.")
     ledger = data.ledger
-    before = {"keep": _shown(keep), "merge": _shown(merged)}
+    before = {"keep": _shown(keep), "merge": _shown(merged, keep.id)}
     now = _now()
     notes: list[str] = []
 
@@ -516,7 +519,7 @@ async def unmerge(ctx: Ctx, data: UnmergeInput) -> Outcome:
 
     # The merged person is back, so memberships and rows can point at them again.
     merged.status = ledger.get("merged_status") or PersonStatus.ACTIVE.value
-    merged.merged_into_person_id = None
+    await ctx.db.delete(marker)
     merged.revision += 1
     await ctx.db.flush()
 

@@ -10,7 +10,7 @@ hr@estateautopilots.com were two Sales X-Ray people).
   operator), signs in. One address belongs to one person: the case-insensitive unique
   index covers every row, and the application refuses an address that is another person's
   ``persons.email``.
-- ``persons.merged_into_person_id``: set on the person an audited merge folded into another
+- ``person_merges``: one row per person an audited merge folded into another
   (that person is suspended); cleared again by the merge's undo.
 
 Rollback: allowed while no row holds this history; once one does, it requires forward
@@ -62,33 +62,39 @@ def upgrade() -> None:
     )
     op.create_index("uq_person_emails_email", "person_emails", ["email"], unique=True)
     op.create_index("ix_person_emails_person_id", "person_emails", ["person_id"])
-    op.add_column(
-        "persons",
-        sa.Column("merged_into_person_id", sa.Uuid(), nullable=True),
+    op.create_table(
+        "person_merges",
+        sa.Column("merged_person_id", sa.Uuid(), nullable=False),
+        sa.Column("into_person_id", sa.Uuid(), nullable=False),
+        sa.Column("merged_at", sa.DateTime(timezone=True), nullable=False),
+        sa.CheckConstraint(
+            "merged_person_id <> into_person_id", name=op.f("ck_person_merges_not_self")
+        ),
+        sa.ForeignKeyConstraint(
+            ["merged_person_id"], ["persons.id"], name="fk_person_merges_merged_person_id_persons"
+        ),
+        sa.ForeignKeyConstraint(
+            ["into_person_id"], ["persons.id"], name="fk_person_merges_into_person_id_persons"
+        ),
+        sa.PrimaryKeyConstraint("merged_person_id", name="pk_person_merges"),
     )
-    op.create_foreign_key(
-        "fk_persons_merged_into_person_id_persons",
-        "persons",
-        "persons",
-        ["merged_into_person_id"],
-        ["id"],
-    )
+    op.create_index("ix_person_merges_into_person_id", "person_merges", ["into_person_id"])
 
 
 def downgrade() -> None:
     # Fence writes before the history check, then undo only what holds no history.
     op.execute("SET LOCAL lock_timeout = '5s'")
     op.execute(sa.text("LOCK TABLE person_emails IN ACCESS EXCLUSIVE MODE"))
-    op.execute(sa.text("LOCK TABLE persons IN SHARE ROW EXCLUSIVE MODE"))
+    op.execute(sa.text("LOCK TABLE person_merges IN ACCESS EXCLUSIVE MODE"))
     emails = sa.table("person_emails", sa.column("id"))
-    persons = sa.table("persons", sa.column("merged_into_person_id"))
+    merges = sa.table("person_merges", sa.column("merged_person_id"))
     bind = op.get_bind()
     if bind.scalar(sa.select(sa.exists().select_from(emails))) or bind.scalar(
-        sa.select(sa.exists().where(persons.c.merged_into_person_id.is_not(None)))
+        sa.select(sa.exists().select_from(merges))
     ):
         raise RuntimeError("Linked email and merged-person history requires forward recovery.")
-    op.drop_constraint("fk_persons_merged_into_person_id_persons", "persons", type_="foreignkey")
-    op.drop_column("persons", "merged_into_person_id")
+    op.drop_index("ix_person_merges_into_person_id", table_name="person_merges")
+    op.drop_table("person_merges")
     op.drop_index("ix_person_emails_person_id", table_name="person_emails")
     op.drop_index("uq_person_emails_email", table_name="person_emails")
     op.drop_table("person_emails")

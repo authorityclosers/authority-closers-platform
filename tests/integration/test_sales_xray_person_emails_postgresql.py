@@ -36,6 +36,7 @@ from ac_platform.identity.models import (
     EmailLoginCode,
     Person,
     PersonEmail,
+    PersonMerge,
     ProviderIdentity,
 )
 from ac_platform.identity.models import Session as IdentitySession
@@ -368,7 +369,10 @@ def test_merge_moves_everything_refuses_production_without_a_snapshot_and_undoes
                     )
                 ),
                 "emails": [(row.email, row.source) for row in _rows(postgres_harness, keep)],
-                "merged": (person.status, person.merged_into_person_id),
+                "merged": (
+                    person.status,
+                    getattr(database.get(PersonMerge, merged), "into_person_id", None),
+                ),
             }
 
     async def go(

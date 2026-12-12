@@ -70,7 +70,7 @@ ac-admin action run people.view_as '{"tenant_id": "<org>", "person_id": "<person
 `people.merge` (superadmin) moves the duplicate's memberships, leads, tasks, meetings,
 call recordings, routing-rule targets, sign-ins and password to the kept person. The
 duplicate's email becomes the kept person's second sign-in, and the duplicate is suspended
-with `merged_into_person_id` set and signed out. Staging and production always need a
+in `person_merges` and signed out. Staging and production always need a
 snapshot reference. `admin.undo {"run_id"}` puts everything back except the ended
 sessions.
 

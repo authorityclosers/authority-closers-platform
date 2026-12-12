@@ -206,13 +206,6 @@ class Person(Base):
         server_default=func.now(),
     )
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
-    # Set when an audited merge folded this person into another (migration 0174; the
-    # person is then suspended). The merge's undo clears it.
-    merged_into_person_id: Mapped[UUID | None] = mapped_column(
-        Uuid(as_uuid=True),
-        ForeignKey("persons.id", name="fk_persons_merged_into_person_id_persons"),
-        nullable=True,
-    )
 
     provider_identities: Mapped[list[ProviderIdentity]] = relationship(
         back_populates="person",
@@ -353,6 +346,30 @@ class PersonEmail(Base):
         """Whether this address may sign its person in (proved, or vouched for)."""
 
         return self.verified_at is not None or self.source != PersonEmailSource.ADDED.value
+
+
+class PersonMerge(Base):
+    """A person an audited merge folded into another (people.merge, migration 0174; the
+    merged person is then suspended). Kept beside ``persons``, not in it, so fixtures written
+    against older schemas still insert people. The merge's undo removes the row."""
+
+    __tablename__ = "person_merges"
+    __table_args__ = (
+        CheckConstraint("merged_person_id <> into_person_id", name="not_self"),
+        Index("ix_person_merges_into_person_id", "into_person_id"),
+    )
+
+    merged_person_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("persons.id", name="fk_person_merges_merged_person_id_persons"),
+        primary_key=True,
+    )
+    into_person_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("persons.id", name="fk_person_merges_into_person_id_persons"),
+        nullable=False,
+    )
+    merged_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class PasswordCredential(Base):
@@ -854,6 +871,7 @@ __all__ = [
     "OnboardingStatus",
     "Person",
     "PersonEmail",
+    "PersonMerge",
     "PersonEmailSource",
     "PersonStatus",
     "ProviderAuthorizationTransaction",
