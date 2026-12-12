@@ -243,7 +243,7 @@ import { displayName } from "../display-name";
 import type { LeadFace } from "./list-view";
 import styles from "./leads.module.css";
 import { OPEN_ADD_EVENT, setViewedLeadsSide } from "../shell/shell-store";
-import { useSideNumbers } from "./side-numbers";
+import { LEADS_SIDES_WAIT_MS, useSideNumbers } from "./side-numbers";
 
 type Manage = "team" | "sources" | "stages" | "numbers";
 
@@ -1104,14 +1104,18 @@ export function LeadsRoute({
   const sidesKey = JSON.stringify(
     calm ? [identity, sidesScope, "fresh"] : [identity, sidesScope],
   );
-  // They fill in when they come: the rows never wait for them (owner, 12 Dec
-  // 2026: a cold open drew its rows only once /sides answered).
-  const { numbers } = useSideNumbers({
+  // Kept on this device: the page draws at once. Otherwise it waits a short
+  // while for them (no selector arriving late, no Cold-only seller shown
+  // Inbound first), never the 3 s it used to; later ones fill in when they
+  // come (owner, 12 Dec 2026: a cold open drew its rows only once /sides
+  // answered).
+  const { numbers, settled: sidesSettled } = useSideNumbers({
     ready: !!authenticated && !!role,
     scope: sidesScope,
     keyed: sidesKey,
     version,
     fresh: calm,
+    wait: LEADS_SIDES_WAIT_MS,
   });
   const coldOnly =
     !!numbers && numbers.inbound.leads === 0 && numbers.cold.imported > 0;
@@ -1615,7 +1619,8 @@ export function LeadsRoute({
     );
   }
 
-  if (!current || !desk || legacySettings) return <LeadsSkeleton />;
+  if (!current || !desk || legacySettings || !sidesSettled)
+    return <LeadsSkeleton />;
 
   // A phone alert's lead opens once; closing it leaves the desk.
   const fromLink =
