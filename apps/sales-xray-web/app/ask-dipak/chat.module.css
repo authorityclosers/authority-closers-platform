@@ -1873,3 +1873,96 @@
     width: auto;
   }
 }
+
+/* Mentor's first screen: Dipak's ten categories, open, a soft tile each in
+   its topic's colour (Dipak, call of 12 Dec 2026). The greeting sits small
+   above them so the topics are what the eye lands on. */
+.welcome:has(.mentorTopics) .hero {
+  flex: 0 0 auto;
+  padding: 12px 0 16px;
+}
+
+.mentorTopics {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.mentorTopicsHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.mentorTopicsHead span {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+}
+
+.mentorTopicGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.chat .mentorTopic {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 112px;
+  padding: 12px;
+  border: 1px solid color-mix(in oklab, var(--ad-tone) 18%, var(--sx-line));
+  border-radius: 18px;
+  background: linear-gradient(
+    160deg,
+    var(--ad-tone-soft),
+    var(--sx-chat-surface) 70%
+  );
+  text-align: start;
+  transition: transform 0.15s var(--sx-ease-out);
+}
+
+.chat .mentorTopic:active {
+  transform: scale(0.98);
+}
+
+.mentorTopicArt {
+  display: flex;
+  color: var(--ad-tone);
+}
+
+.mentorTopicWords {
+  display: grid;
+  gap: 2px;
+}
+
+.mentorTopicWords strong {
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  text-wrap: balance;
+}
+
+.mentorTopicWords span {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+@media (min-width: 900px) {
+  .mentorTopicGrid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat .mentorTopic {
+    transition: none;
+  }
+}

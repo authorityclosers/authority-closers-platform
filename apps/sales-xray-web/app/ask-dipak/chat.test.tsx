@@ -1355,3 +1355,21 @@ it.each(["chat", "mentor"] as const)(
     ).toBe("true");
   },
 );
+
+// Dipak, call of 12 Dec 2026: Mentor keeps his ten categories open on its
+// first screen, not behind More ways to learn.
+it("shows Dipak's ten topics on Mentor's first screen, each opening its lessons", async () => {
+  await mount();
+  const topics = host.querySelector('[aria-label="Dipak’s 10 topics"]')!;
+  expect(topics).not.toBeNull();
+  const tiles = [...topics.querySelectorAll("button")];
+  expect(tiles).toHaveLength(10);
+  expect(tiles[0].textContent).toContain("Sales Mindset & Psychology");
+  expect(topics.textContent).toContain("150 lessons");
+  await act(async () =>
+    tiles
+      .find((tile) => tile.textContent?.includes("Problem & Desire Discovery"))!
+      .click(),
+  );
+  expect(window.location.search).toContain("category=04");
+});
