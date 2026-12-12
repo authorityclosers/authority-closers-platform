@@ -95,6 +95,21 @@ export function batteryLines(status: SetupStatus): BatteryLine[] {
   return [battery, autostart];
 }
 
+/** Under the call screens: what stays on the phone. */
+/** What Not now costs, said once as the button shakes its head; the second
+ *  tap skips. Never on the analysis consent or the optional test call. */
+export const PLEA: Readonly<Partial<Record<AskStep, string>>> = {
+  alerts: "Without alerts, a new lead can wait hours for your call.",
+  phone: "Without this, your calls can't be matched to your leads.",
+  call_log: "Without this, you'll log every call by hand.",
+  contacts: "Without this, your calls show numbers, not names.",
+  recordings: "Without the folder, your calls can't be uploaded or analysed.",
+  battery: "Without this, your phone may pause uploads in the background.",
+};
+
+const PRIVATE_NOTE =
+  "Only calls with your leads are logged. Other numbers stay on your phone.";
+
 export type StepWords = Readonly<{
   title: string;
   line: string;
@@ -139,7 +154,6 @@ export function stepWords(
   status: SetupStatus,
   {
     settings = false,
-    dialogs = 2,
     phase = "battery",
     test = "ready",
     logByHand = false,
@@ -152,8 +166,6 @@ export function stepWords(
     logByHand?: boolean;
     /** Android won't ask again: the button opens its settings. */
     settings?: boolean;
-    /** How many questions Android will show on the calls screen. */
-    dialogs?: number;
     /** Battery first, then Autostart. */
     phase?: "battery" | "autostart";
     /** The test call: not placed yet, waiting for its recording, or none found. */
@@ -164,37 +176,62 @@ export function stepWords(
     case "alerts":
       return settings
         ? {
-            title: "Hear about new leads first",
-            line: "Android won't ask again here. Open settings and switch on notifications for Sales X-Ray.",
-            action: "Open settings",
+            title: "Get new-lead alerts",
+            line: "Android stopped asking. Tap Fix and switch on notifications for Sales X-Ray. Come back and we carry on.",
+            action: "Fix in Settings",
             later: "Not now",
           }
         : {
-            title: "Hear about new leads first",
+            title: "Get new-lead alerts",
             line: "We'll alert you the moment a lead comes in or a call is due.",
             action: "Allow alerts",
             later: "Not now",
           };
-    case "calls":
+    case "phone":
       return settings
         ? {
-            title: "Let Sales X-Ray see your work calls",
-            line: "Android won't ask again here. Open settings, then Permissions, and allow Phone and Call logs.",
-            note: "Only calls with your leads are logged. Other numbers stay on your phone.",
-            action: "Open settings",
+            title: "Allow phone access",
+            line: "Android stopped asking. Tap Fix, then Permissions, Phone, Allow. Come back and we carry on.",
+            note: PRIVATE_NOTE,
+            action: "Fix in Settings",
+            later: "Not now",
+          }
+        : {
+            title: "Allow phone access",
+            line: "So we can match each call to your lead. Your phone asks once: tap Allow.",
+            note: PRIVATE_NOTE,
+            action: "Allow phone",
+            later: "Not now",
+          };
+    case "call_log":
+      return settings
+        ? {
+            title: "Log your work calls",
+            line: "Android stopped asking. Tap Fix, then Permissions, Call logs, Allow. Come back and we carry on.",
+            note: PRIVATE_NOTE,
+            action: "Fix in Settings",
             later: logByHand ? LOG_BY_HAND_ACTION : "Not now",
           }
         : {
-            title: "Let Sales X-Ray see your work calls",
-            line:
-              dialogs <= 1
-                ? "Your phone will ask once. Tap Allow."
-                : dialogs === 2
-                  ? "Your phone will ask twice. Tap Allow both times."
-                  : "Your phone will ask a few times. Tap Allow each time.",
-            note: "Only calls with your leads are logged. Other numbers stay on your phone.",
-            action: "Continue",
+            title: "Log your work calls",
+            line: "Each call with a lead is saved to that lead by itself. Your phone asks once: tap Allow.",
+            note: PRIVATE_NOTE,
+            action: "Log work calls",
             later: logByHand ? LOG_BY_HAND_ACTION : "Not now",
+          };
+    case "contacts":
+      return settings
+        ? {
+            title: "Show leads' names",
+            line: "Android stopped asking. Tap Fix, then Permissions, Contacts, Allow. Come back and we carry on.",
+            action: "Fix in Settings",
+            later: "Not now",
+          }
+        : {
+            title: "Show leads' names",
+            line: "So calls show who you spoke to, not just a number. Your phone asks once: tap Allow.",
+            action: "Allow contacts",
+            later: "Not now",
           };
     case "recordings": {
       if (status.recorder?.kind === "private")
@@ -206,7 +243,7 @@ export function stepWords(
         };
       const path = folderPath(status);
       return {
-        title: "Show us where your calls are saved",
+        title: "Pick your calls folder",
         line: path.length
           ? `On your ${phoneWord(status)}, choose: ${path.join(" › ")}, then tap Use this folder.`
           : "Choose the folder your Phone app saves call recordings in, then tap Use this folder.",
@@ -218,7 +255,7 @@ export function stepWords(
       const lines = batteryLines(status);
       // The numbered lines themselves are batteryLines(), listed on the screen.
       return {
-        title: "Keep uploads running in the background",
+        title: "Keep uploads running",
         line: "",
         action:
           phase === "autostart" && lines[1]
@@ -236,7 +273,7 @@ export function stepWords(
       };
     case "test_call":
       return {
-        title: `Try a ${TEST_CALL_SECONDS}-second test call`,
+        title: "Try a test call",
         line:
           test === "waiting"
             ? "Looking for your test call's recording…"

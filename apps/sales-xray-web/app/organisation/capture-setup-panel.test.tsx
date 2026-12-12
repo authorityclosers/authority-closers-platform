@@ -313,6 +313,35 @@ it("makes the fix a button: on your own row, the recording check on this phone",
   expect(asked).toEqual(["recordings"]);
 });
 
+it("opens the one setup panel from my own Set up my phone, in the phone app", async () => {
+  // Owner, 12 Dec 2026: the same panel from Settings and the Phones page.
+  vi.stubGlobal("SXPhone", {
+    addEventListener: () => undefined,
+    postMessage: () => undefined,
+  });
+  await mount(
+    [row("Karan Fictional", "not_started", { at: null })],
+    200,
+    0,
+    "id-Karan Fictional",
+  );
+  const walk: unknown[] = [];
+  const old: unknown[] = [];
+  const toWalk = (event: Event) => walk.push((event as CustomEvent).detail);
+  const toOld = (event: Event) => old.push((event as CustomEvent).detail);
+  window.addEventListener("sx-permissions-open", toWalk);
+  window.addEventListener("sx-capture-setup-open", toOld);
+  const mine = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+    (item) => item.textContent === "Set up my phone",
+  );
+  await act(async () => mine?.click());
+  window.removeEventListener("sx-permissions-open", toWalk);
+  window.removeEventListener("sx-capture-setup-open", toOld);
+  vi.unstubAllGlobals();
+  expect(walk).toEqual([{ step: undefined }]);
+  expect(old).toEqual([]);
+});
+
 it("helps whoever isn't set up from the hero, with the steps for their phone", async () => {
   await mount(
     [

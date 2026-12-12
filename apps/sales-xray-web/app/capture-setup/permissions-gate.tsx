@@ -105,6 +105,8 @@ import {
 import { SetupWalk } from "./setup-walk";
 import walkStyles from "./setup-walk.module.css";
 import {
+  ASK_STEPS,
+  CALL_STEPS,
   STEP_KEYS,
   WALK_PROMPT,
   WALK_TELEMETRY,
@@ -251,24 +253,6 @@ function dial(number: string) {
 /** A test call's recording is looked for this long after the seller comes back. */
 const TEST_WAIT_MS = 45_000;
 type TestCall = { started: number; found: boolean; gaveUp: boolean };
-
-/** Android's questions on the calls screen, in the order the phone asks them. */
-function callQuestions(
-  pending: ReadonlySet<PermissionKey>,
-  status: SetupStatus,
-): string[] {
-  const questions: string[] = [];
-  if (pending.has("phone"))
-    questions.push("Allow Sales X-Ray to make and manage phone calls?");
-  if (
-    status.callLogSupported &&
-    (pending.has("callLog") || pending.has("phone"))
-  )
-    questions.push("Allow Sales X-Ray to access your phone call logs?");
-  if (pending.has("contacts"))
-    questions.push("Allow Sales X-Ray to access your contacts?");
-  return questions;
-}
 
 async function ask(key: PermissionKey): Promise<void> {
   switch (key) {
@@ -559,6 +543,20 @@ export function PermissionsGate() {
         : stepOpen(step, facts)),
     [facts],
   );
+  // What is on already, ticked on the last screen: every row of a screen
+  // this phone has, none of them still to answer.
+  const granted = useMemo(
+    () =>
+      ASK_STEPS.filter((step) => {
+        const keys = STEP_KEYS[step];
+        if (!keys.length || (noCalls && CALL_STEPS.has(step))) return false;
+        const rows = items.filter((item) => keys.includes(item.key));
+        return (
+          rows.length > 0 && rows.every((item) => item.state === "granted")
+        );
+      }),
+    [items, noCalls],
+  );
   const planned = useMemo(
     () => (facts ? walkSteps(facts, target?.step) : []),
     [facts, target],
@@ -575,7 +573,13 @@ export function PermissionsGate() {
   // request with nothing left to ask is spent. (State kept from the render
   // before: React re-renders at once, with no effect in between.)
   if (!walk && showing) setWalk(showing);
-  if (target && !walk && !asksSomething) setTarget(null);
+  // Opened from Settings or the Phones page with nothing left to ask: the
+  // last screen alone, every tick and Done (owner, 12 Dec 2026).
+  if (target && !walk && !asksSomething) {
+    setTarget(null);
+    if (facts && target.step === undefined)
+      setWalk({ steps: ["all_set"], via: "fix" });
+  }
 
   // Where people stop and what Android answered (the weekly friction report).
   const flow = useFlow("phone_setup", { via: showing?.via });
@@ -813,15 +817,15 @@ export function PermissionsGate() {
   const tried = (key: PermissionKey) => (tries[key] ?? 0) >= 2;
   const stateOf = (key: PermissionKey) =>
     items.find((item) => item.key === key)?.state;
+  // Android stopped asking: the screen's button is Fix, straight to settings.
   const settingsFor = (step: AskStep) =>
     step === "alerts"
       ? stateOf("notifications") === "blocked" || tried("notifications")
-      : step === "calls"
-        ? stateOf("phone") === "blocked" ||
-          tried("phone") ||
-          (pending.has("contacts") &&
-            (stateOf("contacts") === "blocked" || tried("contacts")))
-        : false;
+      : step === "phone"
+        ? stateOf("phone") === "blocked" || tried("phone")
+        : step === "contacts"
+          ? stateOf("contacts") === "blocked" || tried("contacts")
+          : false;
 
   const refused = (
     next: SetupStatus | null,
@@ -867,14 +871,16 @@ export function PermissionsGate() {
           }
           await ask("notifications");
           break;
-        case "calls":
+        case "phone":
+        case "contacts":
           if (settings) {
             leave(await setupOpen("appSettings"));
             return;
           }
-          if (pending.has("phone")) await ask("phone");
-          if (pending.has("contacts")) await ask("contacts");
-          if (pending.has("callLog")) await ask("callLog");
+          await ask(step);
+          break;
+        case "call_log":
+          await ask("callLog");
           break;
         case "recordings":
           if (status.recorder?.kind === "private") {
@@ -925,11 +931,11 @@ export function PermissionsGate() {
     const next = await read();
     answered(next);
     if (step === "alerts") refused(next, ["notifications"]);
-    if (step === "calls") refused(next, ["phone", "contacts"]);
+    if (step === "phone" || step === "contacts") refused(next, [step]);
     // Call history declined in a company workspace (the disclosure's Not now or
     // Android's Don't allow): say what logging by hand is (Google Play Plan A).
     if (
-      step === "calls" &&
+      step === "call_log" &&
       organisation &&
       next?.callLogSupported &&
       pending.has("callLog") &&
@@ -967,13 +973,13 @@ export function PermissionsGate() {
       void recordCaptureSetup({ outcome: "declined" }).catch(() => null);
     putAway(stepItems(step));
     // Plan A: declining call history leads to Log a call, never a dead end.
-    if (step === "calls" && logByHand) logCallsByHand();
+    if (step === "call_log" && logByHand) logCallsByHand();
   };
 
   const laterLabel = (step: AskStep) =>
     step === "test_call"
       ? "Skip the test call"
-      : step === "calls" && logByHand
+      : step === "call_log" && logByHand
         ? "Log calls myself: open a lead, then Log a call"
         : `Not now: ${stepItems(step)
             .map((item) => item.label)
@@ -992,7 +998,8 @@ export function PermissionsGate() {
         stillOpen={stillOpen}
         status={status}
         settingsFor={settingsFor}
-        questions={callQuestions(pending, status)}
+        granted={granted}
+        endLabel={showing.via === "fix" ? "Done" : undefined}
         batteryPhase={batteryPhase}
         test={!test ? "ready" : test.gaveUp ? "missing" : "waiting"}
         consent={
@@ -1020,11 +1027,7 @@ export function PermissionsGate() {
               ? {
                   ...value,
                   steps: value.steps.filter(
-                    (step) =>
-                      !isAsk(step) ||
-                      !["calls", "recordings", "battery", "test_call"].includes(
-                        step,
-                      ),
+                    (step) => !isAsk(step) || !CALL_STEPS.has(step),
                   ),
                 }
               : value,

@@ -58,6 +58,7 @@ import { useWorkspaceAccess } from "../workspace-access";
 import { requestWorkspace } from "../call-ownership";
 import { identityOf } from "../calls-cache";
 import { savingData } from "../shell/route-prefetch";
+import { afterFirstPaint, markFirstPaint } from "../shell/after-first-paint";
 import type { AddWay } from "./capture-dialogs";
 import { AlertsCard } from "./alerts-card";
 import { PhoneLogCard } from "./phone-log-card";
@@ -242,7 +243,7 @@ import { displayName } from "../display-name";
 import type { LeadFace } from "./list-view";
 import styles from "./leads.module.css";
 import { OPEN_ADD_EVENT, setViewedLeadsSide } from "../shell/shell-store";
-import { useSideNumbers } from "./side-numbers";
+import { LEADS_SIDES_WAIT_MS, useSideNumbers } from "./side-numbers";
 
 type Manage = "team" | "sources" | "stages" | "numbers";
 
@@ -567,7 +568,7 @@ export function LeadsRoute({
   const [seed] = useState(() =>
     !hydrated || process.env.NODE_ENV === "test"
       ? null
-      : cachedDesk(identity, storedToCall(contextKey)),
+      : cachedDesk(identity, storedToCall(contextKey), calm),
   );
   const [deskState, setDeskState] = useState<{
     identity: string | null;
@@ -593,7 +594,7 @@ export function LeadsRoute({
     deskKey !== identity &&
     process.env.NODE_ENV !== "test"
   ) {
-    const known = cachedDesk(identity, storedToCall(contextKey));
+    const known = cachedDesk(identity, storedToCall(contextKey), calm);
     if (known) {
       setDeskState({ identity, desk: known });
     }
@@ -836,7 +837,8 @@ export function LeadsRoute({
   // Several pipelines: To call and Start calling work one at a time, or all
   // (orchestrator, 23 Oct 2026: cold partner outreach apart from enquiries). The
   // choice is used before the pipelines are read, so the desk doesn't load twice.
-  const pipes = usePipelines(authenticated);
+  // Read after the first rows are drawn, unless the address names one.
+  const pipes = usePipelines(authenticated, { wait: !requestedPipeline });
   // Sellers never see pipelines: theirs are all of them, on the main stages
   // (orchestrator, 3 Nov 2026, bug 129). Owners, admins and managers pick one,
   // inside Filter.
@@ -894,14 +896,17 @@ export function LeadsRoute({
       .then((next) => {
         if (controller.signal.aborted) return;
         setDeskState({ identity, desk: next });
-        if (!calm) rememberDesk(identity, toCallPipeline, next);
+        rememberDesk(identity, toCallPipeline, next, calm);
         // Once a visit: the next few leads' details and Start calling's
         // first lead, so they open on them (leads-client.ts readAhead).
         if (requested !== "all" && !readAhead.current && !savingData()) {
           readAhead.current = true;
           setAheadScope(identity);
-          likelyNext(next).forEach(readLeadAhead);
-          if (!calm) readNextAhead(toCallPipeline);
+          // After the first rows are drawn: never ahead of the list's read.
+          afterFirstPaint(() => {
+            likelyNext(next).forEach(readLeadAhead);
+            if (!calm) readNextAhead(toCallPipeline);
+          });
         }
         setError(null);
         // The app's badge counts the whole day, never one pipeline's: the
@@ -1099,13 +1104,18 @@ export function LeadsRoute({
   const sidesKey = JSON.stringify(
     calm ? [identity, sidesScope, "fresh"] : [identity, sidesScope],
   );
-  // The page waits for them before it draws (side-numbers.ts).
+  // Kept on this device: the page draws at once. Otherwise it waits a short
+  // while for them (no selector arriving late, no Cold-only seller shown
+  // Inbound first), never the 3 s it used to; later ones fill in when they
+  // come (owner, 12 Dec 2026: a cold open drew its rows only once /sides
+  // answered).
   const { numbers, settled: sidesSettled } = useSideNumbers({
     ready: !!authenticated && !!role,
     scope: sidesScope,
     keyed: sidesKey,
     version,
     fresh: calm,
+    wait: LEADS_SIDES_WAIT_MS,
   });
   const coldOnly =
     !!numbers && numbers.inbound.leads === 0 && numbers.cold.imported > 0;
@@ -1149,6 +1159,12 @@ export function LeadsRoute({
   const warmMore = JSON.stringify(listMore);
   const waitingForPipeline = !!requestedPipeline && !pipes;
   const deskReady = current && !!desk;
+  // The day's desk (not a list) or an error on screen: the frame's own reads
+  // may go (the list says so itself once its rows are drawn).
+  const deskShown = deskReady && !stageView;
+  useEffect(() => {
+    if (deskShown || error) markFirstPaint();
+  }, [deskShown, error]);
   useEffect(() => {
     if (
       deskReady ||
@@ -1214,18 +1230,27 @@ export function LeadsRoute({
     listMore && stepShown !== (listMore.step ?? null)
       ? { ...listMore, step: stepShown }
       : listMore;
+  // Read after the first rows are drawn, unless the address names a stage
+  // (the list's question depends on its kind then).
+  const stepAsked = !!more.step;
   useEffect(() => {
     if (!authenticated || !journeyFor) return;
     let live = true;
-    readJourney(journeyFor)
-      .then((next) => {
-        if (live) setJourney({ key: journeyKey, view: next });
-      })
-      .catch(() => undefined);
+    const read = () => {
+      readJourney(journeyFor)
+        .then((next) => {
+          if (live) setJourney({ key: journeyKey, view: next });
+        })
+        .catch(() => undefined);
+    };
+    let cancel: () => void = () => undefined;
+    if (stepAsked) read();
+    else cancel = afterFirstPaint(read);
     return () => {
       live = false;
+      cancel();
     };
-  }, [authenticated, journeyFor, journeyKey]);
+  }, [authenticated, journeyFor, journeyKey, stepAsked]);
 
   // The desk needs the stage counts too: one list read gives every stage's.
   const freshCounts = counts?.key === countsKey;

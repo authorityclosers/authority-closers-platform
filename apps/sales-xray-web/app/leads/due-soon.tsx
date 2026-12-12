@@ -15,6 +15,8 @@
 
 import { useEffect } from "react";
 
+import { earlyFetch } from "../early-reads";
+import { afterFirstPaint } from "../shell/after-first-paint";
 import { raiseAlert } from "../ui/alerts";
 
 export type SoonItem = {
@@ -36,7 +38,8 @@ export async function readSoon(
   signal?: AbortSignal,
 ): Promise<SoonItem | null | "off"> {
   try {
-    const response = await fetch("/v1/lead-desk/soon", {
+    // Shared with a read of it still on its way (early-reads.ts).
+    const response = await earlyFetch("/v1/lead-desk/soon", {
       credentials: "same-origin",
       cache: "no-store",
       redirect: "error",
@@ -123,11 +126,13 @@ export function DueSoonWatch({ live }: { live: boolean }) {
           reading = false;
         });
     };
-    check();
+    // The first look after the page's first paint.
+    const cancel = afterFirstPaint(check);
     const timer = window.setInterval(check, EVERY_MS);
     document.addEventListener("visibilitychange", check);
     window.addEventListener("focus", check);
     return () => {
+      cancel();
       controller.abort();
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", check);

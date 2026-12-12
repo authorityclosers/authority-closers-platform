@@ -19,6 +19,11 @@
  * `&test=waiting|missing` the test call's later states. `?view=missing` is
  * the line on Calls and Reports for calls with no recording (`&day=2026-10-29`:
  * as the bell's reminder opens it, its calls listed).
+ *
+ * Frames (owner, 12 Dec 2026, see ../_fixtures/frames.tsx): `?frame=<id>`
+ * opens one moment of the walk full size and frozen (`tick-320`,
+ * `alerts-plead`, `contacts-fix`...), with ‹ › to step through;
+ * `?view=frames` is the sheet of every frame.
  */
 
 import { useState, useSyncExternalStore } from "react";
@@ -26,11 +31,12 @@ import { useState, useSyncExternalStore } from "react";
 import type { CaptureSetup } from "../../capture-setup/capture-setup-client";
 import { CaptureSetupFlow } from "../../capture-setup/capture-setup-flow";
 import type { CaptureStep } from "../../capture-setup/capture-setup-rules";
-import { SetupWalk } from "../../capture-setup/setup-walk";
+import { SetupWalk, WalkCheer } from "../../capture-setup/setup-walk";
 import walkStyles from "../../capture-setup/setup-walk.module.css";
-import type { WalkStep } from "../../capture-setup/setup-walk-steps";
+import type { AskStep, WalkStep } from "../../capture-setup/setup-walk-steps";
 import { parseSetup, type SetupStatus } from "../../leads/native-phone";
 import { MissingLine } from "../../capture-setup/recording-check";
+import { FrameSheet, FrameView, type FrameSpec } from "../_fixtures/frames";
 import { CaptureSetupPanel } from "../../organisation/capture-setup-panel";
 import onboarding from "../../leads/phone-onboarding.module.css";
 
@@ -279,7 +285,9 @@ const STARTS: Record<string, CaptureStep> = {
 const WALK: WalkStep[] = [
   "welcome",
   "alerts",
-  "calls",
+  "phone",
+  "call_log",
+  "contacts",
   "recordings",
   "battery",
   "analyse",
@@ -325,12 +333,17 @@ function walkPhone(family: string): SetupStatus {
   }) as SetupStatus;
 }
 
-/** One screen of the walk, its buttons inert. */
+/**
+ * One screen of the walk, its buttons inert; with &play=1 each button
+ * "grants" its screen, so the whole walk runs, ticks and all.
+ */
 function WalkFixture() {
   const step = (read("step") ?? "welcome") as WalkStep;
   const status = walkPhone(read("family") ?? "xiaomi");
   const stuck = read("stuck") === "1";
   const test = read("test");
+  const play = read("play") === "1";
+  const [granted, setGranted] = useState<ReadonlySet<AskStep>>(new Set());
   return (
     <div
       className={`${onboarding.page} ${walkStyles.walk}`}
@@ -340,13 +353,13 @@ function WalkFixture() {
         start={WALK.includes(step) ? step : "welcome"}
         steps={WALK}
         // At the end: all done, or (&almost=1) something put off.
-        stillOpen={() => step !== "all_set" || read("almost") === "1"}
+        stillOpen={(each) =>
+          play
+            ? !granted.has(each)
+            : step !== "all_set" || read("almost") === "1"
+        }
         status={status}
-        settingsFor={() => stuck}
-        questions={[
-          "Allow Sales X-Ray to make and manage phone calls?",
-          "Allow Sales X-Ray to access your phone call logs?",
-        ]}
+        settingsFor={(each) => stuck && each === "contacts"}
         batteryPhase={read("phase") === "autostart" ? "autostart" : "battery"}
         test={test === "waiting" || test === "missing" ? test : "ready"}
         consent={{
@@ -358,6 +371,65 @@ function WalkFixture() {
         }}
         busy={false}
         laterLabel={(each) => `Not now: ${each}`}
+        onAsk={(each) =>
+          play &&
+          window.setTimeout(
+            () => setGranted((value) => new Set([...value, each])),
+            450,
+          )
+        }
+        onLater={(each) =>
+          play && setGranted((value) => new Set([...value, each]))
+        }
+        onNoCalls={() => undefined}
+        onShown={() => undefined}
+        onEnd={() => undefined}
+      />
+    </div>
+  );
+}
+
+/** A still walk screen for the storyboard. */
+function StillWalk({
+  step,
+  open,
+  plead,
+  stuck = false,
+}: {
+  step: WalkStep;
+  open: boolean;
+  plead?: AskStep;
+  stuck?: boolean;
+}) {
+  return (
+    <div
+      className={`${onboarding.page} ${walkStyles.walk}`}
+      style={{
+        position: "relative",
+        zIndex: "auto",
+        height: "100dvh",
+        minHeight: 600,
+        overflow: "hidden",
+      }}
+    >
+      <SetupWalk
+        start={step}
+        steps={WALK}
+        stillOpen={() => open}
+        status={walkPhone("xiaomi")}
+        settingsFor={(each) => stuck && each === step}
+        batteryPhase="battery"
+        test="ready"
+        consent={{
+          // Fictional organisation in the fixture; the real words come sealed from the server.
+          words:
+            "When I record a sales call with Sales X-Ray in Fictional Homes, the customer knows the call is recorded. Sales X-Ray may analyse each call I record here as soon as it arrives, at my organisation's AI setting. I can turn this off in Settings, Privacy, at any time.",
+          terms:
+            "Recordings and reports stay in your workspace. Fictional terms for review only.",
+        }}
+        busy={false}
+        laterLabel={(each) => `Not now: ${each}`}
+        pleadFor={plead}
         onAsk={() => undefined}
         onLater={() => undefined}
         onNoCalls={() => undefined}
@@ -367,6 +439,68 @@ function WalkFixture() {
     </div>
   );
 }
+
+/** The walk's frames: every screen, then the tick and the plea moment by moment. */
+const WALK_SCREENS: FrameSpec[] = (
+  [
+    ["welcome", "Welcome", "welcome", {}],
+    ["alerts", "Alerts", "alerts", {}],
+    ["alerts-plead", "Alerts · Not now, once", "alerts", { plead: "alerts" }],
+    ["phone", "Phone", "phone", {}],
+    ["call-log", "Call logs", "call_log", {}],
+    ["contacts", "Contacts", "contacts", {}],
+    [
+      "contacts-fix",
+      "Contacts · Android stopped asking",
+      "contacts",
+      { stuck: true },
+    ],
+    ["recordings", "Calls folder", "recordings", {}],
+    ["battery", "Battery", "battery", {}],
+    ["analyse", "Analyse calls (consent)", "analyse", {}],
+    ["test-call", "Test call", "test_call", {}],
+  ] as const
+).map(
+  ([id, label, step, more]): FrameSpec => ({
+    id,
+    label,
+    render: () => <StillWalk step={step} open {...more} />,
+  }),
+);
+
+const WALK_END: FrameSpec = {
+  id: "all-set",
+  label: "All set",
+  render: () => <StillWalk step="all_set" open={false} />,
+};
+
+const WALK_TICK: FrameSpec[] = [0, 90, 180, 320, 520, 900, 1100].map((at) => ({
+  id: `tick-${at}`,
+  label: `Alerts on · ${at} ms`,
+  at,
+  focus: '[role="status"]',
+  render: () => (
+    <>
+      <StillWalk step="phone" open />
+      <WalkCheer
+        step="alerts"
+        done={{ count: 1, total: 8 }}
+        onDone={() => undefined}
+        quiet
+      />
+    </>
+  ),
+}));
+
+const WALK_PLEA: FrameSpec[] = [0, 120, 240, 360, 640].map((at) => ({
+  id: `plead-${at}`,
+  label: `Not now head-shake · ${at} ms`,
+  at,
+  focus: '[data-plead], [role="status"]',
+  render: () => <StillWalk step="alerts" open plead="alerts" />,
+}));
+
+const WALK_FRAMES = [...WALK_SCREENS, WALK_END, ...WALK_TICK, ...WALK_PLEA];
 
 const unchanging = () => () => undefined;
 
@@ -379,6 +513,31 @@ export function CaptureSetupPreview() {
   );
   if (query === null) return null;
   const params = new URLSearchParams(query);
+  const frame = params.get("frame");
+  if (frame)
+    return (
+      <main data-capture-setup-fixture="">
+        <FrameView
+          frames={WALK_FRAMES}
+          id={frame}
+          at={params.get("at") ? Number(params.get("at")) : null}
+          clean={params.get("clean") === "1"}
+        />
+      </main>
+    );
+  if (params.get("view") === "frames")
+    return (
+      <main data-capture-setup-fixture="">
+        <FrameSheet
+          title="Phone setup · every frame"
+          groups={[
+            { title: "Every screen", frames: [...WALK_SCREENS, WALK_END] },
+            { title: "Granted · the tick, frame by frame", frames: WALK_TICK },
+            { title: "Not now · the head-shake", frames: WALK_PLEA },
+          ]}
+        />
+      </main>
+    );
   if (params.get("view") === "walk" || params.get("view") === "permissions")
     return (
       <main data-capture-setup-fixture="" style={{ minHeight: "100dvh" }}>
