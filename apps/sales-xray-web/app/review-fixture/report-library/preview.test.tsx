@@ -68,8 +68,10 @@ it("keeps four real library rows while the rendered notice retries and recovers 
     const rows = () => host.querySelectorAll("[data-report-card]");
     expect(window.location.pathname).toBe("/review-fixture/report-library");
     expect(rows()).toHaveLength(4);
+    // The fixture's page fails as a network error, so the page says why
+    // where the list is (e00b8b1e, owner 12 Dec 2026).
     expect(host.textContent).toContain(
-      "Some calls couldn't load. The calls shown are still available.",
+      "Some calls couldn't load. You're offline; these are from your last visit.",
     );
     const button = (label: string) =>
       [...document.body.querySelectorAll("button")].find(
