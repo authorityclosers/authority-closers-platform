@@ -279,7 +279,7 @@ import { LeadPageFrame } from "./lead-page-frame";
 import page from "./lead-page.module.css";
 import wrap from "./wrap-up.module.css";
 import { WrapBack, WrapUpDone, WrapUpFrame } from "./wrap-up";
-import { shortSource, sourceKind, SourceMark } from "./source-mark";
+import { headerSource, sourceKind, SourceMark } from "./source-mark";
 import { mainPath, StageStepper } from "./stage-stepper";
 import { LeadTagsLine } from "./tag-sheet";
 
@@ -1718,6 +1718,13 @@ export function CallOutcome({
       data-attention={attention || undefined}
       aria-labelledby={`${id}-q`}
     >
+      {wrapUp && heard?.confirmation === "call_log" ? (
+        // The phone's call history logged this call already; the wrap-up only
+        // adds to it (Play review video, 13 Dec 2026).
+        <p className={wrap.timeNote} data-sx-feature="wrap_up_auto_logged">
+          {AUTO_LOGGED}
+        </p>
+      ) : null}
       {wrapUp ? (
         // Where the wrap-up is: "Step 1 of 2" or "Step 2 of 2", two segments,
         // and on step 2 the answer given (v1.93, board 1 option B).
@@ -2599,6 +2606,10 @@ const HEARD_MISSED: Partial<Record<NativeCall["result"], string>> = {
   failed: "the call didn't go through",
   no_network: "it had no network",
 };
+
+/** Above the wrap-up's step, for a call the phone's call history logged. */
+export const AUTO_LOGGED =
+  "Call logged automatically from call history. Add notes (optional).";
 
 function heardLine(call: NativeCall): string {
   if (call.confirmation === "not_confirmed")
@@ -5081,7 +5092,7 @@ export function LeadCard({
   const facts = [
     lead.city,
     // The source's kind; the page they came from is the brief's (Leads part 06).
-    sourceKind(lead) === "meta" ? null : shortSource(lead).split(" · ")[0],
+    sourceKind(lead) === "meta" ? null : headerSource(lead),
     lead.side === "cold" ? "Cold" : "Inbound",
   ]
     .filter(Boolean)

@@ -2,7 +2,12 @@ import { expect, it } from "vitest";
 
 import { nextLine, waitTone, waiting } from "./desk-view";
 import type { LeadRow } from "./leads-client";
-import { pageWords, shortSource, sourceKind } from "./source-mark";
+import {
+  headerSource,
+  pageWords,
+  shortSource,
+  sourceKind,
+} from "./source-mark";
 
 // Rows (owner, 31 Oct 2026): "Stage · Source" with a short source and its mark;
 // the next action without the stage again.
@@ -141,4 +146,18 @@ it("counts a new enquiry's wait until someone contacts it", () => {
   // A Cold list never waits on anyone; a contact stops the count.
   expect(waiting({ ...fresh, side: "cold" }, now)).toBeNull();
   expect(waiting({ ...fresh, attempts: 1 }, now)).toBeNull();
+});
+
+it("says a hand-typed lead was added by hand, under its name only", () => {
+  // Play review video (13 Dec 2026): "Added by hand" read as the call typed in.
+  expect(headerSource(from("manual", "Added by hand"))).toBe(
+    "Lead added by hand",
+  );
+  // The filter words and the row's short source stay as they were.
+  expect(shortSource(from("manual", "Added by hand"))).toBe("Added by hand");
+  expect(headerSource(from("manual", "Walk-in"))).toBe("Walk-in");
+  expect(headerSource(from("webhook", "Website: /courses/soc-analyst"))).toBe(
+    "Website",
+  );
+  expect(headerSource(from("csv", "File: leads.csv"))).toBe("File upload");
 });

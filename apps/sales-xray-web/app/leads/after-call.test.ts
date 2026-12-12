@@ -102,6 +102,8 @@ it("asks after a call the phone logged from its own dialler, with talk time", ()
     connected: true,
     durationSeconds: 82,
     startedMs: Date.parse(ago(5)),
+    // The phone's call history logged it (the wrap-up says so).
+    confirmation: "call_log",
   });
   // An incoming call they picked up counts too.
   expect(ask({ events: [dialled({ direction: "incoming" })] }).ask).toBe(true);

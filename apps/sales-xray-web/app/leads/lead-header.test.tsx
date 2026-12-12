@@ -166,3 +166,11 @@ it("greys a box that can't work, and a tap says why with its fix", async () => {
   expect(notices.at(-1)?.title).toBe("No email on this lead");
   expect(notices.at(-1)?.action?.label).toBe("Add an email");
 });
+
+it("says a hand-typed lead was added by hand, not its call (Play review)", async () => {
+  await open(tomorrow.toISOString());
+  const line = [...document.querySelectorAll("p")].find((item) =>
+    item.textContent?.startsWith("Pune ·"),
+  )!;
+  expect(line.textContent).toBe("Pune · Lead added by hand · Inbound");
+});
