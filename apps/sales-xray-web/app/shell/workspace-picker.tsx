@@ -178,8 +178,8 @@ export function WorkspacePicker({
   personPhotoUrl?: string | null;
   personEmail?: string | null;
 }) {
-  // One tap asks, "Switch to <name>?", and a second one switches (phone
-  // personas, ph2-15, 1 Nov 2026: one tap in the account sheet switched).
+  // One tap switches (owner, live bench, 11 Dec 2026), replacing the
+  // "Switch to <name>?" step ph2-15 added on 1 Nov 2026.
   const current =
     workspaces.find((workspace) => workspace.tenant_id === currentId) ?? null;
   const others = workspaces.filter(
