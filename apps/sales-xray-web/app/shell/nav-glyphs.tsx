@@ -5,7 +5,7 @@
  * Each sits beside its visible label, so each is hidden from screen readers.
  */
 
-import type { ReactNode, SVGProps } from "react";
+import { useId, type ReactNode, type SVGProps } from "react";
 
 type GlyphProps = { size?: number } & Omit<SVGProps<SVGSVGElement>, "children">;
 
@@ -73,12 +73,52 @@ export function LeadsGlyph(props: GlyphProps) {
  * sits on the stem line, and a "?" on an axis 5 units left of centre. Drawn
  * at 1/9.4 scale (the D is 15.3 px), in the bar's own 1.8 stroke.
  */
-export function AskDipakGlyph(props: GlyphProps) {
+export function AskDipakGlyph({
+  selected = false,
+  ...rest
+}: GlyphProps & { selected?: boolean }) {
+  // Lit, it is the kit's filled Speech D with the "?" cut out (owner, 12 Dec
+  // 2026: "could get a better, nicer icon"), as Home's house fills.
+  const cut = useId().replace(/:/g, "");
   return (
-    <Glyph {...props}>
-      <path d="M6.9 3H12a7.65 7.65 0 0 1 0 15.3H9.03l-4.68 2.92V5.55A2.55 2.55 0 0 1 6.9 3Z" />
-      <path d="M8.9 8.3a2.6 2.6 0 1 1 4.27 1.99Q11.5 11.69 11.5 12.7" />
-      <circle cx="11.5" cy="15.4" r="1" fill="currentColor" stroke="none" />
+    <Glyph {...rest}>
+      {selected ? (
+        <>
+          <mask
+            id={cut}
+            maskUnits="userSpaceOnUse"
+            x="0"
+            y="0"
+            width="24"
+            height="24"
+          >
+            <path
+              d="M6.9 3H12a7.65 7.65 0 0 1 0 15.3H9.03l-4.68 2.92V5.55A2.55 2.55 0 0 1 6.9 3Z"
+              fill="#fff"
+              stroke="#fff"
+            />
+            <path
+              d="M8.9 8.3a2.6 2.6 0 1 1 4.27 1.99Q11.5 11.69 11.5 12.7"
+              stroke="#000"
+              strokeWidth={2}
+            />
+            <circle cx="11.5" cy="15.4" r="1.15" fill="#000" stroke="none" />
+          </mask>
+          <rect
+            width="24"
+            height="24"
+            fill="currentColor"
+            stroke="none"
+            mask={`url(#${cut})`}
+          />
+        </>
+      ) : (
+        <>
+          <path d="M6.9 3H12a7.65 7.65 0 0 1 0 15.3H9.03l-4.68 2.92V5.55A2.55 2.55 0 0 1 6.9 3Z" />
+          <path d="M8.9 8.3a2.6 2.6 0 1 1 4.27 1.99Q11.5 11.69 11.5 12.7" />
+          <circle cx="11.5" cy="15.4" r="1" fill="currentColor" stroke="none" />
+        </>
+      )}
     </Glyph>
   );
 }

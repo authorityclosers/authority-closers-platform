@@ -7,8 +7,15 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Menu, SquarePen, ArrowLeft } from "lucide-react";
-import { BrandMark } from "../shell/brand-lockup";
+import {
+  ArrowLeft,
+  ChevronDown,
+  Info,
+  Menu,
+  SquarePen,
+  X,
+  Zap,
+} from "lucide-react";
 import { useBackClose } from "../ui/back-close";
 import { useTabAgain } from "../shell/tab-again";
 import { ChatWelcome } from "./chat-welcome";
@@ -587,44 +594,8 @@ export function ChatHome({
               <span className={css.srOnly}>History</span>
             </button>
           )}
-          {chatMode ? (
-            <div className={css.modeSwitch}>
-              <Segmented
-                label="Ask Dipak mode"
-                items={[
-                  { key: "chat", label: "Chat" },
-                  { key: "mentor", label: "Mentor" },
-                ]}
-                value={mentor ? "mentor" : "chat"}
-                onChange={(mode) => update({ mode })}
-              />
-            </div>
-          ) : (
-            <div className={css.identity}>
-              <BrandMark markOnly />
-              <div>
-                <strong>{chatMode ? "Conversation" : "Ask Dipak"}</strong>
-                <span
-                  className={css.identityNote}
-                  title="AI mentor based on Dipak’s approved material"
-                  aria-label="AI mentor based on Dipak’s approved material"
-                >
-                  AI mentor
-                </span>
-              </div>
-            </div>
-          )}
-          <button
-            type="button"
-            aria-label="New chat"
-            onClick={newChat}
-            disabled={busy || !loaded}
-          >
-            <SquarePen size={24} aria-hidden="true" />
-            <span className={css.srOnly}>New chat</span>
-          </button>
-        </header>
-        {!chatMode && (
+          {/* Chat | Mentor sits in the top bar, small, the way ChatGPT
+              puts its model picker there (owner, 12 Dec 2026). */}
           <div className={css.modeSwitch}>
             <Segmented
               label="Ask Dipak mode"
@@ -636,7 +607,16 @@ export function ChatHome({
               onChange={(mode) => update({ mode })}
             />
           </div>
-        )}
+          <button
+            type="button"
+            aria-label="New chat"
+            onClick={newChat}
+            disabled={busy || !loaded}
+          >
+            <SquarePen size={24} aria-hidden="true" />
+            <span className={css.srOnly}>New chat</span>
+          </button>
+        </header>
 
         <ChatHistory
           open={historyOpen}
@@ -652,12 +632,42 @@ export function ChatHome({
           missions={missions}
           error={error}
         >
+          {state.challengeDismissed !== today && (
+            <div className={css.challenge}>
+              <span className={css.challengeIcon} aria-hidden="true">
+                <Zap size={18} />
+              </span>
+              <p>
+                <strong>Daily challenge</strong>
+                <span>2 minutes · one real scenario</span>
+              </p>
+              <button
+                type="button"
+                className={css.challengeGo}
+                onClick={() => go({ kind: "lesson", id: "PB03" })}
+              >
+                Start
+              </button>
+              <button
+                type="button"
+                className={css.challengeX}
+                aria-label="Dismiss daily challenge"
+                onClick={() => update({ challengeDismissed: today })}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+          )}
           <details
             className={css.about}
             open={more}
             onToggle={(e) => setMore(e.currentTarget.open)}
           >
-            <summary>About Ask Dipak</summary>
+            <summary>
+              <Info size={20} aria-hidden="true" />
+              About Ask Dipak
+              <ChevronDown size={18} aria-hidden="true" />
+            </summary>
             <p>AI mentor based on Dipak’s approved material.</p>
             <p>
               Ask a sales question, get a practical answer from Dipak’s approved
@@ -667,24 +677,6 @@ export function ChatHome({
               <p key={line}>{line}</p>
             ))}
           </details>
-          {state.challengeDismissed !== today && (
-            <div className={css.challenge}>
-              <p>Daily 2-minute challenge · try an approved lesson scenario</p>
-              <button
-                type="button"
-                onClick={() => go({ kind: "lesson", id: "PB03" })}
-              >
-                Try it
-              </button>
-              <button
-                type="button"
-                aria-label="Dismiss daily challenge"
-                onClick={() => update({ challengeDismissed: today })}
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
           {children}
         </ChatHistory>
         <div

@@ -243,8 +243,8 @@ export function MentorComposer({
               home
                 ? "Type your own…"
                 : compact
-                  ? "Ask in English, हिंदी or मराठी"
-                  : "आज किस चीज़ में मदद चाहिए?"
+                  ? "Ask Dipak anything"
+                  : "What do you want to practise?"
             }
             onChange={(event) => setDraft(event.target.value)}
           />

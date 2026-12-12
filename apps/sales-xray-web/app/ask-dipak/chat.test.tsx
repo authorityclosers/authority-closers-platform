@@ -540,7 +540,7 @@ it.each(diagnosisCases)(
       ),
     );
     expect(host.querySelector("textarea")?.placeholder).toBe(
-      "Ask in English, हिंदी or मराठी",
+      "Ask Dipak anything",
     );
   },
 );

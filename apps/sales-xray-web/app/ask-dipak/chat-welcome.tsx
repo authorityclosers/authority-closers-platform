@@ -1,19 +1,42 @@
 "use client";
-import { ChevronRight, Target } from "lucide-react";
-import { go } from "./nav";
+import { ArrowUpRight, History } from "lucide-react";
+import { AskDipakMark } from "./dipak-mark";
 import css from "./chat.module.css";
 
-/** The v1.102 home, kept separate from Mentor learning options. */
+/**
+ * Ask Dipak's empty chat, the way ChatGPT and Claude open one (owner, 12 Dec
+ * 2026: "check ChatGPT and Claude", "English only", "great animation"): the
+ * mark and one question in the middle, a row of starters above the box. It
+ * leaves as soon as a conversation starts. Missions live in the menu.
+ */
+export const STARTERS = [
+  {
+    label: "Price objection",
+    text: "The buyer says my price is too high. What do I say?",
+  },
+  {
+    label: "First call",
+    text: "How do I win trust in the first two minutes of a call?",
+  },
+  {
+    label: "Follow-up",
+    text: "A lead stopped replying after my proposal. What now?",
+  },
+  {
+    label: "Closing",
+    text: "The buyer says “let me think about it”. How do I close?",
+  },
+] as const;
+
 export function ChatWelcome({
   busy,
-  missions,
   report,
   history,
   onResume,
   onAsk,
 }: {
   busy: boolean;
-  missions: number | null;
+  missions?: number | null;
   report: string | null;
   history: readonly { id: string; title: string }[];
   onResume: (id: string) => void;
@@ -21,58 +44,50 @@ export function ChatWelcome({
 }) {
   return (
     <div className={css.welcome}>
-      <button
-        className={css.missionPill}
-        type="button"
-        onClick={() => go({ kind: "missions" })}
-      >
-        <Target size={18} aria-hidden="true" />
-        <span>My missions</span>
-        <span className={css.missionCount}>
-          {missions === null ? "" : `· ${missions} active`}
-        </span>
-        <ChevronRight size={16} aria-hidden="true" />
-      </button>
       <div className={css.hero}>
-        <h2>Hey! Dipak this side.</h2>
-        <p lang="hi">आज किस चीज़ में मदद चाहिए?</p>
-        <p className={css.hint}>AI mentor based on Dipak’s approved material</p>
+        <span className={css.heroMark}>
+          <AskDipakMark size={60} animated />
+        </span>
+        <p className={css.heroHello}>Hey! Dipak this side.</p>
+        <h2>What can I help you sell today?</h2>
+      </div>
+      <div className={css.starters} aria-label="Start a conversation">
         {history[0] && (
           <button
-            className={css.continue}
             type="button"
+            className={css.starterContinue}
             disabled={busy}
             onClick={() => onResume(history[0].id)}
           >
-            Continue · {history[0].title}
-            <ChevronRight size={16} aria-hidden="true" />
+            <strong>
+              <History size={14} aria-hidden="true" /> Continue
+            </strong>
+            <span>{history[0].title}</span>
           </button>
         )}
-      </div>
-      <div className={css.starters} aria-label="Start a conversation">
-        {[
-          ["Price objection", "ग्राहक कह रहा है कीमत ज़्यादा है", "hi"],
-          ["First call", "पहिल्या कॉलमध्ये विश्वास कसा जिंकायचा?", "mr"],
-          ["Follow-up", "Reply nahi aa raha, ab kya karun?", "hi-Latn"],
-        ]
-          .slice(0, report ? 2 : 3)
-          .map(([label, text, lang]) => (
-            <button
-              key={label}
-              type="button"
-              disabled={busy}
-              onClick={() => onAsk(text)}
-            >
-              <strong>{label}</strong>
-              <span lang={lang}>{text}</span>
-            </button>
-          ))}
+        {STARTERS.map(({ label, text }) => (
+          <button
+            key={label}
+            type="button"
+            disabled={busy}
+            onClick={() => onAsk(text)}
+          >
+            <strong>{label}</strong>
+            <span>{text}</span>
+          </button>
+        ))}
         {report && (
           <a href={`/analysis/calls/${encodeURIComponent(report)}`}>
-            What should I improve from my last call?
+            <strong>
+              My last call <ArrowUpRight size={14} aria-hidden="true" />
+            </strong>
+            <span>What should I improve from it?</span>
           </a>
         )}
       </div>
+      <p className={css.welcomeNote}>
+        Answers come from Dipak’s approved material.
+      </p>
     </div>
   );
 }

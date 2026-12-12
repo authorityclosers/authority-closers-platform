@@ -2,7 +2,8 @@
 
 import {
   Bookmark,
-  ChevronRight,
+  Compass,
+  Lock,
   Search,
   SquarePen,
   Target,
@@ -105,40 +106,40 @@ export function ChatHistory({
             <X size={22} aria-hidden="true" />
           </button>
         </div>
+        {/* One list of rows, then the chats, the way ChatGPT's menu reads
+            (owner, 12 Dec 2026: "check ChatGPT how it's nicely made"). */}
         <nav className={css.drawerNav} aria-label="Ask Dipak tools">
           <button type="button" onClick={onNew} disabled={busy}>
             <SquarePen size={20} aria-hidden="true" />
             Start new chat
           </button>
+          <button type="button" onClick={() => go({ kind: "topics" })}>
+            <Compass size={20} aria-hidden="true" />
+            Explore lessons
+          </button>
           <button type="button" onClick={() => go({ kind: "missions" })}>
             <Target size={20} aria-hidden="true" />
-            My missions <span>{missions ?? ""}</span>
+            My missions
+            {missions ? <span className={css.navCount}>{missions}</span> : null}
           </button>
           <button type="button" onClick={() => go({ kind: "saved" })}>
             <Bookmark size={20} aria-hidden="true" />
             Saved lessons
           </button>
-          <button type="button" onClick={() => go({ kind: "topics" })}>
-            <Search size={20} aria-hidden="true" />
-            Explore topics <ChevronRight size={18} aria-hidden="true" />
-          </button>
-          <button type="button" onClick={() => go({ kind: "search" })}>
-            <Search size={20} aria-hidden="true" />
-            Search lessons
-          </button>
         </nav>
-        {onSavedOnly && (
-          <button
-            type="button"
-            className={css.savedFilter}
-            aria-pressed={savedOnly}
-            onClick={() => onSavedOnly(!savedOnly)}
-          >
-            <Bookmark size={18} aria-hidden="true" />
-            {savedOnly ? "Show all conversations" : "Saved answers"}
-          </button>
-        )}
-        {savedOnly && <h2 className={css.savedTitle}>Saved answers</h2>}
+        <div className={css.chatsHead}>
+          <h2>{savedOnly ? "Saved answers" : "Chats"}</h2>
+          {onSavedOnly && (
+            <button
+              type="button"
+              className={css.savedFilter}
+              aria-pressed={savedOnly}
+              onClick={() => onSavedOnly(!savedOnly)}
+            >
+              {savedOnly ? "All chats" : "Saved answers"}
+            </button>
+          )}
+        </div>
         <section className={css.history} aria-label="Past conversations">
           <h2 className={css.srOnly}>History</h2>
           {!items.length && (
@@ -147,7 +148,7 @@ export function ChatHistory({
                 ? "No matching conversations."
                 : savedOnly
                   ? "No saved answers yet. Use Save below any answer."
-                  : "No conversations yet. Start with a sales question."}
+                  : "Your chats with Dipak will show up here."}
             </p>
           )}
           {items.map((item, index) => {
@@ -244,9 +245,10 @@ export function ChatHistory({
         )}
         <div className={css.drawerSecondary}>{children}</div>
         <footer className={css.privacy}>
-          Your conversations are private to you.
-          <br />
-          AI mentor based on Dipak’s approved material.
+          <Lock size={14} aria-hidden="true" />
+          <span>
+            Private to you · AI mentor based on Dipak’s approved material
+          </span>
         </footer>
       </div>
     </dialog>
