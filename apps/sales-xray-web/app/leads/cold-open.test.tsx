@@ -45,6 +45,13 @@ type Read = { path: string; beforeRow: boolean };
 let host: HTMLDivElement;
 let unmount: (() => Promise<void>) | null = null;
 let reads: Read[] = [];
+/** When the sides' numbers were answered, if they were. */
+let sidesAt: number | null = null;
+/** Both sides' numbers, as the server answers /v1/lead-desk/sides. */
+const SIDES = {
+  inbound: { leads: 12, new: 6, to_call: 12, follow_ups: 6 },
+  cold: { imported: 3, unworked: 1, attempted: 2 },
+};
 
 /** A lead row of the opening list is on screen. */
 const rowShown = () =>
@@ -53,6 +60,7 @@ const rowShown = () =>
 beforeEach(() => {
   vi.resetModules();
   reads = [];
+  sidesAt = null;
   window.localStorage.clear();
   window.sessionStorage.clear();
   window.history.replaceState(null, "", "/leads");
@@ -116,6 +124,15 @@ async function open({
         reads.push({ path, beforeRow: !rowShown() });
         if (hold.some((held) => path.startsWith(held)))
           return new Promise<Response>(() => undefined);
+        // The sides' numbers, a little late (the fixture keeps them for the
+        // desktop layout's fresh=1 only).
+        if (path.startsWith("/v1/lead-desk/sides"))
+          return new Promise((resolve) =>
+            window.setTimeout(() => {
+              sidesAt = Date.now();
+              resolve(Response.json(SIDES));
+            }, delay),
+          );
         return new Promise((resolve, reject) =>
           window.setTimeout(
             () => inner(input, init).then(resolve, reject),
@@ -148,7 +165,7 @@ async function open({
   const started = Date.now();
   while (!rowShown() && Date.now() - started < 8000)
     await act(() => new Promise((done) => setTimeout(done, 25)));
-  return { shownAfter: Date.now() - started, act };
+  return { shownAfter: Date.now() - started, rowAt: Date.now(), act };
 }
 
 const before = () => reads.filter((read) => read.beforeRow).map((r) => r.path);
@@ -174,13 +191,17 @@ function report(label: string) {
 it.each([20, 400])(
   "counts the reads before the first lead row on a first visit (answers in %i ms)",
   async (delay) => {
-    const { act } = await open({ delay });
+    const { act, rowAt } = await open({ delay });
     expect(rowShown()).toBe(true);
+    // Nothing kept on this device: the rows wait for the sides' numbers
+    // (they answer well inside the short wait), so nothing shifts after.
+    expect(sidesAt).not.toBeNull();
+    expect(rowAt).toBeGreaterThanOrEqual(sidesAt!);
     // Let the reads that wait go too, then say what went when.
     await act(() => new Promise((done) => setTimeout(done, 3000)));
     report(`first visit, ${delay} ms`);
-    // Only the desk, the first page and the sides (asked, not waited for)
-    // go before the rows; everything else follows them.
+    // Only the desk, the first page and the sides go before the rows;
+    // everything else follows them.
     expect(before()).toEqual([
       "/v1/lead-desk",
       "/v1/lead-desk/sides?scope=team",
@@ -222,7 +243,7 @@ it.each([20, 400])(
   30_000,
 );
 
-it("draws the rows without waiting for the sides, the stages, the team or the pipelines", async () => {
+it("waits for sides that never answer only briefly, and never for the stages, the team or the pipelines", async () => {
   const { shownAfter } = await open({
     delay: 20,
     hold: [
@@ -233,6 +254,7 @@ it("draws the rows without waiting for the sides, the stages, the team or the pi
     ],
   });
   expect(rowShown()).toBe(true);
-  // Before: held until the sides' wait ran out (side-numbers.ts, 3 s).
-  expect(shownAfter).toBeLessThan(1000);
+  // The short wait (LEADS_SIDES_WAIT_MS, 0.8 s), not the old 3 s.
+  expect(shownAfter).toBeGreaterThanOrEqual(600);
+  expect(shownAfter).toBeLessThan(2000);
 }, 30_000);
