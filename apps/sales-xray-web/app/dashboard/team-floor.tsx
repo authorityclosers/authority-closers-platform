@@ -1090,10 +1090,26 @@ function TopDeck({
   const shell = useRef<HTMLDivElement>(null);
   const touched = useRef(false);
   const [active, setActive] = useState(0);
+  // The New layout on a computer lays the panels side by side (desktop
+  // bench, 12 Dec 2026): every panel is live, none is behind another.
+  const flat = useDesktopUi();
   useEffect(() => {
     const list = track.current;
     const deck = shell.current;
     if (!list || !deck) return;
+    if (flat) {
+      // Side by side nothing folds, swipes or nudges: every card is open
+      // (all its rows shown) and nothing the deck measured is kept.
+      list.style.removeProperty("height");
+      list.style.removeProperty("--deck-fold");
+      for (const card of list.children) {
+        card.setAttribute("data-open", "");
+        (card.firstElementChild as HTMLElement | null)?.style.removeProperty(
+          "--deck-open",
+        );
+      }
+      return;
+    }
     let frame = 0;
     let rest = 0;
     let idle = 0;
@@ -1284,7 +1300,7 @@ function TopDeck({
       list.removeEventListener("scrollend", onScrollEnd);
       list.removeEventListener("touchend", settle);
     };
-  }, [panels.length]);
+  }, [panels.length, flat]);
   const go = (index: number) => {
     const list = track.current;
     const card = list?.children[index] as HTMLElement | undefined;
@@ -1310,7 +1326,7 @@ function TopDeck({
             key={panel.key}
             aria-label={`${panel.label}, ${index + 1} of ${panels.length}`}
             aria-roledescription="slide"
-            inert={index !== active || undefined}
+            inert={(!flat && index !== active) || undefined}
           >
             {panel.content}
           </li>

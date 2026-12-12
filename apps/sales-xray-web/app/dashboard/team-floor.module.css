@@ -5294,3 +5294,122 @@ button.chip {
 .topTrack > li[data-measure] > :first-child {
   transition: none;
 }
+
+/* ---------- The New layout on a computer (owner, desktop bench, 12 Dec 2026) ----------
+   "Desktop pe ye cheezein nahi chalti, poora layout alag hona padta hai":
+   the phone's swipe deck and its turning ring are for a thumb. On a computer
+   the New layout lays the day out flat: Today and Calls side by side across
+   the top, nothing peeking under the side column; then each seller at the
+   left and Needs you now at the right, wide enough that its rows read on one
+   line. 900 px and the New layout only (html[data-ui="calm"]); phones and
+   the Classic layout never see these rules. */
+@media (min-width: 900px) {
+  /* Today and Calls: two cards side by side, no swipe, no dots. */
+  :global(html[data-ui="calm"]) .topDeck {
+    margin-inline: 0;
+  }
+
+  :global(html[data-ui="calm"]) .topTrack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 20px;
+    height: auto !important;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    scroll-snap-type: none;
+  }
+
+  :global(html[data-ui="calm"]) .topTrack > li,
+  :global(html[data-ui="calm"]) .topTrack > li:not([data-on]) {
+    display: grid;
+    padding: 0;
+    scale: 1;
+    opacity: 1;
+  }
+
+  :global(html[data-ui="calm"]) .topTrack > li > :first-child {
+    max-height: none !important;
+  }
+
+  :global(html[data-ui="calm"]) .topDots > button,
+  :global(html[data-ui="calm"]) .topSwipe {
+    display: none;
+  }
+
+  /* The ring holds still on the day's connected calls; no turning faces. */
+  :global(html[data-ui="calm"]) .ringFlip > .ringSlide:first-child {
+    opacity: 1;
+    transform: none;
+  }
+
+  :global(html[data-ui="calm"]) .ringFlip > .ringSlide + .ringSlide {
+    display: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  /* Row one: Today and Calls across the whole width. Row two: each seller
+     (7 of 12) and the side column (5 of 12), so Needs you now is wide. */
+  :global(html[data-ui="calm"]) .main {
+    display: contents;
+  }
+
+  :global(html[data-ui="calm"]) .today {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  :global(html[data-ui="calm"]) .sellers {
+    grid-column: 1 / span 7;
+    grid-row: 2;
+    align-self: start;
+  }
+
+  :global(html[data-ui="calm"]) .side {
+    grid-column: 8 / -1;
+    grid-row: 2;
+  }
+}
+
+@media (min-width: 1680px) {
+  :global(html[data-ui="calm"]) .sellers {
+    grid-column: 1 / span 8;
+  }
+
+  :global(html[data-ui="calm"]) .side {
+    grid-column: 9 / -1;
+  }
+}
+
+/* One control row on a computer (owner, desktop bench, 12 Dec 2026: Inbound |
+   Cold "itna lamba achha nahi lag raha"): Inbound | Cold is a compact pair,
+   lifted onto Home's Team | Me row, between it and the date (the scope row
+   above is 40 px high and 12 px away). Its own box lets clicks pass through
+   to Team | Me and the date. 900 px and the New layout only. */
+@media (min-width: 900px) {
+  :global(html[data-ui="calm"]) .today > .head {
+    min-height: 40px;
+    margin-top: -63px;
+    padding: 0 164px 0 202px;
+    justify-content: flex-start;
+    pointer-events: none;
+  }
+
+  :global(html[data-ui="calm"]) .today > .head > * {
+    pointer-events: auto;
+  }
+
+  :global(html[data-ui="calm"]) .today > .head [role="radiogroup"] {
+    box-sizing: border-box;
+    width: 300px;
+    height: 40px;
+    padding: 3px;
+  }
+
+  :global(html[data-ui="calm"]) .today > .head [role="radiogroup"] [role="radio"] {
+    min-height: 32px;
+    padding: 0 10px;
+  }
+}
