@@ -29,6 +29,7 @@ from ac_platform.http.organisation import (
     OwnerTransferResponse,
 )
 from ac_platform.identity.models import Person
+from ac_platform.identity.person_emails import owner_of
 from ac_platform.kernel.errors import (
     AuthorizationDenied,
     DomainError,
@@ -553,12 +554,15 @@ def install_platform_organisations_http(
         if settings.operations_tenant_id is None or settings.public_learner_tenant_id is None:
             raise DomainError("Organisation tenant boundaries are not configured.")
         email = body.owner_email.strip().lower()
-        owners = list(
-            await auth.database.scalars(
-                select(Person).where(func.lower(Person.email) == email).limit(2)
-            )
+        # The owner's main address, or one they linked and proved (person_emails).
+        found = await owner_of(auth.database, email)
+        proven = (
+            found.row.signs_in
+            if found.row is not None
+            else found.person is not None and found.person.email_verified_at is not None
         )
-        if len(owners) != 1 or owners[0].email_verified_at is None:
+        owners: list[Person] = [found.person] if found.person is not None and proven else []
+        if len(owners) != 1:
             raise DomainError(
                 "The owner needs a Sales X-Ray account with a verified e-mail first: "
                 "ask them to sign up, then try again."

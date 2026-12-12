@@ -27,6 +27,7 @@ from ac_platform.identity.models import (
     PersonStatus,
     SessionAudience,
 )
+from ac_platform.identity.person_emails import mark_used, owner_of
 from ac_platform.identity.repositories import (
     AsyncSqlAlchemyIdentityRepository,
     _person_snapshot,
@@ -942,11 +943,22 @@ class AsyncIdentityApplication:
             )
         if link_existing_email is not None:
             existing = await self._lock_person_by_email(validated.email)
+            # An extra address the person linked (person_emails, 12 Dec 2026) names their
+            # account too: the provider proves the address, the row proves it is theirs.
+            linked_row = None
+            if existing is None:
+                found = await owner_of(self._session, validated.email, lock=True)
+                if found.person is not None and found.row is not None:
+                    # Status and staff are checked by _link_refusal below.
+                    existing = await self._lock_person(
+                        found.person.id, require_active=False, require_email=False
+                    )
+                    linked_row = found.row
             if existing is not None:
                 refusal = (
                     "provider_never_links"
                     if not link_existing_email
-                    else await self._link_refusal(existing)
+                    else await self._link_refusal(existing, linked=linked_row is not None)
                 )
                 if refusal is not None:
                     raise ProviderEmailInUseError(
@@ -954,10 +966,13 @@ class AsyncIdentityApplication:
                         person_id=existing.id,
                         reason=refusal,
                     )
+                if linked_row is not None:
+                    await mark_used(linked_row, current_time)
                 return await self._register_by_verified_email(
                     existing,
                     transaction_id,
                     validated,
+                    by_linked_email=linked_row is not None,
                     consent_version=normalized_consent_version,
                     allow_consent_supersession=allow_consent_supersession,
                     current_time=current_time,
@@ -1009,12 +1024,13 @@ class AsyncIdentityApplication:
             raise IdentityResolutionError("email resolves to more than one person")
         return _person_snapshot(rows[0]) if rows else None
 
-    async def _link_refusal(self, person: PersonSnapshot) -> str | None:
-        """Why this account may not be joined by its email, or None when it may."""
+    async def _link_refusal(self, person: PersonSnapshot, *, linked: bool = False) -> str | None:
+        """Why this account may not be joined by its email, or None when it may. ``linked``:
+        the email is one of the person's extra addresses, proven on its own."""
 
         if person.status != PersonStatus.ACTIVE.value:
             return "account_inactive"
-        if person.email is None or person.email_verified_at is None:
+        if not linked and (person.email is None or person.email_verified_at is None):
             return "account_email_unverified"
         if await has_platform_staff_membership(self._session, person.id):
             return "platform_staff"
@@ -1029,15 +1045,18 @@ class AsyncIdentityApplication:
         transaction_id: UUID,
         validated: ValidatedProviderAssertion,
         *,
+        by_linked_email: bool = False,
         consent_version: str,
         allow_consent_supersession: bool,
         current_time: datetime,
         user_agent: str | None,
         ip_address: str | None,
     ) -> RegisteredIdentity:
-        """Link a new provider identity to the account its verified email names."""
+        """Link a new provider identity to the account its verified email names (its main
+        address, or ``by_linked_email`` one of its proven extra addresses)."""
 
-        require_verified_person(person, provider_email=validated.email)
+        if not by_linked_email:
+            require_verified_person(person, provider_email=validated.email)
         if person.consent_version not in {None, consent_version} and not allow_consent_supersession:
             raise ProviderConsentVersionConflictError(
                 "the existing account has a different recorded consent version"

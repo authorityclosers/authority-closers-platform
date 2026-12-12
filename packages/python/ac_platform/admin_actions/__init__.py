@@ -6,6 +6,7 @@ import ac_platform.admin_actions.billing
 import ac_platform.admin_actions.integrations
 import ac_platform.admin_actions.leads
 import ac_platform.admin_actions.people
+import ac_platform.admin_actions.people_merge
 import ac_platform.admin_actions.profile
 import ac_platform.admin_actions.reports
 import ac_platform.admin_actions.runner

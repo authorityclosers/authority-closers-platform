@@ -25,6 +25,7 @@ from ac_platform.admin_actions.people import (
 )
 from ac_platform.admin_actions.profile import PersonEditInput, _audit_tenant, _editable_person
 from ac_platform.identity.models import Person
+from ac_platform.identity.person_emails import owner_of
 from ac_platform.lead_desk.older_leads import KEY as OLDER_KEY
 from ac_platform.lead_desk.older_leads import OlderDays
 from ac_platform.tenancy.models import Membership, Organisation, Tenant, TenantStatus
@@ -111,12 +112,15 @@ class CreateOrgInput(Input):
     notes="The owner signs up first. Deleting an organisation stays an owner-approved data change.",
 )
 async def org_create(ctx: Ctx, data: CreateOrgInput) -> Outcome:
-    owners = list(
-        await ctx.db.scalars(
-            select(Person).where(func.lower(Person.email) == data.owner_email.lower()).limit(2)
-        )
+    # The owner's main address, or one they linked and proved (person_emails).
+    found = await owner_of(ctx.db, data.owner_email)
+    proven = (
+        found.row.signs_in
+        if found.row is not None
+        else found.person is not None and found.person.email_verified_at is not None
     )
-    if len(owners) != 1 or owners[0].email_verified_at is None:
+    owners: list[Person] = [found.person] if found.person is not None and proven else []
+    if len(owners) != 1:
         raise ActionError(
             422,
             "owner_not_ready",

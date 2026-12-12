@@ -187,7 +187,7 @@ async def run(
     tenant_id = await _tenant(db, caller, item, data, settings)
     environment = getattr(settings, "environment", "test")
     needs_snapshot = (
-        item.bulk
+        (item.bulk or item.snapshot_always)
         and environment in {"production", "staging"}
         and not (snapshot_reference or "").strip()
     )
@@ -239,7 +239,11 @@ async def run(
         if savepoint.is_active:
             await savepoint.rollback()
         raise
-    if ctx.apply and needs_snapshot and outcome.rows > BULK_SNAPSHOT_ABOVE:
+    if (
+        ctx.apply
+        and needs_snapshot
+        and (item.snapshot_always or outcome.rows > BULK_SNAPSHOT_ABOVE)
+    ):
         await savepoint.rollback()
         raise ActionError(
             428,

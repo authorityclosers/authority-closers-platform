@@ -55,6 +55,9 @@ PROVIDER_LABELS = {
     "apple": "Apple",
     "facebook": "Facebook",
     "pulse": "Pulse",
+    # An extra email address added or removed in Settings (person_emails, 12 Dec 2026);
+    # the same connected/removed notices tell the account's main address.
+    "email": "Email code",
 }
 SUPPORT_EMAIL = "admin@authorityclosers.com"
 # Where the person checks and removes sign-in methods (the settings dialog's hash).

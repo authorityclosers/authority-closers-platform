@@ -7,8 +7,9 @@ her 383 leads, kept in her organisation, were gone. A Sales X-Ray sign-in now
 opens, in order:
 
 1. the workspace the person last had open: the one selected on their most
-   recently active earlier session, unless it holds none of their Sales X-Ray
-   data while another workspace does;
+   recently active earlier session. An organisation always counts (12 Dec 2026,
+   owner: "land in the last workspace they used"); Personal only while it holds
+   some of their Sales X-Ray data or they have nothing elsewhere;
 2. else the workspace with their most recent Sales X-Ray data: leads they own,
    calls they recorded or analysed, and for an owner or admin anything there;
 3. else their newest organisation (so a person whose only company workspace sits beside
@@ -181,7 +182,9 @@ async def sales_xray_home(
     # it holds some of their data or they have no organisation.
     if last == personal and personal not in latest and organisations:
         last = None
-    if last is not None and (last in latest or not latest):
+    # The workspace last used wins (owner, 12 Dec 2026: "after sign-in, land in the last
+    # workspace they used"): an organisation always, Personal only while it holds data.
+    if last is not None and (last in latest or not latest or last != personal):
         return last
     if latest:
         return max(latest, key=lambda tenant_id: latest[tenant_id])
