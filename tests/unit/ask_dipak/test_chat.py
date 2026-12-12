@@ -273,3 +273,41 @@ def test_practice_state_survives_keyword_replies_and_exact_titles_until_ended():
     answer = chat.plan("I can offer a discount", served, [{"role": "assistant", **ended}])
     assert answer["source"] == "approved" and answer["lesson_id"] == "PB05"
     assert not answer.get("needs_ai")
+
+
+@pytest.mark.parametrize(
+    "question,code",
+    [("competitor cheaper", "PB03"), ("budget issue", "PB04"), ("confidence", "CF01")],
+)
+def test_ai_on_sends_every_free_question_to_the_model_with_its_lessons(question, code):
+    # Owner, 12 Dec 2026: with AI on, whatever you ask Dipak, it answers.
+    answer = chat.plan(question, library.bundled(), [], ai_first=True)
+    assert answer["needs_ai"] is True
+    assert answer["retrieved"][0] == code
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["customer says price is high", "how do I sell to a doctor", "write a follow-up message"],
+)
+def test_ai_on_answers_price_and_off_topic_questions_through_the_model(text):
+    answer = chat.plan(text, library.bundled(), [], ai_first=True)
+    assert answer["needs_ai"] is True
+    assert answer["retrieved"]
+
+
+def test_ai_on_keeps_exact_titles_and_offered_choices_on_the_stored_lesson():
+    served = library.bundled()
+    assert chat.plan("PB03", served, [], ai_first=True)["source"] == "approved"
+    title = served.lessons["PB03"]["title"]
+    assert chat.plan(title, served, [], ai_first=True)["source"] == "approved"
+    diagnosis = chat.plan("customer says price is high", served, [])
+    option = diagnosis["suggestions"][0]
+    reply = chat.plan(
+        option["text"],
+        served,
+        [{"role": "assistant", **diagnosis}],
+        suggestion_id=option["id"],
+        ai_first=True,
+    )
+    assert reply["source"] == "approved"
