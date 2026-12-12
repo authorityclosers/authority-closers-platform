@@ -1,5 +1,5 @@
 import { serverDashboard } from "./dashboard-server";
-import { DashboardView } from "./dashboard-view";
+import { HomePick } from "./home-pick";
 
 /**
  * Dashboard: where this server can read the API (dev), the page's data is
@@ -7,5 +7,5 @@ import { DashboardView } from "./dashboard-view";
  * "server-side data like Pulse"); elsewhere the browser reads it.
  */
 export default async function DashboardPage() {
-  return <DashboardView initial={await serverDashboard()} />;
+  return <HomePick initial={await serverDashboard()} />;
 }

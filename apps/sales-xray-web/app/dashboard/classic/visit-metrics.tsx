@@ -1,0 +1,72 @@
+// Classic computer Home, frozen as v1.122.0 shipped it (b651c72). Shown only at
+// 900 px and wider on the Classic layout; phones and New use ../ (sx-uiux gate rule:
+// existing desktop stays unchanged; new desktop work goes behind New). 12 Dec 2026.
+"use client";
+
+import { useState } from "react";
+import { deskRequest } from "../../leads/leads-client";
+import { useHomeRead } from "./home-load";
+import styles from "../visit-metrics.module.css";
+
+export type VisitMetrics = {
+  period: string;
+  new_leads: number;
+  visits_done: number;
+  bookings: number;
+};
+export function VisitNumbers({ value }: { value: VisitMetrics | null }) {
+  return (
+    <dl className={styles.numbers} aria-busy={!value || undefined}>
+      {(
+        [
+          ["New leads", value?.new_leads],
+          ["Site visits done", value?.visits_done],
+          ["Bookings", value?.bookings],
+        ] as const
+      ).map(([label, count]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>
+            {count === undefined ? (
+              <span className={styles.skeleton} aria-label="Loading" />
+            ) : (
+              count
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+export function VisitMetricsCard({ scope }: { scope: "mine" | "team" }) {
+  const [period, setPeriod] = useState("this_month");
+  const { value } = useHomeRead<VisitMetrics>(
+    `visits:${scope}:${period}`,
+    (signal) =>
+      deskRequest(`/reports/visits?period=${period}&scope=${scope}`, {
+        signal,
+      }),
+  );
+  return (
+    <section className={styles.card} aria-label="Visits and bookings">
+      <div className={styles.head}>
+        <h2>Visits and bookings</h2>
+        <select
+          aria-label="Visit reporting period"
+          value={period}
+          onChange={(event) => setPeriod(event.target.value)}
+        >
+          <option value="this_month">This month</option>
+          <option value="last_month">Last month</option>
+          <option value="7">7 days</option>
+          <option value="30">30 days</option>
+        </select>
+      </div>
+      <VisitNumbers value={value} />
+      <p>
+        Bookings count leads marked Won. Site visits count completed in-person
+        meetings.
+      </p>
+    </section>
+  );
+}
