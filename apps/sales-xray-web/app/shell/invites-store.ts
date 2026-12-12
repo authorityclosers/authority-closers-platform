@@ -7,6 +7,7 @@ import {
   type PendingInvite,
 } from "../organisation/organisation-api";
 import { useWorkspaceAccess } from "../workspace-access";
+import { afterFirstPaint, useFrameReads } from "./after-first-paint";
 
 /**
  * Invitations waiting for the signed-in person, read once per account and
@@ -75,17 +76,25 @@ const subscribe = (listener: () => void) => {
 
 const NONE: InvitesState = { ready: false, live: false, invites: [] };
 
-export function useInvites(enabled = true): InvitesState {
+/** `wait` (the app's frame by default): read after the page's first paint. */
+export function useInvites(enabled = true, wait?: boolean): InvitesState {
   const context = useWorkspaceAccess()?.context;
   const key = enabled ? invitesKey(context) : null;
+  const frame = useFrameReads();
+  const later = wait ?? frame;
   const snapshot = useSyncExternalStore(
     subscribe,
     () => current,
     () => null,
   );
   useEffect(() => {
-    if (key) load(key);
-  }, [key]);
+    if (!key) return;
+    if (!later) {
+      load(key);
+      return;
+    }
+    return afterFirstPaint(() => load(key));
+  }, [key, later]);
   if (!key || snapshot?.key !== key) return NONE;
   return {
     ready: true,
