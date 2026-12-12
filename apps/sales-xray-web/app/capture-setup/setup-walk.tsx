@@ -43,6 +43,7 @@ import {
 
 import type { SetupStatus } from "../leads/native-phone";
 import { Button } from "../ui/kit";
+import { playChime, playPlead, primeChime } from "./chime";
 import walk from "./setup-walk.module.css";
 import {
   ASK_STEPS as ASK_ORDER,
@@ -61,6 +62,7 @@ import {
 import {
   ALL_SET,
   ALMOST_SET,
+  PLEA,
   WELCOME,
   batteryLines,
   folderPath,
@@ -81,6 +83,7 @@ export function WalkFrame({
   progress,
   onBack,
   onClose,
+  stage,
   art,
   glyph,
   screen,
@@ -94,8 +97,11 @@ export function WalkFrame({
   progress?: { index: number; total: number } | null;
   onBack?: () => void;
   onClose?: () => void;
+  /** The phone picture: one fixed stage at the top of every step, so the
+   *  eye never jumps as screens change (owner, 12 Dec 2026). */
+  stage?: ReactNode;
   art?: ReactNode;
-  /** The step's own moving glyph, over the title. */
+  /** The step's own moving glyph, on the title's line. */
   glyph?: AskStep;
   /** Which screen this is: a new one slides in. */
   screen?: string;
@@ -155,10 +161,13 @@ export function WalkFrame({
         )}
       </div>
       <div className={walk.body} key={screen} data-screen={screen}>
-        {glyph ? <StepGlyph step={glyph} /> : null}
-        <h1 id={titleId} className={walk.title}>
-          {title}
-        </h1>
+        {stage ? <div className={walk.stage}>{stage}</div> : null}
+        <div className={walk.head}>
+          {glyph ? <StepGlyph step={glyph} /> : null}
+          <h1 id={titleId} className={walk.title}>
+            {title}
+          </h1>
+        </div>
         {children}
         {art ? <div className={walk.art}>{art}</div> : null}
       </div>
@@ -191,7 +200,7 @@ function StepGlyph({ step }: { step: AskStep }) {
   return (
     <span className={walk.glyph} data-glyph={step} aria-hidden="true">
       <span className={walk.glyphHalo} />
-      <Icon size={30} strokeWidth={2} />
+      <Icon size={22} strokeWidth={2.2} />
     </span>
   );
 }
@@ -211,25 +220,62 @@ const PERMISSION_PAGE: Readonly<Partial<Record<AskStep, string>>> = {
 };
 
 /** A step just granted: a green tick that pops and flies to the progress. */
-function Cheer({ step, onDone }: { step: AskStep; onDone: () => void }) {
+export function WalkCheer({
+  step,
+  done,
+  onDone,
+  quiet = false,
+}: {
+  step: AskStep;
+  /** How far the walk is now: "3 of 8 done". */
+  done?: { count: number; total: number };
+  onDone: () => void;
+  /** No chime or buzz (the storyboard of frozen frames). */
+  quiet?: boolean;
+}) {
+  useEffect(() => {
+    if (!quiet) playChime();
+  }, [quiet]);
   return (
     <div
       className={walk.cheer}
       role="status"
       onAnimationEnd={(event) => {
-        if (event.animationName.includes("cheer-out")) onDone();
+        if (
+          event.target === event.currentTarget &&
+          event.animationName.includes("cheer-out")
+        )
+          onDone();
       }}
     >
+      <span className={walk.cheerWash} aria-hidden="true" />
       <span className={walk.cheerBadge}>
+        <span className={walk.shock} aria-hidden="true" />
+        <span className={walk.shock} data-late="" aria-hidden="true" />
+        {SPARKS.map((at) => (
+          <span
+            key={at}
+            className={walk.spark}
+            style={{ "--at": at } as CSSProperties}
+          />
+        ))}
         <svg viewBox="0 0 52 52" aria-hidden="true">
           <circle className={walk.cheerRing} cx={26} cy={26} r={23} />
           <path className={walk.cheerTick} d="M15 27l7.5 7.5L37 19" />
         </svg>
       </span>
       <span className={walk.cheerText}>{WELCOME_ROWS[step].on}</span>
+      {done ? (
+        <span className={walk.cheerCount}>
+          {done.count} of {done.total} done
+        </span>
+      ) : null}
     </div>
   );
 }
+
+/** The burst round the tick: twelve sparks, every 30 degrees. */
+const SPARKS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
 
 /** The picture for a step on this phone. */
 export function artFor(
@@ -316,6 +362,8 @@ export type SetupWalkProps = Readonly<{
   granted?: readonly AskStep[];
   /** The last screen's button: Go to Home after sign-in, Done from Settings. */
   endLabel?: string;
+  /** Open already pleading on this step (the storyboard's frozen frames). */
+  pleadFor?: AskStep;
 }>;
 
 export function SetupWalk(props: SetupWalkProps) {
@@ -334,6 +382,9 @@ export function SetupWalk(props: SetupWalkProps) {
   const [putOff, setPutOff] = useState(false);
   // Screens left with Not now: no tick for those.
   const [passed, setPassed] = useState<ReadonlySet<AskStep>>(new Set());
+  // Not now, once: the button shakes its head and says what's lost; the
+  // second tap skips (owner, 12 Dec 2026: "an organic reaction").
+  const [plead, setPlead] = useState<AskStep | null>(props.pleadFor ?? null);
   const later = (step: AskStep) => {
     if (step !== "test_call") setPutOff(true);
     setPassed((value) => new Set([...value, step]));
@@ -343,14 +394,32 @@ export function SetupWalk(props: SetupWalkProps) {
   // to the next one (owner, 12 Dec 2026). Kept from the render before, as
   // React allows, so no effect runs in between.
   const [before, setBefore] = useState<WalkStep | null>(current);
-  const [cheer, setCheer] = useState<{ step: AskStep; n: number } | null>(null);
+  const [cheer, setCheer] = useState<{
+    step: AskStep;
+    n: number;
+    done: { count: number; total: number };
+  } | null>(null);
   if (before !== current) {
     setBefore(current);
-    if (before && isAsk(before) && !stillOpen(before) && !passed.has(before))
-      setCheer({ step: before, n: (cheer?.n ?? 0) + 1 });
+    if (before && isAsk(before) && !stillOpen(before) && !passed.has(before)) {
+      const all = askSteps(steps);
+      setCheer({
+        step: before,
+        n: (cheer?.n ?? 0) + 1,
+        done: {
+          count: all.filter((each) => !stillOpen(each)).length,
+          total: all.length,
+        },
+      });
+    }
   }
   const cheering = cheer ? (
-    <Cheer key={cheer.n} step={cheer.step} onDone={() => setCheer(null)} />
+    <WalkCheer
+      key={cheer.n}
+      step={cheer.step}
+      done={cheer.done}
+      onDone={() => setCheer(null)}
+    />
   ) : null;
   const onEnd = useRef(props.onEnd);
   const onShown = useRef(props.onShown);
@@ -536,6 +605,7 @@ export function SetupWalk(props: SetupWalkProps) {
         titleId={titleId}
         progress={progress}
         onBack={goBack}
+        glyph={step}
         screen={step}
         overlay={cheering}
         title={words.title}
@@ -578,6 +648,8 @@ export function SetupWalk(props: SetupWalkProps) {
       </WalkFrame>
     );
 
+  const plea = words.later === "Not now" ? PLEA[step] : undefined;
+  const pleading = plead === step && Boolean(plea);
   return (
     <WalkFrame
       titleId={titleId}
@@ -587,16 +659,27 @@ export function SetupWalk(props: SetupWalkProps) {
       screen={`${step}${settings ? ":fix" : ""}`}
       overlay={cheering}
       title={words.title}
-      art={picture ? <WalkArt {...picture} /> : null}
+      stage={picture ? <WalkArt {...picture} /> : null}
       actions={
         <>
+          {pleading ? (
+            <p className={walk.plea} role="status">
+              {plea}
+            </p>
+          ) : null}
           <Button
+            key={pleading ? "plead" : "ask"}
             variant="primary"
             className={walk.primary}
             disabled={props.busy}
             aria-busy={props.busy || undefined}
             data-fix={settings ? "" : undefined}
-            onClick={() => props.onAsk(step)}
+            data-plead={pleading ? "" : undefined}
+            onClick={() => {
+              primeChime();
+              setPlead(null);
+              props.onAsk(step);
+            }}
           >
             {settings ? <Settings2 size={18} aria-hidden="true" /> : null}
             {words.action}
@@ -605,10 +688,18 @@ export function SetupWalk(props: SetupWalkProps) {
             variant="ghost"
             className={walk.quiet}
             disabled={props.busy}
-            aria-label={props.laterLabel(step)}
-            onClick={() => later(step)}
+            aria-label={pleading ? undefined : props.laterLabel(step)}
+            onClick={() => {
+              if (plea && !pleading) {
+                setPlead(step);
+                playPlead();
+                return;
+              }
+              setPlead(null);
+              later(step);
+            }}
           >
-            {words.later}
+            {pleading ? "Skip anyway" : words.later}
           </Button>
         </>
       }

@@ -96,6 +96,17 @@ export function batteryLines(status: SetupStatus): BatteryLine[] {
 }
 
 /** Under the call screens: what stays on the phone. */
+/** What Not now costs, said once as the button shakes its head; the second
+ *  tap skips. Never on the analysis consent or the optional test call. */
+export const PLEA: Readonly<Partial<Record<AskStep, string>>> = {
+  alerts: "Without alerts, a new lead can wait hours for your call.",
+  phone: "Without this, your calls can't be matched to your leads.",
+  call_log: "Without this, you'll log every call by hand.",
+  contacts: "Without this, your calls show numbers, not names.",
+  recordings: "Without the folder, your calls can't be uploaded or analysed.",
+  battery: "Without this, your phone may pause uploads in the background.",
+};
+
 const PRIVATE_NOTE =
   "Only calls with your leads are logged. Other numbers stay on your phone.";
 
@@ -165,13 +176,13 @@ export function stepWords(
     case "alerts":
       return settings
         ? {
-            title: "Hear about new leads first",
+            title: "Get new-lead alerts",
             line: "Android stopped asking. Tap Fix and switch on notifications for Sales X-Ray. Come back and we carry on.",
             action: "Fix in Settings",
             later: "Not now",
           }
         : {
-            title: "Hear about new leads first",
+            title: "Get new-lead alerts",
             line: "We'll alert you the moment a lead comes in or a call is due.",
             action: "Allow alerts",
             later: "Not now",
@@ -179,14 +190,14 @@ export function stepWords(
     case "phone":
       return settings
         ? {
-            title: "Know when a work call starts",
+            title: "Allow phone access",
             line: "Android stopped asking. Tap Fix, then Permissions, Phone, Allow. Come back and we carry on.",
             note: PRIVATE_NOTE,
             action: "Fix in Settings",
             later: "Not now",
           }
         : {
-            title: "Know when a work call starts",
+            title: "Allow phone access",
             line: "So we can match each call to your lead. Your phone asks once: tap Allow.",
             note: PRIVATE_NOTE,
             action: "Allow phone",
@@ -211,13 +222,13 @@ export function stepWords(
     case "contacts":
       return settings
         ? {
-            title: "Show your leads' names",
+            title: "Show leads' names",
             line: "Android stopped asking. Tap Fix, then Permissions, Contacts, Allow. Come back and we carry on.",
             action: "Fix in Settings",
             later: "Not now",
           }
         : {
-            title: "Show your leads' names",
+            title: "Show leads' names",
             line: "So calls show who you spoke to, not just a number. Your phone asks once: tap Allow.",
             action: "Allow contacts",
             later: "Not now",
@@ -232,7 +243,7 @@ export function stepWords(
         };
       const path = folderPath(status);
       return {
-        title: "Show us where your calls are saved",
+        title: "Pick your calls folder",
         line: path.length
           ? `On your ${phoneWord(status)}, choose: ${path.join(" › ")}, then tap Use this folder.`
           : "Choose the folder your Phone app saves call recordings in, then tap Use this folder.",
@@ -244,7 +255,7 @@ export function stepWords(
       const lines = batteryLines(status);
       // The numbered lines themselves are batteryLines(), listed on the screen.
       return {
-        title: "Keep uploads running in the background",
+        title: "Keep uploads running",
         line: "",
         action:
           phase === "autostart" && lines[1]
@@ -262,7 +273,7 @@ export function stepWords(
       };
     case "test_call":
       return {
-        title: `Try a ${TEST_CALL_SECONDS}-second test call`,
+        title: "Try a test call",
         line:
           test === "waiting"
             ? "Looking for your test call's recording…"

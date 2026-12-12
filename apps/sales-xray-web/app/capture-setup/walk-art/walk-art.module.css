@@ -1,26 +1,67 @@
 /* Phone setup's pictures (walk-art.tsx): the next phone screen, drawn from the
    app's tokens so light and dark both read. Tokens only: no raw colours. */
+/* The stage: full width, brand-lit, the phone cropped at its foot. */
 .art {
   display: block;
-  width: min(100%, 290px);
-  height: auto;
-  margin: 0 auto;
-  overflow: visible;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 28px;
+  background: radial-gradient(
+    120% 90% at 50% 18%,
+    color-mix(in oklab, var(--sx-accent) 22%, var(--sx-surface)) 0%,
+    var(--sx-accent-soft) 46%,
+    color-mix(in oklab, var(--sx-accent-soft) 60%, var(--sx-paper)) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--sx-accent) 14%, transparent),
+    0 18px 40px -28px color-mix(in oklab, var(--sx-accent) 70%, transparent);
   font-family: inherit;
 }
 
+.glow {
+  fill: color-mix(in oklab, var(--sx-surface) 55%, transparent);
+  filter: blur(18px);
+}
+
+.halo {
+  fill: none;
+  stroke: color-mix(in oklab, var(--sx-accent) 22%, transparent);
+  stroke-width: 1;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: halo-breathe 4.2s ease-in-out infinite;
+}
+
+/* A sleek dark phone with a hairline edge and a soft floor shadow. */
 .body {
-  fill: var(--sx-surface);
-  stroke: var(--sx-line-strong);
-  stroke-width: 2.5;
+  fill: color-mix(in oklab, var(--sx-ink) 92%, var(--sx-accent));
+  stroke: color-mix(in oklab, var(--sx-ink) 60%, var(--sx-surface));
+  stroke-width: 1;
+  filter: drop-shadow(
+    0 14px 18px color-mix(in oklab, var(--sx-ink) 35%, transparent)
+  );
 }
 
 .screen {
   fill: var(--sx-paper);
 }
 
+.behind {
+  filter: blur(1.4px);
+}
+
+.behind rect {
+  fill: color-mix(in oklab, var(--sx-ink) 7%, var(--sx-surface));
+}
+
+.behind rect:first-child {
+  fill: color-mix(in oklab, var(--sx-ink) 14%, var(--sx-surface));
+}
+
 .dim {
-  fill: var(--sx-scrim);
+  fill: color-mix(in oklab, var(--sx-ink) 42%, transparent);
 }
 
 .camera,
@@ -41,8 +82,10 @@
 
 .card {
   fill: var(--sx-surface);
-  stroke: var(--sx-hairline);
-  stroke-width: 1;
+  stroke: none;
+  filter: drop-shadow(
+    0 8px 14px color-mix(in oklab, var(--sx-ink) 28%, transparent)
+  );
 }
 
 .iconLine {
@@ -96,29 +139,23 @@
 }
 
 .allow {
-  fill: var(--sx-accent-soft);
+  fill: var(--sx-accent);
 }
 
 .allowText {
-  fill: var(--sx-accent);
-  font-weight: 700;
-}
-
-/* What to tap: the ring and its bubble. */
-.ring {
-  fill: none;
-  stroke: var(--sx-accent);
-  stroke-width: 3;
-  animation: ring 1.8s var(--sx-ease-out) infinite;
-}
-
-.bubbleFill {
-  fill: var(--sx-accent);
-}
-
-.bubbleText {
   fill: var(--sx-accent-ink);
   font-weight: 700;
+}
+
+/* What to tap: a soft glow round it, breathing, under the fingertip. */
+.ring {
+  fill: none;
+  stroke: color-mix(in oklab, var(--sx-accent) 55%, transparent);
+  stroke-width: 2;
+  filter: drop-shadow(
+    0 0 5px color-mix(in oklab, var(--sx-accent) 60%, transparent)
+  );
+  animation: ring 1.8s var(--sx-ease-out) infinite;
 }
 
 .badge {
@@ -266,9 +303,9 @@
 }
 
 .finger {
-  fill: var(--sx-surface);
-  stroke: var(--sx-accent);
-  stroke-width: 2;
+  fill: color-mix(in oklab, var(--sx-surface) 78%, transparent);
+  stroke: var(--sx-surface);
+  stroke-width: 1.5;
   filter: drop-shadow(
     0 2px 3px color-mix(in oklab, var(--sx-ink) 22%, transparent)
   );
@@ -276,12 +313,36 @@
 
 .ripple {
   fill: none;
-  stroke: var(--sx-accent);
+  stroke: var(--sx-surface);
   stroke-width: 2;
   opacity: 0;
   transform-box: fill-box;
   transform-origin: center;
   animation: ripple 2.6s var(--sx-ease-out) 600ms infinite both;
+}
+
+.phone {
+  animation: phone-in 640ms var(--sx-ease-out) both;
+}
+
+@keyframes phone-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes halo-breathe {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.96);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
 }
 
 @keyframes art-in {
@@ -342,6 +403,8 @@
 @media (prefers-reduced-motion: reduce) {
   .ring,
   .art,
+  .phone,
+  .halo,
   .touch,
   .ripple {
     animation: none;
