@@ -1,0 +1,796 @@
+/* Home in an organisation (owner, 22 Oct 2026): sales first. Tokens only. */
+
+.home {
+  position: relative;
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* Me on a phone: an owner's revenue bar and Team | Me sit closer, so the next
+   call stays above the fold (v1.36 phone QA, 3 Nov 2026). */
+@media (max-width: 1023px) {
+  .home:has(> [data-mode="mine"]) {
+    gap: 8px;
+  }
+}
+
+/* Offline: one calm line in a corner card, over the page with the other
+   corner cards (notice-center.tsx, InCorner), so Home never moves as it comes
+   and goes; the last good numbers stay where they were (ux-audit, 9 Nov 2026:
+   in the page's flow it moved Home 28 to 40 px each way at 363). */
+.offline {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--sx-glass-edge);
+  border-radius: var(--sx-radius-lg);
+  background: var(--sx-glass-thick);
+  -webkit-backdrop-filter: var(--sx-glass-blur);
+  backdrop-filter: var(--sx-glass-blur);
+  box-shadow: var(--sx-glass-shine), var(--sx-glass-shadow);
+  color: var(--lx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  text-wrap: balance;
+}
+
+.offline svg {
+  flex: none;
+}
+
+.block {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.head h2 {
+  margin: 0;
+  color: var(--sx-ink);
+  font: var(--sx-text-headline);
+  letter-spacing: -0.01em;
+}
+
+.meta {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+}
+
+/* Four outcomes: two columns on a phone, four on a computer. */
+.outcomes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+@media (min-width: 900px) {
+  .outcomes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.outcome {
+  --tone: var(--lx-teal);
+  --tone-soft: var(--lx-teal-soft);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  gap: 4px 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-surface);
+}
+
+.outcome[data-tone="good"] {
+  --tone: var(--lx-strength-ink);
+  --tone-soft: var(--lx-strength-soft);
+}
+
+.outcome[data-tone="violet"] {
+  --tone: var(--lx-missed-ink);
+  --tone-soft: var(--lx-missed-soft);
+}
+
+.outcome[data-tone="slate"] {
+  --tone: var(--lx-closing-ink);
+  --tone-soft: var(--lx-closing-soft);
+}
+
+.outcomeIcon {
+  display: grid;
+  grid-row: span 2;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: var(--sx-radius-sm);
+  background: var(--tone-soft);
+  color: var(--tone);
+}
+
+.outcome .outcomeTerm {
+  align-self: end;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+}
+
+.outcome .outcomeFigure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+
+.outcomeValue {
+  color: var(--sx-ink);
+  font: var(--sx-text-kpi);
+  font-variant-numeric: tabular-nums;
+}
+
+.outcomeNote {
+  grid-column: 1 / -1;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chips:empty {
+  display: none;
+}
+
+/* A section's one way onward, as a compact button (Today's Who to call). */
+.headAction {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 12px;
+  border: 1px solid color-mix(in srgb, var(--sx-accent) 35%, var(--sx-line));
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-accent-soft);
+  color: var(--sx-accent);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+
+.headAction:active {
+  transform: scale(var(--sx-press-scale, 0.97));
+}
+
+.headAction:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  /* A full target (the matrix measured 38 px). */
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-surface);
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.chip > svg {
+  color: var(--lx-teal);
+}
+
+.chip[data-tone="bad"] {
+  border-color: var(--lx-danger-edge);
+  background: var(--lx-danger-soft);
+  color: var(--lx-danger);
+}
+
+.chip[data-tone="bad"] > svg {
+  color: inherit;
+}
+
+.list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-surface);
+  list-style: none;
+}
+
+.list > li + li {
+  border-top: 1px solid var(--sx-line);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 14px;
+  color: var(--sx-ink);
+  text-decoration: none;
+}
+
+.row > svg {
+  color: var(--sx-muted);
+}
+
+.rowMain {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rowMain strong,
+.rowMain small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowMain small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+/* A seller's numbers take a second line on a phone rather than ending in
+   "..." (polish pass, 24 Oct 2026: nothing that matters cut short). */
+.list .rowMain small {
+  white-space: normal;
+}
+
+/* Recently called: the row opens the lead; the round button calls them back. */
+.recentItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.callBack {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  margin-right: 10px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sx-accent-soft);
+  color: var(--sx-accent);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.callBack:active {
+  background: var(--sx-fill-soft);
+}
+
+.callBack:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.rowEnd {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+
+.rate {
+  display: grid;
+  justify-items: end;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rate small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+}
+
+.late {
+  padding: 1px 8px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--lx-danger-soft);
+  color: var(--lx-danger);
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+}
+
+/* Open leads by stage: one bar per stage, on one scale. */
+.funnel {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-surface);
+  list-style: none;
+}
+
+.funnel a,
+.funnelLine {
+  display: grid;
+  grid-template-columns: minmax(84px, 30%) minmax(0, 1fr) 3ch;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 6px;
+  border-radius: var(--sx-radius-sm);
+  color: var(--sx-ink);
+  text-decoration: none;
+}
+
+.funnelLabel {
+  overflow: hidden;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Phones: the stage's own name above its bar, whole, with the count beside it
+   (Redmi at 360 px, 22 Oct 2026: the organisation's names were cut). */
+@media (max-width: 899.98px) {
+  .funnel a,
+  .funnelLine {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "label count"
+      "track track";
+    row-gap: 4px;
+    padding: 6px;
+  }
+
+  .funnelLabel {
+    grid-area: label;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .funnelCount {
+    grid-area: count;
+  }
+
+  .funnelTrack {
+    grid-area: track;
+  }
+}
+
+.funnelTrack {
+  height: 12px;
+  overflow: hidden;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill-soft);
+}
+
+.funnelBar {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--lx-teal);
+}
+
+.funnel [data-kind="not_connected"] .funnelBar {
+  background: var(--lx-info);
+}
+
+.funnel [data-kind="follow_up"] .funnelBar {
+  background: var(--lx-focus);
+}
+
+.funnel [data-kind="interested"] .funnelBar {
+  background: var(--lx-missed);
+}
+
+.funnelCount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The salesperson's one primary action. */
+.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--lx-gradient-primary);
+  color: var(--lx-on-teal);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: var(--sx-shadow-1);
+}
+
+.more {
+  justify-self: center;
+  color: var(--sx-accent);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.caughtUp {
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  border: 1px dashed var(--sx-line-strong);
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-surface);
+}
+
+.caughtUp span {
+  color: var(--sx-muted);
+}
+
+.caughtUp .more {
+  justify-self: start;
+  margin-top: 4px;
+}
+
+.dayStrip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.dayStrip > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-surface);
+}
+
+.dayStrip dt {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+}
+
+.dayStrip dd {
+  margin: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.quiet {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin: 0;
+  padding: 14px;
+  border: 1px dashed var(--sx-line-strong);
+  border-radius: var(--sx-radius-md);
+  color: var(--sx-muted);
+}
+
+.chip:focus-visible,
+.row:focus-visible,
+.primary:focus-visible,
+.more:focus-visible,
+.funnel a:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .row:hover,
+  .funnel a:hover {
+    background: var(--sx-fill-soft);
+  }
+}
+
+/* The period, a compact chip menu beside "How sales are going" (one view
+   switcher per screen: Team | My day sits at the top). */
+.periodChip {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 44px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+}
+
+.periodChip select {
+  min-height: 36px;
+  padding: 0 30px 0 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  appearance: none;
+  cursor: pointer;
+}
+
+.periodChip > svg {
+  position: absolute;
+  right: 10px;
+  pointer-events: none;
+}
+
+.periodChip:focus-within {
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* ---------- Loading outlines (Liquid Glass, 22 Oct 2026) ----------
+   Each block's own card, lines and row height, so only the words fill in. */
+
+/* A placeholder inside a line of text: the line keeps its own height. */
+.line {
+  display: flex;
+  align-items: center;
+  min-height: 1lh;
+}
+
+.funnelCount.line {
+  justify-content: flex-end;
+}
+
+.outcome[data-skeleton] .outcomeIcon {
+  overflow: hidden;
+  background: none;
+}
+
+/* Phones: the number and its trend take the tile's whole width, so a wide
+   value ("100%") never pushes the trend onto a line of its own, and two lines
+   are kept for every note: a tile's height never depends on its words, and
+   the outline lands on the same lines. */
+@media (max-width: 899.98px) {
+  .outcomeIcon {
+    grid-row: auto;
+  }
+
+  .outcome .outcomeTerm {
+    align-self: center;
+  }
+
+  .outcome .outcomeFigure {
+    grid-column: 1 / -1;
+  }
+
+  .outcomeNote {
+    min-height: 2lh;
+  }
+
+  .outcome[data-skeleton] .outcomeNote {
+    align-items: flex-start;
+  }
+}
+
+.rowsSkeleton {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-surface);
+}
+
+/* A row's own box: .row keeps 60 px of content inside its 10 px padding,
+   and each row after the first carries a 1 px line. */
+.rowsSkeleton > * {
+  min-height: 80px;
+  padding: 10px 14px;
+}
+
+.rowsSkeleton > * + * {
+  min-height: 81px;
+  border-top: 1px solid var(--sx-line);
+}
+
+/* Needs you: a summary row's note runs to two lines on a phone. */
+.twoLines {
+  align-items: flex-start;
+}
+
+@media (max-width: 899.98px) {
+  .twoLines {
+    min-height: 2lh;
+  }
+}
+
+/* Taking new leads, on a card of its own at the top of My day: the state and
+   one tap to change it (owner, 25 Oct 2026). */
+.taking {
+  padding: 4px 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-surface);
+}
+
+/* Home's header bar: the view and, for managers, Team controls. */
+.homeBar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Team | Me: the whole screen slides in from its side (owner, 31 Oct 2026). */
+.mode {
+  display: grid;
+  gap: inherit;
+  min-width: 0;
+  animation: home-mode-in var(--sx-dur-page) var(--sx-ease-out) both;
+}
+
+.mode[data-mode="team"] {
+  --mode-from: -24px;
+}
+
+.mode[data-mode="mine"] {
+  --mode-from: 24px;
+}
+
+/* As Home first draws, and in its outline: no slide (home-outline.tsx). */
+.mode[data-still] {
+  animation: none;
+}
+
+@keyframes home-mode-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--mode-from));
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode {
+    animation: none;
+  }
+}
+
+/* Ways on (owner's chosen lower Home, 08 and 12, 14 Nov 2026): its title and
+   what it is for, then one card of three rows, each a tinted icon, its name and
+   meaning, a chevron; the line between rows starts at the words. */
+.ways {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.waysHead h2 {
+  margin: 0;
+  color: var(--sx-ink);
+  font: var(--sx-text-headline);
+  letter-spacing: -0.01em;
+}
+
+.waysHead p {
+  margin: 2px 0 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+}
+
+.wayList {
+  display: grid;
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid var(--sx-hairline);
+  border-radius: 20px;
+  background: var(--sx-elevated);
+  box-shadow:
+    0 1px 2px color-mix(in oklab, var(--lx-film) 6%, transparent),
+    0 10px 24px -18px color-mix(in oklab, var(--lx-film) 30%, transparent);
+  list-style: none;
+}
+
+.way {
+  --look: var(--lx-home-emerald);
+  --look-soft: var(--lx-home-emerald-soft);
+
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  color: var(--sx-ink);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.way[data-tone="violet"] {
+  --look: var(--lx-home-violet);
+  --look-soft: var(--lx-home-violet-soft);
+}
+
+.way[data-tone="orange"] {
+  --look: var(--lx-home-orange);
+  --look-soft: var(--lx-home-orange-soft);
+}
+
+.way:focus-visible {
+  border-radius: 12px;
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.wayIcon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--look-soft);
+  color: var(--look);
+}
+
+.wayBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 8px;
+  min-height: 76px;
+  color: var(--sx-muted);
+}
+
+.wayList > li + li .wayBody {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.wayText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 0;
+}
+
+.wayText strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+}
+
+.wayText span {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+}

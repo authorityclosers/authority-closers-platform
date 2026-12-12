@@ -1,0 +1,913 @@
+/* Home's smart pieces (owner's pick, 10 Nov 2026: H5 Smart lists with H1, H3,
+   H4 and H2 touches). Dipak's look carries over: white tiles and cards with a
+   1 px line on the paper ground, no shadows, medium weights, 4 px grid, radius
+   14 tiles and 16 cards. Colour marks a kind; words always say it too. */
+
+/* A tile: the icon top left, the number top right, then the label and its
+   caption; the words wrap rather than end in "…" at 130 % and 200 % text.
+   It is its caption's container (below). */
+.counter {
+  position: relative;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "icon value"
+    "label label"
+    "note note"
+    "marks marks";
+  grid-template-rows: auto auto 1fr auto;
+  align-content: start;
+  column-gap: 8px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--sx-line);
+  border-radius: 14px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.icon {
+  display: grid;
+  grid-area: icon;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+}
+
+.icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* H5's four: teal and indigo solid, amber and grey soft. */
+.counter[data-tone="teal"] .icon {
+  background: var(--sx-accent);
+  color: var(--lx-on-teal);
+}
+
+.counter[data-tone="amber"] .icon {
+  background: color-mix(in oklab, var(--sx-warn) 22%, var(--sx-surface));
+  color: color-mix(in oklab, var(--sx-warn) 62%, var(--sx-ink));
+}
+
+.counter[data-tone="indigo"] .icon {
+  background: var(--lx-info);
+  color: var(--lx-on-teal);
+}
+
+.counter[data-tone="slate"] .icon {
+  background: var(--sx-fill);
+  color: var(--sx-ink-2);
+}
+
+.value {
+  grid-area: value;
+  align-self: center;
+  justify-self: end;
+  margin-bottom: 8px;
+  /* Dipak's 32 px figure at medium weight. */
+  font-size: var(--sx-text-3xl);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Not loaded: a dash, never a 0 it doesn't know. */
+.value[data-unknown] {
+  color: var(--sx-muted);
+}
+
+/* While it is read: a quiet bar in the number's place. */
+.value[aria-busy] {
+  width: 48px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--sx-fill);
+}
+
+.label {
+  grid-area: label;
+  min-width: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+}
+
+/* The caption a step under the label, as H5: one line at 130 % text. On a
+   narrow phone it gives up a little size to its tile's width rather than
+   break, so "First call pending" stays one line beside an empty right side
+   no more (the owner on a Redmi 13, production 1.57, 13 Nov 2026); a wide
+   enough tile keeps the full step. */
+.note {
+  grid-area: note;
+  min-width: 0;
+  color: var(--sx-muted);
+  font-size: min(var(--sx-text-xs), 11cqi);
+  line-height: var(--sx-leading-16);
+  overflow-wrap: anywhere;
+}
+
+.marks {
+  grid-area: marks;
+  margin-top: 6px;
+}
+
+/* A tappable tile's chevron, after its number, in muted ink (seller Flow 1,
+   F4, 13 Nov 2026: tiles opened lists and looked static). Sized with the
+   tile's words, not its big number. */
+.go {
+  display: inline-block;
+  width: var(--sx-text-md);
+  height: var(--sx-text-md);
+  margin-left: 4px;
+  color: var(--sx-muted);
+  vertical-align: middle;
+}
+
+/* Done today's: after the figure's name, at its size. */
+.doneLabel .go {
+  width: 1em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.14em;
+}
+
+/* Press: a 10 % state layer in 90 ms; hover 6 % on a computer. */
+.counter::after,
+.done a::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  content: "";
+  transition: opacity var(--sx-dur-instant) var(--sx-ease-out);
+  pointer-events: none;
+}
+
+a.counter:active::after,
+.done a:active::after {
+  opacity: 0.1;
+}
+
+@media (hover: hover) {
+  a.counter:hover::after,
+  .done a:hover::after {
+    opacity: 0.06;
+  }
+}
+
+.counter:focus-visible,
+.done a:focus-visible,
+.call:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* H3's task-due boxes: 16 px, ticked in teal when done. */
+.taskMarks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.taskMarks i {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid color-mix(in oklab, var(--sx-ink) 30%, transparent);
+  border-radius: 4px;
+}
+
+.taskMarks i[data-done] {
+  border-color: var(--sx-accent);
+  background: var(--sx-accent);
+}
+
+.taskMarks svg {
+  fill: none;
+  stroke: var(--lx-on-teal);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.taskMarks > span {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+}
+
+/* A card with its title inside, as Next action (H5): Today's list, Done
+   today, Your day. */
+.card {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px 16px 6px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-surface);
+  container-type: inline-size;
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 28px;
+}
+
+.cardHead h2 {
+  min-width: 0;
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xl);
+  font-weight: 500;
+  line-height: var(--sx-leading-28);
+  overflow-wrap: anywhere;
+}
+
+/* See all keeps its 44 px reach without pushing the title down. */
+.cardHead > :not(h2) {
+  margin-block: -8px;
+}
+
+/* Today's list: a line between rows (H4, H5). */
+.rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li + li {
+  border-top: 1px solid var(--sx-line);
+}
+
+/* One row: the box or the call in a 44 px column, then the words with the
+   time under them; every title starts at one edge. */
+.row {
+  position: relative;
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  min-width: 0;
+  padding: 10px 0;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+/* The whole row opens its lead, not only its words (seller Flow 1, F3,
+   13 Nov 2026: a tap on the time, the chips or the lead's name did nothing).
+   The tick and the call mark stay their own taps, above it. */
+.row .title a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.mark {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+}
+
+/* The time first under the title. */
+.time {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* H1: a late time in red, and the word Late under the title. */
+.time[data-late-time] {
+  color: var(--sx-bad);
+  font-weight: 600;
+}
+
+.words {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.title {
+  color: var(--sx-ink);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.row[data-done] .title {
+  color: var(--sx-muted);
+  text-decoration: line-through;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.kind,
+.late {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 8px;
+  border-radius: var(--sx-radius-pill);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+}
+
+.kind[data-kind="task"] {
+  background: color-mix(in oklab, var(--sx-accent) 12%, var(--sx-surface));
+  color: color-mix(in oklab, var(--sx-accent) 70%, var(--sx-ink));
+}
+
+.kind[data-kind="follow_up"] {
+  background: color-mix(in oklab, var(--lx-info) 12%, var(--sx-surface));
+  color: color-mix(in oklab, var(--lx-info) 70%, var(--sx-ink));
+}
+
+.late {
+  background: color-mix(in oklab, var(--sx-bad) 12%, var(--sx-surface));
+  color: color-mix(in oklab, var(--sx-bad) 78%, var(--sx-ink));
+}
+
+.extra {
+  min-width: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  overflow-wrap: anywhere;
+}
+
+/* A lead's name keeps a 44 px reach inside the row. */
+.extra a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -14px;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The box (a task) and the call (a follow-up): 44 px targets that look like
+   ones, a ring with its tick showing faintly and a tinted round call button;
+   a late one's is red (H2). */
+.tick,
+.call {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--sx-accent);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.call {
+  width: 40px;
+  height: 40px;
+  background: color-mix(in oklab, var(--sx-accent) 12%, var(--sx-surface));
+}
+
+.tick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tick > span {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  color: var(--sx-accent);
+  transition:
+    background var(--sx-dur-fast) var(--sx-ease-out),
+    border-color var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+/* The tick shows faintly in an open ring: a box to tick. */
+.tick > span svg {
+  opacity: 0.35;
+}
+
+.tick input:checked + span {
+  border-color: var(--sx-accent);
+  background: var(--sx-accent);
+  color: var(--lx-on-teal);
+}
+
+.tick input:checked + span svg {
+  opacity: 1;
+}
+
+.tick input:focus-visible + span {
+  box-shadow: var(--sx-focus-ring);
+}
+
+.row[data-late] .tick > span {
+  color: var(--sx-bad);
+}
+
+.row[data-late] .call {
+  background: color-mix(in oklab, var(--sx-bad) 12%, var(--sx-surface));
+  color: var(--sx-bad);
+}
+
+/* Done today: two by two, one row where the card has room. */
+.doneNote {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+}
+
+.done {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@container (min-width: 520px) {
+  .done {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.done li {
+  display: grid;
+  min-width: 0;
+}
+
+/* One shape for every figure: its ring, then its number with its name under
+   it, all from the top, so a row's rings and numbers line up whichever name
+   wraps (the owner on a Redmi 13, 13 Nov 2026). The name reads first for a
+   screen reader. */
+.done a {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "ring value"
+    "ring label";
+  align-items: start;
+  gap: 0 10px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px 0;
+  border-radius: var(--sx-radius-sm);
+  color: var(--sx-ink);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.done .ring {
+  grid-area: ring;
+}
+
+.doneLabel {
+  grid-area: label;
+  min-width: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+  overflow-wrap: anywhere;
+}
+
+.word {
+  white-space: nowrap;
+}
+
+.doneValue {
+  grid-area: value;
+  min-width: 0;
+  font-size: var(--sx-text-xl);
+  font-weight: 500;
+  line-height: var(--sx-leading-28);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* "min", "of 36": a step smaller and quieter than the number. */
+.doneUnit {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+}
+
+/* H2's ring: a quiet track, a teal arc only for a real share, the icon in it. */
+.ring {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+}
+
+/* The ring itself, not the icon in it, starts at twelve o'clock. */
+.ring > svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.track,
+.arc {
+  fill: none;
+  stroke-width: 3;
+}
+
+.track {
+  stroke: var(--sx-fill-strong);
+}
+
+.arc {
+  stroke: var(--sx-accent);
+  stroke-linecap: round;
+}
+
+.ringIcon {
+  display: grid;
+  color: var(--sx-accent);
+}
+
+.ringIcon svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* H2's Your day (not on Home yet): the hours down a rail, each item at its
+   hour, and the Now line. */
+.day {
+  --day-time: 4.6em;
+  display: grid;
+  margin: 0;
+  padding: 4px 0 8px;
+  list-style: none;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  background: linear-gradient(var(--sx-line), var(--sx-line)) no-repeat
+    calc(var(--day-time) + 14px) 0 / 1px 100%;
+}
+
+.dayHour,
+.dayItem,
+.dayNow {
+  display: grid;
+  grid-template-columns: var(--day-time) 14px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  min-height: 24px;
+}
+
+.dayTime {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dayDot {
+  justify-self: center;
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--sx-line-strong);
+  border-radius: 50%;
+  background: var(--sx-surface);
+}
+
+.dayState {
+  justify-self: center;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--sx-accent);
+  border-radius: 50%;
+  background: var(--sx-surface);
+}
+
+.dayItem[data-late] .dayState {
+  border-color: var(--sx-bad);
+}
+
+.dayItem[data-done] .dayState {
+  background: var(--sx-accent);
+}
+
+.dayWords {
+  min-width: 0;
+  padding: 4px 0;
+  color: var(--sx-ink);
+  overflow-wrap: anywhere;
+}
+
+.dayWords > span {
+  color: var(--sx-muted);
+}
+
+.dayWords b {
+  color: var(--sx-bad);
+  font-weight: 500;
+}
+
+.dayNow {
+  grid-template-columns: var(--day-time) minmax(0, 1fr) auto;
+}
+
+.dayNow .dayTime {
+  justify-self: start;
+  padding: 0 6px;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--sx-accent) 14%, var(--sx-surface));
+  color: var(--sx-accent);
+  font-weight: 600;
+}
+
+.dayNowRule {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--sx-accent);
+}
+
+.dayNowWord {
+  color: var(--sx-accent);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tick > span {
+    transition: none;
+  }
+}
+
+/* owner 15 Nov: Today's list and Done today in Home's tile language. The block is a
+   glass tile; its title the Home headline; rows press in and arrive one by one; Done
+   today's four figures are small inset tiles on the same 13 px grid. */
+.card {
+  gap: 8px;
+  padding: 16px 16px 8px;
+  border: 1px solid var(--sx-lit-rim);
+  outline: 0.5px solid color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  outline-offset: -0.5px;
+  border-radius: 22px;
+  background: var(--sx-tile-fill);
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 4px 10px -2px color-mix(in oklab, var(--lx-film) 7%, transparent),
+    0 14px 28px -18px color-mix(in oklab, var(--lx-film) 22%, transparent);
+  animation: blockIn 520ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+@keyframes blockIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.cardHead h2 {
+  font: var(--sx-text-headline);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.row {
+  padding: 12px 0;
+  transition: transform 140ms ease-out;
+}
+.row:active {
+  transform: scale(0.985);
+}
+.rows > li {
+  animation: rowArrive 420ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+.rows > li:nth-child(2) {
+  animation-delay: 60ms;
+}
+.rows > li:nth-child(3) {
+  animation-delay: 110ms;
+}
+.rows > li:nth-child(4) {
+  animation-delay: 160ms;
+}
+.rows > li:nth-child(5) {
+  animation-delay: 210ms;
+}
+@keyframes rowArrive {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+.title {
+  font-weight: 650;
+}
+.kind,
+.late,
+.time {
+  border-radius: 999px;
+  font-weight: 650;
+}
+.done {
+  gap: 8px;
+  padding-bottom: 8px;
+}
+.done > li > * {
+  padding: 13px 12px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--sx-ink) 3.5%, transparent);
+  box-shadow: inset 0 0 0 0.5px
+    color-mix(in oklab, var(--sx-ink) 6%, transparent);
+  transition: transform 140ms ease-out;
+}
+.done > li > *:active {
+  transform: scale(0.97);
+}
+.doneValue {
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+.doneNote {
+  margin-top: -4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .rows > li {
+    animation: none;
+  }
+}
+
+.done > li > * {
+  align-content: center;
+  align-items: center;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+/* list chips with their icons */
+.kind,
+.late,
+.time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px 0 8px;
+  border-radius: 999px;
+  font-size: var(--sx-text-xs);
+}
+.kind::before,
+.late::before,
+.time::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: var(--chip-icon) center / contain no-repeat;
+  mask: var(--chip-icon) center / contain no-repeat;
+}
+.kind[data-kind="task"] {
+  --chip-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%223%22%20width%3D%2218%22%20height%3D%2218%22%20rx%3D%224%22/%3E%3Cpath%20d%3D%22m8%2012%203%203%205-6%22/%3E%3C/svg%3E");
+}
+.kind[data-kind="follow_up"] {
+  --chip-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M21%207.5V6a2%202%200%200%200-2-2H5a2%202%200%200%200-2%202v14a2%202%200%200%200%202%202h3.5%22/%3E%3Cpath%20d%3D%22M16%202v4M8%202v4M3%2010h5%22/%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%226%22/%3E%3Cpath%20d%3D%22M16%2014v2l1%201%22/%3E%3C/svg%3E");
+}
+.kind:not([data-kind="task"]):not([data-kind="follow_up"])::before {
+  display: none;
+}
+.time {
+  --chip-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22/%3E%3Cpath%20d%3D%22M12%207v5l3%202%22/%3E%3C/svg%3E");
+  background: color-mix(in oklab, var(--sx-ink) 5%, transparent);
+}
+.late {
+  --chip-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22/%3E%3Cpath%20d%3D%22M12%208v4M12%2016h.01%22/%3E%3C/svg%3E");
+}
+.row {
+  padding: 13px 13px 13px 8px !important;
+}
+.mark {
+  display: grid;
+  place-items: center;
+}
+.call {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 14%, var(--lx-home-primary)),
+    var(--lx-home-primary) 60%,
+    color-mix(in oklab, black 10%, var(--lx-home-primary))
+  ) !important;
+  color: white !important;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 35%, transparent),
+    0 6px 12px -6px color-mix(in oklab, var(--lx-home-primary) 60%, transparent);
+  transition: transform 140ms ease-out;
+}
+.call:active {
+  transform: scale(0.92);
+}
+.call svg {
+  color: white !important;
+  stroke: white;
+}
+
+/* Done today: four centred mini tiles of one height */
+.done {
+  grid-auto-rows: 1fr;
+}
+.done > li > * {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 13px;
+  min-height: 84px;
+}
+.doneLabel {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--sx-text-xs);
+}
+.doneValue {
+  font-size: var(--sx-text-2xl);
+  line-height: 1;
+}
+.ring {
+  width: 44px;
+  height: 44px;
+}
+
+.doneLabel {
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: clip;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: var(--sx-leading-20);
+}
+
+/* Dipak's phone, 17 Nov 2026 (bug 221, "half words show"): beside its 44 px ring a
+   Done today tile at 360-412 px left 47-90 px for the name, so "Attempted",
+   "Connected" and "Follow-ups" were cut inside the word. A narrow tile puts the name
+   under its ring and number, across the tile; a wide one keeps them side by side. */
+.done > li {
+  container-type: inline-size;
+}
+@container (max-width: 12rem) {
+  .done > li > * {
+    grid-template-areas:
+      "ring value"
+      "label label";
+    row-gap: 6px;
+  }
+}

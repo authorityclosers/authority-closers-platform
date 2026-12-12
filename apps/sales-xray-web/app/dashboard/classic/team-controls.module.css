@@ -1,0 +1,801 @@
+/* Team controls (owner, 31 Oct 2026): five cards, each with its value; one
+   tap opens its detail. Soft glass like Home; tokens only. */
+.gear {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px; /* owner 15 Nov: 14% more compact top to bottom */
+  padding: 0 12px 0 14px;
+  border: 1px solid var(--sx-hairline);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-elevated);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--lx-film) 8%, transparent);
+  cursor: pointer;
+  transition: transform var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+/* Home's green sliders (owner's chosen Home, 01_Home.png); the chevron
+   quiet: it opens the Team controls sheet. */
+.gear svg {
+  flex: none;
+  color: var(--lx-home-emerald);
+}
+
+.gear:active {
+  transform: scale(0.97);
+}
+
+.gear:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.quiet,
+.hint {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+}
+
+/* "Set a first-call limit": opens that card. */
+.hintLink {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sx-accent);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.loading {
+  min-height: 320px;
+  border-radius: 20px;
+  background: var(--sx-fill-soft);
+}
+
+/* The five cards. */
+.cards {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cards > li {
+  animation: card-in var(--sx-dur-page) var(--sx-ease-out) both;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "icon title chevron"
+    "icon chip chevron";
+  align-items: center;
+  gap: 4px 14px;
+  width: 100%;
+  min-height: 72px;
+  padding: 12px 14px 12px 16px;
+  border: 1px solid color-mix(in oklab, var(--sx-ink) 7%, transparent);
+  border-radius: 20px;
+  background: color-mix(in oklab, var(--sx-surface) 78%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--sx-surface) 90%, transparent),
+    0 1px 2px color-mix(in oklab, var(--sx-ink) 5%, transparent),
+    0 12px 28px -18px color-mix(in oklab, var(--sx-ink) 28%, transparent);
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  transition: transform var(--sx-dur-fast) var(--sx-ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.card:active {
+  transform: scale(0.985);
+}
+
+.card:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@media (hover: hover) {
+  .card:hover {
+    transform: translateY(-1px);
+  }
+}
+
+.icon {
+  display: grid;
+  grid-area: icon;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--sx-accent) 12%, transparent);
+  color: var(--sx-accent);
+}
+
+.cardTitle {
+  grid-area: title;
+  min-width: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+}
+
+.chip {
+  grid-area: chip;
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 2px 10px;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--sx-accent) 12%, transparent);
+  color: var(--sx-accent);
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip[data-tone="off"] {
+  background: var(--sx-fill);
+  color: var(--sx-muted);
+}
+
+.chevron {
+  grid-area: chevron;
+  color: var(--sx-muted);
+}
+
+/* A card's detail: never wider than the sheet. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+  animation: page-in var(--sx-dur-page) var(--sx-ease-out) both;
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0 10px 0 2px;
+  border: 0;
+  background: none;
+  color: var(--sx-accent);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.back:focus-visible {
+  outline: none;
+  border-radius: 10px;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 14px;
+  border: 1px solid color-mix(in oklab, var(--sx-ink) 7%, transparent);
+  border-radius: 20px;
+  background: color-mix(in oklab, var(--sx-surface) 78%, transparent);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 6px 0;
+  box-sizing: border-box;
+  border-bottom: 1px solid color-mix(in oklab, var(--sx-ink) 6%, transparent);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.rowLabel {
+  display: inline-flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+}
+
+/* A switch: the thumb springs across. */
+.toggle {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sx-fill);
+  cursor: pointer;
+  transition: background-color var(--sx-dur-base) var(--sx-ease-out);
+}
+
+.toggle > span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--sx-elevated);
+  box-shadow: 0 1px 3px color-mix(in oklab, var(--lx-film) 20%, transparent);
+  transition: transform var(--sx-dur-base) var(--sx-spring);
+}
+
+.toggle[aria-checked="true"] {
+  background: var(--sx-accent);
+}
+
+.toggle[aria-checked="true"] > span {
+  transform: translateX(20px);
+}
+
+.toggle:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* Days in one row of seven; limits and choices as chips. */
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  padding: 12px 0;
+  border-bottom: 1px solid color-mix(in oklab, var(--sx-ink) 6%, transparent);
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px 0;
+}
+
+.day,
+.choice {
+  min-width: 0;
+  min-height: 40px;
+  padding: 0;
+  border: 1px solid color-mix(in oklab, var(--sx-ink) 10%, transparent);
+  border-radius: var(--sx-radius-pill);
+  background: transparent;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background-color var(--sx-dur-fast) var(--sx-ease-out),
+    color var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+.day[aria-pressed="true"],
+.choice[aria-checked="true"] {
+  border-color: transparent;
+  background: var(--sx-accent);
+  color: var(--lx-on-teal);
+}
+
+.day:focus-visible,
+.choice:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.time {
+  width: 8.8em;
+  min-width: 0;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 1px solid color-mix(in oklab, var(--sx-ink) 10%, transparent);
+  border-radius: 12px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.span {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.remove {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--sx-muted);
+  cursor: pointer;
+}
+
+.add {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--sx-accent);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.save {
+  min-height: 48px;
+  margin: 10px 0 12px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--lx-gradient-primary);
+  color: var(--lx-on-teal);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.save:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Nudges' exceptions: the sellers picked, then a picker. */
+.except {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+}
+
+.people,
+.pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people > li:not(:last-child) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 4px 0 12px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+}
+
+.people button:not(.add) {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--sx-muted);
+  cursor: pointer;
+}
+
+.pick button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in oklab, var(--sx-ink) 10%, transparent);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.includes {
+  padding: 12px 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cards > li,
+  .page {
+    animation: none;
+  }
+
+  .card,
+  .gear,
+  .toggle,
+  .toggle > span,
+  .day,
+  .choice {
+    transition: none;
+  }
+
+  .card:active,
+  .card:hover,
+  .gear:active {
+    transform: none;
+  }
+}
+
+/* Home's Controls (critique 01): the right column's 148 px, a 1 px line, no
+   shadow; no chevron, since it opens a sheet, not a menu. */
+.gear {
+  width: 148px;
+  flex: none; /* never squeezed by the Today title: same edge as the date pill above */
+  justify-content: center;
+  border-color: var(--sx-line);
+  box-shadow: none;
+}
+
+/* His reference keeps the chevron (design-research's correction, 15 Nov 2026). */
+.gear svg:last-child {
+  color: var(--sx-ink-2);
+}
+
+/* owner 15 Nov: the same finish as Home's tiles: a hairline edge, a fine top highlight
+   and soft layered depth; the chosen side is a glossy raised green with a soft inner
+   light; it presses in slightly when tapped. */
+.gear {
+  border: 0.5px solid color-mix(in oklab, var(--sx-ink) 9%, transparent);
+  background: var(--sx-tile-fill);
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 1px 1px color-mix(in oklab, var(--lx-film) 5%, transparent),
+    0 4px 10px -2px color-mix(in oklab, var(--lx-film) 7%, transparent),
+    0 12px 24px -16px color-mix(in oklab, var(--lx-film) 22%, transparent);
+}
+.gear:active {
+  transform: scale(0.97);
+}
+
+/* Grouped by who it affects (design-research piece 05, 15 Nov 2026): one opaque
+   surface per group, 1 px lines between rows, no floating cards or glass; each
+   row's value in words under its title. The revenue card (its own module) takes
+   the same look through data-control. */
+.groups {
+  display: grid;
+  gap: 20px;
+  padding-bottom: 12px;
+}
+
+.group {
+  display: grid;
+  gap: 8px;
+}
+
+.groupTitle {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: min(var(--sx-leading-20), 18px);
+}
+
+.groupList {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--sx-hairline);
+  border-radius: 16px;
+  background: var(--sx-elevated);
+  list-style: none;
+}
+
+.groupList > li + li {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.groupList [data-control] {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 18px;
+  grid-template-areas:
+    "icon title chevron"
+    "icon chip chevron";
+  align-items: center;
+  gap: 2px 12px;
+  width: 100%;
+  min-height: 64px;
+  margin: 0;
+  padding: 12px 14px 12px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: background-color 100ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.groupList [data-control]:active {
+  transform: none;
+  background: color-mix(in oklab, var(--sx-ink) 6%, transparent);
+}
+
+.groupList [data-control]:focus-visible {
+  outline: none;
+  box-shadow: inset var(--sx-focus-ring);
+}
+
+.groupList [data-control] > :first-child {
+  display: grid;
+  grid-area: icon;
+  align-self: center;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--lx-home-emerald) 10%, transparent);
+  color: var(--lx-home-emerald);
+}
+
+.groupList [data-control] > :first-child svg {
+  width: 20px;
+  height: 20px;
+}
+
+.groupList [data-control] > :nth-child(2) {
+  grid-area: title;
+  min-width: 0;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.groupList [data-control] > :nth-child(3) {
+  grid-area: chip;
+  justify-self: start;
+  max-width: 100%;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--lx-home-emerald);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: min(var(--sx-leading-20), 18px);
+  white-space: pre-line;
+}
+
+.groupList [data-control] > :nth-child(3)[data-tone="off"] {
+  background: none;
+  color: var(--sx-muted);
+}
+
+.groupList [data-control] > svg:last-child {
+  grid-area: chevron;
+  color: var(--sx-muted);
+}
+
+@media (hover: hover) {
+  .groupList [data-control]:hover {
+    transform: none;
+    background: color-mix(in oklab, var(--sx-ink) 4%, transparent);
+  }
+}
+
+/* The detail's one header: back beside the title (the sheet's lead slot). */
+.backIcon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  margin: 0 0 0 -10px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sx-ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.backIcon:active {
+  background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+}
+
+.backIcon:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* Working hours: the days with a live summary. */
+.daysHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding-top: 4px;
+}
+
+.daysHead > span:first-child {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+}
+
+.daysHead > span:last-child {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+}
+
+.day {
+  min-height: 44px;
+}
+
+.day[aria-pressed="false"] {
+  color: var(--sx-muted);
+}
+
+.day[aria-pressed="true"] {
+  background: var(--lx-home-emerald);
+  color: var(--sx-surface);
+}
+
+/* What happens to a lead that arrives outside the hours: two radio rows. */
+.afterHours {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid color-mix(in oklab, var(--sx-ink) 6%, transparent);
+}
+
+.afterTitle {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+}
+
+.afterChoice {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  min-height: 52px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--sx-hairline);
+  border-radius: 14px;
+  background: var(--sx-elevated);
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.afterChoice[aria-checked="true"] {
+  border-color: color-mix(in oklab, var(--lx-home-emerald) 55%, transparent);
+  background: var(--lx-home-emerald-soft);
+}
+
+.afterChoice:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.afterChoice > span:last-child {
+  display: grid;
+  gap: 2px;
+}
+
+.afterChoice b {
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+}
+
+.afterChoice small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: min(var(--sx-leading-20), 18px);
+}
+
+.radio {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border: 2px solid var(--sx-muted);
+  border-radius: 50%;
+}
+
+.afterChoice[aria-checked="true"] .radio {
+  border-color: var(--lx-home-emerald);
+  box-shadow: inset 0 0 0 4px var(--sx-elevated);
+  background: var(--lx-home-emerald);
+}
+
+/* Save held at the bottom of the sheet: always in reach, and the notice layer
+   lifts any card above it instead of covering it. A saved change says so on
+   the button. */
+.save {
+  position: sticky;
+  bottom: 12px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 52px;
+  background: var(--lx-home-emerald);
+  color: var(--sx-surface);
+}

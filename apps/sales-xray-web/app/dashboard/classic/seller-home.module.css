@@ -1,0 +1,1834 @@
+/* A seller's Home (Dipak's handoff, 31 Oct 2026; his own design, 4 Nov
+   2026): one calm column of blocks, numbers read at a glance, each row one
+   tap to its exact place. White tiles and cards with a 1 px line on the
+   paper ground, no shadows; medium weights throughout; the one solid teal is
+   the Call, with teal words for links and a mint tint for Pending action.
+   4 px grid; radius 16 cards, 14 tiles, 12 task cards, pill controls. */
+.block {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* A block's title and its link on one row: at 130 % text on a 363 px phone
+   the title wraps in its own column and See all keeps its place on the right
+   (it used to drop under "Upcoming follow-ups"). */
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 24px;
+}
+
+.head h2 {
+  min-width: 0;
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xl);
+  font-weight: 500;
+  line-height: var(--sx-leading-28);
+  overflow-wrap: anywhere;
+}
+
+.headEnd {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+}
+
+.sideWord {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.seeAll,
+.add,
+.retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sx-accent);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.retry {
+  min-height: 0;
+}
+
+.seeAll:focus-visible,
+.add:focus-visible,
+.retry:focus-visible,
+.card:focus-visible,
+.alert:focus-visible,
+.nextName:focus-visible,
+.tonal:focus-visible,
+.pendingGo:focus-visible,
+.phone:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* A small word in a pill: "1 reminder" and "Overdue" in peach, "Ready to
+   call" in green; the words carry the meaning, the tint only marks it. */
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: var(--sx-radius-pill);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+}
+
+.chip[data-tone="warn"] {
+  background: color-mix(in oklab, var(--sx-warn) 16%, var(--sx-surface));
+  color: color-mix(in oklab, var(--sx-warn) 45%, var(--sx-ink));
+}
+
+.chip[data-tone="good"] {
+  background: color-mix(in oklab, var(--sx-good) 14%, var(--sx-surface));
+  color: color-mix(in oklab, var(--sx-good) 60%, var(--sx-ink));
+}
+
+/* Pending action: the call still waiting for its answer, on a mint card;
+   the whole last line opens its question. */
+.pending {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 16px 0;
+  border-radius: var(--sx-radius-md);
+  /* Mint over white, not over the grey page, so it reads as mint. */
+  background: color-mix(in oklab, var(--sx-accent) 12%, var(--sx-surface));
+}
+
+.pendingHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pendingHead h2 {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+  line-height: var(--sx-leading-24);
+}
+
+/* Who, then when, a line each, never a ragged wrap of one sentence. */
+.pending .pendingLine {
+  display: grid;
+  min-width: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 400;
+  line-height: var(--sx-leading-16);
+  overflow-wrap: anywhere;
+}
+
+.pendingLine b {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  line-height: var(--sx-leading-20);
+}
+
+/* What a tap does, across from who: the chip's edge above it. */
+.pendingDo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  color: var(--sx-accent);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+}
+
+.pendingGo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  margin: 0 -16px;
+  padding: 4px 16px 8px;
+  border: 0;
+  border-radius: 0 0 var(--sx-radius-md) var(--sx-radius-md);
+  background: none;
+  color: var(--sx-accent);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* On Cold: fresh enquiries waiting on Inbound, one plain row to them. */
+.alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  margin: -6px 0;
+  padding: 0 4px;
+  border-radius: var(--sx-radius-sm);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+}
+
+.alert svg {
+  flex: none;
+  color: var(--sx-ink-3);
+}
+
+/* Today's overview: the title, and under it whose activity it counts. */
+.overview {
+  display: grid;
+  gap: 2px;
+}
+
+.overview h2 {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-2xl);
+  font-weight: 500;
+  line-height: var(--sx-leading-28);
+  letter-spacing: -0.01em;
+}
+
+.overview p {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+/* The four tiles: 2 x 2 on a phone, one row on a computer, all one height. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One height for the four, whichever label wraps. */
+.cards > li {
+  display: grid;
+}
+
+@media (min-width: 900px) {
+  .cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* A tile: grey label, Dipak's 32 px figure, grey caption. The words wrap
+   rather than end in "…" at 130 % and 200 % text. */
+.card {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  align-content: start;
+  gap: 2px;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border: 1px solid var(--sx-line);
+  border-radius: 14px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.card > * {
+  min-width: 0;
+}
+
+.cardLabel {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.card strong {
+  /* Dipak's design, 4 Nov 2026: a 32 px figure at medium weight, two digits. */
+  font-size: var(--sx-text-3xl);
+  font-weight: 500;
+  line-height: 1;
+  /* An extreme number wraps inside its tile, never over the next. */
+  overflow-wrap: anywhere;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Not loaded: a dash, never a 0 it doesn't know. */
+.card strong[data-unknown] {
+  color: var(--sx-muted);
+}
+
+.cardNote {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  overflow-wrap: anywhere;
+}
+
+.card strong[aria-busy] {
+  width: 40%;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--sx-fill);
+}
+
+/* Press: a 10 % state layer in 90 ms; hover 6 % on a computer. */
+.card::after,
+.tonal::after,
+.nextName::after,
+.pendingGo::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  content: "";
+  transition: opacity var(--sx-dur-instant) var(--sx-ease-out);
+  pointer-events: none;
+}
+
+a.card:active::after,
+.tonal:active::after,
+a.nextName:active::after,
+.pendingGo:active::after {
+  opacity: 0.1;
+}
+
+@media (hover: hover) {
+  a.card:hover::after,
+  .tonal:hover::after,
+  a.nextName:hover::after,
+  .pendingGo:hover::after {
+    opacity: 0.06;
+  }
+}
+
+/* Next action: one customer and the Call (Dipak's design). Held, it offers
+   Call, Open lead and Later, as a Leads row does. */
+.next {
+  display: grid;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-surface);
+  -webkit-touch-callout: none;
+}
+
+.nextHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nextHead h2 {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xl);
+  font-weight: 500;
+  line-height: var(--sx-leading-28);
+}
+
+/* The name: the largest words in the card, a 44 px reach (persona QA, 31
+   Oct 2026). Scoped under .next, past the dashboard page's own margins on p. */
+.next .nextName {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 2px -6px 0;
+  padding: 0 6px;
+  border-radius: var(--sx-radius-sm);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-2xl);
+  font-weight: 500;
+  line-height: var(--sx-leading-28);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.next .nextWhy {
+  min-height: 20px;
+  margin: 0 0 14px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+/* A quiet tonal button in the Call's own 56 px slot: Try again, Open Leads. */
+.tonal {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+  line-height: var(--sx-leading-24);
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Waiting: bars in the name's, the reason's and the Call's own places. */
+.nextName[data-wait],
+.nextWhy[data-wait],
+.slot[data-wait] {
+  display: block;
+  border-radius: 8px;
+  background: var(--sx-fill);
+}
+
+.next .nextName[data-wait] {
+  width: 58%;
+  height: 28px;
+  min-height: 0;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+.next .nextWhy[data-wait] {
+  width: 40%;
+  height: 16px;
+  min-height: 0;
+  margin: 2px 0 14px;
+}
+
+.slot[data-wait] {
+  height: 56px;
+  border-radius: var(--sx-radius-pill);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .next [data-wait] {
+    animation: wait 1.2s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes wait {
+  to {
+    opacity: 0.55;
+  }
+}
+
+/* Task and follow-up rows. */
+.rows {
+  display: grid;
+  margin: 0;
+  padding: 0 16px;
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-surface);
+  list-style: none;
+}
+
+/* Me: the slots (ui/slots): one column on a phone, twelve from 1024 px. */
+.me > [data-area="side"] {
+  gap: 4px;
+}
+
+.taskRow,
+.followRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  border-bottom: 1px solid var(--sx-line);
+}
+
+.taskRow:last-child,
+.followRow:last-child {
+  border-bottom: 0;
+}
+
+/* The checkbox is the whole 44 px square; the box drawn inside it is 22 px. */
+.check {
+  position: relative;
+}
+
+.check input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.box {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid color-mix(in oklab, var(--sx-ink) 32%, transparent);
+  border-radius: 7px;
+  color: var(--lx-on-teal);
+  transition:
+    background var(--sx-dur-fast) var(--sx-ease-out),
+    border-color var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+.box svg {
+  opacity: 0;
+}
+
+.check input:checked + .box {
+  border-color: var(--sx-accent);
+  background: var(--sx-accent);
+}
+
+.check input:checked + .box svg {
+  opacity: 1;
+}
+
+.check input:focus-visible + .box {
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* One column no wider than the row: a long name ends in an ellipsis. */
+.rowText {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1 1 auto;
+  gap: 2px;
+  min-width: 0;
+  color: var(--sx-ink);
+  text-decoration: none;
+}
+
+.rowText strong {
+  overflow: hidden;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowText > span {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+.rowText a {
+  color: inherit;
+}
+
+.phone {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--sx-accent);
+}
+
+/* Today's list rows (smart-home.tsx): the row sets its own height. */
+.listRow .swipeFace {
+  min-height: 0;
+}
+
+/* "1 late" on the Tasks tile: red, and the word says it. */
+.lateNote {
+  color: var(--sx-bad);
+  font-weight: 500;
+}
+
+.listQuiet {
+  margin: 0;
+  padding: 4px 0 10px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+/* The owner's Team Home keeps Today's performance as Dipak drew it. */
+/* Two by two, as Dipak's picture, under one line saying what they count. */
+.figures {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-surface);
+}
+
+.figures ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.figuresNote {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+}
+
+.figures a {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-height: 44px;
+  color: var(--sx-ink);
+  text-decoration: none;
+}
+
+.figures strong {
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.figures span {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+}
+
+.quiet {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+}
+
+/* A mode opening: each block rises in turn (owner, 31 Oct 2026), short and
+   small (4 px, 220 ms), so the 50th open of the day stays quiet. */
+.me > [data-area] {
+  animation: area-in var(--sx-dur-base) var(--sx-ease-out) both;
+}
+
+.me > [data-area]:nth-child(2) {
+  animation-delay: 16ms;
+}
+
+.me > [data-area]:nth-child(3) {
+  animation-delay: 32ms;
+}
+
+.me > [data-area]:nth-child(n + 4) {
+  animation-delay: 48ms;
+}
+
+@keyframes area-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .me > [data-area] {
+    animation: none;
+  }
+}
+
+/* + Add up front: sellers write their to-dos here (Dipak, 31 Oct 2026). */
+.addTask {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: none;
+  color: var(--sx-accent);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+.addTask:active {
+  transform: scale(0.96);
+}
+
+.addTask:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.emptyTasks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 16px;
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-surface);
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+}
+
+/* A task's time, type and customer on one line. */
+.taskMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.tag {
+  padding: 1px 8px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+  color: var(--sx-muted);
+  font-size: var(--sx-text-2xs);
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .addTask {
+    transition: none;
+  }
+
+  .addTask:active {
+    transform: none;
+  }
+}
+
+/* 44 px where a finger needs it (persona QA, 31 Oct 2026); the look stays. */
+.check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 -11px;
+  cursor: pointer;
+}
+
+.taskMeta a,
+.nextName {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -10px;
+}
+
+.followRow .rowText {
+  min-height: 44px;
+  justify-content: center;
+}
+
+@media (pointer: coarse) {
+  .addTask,
+  .seeAll {
+    min-height: 44px;
+  }
+}
+
+/* Rows you act on in place (competitor teardown #1, 1 Nov 2026): swipe right
+   does it, left moves it; the face slides over what each side does. */
+.swipeRow {
+  position: relative;
+  overflow: hidden;
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.swipeFace {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 60px;
+}
+
+.swipeRow[data-swipe="right"] .swipeFace,
+.swipeRow[data-swipe="left"] .swipeFace {
+  background: var(--sx-surface);
+}
+
+.swipeBack {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+}
+
+.swipeBack > span {
+  display: none;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  color: var(--lx-on-teal);
+}
+
+.swipeBack > [data-side="right"] {
+  justify-content: flex-start;
+  background: var(--lx-success);
+}
+
+.swipeBack > [data-side="left"] {
+  justify-content: flex-end;
+  background: var(--sx-accent);
+}
+
+.swipeRow[data-swipe="right"] .swipeBack > [data-side="right"],
+.swipeRow[data-swipe="left"] .swipeBack > [data-side="left"] {
+  display: flex;
+}
+
+/* Late first, in red. */
+.taskMeta [data-late-time] {
+  color: var(--sx-bad);
+  font-weight: 700;
+}
+
+/* An empty block: one line, and the next thing to do. */
+.allClear {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 44px;
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+}
+
+.nextAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  color: var(--sx-accent);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* When instead: the after-call's four times. */
+.laterTimes {
+  display: grid;
+  gap: 8px;
+  padding: 4px 16px 16px;
+}
+
+.laterTime {
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+
+.laterTime:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* Today's tasks as Dipak draws them: each task its own soft grey card, no
+   line, the title in medium ink, its time and type in grey, Overdue in a
+   peach pill at the end. */
+.taskList {
+  gap: 8px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
+/* 10 px above and below, so a lead's name that wraps keeps its 44 px reach
+   inside the card instead of being cut at its edge (363 px, 130 %). */
+.taskList .taskRow {
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 0;
+  border-radius: 12px;
+  background: var(--sx-fill-soft);
+}
+
+.taskList .swipeRow[data-swipe="right"] .swipeFace,
+.taskList .swipeRow[data-swipe="left"] .swipeFace {
+  background: var(--sx-fill-soft);
+}
+
+/* A task's whole title, wrapped, never ended in "…" (a long imported name in
+   "Follow up with …" lost what the task was). */
+.taskList .rowText strong {
+  overflow: visible;
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+  line-height: var(--sx-leading-24);
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.taskList .taskMeta a {
+  overflow-wrap: anywhere;
+}
+
+/* Overdue sits on the title's row, as Dipak draws it, and the box is centred
+   on that first line, however far a long title wraps. */
+.taskList .taskRow,
+.taskList .swipeFace {
+  min-height: 0;
+}
+
+.taskList .swipeFace {
+  align-items: flex-start;
+}
+
+.taskList .check {
+  margin-block: -10px;
+}
+
+.taskList .taskMeta [data-late-time] {
+  color: var(--sx-muted);
+  font-weight: 400;
+}
+
+/* While this device has never seen the seller's sides: the selector's track
+   alone, at its size; its words and its chosen side wait, unseen. */
+.sideWait [role="radiogroup"]::before,
+.sideWait [role="radio"] {
+  visibility: hidden;
+}
+
+/* Home's Call band (the owner's pick, 13 Nov 2026: "Call band above tab
+   bar"): Leads' own band, on a phone only; a computer has Next action's Call
+   in sight. Its room at the page's end, as Leads' list keeps. */
+.bandRoom {
+  height: 80px;
+}
+
+@media (min-width: 900px) {
+  .homeBand[class],
+  .bandRoom {
+    display: none;
+  }
+}
+
+/* The owner's own work on Team Home (owner's chosen lower Home, 05, 14 Nov
+   2026): each list one white card, its title (with a count) and what it holds
+   on the right; rows with a round box, the words, a chevron; its actions at
+   its foot. A seller's Home keeps Today's list. */
+.homeCard {
+  gap: 0;
+  padding: 14px 16px 0;
+  border: 1px solid var(--sx-hairline);
+  border-radius: 20px;
+  background: var(--sx-elevated);
+  box-shadow:
+    0 1px 2px color-mix(in oklab, var(--lx-film) 6%, transparent),
+    0 10px 24px -18px color-mix(in oklab, var(--lx-film) 30%, transparent);
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 32px;
+  margin-bottom: 2px;
+}
+
+.cardHead h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.countChip {
+  display: inline-grid;
+  min-width: 26px;
+  height: 24px;
+  place-items: center;
+  padding: 0 7px;
+  border-radius: 8px;
+  background: var(--lx-home-violet-soft);
+  color: var(--lx-home-violet);
+  font-size: var(--sx-text-xs);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.cardScope {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+}
+
+.cardRows {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.cardRow {
+  min-height: 64px;
+  border-bottom: 1px solid var(--sx-hairline);
+}
+
+.cardRow:last-child {
+  border-bottom: 0;
+}
+
+.cardRow .swipeFace {
+  gap: 10px;
+  min-height: 64px;
+}
+
+.homeCard .box {
+  width: 24px;
+  height: 24px;
+  border-color: var(--sx-ink-2);
+  border-radius: 50%;
+}
+
+.homeCard .check input:checked + .box {
+  border-color: var(--lx-home-primary);
+  background: var(--lx-home-primary);
+}
+
+.cardText {
+  min-height: 44px;
+  align-content: center;
+  padding-block: 8px;
+}
+
+.cardText strong {
+  overflow: visible;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.cardText > span {
+  overflow: hidden;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 0;
+}
+
+.cardMeta > span + span::before {
+  margin: 0 6px;
+  color: var(--sx-muted);
+  content: "·";
+}
+
+.cardMeta [data-late-time] {
+  color: var(--lx-home-orange);
+  font-weight: 600;
+}
+
+.cardMeta .tag::before {
+  content: none;
+}
+
+.cardMeta .tag {
+  margin-left: 8px;
+}
+
+.cardWhen {
+  flex: none;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cardChevron {
+  flex: none;
+  color: var(--sx-muted);
+}
+
+.cardFoot {
+  display: flex;
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.cardAction {
+  display: inline-flex;
+  flex: 1 1 0;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--lx-home-emerald);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cardAction + .cardAction {
+  border-left: 1px solid var(--sx-hairline);
+}
+
+.cardAction:focus-visible {
+  border-radius: 12px;
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.homeCard .allClear {
+  min-height: 56px;
+  margin: 0;
+}
+
+/* owner 15 Nov: the seller's Today in the owner Home's language: a plain title,
+   four glass tiles with the icon and name on one line, the number big under them,
+   and a soft press; Next action is a tile too. */
+.overview h2 {
+  font: var(--sx-text-headline);
+  letter-spacing: -0.01em;
+  padding-left: 4px;
+}
+.overview p {
+  padding-left: 4px;
+}
+.cards {
+  gap: 10px;
+}
+.cards [data-card] {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 92px;
+  padding: 10px 10px !important;
+  text-align: center;
+  border: 1px solid var(--sx-lit-rim) !important;
+  outline: 0.5px solid color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  outline-offset: -0.5px;
+  border-radius: 22px !important;
+  background: var(--sx-tile-fill) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 1px 1px color-mix(in oklab, var(--lx-film) 5%, transparent),
+    0 4px 10px -2px color-mix(in oklab, var(--lx-film) 7%, transparent),
+    0 14px 28px -18px color-mix(in oklab, var(--lx-film) 22%, transparent) !important;
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+.cards [data-card]:active {
+  transform: translateY(1px) scale(0.985);
+}
+.cards [data-card] [data-icon] {
+  position: static !important;
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  background: none !important;
+}
+.cards [data-card] [data-icon] svg {
+  width: 18px;
+  height: 18px;
+}
+.cards [data-card] strong {
+  order: 3;
+  font-size: var(--sx-text-2xl);
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.cards [data-card] [data-go] {
+  width: 16px;
+  height: 16px;
+  opacity: 0.45;
+}
+.cards [data-card] > span:nth-child(2) {
+  order: 2;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  color: var(--sx-ink-2);
+}
+.cards [data-card] > span:first-child {
+  order: 1;
+}
+.cards [data-card] > span:nth-child(4) {
+  order: 4;
+  font-size: var(--sx-text-xs);
+}
+.cards [data-card] > span:nth-child(5) {
+  order: 5;
+}
+.next,
+.pending {
+  border: 1px solid var(--sx-lit-rim) !important;
+  outline: 0.5px solid color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  outline-offset: -0.5px;
+  border-radius: 22px !important;
+  background: var(--sx-tile-fill) !important;
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 4px 10px -2px color-mix(in oklab, var(--lx-film) 7%, transparent),
+    0 14px 28px -18px color-mix(in oklab, var(--lx-film) 22%, transparent);
+}
+.nextHead h2 {
+  font: var(--sx-text-headline);
+}
+
+/* icon and name on one line, centred; number under; caption last */
+.cards [data-card] {
+  display: grid !important;
+  grid-template-columns: 1fr auto auto 1fr;
+  grid-template-areas: ". i l ." "v v v v" "n n n n" "m m m m";
+  column-gap: 6px;
+  row-gap: 2px;
+  align-content: center;
+  justify-items: center;
+  min-height: 86px;
+}
+.cards [data-card] > span:first-child {
+  grid-area: i;
+  align-self: center;
+}
+.cards [data-card] > span:nth-child(2) {
+  grid-area: l;
+  align-self: center;
+  white-space: nowrap;
+}
+.cards [data-card] strong {
+  grid-area: v;
+}
+.cards [data-card] > span:nth-child(4) {
+  grid-area: n;
+}
+.cards [data-card] > span:nth-child(5) {
+  grid-area: m;
+}
+.cards [data-card][data-tone="teal"] [data-icon] {
+  color: var(--sx-primary-ink);
+}
+
+/* number dead centre, the chevron in the tile's right edge; icons in tone colour */
+.cards [data-card] {
+  position: relative;
+}
+.cards [data-card] strong {
+  justify-self: center !important;
+  text-align: center;
+}
+.cards [data-card] [data-go] {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.cards [data-card][data-tone="teal"] [data-icon] {
+  color: var(--sx-primary-ink) !important;
+}
+.cards [data-card][data-tone="indigo"] [data-icon] {
+  color: var(--lx-info) !important;
+}
+.cards [data-card][data-tone="amber"] [data-icon] {
+  color: color-mix(in oklab, var(--sx-warn) 70%, var(--sx-ink)) !important;
+}
+.cards [data-card][data-tone="slate"] [data-icon] {
+  color: var(--sx-ink-2) !important;
+}
+
+/* Call now and the Call band: the same glossy green as the pills */
+.next a[class*="capsule"],
+.next button[class*="capsule"],
+.homeBand a[class*="capsule"],
+.homeBand button[class*="capsule"] {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 14%, var(--lx-home-primary)),
+    var(--lx-home-primary) 60%,
+    color-mix(in oklab, black 10%, var(--lx-home-primary))
+  ) !important;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 35%, transparent),
+    inset 0 -1px 0 color-mix(in oklab, black 18%, transparent),
+    0 2px 4px color-mix(in oklab, var(--lx-home-primary) 30%, transparent),
+    0 10px 20px -10px
+      color-mix(in oklab, var(--lx-home-primary) 60%, transparent) !important;
+  /* The gloss's own ink: the Call lens's ink turns near-black in dark. */
+  color: var(--sx-gloss-ink);
+  font-weight: 700;
+  transition: transform 140ms ease-out;
+}
+.next a[class*="capsule"]:active,
+.next button[class*="capsule"]:active,
+.homeBand a[class*="capsule"]:active,
+.homeBand button[class*="capsule"]:active {
+  transform: scale(0.97);
+}
+.next .nextName {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* owner 15 Nov: the Call band was a second big Call under the card's own. Now it is a
+   round call button in the corner, and only when the card's Call has scrolled away:
+   it springs in from below as the card leaves, and tucks away when the card returns. */
+@media (max-width: 899.98px) {
+  .homeBand[class] {
+    left: auto;
+    right: 16px;
+    padding: 0 0 12px;
+    background: transparent;
+    pointer-events: none;
+    transition:
+      transform 420ms cubic-bezier(0.18, 1.3, 0.32, 1),
+      opacity 220ms ease-out;
+  }
+  .homeBand button[class*="capsule"] {
+    width: 60px !important;
+    min-width: 0;
+    height: 60px;
+    min-height: 60px !important;
+    padding: 0 !important;
+    border-radius: 999px !important;
+    justify-content: center;
+    pointer-events: auto;
+  }
+  .homeBand button[class*="capsule"] > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .homeBand button[class*="capsule"] svg {
+    width: 26px;
+    height: 26px;
+    margin: 0;
+  }
+  .homeBand.bandAway {
+    opacity: 0;
+    transform: translateY(24px) scale(0.5);
+    transition:
+      transform 200ms ease-in,
+      opacity 160ms ease-in;
+  }
+  .homeBand.bandAway button {
+    pointer-events: none;
+  }
+  .bandRoom {
+    height: 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .homeBand[class],
+  .homeBand.bandAway {
+    transition: opacity 1ms;
+  }
+}
+
+/* owner 15 Nov, round 2: the tiles as widgets, every part on the same line in all
+   four. Top: the icon in a soft tinted badge, the chevron in the corner. Then the big
+   number, the name, the one-line caption. Left-aligned like the title above; no
+   "Your inbound lead activity" line. */
+.overview p {
+  display: none;
+}
+.overview h2 {
+  padding-left: 2px;
+}
+.cards [data-card] {
+  grid-template-columns: 1fr;
+  grid-template-rows: 32px 40px 20px 18px auto;
+  grid-template-areas: "i" "v" "l" "n" "m";
+  justify-items: start;
+  align-content: start;
+  row-gap: 0;
+  min-height: 0;
+  padding: 14px 14px 12px !important;
+  text-align: left;
+}
+.cards [data-card] > span:first-child {
+  grid-area: i;
+  align-self: start;
+  display: grid !important;
+  place-items: center;
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 10px !important;
+  background: color-mix(in oklab, currentColor 13%, transparent) !important;
+}
+.cards [data-card] [data-icon] svg {
+  width: 18px;
+  height: 18px;
+}
+.cards [data-card] strong {
+  grid-area: v;
+  justify-self: start !important;
+  align-self: end;
+  font-size: var(--sx-text-3xl);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.cards [data-card] > span:nth-child(2) {
+  grid-area: l;
+  align-self: center;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  color: var(--sx-ink);
+}
+.cards [data-card] > span:nth-child(4) {
+  grid-area: n;
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-20);
+  color: var(--sx-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.cards [data-card] [data-go] {
+  top: 18px;
+  right: 12px;
+  transform: none;
+  width: 18px;
+  height: 18px;
+  padding: 3px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--sx-ink) 6%, transparent);
+  opacity: 0.7;
+  box-sizing: content-box;
+}
+
+/* owner 15 Nov, round 3: measured tiles. Type steps by sqrt(phi) = 1.272 from a 12 px
+   caption: 12 -> 15 (name) -> 19 -> 24 -> 31/32 (number, 12 x phi^2). Space steps by
+   phi from 8: 5, 8, 13, 21. Three rows of fixed height in every tile, so the icon
+   row, the numbers and the captions sit on one line across all four; one left edge;
+   the chevron centred on the icon row. Height ~ width / sqrt(2). */
+.cards {
+  gap: 13px;
+}
+.cards [data-card] {
+  grid-template-columns: 28px minmax(0, 1fr) 24px;
+  grid-template-rows: 28px 40px 18px auto;
+  grid-template-areas: "i l g" "v v v" "n n n" "m m m";
+  column-gap: 8px;
+  row-gap: 0;
+  align-items: center;
+  padding: 16px 16px 16px 16px !important;
+}
+.cards [data-card] > span:first-child {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 8px !important;
+}
+.cards [data-card] [data-icon] svg {
+  width: 16px;
+  height: 16px;
+}
+.cards [data-card] > span:nth-child(2) {
+  grid-area: l;
+  align-self: center;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.cards [data-card] strong {
+  grid-area: v;
+  align-self: end;
+  font-size: var(--sx-text-3xl);
+  line-height: 1;
+  margin-top: 8px;
+  font-weight: 750;
+}
+.cards [data-card] > span:nth-child(4) {
+  grid-area: n;
+  align-self: end;
+  line-height: var(--sx-leading-20);
+  font-size: var(--sx-text-xs);
+}
+.cards [data-card] [data-go] {
+  position: absolute;
+  top: 18px;
+  right: 16px;
+  width: 16px;
+  height: 16px;
+  padding: 4px;
+}
+/* numbers count up softly when the tiles arrive */
+.cards > li {
+  animation: tileIn 520ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+.cards > li:nth-child(2) {
+  animation-delay: 50ms;
+}
+.cards > li:nth-child(3) {
+  animation-delay: 100ms;
+}
+.cards > li:nth-child(4) {
+  animation-delay: 150ms;
+}
+@keyframes tileIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+/* the cold side's waiting banner: a soft amber pill, a breathing dot, the count bold */
+.alert {
+  margin: 0;
+  min-height: 48px;
+  padding: 0 12px 0 16px;
+  border: 1px solid color-mix(in oklab, var(--sx-warn) 22%, transparent);
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--sx-warn) 9%, var(--sx-elevated)),
+    color-mix(in oklab, var(--sx-warn) 5%, var(--sx-elevated))
+  );
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-rim),
+    0 6px 14px -10px
+      color-mix(
+        in oklab,
+        color-mix(in oklab, var(--sx-warn) 70%, black) 45%,
+        transparent
+      );
+  color: color-mix(
+    in oklab,
+    color-mix(in oklab, var(--sx-warn) 55%, black) 85%,
+    var(--sx-ink)
+  );
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  justify-content: flex-start;
+  gap: 10px;
+  animation: tileIn 420ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  transition: transform 140ms ease-out;
+}
+.alert:active {
+  transform: scale(0.98);
+}
+.alert > svg {
+  margin-left: auto;
+  opacity: 0.7;
+}
+.alertWords strong {
+  font-weight: 800;
+  margin-right: 1px;
+}
+.alertDot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--sx-warn);
+}
+.alertDot::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  background: var(--sx-warn);
+  opacity: 0.35;
+  animation: breathe 1.8s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(0.6);
+    opacity: 0.4;
+  }
+  50% {
+    transform: scale(1.3);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cards > li,
+  .alert {
+    animation: none;
+  }
+  .alertDot::after {
+    animation: none;
+  }
+}
+
+/* round 4: the name gets the full width. Rows: icon 28 | 13 | number 32 | 8 | name 20 |
+   caption 18. Every tile the same rows, so all four line up exactly. */
+.cards [data-card] {
+  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-rows: 28px 32px 20px 18px auto;
+  grid-template-areas: "i ." "v v" "l l" "n n" "m m";
+  row-gap: 0;
+}
+.cards [data-card] strong {
+  margin-top: 13px;
+  align-self: start;
+  line-height: 1;
+  height: 32px;
+}
+.cards [data-card] > span:nth-child(2) {
+  margin-top: 21px;
+  align-self: start;
+}
+.cards [data-card] > span:nth-child(4) {
+  margin-top: 21px;
+  align-self: start;
+}
+.cards [data-card] {
+  grid-template-rows: 28px 45px 41px 39px auto;
+  padding-bottom: 14px !important;
+}
+
+.cards [data-card] {
+  grid-template-rows: 28px 45px 28px 18px auto;
+}
+.cards [data-card] > span:nth-child(2) {
+  margin-top: 8px;
+}
+.cards [data-card] > span:nth-child(4) {
+  margin-top: 0;
+}
+
+/* owner 15 Nov, round 5: the waiting count rides on the Inbound pill (a red bubble on
+   its corner that pops in), so switching sides never moves the page. The switch
+   itself: the tiles and the next card slide in from the side you picked, one by one. */
+.sideWrap {
+  position: relative;
+}
+.sideBadge {
+  position: absolute;
+  top: -6px;
+  left: calc(50% - 30px);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border: 2px solid var(--sx-paper, white);
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--lx-danger) 75%, white),
+    var(--lx-danger)
+  );
+  box-shadow: 0 4px 10px -4px
+    color-mix(in oklab, var(--lx-danger) 60%, transparent);
+  color: white;
+  font-size: var(--sx-text-2xs);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  animation: badgePop 520ms cubic-bezier(0.18, 1.6, 0.4, 1) both;
+}
+@keyframes badgePop {
+  from {
+    transform: scale(0);
+  }
+}
+.cards[data-side="cold"] > li {
+  animation-name: fromRight;
+}
+.cards[data-side="inbound"] > li {
+  animation-name: fromLeft;
+}
+.next[data-side="cold"] {
+  animation: fromRight 560ms 120ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+.next[data-side="inbound"] {
+  animation: fromLeft 560ms 120ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+@keyframes fromRight {
+  from {
+    opacity: 0;
+    transform: translateX(28px) scale(0.97);
+  }
+}
+@keyframes fromLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-28px) scale(0.97);
+  }
+}
+
+/* Pending action: a clear X to close it; it folds away */
+.pendingHead {
+  align-items: center;
+}
+.pendingHead .chip {
+  margin-left: auto;
+}
+.pendingClose {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -4px -6px -4px 4px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--sx-ink) 7%, transparent);
+  color: var(--sx-ink-2);
+  cursor: pointer;
+  transition:
+    transform 140ms ease-out,
+    background 160ms;
+}
+.pendingClose:active {
+  transform: scale(0.9);
+  background: color-mix(in oklab, var(--sx-ink) 12%, transparent);
+}
+.pending {
+  transition:
+    opacity 240ms ease-in,
+    transform 260ms cubic-bezier(0.4, 0, 0.9, 0.6);
+}
+.pending[data-leaving] {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.96);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cards > li,
+  .next,
+  .sideBadge {
+    animation: none !important;
+  }
+}
+
+.nextMeta {
+  margin: 8px 0 21px;
+}
+
+/* Dipak's phone, 17 Nov 2026 (bug 222): a long list name ("Pune _ Consolidated
+   Partner Leads _ 4 Categories") made its chip, and so the card's one column, wider
+   than the card, and Start Cold Calling ran out past its edge. The column keeps the
+   card's width and the chip's words end in "...". */
+.next {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* owner 15 Nov, round 6: Today's list and Done today, measured and finished. Rows are
+   soft inset tiles on the 8 / 13 / 21 rhythm (no ruled lines); each chip says what it
+   is with an icon (a task box, a follow-up calendar, a clock, a late mark); Done
+   today's four figures are centred mini tiles of one height. */
+.listRow {
+  margin-bottom: 8px !important;
+  border: 0 !important;
+  border-radius: 18px;
+  overflow: hidden;
+}
+.listRow:last-child {
+  margin-bottom: 13px !important;
+}
+.listRow > [class*="row"],
+.listRow > div,
+.listRow > a {
+  background: color-mix(in oklab, var(--sx-ink) 3.2%, var(--sx-elevated));
+  box-shadow: inset 0 0 0 0.5px
+    color-mix(in oklab, var(--sx-ink) 6%, transparent);
+  border-radius: 18px;
+}
+.listRow[data-late="true"] > [class*="row"],
+.listRow[data-late="true"] > div {
+  background: color-mix(in oklab, var(--lx-danger) 4%, var(--sx-elevated));
+  box-shadow:
+    inset 3px 0 0 var(--lx-danger),
+    inset 0 0 0 0.5px color-mix(in oklab, var(--lx-danger) 14%, transparent);
+}
+
+/* the title and the Past days pill on one line */
+.overview {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

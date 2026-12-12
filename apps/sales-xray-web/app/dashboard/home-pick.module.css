@@ -1,0 +1,10 @@
+/* The new Home waits, unseen, on a Classic computer until HomePick knows the
+   width (the pre-paint script sets data-ui before anything paints). */
+.pick {
+  display: contents;
+}
+@media (min-width: 900px) {
+  :global(:root[data-ui="classic"]) .pick[data-pending] {
+    visibility: hidden;
+  }
+}
