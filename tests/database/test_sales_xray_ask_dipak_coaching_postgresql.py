@@ -159,7 +159,7 @@ def test_missions_active_answers_counts_and_the_team_read(
             manager = await _person(setup, "Meera", role="manager")
             other = await _person(setup, "Ravi", role="member")
 
-            # Only a ticked mission can be active; the six-mission limit is tested below.
+            # Only a ticked mission can be active; the mission limit (MAX_ACTIVE) is tested below.
             async with setup.sessions() as db, db.begin():
                 with pytest.raises(coaching.NotTicked):
                     await coaching.set_active(
@@ -510,7 +510,7 @@ def test_answers_follow_a_call_to_the_recording_attached_later(
     run(exercise())
 
 
-def test_six_missions_and_four_answers_preserve_history(
+def test_mission_limit_and_four_answers_preserve_history(
     postgres_harness: Any, tmp_path: Path
 ) -> None:
     async def exercise() -> None:
@@ -520,7 +520,7 @@ def test_six_missions_and_four_answers_preserve_history(
             codes = ("PB03", "OB03", "DM02", "NX02", "CF01", "RP01", "TP03")
             await _tick(setup, seller, *codes)
             async with setup.sessions() as db, db.begin():
-                for code in codes[:6]:
+                for code in codes[: coaching.MAX_ACTIVE]:
                     await coaching.set_active(
                         db,
                         person_id=seller,
@@ -534,7 +534,7 @@ def test_six_missions_and_four_answers_preserve_history(
                         db,
                         person_id=seller,
                         tenant_id=setup.state.tenant_id,
-                        question_id=codes[6],
+                        question_id=codes[coaching.MAX_ACTIVE],
                         on=True,
                         now=NOW,
                     )
