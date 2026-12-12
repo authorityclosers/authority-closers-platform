@@ -234,7 +234,6 @@ import {
   ActiveFilters,
   FilterChip,
   FilterSheet,
-  SortPick,
   filterNames,
   filtersOn as countFilters,
   type LeadFilters,
@@ -1131,19 +1130,9 @@ export function LeadsRoute({
   const workView: WorkView =
     more.view ??
     (requestedStage && requestedStage !== OPENING_STAGE ? "all" : "to_call");
-  // New and Unworked show the newest first, every other list next-due first,
-  // unless a sort is picked; the server orders them (bug 127). To Call keeps its
-  // calling order, Home's next lead with it. This only names the order.
-  const newestFirst =
-    !more.sort &&
-    workView !== "to_call" &&
-    !!more.step &&
-    journey?.view.stages.find((stage) => stage.key === more.step)?.kind ===
-      "new";
-  // All Leads with no sort picked says "Due soonest": ask the server for
-  // exactly that, so a lead with no next step or a closed one is not first
-  // (round-2 board 3, glitch "Sort looks wrong", 20 Nov 2026).
-  const sayFollowUp = workView === "all" && !more.sort && !newestFirst;
+  // Every view shows the newest arrival first, Cold too, and the server orders
+  // it (owner, 12 Dec 2026: no sort needed there). No sort is asked for unless
+  // one was picked, as an old link may carry.
   const listMore: ListMore | null =
     view === TEST
       ? null
@@ -1152,9 +1141,6 @@ export function LeadsRoute({
           side,
           view: workView,
           ...(calm && view !== TEST ? { fresh: "1" as const } : {}),
-          ...(sayFollowUp
-            ? { sort: "next_action" as const, order: "asc" as const }
-            : {}),
         };
   const warmMore = JSON.stringify(listMore);
   const waitingForPipeline = !!requestedPipeline && !pipes;
@@ -2185,13 +2171,6 @@ export function LeadsRoute({
     toCallAtStage:
       toCallAtStage?.ask === toCallAsk ? toCallAtStage.total : null,
   });
-  // The list's own order, in words that say what it does (Leads part 03).
-  const listOrder =
-    workView === "to_call"
-      ? ({ label: "Next call first", same: null } as const)
-      : newestFirst
-        ? ({ label: "Newest first", same: "created" } as const)
-        : ({ label: "Due soonest", same: "next_action" } as const);
   // "Assigned to"'s sellers, most leads first (Leads part 03).
   const sellersToPick =
     can && team && team.length > 1
@@ -2614,22 +2593,9 @@ export function LeadsRoute({
                 heading={null}
                 bare
                 layoutSlot={wide ? headLayoutSlot : null}
-                // The list's sort in its own row (Leads part 03), out of Filter.
-                sortPick={
-                  view !== TEST ? (
-                    <SortPick
-                      more={more}
-                      defaultLabel={listOrder.label}
-                      same={listOrder.same}
-                      onChange={(next) =>
-                        applyFilters({
-                          ...shownFilters,
-                          more: { ...more, ...next },
-                        })
-                      }
-                    />
-                  ) : null
-                }
+                // No sort row over the list: it is newest first, by the
+                // server (owner, 12 Dec 2026).
+                sortPick={null}
                 empty={view === OPENING_STAGE ? emptyWords(workView) : null}
                 canManage={can}
                 initial={desk === serverSeed?.desk ? serverSeed : null}
@@ -2762,7 +2728,8 @@ export function LeadsRoute({
             canPickWho={sees}
             pipes={several(pipesShown) ? pipesShown.pipelines : []}
             onApply={applyFilters}
-            // The work views' sort is the list's own row (Leads part 03).
+            // No sort in the sheet over a list either: the list is newest
+            // first (owner, 12 Dec 2026).
             sortOnList={stageView}
             matching={stageView ? matching : null}
             onClearAll={() =>
