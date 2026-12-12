@@ -1875,8 +1875,9 @@
 }
 
 /* Mentor's first screen: Dipak's ten categories, open, a soft tile each in
-   its topic's colour (Dipak, call of 12 Dec 2026). The greeting sits small
-   above them so the topics are what the eye lands on. */
+   its topic's colour with one clean mark (Dipak, call of 12 Dec 2026; owner,
+   live bench: the old drawings went), then what sat behind More ways to
+   learn, on the page. The greeting sits small above them. */
 .welcome:has(.mentorTopics) .hero {
   flex: 0 0 auto;
   padding: 12px 0 16px;
@@ -1885,10 +1886,10 @@
 .mentorTopics {
   display: grid;
   gap: 10px;
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 
-.mentorTopicsHead {
+.mentorHead {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -1898,7 +1899,7 @@
   line-height: var(--sx-leading-20);
 }
 
-.mentorTopicsHead span {
+.mentorHead span {
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   font-weight: 500;
@@ -1914,26 +1915,39 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
-  min-height: 112px;
+  gap: 10px;
+  min-height: 116px;
   padding: 12px;
-  border: 1px solid color-mix(in oklab, var(--ad-tone) 18%, var(--sx-line));
+  border: 1px solid color-mix(in oklab, var(--ad-tone) 16%, var(--sx-line));
   border-radius: 18px;
   background: linear-gradient(
     160deg,
-    var(--ad-tone-soft),
-    var(--sx-chat-surface) 70%
+    color-mix(in oklab, var(--ad-tone-soft) 80%, var(--sx-chat-surface)),
+    var(--sx-chat-surface) 72%
   );
   text-align: start;
   transition: transform 0.15s var(--sx-ease-out);
 }
 
-.chat .mentorTopic:active {
+.chat .mentorTopic:active,
+.mentorActions > :active,
+.mentorChallenge > button:first-child:active {
   transform: scale(0.98);
 }
 
-.mentorTopicArt {
-  display: flex;
+.mentorTopicMark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(
+    150deg,
+    color-mix(in oklab, var(--ad-tone) 22%, var(--sx-chat-surface)),
+    color-mix(in oklab, var(--ad-tone) 10%, var(--sx-chat-surface))
+  );
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--ad-tone) 18%, transparent);
   color: var(--ad-tone);
 }
 
@@ -1955,14 +1969,125 @@
   line-height: var(--sx-leading-16);
 }
 
+.mentorChallenge {
+  position: relative;
+  display: flex;
+  border-radius: 18px;
+  background: linear-gradient(
+    150deg,
+    color-mix(in oklab, var(--sx-tone-action) 14%, var(--sx-chat-surface)),
+    var(--sx-chat-surface)
+  );
+  border: 1px solid
+    color-mix(in oklab, var(--sx-tone-action) 20%, var(--sx-line));
+}
+
+.chat .mentorChallenge > button:first-child {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 44px 12px 12px;
+  text-align: start;
+}
+
+.mentorActionMark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(
+    in oklab,
+    var(--sx-tone-action) 18%,
+    var(--sx-chat-surface)
+  );
+  color: var(--sx-tone-action);
+}
+
+.chat .mentorDismiss {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--sx-muted);
+}
+
+.mentorActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.chat .mentorActions > button,
+.mentorActions > a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 12px;
+  border: 1px solid var(--sx-line);
+  border-radius: 16px;
+  background: var(--sx-chat-surface);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  line-height: var(--sx-leading-20);
+  text-align: start;
+  text-decoration: none;
+  transition: transform 0.15s var(--sx-ease-out);
+}
+
+.mentorActions svg {
+  flex: none;
+  color: var(--sx-accent);
+}
+
+.mentorActionWords {
+  display: grid;
+  min-width: 0;
+}
+
+.mentorActionWords small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.chat .mentorMore {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--sx-accent);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+}
+
+.mentorMore[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
 @media (min-width: 900px) {
   .mentorTopicGrid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
+
+  .mentorActions {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chat .mentorTopic {
+  .chat .mentorTopic,
+  .mentorActions > button,
+  .mentorActions > a {
     transition: none;
   }
 }
