@@ -1,0 +1,51 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+vi.mock("./mark-sound", () => ({ playMarkSound: vi.fn() }));
+
+import { ChatWelcome, HELLO_QUESTIONS } from "./chat-welcome";
+import { playMarkSound } from "./mark-sound";
+
+(
+  globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  vi.useFakeTimers();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+});
+
+// Owner, live bench, 12 Dec 2026: the mark's sound as it draws, and a new
+// question under the hello every few seconds.
+it("plays the mark's sound once and rolls to a new question, the first kept for readers", async () => {
+  await act(async () =>
+    root.render(
+      <ChatWelcome
+        busy={false}
+        report={null}
+        history={[]}
+        onResume={() => undefined}
+        onAsk={() => undefined}
+      />,
+    ),
+  );
+  expect(playMarkSound).toHaveBeenCalledTimes(1);
+  const title = host.querySelector("h2")!;
+  const shown = () => title.querySelector('[aria-hidden="true"]')!.textContent;
+  expect(shown()).toBe(HELLO_QUESTIONS[0]);
+  await act(async () => vi.advanceTimersByTime(3400));
+  expect(shown()).toBe(HELLO_QUESTIONS[1]);
+  expect(title.textContent).toContain(HELLO_QUESTIONS[0]);
+  expect(host.textContent).toContain("Hey! Dipak this side.");
+});
