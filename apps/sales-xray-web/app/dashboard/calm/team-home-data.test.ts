@@ -37,9 +37,12 @@ it("reads the team's inbound work and keeps first calls apart from follow-ups an
     followUps: [{ lead: followUp, at: followUp.next_action_at }],
   });
   expect(deskRequest).toHaveBeenCalledWith(
-    "/leads?scope=team&side=inbound&view=to_call&fresh=1&limit=50&step=first_enquiry&sort=created&order=asc",
+    "/leads?scope=team&side=inbound&view=to_call&fresh=1&step=first_enquiry&sort=created&order=asc",
     { signal },
   );
+  // GET /v1/lead-desk/leads refuses unknown query keys (422); it has no limit.
+  for (const [path] of vi.mocked(deskRequest).mock.calls)
+    expect(String(path)).not.toMatch(/[?&]limit=/);
 });
 
 it("measures the wait from the enquiry rather than the import", () => {
