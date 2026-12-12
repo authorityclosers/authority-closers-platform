@@ -211,3 +211,19 @@
     display: none;
   }
 }
+
+/* The New layout on a computer (owner, desktop bench, 12 Dec 2026): one
+   control row: Team | Me, then Inbound | Cold (drawn by the floor and lifted
+   onto this row), then the date at the right, all 40 px high. Room under the
+   top bar so the date never sits against Search and Add. 900 px and the New
+   layout only. */
+@media (min-width: 900px) {
+  :global(html[data-ui="calm"]) .row {
+    margin-top: 4px;
+  }
+
+  :global(html[data-ui="calm"]) .row .today {
+    min-height: 40px;
+    height: 40px;
+  }
+}
