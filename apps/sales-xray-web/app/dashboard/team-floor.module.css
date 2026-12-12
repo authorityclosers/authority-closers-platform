@@ -5408,7 +5408,11 @@ button.chip {
     padding: 3px;
   }
 
-  :global(html[data-ui="calm"]) .today > .head [role="radiogroup"] [role="radio"] {
+  :global(html[data-ui="calm"])
+    .today
+    > .head
+    [role="radiogroup"]
+    [role="radio"] {
     min-height: 32px;
     padding: 0 10px;
   }
