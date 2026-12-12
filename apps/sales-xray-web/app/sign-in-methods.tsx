@@ -12,7 +12,9 @@
  * logins): each Google account is its own row with its own Remove, and
  * "Another Google account" connects one more. 20 Nov 2026 (owner, 19 Nov:
  * work and personal Gmails): each row shows the account's own email, "Add
- * another Google account" connects up to the server's limit (5).
+ * another Google account" connects up to the server's limit (5). 12 Dec
+ * 2026 (owner: one account, several sign-ins): extra email addresses, each
+ * added with a code sent to it, sign in here too (sign-in-emails.tsx).
  */
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -21,6 +23,11 @@ import { KeyRound, Mail, type LucideIcon } from "lucide-react";
 import { inPhoneApp } from "./leads/native-phone";
 import { notify } from "./notice-center";
 import { goToProvider } from "./sign-in-connect";
+import {
+  parseEmailAddresses,
+  SignInEmails,
+  type EmailAddress,
+} from "./sign-in-emails";
 import { BrandTile } from "./ui/brand-tile";
 import { PulseTile } from "./ui/pulse-mark";
 import styles from "./account-view.module.css";
@@ -80,6 +87,8 @@ type Loaded =
       available: ConnectOption[];
       freshMinutes: number;
       maxAccounts: number;
+      emails: EmailAddress[];
+      maxEmails: number;
     };
 
 const LABELS: Record<MethodKind, string> = {
@@ -117,6 +126,8 @@ export function parseSignInMethods(value: unknown): {
   available: ConnectOption[];
   freshMinutes: number;
   maxAccounts: number;
+  emails: EmailAddress[];
+  maxEmails: number;
 } | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const body = value as Record<string, unknown>;
@@ -182,7 +193,18 @@ export function parseSignInMethods(value: unknown): {
     typeof body.max_accounts === "number" && body.max_accounts > 0
       ? body.max_accounts
       : 5;
-  return { methods, available, freshMinutes: minutes, maxAccounts };
+  const maxEmails =
+    typeof body.max_emails === "number" && body.max_emails > 0
+      ? body.max_emails
+      : 5;
+  return {
+    methods,
+    available,
+    freshMinutes: minutes,
+    maxAccounts,
+    emails: parseEmailAddresses(body.email_addresses),
+    maxEmails,
+  };
 }
 
 /** A provider with several accounts shows each as its own row. */
@@ -220,7 +242,9 @@ function hint(
   },
 ): string {
   if (method.kind === "email_code")
-    return "A one-time code to your email address.";
+    return method.email
+      ? `A one-time code to ${method.email}.`
+      : "A one-time code to your email address.";
   const parts = [
     // Which account it is comes first (owner, 19 Nov 2026).
     method.email ?? null,
@@ -537,6 +561,7 @@ export function SignInMethods({ active }: { active: boolean }) {
     (option) => !option.connected || option.addAnother,
   );
   const full = loaded.available.filter((option) => option.atLimit);
+  const main = loaded.emails.find((row) => row.main)?.email ?? null;
   return (
     <section aria-label="Sign-in methods">
       {rowsOf(loaded.methods).map((method) => (
@@ -552,7 +577,11 @@ export function SignInMethods({ active }: { active: boolean }) {
               <span className={styles.rowHint}>
                 {needsFreshSignIn === `remove:${method.key}`
                   ? `For your safety, sign out below and sign in again, then remove it within ${loaded.freshMinutes} minutes.`
-                  : hint(method)}
+                  : hint(
+                      method.kind === "email_code"
+                        ? { ...method, email: main }
+                        : method,
+                    )}
               </span>
             </div>
           </div>
@@ -574,6 +603,12 @@ export function SignInMethods({ active }: { active: boolean }) {
           ) : null}
         </div>
       ))}
+      <SignInEmails
+        emails={loaded.emails}
+        maxEmails={loaded.maxEmails}
+        freshMinutes={loaded.freshMinutes}
+        onChanged={() => setAttempt((value) => value + 1)}
+      />
       {toConnect.map((option) => (
         <div
           className={styles.row}

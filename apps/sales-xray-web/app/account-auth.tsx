@@ -317,6 +317,41 @@ export function signInProblem(
   return `${label} sign-in could not be completed. Try again or use an email code.`;
 }
 
+// The way in this device used last (owner, 12 Dec 2026: one account, several
+// sign-ins): a "Last used" tag on it, so a person with a Gmail and a work email
+// picks the same door again. Only the kind is kept, never the address.
+const LAST_SIGN_IN_KEY = "sx.lastSignIn";
+type LastSignIn = SignInProvider | "email";
+const LAST_SIGN_IN_KINDS = new Set<string>([
+  "google",
+  "apple",
+  "facebook",
+  "pulse",
+  "email",
+]);
+
+function readLastSignIn(): LastSignIn | null {
+  try {
+    const value = window.localStorage.getItem(LAST_SIGN_IN_KEY);
+    return value && LAST_SIGN_IN_KINDS.has(value)
+      ? (value as LastSignIn)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+// The tag is for the next visit: nothing on this page changes it as it's used.
+const noStorageSubscription = () => () => {};
+
+function rememberSignIn(value: LastSignIn) {
+  try {
+    window.localStorage.setItem(LAST_SIGN_IN_KEY, value);
+  } catch {
+    // Private windows may refuse storage; the tag is only a hint.
+  }
+}
+
 export function AccountAuth({
   selectedFile,
   onAuthenticated,
@@ -399,6 +434,13 @@ export function AccountAuth({
   const displayedEmail =
     previewState === "auth.code" && preview ? "sample@example.test" : email;
 
+  // Read on the device only: the server render has no storage. Fixtures stay as drawn.
+  const storedSignIn = useSyncExternalStore(
+    noStorageSubscription,
+    readLastSignIn,
+    () => null,
+  );
+  const lastSignIn = preview ? null : storedSignIn;
   useEffect(() => {
     if (preview) return;
     const request = new AbortController();
@@ -539,6 +581,7 @@ export function AccountAuth({
       return;
     const address = email.trim();
     if (!address || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return;
+    rememberSignIn("email");
     inFlight.current = true;
     const request = new AbortController();
     controller.current = request;
@@ -851,6 +894,7 @@ export function AccountAuth({
     )
       return;
     const label = providerLabel(provider);
+    rememberSignIn(provider);
     // The phone app signs in with Google and Facebook by itself (owner, 23 Oct
     // 2026: never a jump to Chrome). Older apps: only Google has the app's own
     // sign-in window; Apple and Facebook go through this page, which the app
@@ -1306,6 +1350,9 @@ export function AccountAuth({
                           >
                             <Mark />
                             Continue with {providerLabel(provider)}
+                            {lastSignIn === provider ? (
+                              <span className={styles.lastUsed}>Last used</span>
+                            ) : null}
                           </button>
                         );
                       })}
@@ -1344,6 +1391,13 @@ export function AccountAuth({
                             disabled={preview || pending}
                           />
                         </div>
+                        <p className={styles.emailHint}>
+                          {lastSignIn === "email" ? (
+                            <span className={styles.lastUsed}>Last used</span>
+                          ) : null}
+                          We’ll email you a 6-digit code. Any email on your
+                          account works.
+                        </p>
                         <button
                           type="submit"
                           className={styles.primary}

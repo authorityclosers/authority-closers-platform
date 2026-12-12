@@ -27,7 +27,12 @@ Signed-in Sales Xray session (cookie), Sales Xray host only, `private, no-store`
     {"kind": "facebook", "label": "Facebook", "connected": false}
   ],
   "fresh_sign_in": true,
-  "fresh_minutes": 10
+  "fresh_minutes": 10,
+  "email_addresses": [
+    {"id": null, "email": "ankita@gmail.example", "main": true, "signs_in": true, "pending": false, "added_at": null, "last_used_at": null, "removable": false},
+    {"id": "6f1c…", "email": "hr@company.example", "main": false, "signs_in": true, "pending": false, "added_at": "2026-12-12T10:00:00+00:00", "last_used_at": null, "removable": true}
+  ],
+  "max_emails": 5
 }
 ```
 
@@ -43,6 +48,42 @@ Signed-in Sales Xray session (cookie), Sales Xray host only, `private, no-store`
   one. A provider that is not configured is left out.
 - `fresh_sign_in`: this session started in the last `fresh_minutes`. Remove and
   Connect need it. Otherwise ask the person to sign out and in again first.
+
+- `email_addresses` (12 Dec 2026: one account, several sign-ins): the main address
+  first, then up to `max_emails` extra ones. Each extra address signs in to this
+  account with an email code, and invites and join requests sent to it reach this
+  account. `pending` means a code was sent and not yet typed back: it does not sign
+  in yet.
+
+## Emails: add, confirm, remove
+
+All three need a same-origin `fetch`. Adding needs a fresh sign-in. The screen is
+`app/sign-in-emails.tsx`.
+
+- `POST /v1/me/sign-in-methods/emails/add` `{"email": "…"}` sends a 6-digit code to
+  that address: `202 {"pending": email, "expires_in_seconds": 600,
+  "resend_after_seconds": 60}`. Sending the same body again gives a new code.
+- `POST /v1/me/sign-in-methods/emails/confirm` `{"email", "code"}` adds it:
+  `200 {"added": email}`, an `identity.provider_connected.v1` audit event with
+  `provider: "email"`, and a notice to the main address. A wrong or expired code is
+  `400 wrong_code` and counts against the code's attempt limit.
+- `POST /v1/me/sign-in-methods/emails/{id}/remove` removes an extra address or
+  cancels a pending one. A working address needs a fresh sign-in and is never the
+  last way in.
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `in_use` | 409 | another account has this address (as its main or an extra one) |
+| `already_yours` | 409 | it already signs you in |
+| `limit` | 409 | `max_emails` extra addresses already |
+| `fresh_sign_in` | 409 | sign in again first |
+| `last_method` | 409 | the only way in |
+| `too_soon` | 429 | a code went out under a minute ago, or the hourly limit was hit |
+| `not_found` | 404 | no pending address: add it again |
+| `invalid` | 422 | not an email address |
+
+An address that belongs to another account is never moved here. Operators join two
+accounts that are one person with `people.merge` (docs/ops/ADMIN-ACTIONS.md).
 
 ## Remove: `POST /v1/me/sign-in-methods/{google|apple|facebook}/remove`
 
