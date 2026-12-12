@@ -692,7 +692,11 @@ let aheadScope: string | null = null;
 
 /** Whose reads these are (person, session, workspace); a change drops them. */
 export function setAheadScope(scope: string | null) {
-  if (scope !== aheadScope) ahead.clear();
+  // Another person or workspace: nothing read for the last one is shared.
+  if (scope !== aheadScope) {
+    ahead.clear();
+    forgetSharedReads();
+  }
   aheadScope = scope;
 }
 
@@ -752,7 +756,13 @@ export const KEPT_MESSAGE =
 export const HELD_MESSAGE =
   "Not sent yet, and this phone couldn't store it. Keep Sales X-Ray open: it goes as soon as Sales X-Ray answers.";
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** `fresh`: a look that must not take a read already on its way (native
+ *  evidence just changed it). */
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  fresh = false,
+): Promise<T> {
   const write = (init.method ?? "GET").toUpperCase() !== "GET";
   // A write may change any lead: nothing read ahead or shared is shown after it.
   if (write) {
@@ -782,7 +792,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     } else {
       // A read the Leads tab press already started (early-reads.ts) is
       // taken as it lands; anything else goes to the network.
-      response = await earlyFetch(`${API}${path}`, options);
+      response = await earlyFetch(`${API}${path}`, options, !fresh);
     }
   } catch (error) {
     if (error instanceof LeadsError) throw error;
@@ -1688,7 +1698,7 @@ export function readLead(
   // Read ahead: taken as it lands (or read now, if that read failed).
   return (
     (!fresh ? takeAhead<LeadDetail>(path, signal) : null) ??
-    request<LeadDetail>(path, { signal })
+    request<LeadDetail>(path, { signal }, fresh)
   );
 }
 

@@ -4,6 +4,7 @@
  * what each ad platform hears when a lead reaches a stage.
  */
 
+import { earlyFetch } from "../../early-reads";
 import { LeadsError } from "../leads-client";
 
 export type Kind =
@@ -205,7 +206,9 @@ export async function call<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
-  const response = await fetch(`${API}${path}`, {
+  // A read the same as one still on its way shares it (early-reads.ts: the
+  // Leads page, its sheets and Home all ask for the stages as they open).
+  const response = await earlyFetch(`${API}${path}`, {
     credentials: "same-origin",
     cache: "no-store",
     ...init,
