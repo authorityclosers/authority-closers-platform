@@ -11,6 +11,7 @@
 
   /* Next up: one quiet line, never a hero; calls happen on the phone. */
   :global(html[data-ui="calm"]) .nextUp {
+    font: var(--sx-text-secondary);
     display: flex;
     align-items: center;
     gap: 10px;
@@ -20,12 +21,11 @@
     border: 1px solid var(--sx-hairline);
     border-radius: 16px;
     background: var(--sx-elevated);
-    font-size: var(--sx-text-sm);
   }
 
   :global(html[data-ui="calm"]) .nextLabel {
+    font: var(--sx-text-meta);
     color: var(--lx-home-emerald, var(--sx-accent));
-    font-size: var(--sx-text-xs);
     font-weight: 800;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -47,12 +47,12 @@
 
   :global(html[data-ui="calm"]) .nextOpen,
   :global(html[data-ui="calm"]) .fullList {
+    font: var(--sx-text-secondary);
     display: inline-flex;
     align-items: center;
     gap: 4px;
     margin-left: auto;
     color: var(--lx-home-emerald, var(--sx-accent));
-    font-size: var(--sx-text-sm);
     font-weight: 700;
     text-decoration: none;
     white-space: nowrap;
@@ -90,8 +90,8 @@
   }
 
   :global(html[data-ui="calm"]) .tabs h2 {
+    font: var(--sx-text-title);
     margin: 0 8px 4px;
-    font-size: var(--sx-text-xl);
     font-weight: 800;
   }
 
@@ -101,6 +101,7 @@
   }
 
   :global(html[data-ui="calm"]) .tab {
+    font: var(--sx-text-secondary);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -111,7 +112,6 @@
     background: transparent;
     color: var(--sx-ink);
     font: inherit;
-    font-size: var(--sx-text-sm);
     font-weight: 600;
     text-align: left;
     cursor: pointer;
@@ -158,15 +158,15 @@
   }
 
   :global(html[data-ui="calm"]) .panelHead h3 {
+    font: var(--sx-text-heading);
     margin: 0;
-    font-size: var(--sx-text-md);
     font-weight: 800;
   }
 
   :global(html[data-ui="calm"]) .panelHead p {
+    font: var(--sx-text-secondary);
     margin: 2px 0 0;
     color: var(--sx-muted);
-    font-size: var(--sx-text-sm);
   }
 
   :global(html[data-ui="calm"]) .rows {
@@ -190,6 +190,7 @@
   }
 
   :global(html[data-ui="calm"]) .rowIcon {
+    font: var(--sx-text-meta);
     display: grid;
     place-items: center;
     width: 34px;
@@ -201,7 +202,6 @@
       transparent
     );
     color: var(--lx-home-emerald, var(--sx-accent));
-    font-size: var(--sx-text-xs);
     font-weight: 800;
   }
 
@@ -226,20 +226,20 @@
   }
 
   :global(html[data-ui="calm"]) .rowMain b {
-    font-size: var(--sx-text-sm);
+    font: var(--sx-text-secondary);
     font-weight: 700;
   }
 
   :global(html[data-ui="calm"]) .rowMain small {
+    font: var(--sx-text-meta);
     color: var(--sx-muted);
-    font-size: var(--sx-text-xs);
   }
 
   :global(html[data-ui="calm"]) .tagLate,
   :global(html[data-ui="calm"]) .tagTime {
+    font: var(--sx-text-meta);
     padding: 3px 8px;
     border-radius: var(--sx-radius-pill);
-    font-size: var(--sx-text-xs);
     font-weight: 700;
     white-space: nowrap;
   }
@@ -255,6 +255,7 @@
   }
 
   :global(html[data-ui="calm"]) .rowGo {
+    font: var(--sx-text-meta);
     padding: 6px 14px;
     border-radius: var(--sx-radius-pill);
     background: color-mix(
@@ -263,7 +264,6 @@
       transparent
     );
     color: var(--lx-home-emerald, var(--sx-accent));
-    font-size: var(--sx-text-xs);
     font-weight: 800;
     text-decoration: none;
   }
@@ -280,10 +280,10 @@
 
   :global(html[data-ui="calm"]) .quiet,
   :global(html[data-ui="calm"]) .count {
+    font: var(--sx-text-secondary);
     margin: 0;
     padding: 10px 0 2px;
     color: var(--sx-muted);
-    font-size: var(--sx-text-sm);
   }
 
   /* Later today and Tasks, two equal cards; Today's plan and Done today. */
@@ -367,16 +367,16 @@
   }
 
   :global(html[data-ui="calm"]) .stepTime {
+    font: var(--sx-text-meta);
     display: grid;
     color: var(--sx-muted);
-    font-size: var(--sx-text-xs);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
 
   :global(html[data-ui="calm"]) .stepTime small {
-    font-size: var(--sx-text-2xs);
+    font: var(--sx-text-badge);
     font-weight: 600;
   }
 
