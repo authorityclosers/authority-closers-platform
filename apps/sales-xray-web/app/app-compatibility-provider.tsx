@@ -15,6 +15,7 @@ import {
   updateState,
   validConfig,
 } from "./app-compatibility";
+import { afterFirstPaint } from "./shell/after-first-paint";
 import { BrandMark } from "./shell/brand-lockup";
 import { Button } from "./ui/kit";
 import styles from "./app-compatibility.module.css";
@@ -121,12 +122,14 @@ export function AppCompatibilityProvider({
         /* An unreachable config must not block the app. */
       }
     }
-    void refresh();
+    // The first read after the page's first paint (then every minute).
+    const cancel = afterFirstPaint(() => void refresh());
     const timer = window.setInterval(() => void refresh(), 60_000);
     const focus = () => void refresh();
     window.addEventListener("focus", focus);
     return () => {
       active = false;
+      cancel();
       controller.abort();
       window.clearInterval(timer);
       window.removeEventListener("focus", focus);
