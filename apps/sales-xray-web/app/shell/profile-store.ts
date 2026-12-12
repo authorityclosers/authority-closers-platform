@@ -6,7 +6,8 @@ import {
   type AccountProfileRecord,
 } from "../account-profile-client";
 import { useWorkspaceAccess } from "../workspace-access";
-import { afterFirstPaint, useFrameReads } from "./after-first-paint";
+import { afterFirstPaint } from "./after-first-paint";
+import { useFrameReads } from "./frame-reads";
 import { updateShellState } from "./shell-store";
 
 export const PROFILE_UPDATED_EVENT = "sales-xray:profile-updated";

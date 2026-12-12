@@ -7,7 +7,8 @@ import {
   type PendingInvite,
 } from "../organisation/organisation-api";
 import { useWorkspaceAccess } from "../workspace-access";
-import { afterFirstPaint, useFrameReads } from "./after-first-paint";
+import { afterFirstPaint } from "./after-first-paint";
+import { useFrameReads } from "./frame-reads";
 
 /**
  * Invitations waiting for the signed-in person, read once per account and

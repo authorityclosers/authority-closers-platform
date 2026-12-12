@@ -10,7 +10,8 @@
  */
 
 import { useEffect, useSyncExternalStore } from "react";
-import { afterFirstPaint, useFrameReads } from "../shell/after-first-paint";
+import { afterFirstPaint } from "../shell/after-first-paint";
+import { useFrameReads } from "../shell/frame-reads";
 
 export const CHARACTERS_PATH = "/v1/people/characters";
 

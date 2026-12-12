@@ -12,8 +12,6 @@
  *
  * Nothing here decides access or what is shown; it only orders reads.
  */
-import { createContext, useContext } from "react";
-
 /** The longest a read waits for the first paint, from the page's start. */
 export const FIRST_PAINT_WAIT_MS = 2500;
 /** Once painted, how long the waiting reads give the browser to draw. */
@@ -111,14 +109,6 @@ export function afterFirstPaint(read: () => void): () => void {
 export function firstPaint(): Promise<void> {
   return new Promise((resolve) => afterFirstPaint(resolve));
 }
-
-/**
- * Inside the app's frame (sidebar, bars, menus) its shared readers (your
- * photo's character, your profile, the logo) wait for the first paint; the
- * page's own content reads at once. False outside the frame.
- */
-export const FrameReads = createContext(false);
-export const useFrameReads = () => useContext(FrameReads);
 
 /** Tests: start over, painted (`open`) or waiting for the paint. */
 export function resetFirstPaintForTests(

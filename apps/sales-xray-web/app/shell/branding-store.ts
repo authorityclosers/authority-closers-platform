@@ -3,7 +3,8 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 import { useWorkspaceAccess } from "../workspace-access";
-import { afterFirstPaint, useFrameReads } from "./after-first-paint";
+import { afterFirstPaint } from "./after-first-paint";
+import { useFrameReads } from "./frame-reads";
 
 /** The selected workspace's name and logo, as every member may read them. */
 export type Branding = {
