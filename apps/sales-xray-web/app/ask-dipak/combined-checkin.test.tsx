@@ -54,17 +54,29 @@ async function click(label: string) {
 it("saves all selected answers together for the same call; only an explicit choice is sent", async () => {
   await show();
   expect(fake.write).not.toHaveBeenCalled();
-  await click("No opportunity");
-  await click("Save practice");
+  await click("Didn’t come up");
+  await click("Save");
   expect(fake.write).toHaveBeenCalledExactlyOnceWith("fictional-call", {
     PG01: "no_opportunity",
   });
   expect(host.querySelector("section")).toBeNull();
 });
 
+// Dipak's call of 12 Dec 2026: "Did you handle the price objection the Dipak way?"
+it("asks Dipak's question on each pinned skill", async () => {
+  await show();
+  expect(host.querySelector("legend")?.textContent).toBe(
+    "Ask deeper questions",
+  );
+  expect(host.textContent).toContain(
+    "Did you handle these the Dipak way on this call?",
+  );
+  expect(host.querySelector("h3")?.textContent).toBe("Your pinned skills");
+});
+
 it("Skip does not record a negative answer", async () => {
   await show();
-  await click("Skip practice");
+  await click("Skip");
   expect(fake.write).not.toHaveBeenCalled();
   expect(host.querySelector("section")).toBeNull();
 });
@@ -79,7 +91,7 @@ it("keeps answers for retry when the request fails and does not duplicate in-fli
   await show();
   await click("Partly");
   const save = Array.from(host.querySelectorAll("button")).find(
-    (button) => button.textContent === "Save practice",
+    (button) => button.textContent === "Save",
   )!;
   await act(async () => {
     save.click();
@@ -92,7 +104,7 @@ it("keeps answers for retry when the request fails and does not duplicate in-fli
   );
   expect(fake.notify).toHaveBeenCalledOnce();
   fake.write.mockResolvedValue({});
-  await click("Save practice");
+  await click("Save");
   expect(fake.write).toHaveBeenLastCalledWith("fictional-call", {
     PG01: "partly",
   });

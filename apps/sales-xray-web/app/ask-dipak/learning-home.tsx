@@ -11,8 +11,10 @@ import {
   Target,
   X,
   Zap,
+  Pin,
 } from "lucide-react";
 import { useState } from "react";
+import type { Mission } from "./coaching-client";
 import { go } from "./nav";
 import { TopicIcon } from "./topic-icons";
 import { CATEGORIES, CATEGORY_LABELS } from "./library";
@@ -68,6 +70,8 @@ const PRACTICE_FORMATS = [
 export function LearningHome({
   busy,
   missions,
+  pinned = [],
+  maxPinned,
   report,
   recent,
   onResume,
@@ -79,6 +83,9 @@ export function LearningHome({
 }: {
   busy: boolean;
   missions: number | null;
+  /** The seller's pinned skills (active missions) and how many may be pinned. */
+  pinned?: readonly Mission[];
+  maxPinned?: number;
   report: string | null;
   recent?: { id: string; title: string };
   onResume: (id: string) => void;
@@ -99,6 +106,46 @@ export function LearningHome({
           Read more
         </button>
       </div>
+      {/* The seller's pinned skills, the few Dipak asks about after each call
+          (Dipak's call of 12 Dec 2026: pin 3-5 of the 150, unpin once
+          confident). */}
+      <section className={css.mentorPinned} aria-label="Pinned skills">
+        <p className={css.mentorHead}>
+          Pinned skills
+          {maxPinned ? (
+            <span>
+              {pinned.length} of {maxPinned}
+            </span>
+          ) : null}
+        </p>
+        {pinned.length ? (
+          <ul className={css.mentorPinList}>
+            {pinned.map((skill) => (
+              <li key={skill.question_id}>
+                <button
+                  type="button"
+                  onClick={() => go({ kind: "lesson", id: skill.question_id })}
+                >
+                  <Pin size={16} aria-hidden="true" />
+                  <span className={css.mentorPinWords}>
+                    <strong>{skill.title}</strong>
+                    <span>
+                      {skill.done_calls
+                        ? `Done the Dipak way on ${skill.done_calls} ${skill.done_calls === 1 ? "call" : "calls"}`
+                        : "Dipak asks after your next call"}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={css.mentorPinEmpty}>
+            Pin up to {maxPinned ?? 5} skills from any lesson’s Next-call
+            mission. After each call Dipak asks how they went.
+          </p>
+        )}
+      </section>
       {/* Dipak's ten categories, open on Mentor's first screen (Dipak, call
           of 12 Dec 2026: half of what a salesperson needs they'd never think
           to ask until they see it). */}

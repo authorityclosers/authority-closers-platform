@@ -13,14 +13,17 @@ import {
 import css from "./mentor.module.css";
 
 const LABELS: ReadonlyArray<readonly [PracticeAnswer, string]> = [
-  ["yes", "Yes, I tried"],
+  ["yes", "Yes"],
   ["partly", "Partly"],
   ["not_yet", "Not yet"],
-  ["no_opportunity", "No opportunity"],
+  ["no_opportunity", "Didn’t come up"],
 ];
 
-/** Optional section of the SAME wrap-up surface; outcome is already saved.
- * The owner must approve popup timing before this build flag is enabled.
+/** Optional section of the SAME wrap-up surface, under "Saved": the call's
+ * outcome is already saved, so this never holds the seller (owner approved the
+ * timing, live bench, 12 Dec 2026). It asks Dipak's question on each pinned
+ * skill (Dipak's call of 12 Dec 2026: "Did you handle the price objection the
+ * Dipak way? yes or no").
  */
 export function CombinedCheckin({ callId }: { callId: string }) {
   const [check, setCheck] = useState<PracticeCheck | null>(null);
@@ -49,9 +52,9 @@ export function CombinedCheckin({ callId }: { callId: string }) {
             notify({
               id: "ask-dipak-check",
               tone: "error",
-              title: "Practice check-in is waiting",
+              title: "Pinned skills check is waiting",
               message:
-                "Your call outcome is saved. You can answer practice later in My missions.",
+                "Your call outcome is saved. You can answer later in My missions.",
               action: {
                 label: "Retry",
                 run: () => {
@@ -78,7 +81,7 @@ export function CombinedCheckin({ callId }: { callId: string }) {
       notify({
         id: "ask-dipak-check-save",
         tone: "error",
-        title: "Practice answers weren’t saved",
+        title: "Answers weren’t saved",
         message:
           "Your call outcome is saved. Your selected answers are still here.",
         action: {
@@ -97,17 +100,17 @@ export function CombinedCheckin({ callId }: { callId: string }) {
     <DsScope>
       <section
         className={`${css.prompt} ${css.checks}`}
-        aria-label="Next-call practice"
+        aria-label="Your pinned skills"
       >
-        <h3>How was your practice?</h3>
+        <h3>Your pinned skills</h3>
         <p className={css.hint}>
-          Optional. Only Yes counts as a reported repetition. No opportunity and
-          unanswered are not failure.
+          Did you handle these the Dipak way on this call? Optional, and Didn’t
+          come up is never a miss.
         </p>
         {check ? (
           check.missions.map((mission) => (
             <fieldset key={mission.question_id} disabled={busy}>
-              <legend>{mission.mission ?? mission.title}</legend>
+              <legend>{mission.title}</legend>
               <div className={css.checkOptions}>
                 {LABELS.map(([answer, label]) => (
                   <button
@@ -130,7 +133,7 @@ export function CombinedCheckin({ callId }: { callId: string }) {
           ))
         ) : (
           <div className={css.skeleton} role="status">
-            Opening your active missions…
+            Opening your pinned skills…
           </div>
         )}
         <div className={css.actions}>
@@ -139,7 +142,7 @@ export function CombinedCheckin({ callId }: { callId: string }) {
             onClick={() => void save()}
             disabled={busy || !Object.keys(answers).length}
           >
-            Save practice
+            Save
           </Button>
           <Button
             type="button"
@@ -147,7 +150,7 @@ export function CombinedCheckin({ callId }: { callId: string }) {
             onClick={() => setSkipped(true)}
             disabled={busy}
           >
-            Skip practice
+            Skip
           </Button>
         </div>
       </section>
