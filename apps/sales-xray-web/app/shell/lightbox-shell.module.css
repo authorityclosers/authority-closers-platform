@@ -3649,7 +3649,10 @@ body:has([data-lead-head]) .barAdd[data-float] {
     text-align: left;
   }
 
-  :global(html[data-ui="calm"]) .shell[data-ui="calm"] .topBar .commandButton:hover {
+  :global(html[data-ui="calm"])
+    .shell[data-ui="calm"]
+    .topBar
+    .commandButton:hover {
     border-color: var(--sx-line-strong, var(--sx-line));
     background: var(--sx-surface);
     color: var(--sx-ink-2);
@@ -3663,7 +3666,11 @@ body:has([data-lead-head]) .barAdd[data-float] {
     white-space: nowrap;
   }
 
-  :global(html[data-ui="calm"]) .shell[data-ui="calm"] .topBar .commandButton kbd {
+  :global(html[data-ui="calm"])
+    .shell[data-ui="calm"]
+    .topBar
+    .commandButton
+    kbd {
     margin-left: auto;
     background: var(--sx-fill);
     box-shadow: none;
