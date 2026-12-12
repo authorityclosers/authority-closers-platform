@@ -14,6 +14,10 @@ import { useState } from "react";
 import { Sheet } from "../ui/sheet";
 import { DsScope } from "../ds/scope";
 import { go } from "./nav";
+import { TopicArt } from "./art";
+import { CATEGORIES, CATEGORY_LABELS, QUESTIONS } from "./library";
+import { toneOfCategory } from "./tones";
+import ad from "./ask-dipak.module.css";
 import css from "./chat.module.css";
 
 export function LearningHome({
@@ -66,6 +70,34 @@ export function LearningHome({
           Read more
         </button>
       </div>
+      {/* Dipak's ten categories, open on Mentor's first screen, not behind
+          More ways to learn (Dipak, call of 12 Dec 2026: keep the ten
+          categories as they were; half of what a salesperson needs they'd
+          never think to ask until they see it). */}
+      <section className={css.mentorTopics} aria-label="Dipak’s 10 topics">
+        <p className={css.mentorTopicsHead}>
+          Dipak’s 10 topics
+          <span>{QUESTIONS.length} lessons</span>
+        </p>
+        <div className={css.mentorTopicGrid}>
+          {CATEGORIES.map((category) => (
+            <button
+              key={category.id}
+              type="button"
+              className={`${css.mentorTopic} ${ad[toneOfCategory(category.id)]}`}
+              onClick={() => go({ kind: "category", id: category.id })}
+            >
+              <span className={css.mentorTopicArt} aria-hidden="true">
+                <TopicArt category={category.id} size={30} />
+              </span>
+              <span className={css.mentorTopicWords}>
+                <strong>{category.name}</strong>
+                <span lang="hi">{CATEGORY_LABELS[category.id]}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
       <div className={css.starters} aria-label="Start a conversation">
         <button
           type="button"

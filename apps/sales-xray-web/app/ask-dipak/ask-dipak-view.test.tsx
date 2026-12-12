@@ -244,8 +244,13 @@ describe("Homepage", () => {
     ).toHaveLength(1);
     // No active mission (the coaching API isn't served here): no strip.
     expect(host.querySelector("[data-mission-strip]")).toBeNull();
-    // Four topics, each with its drawing; the situations carry Rohit.
-    expect(host.querySelectorAll("svg[data-art]")).toHaveLength(4);
+    // Four topics, each with its drawing; the situations carry Rohit. (Mentor's
+    // own ten topics, Dipak's call of 12 Dec 2026, are counted apart.)
+    expect(
+      [...host.querySelectorAll("svg[data-art]")].filter(
+        (art) => !art.closest('[aria-label="Dipak’s 10 topics"]'),
+      ),
+    ).toHaveLength(4);
     // No emoji after his hello: Mukta has none (an empty box, 17 Nov 2026).
     expect(COPY.hello).not.toMatch(/\p{Extended_Pictographic}/u);
   });
