@@ -206,6 +206,13 @@ class Person(Base):
         server_default=func.now(),
     )
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # Set when an audited merge folded this person into another (migration 0174; the
+    # person is then suspended). The merge's undo clears it.
+    merged_into_person_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("persons.id", name="fk_persons_merged_into_person_id_persons"),
+        nullable=True,
+    )
 
     provider_identities: Mapped[list[ProviderIdentity]] = relationship(
         back_populates="person",
@@ -288,6 +295,64 @@ class ProviderIdentity(Base):
     email: Mapped[str | None] = mapped_column(String(320), nullable=True)
 
     person: Mapped[Person] = relationship(back_populates="provider_identities")
+
+
+class PersonEmailSource(StrEnum):
+    """How an extra email address came to a person."""
+
+    # The person added it in Settings; it signs in only once its code proved the mailbox.
+    ADDED = "added"
+    # An audited merge moved another person's email here.
+    MERGE = "merge"
+    # An audited operator linked it.
+    OPERATOR = "operator"
+
+
+class PersonEmail(Base):
+    """An email address, besides ``persons.email``, that belongs to one person (migration
+    0174, owner 12 Dec 2026: one account, several sign-ins).
+
+    It signs the person in with an email code, and invitations and operator adds match it,
+    once ``verified_at`` is set or an audited merge or operator link vouched for it. A row
+    added in Settings is pending (its code is an ``email_login_codes`` challenge) until
+    the mailbox proves it; ``code_expires_at`` releases an abandoned one.
+    """
+
+    __tablename__ = "person_emails"
+    __table_args__ = (
+        CheckConstraint(
+            "length(trim(email)) > 3 AND email = lower(email) AND email LIKE '%_@_%'",
+            name="email_shape",
+        ),
+        CheckConstraint("source IN ('added', 'merge', 'operator')", name="source"),
+        CheckConstraint("revision >= 0", name="revision"),
+        Index("uq_person_emails_email", "email", unique=True),
+        Index("ix_person_emails_person_id", "person_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    person_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("persons.id", name="fk_person_emails_person_id_persons"),
+        nullable=False,
+    )
+    # Always stored lower-case (normalize_email(...).lower()).
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, server_default=func.now()
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    code_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    code_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+
+    @property
+    def signs_in(self) -> bool:
+        """Whether this address may sign its person in (proved, or vouched for)."""
+
+        return self.verified_at is not None or self.source != PersonEmailSource.ADDED.value
 
 
 class PasswordCredential(Base):
@@ -788,6 +853,8 @@ __all__ = [
     "IdentityCommandIdempotency",
     "OnboardingStatus",
     "Person",
+    "PersonEmail",
+    "PersonEmailSource",
     "PersonStatus",
     "ProviderAuthorizationTransaction",
     "ProviderAuthorizationTransactionStatus",

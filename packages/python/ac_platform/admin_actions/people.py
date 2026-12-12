@@ -23,6 +23,7 @@ from ac_platform.admin_actions.core import (
 )
 from ac_platform.identity.models import Person
 from ac_platform.identity.models import Session as IdentitySession
+from ac_platform.identity.person_emails import person_for_email
 from ac_platform.kernel.errors import (
     AuthorizationDenied,
     DomainError,
@@ -284,9 +285,8 @@ class InviteInput(TenantInput):
 
 async def _undo_for_new(ctx: Ctx, email: str, role: str) -> tuple[dict[str, Any] | None, str]:
     assert ctx.tenant_id is not None
-    person = await ctx.db.scalar(
-        select(Person).where(func.lower(Person.email) == email.lower()).limit(1)
-    )
+    # Main or linked address (person_emails), as the invite itself matched it.
+    person = await person_for_email(ctx.db, email)
     if person is not None and person.id in await members(ctx, ctx.tenant_id):
         return (
             {

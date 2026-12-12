@@ -170,6 +170,7 @@ def test_g1_model_registry_contains_every_migrated_table() -> None:
         "lead_email_messages",
         "lead_email_transitions",
         "lead_email_webhooks",
+        "person_emails",
         "lead_desk_leads",
         "lead_desk_events",
         "lead_desk_reps",

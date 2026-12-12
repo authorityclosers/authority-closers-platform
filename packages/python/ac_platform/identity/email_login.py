@@ -28,6 +28,7 @@ from ac_platform.identity.models import (
     Session as IdentitySession,
 )
 from ac_platform.identity.password_auth import EMAIL_MAX_LENGTH, normalize_email, utc_now
+from ac_platform.identity.person_emails import mark_used, owner_of
 from ac_platform.tenancy.models import (
     Membership,
     MembershipRole,
@@ -196,9 +197,14 @@ class EmailLoginCodeService:
             .where(EmailLoginCode.normalized_email == normalized_email)
             .with_for_update()
         )
-        person = await self.session.scalar(
-            select(Person).where(func.lower(Person.email) == normalized_email).with_for_update()
-        )
+        # The address may be a person's main one or an extra one they linked (owner, 12 Dec
+        # 2026: one account, several sign-ins). An address someone is still adding (its
+        # code not yet confirmed) signs nobody in and starts no new account.
+        owner = await owner_of(self.session, normalized_email, now=current, lock=True)
+        if owner.pending:
+            return None
+        person = owner.person
+        linked = owner.row
         accepted_consent = (
             _exact_consent(submitted_consent_version, required_consent_version)
             if consent_accepted
@@ -218,17 +224,98 @@ class EmailLoginCodeService:
             # Existing AC identities do not have their consent record rewritten
             # by a sign-in challenge. An unverified pre-registration identity
             # is the exception: mailbox proof may reclaim its untrusted password
-            # only after this challenge binds the current explicit consent.
-            account_consent = accepted_consent if person.email_verified_at is None else None
-            if person.email_verified_at is None and (
-                account_consent is None or age_attested is not True
-            ):
+            # only after this challenge binds the current explicit consent. An
+            # extra address proves only itself, never the main one.
+            unverified_main = linked is None and person.email_verified_at is None
+            account_consent = accepted_consent if unverified_main else None
+            if unverified_main and (account_consent is None or age_attested is not True):
                 return None
         else:
             if accepted_consent is None or age_attested is not True:
                 return None
             account_consent = accepted_consent
 
+        return await self._issue(
+            challenge,
+            normalized_email,
+            current,
+            account_consent=account_consent,
+            age_attested=age_attested,
+        )
+
+    async def begin_link(
+        self, *, email: str, now: datetime | None = None
+    ) -> IssuedEmailLoginCode | None:
+        """Send a code that proves a mailbox for Settings -> Add an email (person_emails).
+
+        The same challenge, limits and email as sign-in, but it carries no consent, so the
+        code cannot start a new account if it is typed on the sign-in screen instead.
+        """
+
+        normalized_email = normalize_email(email)
+        if len(normalized_email) > EMAIL_MAX_LENGTH:
+            return None
+        current = (now or utc_now()).astimezone(UTC)
+        challenge = await self.session.scalar(
+            select(EmailLoginCode)
+            .where(EmailLoginCode.normalized_email == normalized_email)
+            .with_for_update()
+        )
+        return await self._issue(
+            challenge, normalized_email, current, account_consent=None, age_attested=False
+        )
+
+    async def consume_link(self, *, email: str, code: str, now: datetime | None = None) -> bool:
+        """Whether ``code`` is the current code for ``email``; a match uses it up. Wrong codes
+        count against the same attempt limit as sign-in."""
+
+        normalized_email = normalize_email(email)
+        current = (now or utc_now()).astimezone(UTC)
+        challenge = await self._checked_challenge(normalized_email, code, current)
+        if challenge is None:
+            return False
+        challenge.consumed_at = current
+        await self.session.flush()
+        return True
+
+    async def _checked_challenge(
+        self, normalized_email: str, code: str, current: datetime
+    ) -> EmailLoginCode | None:
+        """The locked challenge when ``code`` matches it; None (and a counted attempt for a
+        wrong code) otherwise."""
+
+        if _CODE_PATTERN.fullmatch(code) is None:
+            return None
+        challenge = await self.session.scalar(
+            select(EmailLoginCode)
+            .where(EmailLoginCode.normalized_email == normalized_email)
+            .with_for_update()
+        )
+        if (
+            challenge is None
+            or challenge.consumed_at is not None
+            or challenge.expires_at <= current
+            or challenge.failed_attempts >= EMAIL_LOGIN_ATTEMPT_LIMIT
+        ):
+            return None
+        candidate = _code_hash(self.challenge_secret, normalized_email, code)
+        if not hmac.compare_digest(candidate, challenge.token_hash):
+            challenge.failed_attempts += 1
+            if challenge.failed_attempts >= EMAIL_LOGIN_ATTEMPT_LIMIT:
+                challenge.consumed_at = current
+            await self.session.flush()
+            return None
+        return challenge
+
+    async def _issue(
+        self,
+        challenge: EmailLoginCode | None,
+        normalized_email: str,
+        current: datetime,
+        *,
+        account_consent: str | None,
+        age_attested: bool,
+    ) -> IssuedEmailLoginCode | None:
         if challenge is not None:
             if current < challenge.issued_at + EMAIL_LOGIN_RESEND_AFTER:
                 return None
@@ -319,31 +406,19 @@ class EmailLoginCodeService:
     ) -> VerifiedEmailLogin:
         normalized_email = normalize_email(email)
         current = (now or utc_now()).astimezone(UTC)
-        if _CODE_PATTERN.fullmatch(code) is None:
-            return VerifiedEmailLogin(person=None)
-        challenge = await self.session.scalar(
-            select(EmailLoginCode)
-            .where(EmailLoginCode.normalized_email == normalized_email)
-            .with_for_update()
-        )
-        if (
-            challenge is None
-            or challenge.consumed_at is not None
-            or challenge.expires_at <= current
-            or challenge.failed_attempts >= EMAIL_LOGIN_ATTEMPT_LIMIT
-        ):
-            return VerifiedEmailLogin(person=None)
-        candidate = _code_hash(self.challenge_secret, normalized_email, code)
-        if not hmac.compare_digest(candidate, challenge.token_hash):
-            challenge.failed_attempts += 1
-            if challenge.failed_attempts >= EMAIL_LOGIN_ATTEMPT_LIMIT:
-                challenge.consumed_at = current
-            await self.session.flush()
+        challenge = await self._checked_challenge(normalized_email, code, current)
+        if challenge is None:
             return VerifiedEmailLogin(person=None)
 
-        person = await self.session.scalar(
-            select(Person).where(func.lower(Person.email) == normalized_email).with_for_update()
-        )
+        owner = await owner_of(self.session, normalized_email, now=current, lock=True)
+        if owner.pending:
+            # Someone is adding this address to their account and hasn't confirmed it:
+            # the code proves the mailbox but opens no account (Settings confirms it).
+            challenge.consumed_at = current
+            await self.session.flush()
+            return VerifiedEmailLogin(person=None)
+        person = owner.person
+        linked = owner.row
         if person is not None and person.status != PersonStatus.ACTIVE.value:
             challenge.consumed_at = current
             await self.session.flush()
@@ -400,6 +475,13 @@ class EmailLoginCodeService:
             challenge.consumed_at = current
             await self.session.flush()
             return VerifiedEmailLogin(person=None)
+        if linked is not None:
+            # An extra address of an existing account: it signs that account in and proves
+            # only itself (the main address and consent stay as they are).
+            await mark_used(linked, current)
+            challenge.consumed_at = current
+            await self.session.flush()
+            return VerifiedEmailLogin(person=person)
         first_mailbox_verification = person.email_verified_at is None
         previous_consent_version = person.consent_version
         previous_consented_at = person.consented_at
