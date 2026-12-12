@@ -71,3 +71,17 @@
     vertical-align: -0.05em;
   }
 }
+
+/* The New layout on a computer (owner, desktop bench, 12 Dec 2026: "wo
+   teddy bear nikaal dena", and less room above): the greeting alone, closer
+   to the top bar; the date sits at its right. Classic is unchanged. */
+@media (min-width: 900px) {
+  :global(html[data-ui="calm"]) .hello {
+    min-height: 48px;
+    margin: -8px 0 12px;
+  }
+
+  :global(html[data-ui="calm"]) .face {
+    display: none;
+  }
+}
