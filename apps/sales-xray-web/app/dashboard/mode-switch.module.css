@@ -218,3 +218,22 @@
     padding-inline: 12px;
   }
 }
+
+/* The New layout on a computer (owner, desktop bench, 12 Dec 2026: "ye
+   changer yahan achha hi nahi dikh raha"): Team | Me is a small, quiet tab
+   pair, 40 px high, on one row with Inbound | Cold and the date. 900 px and
+   the New layout only. */
+@media (min-width: 900px) {
+  :global(html[data-ui="calm"]) .switch[data-look="home"] {
+    flex: none;
+    grid-template-columns: repeat(2, 92px);
+    height: 40px;
+    box-sizing: border-box;
+  }
+
+  :global(html[data-ui="calm"]) .switch[data-look="home"] .option {
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: var(--sx-text-sm);
+  }
+}

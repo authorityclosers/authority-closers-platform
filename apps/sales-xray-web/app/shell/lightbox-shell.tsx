@@ -2410,6 +2410,13 @@ function LightboxShellFrame({
               >
                 <Search size={15} aria-hidden="true" />
                 {calmTeamHome ? "Search or jump" : "Search"}
+                {/* The New layout's wide bar says what it finds (desktop
+                    bench, 12 Dec 2026); Home keeps its own bar. */}
+                {calm && !calmTeamHome ? (
+                  <span className={styles.commandMore} aria-hidden="true">
+                    leads, calls and places
+                  </span>
+                ) : null}
                 <kbd aria-hidden="true">{shortcut}</kbd>
               </button>
             )}

@@ -3600,3 +3600,72 @@ body:has([data-select-bar]) .barAdd[data-float] {
 body:has([data-lead-head]) .barAdd[data-float] {
   display: none;
 }
+
+/* The New layout's top bar on a computer (owner, desktop bench, 12 Dec 2026):
+   the workspace's name is already at the top of the side panel, so the bar
+   shows the page's name alone; Search is a real, wide search field you can
+   see at once, saying what it finds. 900 px and the New layout only. */
+.commandMore {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  :global(html[data-ui="calm"]) .shell[data-ui="calm"] .topBar .contextRow {
+    display: none;
+  }
+
+  /* The bar is solid in the page's colour, with a soft edge under it: what
+     scrolls up slides under it and never sits against Search and Add. */
+  :global(html[data-ui="calm"]) .shell[data-ui="calm"] .topBar {
+    min-height: 64px;
+    background: var(--lx-paper) !important;
+  }
+
+  :global(html[data-ui="calm"]) .shell[data-ui="calm"] .topBar::after {
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 16px;
+    background: linear-gradient(var(--lx-paper), transparent);
+    content: "";
+    pointer-events: none;
+  }
+
+  :global(html[data-ui="calm"]) .shell[data-ui="calm"] .topBar .titleText {
+    font-size: var(--sx-text-xl);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  :global(html[data-ui="calm"]) .shell[data-ui="calm"] .topBar .commandButton {
+    width: clamp(260px, 30vw, 440px);
+    height: 40px;
+    gap: 10px;
+    padding: 0 8px 0 14px;
+    border: 1px solid var(--sx-line);
+    background: var(--sx-surface);
+    box-shadow: var(--sx-shadow-1);
+    color: var(--sx-muted);
+    font-weight: 500;
+    text-align: left;
+  }
+
+  :global(html[data-ui="calm"]) .shell[data-ui="calm"] .topBar .commandButton:hover {
+    border-color: var(--sx-line-strong, var(--sx-line));
+    background: var(--sx-surface);
+    color: var(--sx-ink-2);
+  }
+
+  :global(html[data-ui="calm"]) .shell[data-ui="calm"] .topBar .commandMore {
+    display: inline;
+    margin-left: -6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :global(html[data-ui="calm"]) .shell[data-ui="calm"] .topBar .commandButton kbd {
+    margin-left: auto;
+    background: var(--sx-fill);
+    box-shadow: none;
+  }
+}
