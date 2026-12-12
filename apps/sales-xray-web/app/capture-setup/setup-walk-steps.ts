@@ -3,6 +3,9 @@
  * tap"): which screens this phone shows, in which order, and where a walk
  * picks up again. Pure, so the gate decides without loading the screens.
  *
+ * One Android permission per screen (owner, 12 Dec 2026: "one permission per
+ * step, tap, tap, tap, done"): Phone, Call logs and Contacts are a screen each.
+ *
  * The order (STUDY.md §5): welcome, alerts, calls, recordings folder, battery
  * and Autostart, "Analyse my calls automatically", an optional test call, then
  * all set. What is granted is left out, and so is what this phone or build
@@ -23,7 +26,9 @@ import {
 export type WalkStep =
   | "welcome"
   | "alerts"
-  | "calls"
+  | "phone"
+  | "call_log"
+  | "contacts"
   | "recordings"
   | "battery"
   | "analyse"
@@ -34,7 +39,9 @@ export type AskStep = Exclude<WalkStep, "welcome" | "all_set">;
 
 export const ASK_STEPS: readonly AskStep[] = [
   "alerts",
-  "calls",
+  "phone",
+  "call_log",
+  "contacts",
   "recordings",
   "battery",
   "analyse",
@@ -47,7 +54,9 @@ export const isAsk = (step: WalkStep): step is AskStep =>
 /** The gate's rows each screen answers. The test call answers none. */
 export const STEP_KEYS: Readonly<Record<AskStep, readonly PermissionKey[]>> = {
   alerts: ["notifications"],
-  calls: ["phone", "callLog", "contacts"],
+  phone: ["phone"],
+  call_log: ["callLog"],
+  contacts: ["contacts"],
   recordings: ["recordings"],
   battery: ["battery"],
   analyse: ["autoAnalysis"],
@@ -56,7 +65,9 @@ export const STEP_KEYS: Readonly<Record<AskStep, readonly PermissionKey[]>> = {
 
 /** The screens someone who doesn't make calls on this phone never sees. */
 export const CALL_STEPS: ReadonlySet<AskStep> = new Set<AskStep>([
-  "calls",
+  "phone",
+  "call_log",
+  "contacts",
   "recordings",
   "battery",
   "test_call",
@@ -69,7 +80,9 @@ const CALL_KEYS: ReadonlySet<PermissionKey> = new Set(
 export const WALK_TELEMETRY: Readonly<Record<WalkStep, TelemetryStep>> = {
   welcome: "welcome",
   alerts: "notifications",
-  calls: "calls",
+  phone: "calls",
+  call_log: "calls",
+  contacts: "calls",
   recordings: "recordings",
   battery: "battery",
   analyse: "analyse",
@@ -80,14 +93,16 @@ export const WALK_TELEMETRY: Readonly<Record<WalkStep, TelemetryStep>> = {
 /** The Android ask a screen makes, as phone setup's prompt telemetry names it. */
 export const WALK_PROMPT: Readonly<Partial<Record<AskStep, FlowStep>>> = {
   alerts: "notifications",
-  calls: "calls",
+  phone: "calls",
+  call_log: "calls",
+  contacts: "calls",
   recordings: "recordings",
   battery: "battery",
 };
 
 /** The step that answers a row. */
 export function stepOf(key: PermissionKey): AskStep {
-  return ASK_STEPS.find((step) => STEP_KEYS[step].includes(key)) ?? "calls";
+  return ASK_STEPS.find((step) => STEP_KEYS[step].includes(key)) ?? "phone";
 }
 
 /**
@@ -149,10 +164,12 @@ export function stepOpen(step: AskStep, facts: WalkFacts): boolean {
   switch (step) {
     case "alerts":
       return has("notifications");
-    case "calls":
-      return (
-        facts.makesCalls && (has("phone") || has("callLog") || has("contacts"))
-      );
+    case "phone":
+      return facts.makesCalls && has("phone");
+    case "call_log":
+      return facts.makesCalls && has("callLog");
+    case "contacts":
+      return facts.makesCalls && has("contacts");
     case "recordings":
       return (
         facts.makesCalls &&

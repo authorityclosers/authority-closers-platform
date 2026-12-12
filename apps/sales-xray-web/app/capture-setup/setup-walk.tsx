@@ -21,19 +21,31 @@ import {
   BarChart3,
   BatteryCharging,
   Bell,
+  Check,
   ChevronLeft,
   FolderOpen,
+  History,
   Phone,
   PhoneCall,
+  Settings2,
+  UsersRound,
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 
 import type { SetupStatus } from "../leads/native-phone";
 import { Button } from "../ui/kit";
 import walk from "./setup-walk.module.css";
 import {
+  ASK_STEPS as ASK_ORDER,
   CALL_STEPS,
   WALK_STEP_KEY,
   WALK_WELCOMED_KEY,
@@ -70,6 +82,9 @@ export function WalkFrame({
   onBack,
   onClose,
   art,
+  glyph,
+  screen,
+  overlay,
   title,
   children,
   actions,
@@ -80,6 +95,12 @@ export function WalkFrame({
   onBack?: () => void;
   onClose?: () => void;
   art?: ReactNode;
+  /** The step's own moving glyph, over the title. */
+  glyph?: AskStep;
+  /** Which screen this is: a new one slides in. */
+  screen?: string;
+  /** Over the page, outside the sliding screen: the granted tick. */
+  overlay?: ReactNode;
   title: string;
   children?: ReactNode;
   actions: ReactNode;
@@ -106,7 +127,11 @@ export function WalkFrame({
               aria-label={`Step ${progress.index + 1} of ${progress.total}`}
             >
               {Array.from({ length: progress.total }, (_, at) => (
-                <li key={at} data-on={at <= progress.index ? "" : undefined} />
+                <li
+                  key={at}
+                  data-on={at <= progress.index ? "" : undefined}
+                  data-now={at === progress.index ? "" : undefined}
+                />
               ))}
             </ol>
             <span className={walk.count} aria-hidden="true">
@@ -129,7 +154,8 @@ export function WalkFrame({
           <span className={walk.spacer} />
         )}
       </div>
-      <div className={walk.body}>
+      <div className={walk.body} key={screen} data-screen={screen}>
+        {glyph ? <StepGlyph step={glyph} /> : null}
         <h1 id={titleId} className={walk.title}>
           {title}
         </h1>
@@ -137,20 +163,73 @@ export function WalkFrame({
         {art ? <div className={walk.art}>{art}</div> : null}
       </div>
       <div className={walk.actions}>{actions}</div>
+      {overlay}
     </>
   );
 }
 
 const WELCOME_ROWS: Readonly<
-  Record<AskStep, { icon: LucideIcon; label: string }>
+  Record<AskStep, { icon: LucideIcon; label: string; on: string }>
 > = {
-  alerts: { icon: Bell, label: "Alerts" },
-  calls: { icon: Phone, label: "Calls" },
-  recordings: { icon: FolderOpen, label: "Recordings" },
-  battery: { icon: BatteryCharging, label: "Battery" },
-  analyse: { icon: BarChart3, label: "Analyse calls" },
-  test_call: { icon: PhoneCall, label: "Test call" },
+  alerts: { icon: Bell, label: "Alerts", on: "Alerts on" },
+  phone: { icon: Phone, label: "Phone", on: "Phone allowed" },
+  call_log: { icon: History, label: "Call logs", on: "Work calls logged" },
+  contacts: { icon: UsersRound, label: "Contacts", on: "Contacts allowed" },
+  recordings: {
+    icon: FolderOpen,
+    label: "Recordings folder",
+    on: "Folder chosen",
+  },
+  battery: { icon: BatteryCharging, label: "Battery", on: "Battery set" },
+  analyse: { icon: BarChart3, label: "Analyse calls", on: "Analysis on" },
+  test_call: { icon: PhoneCall, label: "Test call", on: "Test call found" },
 };
+
+/** The step's glyph in a soft brand tile, moving its own way (bell rings, battery fills). */
+function StepGlyph({ step }: { step: AskStep }) {
+  const { icon: Icon } = WELCOME_ROWS[step];
+  return (
+    <span className={walk.glyph} data-glyph={step} aria-hidden="true">
+      <span className={walk.glyphHalo} />
+      <Icon size={30} strokeWidth={2} />
+    </span>
+  );
+}
+
+/** Android's question for each one-permission screen, as the phone words it. */
+const QUESTION: Readonly<Partial<Record<AskStep, string>>> = {
+  phone: "Allow Sales X-Ray to make and manage phone calls?",
+  call_log: "Allow Sales X-Ray to access your phone call logs?",
+  contacts: "Allow Sales X-Ray to access your contacts?",
+};
+
+/** Android's permission page a Fix lands on. */
+const PERMISSION_PAGE: Readonly<Partial<Record<AskStep, string>>> = {
+  phone: "Phone permission",
+  call_log: "Call logs permission",
+  contacts: "Contacts permission",
+};
+
+/** A step just granted: a green tick that pops and flies to the progress. */
+function Cheer({ step, onDone }: { step: AskStep; onDone: () => void }) {
+  return (
+    <div
+      className={walk.cheer}
+      role="status"
+      onAnimationEnd={(event) => {
+        if (event.animationName.includes("cheer-out")) onDone();
+      }}
+    >
+      <span className={walk.cheerBadge}>
+        <svg viewBox="0 0 52 52" aria-hidden="true">
+          <circle className={walk.cheerRing} cx={26} cy={26} r={23} />
+          <path className={walk.cheerTick} d="M15 27l7.5 7.5L37 19" />
+        </svg>
+      </span>
+      <span className={walk.cheerText}>{WELCOME_ROWS[step].on}</span>
+    </div>
+  );
+}
 
 /** The picture for a step on this phone. */
 export function artFor(
@@ -158,21 +237,21 @@ export function artFor(
   status: SetupStatus,
   {
     settings,
-    questions,
     phase,
   }: {
     settings: boolean;
-    questions: readonly string[];
     phase: "battery" | "autostart";
   },
 ): ArtProps | null {
   switch (step) {
     case "alerts":
       return { kind: settings ? "alerts-settings" : "alerts" };
-    case "calls":
-      return settings || !questions.length
-        ? { kind: "calls-settings" }
-        : { kind: "calls", questions };
+    case "phone":
+    case "call_log":
+    case "contacts":
+      return settings
+        ? { kind: "calls-settings", page: PERMISSION_PAGE[step] }
+        : { kind: "calls", questions: [QUESTION[step] ?? ""] };
     case "recordings":
       return status.recorder?.kind === "private"
         ? { kind: "recordings-private" }
@@ -209,8 +288,6 @@ export type SetupWalkProps = Readonly<{
   status: SetupStatus;
   /** Android won't ask again for this screen's question: Open settings. */
   settingsFor: (step: AskStep) => boolean;
-  /** Android's questions on the calls screen, in order. */
-  questions: readonly string[];
   /** The battery screen: battery first, then Autostart. */
   batteryPhase: "battery" | "autostart";
   /** The test call: not placed yet, waiting for its recording, or none found. */
@@ -224,7 +301,7 @@ export type SetupWalkProps = Readonly<{
   note?: string | null;
   /** The quiet button's spoken name: "Not now: Call log". */
   laterLabel: (step: AskStep) => string;
-  /** The calls screen's quiet button is "Log calls myself" (company workspace, call history to allow). */
+  /** The call log screen's quiet button is "Log calls myself" (company workspace, call history to allow). */
   logByHand?: boolean;
   onAsk: (step: AskStep) => void;
   onLater: (step: AskStep) => void;
@@ -232,6 +309,13 @@ export type SetupWalkProps = Readonly<{
   onShown: (step: WalkStep, index: number, total: number) => void;
   /** The walk ended: Go to Home, or nothing left to ask. */
   onEnd: () => void;
+  /**
+   * What is already on, ticked on the last screen. Opened from Settings with
+   * nothing left to ask, that screen alone shows: every tick, and Done.
+   */
+  granted?: readonly AskStep[];
+  /** The last screen's button: Go to Home after sign-in, Done from Settings. */
+  endLabel?: string;
 }>;
 
 export function SetupWalk(props: SetupWalkProps) {
@@ -248,10 +332,26 @@ export function SetupWalk(props: SetupWalkProps) {
   const ended = useRef(false);
   // Something was put off on the way: the end says so.
   const [putOff, setPutOff] = useState(false);
+  // Screens left with Not now: no tick for those.
+  const [passed, setPassed] = useState<ReadonlySet<AskStep>>(new Set());
   const later = (step: AskStep) => {
     if (step !== "test_call") setPutOff(true);
+    setPassed((value) => new Set([...value, step]));
     props.onLater(step);
   };
+  // A screen that closed because Android said yes: a green tick on the way
+  // to the next one (owner, 12 Dec 2026). Kept from the render before, as
+  // React allows, so no effect runs in between.
+  const [before, setBefore] = useState<WalkStep | null>(current);
+  const [cheer, setCheer] = useState<{ step: AskStep; n: number } | null>(null);
+  if (before !== current) {
+    setBefore(current);
+    if (before && isAsk(before) && !stillOpen(before) && !passed.has(before))
+      setCheer({ step: before, n: (cheer?.n ?? 0) + 1 });
+  }
+  const cheering = cheer ? (
+    <Cheer key={cheer.n} step={cheer.step} onDone={() => setCheer(null)} />
+  ) : null;
   const onEnd = useRef(props.onEnd);
   const onShown = useRef(props.onShown);
   useEffect(() => {
@@ -293,6 +393,7 @@ export function SetupWalk(props: SetupWalkProps) {
       <WalkFrame
         titleId={titleId}
         onBack={undefined}
+        screen="welcome"
         title={WELCOME.title}
         actions={
           <>
@@ -330,17 +431,26 @@ export function SetupWalk(props: SetupWalkProps) {
         }
       >
         <p className={walk.line}>{welcomeLine(asks.length)}</p>
-        <ul className={walk.plan}>
-          {asks.map((step) => {
+        <ol className={walk.plan}>
+          {asks.map((step, at) => {
             const { icon: Icon, label } = WELCOME_ROWS[step];
             return (
-              <li key={step}>
-                <Icon size={20} aria-hidden="true" />
+              <li
+                key={step}
+                style={{ "--at": at } as CSSProperties}
+                data-step={step}
+              >
+                <span className={walk.planIcon}>
+                  <Icon size={18} aria-hidden="true" />
+                </span>
                 {label}
+                <span className={walk.planCount} aria-hidden="true">
+                  {at + 1}
+                </span>
               </li>
             );
           })}
-        </ul>
+        </ol>
       </WalkFrame>
     );
   }
@@ -353,9 +463,21 @@ export function SetupWalk(props: SetupWalkProps) {
       : props.noCalls
         ? { ...ALL_SET, line: "Sales X-Ray is ready on this phone." }
         : ALL_SET;
+    // Every tick: what this walk turned on, and what was on already.
+    const ticked = [
+      ...new Set([
+        ...(props.granted ?? []),
+        ...asks.filter((step) => !stillOpen(step) && !passed.has(step)),
+      ]),
+    ].sort((a, b) => ASK_ORDER.indexOf(a) - ASK_ORDER.indexOf(b));
+    const waiting = asks.filter(
+      (step) => step !== "test_call" && (stillOpen(step) || passed.has(step)),
+    );
     return (
       <WalkFrame
         titleId={titleId}
+        screen="all_set"
+        overlay={cheering}
         title={words.title}
         art={almost ? null : <DoneArt />}
         actions={
@@ -364,11 +486,32 @@ export function SetupWalk(props: SetupWalkProps) {
             className={walk.primary}
             onClick={() => setCurrent(null)}
           >
-            {words.action}
+            {props.endLabel ?? words.action}
           </Button>
         }
       >
         <p className={walk.line}>{words.line}</p>
+        {ticked.length || waiting.length ? (
+          <ul className={walk.ticks}>
+            {ticked.map((step, at) => (
+              <li key={step} data-on="" style={{ "--at": at } as CSSProperties}>
+                <span className={walk.tick}>
+                  <Check size={14} strokeWidth={3} aria-hidden="true" />
+                </span>
+                {WELCOME_ROWS[step].on}
+              </li>
+            ))}
+            {waiting.map((step, at) => (
+              <li
+                key={step}
+                style={{ "--at": ticked.length + at } as CSSProperties}
+              >
+                <span className={walk.tick} />
+                {WELCOME_ROWS[step].label}: later
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </WalkFrame>
     );
   }
@@ -377,14 +520,12 @@ export function SetupWalk(props: SetupWalkProps) {
   const settings = props.settingsFor(step);
   const words: StepWords = stepWords(step, status, {
     settings,
-    dialogs: props.questions.length,
     phase: props.batteryPhase,
     test: props.test,
-    logByHand: step === "calls" && props.logByHand === true,
+    logByHand: step === "call_log" && props.logByHand === true,
   });
   const picture = artFor(step, status, {
     settings,
-    questions: props.questions,
     phase: props.batteryPhase,
   });
   const progress = { index, total: asks.length };
@@ -395,6 +536,8 @@ export function SetupWalk(props: SetupWalkProps) {
         titleId={titleId}
         progress={progress}
         onBack={goBack}
+        screen={step}
+        overlay={cheering}
         title={words.title}
         actions={
           <div className={walk.pair}>
@@ -440,6 +583,9 @@ export function SetupWalk(props: SetupWalkProps) {
       titleId={titleId}
       progress={progress}
       onBack={goBack}
+      glyph={step}
+      screen={`${step}${settings ? ":fix" : ""}`}
+      overlay={cheering}
       title={words.title}
       art={picture ? <WalkArt {...picture} /> : null}
       actions={
@@ -449,8 +595,10 @@ export function SetupWalk(props: SetupWalkProps) {
             className={walk.primary}
             disabled={props.busy}
             aria-busy={props.busy || undefined}
+            data-fix={settings ? "" : undefined}
             onClick={() => props.onAsk(step)}
           >
+            {settings ? <Settings2 size={18} aria-hidden="true" /> : null}
             {words.action}
           </Button>
           <Button
@@ -465,7 +613,9 @@ export function SetupWalk(props: SetupWalkProps) {
         </>
       }
     >
-      {words.line ? <p className={walk.line}>{words.line}</p> : null}
+      {words.line ? (
+        <p className={settings ? walk.fixLine : walk.line}>{words.line}</p>
+      ) : null}
       {step === "battery" ? (
         <ol className={walk.numbered}>
           {batteryLines(status).map((line, at) => (

@@ -25,7 +25,7 @@ import {
 } from "react";
 
 import { readCallAi, type CallAiSettings } from "../call-ai/call-ai-client";
-import { openCaptureSetup } from "../capture-setup/capture-setup-gate";
+import { openSetupStep } from "../capture-setup/permissions-gate";
 import { AlertsCard } from "../leads/alerts-card";
 import { readMe, type Desk } from "../leads/leads-client";
 import { inPhoneApp } from "../leads/native-phone";
@@ -206,9 +206,9 @@ export function SellingSettings() {
             icon={<PhoneCall size={18} />}
             title="Phone setup"
             action="Set up"
-            // The checked list that ends with a test call (ph1-37: Set up
-            // opened the older phone flow, which shows nothing once it's done).
-            onAction={() => openCaptureSetup()}
+            // The one setup panel, one permission a screen (owner, 12 Dec
+            // 2026); with nothing left it shows every tick and Done.
+            onAction={() => openSetupStep()}
           >
             Recording, folder and uploads, checked with a test call.
           </Line>

@@ -71,8 +71,23 @@ function Phone({ children }: { children: ReactNode }) {
 
 /** The ring round what to tap. */
 function Ring(props: { x: number; y: number; width: number; height: number }) {
+  const cx = props.x + props.width * 0.84;
+  const cy = props.y + props.height / 2;
   return (
-    <rect className={art.ring} {...props} rx={Math.min(props.height / 2, 14)} />
+    <>
+      <rect
+        className={art.ring}
+        {...props}
+        rx={Math.min(props.height / 2, 14)}
+      />
+      {/* A fingertip glides in and taps it, again and again. */}
+      <g transform={`translate(${cx} ${cy})`}>
+        <g className={art.touch}>
+          <circle className={art.ripple} r={9} />
+          <circle className={art.finger} r={7.5} />
+        </g>
+      </g>
+    </>
   );
 }
 
@@ -166,7 +181,7 @@ function Dialog({
       >
         Don&apos;t allow
       </text>
-      {bubble ? <Bubble x={176} y={allowY - 34} /> : null}
+      {bubble ? <Bubble x={186} y={allowY - 34} /> : null}
     </g>
   );
 }
@@ -259,7 +274,7 @@ export function artLabel(props: ArtProps): string {
     case "calls":
       return `Your phone asks: ${(props.questions ?? []).join(" Then: ")} Tap Allow each time.`;
     case "calls-settings":
-      return "Sales X-Ray's app settings, Permissions, Phone: tap Allow.";
+      return `Sales X-Ray's app settings, Permissions, ${(props.page ?? "Phone permission").replace(/ permission$/, "")}: tap Allow.`;
     case "recordings":
       return `The folder picker opens at ${(props.path ?? []).join(", ")}. Tap Use this folder.`;
     case "recordings-private":
@@ -335,7 +350,17 @@ function Picture(props: ArtProps): ReactNode {
               height={230}
               rx={20}
             />
-            <Dialog y={62} icon={Handset} lines={lines(first)} />
+            <Dialog
+              y={62}
+              icon={
+                /contact/i.test(first)
+                  ? Person
+                  : /log/i.test(first)
+                    ? List
+                    : Handset
+              }
+              lines={lines(first)}
+            />
           </Phone>
         );
       return (
@@ -382,7 +407,7 @@ function Picture(props: ArtProps): ReactNode {
     case "calls-settings":
       return (
         <Phone>
-          <Header title="Phone permission" />
+          <Header title={props.page ?? "Phone permission"} />
           {["Allow", "Ask every time", "Don't allow"].map((label, at) => (
             <g key={label}>
               <circle
