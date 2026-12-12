@@ -13,6 +13,13 @@
  */
 import { useEffect, useState } from "react";
 
+import {
+  readClips,
+  readTranscript,
+  type LessonClip,
+  type TranscriptLine,
+} from "./answer-clips";
+
 export const VIDEOS_PATH = "/v1/sales-xray/ask-dipak/videos";
 
 export type LessonVideoFile = {
@@ -21,9 +28,16 @@ export type LessonVideoFile = {
   /** Whole seconds, for the time on the poster. */
   seconds: number;
   captions?: { src: string; lang: string; label: string };
+  /** "dipak": his own recording; "ai": made with AI, and labelled so. */
+  recorded?: "dipak" | "ai";
+  /** The recording's own name ("I will get back to you"). */
+  title?: string;
+  /** Its lines with their times, and the points inside it (answer-clips.ts). */
+  transcript?: readonly TranscriptLine[];
+  clips?: readonly LessonClip[];
 };
 
-type Videos = Readonly<Record<string, LessonVideoFile>>;
+export type Videos = Readonly<Record<string, LessonVideoFile>>;
 
 const NONE: Videos = Object.freeze({});
 // A same-origin path or an https address, as the server allows.
@@ -57,7 +71,23 @@ export function fromServed(raw: unknown): Videos {
       seconds < 1
     )
       continue;
-    out[id] = { src, poster, seconds };
+    const transcript = readTranscript(item.transcript, seconds);
+    const clips = readClips(item.clips, seconds);
+    out[id] = {
+      src,
+      poster,
+      seconds,
+      ...(item.recorded === "dipak" || item.recorded === "ai"
+        ? { recorded: item.recorded }
+        : {}),
+      ...(typeof item.title === "string" &&
+      item.title.trim() &&
+      item.title.length <= 120
+        ? { title: item.title.trim() }
+        : {}),
+      ...(transcript.length ? { transcript } : {}),
+      ...(clips.length ? { clips } : {}),
+    };
   }
   return out;
 }
@@ -89,8 +119,8 @@ export function forgetVideos() {
   asked = null;
 }
 
-/** A lesson's approved video, or null: while asking, when off, or when it has none. */
-export function useLessonVideoFile(id: string): LessonVideoFile | null {
+/** Every approved video, or null while asking. */
+export function useLessonVideos(): Videos | null {
   const [videos, setVideos] = useState<Videos | null>(null);
   useEffect(() => {
     let live = true;
@@ -101,5 +131,10 @@ export function useLessonVideoFile(id: string): LessonVideoFile | null {
       live = false;
     };
   }, []);
-  return videos?.[id] ?? null;
+  return videos;
+}
+
+/** A lesson's approved video, or null: while asking, when off, or when it has none. */
+export function useLessonVideoFile(id: string): LessonVideoFile | null {
+  return useLessonVideos()?.[id] ?? null;
 }

@@ -1,0 +1,302 @@
+/* The clip under an answer: a 16:9 player with its controls on the picture,
+   the transcript piece under it, then chips for the rest of the lesson. */
+.clip {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 4px;
+  padding: 12px;
+  border: 1px solid var(--sx-line);
+  border-radius: 18px;
+  background: var(--sx-surface);
+  min-width: 0;
+  /* On the picture, the same in light and dark: white on a dark veil. */
+  --clip-on-media: white;
+  --clip-veil: color-mix(in oklab, black 56%, transparent);
+  --clip-veil-deep: color-mix(in oklab, black 72%, transparent);
+  --clip-track: color-mix(in oklab, white 35%, transparent);
+  --clip-button: color-mix(in oklab, white 94%, transparent);
+  --clip-button-ink: color-mix(in oklab, black 82%, var(--sx-accent));
+}
+
+.head {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kicker {
+  color: var(--sx-accent);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.title {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+  font-weight: 650;
+}
+
+.stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 12px;
+  background: black;
+  isolation: isolate;
+}
+
+.media {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.clip .tap {
+  position: absolute;
+  inset: 0 0 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.tap:focus-visible,
+.sound:focus-visible,
+.small:focus-visible,
+.chip:focus-visible,
+.lines button:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
+
+.big {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--clip-button);
+  color: var(--clip-button-ink);
+  box-shadow: var(--sx-shadow-float);
+  transition: transform var(--sx-dur-base) var(--sx-ease-out);
+}
+
+.big svg {
+  margin-left: 2px;
+}
+
+.tap:active .big {
+  transform: scale(0.94);
+}
+
+.clip .sound {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--clip-veil);
+  color: var(--clip-on-media);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+}
+
+.clip[data-playing] .sound[data-muted] {
+  animation: nudge 2.4s var(--sx-ease-out) 1s 2;
+}
+
+@keyframes nudge {
+  0%,
+  100% {
+    transform: none;
+  }
+  8% {
+    transform: scale(1.06);
+  }
+  16% {
+    transform: none;
+  }
+}
+
+.bar {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 10px 0 4px;
+  background: linear-gradient(to top, var(--clip-veil-deep), transparent);
+  color: var(--clip-on-media);
+}
+
+.clip .small {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.seek {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+
+.seek::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--clip-on-media) var(--done, 0%),
+    var(--clip-track) var(--done, 0%)
+  );
+}
+
+.seek::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--clip-on-media) var(--done, 0%),
+    var(--clip-track) var(--done, 0%)
+  );
+}
+
+.seek::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--clip-on-media);
+  appearance: none;
+}
+
+.seek::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--clip-on-media);
+}
+
+.time {
+  flex: none;
+  font-size: var(--sx-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.lines {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lines[data-long] {
+  max-height: 10.5em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.clip .lines button {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--lx-leading-devanagari, 1.6);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background var(--sx-dur-base) var(--sx-ease-out),
+    color var(--sx-dur-base) var(--sx-ease-out);
+}
+
+.clip .lines button[data-said] {
+  background: var(--sx-accent-soft);
+  color: var(--sx-ink);
+}
+
+.at {
+  padding-top: 1px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.more {
+  display: flex;
+  gap: 8px;
+  margin: 0 -12px;
+  padding: 0 12px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.more::-webkit-scrollbar {
+  display: none;
+}
+
+.clip .chip {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.clip .chip[data-strong] {
+  border-color: transparent;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+  font-weight: 600;
+}
+
+.note {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clip[data-playing] .sound[data-muted] {
+    animation: none;
+  }
+}
