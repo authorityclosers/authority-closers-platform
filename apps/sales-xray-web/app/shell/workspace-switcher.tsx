@@ -58,6 +58,7 @@ export function WorkspaceSwitcher({
   personPhotoUrl = null,
   personEmail = null,
   branding = null,
+  inHomeBar = false,
   pending,
   open,
   setOpen,
@@ -77,6 +78,7 @@ export function WorkspaceSwitcher({
   personEmail?: string | null;
   /** The selected workspace's logo, when it has one. */
   branding?: Branding | null;
+  inHomeBar?: boolean;
   pending: boolean;
   open: boolean;
   setOpen: (next: boolean) => void;
@@ -161,8 +163,19 @@ export function WorkspaceSwitcher({
           {waiting ? <i className={styles.dot} /> : null}
         </span>
         <span className={styles.copy}>
-          <b>{workspaceName(shown)}</b>
-          <small>{workspaceShortLine(shown)}</small>
+          {inHomeBar ? (
+            <>
+              <small>Workspace</small>
+              <b>
+                {workspaceName(shown)} · {workspaceShortLine(shown)}
+              </b>
+            </>
+          ) : (
+            <>
+              <b>{workspaceName(shown)}</b>
+              <small>{workspaceShortLine(shown)}</small>
+            </>
+          )}
         </span>
         <ChevronsUpDown
           size={14}

@@ -1,0 +1,9 @@
+@media (min-width: 900px) {
+  .title {
+    font: var(--sx-text-title);
+  }
+
+  .headline {
+    font: var(--sx-text-headline);
+  }
+}

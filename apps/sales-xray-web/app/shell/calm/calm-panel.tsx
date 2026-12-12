@@ -242,6 +242,9 @@ export function CalmPanel({
           {section.key === "results" ? extra : null}
         </div>
       ))}
+      {sections.some((section) => section.key === "shortcuts") ? (
+        <div data-calm-home-panel="" />
+      ) : null}
       {setupHref ? (
         <div className={styles.panelFoot}>
           <ScreenLink
