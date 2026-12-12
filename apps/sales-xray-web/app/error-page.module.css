@@ -317,3 +317,113 @@
     animation: none;
   }
 }
+
+/* The whole app's error (global-error.tsx; owner, live bench, 12 Dec 2026:
+   "immersive, taaki bore na ho jaaye koi"): it replaces the document, so it
+   brings its own type and fills the screen, two slow soft lights drifting
+   behind the dropped call. */
+.globalBody {
+  margin: 0;
+  background: var(--lx-paper, var(--sx-paper));
+  color: var(--lx-ink);
+  font-family:
+    "Plus Jakarta Sans Variable",
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.global {
+  position: relative;
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  overflow: hidden;
+  padding: max(24px, env(safe-area-inset-top, 0px)) 16px
+    max(24px, env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+}
+
+.glow {
+  position: absolute;
+  width: 70vmax;
+  height: 70vmax;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--lx-teal) 22%, transparent),
+    transparent
+  );
+  filter: blur(8px);
+  pointer-events: none;
+  animation: drift 14s ease-in-out infinite alternate;
+}
+
+.glow:nth-of-type(1) {
+  top: -30vmax;
+  left: -25vmax;
+}
+
+.glow:nth-of-type(2) {
+  right: -30vmax;
+  bottom: -35vmax;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--lx-success, var(--lx-teal)) 16%, transparent),
+    transparent
+  );
+  animation-duration: 18s;
+  animation-direction: alternate-reverse;
+}
+
+.globalCard {
+  position: relative;
+  border-color: color-mix(in oklab, var(--lx-ink) 8%, transparent);
+  background:
+    radial-gradient(
+      120% 60% at 50% 0%,
+      color-mix(in oklab, var(--lx-teal) 12%, transparent),
+      transparent 70%
+    ),
+    color-mix(in oklab, var(--lx-surface) 86%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 70%, transparent),
+    0 30px 60px -30px color-mix(in oklab, var(--lx-ink) 35%, transparent);
+}
+
+.globalCard .eyebrow {
+  color: var(--lx-teal);
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.globalCard h1 {
+  font-family: inherit;
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  line-height: var(--sx-leading-28);
+  margin-top: 0;
+}
+
+.globalCard :is(.primary, .secondary) {
+  font-family: inherit;
+}
+
+@keyframes drift {
+  to {
+    transform: translate(8vmax, 6vmax) scale(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glow {
+    animation: none;
+  }
+}
