@@ -407,7 +407,9 @@ it("lifts each card into its row by translate, so one coming or going moves no o
 
 // Competitor teardown 12 (1 Nov 2026): a new enquiry is a one-line pill with
 // its Call now in it, never a sheet over the list; the X is "Later".
-it("keeps a new enquiry's Call now in its one-line pill", async () => {
+it("drops a new enquiry in at the top of any page, with Call now and its Later", async () => {
+  // Owner, 12 Dec 2026: "new leads should get a top side popup with great
+  // animations and engaging instead of this down toast".
   const call = vi.fn();
   const later = vi.fn(async () => {});
   await act(async () =>
@@ -423,21 +425,27 @@ it("keeps a new enquiry's Call now in its one-line pill", async () => {
       timeout: 0,
     }),
   );
-  const pill = host.querySelector<HTMLButtonElement>(
-    '[aria-expanded="false"]',
-  )!;
-  expect(pill.textContent).toBe("New enquiry · Asha Fictional · Meta");
-  const now = [...host.querySelectorAll("button")].find(
+  const island = document.body.querySelector("[data-lead-island]")!;
+  expect(island.getAttribute("aria-label")).toBe(
+    "New enquiry · Asha Fictional · Meta",
+  );
+  expect(island.textContent).toContain("Asha Fictional");
+  // Not in the corner as well.
+  expect(host.textContent).not.toContain("Asha Fictional");
+  const now = [...island.querySelectorAll("button")].find(
     (button) => button.textContent === "Call now",
   )!;
   await act(async () => now.click());
   expect(call).toHaveBeenCalledTimes(1);
-  // It stays until the page or the person closes it.
-  expect(host.textContent).toContain("New enquiry · Asha Fictional");
-  await act(async () => close().click());
+  const laterButton = [...island.querySelectorAll("button")].find(
+    (button) => button.textContent === "Later",
+  )!;
+  await act(async () => laterButton.click());
   expect(later).toHaveBeenCalledTimes(1);
-  expect(host.textContent).not.toContain("New enquiry");
+  await act(async () => new Promise((done) => setTimeout(done, 500)));
+  expect(document.body.querySelector("[data-lead-island]")).toBeNull();
 });
+
 it("on a phone page with a dock, new leads and work are one line in it; problems keep the corner", async () => {
   // Competitor teardown 12; the orchestrator, 1 Nov 2026: "Varun Chauhan is
   // your lead now" covered the second row's Open on Follow-ups at 360 px.
@@ -480,8 +488,11 @@ it("on a phone page with a dock, new leads and work are one line in it; problems
     });
     const docked = page.querySelector("[data-notice-dock]")!;
     // One line each, with its action, and the work alert's words only on a tap.
-    expect(docked.textContent).toContain("New enquiry · Asha Fictional · Meta");
-    expect(docked.textContent).toContain("Call now");
+    // A new enquiry drops in at the top instead (owner, 12 Dec 2026).
+    expect(docked.textContent).not.toContain("Asha Fictional");
+    expect(
+      document.body.querySelector("[data-lead-island]")?.textContent,
+    ).toContain("Asha Fictional");
     expect(docked.textContent).toContain("Varun Fictional is your lead now");
     expect(docked.textContent).toContain("Open lead");
     expect(docked.textContent).not.toContain("New from your website form.");
@@ -492,7 +503,6 @@ it("on a phone page with a dock, new leads and work are one line in it; problems
     expect(host.textContent).not.toContain("Varun Fictional");
     // Without the dock (a computer, or another page) they go back to the corner.
     await act(async () => pageRoot.unmount());
-    expect(host.textContent).toContain("New enquiry · Asha Fictional · Meta");
     expect(host.textContent).toContain("Varun Fictional is your lead now");
   } finally {
     await act(async () => {

@@ -70,12 +70,16 @@ it("shows a normal alert as a corner card that leaves by itself", async () => {
       action: { label: "Call", href: "/leads" },
     }),
   );
-  const card = host.querySelector('[aria-live="polite"] [role="status"]');
-  expect(card?.textContent).toContain("New lead: Priya Sample");
+  // A new lead drops in at the top of the page (owner, 12 Dec 2026).
+  const card = document.body.querySelector("[data-lead-island]");
+  expect(card?.getAttribute("aria-label")).toBe("New lead: Priya Sample");
+  expect(card?.textContent).toContain("Priya Sample");
   expect(card?.querySelector('a[href="/leads"]')?.textContent).toBe("Call");
   expect(haptic).toHaveBeenCalledWith("tap");
-  await act(async () => vi.advanceTimersByTime(8_000));
-  expect(host.querySelector('[role="status"]')).toBeNull();
+  // Its seconds run out, then it shrinks into the bell.
+  await act(async () => vi.advanceTimersByTime(7_100));
+  await act(async () => vi.advanceTimersByTime(900));
+  expect(document.body.querySelector("[data-lead-island]")).toBeNull();
 });
 
 it("raises the same alert again without a second buzz", async () => {
@@ -83,7 +87,11 @@ it("raises the same alert again without a second buzz", async () => {
   await act(async () => raiseAlert(alert));
   await act(async () => raiseAlert({ ...alert, title: "2 new leads" }));
   expect(haptic).toHaveBeenCalledOnce();
-  expect(host.textContent).toContain("2 new leads");
+  expect(
+    document.body
+      .querySelector("[data-lead-island]")
+      ?.getAttribute("aria-label"),
+  ).toBe("2 new leads");
 });
 
 // Urgent: a larger card in the middle with the one thing to do.
