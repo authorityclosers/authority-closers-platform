@@ -71,6 +71,8 @@ async function submit(selector = "form") {
 }
 
 beforeEach(() => {
+  // The "Last used" tag reads this device's storage; each test starts with none.
+  window.localStorage.clear();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -999,6 +1001,34 @@ describe("when the sign-in window is blocked", () => {
         .click(),
     );
     expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+});
+
+describe("Last used", () => {
+  it("tags the way in this device used last, and says any account email works", async () => {
+    window.localStorage.setItem("sx.lastSignIn", "google");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(config)),
+    );
+    await act(async () =>
+      root.render(<AccountAuth onAuthenticated={vi.fn()} />),
+    );
+    await flush();
+    const google = host.querySelector('button[data-provider="google"]');
+    expect(google?.textContent).toContain("Last used");
+    expect(host.textContent).toContain("Any email on your account works.");
+    await act(async () => root.unmount());
+    window.localStorage.setItem("sx.lastSignIn", "email");
+    root = createRoot(host);
+    await act(async () =>
+      root.render(<AccountAuth onAuthenticated={vi.fn()} />),
+    );
+    await flush();
+    expect(
+      host.querySelector('button[data-provider="google"]')?.textContent,
+    ).not.toContain("Last used");
+    expect(host.textContent).toMatch(/Last used\s*We’ll email you/);
   });
 });
 

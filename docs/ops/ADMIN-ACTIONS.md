@@ -61,8 +61,18 @@ ac-admin action run people.set_role '{"tenant_id": "<org>", "person_id": "<perso
 ac-admin action run admin.undo '{"run_id": "<run_id from the answer>"}' --apply --reason "wrong person"
 ac-admin action run org.set_logo '{"tenant_id": "<org>"}' --file image_base64=logo.png --apply --reason "client sent new logo"
 ac-admin action run person.set_photo '{"person_id": "<person>"}' --file image_base64=photo.jpg --apply --reason "asked by Ketan"
+ac-admin action run people.merge '{"keep_person_id": "<keep>", "merge_person_id": "<duplicate>"}'   # dry run: what moves
+ac-admin action run people.merge '{"keep_person_id": "<keep>", "merge_person_id": "<duplicate>"}' --apply --reason "one person, two accounts" --snapshot-reference "<snapshot>"
+ac-admin action run people.link_email '{"person_id": "<person>", "email": "work@company.example"}' --apply --reason "confirmed with the person"
 ac-admin action run people.view_as '{"tenant_id": "<org>", "person_id": "<person>"}'   # owner only, audited
 ```
+
+`people.merge` (superadmin) moves the duplicate's memberships, leads, tasks, meetings,
+call recordings, routing-rule targets, sign-ins and password to the kept person. The
+duplicate's email becomes the kept person's second sign-in, and the duplicate is suspended
+with `merged_into_person_id` set and signed out. Staging and production always need a
+snapshot reference. `admin.undo {"run_id"}` puts everything back except the ended
+sessions.
 
 ## Adding an action
 

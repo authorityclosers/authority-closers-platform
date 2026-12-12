@@ -731,6 +731,34 @@
   display: grid;
   gap: 10px;
 }
+/* "Last used": the way in this device used last (12 Dec 2026). */
+.lastUsed {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 8px;
+  border-radius: var(--lx-radius-pill);
+  background: var(--lx-home-emerald-soft);
+  color: var(--lx-home-emerald);
+  font-size: var(--sx-text-2xs, 11px);
+  font-weight: 650;
+  line-height: 1;
+}
+.google .lastUsed {
+  position: absolute;
+  right: 12px;
+}
+.emailHint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--lx-muted);
+  font-size: var(--sx-text-xs);
+  text-align: center;
+}
 /* Apple's button is black on light screens and white on dark ones (its sign-in
    button rules): ink on paper, which the theme already swaps. Facebook keeps the
    neutral button with its blue mark, like Google. No colour of their own here. */
