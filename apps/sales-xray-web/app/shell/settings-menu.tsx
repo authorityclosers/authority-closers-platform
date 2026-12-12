@@ -64,7 +64,7 @@ import { createPortal } from "react-dom";
 
 import type { Allowance } from "../acquisition-client";
 import { useSalesXraySignOut } from "../account-navigation";
-import { openBugReportFromMenu } from "../bug-report/open";
+import { openBugReportFromMenu, reportShortcut } from "../bug-report/open";
 import { UpdateRating } from "../feedback/update-rating";
 import { useFirstCallGuideSwitch } from "../guide-toggle";
 import { phoneCallsOpener, useInApp } from "../in-app-client";
@@ -727,7 +727,20 @@ export function SettingsMenu({
           badge={unseen > 0 ? `${unseen} new` : undefined}
           onClick={() => setView("news")}
         />
-        {/* Report a bug sits in the top row now (owner, 11 Dec 2026). */}
+        {/* On a phone, Report a bug sits in the top row (owner, 11 Dec 2026);
+            a computer keeps this row and its shortcut (owner, 23 Oct 2026). */}
+        {phone ? null : (
+          <Row
+            icon={<Bug size={17} />}
+            label="Report a problem"
+            shortcut={reportShortcut()}
+            onClick={() => {
+              // Before the sheet starts closing: the picture leaves it out.
+              openBugReportFromMenu();
+              onClose();
+            }}
+          />
+        )}
         <Row
           icon={<LifeBuoy size={17} />}
           label="Help & support"
