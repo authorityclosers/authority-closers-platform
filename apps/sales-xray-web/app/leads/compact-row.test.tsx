@@ -520,3 +520,33 @@ it("keeps the card in Select, its face the tick", async () => {
   ).toBe("true");
   expect(host.querySelector("[data-picked]")).not.toBeNull();
 });
+
+// Owner, live bench, 12 Dec 2026: by the seller's name, their own photo when
+// they set one; no stand-in icon when they haven't.
+it("puts the seller's own photo by their name, and no icon without one", async () => {
+  const draw = (photo: string | null) =>
+    act(async () =>
+      root.render(
+        <ul>
+          <LeadLine
+            row={{ ...row, owner_photo_url: photo } as LeadRow}
+            onOpen={() => undefined}
+            actions={{ onTap: () => undefined }}
+            compact
+            showOwner
+          />
+        </ul>,
+      ),
+    );
+  await draw(null);
+  const bare = host.querySelector('[class*="leadOwnerWord"]')!;
+  expect(bare.querySelector("svg, img")).toBeNull();
+  expect(bare.textContent).toBe("· Fictional");
+
+  await draw("data:image/gif;base64,R0lGODlhAQABAAAAACw=");
+  const face = host.querySelector('[class*="leadOwnerWord"]')!;
+  expect(face.querySelector("img")?.getAttribute("src")).toBe(
+    "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+  );
+  expect(face.textContent).toBe("· Fictional");
+});
