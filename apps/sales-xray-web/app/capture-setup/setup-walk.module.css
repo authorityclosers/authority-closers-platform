@@ -116,16 +116,37 @@
   line-height: var(--sx-leading-20);
 }
 
+/* One skeleton for every screen, everything on the centre line: the stage,
+   then the icon and title on one line, then the words. Only what changes
+   fades; nothing slides, so the eye stays put (owner, 12 Dec 2026). */
 .body {
   position: relative;
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   gap: 12px;
-  animation: screen-in 420ms var(--sx-ease-out) both;
   flex: 1 0 auto;
   width: min(440px, 100%);
   margin: 0 auto;
-  padding: 12px 0 16px;
+  padding: 8px 0 16px;
+  text-align: center;
+}
+
+.body > :not(.stage) {
+  animation: words-in 360ms var(--sx-ease-out) both;
+}
+
+.stage {
+  height: clamp(260px, 51dvh, 460px);
+  margin-bottom: 8px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 40px;
 }
 
 .title {
@@ -138,9 +159,16 @@
   text-wrap: balance;
 }
 
+.head:has(.glyph) .title {
+  font-size: var(--sx-text-xl);
+  line-height: var(--sx-leading-28);
+}
+
 .line {
-  margin: 0;
+  margin: 0 auto;
+  max-width: 34ch;
   color: var(--sx-ink-2);
+  text-wrap: balance;
   font-size: var(--sx-text-md);
   line-height: var(--sx-leading-24);
 }
@@ -166,8 +194,10 @@
 /* Battery, then Autostart: the line to do now is the strong one. */
 .numbered {
   display: grid;
+  align-self: center;
   gap: 6px;
   margin: 0;
+  text-align: left;
   padding-left: 22px;
   color: var(--sx-ink-2);
   font-size: var(--sx-text-md);
@@ -190,10 +220,10 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 64px;
-  height: 64px;
-  margin-bottom: 2px;
-  border-radius: 20px;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
   background: linear-gradient(
     150deg,
     color-mix(in oklab, var(--sx-accent) 16%, var(--sx-surface)),
@@ -212,9 +242,9 @@
 
 .glyphHalo {
   position: absolute;
-  inset: -6px;
+  inset: -4px;
   border: 1.5px solid color-mix(in oklab, var(--sx-accent) 35%, transparent);
-  border-radius: 26px;
+  border-radius: 16px;
   opacity: 0;
   animation: halo 2.4s var(--sx-ease-out) 500ms infinite;
 }
@@ -244,7 +274,8 @@
 
 /* "Android stopped asking": a gentle fix, not an error. */
 .fixLine {
-  margin: 0;
+  margin: 0 auto;
+  max-width: 38ch;
   padding: 12px 14px;
   border-radius: var(--sx-radius-md);
   background: var(--sx-tone-action-soft);
@@ -256,6 +287,7 @@
 /* The welcome's list: what the walk will ask, in order. */
 .plan {
   display: grid;
+  text-align: left;
   gap: 8px;
   margin: 4px 0 0;
   padding: 0;
@@ -300,7 +332,9 @@
 /* The end: every tick, one after another. */
 .ticks {
   display: grid;
+  align-self: center;
   gap: 6px;
+  text-align: left;
   margin: 4px 0 0;
   padding: 0;
   list-style: none;
@@ -340,37 +374,108 @@
   animation-delay: calc(var(--at, 0) * 90ms + 260ms);
 }
 
-/* Granted: a green tick pops in the middle and lifts away to the progress. */
+/* Granted: the page softens, a green tick springs up with a burst of
+   sparks and a chime, then everything fades as the next screen shows. */
 .cheer {
   position: fixed;
-  top: 42%;
-  left: 50%;
-  z-index: 2;
+  inset: 0;
+  z-index: 3;
   display: grid;
+  place-content: center;
   justify-items: center;
-  gap: 10px;
+  gap: 16px;
   pointer-events: none;
-  transform: translate(-50%, -50%);
+  background: color-mix(in oklab, var(--sx-paper) 64%, transparent);
+  backdrop-filter: blur(8px);
   animation:
-    cheer-in 360ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
-    cheer-out 420ms var(--sx-ease-in) 900ms forwards;
+    cheer-in 220ms var(--sx-ease-out) both,
+    cheer-out 300ms var(--sx-ease-in) 900ms forwards;
+}
+
+/* A soft green light blooms from the middle behind the tick. */
+.cheerWash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 50% 46%,
+    color-mix(in oklab, var(--sx-accent) 30%, transparent) 0%,
+    color-mix(in oklab, var(--sx-accent) 10%, transparent) 34%,
+    transparent 62%
+  );
+  animation: wash 900ms var(--sx-ease-out) both;
 }
 
 .cheerBadge {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 88px;
-  height: 88px;
+  width: 104px;
+  height: 104px;
   border-radius: 50%;
-  background: var(--sx-accent);
+  background: radial-gradient(
+    circle at 34% 26%,
+    color-mix(in oklab, var(--sx-accent) 62%, var(--sx-surface)) 0%,
+    var(--sx-accent) 52%,
+    color-mix(in oklab, var(--sx-accent) 82%, var(--sx-ink)) 100%
+  );
   box-shadow:
-    0 0 0 10px color-mix(in oklab, var(--sx-accent) 18%, transparent),
-    0 18px 40px -14px color-mix(in oklab, var(--sx-accent) 80%, transparent);
+    0 0 0 12px color-mix(in oklab, var(--sx-accent) 16%, transparent),
+    0 20px 44px -14px color-mix(in oklab, var(--sx-accent) 85%, transparent);
+  animation: badge-pop 460ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 .cheerBadge svg {
-  width: 60px;
-  height: 60px;
+  position: relative;
+  width: 66px;
+  height: 66px;
+}
+
+/* Two rings ripple out from the badge, the second a beat later. */
+.shock {
+  position: absolute;
+  inset: 0;
+  border: 2px solid color-mix(in oklab, var(--sx-accent) 70%, transparent);
+  border-radius: 50%;
+  opacity: 0;
+  animation: shock 720ms var(--sx-ease-out) 60ms both;
+}
+
+.shock[data-late] {
+  border-width: 1.5px;
+  animation-delay: 200ms;
+}
+
+.cheerCount {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  animation: words-in 280ms var(--sx-ease-out) 260ms both;
+}
+
+.spark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: var(--sx-accent);
+  opacity: 0;
+  animation: spark 640ms var(--sx-ease-out) 90ms both;
+}
+
+.spark:nth-child(3n) {
+  --far: -70px;
+}
+
+.spark:nth-child(even) {
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  background: color-mix(in oklab, var(--sx-accent) 55%, var(--sx-surface));
 }
 
 .cheerRing {
@@ -380,7 +485,7 @@
   stroke-dasharray: 145;
   stroke-dashoffset: 145;
   opacity: 0.5;
-  animation: draw 520ms var(--sx-ease-out) 80ms forwards;
+  animation: draw 420ms var(--sx-ease-out) 40ms forwards;
 }
 
 .cheerTick {
@@ -391,11 +496,12 @@
   stroke-linejoin: round;
   stroke-dasharray: 34;
   stroke-dashoffset: 34;
-  animation: draw 340ms var(--sx-ease-out) 220ms forwards;
+  animation: draw 280ms var(--sx-ease-out) 140ms forwards;
 }
 
 .cheerText {
-  padding: 6px 14px;
+  animation: words-in 280ms var(--sx-ease-out) 160ms both;
+  padding: 7px 16px;
   border-radius: var(--sx-radius-pill);
   background: var(--sx-surface);
   box-shadow: var(--sx-shadow-2);
@@ -410,10 +516,95 @@
   gap: 8px;
 }
 
-@keyframes screen-in {
+@keyframes words-in {
   from {
     opacity: 0;
-    transform: translateX(28px);
+    transform: translateY(6px);
+  }
+}
+
+@keyframes wash {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+
+  40% {
+    opacity: 1;
+  }
+}
+
+@keyframes shock {
+  0% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(2.7);
+  }
+}
+
+@keyframes badge-pop {
+  0% {
+    transform: scale(0.3);
+  }
+
+  60% {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes spark {
+  0% {
+    opacity: 1;
+    transform: rotate(calc(var(--at) * 30deg)) translateY(-40px) scale(0.4);
+  }
+
+  70% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: rotate(calc(var(--at) * 30deg)) translateY(var(--far, -100px))
+      scale(1);
+  }
+}
+
+@keyframes shine {
+  0%,
+  70% {
+    transform: translateX(-130%) skewX(-18deg);
+  }
+
+  100% {
+    transform: translateX(130%) skewX(-18deg);
+  }
+}
+
+/* Not now, once: the green button shakes its head. */
+@keyframes plead {
+  10%,
+  90% {
+    transform: translateX(-2px);
+  }
+
+  20%,
+  80% {
+    transform: translateX(4px);
+  }
+
+  30%,
+  50%,
+  70% {
+    transform: translateX(-7px) rotate(-1deg);
+  }
+
+  40%,
+  60% {
+    transform: translateX(7px) rotate(1deg);
   }
 }
 
@@ -540,14 +731,12 @@
 @keyframes cheer-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.5);
   }
 }
 
 @keyframes cheer-out {
   to {
     opacity: 0;
-    transform: translate(-50%, -260%) scale(0.35);
   }
 }
 
@@ -609,11 +798,65 @@
 .actions button.primary,
 .actions button.secondary {
   width: 100%;
-  min-height: 52px;
+  min-height: 56px;
   justify-content: center;
-  border-radius: var(--sx-radius-pill);
+  border-radius: 18px;
   font-size: var(--sx-text-md);
   font-weight: 700;
+}
+
+/* The one green button: flat brand green, a soft lift, a press that gives,
+   and a slow sheen that invites the tap. */
+.actions button.primary {
+  position: relative;
+  overflow: hidden;
+  border: 0;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+  box-shadow:
+    0 12px 24px -16px color-mix(in oklab, var(--sx-accent) 95%, transparent),
+    0 2px 6px -2px color-mix(in oklab, var(--sx-accent) 45%, transparent);
+  letter-spacing: 0.005em;
+  transition: transform 140ms var(--sx-ease-out);
+}
+
+.actions button.primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 30%,
+    color-mix(in oklab, var(--sx-surface) 32%, transparent) 50%,
+    transparent 70%
+  );
+  pointer-events: none;
+  animation: shine 4.2s var(--sx-ease-out) 1.4s infinite;
+}
+
+.actions button.primary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.actions button.primary:disabled::after {
+  animation: none;
+  opacity: 0;
+}
+
+.actions button.primary[data-plead] {
+  animation: plead 640ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* What Not now costs, said once. */
+.plea {
+  margin: 0 0 6px;
+  color: var(--sx-tone-action);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  text-align: center;
+  text-wrap: balance;
+  animation: words-in 300ms var(--sx-ease-out) both;
 }
 
 /* Turn on and Not now: equal weight, the same size. */
@@ -632,11 +875,9 @@
   width: 100%;
   min-height: 44px;
   justify-content: center;
-  color: var(--sx-accent);
+  color: var(--sx-ink-2);
   font-size: var(--sx-text-md);
   font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -645,7 +886,16 @@
   }
 
   .dots li[data-now]::after,
-  .body,
+  .body > *,
+  .cheerBadge,
+  .cheerText,
+  .cheerCount,
+  .cheerWash,
+  .shock,
+  .spark,
+  .plea,
+  .actions button.primary::after,
+  .actions button.primary[data-plead],
   .glyph,
   .glyph svg,
   .glyphHalo,

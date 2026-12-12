@@ -19,14 +19,26 @@
  * `&test=waiting|missing` the test call's later states. `?view=missing` is
  * the line on Calls and Reports for calls with no recording (`&day=2026-10-29`:
  * as the bell's reminder opens it, its calls listed).
+ *
+ * `?view=frames` is the walk's storyboard (owner, 12 Dec 2026: "I am not able
+ * to select and point out each single frame"): every screen, the Not now
+ * plea and the granted tick at fixed milliseconds, side by side, each frozen
+ * with its animations paused at that moment, so any frame can be picked and
+ * pointed at, the way design teams spec a transition frame by frame.
  */
 
-import { useState, useSyncExternalStore } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import type { CaptureSetup } from "../../capture-setup/capture-setup-client";
 import { CaptureSetupFlow } from "../../capture-setup/capture-setup-flow";
 import type { CaptureStep } from "../../capture-setup/capture-setup-rules";
-import { SetupWalk } from "../../capture-setup/setup-walk";
+import { SetupWalk, WalkCheer } from "../../capture-setup/setup-walk";
 import walkStyles from "../../capture-setup/setup-walk.module.css";
 import type { AskStep, WalkStep } from "../../capture-setup/setup-walk-steps";
 import { parseSetup, type SetupStatus } from "../../leads/native-phone";
@@ -383,6 +395,220 @@ function WalkFixture() {
   );
 }
 
+/** Long enough for every entrance to have finished. */
+const SETTLED = 2400;
+
+/** One phone-sized frame, its animations paused at `at` ms. */
+function Frame({
+  label,
+  at,
+  focus,
+  children,
+}: {
+  label: string;
+  at: number;
+  /** Only what matches this is held at `at`; the rest has finished. */
+  focus?: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const freeze = () =>
+      ref.current?.getAnimations({ subtree: true }).forEach((each) => {
+        each.pause();
+        const target = (each.effect as KeyframeEffect | null)?.target;
+        each.currentTime =
+          focus && target && !target.closest(focus) ? SETTLED : at;
+      });
+    freeze();
+    // Effects mount a beat later (the tick): freeze those too.
+    const again = window.setTimeout(freeze, 250);
+    return () => window.clearTimeout(again);
+  }, [at, focus]);
+  return (
+    <figure data-frame={label} style={{ margin: 0, display: "grid", gap: 8 }}>
+      <div
+        style={{
+          width: 393 * 0.6,
+          height: 852 * 0.6,
+          overflow: "hidden",
+          borderRadius: 22,
+          boxShadow: "var(--sx-shadow-2)",
+        }}
+      >
+        {/* A transform makes the frame hold its own fixed layers (the tick). */}
+        <div
+          ref={ref}
+          style={{
+            width: 393,
+            height: 852,
+            transform: "scale(0.6)",
+            transformOrigin: "0 0",
+          }}
+        >
+          {children}
+        </div>
+      </div>
+      <figcaption
+        style={{
+          color: "var(--sx-ink-2)",
+          fontSize: "var(--sx-text-sm)",
+          fontWeight: 600,
+          lineHeight: "var(--sx-leading-20)",
+          textAlign: "center",
+        }}
+      >
+        {label}
+      </figcaption>
+    </figure>
+  );
+}
+
+/** A still walk screen for the storyboard. */
+function StillWalk({
+  step,
+  open,
+  plead,
+  stuck = false,
+}: {
+  step: WalkStep;
+  open: boolean;
+  plead?: AskStep;
+  stuck?: boolean;
+}) {
+  return (
+    <div
+      className={`${onboarding.page} ${walkStyles.walk}`}
+      style={{
+        position: "relative",
+        zIndex: "auto",
+        height: 852,
+        overflow: "hidden",
+      }}
+    >
+      <SetupWalk
+        start={step}
+        steps={WALK}
+        stillOpen={() => open}
+        status={walkPhone("xiaomi")}
+        settingsFor={(each) => stuck && each === step}
+        batteryPhase="battery"
+        test="ready"
+        consent={{
+          // Fictional organisation in the fixture; the real words come sealed from the server.
+          words:
+            "When I record a sales call with Sales X-Ray in Fictional Homes, the customer knows the call is recorded. Sales X-Ray may analyse each call I record here as soon as it arrives, at my organisation's AI setting. I can turn this off in Settings, Privacy, at any time.",
+          terms:
+            "Recordings and reports stay in your workspace. Fictional terms for review only.",
+        }}
+        busy={false}
+        laterLabel={(each) => `Not now: ${each}`}
+        pleadFor={plead}
+        onAsk={() => undefined}
+        onLater={() => undefined}
+        onNoCalls={() => undefined}
+        onShown={() => undefined}
+        onEnd={() => undefined}
+      />
+    </div>
+  );
+}
+
+/** Every frame of the walk on one sheet, frozen. */
+function FramesFixture() {
+  const screens: [string, WalkStep, { plead?: AskStep; stuck?: boolean }][] = [
+    ["Welcome", "welcome", {}],
+    ["Alerts", "alerts", {}],
+    ["Alerts · Not now, once", "alerts", { plead: "alerts" }],
+    ["Phone", "phone", {}],
+    ["Call logs", "call_log", {}],
+    ["Contacts", "contacts", {}],
+    ["Contacts · Android stopped asking", "contacts", { stuck: true }],
+    ["Calls folder", "recordings", {}],
+    ["Battery", "battery", {}],
+    ["Analyse calls (consent)", "analyse", {}],
+    ["Test call", "test_call", {}],
+  ];
+  const tick = [0, 90, 180, 320, 520, 900, 1100];
+  return (
+    <div style={{ display: "grid", gap: 32, padding: 24 }}>
+      <section style={{ display: "grid", gap: 12 }}>
+        <h1
+          style={{
+            margin: 0,
+            fontSize: "var(--sx-text-xl)",
+            fontWeight: 750,
+          }}
+        >
+          Phone setup · every screen
+        </h1>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 20 }}>
+          {screens.map(([label, step, more]) => (
+            <Frame key={label} label={label} at={SETTLED}>
+              <StillWalk step={step} open {...more} />
+            </Frame>
+          ))}
+          <Frame label="All set" at={SETTLED}>
+            <StillWalk step="all_set" open={false} />
+          </Frame>
+        </div>
+      </section>
+      <section style={{ display: "grid", gap: 12 }}>
+        <h1
+          style={{
+            margin: 0,
+            fontSize: "var(--sx-text-xl)",
+            fontWeight: 750,
+          }}
+        >
+          Granted · the tick, frame by frame
+        </h1>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 20 }}>
+          {tick.map((at) => (
+            <Frame
+              key={at}
+              label={`Alerts on · ${at} ms`}
+              at={at}
+              focus='[role="status"]'
+            >
+              <StillWalk step="phone" open />
+              <WalkCheer
+                step="alerts"
+                done={{ count: 1, total: 8 }}
+                onDone={() => undefined}
+                quiet
+              />
+            </Frame>
+          ))}
+        </div>
+      </section>
+      <section style={{ display: "grid", gap: 12 }}>
+        <h1
+          style={{
+            margin: 0,
+            fontSize: "var(--sx-text-xl)",
+            fontWeight: 750,
+          }}
+        >
+          Not now · the head-shake, frame by frame
+        </h1>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 20 }}>
+          {[0, 120, 240, 360, 640].map((at) => (
+            <Frame
+              key={at}
+              label={`Plea · ${at} ms`}
+              at={at}
+              focus='[data-plead], [role="status"]'
+            >
+              <StillWalk step="alerts" open plead="alerts" />
+            </Frame>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 const unchanging = () => () => undefined;
 
 export function CaptureSetupPreview() {
@@ -394,6 +620,12 @@ export function CaptureSetupPreview() {
   );
   if (query === null) return null;
   const params = new URLSearchParams(query);
+  if (params.get("view") === "frames")
+    return (
+      <main data-capture-setup-fixture="">
+        <FramesFixture />
+      </main>
+    );
   if (params.get("view") === "walk" || params.get("view") === "permissions")
     return (
       <main data-capture-setup-fixture="" style={{ minHeight: "100dvh" }}>

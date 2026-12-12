@@ -88,7 +88,7 @@ describe("SetupWalk", () => {
     expect(heading()).toBe("Let's set up your phone");
     expect(host.textContent).toContain("3 quick steps");
     await act(async () => tap("Start").click());
-    expect(heading()).toBe("Hear about new leads first");
+    expect(heading()).toBe("Get new-lead alerts");
     expect(host.querySelectorAll("h1")).toHaveLength(1);
     expect(
       host.querySelectorAll("button[data-variant='primary']"),
@@ -101,7 +101,7 @@ describe("SetupWalk", () => {
     open.delete("alerts");
     await show({ ...value, stillOpen: (step) => open.has(step) });
     // One permission a screen: Phone alone, its own question pictured.
-    expect(heading()).toBe("Know when a work call starts");
+    expect(heading()).toBe("Allow phone access");
     expect(
       host.querySelector('[data-walk-art="calls"]')?.getAttribute("aria-label"),
     ).toBe(
@@ -112,9 +112,9 @@ describe("SetupWalk", () => {
     ).toBe("Step 2 of 3");
     expect(window.localStorage.getItem(WALK_STEP_KEY)).toBe("phone");
     expect(value.onShown).toHaveBeenCalledWith("phone", 1, 3);
-    // And a green tick says what was just turned on.
+    // And a green tick says what was just turned on, and how far along.
     expect(host.querySelector('[role="status"]')?.textContent).toBe(
-      "Alerts on",
+      "Alerts on1 of 3 done",
     );
   });
 
@@ -126,7 +126,7 @@ describe("SetupWalk", () => {
         .querySelector<HTMLButtonElement>('button[aria-label="Back"]')!
         .click(),
     );
-    expect(heading()).toBe("Hear about new leads first");
+    expect(heading()).toBe("Get new-lead alerts");
   });
 
   it("shows the consent's sealed words in full, with equal Turn on and Not now, nothing pre-ticked", async () => {
@@ -179,6 +179,12 @@ describe("SetupWalk", () => {
     const value = props(open, { start: "alerts" });
     await show(value);
     await act(async () => tap("Not now").click());
+    // Once, the green button shakes its head and says what is lost.
+    expect(host.textContent).toContain(
+      "Without alerts, a new lead can wait hours for your call.",
+    );
+    expect(host.querySelector("[data-plead]")).not.toBeNull();
+    await act(async () => tap("Skip anyway").click());
     open.clear();
     await show({ ...value, stillOpen: () => false });
     expect(heading()).toBe("Almost ready");
