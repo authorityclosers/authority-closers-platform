@@ -94,15 +94,15 @@ export function AskDipakGlyph({
           >
             <path
               d="M6.9 3H12a7.65 7.65 0 0 1 0 15.3H9.03l-4.68 2.92V5.55A2.55 2.55 0 0 1 6.9 3Z"
-              fill="#fff"
-              stroke="#fff"
+              fill="white"
+              stroke="white"
             />
             <path
               d="M8.9 8.3a2.6 2.6 0 1 1 4.27 1.99Q11.5 11.69 11.5 12.7"
-              stroke="#000"
+              stroke="black"
               strokeWidth={2}
             />
-            <circle cx="11.5" cy="15.4" r="1.15" fill="#000" stroke="none" />
+            <circle cx="11.5" cy="15.4" r="1.15" fill="black" stroke="none" />
           </mask>
           <rect
             width="24"
