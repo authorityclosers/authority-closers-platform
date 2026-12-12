@@ -1,8 +1,8 @@
-"""Speed to lead on PostgreSQL (competitor teardown #4, 1 Nov 2026): a new Inbound enquiry nobody
-has called, received in the last 24 hours, is the top of To Call, newest first, ahead of what is
-due and of older never-called leads; a missed call not yet returned still goes before it; a Cold
-list's fresh import never jumps the queue. Home's next lead is the list's first row. Made-up
-people and numbers only."""
+"""Speed to lead on PostgreSQL: To Call shows the newest arrival first (owner, 12 Dec 2026: the
+API puts the most recently arrived lead first in every view), so a new enquiry is its top, ahead
+of what is due and of older leads; a missed call not yet returned still goes before it; a Cold
+list's fresh import stays on Cold. Home's next lead is the list's first row. Made-up people and
+numbers only."""
 
 from __future__ import annotations
 
@@ -90,8 +90,8 @@ def test_a_fresh_enquiry_tops_to_call(postgres_harness: Any, tmp_path: Path) -> 
                 "Fictional rang back",
                 "Fictional enquiry 5 min",
                 "Fictional enquiry 40 min",
-                "Fictional due",
                 "Fictional untouched",
+                "Fictional due",
             ]
             desk = (await here.client.get(BASE)).json()
             assert desk["sides"]["inbound"]["next_lead"]["name"] == "Fictional rang back"
