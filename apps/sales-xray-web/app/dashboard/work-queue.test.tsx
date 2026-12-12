@@ -85,6 +85,22 @@ it("does not show an empty queue while it is loading", async () => {
   expect(host.textContent).toContain("Work queue");
 });
 
+// Owner, live bench, 12 Dec 2026: a phone gets the same failed-queue card as a
+// computer, not a bare grey button; Try again reads again.
+it("keeps its card when the queue fails on a phone, and Try again reads again", async () => {
+  vi.mocked(readWorkQueue).mockRejectedValue(new Error("offline"));
+  await act(async () => root.render(<WorkQueue />));
+  expect(host.textContent).toContain(
+    "Your work queue didn't load. Your leads are safe.",
+  );
+  const retry = [...host.querySelectorAll("button")].find((button) =>
+    button.textContent?.includes("Try again"),
+  )!;
+  vi.mocked(readWorkQueue).mockResolvedValue(queue);
+  await act(async () => retry.click());
+  expect(host.textContent).not.toContain("didn't load");
+});
+
 it("reveals a restored filter within its strip after the queue loads", async () => {
   window.history.replaceState(null, "", "/dashboard?queue=upcoming");
   const bounds = vi
