@@ -158,9 +158,30 @@ export function WorkQueue() {
   };
   if (!queue)
     return failed ? (
-      <button type="button" onClick={refresh}>
-        Reload work queue
-      </button>
+      calm ? (
+        // On a computer in the New layout the failed queue keeps its card,
+        // not a bare grey button (owner, desktop bench, 12 Dec 2026).
+        <AppCard
+          title="Work queue"
+          logo={logo}
+          summary="Your work queue didn't load. Your leads are safe."
+          action={
+            <button
+              type="button"
+              className={styles.refresh}
+              onClick={refresh}
+              disabled={busy}
+            >
+              <RefreshCw size={16} aria-hidden="true" />
+              {busy ? "Trying…" : "Try again"}
+            </button>
+          }
+        />
+      ) : (
+        <button type="button" onClick={refresh}>
+          Reload work queue
+        </button>
+      )
     ) : (
       <AppCardSkeleton title="Work queue" logo={logo} lines={4} />
     );
