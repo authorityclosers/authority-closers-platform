@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ReplyActions, REPLY_ACTIONS } from "./reply-actions";
+import { LISTEN_ON, ReplyActions, REPLY_ACTIONS } from "./reply-actions";
 import { resetBackCloseForTests } from "../ui/back-close";
 
 const { growth, activate, saveMission, go, notify } = vi.hoisted(() => ({
@@ -127,28 +127,13 @@ it("does not activate a mission after its save fails", async () => {
     expect.objectContaining({ title: "Couldn’t pin this mission" }),
   );
 });
-it("never autoplays and labels browser speech honestly", async () => {
+it("keeps Listen off until Dipak's own voice is in, and never autoplays", async () => {
   const speak = vi.fn();
-  const cancel = vi.fn();
-  vi.stubGlobal("speechSynthesis", { speak, cancel });
-  vi.stubGlobal(
-    "SpeechSynthesisUtterance",
-    class {
-      lang = "";
-      onend = null;
-      onerror = null;
-      constructor(public text: string) {}
-    },
-  );
+  vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn() });
   await mount();
+  expect(LISTEN_ON).toBe(false);
+  expect(button("Listen")).toBeUndefined();
   expect(speak).not.toHaveBeenCalled();
-  await act(async () => button("Listen").click());
-  expect(speak).toHaveBeenCalledWith(
-    expect.objectContaining({ text: message.text, lang: "en-IN" }),
-  );
-  expect(host.textContent).toContain("Browser voice · not Dipak’s voice");
-  await act(async () => button("Stop").click());
-  expect(cancel).toHaveBeenCalledOnce();
 });
 
 it("uses shared growth on mount and updates every reply after pinning", async () => {

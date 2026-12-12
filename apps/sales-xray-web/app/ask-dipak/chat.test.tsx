@@ -371,9 +371,9 @@ it.each([false, true])(
     expect(host.querySelector("textarea")?.placeholder).toBe("Type your own…");
     expect(starters.textContent).toContain("Price objection");
     expect(starters.textContent).toContain("Practise closing");
-    expect(starters.querySelector("a")?.getAttribute("href") ?? null).toBe(
-      report ? "/analysis/calls/accessible-report" : null,
-    );
+    // Every starter answers in the chat; none leaves for Calls.
+    expect(starters.querySelector("a")).toBeNull();
+    expect(starters.textContent?.includes("Improve my last call")).toBe(report);
     expect(starters.textContent?.includes("Ask better questions")).toBe(
       !report,
     );
