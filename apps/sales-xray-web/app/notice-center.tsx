@@ -1088,8 +1088,8 @@ function LeadIsland({
       </span>
       <span className={styles.islandText}>
         <span className={styles.islandEyebrow}>
-          <span className={styles.islandSpark} aria-hidden="true" />
           {what}
+          <span className={styles.islandWhen}>now</span>
         </span>
         <strong className={styles.islandName}>{name}</strong>
         {rest || notice.message ? (

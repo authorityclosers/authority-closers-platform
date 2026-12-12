@@ -24,6 +24,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -89,18 +90,22 @@ function hrefFor(id: string): string {
   return `${window.location.pathname}?frame=${encodeURIComponent(id)}`;
 }
 
+// One fixed size on every frame, so ‹ and › never move under the thumb.
 const PILL: CSSProperties = {
   position: "fixed",
   bottom: "max(10px, env(safe-area-inset-bottom))",
   left: "50%",
   zIndex: 2147483000,
-  display: "flex",
+  display: "grid",
+  gridTemplateColumns: "40px minmax(0, 1fr) 40px 32px",
   alignItems: "center",
-  gap: 4,
-  maxWidth: "calc(100vw - 20px)",
+  width: "min(320px, calc(100vw - 20px))",
+  height: 44,
+  boxSizing: "border-box",
   padding: 4,
   borderRadius: 999,
-  background: "color-mix(in oklab, var(--sx-ink) 86%, transparent)",
+  background: "color-mix(in oklab, var(--sx-ink) 78%, transparent)",
+  backdropFilter: "blur(10px)",
   color: "var(--sx-surface)",
   fontSize: "var(--sx-text-sm)",
   fontWeight: 600,
@@ -111,8 +116,12 @@ const PILL: CSSProperties = {
 const STEP: CSSProperties = {
   display: "grid",
   placeItems: "center",
-  minWidth: 36,
+  width: "100%",
   height: 36,
+  border: 0,
+  background: "none",
+  font: "inherit",
+  cursor: "pointer",
   borderRadius: 999,
   color: "inherit",
   textDecoration: "none",
@@ -139,6 +148,8 @@ export function FrameView({
   const prev = frames[index - 1];
   const next = frames[index + 1];
   const moment = at ?? frame.at ?? SETTLED;
+  // The pill folds into a small dot to see what is under it (H toggles).
+  const [hidden, setHidden] = useState(false);
   useFreeze(() => document, moment, frame.focus);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -149,6 +160,7 @@ export function FrameView({
             ? next
             : undefined;
       if (to) window.location.assign(hrefFor(to.id));
+      if (event.key === "h" || event.key === "H") setHidden((was) => !was);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -158,7 +170,25 @@ export function FrameView({
       <div data-frame={frame.id} data-frame-at={moment}>
         {frame.render()}
       </div>
-      {clean ? null : (
+      {clean ? null : hidden ? (
+        <button
+          type="button"
+          aria-label="Show the frame controls"
+          onClick={() => setHidden(false)}
+          style={{
+            ...PILL,
+            display: "block",
+            left: "auto",
+            right: 10,
+            width: 18,
+            height: 18,
+            padding: 0,
+            border: 0,
+            transform: "none",
+            cursor: "pointer",
+          }}
+        />
+      ) : (
         <nav aria-label="Frames" data-frame-pill="" style={PILL}>
           <a
             style={{ ...STEP, opacity: prev ? 1 : 0.35 }}
@@ -171,8 +201,11 @@ export function FrameView({
             href={`${window.location.pathname}?view=frames`}
             style={{
               ...STEP,
-              padding: "0 10px",
+              display: "block",
+              padding: "0 6px",
               overflow: "hidden",
+              lineHeight: "36px",
+              textAlign: "center",
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",
             }}
@@ -188,6 +221,14 @@ export function FrameView({
           >
             ›
           </a>
+          <button
+            type="button"
+            aria-label="Hide the frame controls"
+            onClick={() => setHidden(true)}
+            style={{ ...STEP, opacity: 0.7 }}
+          >
+            ×
+          </button>
         </nav>
       )}
     </>
