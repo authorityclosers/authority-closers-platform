@@ -3,47 +3,22 @@
 import {
   BookOpen,
   Bookmark,
-  Brain,
   ChartNoAxesColumn,
   ChevronRight,
-  Ear,
-  Gem,
-  Handshake,
-  HeartHandshake,
   History,
-  ListFilter,
   MessageCircle,
-  Presentation,
-  ScanSearch,
   Search,
-  ShieldCheck,
   Target,
-  TrendingUp,
   X,
   Zap,
-  type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
 import { go } from "./nav";
+import { TopicIcon } from "./topic-icons";
 import { CATEGORIES, CATEGORY_LABELS } from "./library";
 import { toneOfCategory } from "./tones";
 import ad from "./ask-dipak.module.css";
 import css from "./chat.module.css";
-
-/** One clean drawn mark per topic, by its meaning (owner, live bench, 12 Dec
-    2026: the old drawings were "third class"). */
-const TOPIC_ICONS: Readonly<Record<string, LucideIcon>> = {
-  "01": Brain,
-  "02": HeartHandshake,
-  "03": Ear,
-  "04": ScanSearch,
-  "05": Gem,
-  "06": ListFilter,
-  "07": Presentation,
-  "08": ShieldCheck,
-  "09": Handshake,
-  "10": TrendingUp,
-};
 
 const PRACTICE_FORMATS = [
   ["Problem diagnosis", "Help me find the real reason for a price objection"],
@@ -134,7 +109,6 @@ export function LearningHome({
         </p>
         <div className={css.mentorTopicGrid}>
           {CATEGORIES.map((category) => {
-            const Icon = TOPIC_ICONS[category.id] ?? BookOpen;
             return (
               <button
                 key={category.id}
@@ -143,7 +117,7 @@ export function LearningHome({
                 onClick={() => go({ kind: "category", id: category.id })}
               >
                 <span className={css.mentorTopicMark} aria-hidden="true">
-                  <Icon size={22} strokeWidth={1.9} />
+                  <TopicIcon category={category.id} />
                 </span>
                 <span className={css.mentorTopicWords}>
                   <strong>{category.name}</strong>
