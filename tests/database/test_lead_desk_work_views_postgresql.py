@@ -1,8 +1,8 @@
 """The seller's work views and the owner's stage filter through the HTTP API on PostgreSQL
-(Dipak's Home + Leads handoff, 31 Oct 2026): To Call is what is due on the side today with
-the next lead first, Follow-ups the leads with planned or overdue contact (split into Due
+(Dipak's Home + Leads handoff, 31 Oct 2026): To Call is what is due on the side today,
+Follow-ups the leads with planned or overdue contact (split into Due
 Today, Overdue and Upcoming), and a stage filter that keeps leads with no step in their
-kind's stage."""
+kind's stage. Every view lists the newest arrival first (owner, 12 Dec 2026)."""
 
 from __future__ import annotations
 
@@ -45,12 +45,12 @@ def shapes(now: datetime) -> list[tuple[str, str, datetime | None, datetime]]:
             now - timedelta(minutes=10),
             now - timedelta(days=6),
         ),
-        ("Fictional follow-up old", "interested", now - timedelta(days=4), now - timedelta(days=6)),
+        ("Fictional follow-up old", "interested", now - timedelta(days=4), now - timedelta(days=7)),
         (
             "Fictional follow-up later",
             "interested",
             now + timedelta(days=3),
-            now - timedelta(days=6),
+            now - timedelta(days=8),
         ),
     ]
 
@@ -80,6 +80,7 @@ async def worklist(here: World, now: datetime) -> None:
                 step=None,
                 next_action_at=at,
                 created_at=arrived,
+                received_at=None,
             )
             db.add(Lead(**values))
         # A Cold lead: on Cold's All Leads, not Inbound's (orchestrator, 15 Nov 2026).
@@ -114,13 +115,13 @@ def test_work_views_and_the_stage_filter(
     desk_now = now + timedelta(seconds=1)
     monkeypatch.setattr(store, "utcnow", lambda: desk_now)
     planned = {name: at for name, _, at, _ in shapes(now) if at is not None}
-    # Planned before today, India time: overdue, and the backlog in To Call.
-    late = [
-        name
-        for name, at in sorted(planned.items(), key=lambda item: item[1])
-        if ist_day(at) < ist_day(desk_now)
-    ]
-    near = ["Fictional retry late", "Fictional follow-up due"]
+    arrived = {name: when for name, _, _, when in shapes(now)}
+    # Planned before today, India time: overdue, newest arrival first.
+    late = sorted(
+        (name for name, at in planned.items() if ist_day(at) < ist_day(desk_now)),
+        key=lambda name: arrived[name],
+        reverse=True,
+    )
 
     async def exercise() -> None:
         async with world(postgres_harness, tmp_path) as here:
@@ -132,28 +133,27 @@ def test_work_views_and_the_stage_filter(
                 assert answer.status_code == 200, answer.text
                 return [row["name"] for row in answer.json()["leads"]]
 
-            # To Call in its calling order, next lead first (Dipak's handoff p.12, one rule
-            # with Home's next lead): due today and already due, then new leads never called
-            # (oldest first), then the older backlog (phone personas, 1 Nov 2026: Home said
-            # Kiara while Leads dialled Krishna). Just after midnight India time the retry
-            # and the follow-up due are yesterday's: the backlog.
+            # To Call, the newest arrival first (owner, 12 Dec 2026), one rule with Home's
+            # next lead (phone personas, 1 Nov 2026: Home said Kiara while Leads dialled
+            # Krishna).
             to_call = await names(scope="mine", side="inbound", view="to_call")
             assert to_call == [
-                *(name for name in near if name not in late),
-                "Fictional new older",
                 "Fictional new newer",
-                *late,
+                "Fictional new older",
+                "Fictional retry late",
+                "Fictional follow-up due",
+                "Fictional follow-up old",
             ]
             # Home's next Inbound lead is that list's first row.
             desk = await here.client.get(BASE)
             assert desk.status_code == 200, desk.text
             assert desk.json()["sides"]["inbound"]["next_lead"]["name"] == to_call[0]
-            # Follow-ups: every planned contact, soonest first, the retry after no answer
-            # too (phone personas, 1 Nov 2026, ph2-14: it showed only in All Leads).
+            # Follow-ups: every planned contact, the newest arrival first, the retry after no
+            # answer too (phone personas, 1 Nov 2026, ph2-14: it showed only in All Leads).
             assert await names(scope="mine", side="inbound", view="follow_ups") == [
-                "Fictional follow-up old",
                 "Fictional retry late",
                 "Fictional follow-up due",
+                "Fictional follow-up old",
                 "Fictional follow-up later",
             ]
             overdue = await names(scope="mine", side="inbound", view="follow_ups", when="overdue")
@@ -193,7 +193,6 @@ def test_work_views_and_the_stage_filter(
             assert journey.status_code == 200, journey.text
             stages = journey.json()["stages"]
             new_key = next(stage["key"] for stage in stages if stage["kind"] == "new")
-            # Which leads, not their order: these two share their times.
             assert sorted(await names(scope="mine", side="inbound", step=new_key)) == [
                 "Fictional new newer",
                 "Fictional new older",
@@ -211,16 +210,16 @@ def test_work_views_and_the_stage_filter(
                     assert one.status_code == 200, one.text
                     assert one.json()["view_counts"] == whole.json()["view_counts"], picked
                     assert one.json()["step_counts"] == whole.json()["step_counts"], picked
-            # On All Leads, New shows the newest first unless a sort is picked (bug 127); To
-            # Call keeps its calling order (oldest new lead first).
-            assert await names(scope="mine", side="inbound", view="all", step=new_key) == [
-                "Fictional new newer",
-                "Fictional new older",
-            ]
-            assert await names(scope="mine", side="inbound", view="to_call", step=new_key) == [
-                "Fictional new older",
-                "Fictional new newer",
-            ]
+            # New shows the newest first on All Leads and To Call alike (owner, 12 Dec 2026),
+            # and a sort an API caller picks still wins.
+            for view in ("all", "to_call"):
+                assert await names(scope="mine", side="inbound", view=view, step=new_key) == [
+                    "Fictional new newer",
+                    "Fictional new older",
+                ], view
+            assert await names(
+                scope="mine", side="inbound", view="all", step=new_key, sort="created", order="asc"
+            ) == ["Fictional new older", "Fictional new newer"]
 
             # The stage picker's numbers: each stage's leads before the stage pick, filed
             # as the stage filter files them, on a side's first page only.
