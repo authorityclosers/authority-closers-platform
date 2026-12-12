@@ -2,12 +2,15 @@
 
 import {
   Bookmark,
-  ChevronRight,
+  Compass,
+  Lock,
   Search,
   SquarePen,
   Target,
   X,
   MoreHorizontal,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBackClose } from "../ui/back-close";
@@ -28,6 +31,12 @@ export function historyGroup(date: string, now = new Date()): string {
       : days < 7
         ? "Previous 7 days"
         : "Earlier";
+}
+
+/** Close the row's ⋯ menu (a <details>) once one of its items is picked. */
+function closeMenu(from: HTMLElement) {
+  const menu = from.closest("details");
+  if (menu) menu.open = false;
 }
 
 export function ChatHistory({
@@ -105,40 +114,40 @@ export function ChatHistory({
             <X size={22} aria-hidden="true" />
           </button>
         </div>
+        {/* One list of rows, then the chats, the way ChatGPT's menu reads
+            (owner, 12 Dec 2026: "check ChatGPT how it's nicely made"). */}
         <nav className={css.drawerNav} aria-label="Ask Dipak tools">
           <button type="button" onClick={onNew} disabled={busy}>
             <SquarePen size={20} aria-hidden="true" />
             Start new chat
           </button>
+          <button type="button" onClick={() => go({ kind: "topics" })}>
+            <Compass size={20} aria-hidden="true" />
+            Explore lessons
+          </button>
           <button type="button" onClick={() => go({ kind: "missions" })}>
             <Target size={20} aria-hidden="true" />
-            My missions <span>{missions ?? ""}</span>
+            My missions
+            {missions ? <span className={css.navCount}>{missions}</span> : null}
           </button>
           <button type="button" onClick={() => go({ kind: "saved" })}>
             <Bookmark size={20} aria-hidden="true" />
             Saved lessons
           </button>
-          <button type="button" onClick={() => go({ kind: "topics" })}>
-            <Search size={20} aria-hidden="true" />
-            Explore topics <ChevronRight size={18} aria-hidden="true" />
-          </button>
-          <button type="button" onClick={() => go({ kind: "search" })}>
-            <Search size={20} aria-hidden="true" />
-            Search lessons
-          </button>
         </nav>
-        {onSavedOnly && (
-          <button
-            type="button"
-            className={css.savedFilter}
-            aria-pressed={savedOnly}
-            onClick={() => onSavedOnly(!savedOnly)}
-          >
-            <Bookmark size={18} aria-hidden="true" />
-            {savedOnly ? "Show all conversations" : "Saved answers"}
-          </button>
-        )}
-        {savedOnly && <h2 className={css.savedTitle}>Saved answers</h2>}
+        <div className={css.chatsHead}>
+          <h2>{savedOnly ? "Saved answers" : "Chats"}</h2>
+          {onSavedOnly && (
+            <button
+              type="button"
+              className={css.savedFilter}
+              aria-pressed={savedOnly}
+              onClick={() => onSavedOnly(!savedOnly)}
+            >
+              {savedOnly ? "All chats" : "Saved answers"}
+            </button>
+          )}
+        </div>
         <section className={css.history} aria-label="Past conversations">
           <h2 className={css.srOnly}>History</h2>
           {!items.length && (
@@ -147,7 +156,7 @@ export function ChatHistory({
                 ? "No matching conversations."
                 : savedOnly
                   ? "No saved answers yet. Use Save below any answer."
-                  : "No conversations yet. Start with a sales question."}
+                  : "Your chats with Dipak will show up here."}
             </p>
           )}
           {items.map((item, index) => {
@@ -171,20 +180,33 @@ export function ChatHistory({
                     <summary aria-label={`Manage ${item.title}`}>
                       <MoreHorizontal size={18} aria-hidden="true" />
                     </summary>
-                    <div className={css.historyActions}>
+                    {/* A small menu like ChatGPT's: icon + word, one line each
+                        (owner, 12 Dec 2026: the words broke one letter a line). */}
+                    <div className={css.historyActions} role="menu">
                       <button
                         type="button"
-                        onClick={() => {
+                        role="menuitem"
+                        onClick={(e) => {
+                          closeMenu(e.currentTarget);
+                          setDeleting(null);
                           setEditing(item.id);
                           setTitle(item.title);
                         }}
                       >
+                        <Pencil size={16} aria-hidden="true" />
                         Rename
                       </button>
                       <button
                         type="button"
-                        onClick={() => setDeleting(item.id)}
+                        role="menuitem"
+                        data-danger=""
+                        onClick={(e) => {
+                          closeMenu(e.currentTarget);
+                          setEditing(null);
+                          setDeleting(item.id);
+                        }}
                       >
+                        <Trash2 size={16} aria-hidden="true" />
                         Delete
                       </button>
                     </div>
@@ -192,6 +214,7 @@ export function ChatHistory({
                 </div>
                 {editing === item.id && (
                   <form
+                    className={css.historyEdit}
                     onSubmit={(e) => {
                       e.preventDefault();
                       void onMutate(item.id, "PATCH", title).then(() =>
@@ -200,6 +223,7 @@ export function ChatHistory({
                     }}
                   >
                     <input
+                      autoFocus
                       aria-label="Conversation title"
                       maxLength={160}
                       value={title}
@@ -212,11 +236,8 @@ export function ChatHistory({
                   </form>
                 )}
                 {deleting === item.id && (
-                  <div role="alert">
-                    <p>
-                      Delete this conversation permanently? Saved lessons and
-                      missions stay on your account.
-                    </p>
+                  <div role="alert" className={css.historyConfirm}>
+                    <p>Delete this chat? Saved lessons and missions stay.</p>
                     <button
                       type="button"
                       disabled={busy}
@@ -226,7 +247,7 @@ export function ChatHistory({
                         )
                       }
                     >
-                      Delete conversation
+                      Delete
                     </button>
                     <button type="button" onClick={() => setDeleting(null)}>
                       Cancel
@@ -244,9 +265,10 @@ export function ChatHistory({
         )}
         <div className={css.drawerSecondary}>{children}</div>
         <footer className={css.privacy}>
-          Your conversations are private to you.
-          <br />
-          AI mentor based on Dipak’s approved material.
+          <Lock size={14} aria-hidden="true" />
+          <span>
+            Private to you · AI mentor based on Dipak’s approved material
+          </span>
         </footer>
       </div>
     </dialog>

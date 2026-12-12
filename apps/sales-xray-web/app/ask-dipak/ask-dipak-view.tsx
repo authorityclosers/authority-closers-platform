@@ -24,7 +24,9 @@ import {
 
 import { useWorkspaceAccess } from "../workspace-access";
 import { useTabAgain } from "../shell/tab-again";
+import { ChevronDown, LibraryBig } from "lucide-react";
 import styles from "./ask-dipak.module.css";
+import chatCss from "./chat.module.css";
 import { COPY } from "./copy";
 import { CoachMark, TopicArt } from "./art";
 import { readGrowth, type Growth } from "./coaching-client";
@@ -789,8 +791,14 @@ export function AskDipakView({
             personId={identity?.personId ?? "review"}
             tenantId={identity?.tenantId ?? "review"}
           >
-            <details>
-              <summary>Browse lessons and missions</summary>
+            {/* The full lesson library, one row in the menu like ChatGPT's
+                Library (owner, 12 Dec 2026). */}
+            <details className={chatCss.library}>
+              <summary>
+                <LibraryBig size={20} aria-hidden="true" />
+                Lesson library
+                <ChevronDown size={18} aria-hidden="true" />
+              </summary>
               <HomeScreen open={open} />
             </details>
           </ChatHome>

@@ -2523,7 +2523,7 @@ function LightboxShellFrame({
             onClick={tapTab("ask")}
             aria-current={litTab === "ask" ? "page" : undefined}
           >
-            <AskDipakGlyph size={20} />
+            <AskDipakGlyph size={20} selected={litTab === "ask"} />
             <span className={styles.tabPill} aria-hidden="true" />
             <span>Ask Dipak</span>
           </ScreenLink>
