@@ -771,7 +771,17 @@ export function ChatHome({
                 {state.pending.text}
               </p>
             )}
-          {chatMode && waiting && !error && <p role="status">{copy.waiting}</p>}
+          {chatMode && waiting && !error && (
+            // ChatGPT's wait: one quiet "Thinking" line with a light sweep,
+            // where the answer will start (owner, 12 Dec 2026).
+            <p role="status" className={css.thinking}>
+              <span className={css.thinkingDot} aria-hidden="true" />
+              <span className={css.thinkingWord} aria-hidden="true">
+                Thinking
+              </span>
+              <span className={css.srOnly}>{copy.waiting}</span>
+            </p>
+          )}
           {!loaded && <p role="status">Opening your conversations…</p>}
           {error && (
             <div className={css.error} role="alert">

@@ -366,7 +366,9 @@ def test_provider_wait_releases_locks_commits_acceptance_and_never_resurrects_de
                             f"{BASE}/{uuid4()}/messages",
                             json={
                                 "request_id": str(uuid4()),
-                                "text": "customer says price is high",
+                                # An exact lesson title stays on the stored lesson with AI on,
+                                # so this chat never waits on the held provider.
+                                "text": "PB03",
                             },
                             headers=WRITE,
                         ),
@@ -695,8 +697,12 @@ def test_practice_routes_resumed_seller_keyword_replies_to_provider(
                     headers=WRITE,
                 )
                 assert ordinary.status_code == 200
+                # With AI on, an ordinary question after practice goes to the model,
+                # grounded in the discount lesson first (owner, 12 Dec 2026).
                 assert ordinary.json()["messages"][-1]["lesson_id"] == "PB05"
-                assert len(calls) == call_count
+                assert len(calls) == call_count + 1
+                assert "fictional buyer" not in calls[-1]["question"]
+                assert next(iter(calls[-1]["lessons"])) == "PB05"
         finally:
             await setup.engine.dispose()
 

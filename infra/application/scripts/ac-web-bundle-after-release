@@ -67,7 +67,12 @@ VER=$(grep -oE "v[0-9]+\.[0-9]+\.[0-9]+ is live on production" "$SHIPLOG" 2>/dev
 [ -n "$VER" ] || exit 0
 mkdir -p "$STATE_DIR"
 [ "$(cat "$STATE_DIR/last" 2>/dev/null)" = "$VER" ] && exit 0
-SHORT=$(grep -oE "$VER merged to main as [0-9a-f]+" "$SHIPLOG" | tail -1 | awk '{print $NF}')
+# The commit production got is the one its promote names. A version name can first be used
+# for a staging build that never went live (12 Dec 2026: v1.123.0 staged as 4a47a88, then
+# 8fee21d was promoted as v1.123.0 and phones got the held build), so the promote line wins.
+SHORT=$(grep -oE "Promoting $VER \([0-9a-f]+\) from staging to production" "$SHIPLOG" | tail -1 \
+  | grep -oE "\([0-9a-f]+\)" | tr -d "()")
+[ -n "$SHORT" ] || SHORT=$(grep -oE "$VER merged to main as [0-9a-f]+" "$SHIPLOG" | tail -1 | awk '{print $NF}')
 [ -n "$SHORT" ] || { say "$VER is live but its main commit is not in $SHIPLOG; not published"; exit 1; }
 SHA=$(gh api "repos/$PLATFORM/commits/$SHORT" --jq .sha 2>/dev/null)
 [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { say "$VER: main commit $SHORT unreadable on GitHub; will retry"; exit 1; }

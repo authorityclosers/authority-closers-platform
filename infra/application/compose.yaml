@@ -170,6 +170,8 @@ services:
       AC_PRACTICE_PILOT_ENABLED: ${AC_PRACTICE_PILOT_ENABLED:-false}
       AC_PRACTICE_PILOT_TENANT_ID: ${AC_PRACTICE_PILOT_TENANT_ID:-}
       AC_SALES_XRAY_APP_URL: ${AC_SALES_XRAY_APP_URL:-}
+      # uvicorn reads its worker count from WEB_CONCURRENCY (see the cpus/mem below).
+      WEB_CONCURRENCY: ${AC_API_WORKERS:-3}
       # Microsoft Clarity's project id: the production profile only (install-application-release.sh).
       AC_SALES_XRAY_CLARITY_PROJECT: ${AC_SALES_XRAY_CLARITY_PROJECT:-}
       AC_META_APP_ID: ${AC_META_APP_ID:-}
@@ -246,8 +248,11 @@ services:
       # this service is up (Docker's default start interval is 5 seconds).
       start_interval: 1s
     pids_limit: 256
-    cpus: 1.5
-    mem_limit: 768m
+    # Three uvicorn workers (WEB_CONCURRENCY) so a cold open's burst of ~25 requests is
+    # served in parallel instead of queueing on one event loop capped at 1.5 CPUs
+    # (12 Dec 2026: Ketan's cold open took 0.8-2.2 s per request; each is ~0.3 s alone).
+    cpus: 3.0
+    mem_limit: 2g
 
   # Release-safe intake (owner, 27 Oct 2026; docs/product/lead-desk/release-safe-intake.md).
   # During a release's hold the edge sends the website-form capture routes here, so a

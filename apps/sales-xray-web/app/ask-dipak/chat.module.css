@@ -1687,3 +1687,163 @@
 .drawer .challenge {
   margin: 8px 2px 4px;
 }
+
+/* ChatGPT-feel answers (owner, 12 Dec 2026: "feel how interactive UI
+   works"; "these questions take so much space ... better animation"). */
+.replyHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  margin: 0 0 8px;
+}
+.replyHead .source {
+  margin: 0;
+}
+.replyHead .translation {
+  margin: 0;
+}
+/* While a reply streams, its newest line fades in under a soft edge and
+   the dot breathes, as ChatGPT's does. */
+.answerText[data-streaming] {
+  mask-image: linear-gradient(
+    to bottom,
+    var(--sx-ink) calc(100% - 26px),
+    transparent
+  );
+}
+.answerText[data-streaming] .cursor {
+  width: 9px;
+  height: 9px;
+  vertical-align: middle;
+  animation: adBreath 900ms var(--sx-ease-out) infinite alternate;
+}
+@keyframes adBreath {
+  from {
+    transform: scale(0.7);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+/* Waiting: one quiet line where the answer will start. */
+.thinking {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+}
+.thinkingDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sx-ink);
+  animation: adBreath 700ms var(--sx-ease-out) infinite alternate;
+}
+.thinkingWord {
+  background: linear-gradient(
+      90deg,
+      var(--sx-muted) 0%,
+      var(--sx-ink) 45%,
+      var(--sx-muted) 90%
+    )
+    0 0 / 200% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: block-shimmer 1.6s linear infinite;
+}
+/* Follow-up questions: small chips that wrap, rising in one after another,
+   in place of a full-width list. */
+.reply[data-mode="chat"] .suggestions:not([data-diagnosis]) {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  gap: 8px;
+  border-top: 0;
+  margin: 14px -20px 0;
+  padding: 2px 20px 4px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 20px;
+  scrollbar-width: none;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    var(--sx-ink) 16px,
+    var(--sx-ink) calc(100% - 24px),
+    transparent
+  );
+}
+.reply[data-mode="chat"] .suggestions:not([data-diagnosis])::-webkit-scrollbar {
+  display: none;
+}
+.chat .reply[data-mode="chat"] .suggestions:not([data-diagnosis]) button {
+  flex: none;
+  width: auto;
+  min-height: 36px;
+  align-items: center;
+  white-space: nowrap;
+  scroll-snap-align: start;
+  gap: 6px;
+  padding: 7px 14px 7px 10px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-chat-surface);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  animation: adChipIn 380ms var(--sx-ease-out) both;
+  animation-delay: calc(var(--i, 0) * 70ms + 80ms);
+  transition:
+    background-color var(--sx-dur-base) var(--sx-ease-out),
+    transform var(--sx-dur-base) var(--sx-ease-out);
+}
+.chat
+  .reply[data-mode="chat"]
+  .suggestions:not([data-diagnosis])
+  button:active {
+  transform: scale(0.97);
+  background: var(--sx-fill-soft);
+}
+@keyframes adChipIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+.reply[data-mode="chat"] .replyActions {
+  gap: 4px;
+}
+.chat .replyActions .lessonChip {
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill-soft);
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+}
+.chat .reply .revealControl {
+  align-self: center;
+  margin-top: 8px;
+  padding: 5px 12px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill-soft);
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+}
+@media (prefers-reduced-motion: reduce) {
+  .answerText[data-streaming] .cursor,
+  .thinkingDot,
+  .thinkingWord,
+  .chat .reply[data-mode="chat"] .suggestions:not([data-diagnosis]) button {
+    animation: none;
+  }
+}

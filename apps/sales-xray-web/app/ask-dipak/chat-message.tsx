@@ -1,6 +1,6 @@
 "use client";
 import { Copy, Check, ArrowUpRight, BookOpen, Pencil } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { ChatMessage as Message, Suggestion } from "./chat-state";
 import type { Growth } from "./coaching-client";
 import { ReplyActions } from "./reply-actions";
@@ -8,7 +8,10 @@ import { AnswerMarkdown } from "./answer-markdown";
 import { go } from "./nav";
 import css from "./chat.module.css";
 
-const WORDS_PER_FRAME = 8;
+// ChatGPT-like pace: a few words at a time, the newest fading in (owner,
+// 12 Dec 2026: "feel how interactive UI works").
+const WORDS_PER_FRAME = 2;
+const FRAME_MS = 36;
 const COPY = {
   en: {
     lesson: "Dipak's lesson",
@@ -79,7 +82,7 @@ export function ChatMessage({
     if (complete) return;
     const timer = window.setInterval(
       () => setShown((n) => Math.min(n + WORDS_PER_FRAME, words.length)),
-      32,
+      FRAME_MS,
     );
     return () => clearInterval(timer);
   }, [complete, words.length]);
@@ -104,27 +107,41 @@ export function ChatMessage({
       aria-label="Ask Dipak reply"
       lang={message.language === "hinglish" ? "hi-Latn" : message.language}
     >
-      <p className={css.source}>
-        {message.source === "ai" ? (
-          (message.label ?? "Dipak (AI) · Sample guidance")
-        ) : message.source === "diagnosis" ? (
-          copy.diagnosis
-        ) : (
-          <>
-            <BookOpen size={16} aria-hidden="true" />
-            <span>
-              {copy.lesson} · {message.lesson_id ?? ""}
-            </span>
-          </>
+      <div className={css.replyHead}>
+        <p className={css.source}>
+          {message.source === "ai" ? (
+            (message.label ?? "Dipak (AI) · Sample guidance")
+          ) : message.source === "diagnosis" ? (
+            copy.diagnosis
+          ) : (
+            <>
+              <BookOpen size={16} aria-hidden="true" />
+              <span>
+                {copy.lesson} · {message.lesson_id ?? ""}
+              </span>
+            </>
+          )}
+        </p>
+        {/* Dipak teaches in Hindi; an English lesson is a translation he has
+            not reviewed, and the reply says so, up here beside the source,
+            not between the answer and its actions (owner, 12 Dec 2026: "Why
+            is this here?"). */}
+        {message.translated && message.source !== "ai" && (
+          <span className={css.translation}>
+            Translated · not reviewed by Dipak
+          </span>
         )}
-      </p>
+      </div>
       <div className={css.answer}>
         {!complete && (
           <div className={css.answerMeasure} aria-hidden="true">
             <AnswerText message={message} text={message.text} />
           </div>
         )}
-        <div className={css.answerText}>
+        <div
+          className={css.answerText}
+          data-streaming={complete ? undefined : ""}
+        >
           <AnswerText
             message={message}
             text={complete ? message.text : words.slice(0, shown).join("")}
@@ -144,9 +161,6 @@ export function ChatMessage({
         >
           Show full reply
         </button>
-      )}
-      {complete && message.translated && (
-        <p className={css.translation}>Translated · not reviewed by Dipak</p>
       )}
       {complete && message.translation_unavailable && (
         <p className={css.hint}>
@@ -186,8 +200,10 @@ export function ChatMessage({
           </button>
           <button
             type="button"
+            className={css.lessonChip}
             onClick={() => go({ kind: "lesson", id: message.lesson_id! })}
           >
+            <BookOpen size={15} aria-hidden="true" />
             See full lesson · optional practice
           </button>
         </div>
@@ -206,6 +222,7 @@ export function ChatMessage({
               key={suggestion.id}
               type="button"
               disabled={busy}
+              style={{ "--i": index } as CSSProperties}
               onClick={() => onSuggestion(suggestion)}
             >
               {mode === "chat" ? (
@@ -220,7 +237,7 @@ export function ChatMessage({
                     {message.source === "diagnosis" ? (
                       "ABC"[index]
                     ) : (
-                      <ArrowUpRight size={18} aria-hidden="true" />
+                      <ArrowUpRight size={15} aria-hidden="true" />
                     )}
                   </span>
                   <span>{suggestion.text}</span>

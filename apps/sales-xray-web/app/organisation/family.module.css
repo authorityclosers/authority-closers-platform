@@ -764,3 +764,64 @@ a.row {
     transition: none;
   }
 }
+
+/* Settings › Phones: one compact row per seller (owner, 12 Dec 2026): the
+   name with its one status beside it, one line of facts, one next step and
+   the way into the person's page. */
+.rowHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.rowHead > .rowTitle {
+  min-width: 0;
+}
+.rowStep {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rowStep:active {
+  transform: var(--sx-press-sink);
+}
+.rowOpen {
+  display: inline-grid;
+  place-items: center;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: var(--sx-radius-pill);
+  color: var(--sx-muted);
+}
+.rowOpen .chevron {
+  margin: 0;
+}
+.phonesNote {
+  margin: 0 0 6px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+@media (max-width: 599px) {
+  .phoneRow > .rowEnd > .rowStep {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+  }
+  .phoneRow > .rowEnd > .rowOpen {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+}

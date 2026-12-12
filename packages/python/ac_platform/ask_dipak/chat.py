@@ -190,7 +190,11 @@ def plan(
     *,
     choice: Choice = "auto",
     suggestion_id: str | None = None,
+    ai_first: bool = False,
 ) -> dict[str, Any]:
+    """Exact titles and offered choices answer from the stored lesson. With AI on
+    (ai_first), every other question goes to the model, grounded in the retrieved
+    lessons (owner, 12 Dec 2026: "whatever you ask it, it must answer")."""
     previous = next((m for m in reversed(history) if m.get("role") == "assistant"), {})
     normalized = normalize(text)
     ending_practice = declines_buyer_role(text) or bool(
@@ -260,7 +264,7 @@ def plan(
         normalized,
     )
     adapt = practising or needs_adaptation(text, previous=bool(previous))
-    if price and not specific and not adapt:
+    if price and not specific and not adapt and not ai_first:
         return {
             "text": COPY[language]["diagnose"],
             "source": "diagnosis",
@@ -290,7 +294,7 @@ def plan(
     for pattern, target in intents:
         if re.search(pattern, normalized):
             # Long personalised situations need conditional grounded adaptation.
-            if not adapt:
+            if not adapt and not ai_first:
                 return lesson_reply(target, language, served, answered)
             intent_target = target
             break
@@ -302,7 +306,7 @@ def plan(
         )
     )[:3]
     # An arbitrary token shared with a title is insufficient for an exact match.
-    if candidates and not adapt and len(text.split()) < 12:
+    if candidates and not adapt and not ai_first and len(text.split()) < 12:
         first = served.lessons[candidates[0]]
         query_words = set(normalized.split()) - {
             "how",
