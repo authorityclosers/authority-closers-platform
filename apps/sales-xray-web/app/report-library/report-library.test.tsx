@@ -746,8 +746,11 @@ describe("library read failures", () => {
     expect(cards()).toHaveLength(4);
     expect(host.textContent).not.toContain("Loading older calls");
     expect(host.textContent).toContain("Some calls couldn't load");
-    const action = vi.mocked(notify).mock.calls.at(-1)![0].action!;
-    expect(action.label).toBe("Try again");
+    expect(notify).not.toHaveBeenCalled();
+    const again = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent === "Try again",
+    )!;
+    const action = { run: () => again.click() };
     let finish!: (value: unknown) => void;
     api.acquisition.mockImplementationOnce(
       () =>
@@ -776,10 +779,25 @@ describe("library read failures", () => {
     await flush();
     expect(cards()).toHaveLength(6);
     expect(host.textContent).toContain("Some calls couldn't load");
-    expect(vi.mocked(notify).mock.calls.at(-1)![0].action).toMatchObject({
-      label: "Sign in",
-      href: "/login?next=%2Fanalysis%2Fcalls",
-    });
+    expect(host.textContent).toContain("You're signed out.");
+    expect(notify).not.toHaveBeenCalled();
+    const signIn = [...host.querySelectorAll("a")].find(
+      (link) => link.textContent === "Sign in",
+    )!;
+    expect(signIn.getAttribute("href")).toBe("/login?next=%2Fanalysis%2Fcalls");
+  });
+
+  it("says why an empty list didn't load, on the page and not in a pop-up", async () => {
+    api.acquisition.mockReset();
+    api.acquisition.mockRejectedValue(new AcquisitionError(422));
+    await open();
+    await flush();
+    expect(host.textContent).toContain("Your calls didn't load");
+    expect(host.textContent).toContain(
+      "Sales X-Ray couldn't fetch them just now. Try again in a minute.",
+    );
+    expect(host.textContent).not.toContain("Check your connection");
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it("does not raise a late failure notice after the page is unmounted", async () => {

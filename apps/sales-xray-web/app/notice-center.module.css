@@ -565,6 +565,18 @@
   font-size: var(--sx-text-xs);
   line-height: var(--sx-leading-20);
 }
+/* A card with a line under its title (owner, 12 Dec 2026: "cluttered,
+   misaligned"): the badge and the close sit on the title's row, not floating
+   in the middle of a tall card. */
+.card:has(.message) {
+  align-items: start;
+}
+.card:has(.message) .body {
+  padding-top: 7px;
+}
+.card:has(.message) .close {
+  margin-top: 4px;
+}
 .card[data-tone="success"] .icon {
   color: var(--sx-primary-ink);
   --tone: var(--sx-primary-ink);
