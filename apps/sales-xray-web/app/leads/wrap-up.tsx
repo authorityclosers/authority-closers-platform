@@ -392,9 +392,11 @@ export function WrapUpDone({
       {talked && reportExpected ? (
         <ReportOnItsWay eventId={callId} first={first} />
       ) : null}
-      {process.env.NEXT_PUBLIC_ASK_DIPAK_COMBINED_CHECKIN === "1" &&
-      talked &&
-      callId ? (
+      {/* Dipak's question on the seller's pinned skills, after the call's own
+          answers are saved, and skippable (owner approved the timing on the
+          live bench, 12 Dec 2026: "screen te skippable asuu shakataat but ...
+          call namtaracaa tyaacyaanamtar aalam paahije"). */}
+      {talked && callId ? (
         <CombinedCheckin key={callId} callId={callId} />
       ) : null}
       <div className={styles.doneActions}>
