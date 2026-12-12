@@ -83,6 +83,12 @@ export function useShellProfile(
       return;
     }
     if (!enabled) return;
+    // Inside a workspace, wait for its context: a read keyed "document" first
+    // would be forgotten and sent again once the context lands (a slow first
+    // open read the profile twice, release PR 799, 12 Dec 2026).
+    const settling =
+      access?.status === "loading" || access?.status === "selecting";
+    if (settling && !context) return;
     let active = true;
     let generation = 0;
     const refresh = () => {
@@ -105,7 +111,16 @@ export function useShellProfile(
       cancel();
       window.removeEventListener(PROFILE_UPDATED_EVENT, refresh);
     };
-  }, [signedIn, signedOut, enabled, key, personId, later]);
+  }, [
+    signedIn,
+    signedOut,
+    enabled,
+    key,
+    personId,
+    later,
+    access?.status,
+    context,
+  ]);
   if (!signedIn) return null;
   if (value?.key === key) return value.profile;
   return keepFace && personId && face?.personId === personId
