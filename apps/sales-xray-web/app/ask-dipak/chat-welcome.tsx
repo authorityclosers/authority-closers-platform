@@ -1,6 +1,8 @@
 "use client";
 import { ArrowUpRight, History } from "lucide-react";
+import { useEffect, useState } from "react";
 import { AskDipakMark } from "./dipak-mark";
+import { playMarkSound } from "./mark-sound";
 import css from "./chat.module.css";
 
 /**
@@ -28,6 +30,38 @@ export const STARTERS = [
   },
 ] as const;
 
+/** The question under his hello, a new one every few seconds (owner, live
+    bench, 12 Dec 2026: "changing questions ... naye naye questions ek achhe
+    animation ke saath"). The first is the one screen readers hear. */
+export const HELLO_QUESTIONS = [
+  "What can I help you sell today?",
+  "Which objection is stuck today?",
+  "Who are you calling next?",
+  "Want to practise your close?",
+  "Which lead went quiet on you?",
+  "How do you open your next call?",
+] as const;
+
+function RollingQuestion() {
+  const [at, setAt] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = window.setInterval(
+      () => setAt((value) => (value + 1) % HELLO_QUESTIONS.length),
+      3400,
+    );
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <h2 className={css.heroRoll}>
+      <span className={css.srOnly}>{HELLO_QUESTIONS[0]}</span>
+      <span key={at} className={css.heroRollLine} aria-hidden="true">
+        {HELLO_QUESTIONS[at]}
+      </span>
+    </h2>
+  );
+}
+
 export function ChatWelcome({
   busy,
   report,
@@ -42,6 +76,8 @@ export function ChatWelcome({
   onResume: (id: string) => void;
   onAsk: (text: string) => void;
 }) {
+  // The mark's sound, once, as it draws (only after a tap, e.g. Mentor → Chat).
+  useEffect(() => playMarkSound(), []);
   return (
     <div className={css.welcome}>
       <div className={css.hero}>
@@ -49,7 +85,7 @@ export function ChatWelcome({
           <AskDipakMark size={60} animated />
         </span>
         <p className={css.heroHello}>Hey! Dipak this side.</p>
-        <h2>What can I help you sell today?</h2>
+        <RollingQuestion />
       </div>
       <div className={css.starters} aria-label="Start a conversation">
         {history[0] && (

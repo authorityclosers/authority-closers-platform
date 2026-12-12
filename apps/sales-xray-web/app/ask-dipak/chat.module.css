@@ -2091,3 +2091,47 @@
     transition: none;
   }
 }
+
+/* The empty chat's hello and its rolling question, one centred column in the
+   same face (owner, live bench, 12 Dec 2026: the two lines didn't match): the
+   hello is a quiet line in the display face, the question below it changes
+   every few seconds, rising in softly while the last one lifts away, in a
+   box two lines tall so nothing below moves. */
+.hero > .heroHello {
+  font-family: var(--lx-font-display);
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--sx-accent);
+}
+
+.hero .heroRoll {
+  display: grid;
+  min-height: calc(var(--sx-leading-28) * 2);
+  align-content: center;
+  justify-items: center;
+}
+
+.heroRollLine {
+  display: block;
+  animation: adRoll 0.6s var(--sx-ease-out) both;
+}
+
+@keyframes adRoll {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heroRollLine {
+    animation: none;
+  }
+}
