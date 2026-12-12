@@ -911,3 +911,34 @@
     backdrop-filter: blur(18px) saturate(1.6);
   }
 }
+
+/* Inbound | Cold and Chats fade and lift away as the list scrolls, instead of
+   sliding half-cut under the pinned glass head; the head sits 4 px closer to
+   the list (owner, live bench, 12 Dec 2026: "panel cyaa maage jaat aahet ...
+   barobar disat naahii"; "box thoddaasaa varatii"). Phones only. */
+@media (max-width: 899.98px) {
+  .head {
+    padding-bottom: 8px;
+  }
+
+  @supports (animation-timeline: scroll()) {
+    .headSide {
+      animation: side-tuck linear both;
+      animation-timeline: scroll(nearest block);
+      animation-range: 0 40px;
+    }
+  }
+}
+
+@keyframes side-tuck {
+  to {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .headSide {
+    animation: none;
+  }
+}
