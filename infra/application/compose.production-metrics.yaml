@@ -10,8 +10,8 @@
 # choice. The API never swaps: its memory peaked at 355 MB of 768 MB.
 services:
   api:
-    mem_reservation: 512m
-    memswap_limit: 768m
+    mem_reservation: 1g
+    memswap_limit: 2g
     cpu_shares: 4096
     oom_score_adj: -500
     environment:

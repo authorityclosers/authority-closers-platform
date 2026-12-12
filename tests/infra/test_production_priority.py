@@ -52,9 +52,9 @@ def web(profile: str) -> dict:
 def test_production_api_and_database_win_memory_and_cpu() -> None:
     services = application(APP / "compose.yaml", APP / "compose.production-metrics.yaml")
     api, postgres = services["api"], services["postgres"]
-    assert int(api["mem_reservation"]) == 512 * MIB
+    assert int(api["mem_reservation"]) == 1024 * MIB
     # Never swapped: swap allowance equals the memory limit.
-    assert int(api["memswap_limit"]) == int(api["mem_limit"]) == 768 * MIB
+    assert int(api["memswap_limit"]) == int(api["mem_limit"]) == 2048 * MIB
     assert api["cpu_shares"] == 4096
     assert api["oom_score_adj"] == -500
     assert int(postgres["mem_reservation"]) == 1024 * MIB
