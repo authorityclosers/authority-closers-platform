@@ -7,6 +7,7 @@ import {
   allowEarlyConversationReads,
   dropEarlyReads,
   EARLY_READ_TTL_MS,
+  earlyDesk,
   earlyFetch,
   earlyLeadsList,
   earlyPersonWeeks,
@@ -439,4 +440,125 @@ it("starts a teammate's twelve weeks only for a role that sees the team (ux-audi
   // This device's first visit: nothing past the session, as before.
   directory = workspace("owner");
   expect(await start(false)).toEqual([]);
+});
+
+// Owner, 12 Dec 2026: on the new desktop layout the desk and the list carry
+// ?fresh=1, so the early reads (asked without it) were never taken and both
+// were read twice on every cold open.
+it("asks the new desktop layout's desk and first page exactly as that page does", async () => {
+  expect(earlyDesk()).toBe("/v1/lead-desk");
+  expect(earlyDesk(true)).toBe("/v1/lead-desk?fresh=1");
+  expect(earlyLeadsList("owner", true)).toBe(
+    "/v1/lead-desk/leads?scope=team&side=inbound&fresh=1&view=to_call",
+  );
+  network.mockImplementation(async () =>
+    Response.json({ leads: [], total: 0, next_offset: null, stage_counts: {} }),
+  );
+  await readLeads({
+    scope: "team",
+    more: { side: "inbound", view: "to_call", fresh: "1" },
+  });
+  expect(network.mock.calls.map(([url]) => url)).toEqual([
+    earlyLeadsList("owner", true),
+  ]);
+  expect(earlyReadsFor("/leads", true)).toContain("/v1/lead-desk?fresh=1");
+  expect(earlyReadsFor("/leads", true)).not.toContain("/v1/lead-desk");
+
+  // The inline script, with html[data-ui="calm"] set before it runs.
+  network.mockImplementation(async (url: string) =>
+    Response.json(
+      url === "/v1/me/sales-xray-workspaces"
+        ? {
+            selected_tenant_id: "cedar",
+            workspaces: [
+              { tenant_id: "cedar", role: "owner", sales_xray_enabled: true },
+            ],
+          }
+        : { url },
+    ),
+  );
+  network.mockClear();
+  document.documentElement.setAttribute("data-ui", "calm");
+  try {
+    boot("/leads");
+    for (let n = 0; n < 5; n++) await new Promise((r) => setTimeout(r, 0));
+    expect(network.mock.calls.map(([url]) => url)).toEqual([
+      "/v1/me/workspaces",
+      "/v1/me/sales-xray-workspaces",
+      "/v1/lead-desk?fresh=1",
+      earlyLeadsList("owner", true),
+    ]);
+    // The page's own reads take them.
+    network.mockClear();
+    await (await earlyFetch("/v1/lead-desk?fresh=1")).json();
+    await (await earlyFetch(earlyLeadsList("owner", true))).json();
+    expect(network).not.toHaveBeenCalled();
+  } finally {
+    document.documentElement.removeAttribute("data-ui");
+  }
+});
+
+// Owner, 12 Dec 2026 (a Redmi's cold open): the stages three times, the team,
+// the sides and the session twice each, all asked at once.
+it("shares one read among readers asking the same GET while it is on its way", async () => {
+  let answer: (response: Response) => void = () => undefined;
+  network.mockImplementation(
+    () => new Promise<Response>((resolve) => (answer = resolve)),
+  );
+  const first = earlyFetch("/v1/lead-desk/journey");
+  const second = earlyFetch("/v1/lead-desk/journey");
+  const leaving = new AbortController();
+  const third = earlyFetch("/v1/lead-desk/journey", {
+    signal: leaving.signal,
+  });
+  await Promise.resolve();
+  expect(network).toHaveBeenCalledTimes(1);
+  // One reader leaves: the others keep the read, and the read goes on.
+  leaving.abort();
+  await expect(third).rejects.toMatchObject({ name: "AbortError" });
+  answer(Response.json({ stages: 3 }));
+  expect(await (await first).json()).toEqual({ stages: 3 });
+  expect(await (await second).json()).toEqual({ stages: 3 });
+  // Answered: the next reader asks the server again.
+  network.mockImplementation(async () => Response.json({ stages: 4 }));
+  expect(await (await earlyFetch("/v1/lead-desk/journey")).json()).toEqual({
+    stages: 4,
+  });
+  expect(network).toHaveBeenCalledTimes(2);
+});
+
+it("asks again for the readers still waiting when the first reader cancels, and never shares across a write", async () => {
+  const signals: (AbortSignal | undefined)[] = [];
+  network.mockImplementation(
+    (_url: string, init?: RequestInit) =>
+      new Promise<Response>((resolve, reject) => {
+        signals.push(init?.signal ?? undefined);
+        init?.signal?.addEventListener("abort", () =>
+          reject(init.signal?.reason),
+        );
+        if (signals.length > 1)
+          setTimeout(() => resolve(Response.json({ team: 2 })), 0);
+      }),
+  );
+  const one = new AbortController();
+  const two = new AbortController();
+  const a = earlyFetch("/v1/lead-desk/team", { signal: one.signal });
+  const b = earlyFetch("/v1/lead-desk/team", { signal: two.signal });
+  await Promise.resolve();
+  expect(network).toHaveBeenCalledTimes(1);
+  // The first reader's read carries its own cancel (and its reason).
+  expect(signals[0]).toBe(one.signal);
+  one.abort(new DOMException("Too slow", "TimeoutError"));
+  await expect(a).rejects.toMatchObject({ name: "TimeoutError" });
+  // The second reader, still waiting, gets a read of its own.
+  expect(await (await b).json()).toEqual({ team: 2 });
+  expect(network).toHaveBeenCalledTimes(2);
+  expect(signals[1]).toBe(two.signal);
+  // A write between two reads: the second asks the server itself.
+  network.mockImplementation(async () => Response.json({}));
+  const before = earlyFetch("/v1/lead-desk/team");
+  await earlyFetch("/v1/lead-desk/leads/1", { method: "POST", body: "{}" });
+  const after = earlyFetch("/v1/lead-desk/team");
+  await Promise.all([before, after]);
+  expect(network).toHaveBeenCalledTimes(5);
 });

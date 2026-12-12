@@ -1,7 +1,7 @@
 /**
  * Phone setup's pictures (owner, 20 Nov 2026, style C "See what to tap"):
  * a small drawing of the exact phone screen that comes next, with the button
- * to press ringed and a "Tap here" bubble. Drawn as SVG from the app's own
+ * to press glowing under a fingertip (owner, 12 Dec 2026: no "Tap here" bubble). Drawn as SVG from the app's own
  * tokens, never a raster image, so light and dark come for free and the words
  * follow the phone (its maker's battery page, its recordings folder).
  *
@@ -26,8 +26,9 @@ export type ArtKind =
   | "autostart"
   | "test-call";
 
-const W = 260;
-const H = 250;
+/* The stage: the phone stands in a soft brand-lit card, cropped at its foot
+   like a product shot (owner, 12 Dec 2026: "ugly and cheap", empty sides). */
+const VIEW = "-6 -16 260 226";
 
 /** Text that fits: long words are cut with an ellipsis, as a phone would. */
 const fit = (text: string, max: number) =>
@@ -53,6 +54,13 @@ function Phone({ children }: { children: ReactNode }) {
         height={230}
         rx={20}
       />
+      {/* The app behind, out of focus: a header and two cards. */}
+      <g className={art.behind}>
+        <rect x={52} y={40} width={70} height={9} rx={4.5} />
+        <rect x={52} y={58} width={144} height={46} rx={10} />
+        <rect x={52} y={112} width={144} height={46} rx={10} />
+        <rect x={52} y={166} width={144} height={46} rx={10} />
+      </g>
       <text className={art.status} fontSize={9} x={56} y={28}>
         9:30
       </text>
@@ -71,37 +79,23 @@ function Phone({ children }: { children: ReactNode }) {
 
 /** The ring round what to tap. */
 function Ring(props: { x: number; y: number; width: number; height: number }) {
+  const cx = props.x + props.width * 0.84;
+  const cy = props.y + props.height / 2;
   return (
-    <rect className={art.ring} {...props} rx={Math.min(props.height / 2, 14)} />
-  );
-}
-
-/** "Tap here", pointing down-left (or up-left) at the ring. */
-function Bubble({ x, y, up = false }: { x: number; y: number; up?: boolean }) {
-  const tail = up
-    ? `M${x + 10} ${y} l-6 -9 l16 9z`
-    : `M${x + 10} ${y + 22} l-6 9 l16 -9z`;
-  return (
-    <g className={art.bubble}>
-      <path className={art.bubbleFill} d={tail} />
+    <>
       <rect
-        className={art.bubbleFill}
-        x={x}
-        y={y}
-        width={64}
-        height={22}
-        rx={11}
+        className={art.ring}
+        {...props}
+        rx={Math.min(props.height / 2, 14)}
       />
-      <text
-        className={art.bubbleText}
-        fontSize={10}
-        x={x + 32}
-        y={y + 15}
-        textAnchor="middle"
-      >
-        Tap here
-      </text>
-    </g>
+      {/* A fingertip glides in and taps it, again and again. */}
+      <g transform={`translate(${cx} ${cy})`}>
+        <g className={art.touch}>
+          <circle className={art.ripple} r={9} />
+          <circle className={art.finger} r={7.5} />
+        </g>
+      </g>
+    </>
   );
 }
 
@@ -111,13 +105,11 @@ function Dialog({
   lines,
   icon,
   compact = false,
-  bubble = true,
 }: {
   y: number;
   lines: readonly string[];
   icon: ReactNode;
   compact?: boolean;
-  bubble?: boolean;
 }) {
   const h = compact ? 90 : 122;
   const textY = y + (compact ? 34 : 46);
@@ -166,7 +158,6 @@ function Dialog({
       >
         Don&apos;t allow
       </text>
-      {bubble ? <Bubble x={176} y={allowY - 34} /> : null}
     </g>
   );
 }
@@ -259,7 +250,7 @@ export function artLabel(props: ArtProps): string {
     case "calls":
       return `Your phone asks: ${(props.questions ?? []).join(" Then: ")} Tap Allow each time.`;
     case "calls-settings":
-      return "Sales X-Ray's app settings, Permissions, Phone: tap Allow.";
+      return `Sales X-Ray's app settings, Permissions, ${(props.page ?? "Phone permission").replace(/ permission$/, "")}: tap Allow.`;
     case "recordings":
       return `The folder picker opens at ${(props.path ?? []).join(", ")}. Tap Use this folder.`;
     case "recordings-private":
@@ -313,7 +304,6 @@ function Picture(props: ArtProps): ReactNode {
           </text>
           <Toggle x={162} y={78} />
           <Ring x={156} y={72} width={38} height={26} />
-          <Bubble x={170} y={110} up />
           <Rows from={146} count={3} />
         </Phone>
       );
@@ -335,7 +325,17 @@ function Picture(props: ArtProps): ReactNode {
               height={230}
               rx={20}
             />
-            <Dialog y={62} icon={Handset} lines={lines(first)} />
+            <Dialog
+              y={62}
+              icon={
+                /contact/i.test(first)
+                  ? Person
+                  : /log/i.test(first)
+                    ? List
+                    : Handset
+              }
+              lines={lines(first)}
+            />
           </Phone>
         );
       return (
@@ -354,7 +354,6 @@ function Picture(props: ArtProps): ReactNode {
             icon={/contact/i.test(second) ? Person : List}
             lines={lines(second)}
             compact
-            bubble={false}
           />
           <circle className={art.badge} cx={30} cy={48} r={10} />
           <text
@@ -382,7 +381,7 @@ function Picture(props: ArtProps): ReactNode {
     case "calls-settings":
       return (
         <Phone>
-          <Header title="Phone permission" />
+          <Header title={props.page ?? "Phone permission"} />
           {["Allow", "Ask every time", "Don't allow"].map((label, at) => (
             <g key={label}>
               <circle
@@ -397,7 +396,6 @@ function Picture(props: ArtProps): ReactNode {
             </g>
           ))}
           <Ring x={48} y={66} width={150} height={24} />
-          <Bubble x={150} y={96} up />
           <Rows from={170} count={2} />
         </Phone>
       );
@@ -446,7 +444,6 @@ function Picture(props: ArtProps): ReactNode {
             Use this folder
           </text>
           <Ring x={51} y={179} width={146} height={34} />
-          <Bubble x={168} y={142} />
         </Phone>
       );
     }
@@ -516,7 +513,6 @@ function Picture(props: ArtProps): ReactNode {
             </g>
           ))}
           <Ring x={44} y={64} width={160} height={24} />
-          <Bubble x={168} y={36} />
           {props.autostart ? (
             <>
               <rect
@@ -556,7 +552,6 @@ function Picture(props: ArtProps): ReactNode {
           </text>
           <Toggle x={164} y={72} />
           <Ring x={158} y={66} width={38} height={26} />
-          <Bubble x={168} y={102} up />
           <Rows from={140} count={3} />
         </Phone>
       );
@@ -583,7 +578,6 @@ function Picture(props: ArtProps): ReactNode {
             Recording found
           </text>
           <Ring x={42} y={58} width={164} height={48} />
-          <Bubble x={168} y={32} />
           <Rows from={120} count={4} />
         </Phone>
       );
@@ -595,12 +589,27 @@ export function WalkArt(props: ArtProps) {
   return (
     <svg
       className={art.art}
-      viewBox={`0 0 ${W} ${H}`}
+      viewBox={VIEW}
+      preserveAspectRatio="xMidYMax slice"
       role="img"
       aria-label={artLabel(props)}
       data-walk-art={props.kind}
     >
-      <Picture {...props} />
+      {/* Light behind the phone: a glow and three slow rings. */}
+      <ellipse className={art.glow} cx={124} cy={120} rx={120} ry={96} />
+      {[64, 98, 132].map((r, at) => (
+        <circle
+          key={r}
+          className={art.halo}
+          cx={124}
+          cy={112}
+          r={r}
+          style={{ animationDelay: `${at * 0.7}s` }}
+        />
+      ))}
+      <g className={art.phone}>
+        <Picture {...props} />
+      </g>
     </svg>
   );
 }

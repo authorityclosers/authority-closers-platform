@@ -123,7 +123,7 @@ it("waits with what arrived between reads, and never with a lead the seller adde
 
 // Competitor teardown 12 (1 Nov 2026): a one-line corner pill with Call now,
 // its X for Later, never a sheet over the list.
-it("arrives as a corner pill with Call now, and its X is Later", async () => {
+it("drops in at the top with Call now, and its Later", async () => {
   const calls: string[] = [];
   const card = (count: number, open = true) => (
     <>
@@ -140,21 +140,23 @@ it("arrives as a corner pill with Call now, and its X is Later", async () => {
   );
   await act(async () => root.render(card(1)));
   expect(container.querySelector("dialog")).toBeNull();
-  const pill = container.querySelector('[aria-expanded="false"]');
-  expect(pill?.textContent).toBe(
+  const island = () => document.body.querySelector("[data-lead-island]");
+  expect(island()?.getAttribute("aria-label")).toBe(
     "New enquiry · Fictional Lead 2 · Facebook ad",
   );
   await act(async () => root.render(card(3)));
-  expect(container.textContent).toContain(
+  expect(island()?.getAttribute("aria-label")).toBe(
     "3 new enquiries · Fictional Lead 2 and 2 more",
   );
-  const now = [...container.querySelectorAll("button")].find(
-    (item) => item.textContent === "Call now",
-  )!;
-  await act(async () => now.click());
+  const buttons = () => [...(island()?.querySelectorAll("button") ?? [])];
   await act(async () =>
-    container
-      .querySelector<HTMLButtonElement>('[aria-label="Dismiss"]')!
+    buttons()
+      .find((item) => item.textContent === "Call now")!
+      .click(),
+  );
+  await act(async () =>
+    buttons()
+      .find((item) => item.textContent === "Later")!
       .click(),
   );
   expect(calls).toEqual(["call lead-2", "later"]);

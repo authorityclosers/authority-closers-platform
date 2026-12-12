@@ -3,6 +3,8 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 import { useWorkspaceAccess } from "../workspace-access";
+import { afterFirstPaint } from "./after-first-paint";
+import { useFrameReads } from "./frame-reads";
 
 /** The selected workspace's name and logo, as every member may read them. */
 export type Branding = {
@@ -93,18 +95,27 @@ const subscribe = (listener: () => void) => {
 /**
  * The selected workspace's branding once read; null until then or without
  * one. Personal workspaces have no logo, so callers can skip the read.
+ * `wait` (the app's frame by default): read after the page's first paint; a
+ * page that reads it at once is not held by the frame's wait.
  */
-export function useBranding(enabled = true): Branding | null {
+export function useBranding(enabled = true, wait?: boolean): Branding | null {
   const context = useWorkspaceAccess()?.context;
   const key = enabled ? brandingKey(context) : null;
+  const frame = useFrameReads();
+  const later = wait ?? frame;
   const snapshot = useSyncExternalStore(
     subscribe,
     () => current,
     () => null,
   );
   useEffect(() => {
-    if (key) load(key);
-  }, [key]);
+    if (!key) return;
+    if (!later) {
+      load(key);
+      return;
+    }
+    return afterFirstPaint(() => load(key));
+  }, [key, later]);
   if (!key || snapshot?.key !== key) return null;
   const branding = snapshot.branding;
   return branding && branding.tenantId === context?.tenantId ? branding : null;

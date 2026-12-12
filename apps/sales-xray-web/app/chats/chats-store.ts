@@ -16,6 +16,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 import { LeadsError } from "../leads/leads-client";
+import { afterFirstPaint } from "../shell/after-first-paint";
 import { onWorkspaceChange, workspaceGeneration } from "../workspace-change";
 import { readChats, type ChatList } from "./chats-client";
 
@@ -39,6 +40,8 @@ let screens = 0;
 // until the app comes back to the front or the workspace changes (Lead OS,
 // 27 Oct 2026).
 let forbidden = false;
+// A badge's first read, waiting for the page's first paint.
+let firstWait: (() => void) | null = null;
 const listeners = new Set<() => void>();
 
 const emit = () => listeners.forEach((listener) => listener());
@@ -112,7 +115,15 @@ const onBack = () => {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   if (listeners.size === 1) {
-    if (!state.list || Date.now() - readAt > PAGE_EVERY_MS) void refreshChats();
+    const stale = () => !state.list || Date.now() - readAt > PAGE_EVERY_MS;
+    // A Chats screen reads at once; a badge after the page's first paint.
+    if (screens > 0) {
+      if (stale()) void refreshChats();
+    } else
+      firstWait = afterFirstPaint(() => {
+        firstWait = null;
+        if (listeners.size && stale()) void refreshChats();
+      });
     schedule();
     document.addEventListener("visibilitychange", onBack);
     window.addEventListener("focus", onBack);
@@ -120,6 +131,8 @@ function subscribe(listener: () => void): () => void {
   return () => {
     listeners.delete(listener);
     if (listeners.size) return;
+    firstWait?.();
+    firstWait = null;
     if (timer !== null) window.clearTimeout(timer);
     timer = null;
     document.removeEventListener("visibilitychange", onBack);

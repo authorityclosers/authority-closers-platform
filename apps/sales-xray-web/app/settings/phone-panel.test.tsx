@@ -115,13 +115,10 @@ it("shows what the phone still needs, each line one tap from its fix", async () 
   // by themselves.
   expect(buttons("Fix")).toHaveLength(2);
 
+  // A Fix opens the one setup panel at that screen (owner, 12 Dec 2026).
+  const asked = opened();
   await act(async () => buttons("Fix")[1].click());
-  await settle();
-  expect(host.querySelector("dialog h1")?.textContent).toBe(
-    "Battery unrestricted",
-  );
-  // Just that line: no steps to count.
-  expect(host.querySelector('dialog ol[aria-label^="Step"]')).toBeNull();
+  expect(asked).toEqual([{ step: "battery" }]);
 });
 
 it("holds Finish setting up while it offers Set up this phone, and only then (tester report 217)", async () => {
@@ -181,7 +178,7 @@ it("lists a picked recordings folder as done, as the count does", async () => {
   );
 });
 
-it("walks everything still to do from one button", async () => {
+it("opens the one setup panel for everything still to do from one button", async () => {
   fakePhone(({ method }) =>
     method === "callRecorderStatus"
       ? { available: false, enabled: false }
@@ -192,15 +189,19 @@ it("walks everything still to do from one button", async () => {
   );
   await act(async () => root.render(<PhoneSetupPanel />));
   await settle();
+  const asked = opened();
   await act(async () => buttons("Set up this phone")[0].click());
-  await settle();
-  expect(host.querySelector("dialog h1")?.textContent).toBe("Notifications");
-  expect(
-    host
-      .querySelector('dialog ol[aria-label^="Step"]')
-      ?.getAttribute("aria-label"),
-  ).toBe("Step 1 of 2");
+  expect(asked).toEqual([{ step: undefined }]);
 });
+
+/** What the one setup panel was asked to open (its step, or none for all). */
+function opened(): unknown[] {
+  const asked: unknown[] = [];
+  window.addEventListener("sx-permissions-open", (event) =>
+    asked.push((event as CustomEvent<unknown>).detail),
+  );
+  return asked;
+}
 
 it("shows no phone setup, and no vibration, on a computer", async () => {
   await act(async () =>

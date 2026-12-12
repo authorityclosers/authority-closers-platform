@@ -12,8 +12,9 @@
  */
 import { useEffect, useRef } from "react";
 
-import { dropEarlyReads } from "./early-reads";
+import { dropEarlyReads, earlyFetch } from "./early-reads";
 import { dismissNotice, notify } from "./notice-center";
+import { firstPaint } from "./shell/after-first-paint";
 import type { SalesXrayWorkspace } from "./sales-xray-workspaces";
 import { useWorkspaceAccess } from "./workspace-access";
 
@@ -118,7 +119,10 @@ export function WorkspaceLeadsPrompt() {
     const control = new AbortController();
     let settled = false;
     void (async () => {
-      const response = await fetch("/v1/me/sales-xray-workspaces/leads", {
+      // After the page's first paint: an offer, never what the page waits for.
+      await firstPaint();
+      if (control.signal.aborted) return;
+      const response = await earlyFetch("/v1/me/sales-xray-workspaces/leads", {
         method: "GET",
         credentials: "same-origin",
         cache: "no-store",

@@ -9,6 +9,7 @@
 
 import { useEffect, useState } from "react";
 
+import { afterFirstPaint } from "../shell/after-first-paint";
 import { useWorkspaceAccess } from "../workspace-access";
 import { readPipelines, type PipelinesView } from "./journey/journey-client";
 
@@ -24,7 +25,12 @@ export function forgetPipelines() {
   revision++;
 }
 
-export function usePipelines(enabled = true): PipelinesView | null {
+/** `wait`: a page whose first rows don't need them reads them after those rows
+ *  are drawn (shell/after-first-paint.ts); a read already on its way is shared. */
+export function usePipelines(
+  enabled = true,
+  { wait = false }: { wait?: boolean } = {},
+): PipelinesView | null {
   const access = useWorkspaceAccess();
   const context = access?.context;
   const scope = context
@@ -40,29 +46,35 @@ export function usePipelines(enabled = true): PipelinesView | null {
     const known = cached.get(scope);
     if (known && Date.now() - known.at < FRESH_MS) return;
     let live = true;
-    const askedAt = revision;
-    let request = pending.get(scope);
-    if (!request) {
-      request = readPipelines();
-      pending.set(scope, request);
-    }
-    const asked = request;
-    void asked
-      .then(
-        (next) => {
-          if (askedAt !== revision) return;
-          cached.set(scope, { at: Date.now(), view: next });
-          if (live) setLoaded({ scope, view: next });
-        },
-        () => undefined,
-      )
-      .finally(() => {
-        if (pending.get(scope) === asked) pending.delete(scope);
-      });
+    const read = () => {
+      const askedAt = revision;
+      let request = pending.get(scope);
+      if (!request) {
+        request = readPipelines();
+        pending.set(scope, request);
+      }
+      const asked = request;
+      void asked
+        .then(
+          (next) => {
+            if (askedAt !== revision) return;
+            cached.set(scope, { at: Date.now(), view: next });
+            if (live) setLoaded({ scope, view: next });
+          },
+          () => undefined,
+        )
+        .finally(() => {
+          if (pending.get(scope) === asked) pending.delete(scope);
+        });
+    };
+    let cancel: () => void = () => undefined;
+    if (wait && !pending.has(scope)) cancel = afterFirstPaint(read);
+    else read();
     return () => {
       live = false;
+      cancel();
     };
-  }, [ready, scope]);
+  }, [ready, scope, wait]);
   if (!ready) return null;
   const known = cached.get(scope);
   return loaded?.scope === scope ? loaded.view : (known?.view ?? null);

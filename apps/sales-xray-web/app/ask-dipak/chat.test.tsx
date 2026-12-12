@@ -350,7 +350,7 @@ it("retains the translation label and exact stored better-thinking wording", asy
 });
 
 it.each([false, true])(
-  "keeps three Mentor starters plus composer focus when an accessible report exists: %s",
+  "keeps three Mentor starters above the composer when an accessible report exists: %s",
   async (report) => {
     accessMock.mockReturnValue({ status: "ready", context: {} });
     callsMock.mockResolvedValue({
@@ -367,13 +367,13 @@ it.each([false, true])(
     const starters = host.querySelector('[aria-label="Start a conversation"]')!;
     expect(
       starters.querySelectorAll(":scope > button, :scope > a"),
-    ).toHaveLength(4);
+    ).toHaveLength(3);
     expect(host.querySelector("textarea")?.placeholder).toBe("Type your own…");
     expect(starters.textContent).toContain("Price objection");
     expect(starters.textContent).toContain("Practise closing");
-    expect(starters.querySelector("a")?.getAttribute("href") ?? null).toBe(
-      report ? "/analysis/calls/accessible-report" : null,
-    );
+    // Every starter answers in the chat; none leaves for Calls.
+    expect(starters.querySelector("a")).toBeNull();
+    expect(starters.textContent?.includes("Improve my last call")).toBe(report);
     expect(starters.textContent?.includes("Ask better questions")).toBe(
       !report,
     );
@@ -1216,17 +1216,12 @@ it("switches modes within the same conversation without posting or losing its dr
   expect(posts).toHaveLength(1);
 });
 
-it("focuses the live composer from the fourth Mentor starter without posting", async () => {
+it("offers three Mentor starters and no card that repeats the box below", async () => {
   await mount();
   const starter = host.querySelector('[aria-label="Start a conversation"]')!;
-  await act(async () =>
-    [...starter.querySelectorAll("button")]
-      .find((b) => b.textContent?.includes("Type your own"))!
-      .click(),
-  );
-  expect(document.activeElement).toBe(host.querySelector("textarea"));
-  expect(button("Send")).toBeUndefined();
-  expect(posts).toHaveLength(0);
+  expect(starter.children).toHaveLength(3);
+  expect(starter.textContent).not.toContain("Type your own");
+  expect(host.querySelector("textarea")?.placeholder).toBe("Type your own…");
 });
 
 it("offers all fifteen practice formats and starts roleplay in the shared answer path", async () => {

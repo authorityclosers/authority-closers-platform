@@ -91,10 +91,26 @@ const LEAD_DESK = "/v1/lead-desk";
  * admins, managers and Viewers), a seller's own otherwise. The inline script starts it as soon as the
  * directory names the role, not after the app has started (owner bug #67).
  */
-export const earlyLeadsList = (role: string | null | undefined) =>
+export const earlyLeadsList = (role: string | null | undefined, calm = false) =>
   `/v1/lead-desk/leads?scope=${
     role && TEAM_VIEWERS.includes(role) ? "team" : "mine"
-  }&${OPENING_QUERY}`;
+  }&${calm ? CALM_OPENING_QUERY : OPENING_QUERY}`;
+
+/**
+ * The new desktop layout (html[data-ui="calm"], set before the first paint by
+ * shell-store.ts desktopUiInitScript) asks for fresh leads only (?fresh=1,
+ * Older leads): the desk as /v1/lead-desk?fresh=1, the list with fresh=1
+ * between side and view (leads-client.ts moreParams' order). The early reads
+ * ask the same, so the page takes them instead of asking twice.
+ */
+const CALM_OPENING_QUERY = OPENING_QUERY.replace("&view=", "&fresh=1&view=");
+const CALM_DESK = "/v1/lead-desk?fresh=1";
+/** The desk's address as the page asks for it, in either layout. */
+export const earlyDesk = (calm = false) => (calm ? CALM_DESK : LEAD_DESK);
+/** The layout the pre-paint script chose for this page. */
+const calmNow = () =>
+  typeof document !== "undefined" &&
+  document.documentElement.getAttribute("data-ui") === "calm";
 
 /** A saved call: the session, the studio's entry and allowance, the call. */
 const CALL_PAGE = /^\/analysis\/calls\/([0-9a-f-]{36})$/i;
@@ -136,13 +152,19 @@ const TEAM_VIEWERS = Object.entries(
   .map(([role]) => role);
 
 /** The early reads for an address (trailing slash ignored), or none. */
-export function earlyReadsFor(pathname: string): readonly string[] {
+export function earlyReadsFor(
+  pathname: string,
+  calm = false,
+): readonly string[] {
   const route = pathname.replace(/\/$/, "") || "/";
   const call = CALL_PAGE.exec(route)?.[1];
   if (call) return [...CALL_READS, ...callReads(call.toLowerCase())];
   const person = PERSON_PAGE.exec(route)?.[1];
   if (person) return PERSON_READS;
-  return EARLY_READS[route] ?? [];
+  const reads = EARLY_READS[route] ?? [];
+  return calm
+    ? reads.map((url) => (url === LEAD_DESK ? CALM_DESK : url))
+    : reads;
 }
 
 /**
@@ -185,13 +207,16 @@ export function earlyReadsScript(): string {
   const directory = JSON.stringify(DIRECTORY);
   const desk = JSON.stringify(LEAD_DESK);
   const viewers = JSON.stringify(TEAM_VIEWERS);
+  const calmDesk = JSON.stringify(CALM_DESK);
   // Leads, even on this device's first visit: once the directory says Sales
   // Xray is on for the selected workspace, the desk and, on a plain entry (no
   // filter but All leads' own), All leads' first page (earlyLeadsList), unless
   // the early reads were dropped meanwhile (a workspace change, a sign-out).
   // A person's page: their twelve weeks once the directory says this role sees
   // the team (earlyPersonWeeks); a seller's page reads for itself.
-  return `(function(){try{if(typeof fetch!=="function")return;var t=${table},r=location.pathname.replace(/\\/$/,"")||"/",m=new RegExp(${call},"i").exec(r),p,l=m?${callReadsJson}.concat(["","/transcript","/report"].map(function(x){return ${acquisition}+"/submissions/"+m[1].toLowerCase()+x})):(p=new RegExp(${person},"i").exec(r))?${personReadsJson}:t[r];if(!l||!l.length)return;var ok=false;try{ok=localStorage.getItem(${key})==="1"}catch(e){}if(!ok)l=l.filter(function(u){return u.indexOf("/v1/me/")===0});var s=window.__sxEarly={},a=Date.now(),g=function(u,at){s[u]={at:at,p:fetch(u,{method:"GET",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{accept:"application/json"}}).then(function(r){return r.text().then(function(b){var h=[];r.headers.forEach(function(v,k){h.push([k,v])});return{status:r.status,statusText:r.statusText,headers:h,body:b}})}).catch(function(){return null})}};l.forEach(function(u){if(!s[u])g(u,a)});var q=true,d=s[${directory}];new URLSearchParams(location.search).forEach(function(v,k){if(k!=="theme"&&!(k==="tab"&&v==="all")&&${JSON.stringify(OPENING_WORK)}[k]!==v)q=false});if(r==="/leads"&&d)d.p.then(function(x){var j=x&&x.status===200?JSON.parse(x.body):null,w=j&&j.workspaces&&j.workspaces.filter(function(i){return i.tenant_id===j.selected_tenant_id})[0],u;if(!w||w.sales_xray_enabled!==true||s[${directory}]!==d)return;if(!s[${desk}])g(${desk},Date.now());u="/v1/lead-desk/leads?scope="+(${viewers}.indexOf(w.role)<0?"mine":"team")+"&${OPENING_QUERY}";if(q&&!s[u])g(u,Date.now())}).catch(function(){});if(p&&d&&ok)d.p.then(function(x){var j=x&&x.status===200?JSON.parse(x.body):null,w=j&&j.workspaces&&j.workspaces.filter(function(i){return i.tenant_id===j.selected_tenant_id})[0],u;if(!w||${viewers}.indexOf(w.role)<0||s[${directory}]!==d)return;u="/v1/organisation/members/"+p[1].toLowerCase()+"/activity?weeks=12";if(!s[u])g(u,Date.now())}).catch(function(){})}catch(e){}})();`;
+  // The new desktop layout (html[data-ui="calm"]) asks for fresh leads only:
+  // the desk and the list with fresh=1, as the page does (earlyDesk).
+  return `(function(){try{if(typeof fetch!=="function")return;var t=${table},r=location.pathname.replace(/\\/$/,"")||"/",c=document.documentElement.getAttribute("data-ui")==="calm",k=c?${calmDesk}:${desk},m=new RegExp(${call},"i").exec(r),p,l=m?${callReadsJson}.concat(["","/transcript","/report"].map(function(x){return ${acquisition}+"/submissions/"+m[1].toLowerCase()+x})):(p=new RegExp(${person},"i").exec(r))?${personReadsJson}:t[r];if(!l||!l.length)return;l=l.map(function(u){return u===${desk}?k:u});var ok=false;try{ok=localStorage.getItem(${key})==="1"}catch(e){}if(!ok)l=l.filter(function(u){return u.indexOf("/v1/me/")===0});var s=window.__sxEarly={},a=Date.now(),g=function(u,at){s[u]={at:at,p:fetch(u,{method:"GET",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{accept:"application/json"}}).then(function(r){return r.text().then(function(b){var h=[];r.headers.forEach(function(v,k){h.push([k,v])});return{status:r.status,statusText:r.statusText,headers:h,body:b}})}).catch(function(){return null})}};l.forEach(function(u){if(!s[u])g(u,a)});var q=true,d=s[${directory}];new URLSearchParams(location.search).forEach(function(v,k){if(k!=="theme"&&!(k==="tab"&&v==="all")&&${JSON.stringify(OPENING_WORK)}[k]!==v)q=false});if(r==="/leads"&&d)d.p.then(function(x){var j=x&&x.status===200?JSON.parse(x.body):null,w=j&&j.workspaces&&j.workspaces.filter(function(i){return i.tenant_id===j.selected_tenant_id})[0],u;if(!w||w.sales_xray_enabled!==true||s[${directory}]!==d)return;if(!s[k])g(k,Date.now());u="/v1/lead-desk/leads?scope="+(${viewers}.indexOf(w.role)<0?"mine":"team")+"&"+(c?${JSON.stringify(CALM_OPENING_QUERY)}:${JSON.stringify(OPENING_QUERY)});if(q&&!s[u])g(u,Date.now())}).catch(function(){});if(p&&d&&ok)d.p.then(function(x){var j=x&&x.status===200?JSON.parse(x.body):null,w=j&&j.workspaces&&j.workspaces.filter(function(i){return i.tenant_id===j.selected_tenant_id})[0],u;if(!w||${viewers}.indexOf(w.role)<0||s[${directory}]!==d)return;u="/v1/organisation/members/"+p[1].toLowerCase()+"/activity?weeks=12";if(!s[u])g(u,Date.now())}).catch(function(){})}catch(e){}})();`;
 }
 
 function store(): EarlyStore | null {
@@ -216,7 +241,7 @@ export function startEarlyReads(pathname: string) {
     // Storage refused: the page reads for itself.
   }
   if (!allowed) return;
-  const urls = earlyReadsFor(pathname).filter(
+  const urls = earlyReadsFor(pathname, calmNow()).filter(
     (url) => !EARLY_SESSION_ONLY(url),
   );
   if (!urls.length) return;
@@ -318,11 +343,14 @@ const cancelled = () =>
 export async function earlyFetch(
   url: string,
   init: RequestInit = {},
+  /** False: never share a read already on its way (a fresh look). */
+  share = true,
 ): Promise<Response> {
   const plain = (init.method ?? "GET").toUpperCase() === "GET" && !init.body;
   // A write may change what was read: nothing shared is served after it.
   if (!plain) {
     shared.clear();
+    inFlight.clear();
     return fetch(url, init);
   }
   const reused = shared.get(url);
@@ -347,10 +375,105 @@ export async function earlyFetch(
       return response;
     }
   }
-  return fetch(url, init);
+  return share ? together(url, init) : fetch(url, init);
+}
+
+/**
+ * The same GET asked again while the first is still on its way shares that
+ * one read (owner, 12 Dec 2026: a cold open on a Redmi asked the stages three
+ * times and the team, the sides and the session twice each, all at once).
+ * Each reader gets its own copy and its own cancel. The first reader's read
+ * is the read (its own signal and options); if it is cancelled, the readers
+ * still waiting ask again. A write, a workspace change or a person change
+ * starts afresh, as for the early answers.
+ */
+type Reader = {
+  init: RequestInit;
+  resolve: (response: Response) => void;
+  reject: (reason: unknown) => void;
+};
+type InFlight = { readers: Reader[]; owner: AbortSignal | undefined };
+const inFlight = new Map<string, InFlight>();
+
+function together(url: string, init: RequestInit): Promise<Response> {
+  const owner = init.signal ?? undefined;
+  // Already cancelled: exactly what fetch says to that.
+  if (owner?.aborted) return fetch(url, init);
+  const key = `${init.credentials ?? ""} ${url}`;
+  const known = inFlight.get(key);
+  if (known) return join(known, init);
+  // The first reader's read is the read itself, exactly as it asked for it.
+  const entry: InFlight = { readers: [], owner };
+  inFlight.set(key, entry);
+  const done = () => {
+    if (inFlight.get(key) === entry) inFlight.delete(key);
+  };
+  // Its reader left: nobody new joins a read that is being cancelled.
+  owner?.addEventListener("abort", done, { once: true });
+  let asking: Promise<Response>;
+  try {
+    asking = fetch(url, init);
+  } catch (reason) {
+    done();
+    return Promise.reject(reason);
+  }
+  // Not a read at all (a stand-in fetch): nothing to share.
+  if (
+    typeof (asking as Partial<Promise<Response>> | undefined)?.then !==
+    "function"
+  ) {
+    done();
+    return Promise.resolve(asking);
+  }
+  // Registered before the first reader's own wait, so every other reader
+  // has its copy before the first one reads the body.
+  asking.then(
+    (response) => {
+      done();
+      for (const reader of entry.readers.splice(0))
+        reader.resolve(response.clone());
+    },
+    (reason: unknown) => {
+      done();
+      for (const reader of entry.readers.splice(0)) {
+        // The first reader left and took the read with it: the others,
+        // still waiting, ask again.
+        if (owner?.aborted && !reader.init.signal?.aborted)
+          together(url, reader.init).then(reader.resolve, reader.reject);
+        else reader.reject(reason);
+      }
+    },
+  );
+  return asking;
+}
+
+/** Wait for a read already on its way; leave it on this reader's cancel. */
+function join(entry: InFlight, init: RequestInit): Promise<Response> {
+  const { signal } = init;
+  return new Promise<Response>((resolve, reject) => {
+    const leave = () => {
+      const at = entry.readers.indexOf(reader);
+      if (at >= 0) entry.readers.splice(at, 1);
+      reject(signal?.reason ?? cancelled());
+    };
+    const reader: Reader = {
+      init,
+      resolve: (response) => {
+        signal?.removeEventListener("abort", leave);
+        resolve(response);
+      },
+      reject: (reason) => {
+        signal?.removeEventListener("abort", leave);
+        reject(reason);
+      },
+    };
+    signal?.addEventListener("abort", leave, { once: true });
+    entry.readers.push(reader);
+  });
 }
 
 /** A write was sent: reads after it ask the server (also for tests). */
 export function forgetSharedReads() {
   shared.clear();
+  inFlight.clear();
 }

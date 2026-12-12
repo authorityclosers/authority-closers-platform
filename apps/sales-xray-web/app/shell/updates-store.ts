@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useWorkspaceAccess } from "../workspace-access";
+import { afterFirstPaint } from "./after-first-paint";
 import {
   readUpdates,
   readNotifications,
@@ -166,7 +167,11 @@ export function useShellUpdates(authenticated = true, enabled = true) {
     // Not among the app's first requests (27 Oct 2026: about 19 at once
     // stalled a busy server): the page's first 3 s go by first. Then on
     // focus, and every five minutes while the app is on view.
-    const first = window.setTimeout(refresh, startWait());
+    // And never before the page's first paint (a slow phone's can come later).
+    let cancel: () => void = () => undefined;
+    const first = window.setTimeout(() => {
+      cancel = afterFirstPaint(refresh);
+    }, startWait());
     window.addEventListener("focus", refresh);
     const interval = window.setInterval(
       () => {
@@ -176,6 +181,7 @@ export function useShellUpdates(authenticated = true, enabled = true) {
     );
     return () => {
       window.clearTimeout(first);
+      cancel();
       window.removeEventListener("focus", refresh);
       window.clearInterval(interval);
     };

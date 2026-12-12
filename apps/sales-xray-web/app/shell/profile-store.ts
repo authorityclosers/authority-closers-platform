@@ -6,6 +6,8 @@ import {
   type AccountProfileRecord,
 } from "../account-profile-client";
 import { useWorkspaceAccess } from "../workspace-access";
+import { afterFirstPaint } from "./after-first-paint";
+import { useFrameReads } from "./frame-reads";
 import { updateShellState } from "./shell-store";
 
 export const PROFILE_UPDATED_EVENT = "sales-xray:profile-updated";
@@ -52,12 +54,17 @@ export function readShellProfile(key: string): Promise<AccountProfileRecord> {
 /**
  * `keepFace`: until this workspace's read answers, the frame's avatar and
  * name show the same person's last profile instead of nothing.
+ * `wait` (the app's frame by default): the first read goes after the page's
+ * first paint (your name and photo are not what the page waits for).
  */
 export function useShellProfile(
   authenticated: boolean,
   enabled = true,
   keepFace = false,
+  wait?: boolean,
 ) {
+  const frame = useFrameReads();
+  const later = wait ?? frame;
   const access = useWorkspaceAccess();
   const context = access?.context;
   const personId = context?.personId ?? null;
@@ -76,6 +83,12 @@ export function useShellProfile(
       return;
     }
     if (!enabled) return;
+    // Inside a workspace, wait for its context: a read keyed "document" first
+    // would be forgotten and sent again once the context lands (a slow first
+    // open read the profile twice, release PR 799, 12 Dec 2026).
+    const settling =
+      access?.status === "loading" || access?.status === "selecting";
+    if (settling && !context) return;
     let active = true;
     let generation = 0;
     const refresh = () => {
@@ -89,13 +102,25 @@ export function useShellProfile(
           if (active && current === generation) setValue(null);
         });
     };
-    refresh();
+    let cancel: () => void = () => undefined;
+    if (later) cancel = afterFirstPaint(refresh);
+    else refresh();
     window.addEventListener(PROFILE_UPDATED_EVENT, refresh);
     return () => {
       active = false;
+      cancel();
       window.removeEventListener(PROFILE_UPDATED_EVENT, refresh);
     };
-  }, [signedIn, signedOut, enabled, key, personId]);
+  }, [
+    signedIn,
+    signedOut,
+    enabled,
+    key,
+    personId,
+    later,
+    access?.status,
+    context,
+  ]);
   if (!signedIn) return null;
   if (value?.key === key) return value.profile;
   return keepFace && personId && face?.personId === personId

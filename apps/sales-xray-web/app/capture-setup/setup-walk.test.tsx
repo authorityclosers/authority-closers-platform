@@ -37,14 +37,10 @@ function props(
   extra: Partial<SetupWalkProps> = {},
 ): SetupWalkProps {
   return {
-    steps: ["welcome", "alerts", "calls", "analyse", "all_set"] as WalkStep[],
+    steps: ["welcome", "alerts", "phone", "analyse", "all_set"] as WalkStep[],
     stillOpen: (step) => open.has(step),
     status: STATUS,
     settingsFor: () => false,
-    questions: [
-      "Allow Sales X-Ray to make and manage phone calls?",
-      "Allow Sales X-Ray to access your phone call logs?",
-    ],
     batteryPhase: "battery",
     test: "ready",
     consent: { words: WORDS, terms: "Fictional terms for review only." },
@@ -86,13 +82,13 @@ afterEach(async () => {
 
 describe("SetupWalk", () => {
   it("asks one thing per screen, with a picture of what to tap, and moves on when it is granted", async () => {
-    const open = new Set<AskStep>(["alerts", "calls", "analyse"]);
+    const open = new Set<AskStep>(["alerts", "phone", "analyse"]);
     const value = props(open);
     await show(value);
     expect(heading()).toBe("Let's set up your phone");
     expect(host.textContent).toContain("3 quick steps");
     await act(async () => tap("Start").click());
-    expect(heading()).toBe("Hear about new leads first");
+    expect(heading()).toBe("Get new-lead alerts");
     expect(host.querySelectorAll("h1")).toHaveLength(1);
     expect(
       host.querySelectorAll("button[data-variant='primary']"),
@@ -104,23 +100,33 @@ describe("SetupWalk", () => {
     // Android said yes: the next screen, by itself.
     open.delete("alerts");
     await show({ ...value, stillOpen: (step) => open.has(step) });
-    expect(heading()).toBe("Let Sales X-Ray see your work calls");
+    // One permission a screen: Phone alone, its own question pictured.
+    expect(heading()).toBe("Allow phone access");
+    expect(
+      host.querySelector('[data-walk-art="calls"]')?.getAttribute("aria-label"),
+    ).toBe(
+      "Your phone asks: Allow Sales X-Ray to make and manage phone calls? Tap Allow each time.",
+    );
     expect(
       host.querySelector("ol[aria-label]")?.getAttribute("aria-label"),
     ).toBe("Step 2 of 3");
-    expect(window.localStorage.getItem(WALK_STEP_KEY)).toBe("calls");
-    expect(value.onShown).toHaveBeenCalledWith("calls", 1, 3);
+    expect(window.localStorage.getItem(WALK_STEP_KEY)).toBe("phone");
+    expect(value.onShown).toHaveBeenCalledWith("phone", 1, 3);
+    // And a green tick says what was just turned on, and how far along.
+    expect(host.querySelector('[role="status"]')?.textContent).toBe(
+      "Alerts on1 of 3 done",
+    );
   });
 
   it("goes back a screen with the chevron", async () => {
-    const value = props(new Set(["alerts", "calls"]), { start: "calls" });
+    const value = props(new Set(["alerts", "phone"]), { start: "phone" });
     await show(value);
     await act(async () =>
       host
         .querySelector<HTMLButtonElement>('button[aria-label="Back"]')!
         .click(),
     );
-    expect(heading()).toBe("Hear about new leads first");
+    expect(heading()).toBe("Get new-lead alerts");
   });
 
   it("shows the consent's sealed words in full, with equal Turn on and Not now, nothing pre-ticked", async () => {
@@ -141,14 +147,14 @@ describe("SetupWalk", () => {
     expect(value.onAsk).toHaveBeenCalledWith("analyse");
   });
 
-  it("shows the settings page to open once Android won't ask again", async () => {
+  it("offers a gentle Fix straight to the settings page once Android won't ask again", async () => {
     await show(
       props(new Set(["alerts"]), {
         start: "alerts",
         settingsFor: () => true,
       }),
     );
-    expect(tap("Open settings")).toBeTruthy();
+    expect(tap("Fix in Settings")).toBeTruthy();
     expect(
       host.querySelector('[data-walk-art="alerts-settings"]'),
     ).not.toBeNull();
@@ -169,10 +175,16 @@ describe("SetupWalk", () => {
   });
 
   it("ends when nothing is left to ask, and says so honestly after a Not now", async () => {
-    const open = new Set<AskStep>(["alerts", "calls"]);
+    const open = new Set<AskStep>(["alerts", "phone"]);
     const value = props(open, { start: "alerts" });
     await show(value);
     await act(async () => tap("Not now").click());
+    // Once, the green button shakes its head and says what is lost.
+    expect(host.textContent).toContain(
+      "Without alerts, a new lead can wait hours for your call.",
+    );
+    expect(host.querySelector("[data-plead]")).not.toBeNull();
+    await act(async () => tap("Skip anyway").click());
     open.clear();
     await show({ ...value, stillOpen: () => false });
     expect(heading()).toBe("Almost ready");

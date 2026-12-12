@@ -150,6 +150,8 @@ import { LayoutSync } from "./layout-choice/layout-choice";
 import { useReportWaiting } from "../bug-report/open";
 import { LocalSettingsButton } from "../live-data-banner";
 import { AccountAvatarImage } from "../speaker-avatar";
+import { afterFirstPaint } from "./after-first-paint";
+import { FrameReads } from "./frame-reads";
 import { useShellUpdates } from "./updates-store";
 import { UpdatesBell } from "./updates-bell";
 import { UpdateNotices } from "./update-notices";
@@ -518,6 +520,7 @@ function LightboxShellFrame({
     authenticated,
     process.env.NODE_ENV !== "test",
     true,
+    true,
   );
   // Your own name with capitals too (owner, 22 Oct).
   const profileName = profile?.name?.trim() ? withCapitals(profile.name) : null;
@@ -756,37 +759,43 @@ function LightboxShellFrame({
         recentCallsContextKey: null,
         recentFetchedAt: null,
       });
-    readRecentCalls(controller.signal, 5, true)
-      .then((submissions) => {
-        if (controller.signal.aborted) return;
-        const mapped = submissions.map((call) => ({
-          id: call.id,
-          name: call.label?.displayName ?? "Untitled call",
-          revision: call.label?.revision ?? 0,
-          date: callDate(call.createdAt),
-          tone: callTone(call),
-          status: submissionState(call),
-          ...(call.owner ? { owner: call.owner } : {}),
-        }));
-        setRecentCalls(mapped);
-        setRecentCallsContextKey(recentContextKey);
-        updateShellState({
-          recentCalls: mapped,
-          recentCallsContextKey: recentContextKey,
-          recentFetchedAt: Date.now(),
-        });
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setRecentCalls([]);
-        setRecentCallsContextKey(recentContextKey);
-        updateShellState({
-          recentCalls: [],
-          recentCallsContextKey: recentContextKey,
-          recentFetchedAt: null,
-        });
-      });
-    return () => controller.abort();
+    // After the page's first paint (the page's own reads go first).
+    const cancel = afterFirstPaint(() =>
+      readRecentCalls(controller.signal, 5, true)
+        .then((submissions) => {
+          if (controller.signal.aborted) return;
+          const mapped = submissions.map((call) => ({
+            id: call.id,
+            name: call.label?.displayName ?? "Untitled call",
+            revision: call.label?.revision ?? 0,
+            date: callDate(call.createdAt),
+            tone: callTone(call),
+            status: submissionState(call),
+            ...(call.owner ? { owner: call.owner } : {}),
+          }));
+          setRecentCalls(mapped);
+          setRecentCallsContextKey(recentContextKey);
+          updateShellState({
+            recentCalls: mapped,
+            recentCallsContextKey: recentContextKey,
+            recentFetchedAt: Date.now(),
+          });
+        })
+        .catch(() => {
+          if (controller.signal.aborted) return;
+          setRecentCalls([]);
+          setRecentCallsContextKey(recentContextKey);
+          updateShellState({
+            recentCalls: [],
+            recentCallsContextKey: recentContextKey,
+            recentFetchedAt: null,
+          });
+        }),
+    );
+    return () => {
+      cancel();
+      controller.abort();
+    };
   }, [authenticated, recentContextKey, recentsNudge]);
 
   // The minutes pill reads the account's own allowance when the page has none.
@@ -808,21 +817,26 @@ function LightboxShellFrame({
     )
       return;
     const controller = new AbortController();
-    readAllowance(controller.signal)
-      .then((value) => {
-        if (controller.signal.aborted) return;
-        setShellAllowance({ key: recentContextKey, value });
-        updateShellState({
-          allowance: value,
-          allowanceContextKey: recentContextKey,
-        });
-      })
-      .catch(() => {
-        // No minutes in this workspace: settle, so the pill never shimmers on.
-        if (!controller.signal.aborted)
-          setShellAllowance({ key: recentContextKey, value: null });
-      });
-    return () => controller.abort();
+    const cancel = afterFirstPaint(() =>
+      readAllowance(controller.signal)
+        .then((value) => {
+          if (controller.signal.aborted) return;
+          setShellAllowance({ key: recentContextKey, value });
+          updateShellState({
+            allowance: value,
+            allowanceContextKey: recentContextKey,
+          });
+        })
+        .catch(() => {
+          // No minutes in this workspace: settle, so the pill never shimmers on.
+          if (!controller.signal.aborted)
+            setShellAllowance({ key: recentContextKey, value: null });
+        }),
+    );
+    return () => {
+      cancel();
+      controller.abort();
+    };
   }, [authenticated, recentContextKey, hasPageAllowance, recentsNudge]);
 
   useEffect(() => {
@@ -834,18 +848,23 @@ function LightboxShellFrame({
       return;
     }
     const controller = new AbortController();
-    readCallSummary(controller.signal)
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        setCounts(data);
-        updateShellState({ counts: data });
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setCounts(null);
-        updateShellState({ counts: null });
-      });
-    return () => controller.abort();
+    const cancel = afterFirstPaint(() =>
+      readCallSummary(controller.signal)
+        .then((data) => {
+          if (controller.signal.aborted) return;
+          setCounts(data);
+          updateShellState({ counts: data });
+        })
+        .catch(() => {
+          if (controller.signal.aborted) return;
+          setCounts(null);
+          updateShellState({ counts: null });
+        }),
+    );
+    return () => {
+      cancel();
+      controller.abort();
+    };
   }, [authenticated, recentContextKey]);
 
   useEffect(() => {
@@ -1104,12 +1123,13 @@ function LightboxShellFrame({
       ),
     ),
   ];
-  const branding = useBranding(inOrganisation);
+  const branding = useBranding(inOrganisation, true);
   // Confirmed signed out (not merely unknown yet): nothing personal to show.
   const guest = !authenticated && !sessionPending && !loading;
   // Like the updates and allowance reads, off under test (pages count reads).
   const invites = useInvites(
     authenticated && !loading && process.env.NODE_ENV !== "test",
+    true,
   );
   // The Leads tab badge reads on the same terms.
   const leadsBadgeLive =
@@ -2457,7 +2477,9 @@ function LightboxShellFrame({
               data-page-slot=""
               data-standing-in={outline ? "" : undefined}
             >
-              {children}
+              <FrameReads.Provider value={false}>
+                {children}
+              </FrameReads.Provider>
             </div>
           </SectionBoundary>
         </main>
@@ -2852,7 +2874,9 @@ export function PersistentShell({ children }: { children: ReactNode }) {
       : page;
   return (
     <PersistentShellContext.Provider value={registry}>
-      <LightboxShellFrame {...shown}>{children}</LightboxShellFrame>
+      <FrameReads.Provider value>
+        <LightboxShellFrame {...shown}>{children}</LightboxShellFrame>
+      </FrameReads.Provider>
     </PersistentShellContext.Provider>
   );
 }
@@ -2878,7 +2902,14 @@ function ShellPageSettings({
 
 export function LightboxShell(props: LightboxShellProps) {
   const registry = useContext(PersistentShellContext);
-  if (!registry) return <LightboxShellFrame {...props} />;
+  if (!registry)
+    return (
+      // The frame's own reads wait for the page's first paint; the page's,
+      // inside it, don't (after-first-paint.ts FrameReads).
+      <FrameReads.Provider value>
+        <LightboxShellFrame {...props} />
+      </FrameReads.Provider>
+    );
   return <ShellPageSettings registry={registry} {...props} />;
 }
 

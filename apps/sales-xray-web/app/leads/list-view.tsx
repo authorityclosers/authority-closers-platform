@@ -35,6 +35,7 @@ import { createPortal, flushSync } from "react-dom";
 
 import { inStageList, inWorkView, useLeadMoves, withMoves } from "./lead-moves";
 import { OPENING_STAGE } from "./opening";
+import { markFirstPaint } from "../shell/after-first-paint";
 import { cachedLeadPage, readFirstLeads } from "./list-cache";
 import { firstPageFor, type ServerLeads } from "./leads-seed";
 import { notify } from "../notice-center";
@@ -807,6 +808,12 @@ export function ListView({
     !asTable;
   const syncing = loaded?.key !== key;
   const error = failed?.key === key ? failed.message : null;
+  // The first rows (kept on this device or just read), an empty list or an
+  // error are on screen: the frame's other reads may go now.
+  const drawn = page !== null || error !== null;
+  useEffect(() => {
+    if (drawn) markFirstPaint();
+  }, [drawn]);
   useListLoadWatch({
     question: key,
     waiting: syncing,

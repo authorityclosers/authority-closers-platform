@@ -26,7 +26,6 @@ export function LearningHome({
   challenge,
   onDismissChallenge,
   onSaved,
-  onFocus,
   onAbout,
 }: {
   busy: boolean;
@@ -38,7 +37,6 @@ export function LearningHome({
   challenge: boolean;
   onDismissChallenge: () => void;
   onSaved: () => void;
-  onFocus: () => void;
   onAbout: () => void;
 }) {
   const [learning, setLearning] = useState(false);
@@ -77,21 +75,31 @@ export function LearningHome({
           <strong>Price objection</strong>
           <span lang="hi">ग्राहक कह रहा है कीमत ज़्यादा है</span>
         </button>
-        {report ? (
-          <a href={`/analysis/calls/${encodeURIComponent(report)}`}>
-            <strong>Improve my last call</strong>
-            <span lang="hi">पिछली कॉल में क्या बेहतर कर सकता हूँ?</span>
-          </a>
-        ) : (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onAsk("How can I ask better discovery questions?")}
-          >
-            <strong>Ask better questions</strong>
-            <span lang="hi">ग्राहक की ज़रूरत कैसे समझूँ?</span>
-          </button>
-        )}
+        {/* A starter answers here, in the chat; it never leaves for Calls
+            (owner, 12 Dec 2026: "it redirects to calls"). */}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            onAsk(
+              report
+                ? "What can I do better in my last call?"
+                : "How can I ask better discovery questions?",
+            )
+          }
+        >
+          {report ? (
+            <>
+              <strong>Improve my last call</strong>
+              <span lang="hi">पिछली कॉल में क्या बेहतर कर सकता हूँ?</span>
+            </>
+          ) : (
+            <>
+              <strong>Ask better questions</strong>
+              <span lang="hi">ग्राहक की ज़रूरत कैसे समझूँ?</span>
+            </>
+          )}
+        </button>
         <button
           type="button"
           disabled={busy}
@@ -99,15 +107,6 @@ export function LearningHome({
         >
           <strong>Practise closing</strong>
           <span lang="hi">बात को डील तक कैसे ले जाऊँ?</span>
-        </button>
-        <button
-          type="button"
-          className={css.focusComposer}
-          onClick={onFocus}
-          disabled={busy}
-        >
-          <strong>Type your own…</strong>
-          <span>Ask about your next call</span>
         </button>
       </div>
       <Sheet

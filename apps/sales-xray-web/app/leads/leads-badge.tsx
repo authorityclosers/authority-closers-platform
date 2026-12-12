@@ -14,6 +14,7 @@
 import { useSyncExternalStore } from "react";
 
 import { useUnreadChats } from "../chats/chats-badge";
+import { afterFirstPaint } from "../shell/after-first-paint";
 import { onWorkspaceChange, workspaceGeneration } from "../workspace-change";
 import { readBadge, type Badge } from "./badge-client";
 import { LeadsGlyph } from "../shell/nav-glyphs";
@@ -29,6 +30,9 @@ let reading = false;
 // "Off" where Leads doesn't apply (a 403 outside an organisation): no more
 // reads until the app comes back to the front or the workspace changes.
 let off = false;
+// The first read, waiting for the page's first paint.
+let firstWait: (() => void) | null = null;
+let publishedAt = 0;
 const listeners = new Set<() => void>();
 
 function emit(next: Badge | null) {
@@ -41,6 +45,7 @@ function emit(next: Badge | null) {
 /** The Leads page's own counts, straight after it loads. */
 export function publishBadge(next: Badge): void {
   readAt = Date.now();
+  publishedAt = readAt;
   emit(next);
 }
 
@@ -68,6 +73,7 @@ function read(force = false) {
 onWorkspaceChange((reread) => {
   reading = false;
   readAt = 0;
+  publishedAt = 0;
   off = false;
   emit(null);
   if (reread && listeners.size) read(true);
@@ -81,7 +87,12 @@ const onVisible = () => {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   if (listeners.size === 1) {
-    read(true);
+    // After the page's first paint, and not at all when Leads has just handed
+    // over its own counts (publishBadge): its desk already said them.
+    firstWait = afterFirstPaint(() => {
+      firstWait = null;
+      if (listeners.size && Date.now() - publishedAt >= AGAIN_MS) read(true);
+    });
     timer = window.setInterval(() => read(true), EVERY_MS);
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
@@ -89,6 +100,8 @@ function subscribe(listener: () => void): () => void {
   return () => {
     listeners.delete(listener);
     if (listeners.size) return;
+    firstWait?.();
+    firstWait = null;
     if (timer !== null) window.clearInterval(timer);
     timer = null;
     document.removeEventListener("visibilitychange", onVisible);

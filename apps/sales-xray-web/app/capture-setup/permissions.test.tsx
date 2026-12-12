@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { parseSetup, type SetupStatus } from "../leads/native-phone";
 import { WorkspaceAccessContext } from "../workspace-access";
-import { askConsent, PermissionsGate } from "./permissions-gate";
+import { askConsent, openSetupStep, PermissionsGate } from "./permissions-gate";
 import {
   PERMISSIONS_ATTRIBUTE,
   batterySaidDone,
@@ -410,7 +410,7 @@ describe("PermissionsGate", () => {
   it("asks for the battery on its own screen, and coming back from its page counts, never holding the app", async () => {
     const sent = fakePhone(() => ({ ...ALL, battery: false }), "oneplus");
     await mount();
-    expect(heading()).toBe("Keep uploads running in the background");
+    expect(heading()).toBe("Keep uploads running");
     expect(host.textContent).toContain("Battery → Unrestricted");
     expect(host.querySelector('[data-walk-art="battery"]')).not.toBeNull();
     await act(async () => tap("Open settings").click());
@@ -487,7 +487,7 @@ describe("PermissionsGate", () => {
     expect(host.textContent).toContain("2 quick steps");
     await act(async () => tap("Start").click());
     await settle();
-    expect(heading()).toBe("Hear about new leads first");
+    expect(heading()).toBe("Get new-lead alerts");
     expect(progress()).toBe("Step 1 of 2");
     notifications = true;
     await act(async () => tap("Allow alerts").click());
@@ -495,11 +495,12 @@ describe("PermissionsGate", () => {
     expect(sent.map((message) => message.method)).toContain(
       "requestNotifications",
     );
-    // Back from Android's question: the next screen, by itself.
-    expect(heading()).toBe("Let Sales X-Ray see your work calls");
+    // Back from Android's question: the next screen, by itself, one
+    // permission on it (owner, 12 Dec 2026).
+    expect(heading()).toBe("Show leads' names");
     expect(progress()).toBe("Step 2 of 2");
     contacts = true;
-    await act(async () => tap("Continue").click());
+    await act(async () => tap("Allow contacts").click());
     await settle();
     expect(sent.map((message) => message.method)).toContain("requestContacts");
     expect(heading()).toBe("You're ready");
@@ -509,6 +510,36 @@ describe("PermissionsGate", () => {
     expect(document.documentElement.hasAttribute(PERMISSIONS_ATTRIBUTE)).toBe(
       false,
     );
+  });
+
+  it("opened from Settings with everything on, shows every green tick and Done", async () => {
+    // Owner, 12 Dec 2026: the same panel opens from Settings and the Phones
+    // page; what is granted is skipped, so nothing left means the ticks alone.
+    fakePhone(() => ALL, "xiaomi", true, undefined, {
+      recorderProfile: { kind: "folder", recording: "on", folders: [] },
+    });
+    window.localStorage.setItem(
+      "sales-xray:setup-walk-test-skipped:install-fictional-1",
+      "1",
+    );
+    await mount();
+    expect(host.querySelector("dialog")).toBeNull();
+    await act(async () => openSetupStep());
+    await settle();
+    expect(heading()).toBe("You're ready");
+    const ticks = [...host.querySelectorAll("li[data-on]")].map(
+      (item) => item.textContent,
+    );
+    expect(ticks).toEqual(
+      expect.arrayContaining([
+        "Alerts on",
+        "Phone allowed",
+        "Work calls logged",
+      ]),
+    );
+    await act(async () => tap("Done").click());
+    await settle();
+    expect(host.querySelector("dialog")).toBeNull();
   });
 
   it("comes back at the next return when a permission is taken away in Android's settings", async () => {
@@ -532,6 +563,8 @@ describe("PermissionsGate", () => {
       "On your Xiaomi, choose: MIUI › sound_recorder › call_rec, then tap Use this folder.",
     );
     await act(async () => button("Not now: Recordings folder").click());
+    // Not now pleads once (the button shakes its head); the second tap skips.
+    await act(async () => tap("Skip anyway").click());
     await settle();
     expect(host.querySelector("dialog")).toBeNull();
 
@@ -563,28 +596,29 @@ describe("PermissionsGate", () => {
   it("opens settings after two refusals; Not now lets the seller in for this open, and the next open asks again", async () => {
     const sent = fakePhone(() => ({ ...ALL, calls: false }));
     await mount();
-    expect(host.textContent).toContain(
-      "Your phone will ask twice. Tap Allow both times.",
-    );
-    await act(async () => tap("Continue").click());
+    expect(host.textContent).toContain("Your phone asks once: tap Allow.");
+    await act(async () => tap("Allow phone").click());
     await settle();
     expect(sent.map((message) => message.method)).toContain(
       "requestCallAccess",
     );
     // Once refused: Android may still ask.
-    expect(tap("Continue")).toBeTruthy();
-    await act(async () => tap("Continue").click());
+    expect(tap("Allow phone")).toBeTruthy();
+    await act(async () => tap("Allow phone").click());
     await settle();
+    // Twice: a gentle Fix, straight to the settings page.
     expect(
       host.querySelector('[data-walk-art="calls-settings"]'),
     ).not.toBeNull();
-    await act(async () => tap("Open settings").click());
+    await act(async () => tap("Fix in Settings").click());
     await settle();
     expect(sent.at(-1)).toEqual({
       method: "setupOpen",
       args: { what: "appSettings" },
     });
     await act(async () => button("Not now: Phone").click());
+    // Not now pleads once (the button shakes its head); the second tap skips.
+    await act(async () => tap("Skip anyway").click());
     await settle();
     expect(host.querySelector("dialog")).toBeNull();
     expect(mocks.notify).toHaveBeenCalledWith(
@@ -603,7 +637,7 @@ describe("PermissionsGate", () => {
     const sent = fakePhone(() => ({ ...ALL, callLog }));
     await mount();
     callLog = true;
-    await act(async () => tap("Continue").click());
+    await act(async () => tap("Log work calls").click());
     await settle();
     expect(sent.find((message) => message.method === "callLogSetup")).toEqual({
       method: "callLogSetup",
@@ -635,7 +669,7 @@ describe("PermissionsGate", () => {
       },
     );
     await mount();
-    await act(async () => tap("Continue").click());
+    await act(async () => tap("Log work calls").click());
     await settle();
     expect(
       sent
@@ -691,7 +725,7 @@ describe("PermissionsGate", () => {
           : undefined,
     );
     await mount();
-    await act(async () => tap("Continue").click());
+    await act(async () => tap("Log work calls").click());
     await settle();
     const text = host.querySelector("dialog")?.textContent ?? "";
     expect(text).toContain(
@@ -776,6 +810,8 @@ describe("PermissionsGate", () => {
     fakePhone(() => ({ ...ALL, battery: false }));
     await mount();
     await act(async () => button("Not now: Battery").click());
+    // Not now pleads once (the button shakes its head); the second tap skips.
+    await act(async () => tap("Skip anyway").click());
     await settle();
     expect(host.querySelector("dialog")).toBeNull();
     expect(batterySaidDone()).toBe(false);
@@ -804,12 +840,17 @@ describe("PermissionsGate", () => {
           item.getAttribute("aria-label")?.startsWith("Log calls myself"),
       );
       await act(async () => later!.click());
+      // Not now pleads once (the button shakes its head); the second tap skips.
+      const skip = [...host.querySelectorAll("button")].find(
+        (item) => item.textContent?.trim() === "Skip anyway",
+      );
+      if (skip) await act(async () => skip.click());
       await settle();
     }
     expect(seen).toEqual([
-      ["Step 1 of 4", "Hear about new leads first"],
-      ["Step 2 of 4", "Let Sales X-Ray see your work calls"],
-      ["Step 3 of 4", "Keep uploads running in the background"],
+      ["Step 1 of 4", "Get new-lead alerts"],
+      ["Step 2 of 4", "Log your work calls"],
+      ["Step 3 of 4", "Keep uploads running"],
       ["Step 4 of 4", "Analyse my calls automatically?"],
     ]);
     expect(heading()).toBe("Almost ready");
@@ -829,7 +870,7 @@ describe("PermissionsGate", () => {
     await mount();
     await act(async () => tap("I don't make calls on this phone").click());
     await settle();
-    expect(heading()).toBe("Hear about new leads first");
+    expect(heading()).toBe("Get new-lead alerts");
     expect(progress()).toBeNull();
     notifications = true;
     await act(async () => tap("Allow alerts").click());
@@ -850,12 +891,12 @@ describe("PermissionsGate", () => {
     await mount();
     await act(async () => tap("Start").click());
     await settle();
-    expect(heading()).toBe("Hear about new leads first");
+    expect(heading()).toBe("Get new-lead alerts");
     await act(async () => root.unmount());
     root = createRoot(host);
     fakePhone(() => ({ ...ALL, notifications: false, callLog: false }));
     await mount();
-    expect(heading()).toBe("Hear about new leads first");
+    expect(heading()).toBe("Get new-lead alerts");
   });
 
   it("offers an optional test call once calls and recordings work, and Skip always lets the seller go", async () => {
@@ -881,7 +922,7 @@ describe("PermissionsGate", () => {
     notifications = true;
     await act(async () => tap("Allow alerts").click());
     await settle();
-    expect(heading()).toBe("Try a 20-second test call");
+    expect(heading()).toBe("Try a test call");
     expect(host.textContent).toContain("Call anyone for 20 seconds");
     await act(async () => tap("Make a test call").click());
     await settle();

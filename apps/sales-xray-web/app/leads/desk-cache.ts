@@ -9,16 +9,20 @@ import { cachedPanel, rememberPanel } from "../calls-cache";
 import { cachedLeadData, rememberLeadData } from "./list-cache";
 import type { Desk } from "./leads-client";
 
-const shelfOf = (pipeline: string | null) => `leads.desk:${pipeline ?? ""}`;
+/** `fresh`: the new desktop layout's desk (fresh leads only, ?fresh=1), kept
+ *  on a shelf of its own so neither layout paints the other's. */
+const shelfOf = (pipeline: string | null, fresh = false) =>
+  `leads.desk:${fresh ? "fresh:" : ""}${pipeline ?? ""}`;
 
 /** The desk this identity last read for this pipeline (null: all of them). */
 export function cachedDesk(
   identity: string | null | undefined,
   pipeline: string | null,
+  fresh = false,
 ): Desk | null {
   return (
-    cachedPanel<Desk>(identity, shelfOf(pipeline)) ??
-    cachedLeadData<Desk>(identity, shelfOf(pipeline))
+    cachedPanel<Desk>(identity, shelfOf(pipeline, fresh)) ??
+    cachedLeadData<Desk>(identity, shelfOf(pipeline, fresh))
   );
 }
 
@@ -26,9 +30,10 @@ export function rememberDesk(
   identity: string | null | undefined,
   pipeline: string | null,
   desk: Desk,
+  fresh = false,
 ) {
-  rememberPanel(identity, shelfOf(pipeline), desk);
-  rememberLeadData(identity, shelfOf(pipeline), desk);
+  rememberPanel(identity, shelfOf(pipeline, fresh), desk);
+  rememberLeadData(identity, shelfOf(pipeline, fresh), desk);
 }
 
 /** Data and the identity that supplied it travel together, including failures. */

@@ -21,6 +21,7 @@ import {
   type CaptureTeamState,
 } from "../capture-setup/capture-setup-client";
 import { openCaptureSetup } from "../capture-setup/capture-setup-gate";
+import { openSetupStep } from "../capture-setup/permissions-gate";
 import own from "../capture-setup/capture-setup.module.css";
 import { named } from "../capture-setup/product-name";
 import { inPhoneApp, setupStatus } from "../leads/native-phone";
@@ -90,6 +91,17 @@ function dayName(at: number, now: number): string {
  * #7, 1 Nov 2026): "Recording OK · last file 12 min ago", "No recordings since
  * Tue · Turn on call recording", "No recordings folder · Allow folder".
  */
+
+/**
+ * My own phone: in the phone app, the one setup panel, a permission a screen
+ * (owner, 12 Dec 2026); in a browser, capture setup's steps as before. The
+ * recording check (the dialer's own recording) keeps capture setup's step.
+ */
+function setUpMine(step?: "recordings") {
+  if (!step && inPhoneApp()) openSetupStep();
+  else openCaptureSetup(step);
+}
+
 export function recordingLine(
   recording: CaptureRecording | null | undefined,
   now: number,
@@ -155,7 +167,7 @@ function RecordingFixButton({
       <button
         type="button"
         className={own.fixLink}
-        onClick={() => (mine ? openCaptureSetup("recordings") : setOpen(true))}
+        onClick={() => (mine ? setUpMine("recordings") : setOpen(true))}
       >
         {label}
       </button>
@@ -528,9 +540,7 @@ export function CaptureSetupPanel() {
             onClick={() =>
               isMe &&
               (row.state !== "set_up" || lines.some((l) => l.device === here))
-                ? openCaptureSetup(
-                    row.state === "set_up" ? "recordings" : undefined,
-                  )
+                ? setUpMine(row.state === "set_up" ? "recordings" : undefined)
                 : setHelping([row])
             }
           >
@@ -652,7 +662,7 @@ export function CaptureSetupPanel() {
                 <button
                   type="button"
                   className={family.primary}
-                  onClick={() => openCaptureSetup()}
+                  onClick={() => setUpMine()}
                 >
                   Set up my phone
                 </button>

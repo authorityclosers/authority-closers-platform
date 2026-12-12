@@ -24,6 +24,10 @@ import type { ChatMessage } from "./chat-state";
 import { go } from "./nav";
 import css from "./chat.module.css";
 
+/** Listen stays off until Dipak's own cloned voice is in: the browser voice
+ *  sounded bad (owner, 12 Dec 2026: "Listen cha feature band kar"). */
+export const LISTEN_ON = false;
+
 export const REPLY_ACTIONS = [
   ["Explain simply", "Use a simpler explanation", MessageCircle],
   ["More detail", "Go deeper into the lesson", BookOpen],
@@ -174,10 +178,12 @@ export function ReplyActions({
   return (
     <>
       <div className={css.replyActions} aria-label="Answer actions">
-        <button type="button" onClick={listen} aria-pressed={speaking}>
-          <Volume2 size={17} aria-hidden="true" />
-          {speaking ? "Stop" : "Listen"}
-        </button>
+        {LISTEN_ON ? (
+          <button type="button" onClick={listen} aria-pressed={speaking}>
+            <Volume2 size={17} aria-hidden="true" />
+            {speaking ? "Stop" : "Listen"}
+          </button>
+        ) : null}
         <button
           type="button"
           disabled={saving || !onSave}

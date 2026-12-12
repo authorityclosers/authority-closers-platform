@@ -677,3 +677,242 @@
     animation: none;
   }
 }
+
+/* A new lead, at the top of any page (owner, 12 Dec 2026: "a top side popup
+   with great animations and engaging"). It drops in with a spring, the
+   initials ring twice, a thin bar runs out its seconds (held while a finger
+   or the pointer is on it), then it shrinks into the bell. */
+.islands {
+  position: fixed;
+  z-index: 90;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  right: 10px;
+  left: 10px;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+.island {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: min(100%, 440px);
+  padding: 12px 10px 12px 14px;
+  overflow: hidden;
+  border: 1px solid var(--sx-glass-edge);
+  border-radius: 22px;
+  background: color-mix(in oklab, var(--sx-surface) 94%, transparent);
+  box-shadow:
+    var(--sx-glass-shadow),
+    0 18px 40px -18px color-mix(in oklab, var(--sx-accent) 55%, transparent);
+  backdrop-filter: var(--sx-glass-blur);
+  -webkit-backdrop-filter: var(--sx-glass-blur);
+  pointer-events: auto;
+  touch-action: pan-x;
+  transform-origin: calc(100% - 30px) 0;
+  animation: island-drop 640ms cubic-bezier(0.18, 1.4, 0.4, 1) both;
+}
+.island[data-tucking] {
+  pointer-events: none;
+  animation: island-tuck 420ms cubic-bezier(0.6, 0, 0.8, 0.4) forwards;
+}
+.islandAvatar {
+  position: relative;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 800;
+  line-height: var(--sx-leading-20);
+  animation: island-pop 520ms cubic-bezier(0.2, 1.6, 0.4, 1) 180ms both;
+}
+.islandAvatar::after {
+  position: absolute;
+  inset: -9px;
+  border: 2px solid var(--sx-accent);
+  border-radius: 50%;
+  content: "";
+  opacity: 0;
+  animation: island-ring 1.2s var(--sx-ease-out) 420ms 2;
+}
+.islandText {
+  display: grid;
+  min-width: 0;
+  animation: island-in 420ms var(--sx-ease-out) 240ms both;
+}
+.islandEyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sx-accent);
+  font-size: var(--sx-text-xs);
+  font-weight: 800;
+  line-height: var(--sx-leading-16);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+/* When, quietly at the end of the line, as a phone's own notifications do. */
+.islandWhen {
+  margin-left: auto;
+  color: var(--sx-muted);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.islandName {
+  overflow: hidden;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  line-height: var(--sx-leading-24);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.islandLine {
+  overflow: hidden;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.islandAction {
+  animation: island-in 420ms var(--sx-ease-out) 320ms both;
+}
+.islandAction > * {
+  min-height: 38px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+  font-weight: 800;
+}
+.islandClose {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sx-muted);
+}
+/* The countdown: a ring round the initials that runs out clockwise. */
+.islandTimer {
+  position: absolute;
+  inset: -5px;
+  width: calc(100% + 10px);
+  height: calc(100% + 10px);
+  overflow: visible;
+  transform: rotate(-90deg);
+}
+.islandTrack,
+.islandRun {
+  fill: none;
+  stroke-width: 2.5;
+}
+.islandTrack {
+  stroke: color-mix(in oklab, var(--sx-accent) 16%, transparent);
+}
+.islandRun {
+  stroke: var(--sx-accent);
+  stroke-dasharray: 100;
+  stroke-linecap: round;
+  animation: island-run var(--island-left, 7000ms) linear both;
+}
+.island[data-paused] .islandRun {
+  animation-play-state: paused;
+}
+:global(body):has(.island[data-tucking])
+  :global(button[aria-label="Notifications"] svg) {
+  transform-origin: 50% 10%;
+  animation: bell-catch 700ms cubic-bezier(0.3, 1.6, 0.4, 1) 260ms;
+}
+@keyframes island-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-120%) scale(0.86);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes island-tuck {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  60% {
+    opacity: 0.9;
+    transform: translateY(-6px) scaleX(0.3) scaleY(0.7);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.06);
+  }
+}
+@keyframes island-pop {
+  0% {
+    transform: scale(0.3) rotate(-20deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes island-ring {
+  0% {
+    opacity: 0.8;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+@keyframes island-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+@keyframes island-run {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 100;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .island,
+  .island[data-tucking],
+  .islandAvatar,
+  .islandAvatar::after,
+  .islandText,
+  .islandAction {
+    animation: none;
+  }
+  .islandRun {
+    animation-name: island-run;
+  }
+}
+.islandLater {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sx-muted);
+  font: inherit;
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+}

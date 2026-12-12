@@ -86,7 +86,8 @@ describe("walkSteps", () => {
     expect(walkSteps(facts(status))).toEqual([
       "welcome",
       "alerts",
-      "calls",
+      "phone",
+      "call_log",
       "recordings",
       "battery",
       "analyse",
@@ -192,14 +193,17 @@ describe("walkSteps", () => {
   });
 
   it("names the screen that answers each row", () => {
-    expect(stepOf("contacts")).toBe("calls");
+    // One Android permission a screen (owner, 12 Dec 2026).
+    expect(stepOf("contacts")).toBe("contacts");
+    expect(stepOf("phone")).toBe("phone");
+    expect(stepOf("callLog")).toBe("call_log");
     expect(stepOf("autoAnalysis")).toBe("analyse");
     expect(stepOf("notifications")).toBe("alerts");
   });
 });
 
 describe("nextStep and resumeAt", () => {
-  const steps = ["welcome", "alerts", "calls", "battery", "all_set"] as const;
+  const steps = ["welcome", "alerts", "phone", "battery", "all_set"] as const;
   const open =
     (...keys: AskStep[]) =>
     (step: AskStep) =>
@@ -215,8 +219,8 @@ describe("nextStep and resumeAt", () => {
   });
 
   it("starts at the top, or after a closed app at the first screen still open", () => {
-    expect(resumeAt(steps, null, open("calls"))).toBe("welcome");
-    expect(resumeAt(steps, "calls", open("calls", "battery"))).toBe("calls");
+    expect(resumeAt(steps, null, open("phone"))).toBe("welcome");
+    expect(resumeAt(steps, "phone", open("phone", "battery"))).toBe("phone");
     expect(resumeAt(steps, "alerts", open("battery"))).toBe("battery");
     expect(resumeAt(["alerts"], null, open())).toBeNull();
   });

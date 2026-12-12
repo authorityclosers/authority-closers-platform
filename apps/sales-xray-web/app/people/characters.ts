@@ -10,6 +10,8 @@
  */
 
 import { useEffect, useSyncExternalStore } from "react";
+import { afterFirstPaint } from "../shell/after-first-paint";
+import { useFrameReads } from "../shell/frame-reads";
 
 export const CHARACTERS_PATH = "/v1/people/characters";
 
@@ -67,16 +69,24 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** The characters once read (none before then); `wanted` false reads nothing. */
+/** The characters once read (none before then); `wanted` false reads nothing.
+ *  Inside the app's frame (your avatar there) the read waits for the page's
+ *  first paint; a page's own avatars read at once. */
 export function useCharacters(wanted = true): readonly Character[] {
+  const later = useFrameReads();
   const shown = useSyncExternalStore(
     subscribe,
     () => list ?? NONE,
     () => NONE,
   );
   useEffect(() => {
-    if (wanted) void readCharacters();
-  }, [wanted]);
+    if (!wanted) return;
+    if (!later) {
+      void readCharacters();
+      return;
+    }
+    return afterFirstPaint(() => void readCharacters());
+  }, [wanted, later]);
   return shown;
 }
 

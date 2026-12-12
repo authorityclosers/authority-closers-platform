@@ -21,6 +21,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -386,6 +387,11 @@ function CardAction({
  *  then tucks into the bell (owner, live bench, 12 Dec 2026). */
 const FLOAT_MS = 7000;
 const TUCK_MS = 420;
+/** When each floating line first showed, this visit: it floats FLOAT_MS in
+ *  all, not again on every page it follows the seller to (Redmi QA, live
+ *  bench in the Android app, 12 Dec 2026: "New lead" came back over every
+ *  screen, its 7 s starting over each time). */
+const floatedAt = new Map<string, number>();
 
 function NoticeCard({
   notice,
@@ -491,12 +497,13 @@ function NoticeCard({
       }
       remove();
     };
-    timer = window.setTimeout(
-      go,
-      floats ? Math.max(timeout, FLOAT_MS) : timeout,
-    );
+    if (floats && !floatedAt.has(key)) floatedAt.set(key, Date.now());
+    const left = floats
+      ? Math.max(timeout, FLOAT_MS) - (Date.now() - (floatedAt.get(key) ?? 0))
+      : timeout;
+    timer = window.setTimeout(go, Math.max(0, left));
     return () => window.clearTimeout(timer);
-  }, [notice, remove, docked, floats]);
+  }, [notice, remove, docked, floats, key]);
   useEffect(() => {
     if (folded) return;
     const node = card.current;
@@ -955,6 +962,169 @@ function useTopModal(): HTMLDialogElement | null {
  * bottom corner (above the tab bar on phones). It also catches unexpected
  * script failures so they never surface as a developer panel.
  */
+/** A line about a new lead, in any of its words. */
+const NEW_LEAD = /^(new lead|new enquiry|\d+ new (leads|enquiries))\b/i;
+
+/** A new-lead line in its parts: "New enquiry · Asha · Meta" or
+ *  "New lead: Asha" → what it is, whose, and the rest. */
+function leadParts(title: string): {
+  what: string;
+  name: string;
+  rest: string | null;
+} {
+  const parts = title.includes(" · ")
+    ? title.split(" · ")
+    : title.includes(":")
+      ? [
+          title.slice(0, title.indexOf(":")),
+          title.slice(title.indexOf(":") + 1),
+        ]
+      : ["New lead", title];
+  return {
+    what: parts[0].trim(),
+    name: (parts[1] ?? "").trim() || parts[0].trim(),
+    rest: parts.slice(2).join(" · ").trim() || null,
+  };
+}
+
+/**
+ * A new lead, on any page: a card that drops in at the top with a spring,
+ * the lead's initials ringing, the action in reach, a thin bar running out
+ * its seconds; then it shrinks into the bell, which rings as it catches it.
+ * A swipe up sends it there at once (owner, 12 Dec 2026: "new leads should
+ * get a top side popup with great animations and engaging instead of this
+ * down toast").
+ */
+function LeadIsland({
+  notice,
+  leave,
+}: {
+  notice: Notice;
+  /** How it goes; by default it leaves the notice list. */
+  leave?: () => void;
+}) {
+  const key = seenKey(notice);
+  const [tucking, setTucking] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const start = useRef<number | null>(null);
+  const [left] = useState(() => {
+    const now = Date.now();
+    if (!floatedAt.has(key)) floatedAt.set(key, now);
+    return Math.max(0, FLOAT_MS - (now - (floatedAt.get(key) ?? now)));
+  });
+  const tuck = () => setTucking(true);
+  // Its seconds run out, held while a finger or the pointer is on it: then
+  // into the bell, which keeps it.
+  const remaining = useRef(left);
+  useEffect(() => {
+    if (paused || tucking) return;
+    const began = Date.now();
+    const timer = window.setTimeout(() => setTucking(true), remaining.current);
+    return () => {
+      window.clearTimeout(timer);
+      remaining.current = Math.max(0, remaining.current - (Date.now() - began));
+    };
+  }, [paused, tucking]);
+  // Its X is the notice's own (a new enquiry's Later), when it has one.
+  const close = async () => {
+    try {
+      await notice.onDismiss?.();
+    } catch {
+      return;
+    }
+    forgetSeen(key);
+    tuck();
+  };
+  useEffect(() => {
+    if (!tucking) return;
+    const timer = window.setTimeout(
+      () => (leave ? leave() : dismissNotice(notice.id)),
+      TUCK_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [tucking, notice.id, leave]);
+  const { what, name, rest } = leadParts(notice.title);
+  const initials =
+    name
+      .split(/\s+/)
+      .filter((part) => /^\p{L}/u.test(part))
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join("") || "•";
+  return (
+    <div
+      className={styles.island}
+      data-lead-island=""
+      aria-label={notice.title}
+      data-tucking={tucking || undefined}
+      data-paused={paused || undefined}
+      role="status"
+      style={{ "--island-left": `${left}ms` } as CSSProperties}
+      onPointerEnter={() => setPaused(true)}
+      onPointerLeave={() => setPaused(false)}
+      onPointerDown={(event) => {
+        start.current = event.clientY;
+      }}
+      onPointerUp={(event) => {
+        if (start.current !== null && event.clientY - start.current < -24)
+          tuck();
+        start.current = null;
+      }}
+    >
+      <span className={styles.islandAvatar} aria-hidden="true">
+        {/* The seven seconds run out as a thin ring round the initials
+            (owner, 12 Dec 2026: no loading bar under the card). */}
+        <svg className={styles.islandTimer} viewBox="0 0 52 52">
+          <circle className={styles.islandTrack} cx={26} cy={26} r={24} />
+          <circle
+            className={styles.islandRun}
+            cx={26}
+            cy={26}
+            r={24}
+            pathLength={100}
+          />
+        </svg>
+        {initials}
+      </span>
+      <span className={styles.islandText}>
+        <span className={styles.islandEyebrow}>
+          {what}
+          <span className={styles.islandWhen}>now</span>
+        </span>
+        <strong className={styles.islandName}>{name}</strong>
+        {rest || notice.message ? (
+          <span className={styles.islandLine}>
+            {[rest, notice.message].filter(Boolean).join(" · ")}
+          </span>
+        ) : null}
+      </span>
+      {notice.action ? (
+        <span className={styles.islandAction}>
+          <CardAction action={notice.action} onRun={tuck} />
+        </span>
+      ) : null}
+      {notice.dismissLabel ? (
+        <button
+          type="button"
+          className={styles.islandLater}
+          onClick={() => void close()}
+        >
+          {notice.dismissLabel}
+        </button>
+      ) : (
+        <button
+          type="button"
+          className={styles.islandClose}
+          aria-label="Dismiss"
+          onClick={() => void close()}
+        >
+          <X size={15} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function NoticeCenter() {
   const list = useSyncExternalStore(
     subscribe,
@@ -1187,8 +1357,20 @@ export function NoticeCenter() {
     };
   }, []);
 
+  // A new lead takes the top of any page (LeadIsland); in a sheet, the
+  // sheet's own card as before.
+  const islands =
+    sheet || asking
+      ? []
+      : list.filter(
+          (item) =>
+            item.tone === "lead" &&
+            item.dock !== true &&
+            NEW_LEAD.test(item.title),
+        );
   const docks = (item: Notice) =>
-    item.dock === true || DOCKED_TONES.has(item.tone);
+    !islands.includes(item) &&
+    (item.dock === true || DOCKED_TONES.has(item.tone));
 
   // New leads and work alerts float over the top bar; a page's own docked
   // lines (offline, setup, a release hold) stay in its flow.
@@ -1207,9 +1389,16 @@ export function NoticeCenter() {
     : [];
   const corner = (
     docking ? list.filter((item) => !docks(item) || !inDock(item)) : list
-  ).filter((item) => !asking || !WAITS_FOR_ANSWER.has(item.tone));
-  const workDocked = !!docking && !!workCard && inDock(workCard);
-  const cornerWork = workDocked ? null : workCard;
+  )
+    .filter((item) => !islands.includes(item))
+    .filter((item) => !asking || !WAITS_FOR_ANSWER.has(item.tone));
+  // A work alert about a new lead ("New lead: Asha") drops in at the top too.
+  const islandWork =
+    !sheet && !asking && workCard && NEW_LEAD.test(workCard.title)
+      ? workCard
+      : null;
+  const workDocked = !islandWork && !!docking && !!workCard && inDock(workCard);
+  const cornerWork = workDocked || islandWork ? null : workCard;
   const dockWork = workDocked ? workCard : null;
   const waiting = Math.max(0, corner.length - SHOWN);
   // Once no card waits, the next pile starts folded again.
@@ -1329,6 +1518,25 @@ export function NoticeCenter() {
               ))}
             </div>,
             docking,
+          )
+        : null}
+      {islands.length || islandWork
+        ? createPortal(
+            <div className={styles.islands} aria-live="polite">
+              {islands.length ? (
+                <LeadIsland
+                  key={islands[islands.length - 1].id}
+                  notice={islands[islands.length - 1]}
+                />
+              ) : islandWork ? (
+                <LeadIsland
+                  key={islandWork.id}
+                  notice={islandWork}
+                  leave={workGone}
+                />
+              ) : null}
+            </div>,
+            document.body,
           )
         : null}
       {/* Urgent work: a centre card over the page, by design. */}

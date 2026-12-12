@@ -1,3 +1,5 @@
+import { earlyFetch, forgetSharedReads } from "./early-reads";
+
 export const CONSENT_PATH = "/v1/me/consent";
 export const CONSENT_RENEW_PATH = "/v1/me/consent/renew";
 
@@ -76,7 +78,9 @@ export function parseConsent(value: unknown): ConsentRecord {
 export async function readConsent(
   signal?: AbortSignal,
 ): Promise<ConsentRecord> {
-  const response = await fetch(CONSENT_PATH, {
+  // One read for the Terms card and the phone setup when both ask at once
+  // (early-reads.ts earlyFetch shares a read still on its way).
+  const response = await earlyFetch(CONSENT_PATH, {
     method: "GET",
     credentials: "same-origin",
     cache: "no-store",
@@ -97,6 +101,8 @@ export async function renewConsent(
   expectedVersion: string,
   signal?: AbortSignal,
 ): Promise<ConsentRecord> {
+  // Accepting changes the answer: no read from before it is shared after.
+  forgetSharedReads();
   const response = await fetch(CONSENT_RENEW_PATH, {
     method: "POST",
     credentials: "same-origin",

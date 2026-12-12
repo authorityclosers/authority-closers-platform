@@ -24,6 +24,8 @@ import {
   setupProgress,
 } from "../leads/phone-setup";
 import { PHONE_SETUP_PANEL_ATTRIBUTE } from "../capture-setup/capture-setup-rules";
+import { openSetupStep } from "../capture-setup/permissions-gate";
+import type { AskStep } from "../capture-setup/setup-walk-steps";
 import { PhoneSetupFlow, type FlowStep } from "../leads/phone-setup-flow";
 import { checkLabel } from "../leads/phone-setup-words";
 import { hapticsOn, setHaptics } from "../ui/haptics";
@@ -31,9 +33,20 @@ import { Button, Panel } from "../ui/kit";
 import { StateSwitch } from "../ui/state-switch";
 import styles from "./sections.module.css";
 
+/** The one setup panel's screen for a checklist line (owner, 12 Dec 2026). */
+const WALK_STEP: Readonly<Record<string, AskStep>> = {
+  calls: "phone",
+  callLog: "call_log",
+  notifications: "alerts",
+  recordings: "recordings",
+  battery: "battery",
+  autostart: "battery",
+};
+
 /**
- * Phone setup inside the phone app: "N of M done", one button that walks
- * everything still to do, and a Fix on each line that sets up only that.
+ * Phone setup inside the phone app: "N of M done", one button that opens the
+ * one setup panel for everything still to do, and a Fix on each line that
+ * opens it at that screen (the dialer's own recording keeps its guide).
  */
 export function PhoneSetupPanel() {
   const [status, setStatus] = useState<SetupStatus | null>(null);
@@ -82,7 +95,7 @@ export function PhoneSetupPanel() {
           {done} of {total} done
         </strong>
         {missing.length ? (
-          <Button variant="primary" onClick={() => setFlow("all")}>
+          <Button variant="primary" onClick={() => openSetupStep()}>
             Set up this phone
           </Button>
         ) : null}
@@ -97,7 +110,15 @@ export function PhoneSetupPanel() {
                 <small>{lineTodo(key, status)}</small>
               </span>
               {FIXABLE.has(key) ? (
-                <Button onClick={() => setFlow(key as FlowStep)}>Fix</Button>
+                <Button
+                  onClick={() =>
+                    WALK_STEP[key]
+                      ? openSetupStep(WALK_STEP[key])
+                      : setFlow(key as FlowStep)
+                  }
+                >
+                  Fix
+                </Button>
               ) : null}
             </li>
           ))}

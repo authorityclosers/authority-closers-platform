@@ -73,19 +73,19 @@ it("tells a seller their owner or admin sets them, with no path they can't open"
   expect(host.querySelector('a[href^="/organisation"]')).toBeNull();
 });
 
-it("opens the checked-list setup from Phone setup's Set up", async () => {
+it("opens the one setup panel from Phone setup's Set up, from the top", async () => {
   await render(false);
   const asked: unknown[] = [];
   const listen = (event: Event) =>
     asked.push((event as CustomEvent<unknown>).detail);
-  window.addEventListener("sx-capture-setup-open", listen);
+  window.addEventListener("sx-permissions-open", listen);
   const button = [...host.querySelectorAll("button")].find(
     (item) => item.textContent === "Set up",
   );
   await act(async () => button?.click());
-  window.removeEventListener("sx-capture-setup-open", listen);
-  // From the top, never at a step: Settings runs the whole list again.
-  expect(asked).toEqual([null]);
+  window.removeEventListener("sx-permissions-open", listen);
+  // From the top, never at a step: one permission a screen (owner, 12 Dec 2026).
+  expect(asked).toEqual([{ step: undefined }]);
 });
 
 /** The lead desk read fails (a 502), inside the given workspace (or none known). */
