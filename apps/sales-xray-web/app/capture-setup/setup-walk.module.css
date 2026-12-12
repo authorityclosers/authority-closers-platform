@@ -141,6 +141,25 @@
   margin-bottom: 8px;
 }
 
+/* The small picture above a title on screens with no phone picture. */
+.badge {
+  display: grid;
+  place-items: center;
+  margin: 8px 0 4px;
+}
+
+/* A folder path, kept whole on one line. */
+.path {
+  display: inline-block;
+  margin: 2px 0;
+  padding: 1px 8px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--sx-accent) 10%, transparent);
+  color: var(--sx-ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .head {
   display: flex;
   align-items: center;

@@ -77,6 +77,23 @@ import {
   type ArtProps,
 } from "./walk-art/walk-art";
 
+/** A folder path ("MIUI › sound_recorder › call_rec") kept on one line as
+ *  a chip, so it never breaks across lines mid-path. Same words, same text. */
+const PATH = /((?:[^\s,›]+ › )+[^\s,›]+)/;
+function withPath(line: string): ReactNode {
+  const parts = line.split(PATH);
+  if (parts.length < 3) return line;
+  return parts.map((part, at) =>
+    at % 2 === 1 ? (
+      <span key={at} className={walk.path}>
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
 /** The page's layout: top bar, the step, and its buttons pinned at the foot. */
 export function WalkFrame({
   titleId,
@@ -84,6 +101,7 @@ export function WalkFrame({
   onBack,
   onClose,
   stage,
+  badge,
   art,
   glyph,
   screen,
@@ -100,6 +118,10 @@ export function WalkFrame({
   /** The phone picture: one fixed stage at the top of every step, so the
    *  eye never jumps as screens change (owner, 12 Dec 2026). */
   stage?: ReactNode;
+  /** A small picture above the title where a screen has no phone picture
+   *  (consent's shield, the end's tick), so the title starts a screen the
+   *  same way everywhere. */
+  badge?: ReactNode;
   art?: ReactNode;
   /** The step's own moving glyph, on the title's line. */
   glyph?: AskStep;
@@ -162,6 +184,7 @@ export function WalkFrame({
       </div>
       <div className={walk.body} key={screen} data-screen={screen}>
         {stage ? <div className={walk.stage}>{stage}</div> : null}
+        {badge ? <div className={walk.badge}>{badge}</div> : null}
         <div className={walk.head}>
           {glyph ? <StepGlyph step={glyph} /> : null}
           <h1 id={titleId} className={walk.title}>
@@ -548,7 +571,7 @@ export function SetupWalk(props: SetupWalkProps) {
         screen="all_set"
         overlay={cheering}
         title={words.title}
-        art={almost ? null : <DoneArt />}
+        badge={almost ? null : <DoneArt />}
         actions={
           <Button
             variant="primary"
@@ -605,10 +628,10 @@ export function SetupWalk(props: SetupWalkProps) {
         titleId={titleId}
         progress={progress}
         onBack={goBack}
-        glyph={step}
         screen={step}
         overlay={cheering}
         title={words.title}
+        badge={<ShieldArt />}
         actions={
           <div className={walk.pair}>
             <Button
@@ -632,7 +655,6 @@ export function SetupWalk(props: SetupWalkProps) {
           </div>
         }
       >
-        <ShieldArt />
         {props.consent ? (
           <div className={walk.consent} data-sx-consent-words="">
             {/* The sealed consent words, exactly as the server has them. */}
@@ -705,7 +727,9 @@ export function SetupWalk(props: SetupWalkProps) {
       }
     >
       {words.line ? (
-        <p className={settings ? walk.fixLine : walk.line}>{words.line}</p>
+        <p className={settings ? walk.fixLine : walk.line}>
+          {withPath(words.line)}
+        </p>
       ) : null}
       {step === "battery" ? (
         <ol className={walk.numbered}>
