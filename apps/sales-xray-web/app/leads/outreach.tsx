@@ -125,6 +125,22 @@ export function touchSender(touch: TouchView): string {
   );
 }
 
+/** A touch's name on its row. A touch is something we did, so a call is a
+ *  call out: "Outgoing call" (Play review video, 13 Dec 2026). */
+export function touchTitle(touch: TouchView): string {
+  return touch.channel === "call"
+    ? "Outgoing call"
+    : CHANNEL_WORDS[touch.channel];
+}
+
+/** Where a call came from, when the phone logged it: its own dialer. */
+export function callFrom(touch: TouchView): string | null {
+  return touch.channel === "call" &&
+    (touch.via === "phone" || touch.call?.confirmation === "call_log")
+    ? "From the phone dialer"
+    : null;
+}
+
 /** What went: our own summary, else the file's or the template's name. */
 export function touchWhat(touch: TouchView): string | null {
   return (
@@ -661,9 +677,12 @@ export function TouchLine({
   touch,
   actor = null,
   icon = true,
+  from = false,
 }: {
   /** The channel's small icon (none where a tile shows it already). */
   icon?: boolean;
+  /** Say where a call came from (the touch sheet; a history line says it already). */
+  from?: boolean;
   touch: TouchView;
   /** Whom the history line already names: not said twice. */
   actor?: string | null;
@@ -671,6 +690,7 @@ export function TouchLine({
   const what = touchWhat(touch);
   const past = pastLimitWords(touch);
   const sender = touchSender(touch);
+  const source = from ? callFrom(touch) : null;
   return (
     <span className={styles.touch} data-sx-feature="outreach_touch_line">
       <span className={styles.touchMain}>
@@ -701,6 +721,7 @@ export function TouchLine({
         {touch.call?.ring_seconds != null ? (
           <span>Rang about {touch.call.ring_seconds}s</span>
         ) : null}
+        {source ? <span>{source}</span> : null}
         {touch.replied_at ? (
           <span className={styles.replied}>
             Replied {when(touch.replied_at)}
@@ -792,10 +813,10 @@ export function TouchSheet({
               </span>
               <span className={styles.itemWords}>
                 <strong>
-                  {CHANNEL_WORDS[touch.channel]} ·{" "}
+                  {touchTitle(touch)} ·{" "}
                   <time dateTime={touch.sent_at}>{when(touch.sent_at)}</time>
                 </strong>
-                <TouchLine touch={touch} icon={false} />
+                <TouchLine touch={touch} icon={false} from />
               </span>
             </li>
           ))}

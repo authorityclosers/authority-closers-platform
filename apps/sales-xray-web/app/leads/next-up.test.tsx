@@ -13,7 +13,13 @@ vi.mock("../notice-center", () => ({
 
 import { resetBackCloseForTests } from "../ui/back-close";
 import { CallNext } from "./call-next";
-import { daytimeRetry, inTeamHours, LeadSheet, talkedNext } from "./lead-sheet";
+import {
+  AUTO_LOGGED,
+  daytimeRetry,
+  inTeamHours,
+  LeadSheet,
+  talkedNext,
+} from "./lead-sheet";
 import { reportRows, WrapUpDone } from "./wrap-up";
 import type { LeadDetail, LeadEvent } from "./leads-client";
 
@@ -259,6 +265,16 @@ it("asks straight away after a call the phone logged with talk time", async () =
   expect(text).toContain(
     "Your phone says you talked for 1\u00a0min 22\u00a0s.",
   );
+  // One quiet line above the step: the call history logged it already (Play
+  // review video, 13 Dec 2026).
+  const logged = document.querySelector(
+    '[data-sx-feature="wrap_up_auto_logged"]',
+  );
+  expect(logged?.textContent).toBe(
+    "Call logged automatically from call history. Add notes (optional).",
+  );
+  expect(logged?.textContent).toBe(AUTO_LOGGED);
+  expect(logged?.nextElementSibling?.textContent).toContain("Step 2 of 2");
   expect(tile("Log a call")).toBeUndefined();
 });
 
@@ -383,6 +399,8 @@ it("starts step 2 ready: Interested chosen, tomorrow's time, one way back", asyn
   );
   await flush();
   expect(document.body.textContent).toContain("Step 1 of 2");
+  // A call logged by hand: nothing says the call history logged it.
+  expect(document.body.textContent).not.toContain(AUTO_LOGGED);
   await act(async () => tile("We talked").click());
   expect(document.body.textContent).toContain("Step 2 of 2");
   const group = document.querySelector('[aria-label="Next step"]')!;

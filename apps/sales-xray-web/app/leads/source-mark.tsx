@@ -104,6 +104,16 @@ export function shortSource(row: Source): string {
   }
 }
 
+/** The source's kind under a lead's name. A lead typed in by hand says "Lead
+ *  added by hand", so it never reads as its call entered by hand (Play review
+ *  video, 13 Dec 2026); filters keep "Added by hand". */
+export function headerSource(row: Source): string {
+  const kind = shortSource(row).split(" · ")[0];
+  return sourceKind(row) === "manual" && kind === "Added by hand"
+    ? "Lead added by hand"
+    : kind;
+}
+
 /** Google's own four-colour "G". */
 function GoogleG() {
   return (
