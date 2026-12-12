@@ -10916,3 +10916,12 @@ fieldset.form {
     border-radius: var(--sx-tile-radius);
   }
 }
+
+/* The seller's own photo by their name on a lead card, small and round, only
+   when they set one (owner, live bench, 12 Dec 2026). */
+.ownerFace {
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin-right: 4px;
+  vertical-align: -3px;
+}
