@@ -47,7 +47,6 @@ import { COPY } from "./copy";
 import {
   CATEGORIES,
   DRAFTS,
-  REAL_SITUATIONS,
   featuredById,
   featuredQuestions,
   questionById,
@@ -211,64 +210,33 @@ afterEach(async () => {
 });
 
 describe("Homepage", () => {
-  it("opens Ask Dipak with Dipak's introduction card", async () => {
+  // Owner, live bench, 12 Dec 2026: the old lesson card in the menu (its big
+  // search, the serif hello, the faces and drawings) went; the library is a
+  // slim search and Dipak's ten topics, one row each with a clean mark.
+  it("is a slim search, then Dipak's ten topics, one row each with its mark and count", async () => {
     await show();
     expect(view()).toBe("home");
-    for (const line of [COPY.eyebrow, COPY.hello, ...COPY.intro, COPY.introAsk])
-      expect(text()).toContain(line);
-  });
-
-  it("is Dipak's card with the ask box, then missions, lessons and topics (sx-redesign board pick B, 21 Nov 2026)", async () => {
-    await show();
-    expect(
-      host.querySelector('[role="img"][aria-label="Dipak Vishwakarma"]')
-        ?.textContent,
-    ).toBe("DV");
-    // Dipak's face is never a picture: the only pictures on his desk are the
-    // kit's Ask Dipak lockup and the kit's fictional Aman and Rohit (brand
-    // order, 19 Nov 2026).
-    expect(
-      host.querySelector(
-        'img:not([src^="/brand/"]):not([src^="/media/ask-dipak/characters/"])',
-      ),
-    ).toBeNull();
-    // Continue leads the Lessons card.
-    expect(
-      host.querySelector(
-        'section[aria-labelledby="ask-lessons"] a[data-continue]',
-      ),
-    ).not.toBeNull();
-    // The ask box opens Search; its round arrow is the page's one solid green.
-    expect(
-      host.querySelectorAll('section a[href="/ask-dipak?view=search"]'),
-    ).toHaveLength(1);
-    // No active mission (the coaching API isn't served here): no strip.
-    expect(host.querySelector("[data-mission-strip]")).toBeNull();
-    // Four topics, each with its drawing; the situations carry Rohit. (Mentor's
-    // own ten topics, Dipak's call of 12 Dec 2026, are counted apart.)
-    expect(
-      [...host.querySelectorAll("svg[data-art]")].filter(
-        (art) => !art.closest('[aria-label="Dipak’s 10 topics"]'),
-      ),
-    ).toHaveLength(4);
-    // No emoji after his hello: Mukta has none (an empty box, 17 Nov 2026).
-    expect(COPY.hello).not.toMatch(/\p{Extended_Pictographic}/u);
-  });
-
-  it("tells the three real situations apart, each its own colour and drawing (Dipak's report 226)", async () => {
-    await show();
-    const cards = REAL_SITUATIONS.map((id) =>
-      host.querySelector(`a[href="/ask-dipak?lesson=${id}"]`),
+    const library = host.querySelector('a[href="/ask-dipak?view=search"]')
+      ?.parentElement as HTMLElement;
+    const rows = Array.from(
+      library.querySelectorAll('a[href^="/ask-dipak?category="]'),
     );
-    const looks = cards.map((card) =>
-      Array.from(card?.classList ?? []).join(" "),
+    expect(rows.map((row) => row.querySelector("strong")?.textContent)).toEqual(
+      CATEGORIES.map((category) => category.name),
     );
-    expect(new Set(looks).size).toBe(3);
-    // Rohit, the customer, beside each one's words (character kit v2).
-    const faces = cards.map((card) =>
-      card?.querySelector("img")?.getAttribute("src"),
-    );
-    expect(new Set(faces).size).toBe(3);
+    rows.forEach((row, index) => {
+      expect(
+        row
+          .querySelector("svg[data-topic-icon]")
+          ?.getAttribute("data-topic-icon"),
+      ).toBe(CATEGORIES[index].id);
+      expect(row.textContent).toContain(
+        COPY.lessonCount(CATEGORIES[index].questions.length),
+      );
+    });
+    // No faces, drawings or serif hello in it any more.
+    expect(library.querySelector("img, svg[data-art]")).toBeNull();
+    expect(library.textContent).not.toContain(COPY.hello);
   });
 
   it("numbers a topic's questions, each its own card (Dipak's report 227)", async () => {
@@ -284,37 +252,7 @@ describe("Homepage", () => {
     });
   });
 
-  it("offers Continue for the lesson just opened", async () => {
-    await show("/ask-dipak?lesson=OB03");
-    await openAnswer();
-    await click(crumb());
-    expect(view()).toBe("home");
-    expect(host.querySelector("a[data-continue]")?.getAttribute("href")).toBe(
-      "/ask-dipak?lesson=OB03",
-    );
-  });
-
-  it("keeps the greeting short: Dipak's intro lines fold until asked for (owner, 16 Nov 2026)", async () => {
-    await show();
-    const toggle = host.querySelector<HTMLButtonElement>(
-      "button[aria-expanded][aria-controls]",
-    );
-    const more = host.querySelector(
-      `[id="${toggle?.getAttribute("aria-controls")}"]`,
-    );
-    expect(toggle?.textContent).toBe(COPY.introMore);
-    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
-    expect(more?.getAttribute("aria-hidden")).toBe("true");
-    expect(more?.hasAttribute("inert")).toBe(true);
-    for (const line of COPY.intro) expect(more?.textContent).toContain(line);
-    await click(toggle);
-    expect(toggle?.textContent).toBe(COPY.introLess);
-    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
-    expect(more?.getAttribute("aria-hidden")).toBe("false");
-    expect(more?.hasAttribute("inert")).toBe(false);
-  });
-
-  it("opens Saved lessons from the greeting's corner", async () => {
+  it("opens Saved lessons from the menu", async () => {
     await show();
     await click(button(COPY.savedLessons));
     expect(view()).toBe("saved");
@@ -327,51 +265,21 @@ describe("Homepage", () => {
     expect(host.querySelector('input[type="search"]')).not.toBeNull();
   });
 
-  it("shows the four featured topics, each opening its question list", async () => {
+  it("opens a topic's own questions from its row", async () => {
     await show();
-    const cards = Array.from(
-      host.querySelectorAll(
-        'section[aria-labelledby="ask-topics"] a[href^="/ask-dipak?topic="]',
-      ),
-    );
-    expect(cards.map((card) => card.textContent)).toEqual([
-      "Communication & RapportTrust और listening",
-      "Customer को समझनाProblem और impact",
-      "Price & ObjectionsPrice और hesitation",
-      "Closing & Follow-UpDecision और next steps",
-    ]);
-    await click(link("/ask-dipak?topic=price"));
-    expect(view()).toBe("topic");
-    expect(heading()).toBe("Price & Objections");
+    await click(link("/ask-dipak?category=08"));
+    expect(view()).toBe("category");
     expect(rows()).toEqual(CATEGORIES[7].questions.map((q) => q.id));
   });
 
-  it("opens the complete category library from See all", async () => {
-    await show();
-    await click(link("/ask-dipak?view=topics"));
-    expect(view()).toBe("topics");
-    expect(heading()).toBe(COPY.allTitle);
-    expect(
-      host.querySelectorAll('a[href^="/ask-dipak?category="]'),
-    ).toHaveLength(10);
-  });
-
-  it.each([
-    ["PB03", "What should I do when someone says it's too expensive?"],
-    // His docs' wording of the question (16 Nov 2026).
-    [
-      "DM02",
-      "What if the customer says they need to ask their wife, husband or partner?",
-    ],
-    ["OB03", "What should I say when a customer says, 'I'll think about it'?"],
-  ])(
-    "shows the real situation %s and opens its own lesson",
-    async (id, title) => {
-      await show();
-      const entry = link(`/ask-dipak?lesson=${id}`);
-      expect(entry?.textContent).toContain(questionLabel(questionById(id)!));
-      expect(questionById(id)?.title).toBe(title);
-      await click(entry);
+  it.each(["PB03", "DM02", "OB03"])(
+    "opens the real situation %s from its topic",
+    async (id) => {
+      const category = CATEGORIES.find((item) =>
+        item.questions.some((question) => question.id === id),
+      )!;
+      await show(`/ask-dipak?category=${category.id}`);
+      await click(link(`/ask-dipak?lesson=${id}`));
       await openAnswer();
       expect(view()).toBe("lesson");
       expect(heading()).toBe(questionLabel(questionById(id)!));
@@ -390,9 +298,9 @@ describe("Topic library", () => {
     expect(
       cards.map((card) => card.querySelector("span + span")?.textContent),
     ).toEqual(CATEGORIES.map((category) => category.name));
-    // Each with its own drawing (owner's pick, 17 Nov 2026).
+    // Each with its own clean mark (owner, live bench, 12 Dec 2026).
     cards.forEach((card, index) =>
-      expect(card.querySelector("svg")?.getAttribute("data-art")).toBe(
+      expect(card.querySelector("svg")?.getAttribute("data-topic-icon")).toBe(
         CATEGORIES[index].id,
       ),
     );
@@ -409,7 +317,7 @@ describe("Topic library", () => {
     expect(cover).toContain("06");
     expect(cover).toContain(COPY.lessonCount(CATEGORIES[5].questions.length));
     expect(
-      host.querySelector('[data-cover] svg[data-art="06"]'),
+      host.querySelector('[data-cover] svg[data-topic-icon="06"]'),
     ).not.toBeNull();
     expect(rows()).toEqual(CATEGORIES[5].questions.map((q) => q.id));
   });
@@ -706,8 +614,7 @@ describe("Saved lessons", () => {
 
 describe("Navigation (spec Flow F)", () => {
   it("goes back from a lesson to the page it was opened from", async () => {
-    await show();
-    await click(link("/ask-dipak?view=topics"));
+    await show("/ask-dipak?view=topics");
     await click(link("/ask-dipak?category=09"));
     await click(link("/ask-dipak?lesson=NX02"));
     await click(crumb());
@@ -715,8 +622,6 @@ describe("Navigation (spec Flow F)", () => {
     expect(heading()).toBe("Closing & Follow-Up");
     await click(crumb());
     expect(view()).toBe("topics");
-    await click(crumb());
-    expect(view()).toBe("home");
   });
 
   it("goes back from a related lesson to the lesson before it", async () => {
@@ -761,10 +666,10 @@ describe("Navigation (spec Flow F)", () => {
 
   it("follows the phone's own Back through the history", async () => {
     await show();
-    await click(link("/ask-dipak?topic=close"));
+    await click(link("/ask-dipak?category=09"));
     await click(link("/ask-dipak?lesson=NX02"));
     await act(async () => window.history.back());
-    expect(view()).toBe("topic");
+    expect(view()).toBe("category");
     await act(async () => window.history.back());
     expect(view()).toBe("home");
   });
