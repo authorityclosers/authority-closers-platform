@@ -386,6 +386,11 @@ function CardAction({
  *  then tucks into the bell (owner, live bench, 12 Dec 2026). */
 const FLOAT_MS = 7000;
 const TUCK_MS = 420;
+/** When each floating line first showed, this visit: it floats FLOAT_MS in
+ *  all, not again on every page it follows the seller to (Redmi QA, live
+ *  bench in the Android app, 12 Dec 2026: "New lead" came back over every
+ *  screen, its 7 s starting over each time). */
+const floatedAt = new Map<string, number>();
 
 function NoticeCard({
   notice,
@@ -491,12 +496,13 @@ function NoticeCard({
       }
       remove();
     };
-    timer = window.setTimeout(
-      go,
-      floats ? Math.max(timeout, FLOAT_MS) : timeout,
-    );
+    if (floats && !floatedAt.has(key)) floatedAt.set(key, Date.now());
+    const left = floats
+      ? Math.max(timeout, FLOAT_MS) - (Date.now() - (floatedAt.get(key) ?? 0))
+      : timeout;
+    timer = window.setTimeout(go, Math.max(0, left));
     return () => window.clearTimeout(timer);
-  }, [notice, remove, docked, floats]);
+  }, [notice, remove, docked, floats, key]);
   useEffect(() => {
     if (folded) return;
     const node = card.current;
