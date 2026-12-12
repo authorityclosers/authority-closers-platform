@@ -140,6 +140,9 @@ class Action:
     # before ``bulk`` actions apply; every destructive run records its full before-state.
     destructive: bool = False
     bulk: bool = False
+    # Staging and production need a snapshot reference before it applies, whatever the
+    # number of rows (people.merge, 12 Dec 2026).
+    snapshot_always: bool = False
     # Reads of another person's view are audited like writes.
     audit_reads: bool = False
     example: dict[str, Any] = field(default_factory=dict)
@@ -162,6 +165,7 @@ class Action:
             "org_scope": self.org_scope,
             "destructive": self.destructive,
             "bulk": self.bulk,
+            "snapshot_always": self.snapshot_always,
             "input_schema": schema,
             "example": self.example,
             "notes": self.notes,
@@ -183,6 +187,7 @@ def action(
     org_scope: str | None = None,
     destructive: bool = False,
     bulk: bool = False,
+    snapshot_always: bool = False,
     audit_reads: bool = False,
     example: dict[str, Any] | None = None,
     notes: str = "",
@@ -206,6 +211,7 @@ def action(
             org_scope=org_scope,
             destructive=destructive,
             bulk=bulk,
+            snapshot_always=snapshot_always,
             audit_reads=audit_reads,
             example=example or {},
             notes=notes,

@@ -20,6 +20,7 @@ from ac_platform.audit.service import append_audit_event
 from ac_platform.billing.ledger import BillingLedger
 from ac_platform.billing.models import OrganisationTrialClaim
 from ac_platform.identity.models import Person, PersonStatus
+from ac_platform.identity.person_emails import owner_of, verified_emails
 from ac_platform.identity.services import normalize_email
 from ac_platform.kernel.errors import (
     AuthorizationDenied,
@@ -902,19 +903,21 @@ class OrganisationService:
             raise OrganisationAdditionLimit(
                 "Limit of 50 member additions per organisation per day reached."
             )
-        person = await self.session.scalar(
-            select(Person).where(func.lower(Person.email) == email.lower())
+        # Any of a person's addresses finds them: their main one or an extra one they
+        # linked (owner, 12 Dec 2026: no second person for the same human).
+        owner = await owner_of(self.session, email)
+        person = owner.person
+        address_verified = (
+            owner.row.signs_in
+            if owner.row is not None
+            else person is not None and person.email_verified_at is not None
         )
         if operator_auto_join and person is not None and person.status != "active":
             raise OrganisationCommandError("member must be active")
         if (
             person is not None
             and not require_acceptance
-            and (
-                not operator_auto_join
-                or person.status == "active"
-                and person.email_verified_at is not None
-            )
+            and (not operator_auto_join or person.status == "active" and address_verified)
         ):
             target = await self.session.get(Membership, (tenant_id, person.id))
             if (
@@ -1028,19 +1031,15 @@ class OrganisationService:
         self, invite_id: UUID, command_id: UUID, *, actor_person_id: UUID
     ) -> dict[str, object]:
         person = await self.session.get(Person, actor_person_id)
-        if (
-            person is None
-            or person.status != "active"
-            or person.email is None
-            or person.email_verified_at is None
-        ):
+        emails = [] if person is None else await verified_emails(self.session, person)
+        if person is None or person.status != "active" or not emails:
             raise AuthorizationDenied("Verify your email before accepting an invitation.")
-        # Discover only an invite bound to the actual verified email, never arbitrary IDs.
+        # Discover only an invite bound to one of the person's verified addresses (main or
+        # linked), never arbitrary IDs.
         invite = await self.session.scalar(
             select(OrganisationInvite).where(
                 OrganisationInvite.id == invite_id,
-                func.lower(OrganisationInvite.email_normalized)
-                == normalize_email(person.email).lower(),
+                func.lower(OrganisationInvite.email_normalized).in_(emails),
             )
         )
         if invite is None:

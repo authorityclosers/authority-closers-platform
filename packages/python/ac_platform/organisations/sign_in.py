@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ac_platform.application.settings import Settings
 from ac_platform.audit.service import append_audit_event
 from ac_platform.identity.models import Person
+from ac_platform.identity.person_emails import canonical, verified_emails
 from ac_platform.identity.services import VerifiedProviderAssertion, normalize_email
 from ac_platform.organisations.invitations import invitation_policies
 from ac_platform.organisations.seats import seat_exempt
@@ -49,18 +50,25 @@ async def _join(
     internal_tester_policy: object,
 ) -> None:
     person = await database.get(Person, person_id)
-    if person is None or person.status != "active" or person.email_verified_at is None:
+    if person is None or person.status != "active":
         return
-    email = normalize_email(person.email or "")
-    domain = email.rsplit("@", 1)[1]
-    if assertion is not None and (
-        not assertion.email_verified
-        or not assertion.email
-        or normalize_email(assertion.email) != email
-        or assertion.hosted_domain is not None
-        and assertion.hosted_domain.lower() != domain
-    ):
+    # Every address proven to be this person's: the main one and each extra one they linked
+    # (owner, 12 Dec 2026: an invite to hr@ reaches the account that signs in with Gmail).
+    emails = await verified_emails(database, person)
+    if not emails:
         return
+    if assertion is not None:
+        if not assertion.email_verified or not assertion.email:
+            return
+        asserted = canonical(normalize_email(assertion.email))
+        if asserted not in emails:
+            return
+        if (
+            assertion.hosted_domain is not None
+            and assertion.hosted_domain.lower() != asserted.rsplit("@", 1)[1]
+        ):
+            return
+    domains = {address.rsplit("@", 1)[1] for address in emails}
     latest = (
         select(
             OrganisationDomainSetting.tenant_id,
@@ -78,12 +86,12 @@ async def _join(
                 & (OrganisationDomainSetting.version == latest.c.version),
             )
         )
-        if row.auto_join and domain in row.verified_domains
+        if row.auto_join and domains & set(row.verified_domains)
     }
     invite_tenants = set(
         await database.scalars(
             select(OrganisationInvite.tenant_id).where(
-                func.lower(OrganisationInvite.email_normalized) == email.lower(),
+                func.lower(OrganisationInvite.email_normalized).in_(emails),
                 OrganisationInvite.status == "pending",
             )
         )
@@ -109,11 +117,14 @@ async def _join(
     for organisation in organisations:
         tenant_id = organisation.tenant_id
         invite = await database.scalar(
-            select(OrganisationInvite).where(
+            select(OrganisationInvite)
+            .where(
                 OrganisationInvite.tenant_id == tenant_id,
-                func.lower(OrganisationInvite.email_normalized) == email.lower(),
+                func.lower(OrganisationInvite.email_normalized).in_(emails),
                 OrganisationInvite.status == "pending",
             )
+            .order_by(OrganisationInvite.created_at, OrganisationInvite.id)
+            .limit(1)
         )
         member = await database.get(Membership, (tenant_id, person_id))
         if invite is not None:
@@ -134,7 +145,7 @@ async def _join(
                 member is not None
                 or current is None
                 or not current.auto_join
-                or domain not in current.verified_domains
+                or not domains & set(current.verified_domains)
             ):
                 continue
             if not seat_exempt(
