@@ -49,12 +49,12 @@ def upgrade() -> None:
         sa.Column("revision", sa.Integer(), nullable=False, server_default="0"),
         sa.CheckConstraint(
             "length(trim(email)) > 3 AND email = lower(email) AND email LIKE '%_@_%'",
-            name="ck_person_emails_email_shape",
+            name=op.f("ck_person_emails_email_shape"),
         ),
         sa.CheckConstraint(
-            "source IN ('added', 'merge', 'operator')", name="ck_person_emails_source"
+            "source IN ('added', 'merge', 'operator')", name=op.f("ck_person_emails_source")
         ),
-        sa.CheckConstraint("revision >= 0", name="ck_person_emails_revision"),
+        sa.CheckConstraint("revision >= 0", name=op.f("ck_person_emails_revision")),
         sa.ForeignKeyConstraint(
             ["person_id"], ["persons.id"], name="fk_person_emails_person_id_persons"
         ),
