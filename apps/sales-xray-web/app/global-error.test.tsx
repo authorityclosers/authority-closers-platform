@@ -15,6 +15,10 @@ it("is a whole page with a title, its language and a retry", () => {
   expect(html).toContain("<title>Sales X-Ray · Authority Closers</title>");
   expect(html).toContain("This screen didn’t load");
   expect(html).toContain("Try again");
+  // Owner, 12 Dec 2026: the dropped call, not a plain card, and never "check
+  // your connection" when the app itself broke.
+  expect(html).toContain("Oops, the line dropped");
+  expect(html).not.toContain("Check your connection");
 });
 
 it("draws its one filled action in the family deep green, white words in both themes", () => {
