@@ -3631,9 +3631,9 @@ body:has([data-lead-head]) .barAdd[data-float] {
   }
 
   :global(html[data-ui="calm"]) .shell[data-ui="calm"] .topBar .titleText {
-    font-size: var(--sx-text-xl);
+    font: var(--sx-text-title);
     font-weight: 700;
-    letter-spacing: -0.02em;
+    letter-spacing: var(--sx-tracking-title);
   }
 
   :global(html[data-ui="calm"]) .shell[data-ui="calm"] .topBar .commandButton {

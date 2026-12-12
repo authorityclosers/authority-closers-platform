@@ -232,8 +232,8 @@
   }
 
   :global(html[data-ui="calm"]) .switch[data-look="home"] .option {
+    font: var(--sx-text-secondary);
     min-height: 34px;
     padding: 0 10px;
-    font-size: var(--sx-text-sm);
   }
 }
