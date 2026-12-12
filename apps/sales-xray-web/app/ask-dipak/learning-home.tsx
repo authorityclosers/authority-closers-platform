@@ -26,7 +26,6 @@ export function LearningHome({
   challenge,
   onDismissChallenge,
   onSaved,
-  onFocus,
   onAbout,
 }: {
   busy: boolean;
@@ -38,7 +37,6 @@ export function LearningHome({
   challenge: boolean;
   onDismissChallenge: () => void;
   onSaved: () => void;
-  onFocus: () => void;
   onAbout: () => void;
 }) {
   const [learning, setLearning] = useState(false);
@@ -99,15 +97,6 @@ export function LearningHome({
         >
           <strong>Practise closing</strong>
           <span lang="hi">बात को डील तक कैसे ले जाऊँ?</span>
-        </button>
-        <button
-          type="button"
-          className={css.focusComposer}
-          onClick={onFocus}
-          disabled={busy}
-        >
-          <strong>Type your own…</strong>
-          <span>Ask about your next call</span>
         </button>
       </div>
       <Sheet

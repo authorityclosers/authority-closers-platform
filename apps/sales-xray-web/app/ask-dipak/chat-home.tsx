@@ -707,7 +707,6 @@ export function ChatHome({
               onAsk={(text) => void send(text)}
               challenge={state.challengeDismissed !== today}
               onDismissChallenge={() => update({ challengeDismissed: today })}
-              onFocus={() => root.current?.querySelector("textarea")?.focus()}
               onAbout={() => {
                 setMore(true);
                 setHistoryOpen(true);
