@@ -20,6 +20,9 @@ import { readSides, type SideNumbers } from "./leads-client";
  *  1 Nov 2026: a wait that began before sign-in had settled ran out first, and
  *  the selector arriving moved the head, a layout shift of 0.19 at 1440). */
 export const SIDES_WAIT_MS = 3000;
+/** Leads' own wait (owner, 12 Dec 2026): numbers kept on this device draw at
+ *  once; otherwise the rows wait this long for them, never the full 3 s. */
+export const LEADS_SIDES_WAIT_MS = 800;
 
 const kept = new Map<string, SideNumbers>();
 const never = () => () => undefined;
@@ -67,6 +70,7 @@ export function useSideNumbers({
   keyed,
   version,
   fresh = false,
+  wait = SIDES_WAIT_MS,
 }: {
   /** Signed in with a role: the numbers can be asked for. */
   ready: boolean;
@@ -76,6 +80,8 @@ export function useSideNumbers({
   /** Read again when the page refreshes. */
   version: number;
   fresh?: boolean;
+  /** How long a first read is waited for before the page draws without it. */
+  wait?: number;
 }): { numbers: SideNumbers | null; settled: boolean } {
   const [got, setGot] = useState<{ key: string; value: SideNumbers } | null>(
     () => {
@@ -122,8 +128,8 @@ export function useSideNumbers({
   const numbers = got?.key === keyed ? got.value : (kept.get(keyed) ?? null);
   useEffect(() => {
     if (!ready || numbers) return;
-    const timer = window.setTimeout(() => setGaveUp(keyed), SIDES_WAIT_MS);
+    const timer = window.setTimeout(() => setGaveUp(keyed), wait);
     return () => window.clearTimeout(timer);
-  }, [ready, numbers, keyed]);
+  }, [ready, numbers, keyed, wait]);
   return { numbers, settled: !ready || numbers !== null || gaveUp === keyed };
 }
