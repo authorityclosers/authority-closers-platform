@@ -1556,7 +1556,7 @@ function LightboxShellFrame({
   // A report is for reading: the + floated onto its words (Dipak's report
   // on a 360 px phone, 12 Dec 2026), so there it stays in the bar too.
   const readingReport =
-    /^\/(analysis\/calls\/[^/]+|analysis\/sample|review-fixture\/report)/.test(
+    /^\/(analysis\/calls\/[^/]+|analysis\/sample|review-fixture\/(report|shell))/.test(
       shownPath ?? "",
     );
   const addFloats = phoneTab !== "ask" && !readingReport && !immersive;
