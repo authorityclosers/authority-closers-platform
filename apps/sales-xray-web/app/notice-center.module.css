@@ -758,12 +758,13 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-.islandSpark {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--sx-accent);
-  animation: island-blink 1s ease-in-out infinite;
+/* When, quietly at the end of the line, as a phone's own notifications do. */
+.islandWhen {
+  margin-left: auto;
+  color: var(--sx-muted);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
 }
 .islandName {
   overflow: hidden;
@@ -883,11 +884,6 @@
     transform: translateX(10px);
   }
 }
-@keyframes island-blink {
-  50% {
-    opacity: 0.25;
-  }
-}
 @keyframes island-run {
   from {
     stroke-dashoffset: 0;
@@ -902,8 +898,7 @@
   .islandAvatar,
   .islandAvatar::after,
   .islandText,
-  .islandAction,
-  .islandSpark {
+  .islandAction {
     animation: none;
   }
   .islandRun {
