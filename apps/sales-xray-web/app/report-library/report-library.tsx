@@ -80,7 +80,7 @@ import { RecordingLine } from "../capture-setup/recording-check";
 import { RecordingHealthCard } from "../capture-guard/recording-health-card";
 import { useDisplayDates } from "../display-clock";
 import type { DisplayDates } from "../display-dates";
-import { dismissNotice, notify } from "../notice-center";
+import { notify } from "../notice-center";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
 import { useTabAgain } from "../shell/tab-again";
 import { OVERLAY_DEPTH_KEY } from "../ui/back-close";
@@ -242,11 +242,58 @@ export function ReportLibrary({
   );
 }
 
+/** Why the list didn't load, said where the list is (owner, 12 Dec 2026:
+ *  no pop-up for it; the page says what failed and what to do). */
+type Problem = "offline" | "server" | "signed-out";
+
 type Load = {
   rows: ReportRow[];
   status: "loading" | "ready" | "error";
   complete: boolean;
+  problem: Problem | null;
 };
+
+function problemOf(error: unknown): Problem {
+  if (error instanceof AcquisitionError && error.status === 401)
+    return "signed-out";
+  if (error instanceof AcquisitionError) return "server";
+  // fetch() throws a TypeError only when nothing came back at all.
+  return error instanceof TypeError || navigator.onLine === false
+    ? "offline"
+    : "server";
+}
+
+/** One plain sentence: what went wrong and what happens next. */
+const PROBLEM_WORDS: Record<Problem, string> = {
+  offline: "You're offline. They show again when you're back online.",
+  server: "Sales X-Ray couldn't fetch them just now. Try again in a minute.",
+  "signed-out": "You're signed out. Sign in again to see your calls.",
+};
+
+function signInHref() {
+  return `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+}
+
+/** Try again, or Sign in when the session ended. */
+function ProblemAction({
+  problem,
+  retry,
+  className,
+}: {
+  problem: Problem | null;
+  retry: () => void;
+  className: string;
+}) {
+  return problem === "signed-out" ? (
+    <a className={className} href={signInHref()}>
+      Sign in
+    </a>
+  ) : (
+    <button type="button" className={className} onClick={retry}>
+      Try again
+    </button>
+  );
+}
 
 /** Every report of this identity: the shelf at once, then a fresh read. */
 function useReports(
@@ -263,10 +310,12 @@ function useReports(
   const [status, setStatus] = useState<Load["status"]>(
     shelf ? "ready" : "loading",
   );
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [round, setRound] = useState(0);
   const timeZone = dates.timeZone;
   const retry = useCallback(() => {
     setStatus(shelvedReports(identity) ? "ready" : "loading");
+    setProblem(null);
     setRound((value) => value + 1);
   }, [identity]);
   useEffect(() => {
@@ -279,34 +328,22 @@ function useReports(
       if (complete || !known || rows.length >= known.rows.length)
         shelveReports(identity, { rows, complete });
       setStatus("ready");
-      dismissNotice("reports-library-read");
+      setProblem(null);
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
+      // No pop-up (owner, 12 Dec 2026): the list itself says it.
       setStatus("error");
-      const signedOut =
-        error instanceof AcquisitionError && error.status === 401;
-      notify({
-        id: "reports-library-read",
-        tone: "error",
-        title: "Some calls didn't load",
-        message: signedOut
-          ? "Sign in again to see your calls."
-          : "The calls already shown are still available. Check your connection and try again.",
-        action: signedOut
-          ? {
-              label: "Sign in",
-              href: `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`,
-              run: () => undefined,
-              icon: "open",
-            }
-          : { label: "Try again", run: retry },
-      });
+      setProblem(problemOf(error));
     });
-    return () => {
-      controller.abort();
-      dismissNotice("reports-library-read");
-    };
-  }, [identity, viewerId, timeZone, round, retry, read]);
+    return () => controller.abort();
+  }, [identity, viewerId, timeZone, round, read]);
+  // Back online: read again by itself.
+  useEffect(() => {
+    if (problem !== "offline") return;
+    const again = () => setRound((value) => value + 1);
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [problem]);
   const rows = shelf?.rows ?? [];
   // While a report is being made the list reads again: at its estimate, then
   // backing off to 2 min, and not while the page is hidden (after-call spec,
@@ -336,6 +373,7 @@ function useReports(
       rows,
       status: status === "error" ? "error" : shelf ? "ready" : status,
       complete: shelf?.complete ?? false,
+      problem: status === "error" ? problem : null,
     },
     retry,
   ];
@@ -617,8 +655,20 @@ function LibraryBody({
           onSave={save}
         />
         {load.status === "error" && load.rows.length > 0 ? (
-          <p className={styles.more} role="status">
-            Some calls couldn&apos;t load. The calls shown are still available.
+          <p className={styles.stale} role="status">
+            <span>
+              Some calls couldn&apos;t load.{" "}
+              {load.problem === "offline"
+                ? "You're offline; these are from your last visit."
+                : load.problem === "signed-out"
+                  ? "You're signed out."
+                  : "Try again in a minute."}
+            </span>
+            <ProblemAction
+              problem={load.problem}
+              retry={retry}
+              className={styles.staleAction}
+            />
           </p>
         ) : null}
         {load.status === "ready" && !load.complete ? (
@@ -821,10 +871,12 @@ function CallList({
     return (
       <div className={styles.empty} role="alert">
         <h3>Your calls didn&apos;t load</h3>
-        <p>Check your connection and try again.</p>
-        <button type="button" className={styles.secondary} onClick={retry}>
-          Try again
-        </button>
+        <p>{PROBLEM_WORDS[load.problem ?? "server"]}</p>
+        <ProblemAction
+          problem={load.problem}
+          retry={retry}
+          className={styles.secondary}
+        />
       </div>
     );
   if (rows.length === 0) return <>{empty}</>;

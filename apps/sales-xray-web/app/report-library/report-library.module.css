@@ -341,6 +341,36 @@
   background: var(--sx-surface);
 }
 
+/* Some calls didn't load while others show (owner, 12 Dec 2026: on the
+   page, not a pop-up): one calm line, the reason, and its one action. */
+.stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-fill-soft);
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-align: center;
+}
+
+.staleAction {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sx-primary-ink);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 /* ---------- No matching reports ---------- */
 
 .empty {
