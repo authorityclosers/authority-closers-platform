@@ -1677,11 +1677,10 @@ function LightboxShellFrame({
     return () => window.removeEventListener(SELECT_WORKSPACE_EVENT, onSelect);
   }, []);
 
-  const calmTeamHome =
-    calm &&
-    place === "dashboard" &&
-    can(roleHere, "team.view") &&
-    can(roleHere, "leads.work");
+  // Home's own top bar went with the First calls Team Home: the callboard
+  // keeps the page's name and the wide Search, like every other page (owner,
+  // desktop bench, 12 Dec 2026).
+  const calmTeamHome = false;
 
   // Home puts the existing workspace switch alongside Search and New.
   const workspaceSwitch = guest ? (
