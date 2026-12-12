@@ -435,3 +435,58 @@
     transition: none;
   }
 }
+
+/* The rail's hover (owner, desktop bench, 12 Dec 2026, from Vitals): an area
+   the pointer rests on shows its pages in the panel, which slides them in;
+   with the panel hidden it opens as a card beside the rail. Home's panel is
+   Recent: what you opened last, with how long ago. The calm sidebar is
+   mounted only on a computer in the New layout. */
+@media (min-width: 900px) {
+  :global([data-ui="calm"]) .railItem[data-peek] .railIcon {
+    background: var(--sx-fill);
+  }
+
+  :global([data-ui="calm"]) .panel[data-peek] > .section {
+    animation: panel-peek 180ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  :global([data-ui="calm"]) .panel[data-collapsed][data-peek],
+  :global(html[data-ui="calm"][data-sx-sidebar="collapsed"]) .panel[data-peek] {
+    position: fixed;
+    z-index: 60;
+    top: 8px;
+    bottom: 8px;
+    left: 84px;
+    width: 232px;
+    min-width: 232px;
+    height: auto;
+    padding: 16px 10px 10px 2px;
+    overflow-y: auto;
+    border: 1px solid var(--lx-line);
+    border-radius: 16px;
+    box-shadow: var(--sx-shadow-3);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  :global([data-ui="calm"]) .rowAge {
+    flex: none;
+    color: var(--lx-muted);
+    font: var(--sx-text-meta);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes panel-peek {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global([data-ui="calm"]) .panel[data-peek] > .section {
+    animation: none;
+  }
+}
