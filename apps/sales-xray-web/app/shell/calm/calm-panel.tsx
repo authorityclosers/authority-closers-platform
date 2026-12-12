@@ -27,6 +27,7 @@ import {
   ListChecks,
   Mail,
   MessageCircle,
+  MessagesSquare,
   Mic,
   Music2,
   NotebookPen,
@@ -44,14 +45,16 @@ import {
   TrendingUp,
   UploadCloud,
   UserPlus,
+  UserRound,
   Users,
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
 
 import { ScreenLink } from "../screen-link";
 import { litItem, type CalmItem, type CalmSection } from "./calm-areas";
+import { recentAge, type Recent, type RecentKind } from "./recents";
 import styles from "./calm-shell.module.css";
 
 /** A row's icon, by its section and key. Sub rows have none. */
@@ -124,7 +127,69 @@ export type CalmPanelProps = {
   setupHref?: string | null;
   onAddLead?: () => void;
   older?: number;
+  /** Home's panel: the leads, calls and pages opened last (recents.ts). */
+  recents?: readonly Recent[] | null;
+  /** The panel shows an area the pointer opened from the rail. */
+  peek?: string | null;
+  onPointerEnter?: (event: PointerEvent<HTMLDivElement>) => void;
+  onPointerLeave?: (event: PointerEvent<HTMLDivElement>) => void;
 };
+
+const RECENT_ICONS: Record<RecentKind, LucideIcon> = {
+  lead: UserRound,
+  call: Phone,
+  chat: MessagesSquare,
+  page: FileText,
+};
+
+/** Home's panel (owner, desktop bench, 12 Dec 2026: Recent in place of
+ *  Shortcuts): what you opened last, one click back to it. */
+function Recents({
+  list,
+  pathname,
+  search,
+}: {
+  list: readonly Recent[];
+  pathname: string | null;
+  search: string;
+}) {
+  const here = `${pathname ?? ""}${search ? `?${search}` : ""}`;
+  return (
+    <div
+      className={styles.section}
+      role="group"
+      aria-label="Recent"
+      data-calm-section="recents"
+    >
+      <p className={styles.sectionTitle} aria-hidden="true">
+        Recent
+      </p>
+      {list.length ? (
+        list.map((recent) => {
+          const Icon = RECENT_ICONS[recent.kind] ?? FileText;
+          return (
+            <ScreenLink
+              key={recent.href}
+              className={styles.row}
+              href={recent.href}
+              prefetch={false}
+              data-calm-row={`recents:${recent.kind}`}
+              aria-current={recent.href === here ? "page" : undefined}
+            >
+              <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+              <span className={styles.rowLabel}>{recent.title}</span>
+              <span className={styles.rowAge}>{recentAge(recent.at)}</span>
+            </ScreenLink>
+          );
+        })
+      ) : (
+        <p className={styles.note}>
+          Leads, calls and pages you open show here, one click away.
+        </p>
+      )}
+    </div>
+  );
+}
 
 function Row({
   section,
@@ -194,6 +259,10 @@ export function CalmPanel({
   setupHref = null,
   onAddLead,
   older,
+  recents = null,
+  peek = null,
+  onPointerEnter,
+  onPointerLeave,
 }: CalmPanelProps) {
   const panel = useRef<HTMLDivElement>(null);
   const lit = litItem(sections, pathname, search);
@@ -214,12 +283,23 @@ export function CalmPanel({
       className={styles.panel}
       data-calm-panel=""
       data-collapsed={collapsed ? "" : undefined}
-      inert={collapsed}
+      data-peek={peek ?? undefined}
+      inert={collapsed && !peek}
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
     >
       {head ? <div className={styles.panelHead}>{head}</div> : null}
+      {recents ? (
+        <Recents
+          key={`recents:${peek ?? ""}`}
+          list={recents}
+          pathname={pathname}
+          search={search}
+        />
+      ) : null}
       {sections.map((section) => (
         <div
-          key={section.key}
+          key={`${peek ?? ""}:${section.key}`}
           className={styles.section}
           role="group"
           aria-label={section.title}

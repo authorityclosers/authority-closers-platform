@@ -1,7 +1,13 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import {
+  Suspense,
+  useEffect,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 
 import { readSides } from "../../leads/leads-client";
 import { useWorkspaceAccess } from "../../workspace-access";
@@ -17,6 +23,8 @@ import {
 } from "./calm-areas";
 import { CalmPanel } from "./calm-panel";
 import { CalmRail, type CalmRailProps } from "./calm-rail";
+import { HOVER_MEDIA, hoverCapable, hoverIntent } from "./rail-hover";
+import { recentKind, recordRecent, useRecents } from "./recents";
 import styles from "./calm-shell.module.css";
 
 export type CalmSidebarProps = Omit<
@@ -36,6 +44,42 @@ export type CalmSidebarProps = Omit<
   reviewLive: boolean;
   onAddLead?: () => void;
 };
+
+/** The pointer can hover (a mouse or a pen): only then does the rail open
+ *  panels on hover; a tap opens an area as before. */
+function useCanHover() {
+  const [can, setCan] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia(HOVER_MEDIA);
+    const read = () => setCan(media.matches);
+    read();
+    media.addEventListener("change", read);
+    return () => media.removeEventListener("change", read);
+  }, []);
+  return can;
+}
+
+/** Each page you open joins Home's Recent, named by its own heading (a
+ *  lead's name, a call's title) once it has drawn; Home itself does not. */
+function useRecordVisit(pathname: string | null, search: string) {
+  useEffect(() => {
+    if (!pathname || pathname === "/" || pathname === "/dashboard") return;
+    const href = `${pathname}${search ? `?${search}` : ""}`;
+    const timer = window.setTimeout(() => {
+      const title = (
+        document.querySelector("main h1")?.textContent ??
+        document.querySelector('[data-calm-panel] [aria-current="page"]')
+          ?.textContent ??
+        ""
+      )
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 80);
+      if (title) recordRecent(href, title, recentKind(pathname));
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [pathname, search]);
+}
 
 function Sidebar({
   search,
@@ -58,6 +102,31 @@ function Sidebar({
   const lit: CalmAreaKey | null = areas.some((item) => item.key === area)
     ? area
     : null;
+  // The rail's hover (rail-hover.ts, from Vitals): resting on an icon shows
+  // that area's pages in the panel; leaving puts the lit area back.
+  const canHover = useCanHover();
+  const [peek, setPeek] = useState<CalmAreaKey | null>(null);
+  const [intent] = useState(() =>
+    hoverIntent<CalmAreaKey>({
+      rank: () => 0,
+      onChange: (open) => setPeek(open[0] ?? null),
+    }),
+  );
+  useEffect(() => () => intent.dispose(), [intent]);
+  useEffect(() => intent.clear(), [pathname, search, intent]);
+  const peeked = canHover && peek && peek !== lit ? peek : null;
+  const shown = peeked ?? lit;
+  const recents = useRecents();
+  useRecordVisit(pathname, search);
+  const hover = (key: CalmAreaKey) => ({
+    onPointerEnter: (event: PointerEvent<HTMLElement>) => {
+      if (hoverCapable(event.pointerType, canHover)) intent.enter(key, "rail");
+    },
+    onPointerLeave: (event: PointerEvent<HTMLElement>) => {
+      if (hoverCapable(event.pointerType, canHover)) intent.leave();
+    },
+  });
+  const homeish = shown === "home" || shown === null;
   const access = useWorkspaceAccess();
   const tenant = access?.context?.tenantId;
   const person = access?.context?.personId;
@@ -102,9 +171,21 @@ function Sidebar({
         onExpand={() => {
           if (collapsed) toggle();
         }}
+        hover={hover}
+        peek={peeked}
       />
       <CalmPanel
-        sections={calmPanel(lit, viewer, options)}
+        sections={homeish ? [] : calmPanel(shown, viewer, options)}
+        recents={homeish ? recents : null}
+        peek={peeked}
+        onPointerEnter={(event) => {
+          if (peeked && hoverCapable(event.pointerType, canHover))
+            intent.stay();
+        }}
+        onPointerLeave={(event) => {
+          if (peeked && hoverCapable(event.pointerType, canHover))
+            intent.leave();
+        }}
         pathname={pathname}
         search={search}
         collapsed={collapsed}
