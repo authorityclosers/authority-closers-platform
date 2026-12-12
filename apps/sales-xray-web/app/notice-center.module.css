@@ -700,7 +700,7 @@
   gap: 12px;
   box-sizing: border-box;
   width: min(100%, 440px);
-  padding: 12px 10px 14px 12px;
+  padding: 12px 10px 12px 14px;
   overflow: hidden;
   border: 1px solid var(--sx-glass-edge);
   border-radius: 22px;
@@ -735,7 +735,7 @@
 }
 .islandAvatar::after {
   position: absolute;
-  inset: -4px;
+  inset: -9px;
   border: 2px solid var(--sx-accent);
   border-radius: 50%;
   content: "";
@@ -804,15 +804,27 @@
   background: transparent;
   color: var(--sx-muted);
 }
-.islandRun {
+/* The countdown: a ring round the initials that runs out clockwise. */
+.islandTimer {
   position: absolute;
-  right: 18px;
-  bottom: 5px;
-  left: 18px;
-  height: 3px;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--sx-accent) 75%, transparent);
-  transform-origin: left center;
+  inset: -5px;
+  width: calc(100% + 10px);
+  height: calc(100% + 10px);
+  overflow: visible;
+  transform: rotate(-90deg);
+}
+.islandTrack,
+.islandRun {
+  fill: none;
+  stroke-width: 2.5;
+}
+.islandTrack {
+  stroke: color-mix(in oklab, var(--sx-accent) 16%, transparent);
+}
+.islandRun {
+  stroke: var(--sx-accent);
+  stroke-dasharray: 100;
+  stroke-linecap: round;
   animation: island-run var(--island-left, 7000ms) linear both;
 }
 .island[data-paused] .islandRun {
@@ -878,10 +890,10 @@
 }
 @keyframes island-run {
   from {
-    transform: scaleX(1);
+    stroke-dashoffset: 0;
   }
   to {
-    transform: scaleX(0);
+    stroke-dashoffset: 100;
   }
 }
 @media (prefers-reduced-motion: reduce) {
