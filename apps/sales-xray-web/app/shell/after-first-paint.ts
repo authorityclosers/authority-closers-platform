@@ -6,9 +6,12 @@
  * main content has drawn, or at the latest FIRST_PAINT_WAIT_MS after the page
  * started, whichever comes first; after that, everything runs at once.
  *
- * Leads says when its first rows are on screen (markFirstPaint); other pages
- * simply let the wait run out. Only a first read moves: a read asked after
- * the first paint, a poll, a refresh on focus, all go as before.
+ * Only Leads holds them: it says when its first rows are on screen
+ * (markFirstPaint). Every other page reads at once, as before this change, so
+ * a call report opens exactly as it did (the phone call-report gate saw the
+ * held reads land while its frames were taken, release 1.126.0, 12 Dec 2026).
+ * Only a first read moves: a read asked after the first paint, a poll, a
+ * refresh on focus, all go as before.
  *
  * Nothing here decides access or what is shown; it only orders reads.
  */
@@ -35,10 +38,19 @@ const since = () =>
 // (resetFirstPaintForTests closes it for a case).
 const UNDER_TEST = process.env.NODE_ENV === "test";
 
+/** Whether a page at this address holds its first extra reads: Leads only. */
+export function holdsFirstReads(pathname: string): boolean {
+  return /(^|\/)leads(\/|$)/.test(pathname);
+}
+
 function waiting(): Waiting {
   if (state) return state;
-  // On the server there is no paint to wait for.
-  const open = typeof window === "undefined" || UNDER_TEST;
+  // On the server there is no paint to wait for; a page other than Leads
+  // does not wait either.
+  const open =
+    typeof window === "undefined" ||
+    UNDER_TEST ||
+    !holdsFirstReads(window.location?.pathname ?? "");
   state = { open, queue: new Set(), timer: null, from: 0 };
   if (!open) arm(state);
   return state;

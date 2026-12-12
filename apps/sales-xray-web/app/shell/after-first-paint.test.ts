@@ -7,6 +7,7 @@ import {
   firstPaint,
   firstPaintDone,
   markFirstPaint,
+  holdsFirstReads,
   resetFirstPaintForTests,
 } from "./after-first-paint";
 
@@ -79,4 +80,14 @@ it("keeps the order reads asked in, and resolves the promise form too", async ()
   await vi.advanceTimersByTimeAsync(500);
   await promised;
   expect(order).toEqual(["recents", "badge", "telemetry"]);
+});
+
+it("holds the first extra reads on Leads only; a call report and every other page read at once", () => {
+  expect(holdsFirstReads("/leads")).toBe(true);
+  expect(holdsFirstReads("/leads/")).toBe(true);
+  expect(holdsFirstReads("/app/leads")).toBe(true);
+  expect(holdsFirstReads("/")).toBe(false);
+  expect(holdsFirstReads("/analysis/abc")).toBe(false);
+  expect(holdsFirstReads("/review-fixture/report")).toBe(false);
+  expect(holdsFirstReads("/leadership")).toBe(false);
 });
