@@ -24,7 +24,6 @@ export async function readFirstCalls(
     side: "inbound",
     view: "to_call",
     fresh: "1",
-    limit: "50",
   });
   const all = deskRequest<LeadPage>(`/leads?${queue}`, { signal });
   if (newStep) queue.set("step", newStep);
@@ -59,7 +58,7 @@ export async function readLeadSetup(signal: AbortSignal) {
     readMetaPages(signal),
     readRouting(signal),
     deskRequest<LeadPage>(
-      "/leads?scope=team&side=inbound&test=only&source=meta&limit=1",
+      "/leads?scope=team&side=inbound&test=only&source=meta",
       { signal },
     ),
   ]);
