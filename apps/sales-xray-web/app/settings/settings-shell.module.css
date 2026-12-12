@@ -366,3 +366,21 @@
     margin-inline: auto;
   }
 }
+
+/* One settings menu, not two (owner, 12 Dec 2026, Settings › Phones at
+   desktop: "three navigation columns"). When the app's own side panel is
+   open beside Settings, it is the menu: this list steps aside, the page
+   takes the width, and the way back shows by the title. */
+:global(body:has([data-calm-panel]:not([data-collapsed]) [data-calm-section]))
+  .shell:not([data-section="index"]) {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 1080px;
+}
+:global(body:has([data-calm-panel]:not([data-collapsed]) [data-calm-section]))
+  .nav {
+  display: none;
+}
+:global(body:has([data-calm-panel]:not([data-collapsed]) [data-calm-section]))
+  .back {
+  display: inline-grid;
+}

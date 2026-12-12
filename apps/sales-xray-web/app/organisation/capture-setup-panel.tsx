@@ -1,5 +1,5 @@
 "use client";
-import { CaptureCoverageView } from "../capture-guard/capture-coverage";
+import type { CaptureCoverage } from "../capture-guard/capture-coverage";
 
 /**
  * Team: who has set up call capture, and why not (owner, 30 Oct 2026: "the
@@ -9,6 +9,7 @@ import { CaptureCoverageView } from "../capture-guard/capture-coverage";
  */
 
 import { ChevronRight } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import {
@@ -216,6 +217,27 @@ function stateLine(row: CaptureTeamRow): string {
   }
 }
 
+/** A seller's recording counts in a few words: "No calls yet" when nothing
+ *  was answered, otherwise each period's share; data quality only when it
+ *  has something to say (owner, 12 Dec 2026). */
+export function coverageFacts(value: CaptureCoverage): string {
+  const counted = value.periods.filter((period) => period.rate !== null);
+  return [
+    counted.length
+      ? `Recordings ${counted.map((period) => `${period.days} days: ${period.rate}% (${period.found}/${period.answered})`).join(", ")}`
+      : "No calls yet",
+    value.notes.unmatched_calls
+      ? `${value.notes.unmatched_calls} not confirmed`
+      : null,
+    value.notes.dials_without_outcome
+      ? `${value.notes.dials_without_outcome} without an outcome`
+      : null,
+    value.notes.no_sync_24h ? "No sync in 24 h" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** A state that needs someone to act: anything but a recording phone with logging on. */
 export function needsAction(row: CaptureTeamRow): boolean {
   return (
@@ -352,6 +374,9 @@ export function CaptureSetupPanel() {
     null,
   );
   const [shownHelp, setShownHelp] = useState(helping);
+  const [logging, setLogging] = useState<CaptureTeamRow | null>(null);
+  const [shownLog, setShownLog] = useState(logging);
+  if (logging && logging !== shownLog) setShownLog(logging);
   if (helping && helping !== shownHelp) setShownHelp(helping);
 
   useEffect(() => {
@@ -423,113 +448,163 @@ export function CaptureSetupPanel() {
     // A row with nothing inline to tap opens its steps (or, your own, the
     // setup on this phone): the whole row, with a chevron.
     const opens = needsAction(row) && !hasFix && row.state !== "set_up";
-    const body = (
-      <>
-        <Initials name={row.name} id={row.person_id} />
-        <span className={family.rowText}>
-          <strong className={family.rowTitle}>
-            <PersonDisplayName name={row.name} />
-          </strong>
-          {captureLine(row) ? (
-            <small className={family.rowSub} data-wrap="">
-              {named(captureLine(row))}
-            </small>
-          ) : null}
-          {row.call_confirmation ? (
-            <small className={family.rowSub} data-wrap="">
-              Call status check · {row.call_confirmation.rate ?? 0}% confirmed
-              by phone · last 30 days
-              {` · ${row.call_confirmation.manual} picked manually · ${row.call_confirmation.not_confirmed} not confirmed`}
-            </small>
-          ) : null}
-          {row.capture_coverage ? (
-            <CaptureCoverageView value={row.capture_coverage} />
-          ) : null}
-          {lines.map((line) =>
-            line.capture_health ? (
-              <small
-                className={family.rowSub}
-                data-wrap=""
-                key={`health-${line.device}`}
-              >
-                {line.name}: {healthLabel(line.capture_health)} ·{" "}
-                {line.capture_health.consecutive_misses} consecutive misses
-                {line.capture_health.stale ? " · Status over 24 hours old" : ""}
-                {isMe && line.device === here ? (
-                  <button
-                    type="button"
-                    onClick={() => openCaptureSetup("recordings")}
-                  >
-                    Check recording
-                  </button>
-                ) : null}
-              </small>
-            ) : null,
-          )}
-          {lines.map((line, at) => {
-            const parts = recordingParts(line.recording, now);
-            if (line.capture_health || !line.recording || !parts) return null;
-            return (
-              <small
-                key={line.device ?? at}
-                className={`${own.recording} ${family.rowSub}`}
-                data-wrap=""
-                data-state={line.recording.state}
-              >
-                {/* One run of words, so the fix flows with them. */}
-                <span>
-                  {several ? `${line.name}: ` : ""}
-                  {parts.what}
-                  {parts.fix ? (
-                    <>
-                      {" · "}
-                      <RecordingFixButton
-                        row={row}
-                        recording={{ ...line.recording, phone: line.name }}
-                        label={parts.fix}
-                        // This phone's own fix opens here; another phone's
-                        // steps are said in a sheet.
-                        mine={
-                          isMe &&
-                          (lines.length === 1 ||
-                            (line.device !== null && line.device === here))
-                        }
-                      />
-                    </>
-                  ) : null}
-                </span>
-              </small>
-            );
-          })}
-        </span>
-        <span className={family.rowEnd}>
-          <span
-            className={family.chip}
-            data-tone={badge.tone}
-            data-state={row.state}
-          >
-            {badge.label}
-          </span>
-          {opens ? (
-            <ChevronRight className={family.chevron} aria-hidden="true" />
-          ) : null}
-        </span>
-      </>
+    // One compact row (owner, 12 Dec 2026, Settings › Phones: "each seller
+    // card is a wall of text"): name with its one status, one line of facts,
+    // one next step, and a way into the person's page.
+    // Each phone model once; an unnamed "phone" says nothing (owner's
+    // screenshot: "phone · phone").
+    const phones = [
+      ...new Set(
+        (row.phones?.length
+          ? row.phones
+          : several
+            ? lines.map((line) => line.name)
+            : [lines[0]?.name ?? row.phone]
+        ).filter(
+          (name): name is string =>
+            !!name && name.trim().toLowerCase() !== "phone",
+        ),
+      ),
+    ];
+    const confirmation = row.call_confirmation;
+    const facts = [
+      row.missing_today
+        ? `${calls(row.missing_today)} without a recording today`
+        : null,
+      ...phones,
+      row.at && (row.state === "set_up" || row.state === "recording_off")
+        ? `since ${day(row.at)}`
+        : null,
+      row.capture_coverage ? coverageFacts(row.capture_coverage) : null,
+      confirmation
+        ? [
+            `${confirmation.rate ?? 0}% confirmed by phone`,
+            confirmation.manual
+              ? `${confirmation.manual} picked manually`
+              : null,
+            confirmation.not_confirmed
+              ? `${confirmation.not_confirmed} not confirmed`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : null,
+      ...lines.map((line) =>
+        line.capture_health?.consecutive_misses
+          ? `${line.capture_health.consecutive_misses} missed in a row`
+          : null,
+      ),
+      (row.state === "declined" || row.state === "turned_off") && row.at
+        ? `on ${day(row.at)}`
+        : null,
+      row.state === "consent_changed" ? "New terms to agree to" : null,
+    ].filter(Boolean);
+    // A phone's recording, one short line each, only when there are several
+    // phones or it needs fixing; its fix is the button in that line.
+    const recordingLines = lines.filter(
+      (line) =>
+        !line.capture_health &&
+        line.recording &&
+        (several || line.recording.state !== "ok"),
     );
-    return (
-      <li key={row.person_id}>
-        {opens ? (
+    const step = (() => {
+      if (row.call_log_off)
+        return (
           <button
             type="button"
-            className={`${family.row} ${family.personRow}`}
-            aria-label={`${row.name}: ${badge.label}. ${isMe ? "Set up my phone" : "Show the steps"}`}
-            onClick={() => (isMe ? openCaptureSetup() : setHelping([row]))}
+            className={family.rowStep}
+            onClick={() => setLogging(row)}
           >
-            {body}
+            Turn on call logging
           </button>
-        ) : (
-          <div className={`${family.row} ${family.personRow}`}>{body}</div>
-        )}
+        );
+      if (recordingLines.some((line) => line.recording?.fix)) return null;
+      if (opens || (needsAction(row) && row.state === "set_up"))
+        return (
+          <button
+            type="button"
+            className={family.rowStep}
+            aria-label={`${row.name}: ${badge.label}. ${isMe ? "Set up my phone" : "Show the steps"}`}
+            onClick={() =>
+              isMe &&
+              (row.state !== "set_up" || lines.some((l) => l.device === here))
+                ? openCaptureSetup(
+                    row.state === "set_up" ? "recordings" : undefined,
+                  )
+                : setHelping([row])
+            }
+          >
+            {isMe ? "Set up my phone" : "Set up phone"}
+          </button>
+        );
+      return null;
+    })();
+    return (
+      <li key={row.person_id}>
+        <div className={`${family.row} ${family.personRow} ${family.phoneRow}`}>
+          <Initials name={row.name} id={row.person_id} />
+          <span className={family.rowText}>
+            <span className={family.rowHead}>
+              <strong className={family.rowTitle}>
+                <PersonDisplayName name={row.name} />
+              </strong>
+              <span
+                className={family.chip}
+                data-tone={badge.tone}
+                data-state={row.state}
+              >
+                {badge.label}
+              </span>
+            </span>
+            {facts.length ? (
+              <small className={family.rowSub} data-wrap="">
+                {named(facts.join(" · "))}
+              </small>
+            ) : null}
+            {recordingLines.map((line, at) => {
+              const parts = recordingParts(line.recording, now);
+              if (!line.recording || !parts) return null;
+              return (
+                <small
+                  key={line.device ?? at}
+                  className={`${own.recording} ${family.rowSub}`}
+                  data-wrap=""
+                  data-state={line.recording.state}
+                >
+                  <span>
+                    {several ? `${line.name}: ` : ""}
+                    {parts.what}
+                    {parts.fix ? (
+                      <>
+                        {" · "}
+                        <RecordingFixButton
+                          row={row}
+                          recording={{ ...line.recording, phone: line.name }}
+                          label={parts.fix}
+                          mine={
+                            isMe &&
+                            (lines.length === 1 ||
+                              (line.device !== null && line.device === here))
+                          }
+                        />
+                      </>
+                    ) : null}
+                  </span>
+                </small>
+              );
+            })}
+          </span>
+          <span className={family.rowEnd}>
+            {step}
+            <Link
+              href={`/organisation/people/${encodeURIComponent(row.person_id)}`}
+              className={family.rowOpen}
+              aria-label={`Open ${row.name}`}
+            >
+              <ChevronRight className={family.chevron} aria-hidden="true" />
+            </Link>
+          </span>
+        </div>
       </li>
     );
   };
@@ -592,6 +667,13 @@ export function CaptureSetupPanel() {
           <span className={family.skeleton} />
         ) : (
           <>
+            {rows.some((row) => row.capture_coverage) ? (
+              <p className={family.phonesNote}>
+                Recordings: recordings found out of answered lead calls; found
+                ones count even when a seller chooses Don&apos;t upload.
+                Confirmed: calls the phone confirmed, last 7 days.
+              </p>
+            ) : null}
             {waiting.length ? (
               <>
                 <h3 className={family.sectionLabel}>
@@ -607,7 +689,9 @@ export function CaptureSetupPanel() {
             ) : null}
             {ready.length ? (
               <>
-                <h3 className={family.sectionLabel}>Ready ({ready.length})</h3>
+                <h3 className={family.sectionLabel}>
+                  Working ({ready.length})
+                </h3>
                 <ul className={family.plainList} aria-label="Phones ready">
                   {ready.map(renderRow)}
                 </ul>
@@ -621,6 +705,22 @@ export function CaptureSetupPanel() {
         open={helping !== null}
         onClose={() => setHelping(null)}
       />
+      <Sheet
+        open={logging !== null}
+        onClose={() => setLogging(null)}
+        title={`Turn on call logging: ${shownLog ? firstName(shownLog.name) : ""}`}
+        wide="center"
+      >
+        <div className={family.sheetForm}>
+          <ol className={family.steps}>
+            <li>{`On ${shownLog?.call_log_off ?? "their phone"}, open Sales X-Ray.`}</li>
+            <li>Settings, Selling, then turn on Log work calls.</li>
+          </ol>
+          <p className={family.hint}>
+            Their line here clears once the phone logs its next call.
+          </p>
+        </div>
+      </Sheet>
     </section>
   );
 }

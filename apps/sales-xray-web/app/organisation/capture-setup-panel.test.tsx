@@ -96,7 +96,7 @@ it("counts who still needs it and names why, never a phone number", async () => 
   expect(host.textContent).toContain("1 of 3 phones ready");
   expect(host.textContent).toContain("2 phones need your action");
   expect(host.textContent).toContain("Needs action (2)");
-  expect(host.textContent).toContain("Ready (1)");
+  expect(host.textContent).toContain("Working (1)");
   const items = [...host.querySelectorAll("li")].map(
     (item) => item.textContent,
   );
@@ -160,8 +160,17 @@ it("never says everyone is set up while a phone has call logging off", async () 
   ]);
   expect(host.textContent).toContain("Call logging off on 1 phone");
   expect(host.textContent).not.toContain("Everyone is set up");
-  expect(host.querySelector("li")?.textContent).toContain(
-    "Call logging off on Redmi 13 5G: on that phone, Settings, Selling, Log work calls",
+  // One clear next step on the row; the steps open in a sheet (owner, 12 Dec 2026).
+  const step = [...host.querySelectorAll<HTMLButtonElement>("li button")].find(
+    (button) => button.textContent === "Turn on call logging",
+  );
+  expect(step).toBeDefined();
+  await act(async () => step?.click());
+  expect(document.body.textContent).toContain(
+    "On Redmi 13 5G, open Sales X-Ray.",
+  );
+  expect(document.body.textContent).toContain(
+    "Settings, Selling, then turn on Log work calls.",
   );
 });
 it("shows each phone's recording as a dot and a line with its fix", async () => {
