@@ -1574,6 +1574,9 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         no_query(request)
         try:
             async with desk_for(request, response, write=True) as lead_desk:
+                # A seller links their own uploads only (a call they uploaded by hand, from
+                # another number too; recording_guard.may_link).
+                await recording_guard.may_link(lead_desk, command.submission_id)
                 return await lead_desk.attach_recording(
                     lead_id,
                     command_id=command.command_id,

@@ -456,6 +456,25 @@ async function analysisStarted(
   }
 }
 
+/**
+ * A call the seller already uploaded (New analysis, say, from another number)
+ * put on this lead as a call of its own (Rajesh, 11 Dec 2026). Trying again
+ * sends the same command, so the call never goes on twice.
+ */
+export async function linkUploadedCall(
+  lead: LeadDetail,
+  submissionId: string,
+  signal: AbortSignal,
+): Promise<LeadDetail> {
+  return attachRecording(
+    lead,
+    submissionId,
+    signal,
+    null,
+    await attemptId(`lead-link:${lead.lead.lead_id}:${submissionId}`),
+  );
+}
+
 function attachRecording(
   lead: LeadDetail,
   submissionId: string,
