@@ -9,6 +9,8 @@ import {
   Target,
   X,
   MoreHorizontal,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBackClose } from "../ui/back-close";
@@ -29,6 +31,12 @@ export function historyGroup(date: string, now = new Date()): string {
       : days < 7
         ? "Previous 7 days"
         : "Earlier";
+}
+
+/** Close the row's ⋯ menu (a <details>) once one of its items is picked. */
+function closeMenu(from: HTMLElement) {
+  const menu = from.closest("details");
+  if (menu) menu.open = false;
 }
 
 export function ChatHistory({
@@ -172,20 +180,33 @@ export function ChatHistory({
                     <summary aria-label={`Manage ${item.title}`}>
                       <MoreHorizontal size={18} aria-hidden="true" />
                     </summary>
-                    <div className={css.historyActions}>
+                    {/* A small menu like ChatGPT's: icon + word, one line each
+                        (owner, 12 Dec 2026: the words broke one letter a line). */}
+                    <div className={css.historyActions} role="menu">
                       <button
                         type="button"
-                        onClick={() => {
+                        role="menuitem"
+                        onClick={(e) => {
+                          closeMenu(e.currentTarget);
+                          setDeleting(null);
                           setEditing(item.id);
                           setTitle(item.title);
                         }}
                       >
+                        <Pencil size={16} aria-hidden="true" />
                         Rename
                       </button>
                       <button
                         type="button"
-                        onClick={() => setDeleting(item.id)}
+                        role="menuitem"
+                        data-danger=""
+                        onClick={(e) => {
+                          closeMenu(e.currentTarget);
+                          setEditing(null);
+                          setDeleting(item.id);
+                        }}
                       >
+                        <Trash2 size={16} aria-hidden="true" />
                         Delete
                       </button>
                     </div>
@@ -193,6 +214,7 @@ export function ChatHistory({
                 </div>
                 {editing === item.id && (
                   <form
+                    className={css.historyEdit}
                     onSubmit={(e) => {
                       e.preventDefault();
                       void onMutate(item.id, "PATCH", title).then(() =>
@@ -201,6 +223,7 @@ export function ChatHistory({
                     }}
                   >
                     <input
+                      autoFocus
                       aria-label="Conversation title"
                       maxLength={160}
                       value={title}
@@ -213,11 +236,8 @@ export function ChatHistory({
                   </form>
                 )}
                 {deleting === item.id && (
-                  <div role="alert">
-                    <p>
-                      Delete this conversation permanently? Saved lessons and
-                      missions stay on your account.
-                    </p>
+                  <div role="alert" className={css.historyConfirm}>
+                    <p>Delete this chat? Saved lessons and missions stay.</p>
                     <button
                       type="button"
                       disabled={busy}
@@ -227,7 +247,7 @@ export function ChatHistory({
                         )
                       }
                     >
-                      Delete conversation
+                      Delete
                     </button>
                     <button type="button" onClick={() => setDeleting(null)}>
                       Cancel

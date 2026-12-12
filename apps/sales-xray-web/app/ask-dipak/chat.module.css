@@ -1549,3 +1549,141 @@
 .library[open] > summary > svg:last-child {
   transform: rotate(180deg);
 }
+/* ── Chat row menu, rename and delete (owner, 12 Dec 2026: "three dots ...
+   caalat naahiiye niitt", then "thoddasam ajuun polish") ── */
+.historyRow {
+  gap: 2px;
+}
+.historyRow > button {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+}
+.historyRow summary {
+  height: 44px;
+  border-radius: 12px;
+  color: var(--sx-muted);
+  cursor: pointer;
+}
+.historyRow summary::-webkit-details-marker {
+  display: none;
+}
+.historyRow details[open] > summary,
+.historyRow summary:active {
+  background: var(--sx-fill-soft);
+  color: var(--sx-ink);
+}
+.drawer .historyActions {
+  top: calc(100% + 4px);
+  right: 4px;
+  z-index: 3;
+  display: grid;
+  width: max-content;
+  min-width: 168px;
+  padding: 6px;
+  border: 1px solid var(--sx-line);
+  border-radius: 14px;
+  background: var(--sx-elevated);
+  box-shadow: var(--sx-shadow-float);
+  transform-origin: top right;
+  animation: adMenu var(--sx-dur-base) var(--sx-spring) both;
+}
+.drawer .historyActions > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+  white-space: nowrap;
+  text-align: start;
+}
+.drawer .historyActions > button:active {
+  background: var(--sx-fill-soft);
+}
+.drawer .historyActions > button[data-danger] {
+  color: var(--sx-bad);
+}
+@keyframes adMenu {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(-4px);
+  }
+}
+.drawer .historyEdit {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 4px 8px;
+}
+.drawer .historyEdit input {
+  flex: 1 1 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1.5px solid var(--sx-accent);
+  border-radius: 10px;
+  background: var(--sx-chat-surface);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+}
+.drawer .historyEdit button,
+.drawer .historyConfirm button {
+  min-height: 40px;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: var(--sx-radius-pill);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.drawer .historyEdit button:first-of-type {
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+}
+.drawer .historyEdit button:disabled {
+  opacity: 0.5;
+}
+.drawer .historyEdit button:last-of-type,
+.drawer .historyConfirm button:last-of-type {
+  background: transparent;
+  color: var(--sx-muted);
+}
+.drawer .historyConfirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 4px 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--sx-fill-soft);
+  animation: adRise var(--sx-dur-base) var(--sx-ease-out) both;
+}
+.drawer .historyConfirm p {
+  flex: 1 1 100%;
+  margin: 0 0 2px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+.drawer .historyConfirm button:first-of-type {
+  background: var(--sx-bad);
+  color: var(--sx-chat-surface);
+}
+/* Rows and the chats list breathe a little more; the challenge card sits flush. */
+.drawerNav button,
+.drawerNav a {
+  border-radius: 12px;
+}
+.drawer .challenge {
+  margin: 8px 2px 4px;
+}
