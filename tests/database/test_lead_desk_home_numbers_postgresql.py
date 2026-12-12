@@ -441,7 +441,7 @@ def test_the_desk_carries_inbound_and_cold_apart(postgres_harness: Any, tmp_path
         async with world(postgres_harness, tmp_path) as here:
             hot = await here.add("Fictional Side Inbound", "98760 67041")
             cold = await here.add("Fictional Side Cold", "98760 67042")
-            await here.add("Fictional Side Cold Two", "98760 67043")
+            cold_two = await here.add("Fictional Side Cold Two", "98760 67043")
             async with here.setup.sessions() as db, db.begin():
                 await db.execute(
                     update(Lead)
@@ -475,9 +475,10 @@ def test_the_desk_carries_inbound_and_cold_apart(postgres_harness: Any, tmp_path
             assert (inbound["numbers"]["calls"], inbound["numbers"]["connected"]) == (1, 1)
             assert (cool["numbers"]["calls"], cool["numbers"]["connected"]) == (1, 0)
             assert desk["numbers"]["calls"] == 2
-            # The next lead on each side; new Cold leads oldest first.
+            # The next lead on each side: the newest arrival first, Cold too (owner,
+            # 12 Dec 2026).
             assert inbound["next_lead"]["lead_id"] == hot
-            assert cool["next_lead"]["lead_id"] == cold
+            assert cool["next_lead"]["lead_id"] == cold_two
             assert inbound["upcoming"] == cool["upcoming"] == []
             # The countdown: an untouched Cold list is never "to call today".
             assert inbound["to_call_today"]["called"] == 1

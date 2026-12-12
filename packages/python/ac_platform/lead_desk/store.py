@@ -2585,28 +2585,20 @@ class LeadDesk:
         total = int(await self.db.scalar(select(func.count()).where(*where)) or 0)
         # The lead's id ends every order (owner's bug report, 31 Oct 2026): leads that share
         # their times, as an import's do, otherwise came back on two pages.
+        # Every view and stage, Cold too, shows the newest arrival first (owner, 12 Dec 2026:
+        # no sort is needed on the list, the API puts the most recently arrived lead first).
+        # To Call keeps who rang and wasn't reached ahead of it; its order is call_order,
+        # the same newest-first order, which Home's next lead reads as its first row.
         order: tuple[Any, ...] = (
-            # To Call in its calling order, next lead first: Home's next lead is its first row.
-            # Who rang and wasn't reached comes before it.
             (*call_backs_first(waiting), *call_order(self.now, self._day_start()))
             if view == "to_call"
-            else (func.coalesce(Lead.next_action_at, Lead.created_at), Lead.created_at, Lead.id)
-            if stage == "open" or stage in OPEN_STAGES or view in ("to_call", "follow_ups")
-            else (Lead.updated_at.desc(), Lead.id)
+            else self._list_order("created", True)
         )
         if inactive_only:
             order = (older_leads.last_touched(), Lead.id)
         elif sort is not None:
+            # A sort an API caller picks still wins.
             order = self._list_order(sort, descending)
-        elif (
-            step is not None
-            and journey is not None
-            and view != "to_call"
-            and getattr(journey.by_key.get(step), "kind", None) == "new"
-        ):
-            # New and Unworked show the newest first; every other list next-due first
-            # (orchestrator, 3 Nov 2026, bug 127). To Call keeps its calling order.
-            order = self._list_order("created", True)
         leads = (
             await self.db.scalars(
                 select(Lead).where(*where).order_by(*order).offset(offset).limit(limit)
