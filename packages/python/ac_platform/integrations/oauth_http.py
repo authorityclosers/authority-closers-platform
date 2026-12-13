@@ -85,7 +85,9 @@ WRITE_SCOPES = "leads:write leads:notes leads:tasks"
 
 def connect_scopes(platform: tiers.Platform) -> str:
     """The scopes a host gets when it asks for none, and that MCP's challenge names."""
-    return f"{DEFAULT_SCOPES} {WRITE_SCOPES}" if platform.advertise_writes else DEFAULT_SCOPES
+    if platform.advertise_writes:
+        return f"{DEFAULT_SCOPES} {WRITE_SCOPES} {scopes.WORKSPACE_SETUP}"
+    return DEFAULT_SCOPES
 
 
 # The MCP tools' scopes, which the resource metadata offers (webhooks:manage is for the CLI).
@@ -100,6 +102,7 @@ MCP_SCOPES = (
     "team:read",
     "coaching:read",
     "coaching:write",
+    scopes.WORKSPACE_SETUP,
 )
 RESOURCES = ("/v1/mcp", "/v1/api")
 DISCOVERY = {"Cache-Control": "public, max-age=300", "Access-Control-Allow-Origin": "*"}
@@ -193,7 +196,7 @@ def server_metadata(base: str) -> dict[str, Any]:
         "code_challenge_methods_supported": ["S256"],
         "token_endpoint_auth_methods_supported": methods,
         "revocation_endpoint_auth_methods_supported": methods,
-        "scopes_supported": list(scopes.SCOPES),
+        "scopes_supported": [*scopes.SCOPES, scopes.WORKSPACE_SETUP],
         "service_documentation": f"{base}/developers",
     }
 
@@ -340,9 +343,21 @@ def install_oauth_http(application: FastAPI, ctx: RouteContext) -> None:
         return await organisation_manager(auth)
 
     async def within_plan(
-        auth: Any, actor: Any, workspace: dict[str, Any], chosen: list[str]
+        auth: Any, actor: Any, workspace: dict[str, Any], chosen: list[str], *, personal_app: bool
     ) -> tuple[list[str], list[dict[str, Any]]]:
         """The asked-for scopes the workspace's plan includes, and the ones it doesn't."""
+        if scopes.WORKSPACE_SETUP in chosen and (
+            not personal_app
+            or workspace["kind"] != "organisation"
+            or not can(workspace["role"], "org.manage")
+        ):
+            chosen = [scope for scope in chosen if scope != scopes.WORKSPACE_SETUP]
+            if not chosen:
+                raise HTTPException(
+                    403,
+                    "Connect in an organisation as its owner or admin to set it up.",
+                    headers=PRIVATE,
+                )
         platform = await tiers.read_platform(auth.database)
         tier = await tiers.workspace_tier(
             auth.database,
@@ -386,7 +401,9 @@ def install_oauth_http(application: FastAPI, ctx: RouteContext) -> None:
             async with asynccontextmanager(read_actor)(request) as auth:
                 client, asked = await checked(auth, body)
                 actor, workspace = await approver(auth, client)
-                chosen, left_out = await within_plan(auth, actor, workspace, asked)
+                chosen, left_out = await within_plan(
+                    auth, actor, workspace, asked, personal_app=oauth.is_platform(client)
+                )
                 labels = {**scopes.SCOPES, **scopes.APP_SCOPES}
                 return {
                     "app": app_view(client),
@@ -413,7 +430,9 @@ def install_oauth_http(application: FastAPI, ctx: RouteContext) -> None:
             async with asynccontextmanager(ctx.require_actor)(request) as auth:
                 client, asked = await checked(auth, body)
                 actor, workspace = await approver(auth, client)
-                chosen, _left_out = await within_plan(auth, actor, workspace, asked)
+                chosen, _left_out = await within_plan(
+                    auth, actor, workspace, asked, personal_app=oauth.is_platform(client)
+                )
                 extra = {"state": body.state} if body.state is not None else {}
                 if not body.approve:
                     return {

@@ -85,26 +85,13 @@ class OrganisationSettingsService(OrganisationService):
         prior = await self._replay(tenant_id, command_id, intent)
         if prior is not None:
             return cast(dict[str, object], prior.payload["result"])
-        try:
-            # Name changes upgrade authentication's shared tenant fence; never wait in a cycle.
-            tenant = await self.session.scalar(
-                select(Tenant)
-                .where(Tenant.id == tenant_id)
-                .with_for_update(nowait=True)
-                .execution_options(populate_existing=True)
-            )
-        except DBAPIError as error:
-            if getattr(error.orig, "sqlstate", None) == "55P03":
-                raise ResourceConflict("Organisation is busy; retry with the same key.") from error
-            raise
-        assert tenant is not None
+        tenant = await self._lock_tenant(tenant_id)
         before = settings_result(tenant, organisation)
         if details is not None:
-            tenant.name = details.name
-            organisation.details = details.model_dump(exclude={"name"})
+            self._apply_details(tenant, organisation, details)
         else:
             organisation.logo_id = logo_id
-        tenant.revision += 1
+            tenant.revision += 1
         await self.session.flush()
         result = settings_result(tenant, organisation)
         await self._audit(
@@ -118,3 +105,27 @@ class OrganisationSettingsService(OrganisationService):
             actor_person_id=actor_person_id,
         )
         return result
+
+    async def _lock_tenant(self, tenant_id: UUID) -> Tenant:
+        try:
+            # Name changes upgrade authentication's shared tenant fence; never wait in a cycle.
+            tenant = await self.session.scalar(
+                select(Tenant)
+                .where(Tenant.id == tenant_id)
+                .with_for_update(nowait=True)
+                .execution_options(populate_existing=True)
+            )
+        except DBAPIError as error:
+            if getattr(error.orig, "sqlstate", None) == "55P03":
+                raise ResourceConflict("Organisation is busy; retry with the same key.") from error
+            raise
+        assert tenant is not None
+        return tenant
+
+    @staticmethod
+    def _apply_details(
+        tenant: Tenant, organisation: Organisation, details: OrganisationDetails
+    ) -> None:
+        tenant.name = details.name
+        organisation.details = details.model_dump(exclude={"name"})
+        tenant.revision += 1

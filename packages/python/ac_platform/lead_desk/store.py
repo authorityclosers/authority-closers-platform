@@ -20,6 +20,7 @@ from uuid import UUID, uuid4, uuid5
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, case, delete, false, func, or_, select, text, true
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -951,6 +952,22 @@ class LeadDesk:
         if row is None:
             return 0, dict(DEFAULT_SETTINGS)
         return row.revision, {**DEFAULT_SETTINGS, **row.config}
+
+    async def settings_for_edit(self) -> LeadDeskSettings:
+        """Lock the settings shared by lead rules, creating the row if needed."""
+        self._require_manager()
+        row = await self.db.get(
+            LeadDeskSettings, self.tenant_id, with_for_update=True, populate_existing=True
+        )
+        if row is None:
+            await self.db.execute(
+                insert(LeadDeskSettings)
+                .values(tenant_id=self.tenant_id, revision=1, config={}, updated_at=self.now)
+                .on_conflict_do_nothing(index_elements=[LeadDeskSettings.tenant_id])
+            )
+            row = await self.db.get(LeadDeskSettings, self.tenant_id, with_for_update=True)
+            assert row is not None
+        return row
 
     async def older_predicate(self) -> Any:
         _, config = await self.settings()

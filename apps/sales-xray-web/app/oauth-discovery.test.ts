@@ -65,6 +65,7 @@ describe("OAuth discovery", () => {
       at("salesxray.authorityclosers.com"),
     ).json();
     expect(served.issuer).toBe(origin);
+    expect(served.scopes_supported).toContain("workspace:setup");
     expect(serverMetadata(at("evil.example")).status).toBe(404);
     const oidc = await openIdMetadata(
       at("salesxray.authorityclosers.com"),
@@ -86,6 +87,7 @@ describe("OAuth discovery", () => {
       "team:read",
       "coaching:read",
       "coaching:write",
+      "workspace:setup",
     ]);
     const resource = await resourceMetadata(
       at("salesxray.authorityclosers.com"),
