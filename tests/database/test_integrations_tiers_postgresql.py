@@ -212,8 +212,8 @@ def test_with_writes_on_connect_offers_the_plans_lead_writes(
 ) -> None:
     """API gap 1 (15 Nov 2026): Claude asks for the scopes MCP's challenge names, or none.
     While writes are off that is reading, as before; once the owner turns advertise_writes
-    on, the challenge names the lead writes too, Connect grants the ones the plan includes
-    (the connector can add a lead) and shows the rest quietly, never granted."""
+    on, the challenge names the lead writes and workspace setup. Connect grants what
+    the plan and the person's role allow and shows which scopes require an upgrade."""
 
     async def exercise() -> None:
         tiers.forget_platform()
@@ -223,7 +223,7 @@ def test_with_writes_on_connect_offers_the_plans_lead_writes(
             _install(setup, setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()}))
             tenant = str(setup.state.tenant_id)
             reading = {"calls:read", "leads:read", "reports:read"}
-            writes = {"leads:notes", "leads:tasks", "leads:write"}
+            writes = {"leads:notes", "leads:tasks", "leads:write", "workspace:setup"}
             ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
             transport = httpx.ASGITransport(app=setup.app)
             async with (
@@ -250,12 +250,13 @@ def test_with_writes_on_connect_offers_the_plans_lead_writes(
                 assert set(tokens["scope"].split()) == reading
                 assert seen["not_included"] == []
 
-                # Writes on: the challenge names the lead writes and Connect grants them.
+                # Writes on: the challenge includes lead writes and setup for this admin.
                 await _table(setup, overrides={tenant: "organisation"}, advertise_writes=True)
                 bare = await server.post("/v1/mcp", json=ping)
                 assert bare.status_code == 401
                 assert (
-                    'scope="calls:read reports:read leads:read leads:write leads:notes leads:tasks"'
+                    'scope="calls:read reports:read leads:read leads:write leads:notes '
+                    'leads:tasks workspace:setup"'
                 ) in bare.headers["www-authenticate"]
                 seen, tokens, _ = await _connect(person, server, app, APP_RETURN, None)
                 assert set(tokens["scope"].split()) == reading | writes
@@ -263,7 +264,14 @@ def test_with_writes_on_connect_offers_the_plans_lead_writes(
                 bearer = {"Authorization": f"Bearer {tokens['access_token']}"}
                 listed = (await server.post("/v1/mcp", headers=bearer, json=LIST)).json()
                 names = {tool["name"] for tool in listed["result"]["tools"]}
-                assert {"add_lead", "import_leads", "add_note", "add_task"} <= names
+                assert {
+                    "add_lead",
+                    "import_leads",
+                    "add_note",
+                    "add_task",
+                    "get_setup",
+                    "setup_workspace",
+                } <= names
                 added = (
                     await server.post(
                         "/v1/mcp",
