@@ -211,7 +211,10 @@ import {
   markNudged,
   notNow,
 } from "./auto-start";
-import { readAutoAnalysis } from "../settings/auto-analysis-client";
+import {
+  readAutoAnalysis,
+  type AutoAnalysis,
+} from "../settings/auto-analysis-client";
 import { AutoAnalysisSheet } from "../settings/auto-analysis-sheet";
 import { resumeAfterAgreeing } from "../settings/resume-after-agreeing";
 import {
@@ -224,6 +227,7 @@ import {
   askCallAccess,
   autoCaptureStatus,
   buzz,
+  callLogStatus,
   checkWarning,
   forgetCall,
   inPhoneApp,
@@ -245,6 +249,7 @@ import {
   pickSimulation,
   readUploadPolicy,
   runRecordingUpload,
+  type AppCallRecordingTarget,
   type UploadConsent,
   runSimulatedCall,
   STEP_LABELS,
@@ -1773,12 +1778,7 @@ export function CallOutcome({
           {context.tries ? <span>{context.tries}</span> : null}
         </p>
       ) : null}
-      {heard && heardLine(heard) ? (
-        <p className={styles.heard}>
-          <HistoryIcon size={14} aria-hidden="true" />
-          {heardLine(heard)}
-        </p>
-      ) : null}
+      {heard ? <PhoneCallEvidence key={keepKey} call={heard} /> : null}
       {wrapUp && talk === null ? (
         <>
           {/* Four big answers in their colours (round-2 board 1, option B):
@@ -2619,6 +2619,47 @@ function heardLine(call: NativeCall): string {
   if (call.connected === false)
     return `Your phone says ${HEARD_MISSED[call.result] ?? "the call didn't connect"}.`;
   return "";
+}
+
+function PhoneCallEvidence({ call }: { call: NativeCall }) {
+  const [historyOff, setHistoryOff] = useState(false);
+  const unknown = call.confirmation === "not_confirmed";
+  useEffect(() => {
+    if (!unknown) return;
+    let current = true;
+    let revision = 0;
+    const refresh = async () => {
+      const read = ++revision;
+      const status = await callLogStatus();
+      if (current && read === revision && status)
+        setHistoryOff(status.historyAccess === false);
+    };
+    void refresh();
+    const stop = onPhoneSignal((signal) => {
+      if (signal === "resume" || signal === "setup") void refresh();
+    });
+    return () => {
+      current = false;
+      stop();
+    };
+  }, [unknown]);
+  if (unknown && historyOff)
+    return (
+      <div className={styles.heard}>
+        <HistoryIcon size={14} aria-hidden="true" />
+        <span>Call history is off</span>
+        <Button onClick={() => void setupOpen("appSettings")}>
+          Open app settings
+        </Button>
+      </div>
+    );
+  const line = heardLine(call);
+  return line ? (
+    <p className={styles.heard}>
+      <HistoryIcon size={14} aria-hidden="true" />
+      {line}
+    </p>
+  ) : null;
 }
 
 /* ---------- Timeline ---------- */
@@ -3733,6 +3774,7 @@ function RecordingUpload({
   next = false,
   onNext,
   callEventId = null,
+  appCall,
   hidden = false,
   onAttached,
   readFound,
@@ -3743,6 +3785,7 @@ function RecordingUpload({
   onDone: (next: LeadDetail) => void;
   /** The call on this lead the recording belongs to (one the phone logged from its dialer). */
   callEventId?: string | null;
+  appCall?: AppCallRecordingTarget;
   /** The phone hides its call recordings until All files access is allowed (Redmi audit #49). */
   hidden?: boolean;
   /** The recording is on the lead: the phone stops offering it. */
@@ -3767,14 +3810,18 @@ function RecordingUpload({
   const [step, setStep] = useState<SimulationStep>("saving");
   const [error, setError] = useState<string | null>(null);
   const [submission, setSubmission] = useState<string | null>(null);
-  // The phone's own recording of this call, once read: only it joins the call.
-  const [picked, setPicked] = useState<File | null>(null);
+  const [target, setTarget] = useState<{
+    callEventId: string | null;
+    appCall?: AppCallRecordingTarget;
+  } | null>(null);
+  const thisCall = { callEventId, appCall };
   // Analyse my calls automatically (owner, 26 Oct 2026): with the seller's
   // standing consent the recording found for this call starts with no tap;
   // without a choice yet, the sheet asks once.
   const [automatic, setAutomatic] = useState(false);
   const [nativeCapture, setNativeCapture] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [canEnableAutomatic, setCanEnableAutomatic] = useState(false);
   const askedFor = useRef<string | null>(null);
   const turnedOn = useRef(false);
   const idleNow = useRef(true);
@@ -3792,9 +3839,11 @@ function RecordingUpload({
       panel.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [next]);
 
-  const choose = async (picked: File | undefined) => {
+  const choose = async (picked: File | undefined, forCall: typeof target) => {
     if (!picked) return;
     setFile(picked);
+    setTarget(forCall);
+    setAgreed(false);
     setAttempt(crypto.randomUUID());
     setError(null);
     setState("ready");
@@ -3815,8 +3864,7 @@ function RecordingUpload({
       const file = readFound
         ? await readFound()
         : await readPhoneRecording(found);
-      setPicked(file);
-      await choose(file);
+      await choose(file, thisCall);
     } catch {
       setError(
         "Your phone didn't share the recording. Pick it from your files instead.",
@@ -3830,7 +3878,7 @@ function RecordingUpload({
     terms: UploadPolicy,
     key: string,
     consent: UploadConsent,
-    fromPhone: boolean,
+    forCall: typeof target,
   ) => {
     const controller = new AbortController();
     task.current = controller;
@@ -3845,15 +3893,21 @@ function RecordingUpload({
         attempt: key,
         onStep: setStep,
         signal: controller.signal,
-        callEventId: fromPhone ? callEventId : null,
+        callEventId: forCall?.callEventId,
+        appCall: forCall?.appCall,
         consent,
       });
       const call = next.events.find(
-        (event) => event.kind === "call" && event.recording,
+        (event) =>
+          event.kind === "call" &&
+          event.recording &&
+          (!forCall?.callEventId || event.event_id === forCall.callEventId) &&
+          (!forCall?.appCall?.app_call_id ||
+            event.app_call_id === forCall.appCall.app_call_id),
       );
       setSubmission(call?.submission_id ?? null);
       setState("done");
-      if (fromPhone) onAttached?.();
+      if (forCall) onAttached?.();
       onDone(next);
     } catch (reason) {
       if (controller.signal.aborted) return;
@@ -3886,26 +3940,35 @@ function RecordingUpload({
 
   const run = () => {
     if (file && policy && agreed)
-      void send(file, policy, attempt, "accepted", file === picked);
+      void send(file, policy, attempt, "accepted", target);
   };
 
   // The found recording, uploaded and started under the standing consent.
-  const startOnItsOwn = async () => {
-    if (!found) return;
-    // Only the native queue may auto-upload dialler files: a missing/off status
-    // must not bypass Don't upload, network policy or retry identity in the web.
-    // The rep can still explicitly choose a manual recording below.
+  const startOnItsOwn = async (view: AutoAnalysis, signal?: AbortSignal) => {
+    if (!found || view.state !== "on" || !view.can_start) return;
+    const [terms, capture] = await Promise.all([
+      readUploadPolicy(signal).catch(() => null),
+      readFound ? null : autoCaptureStatus(),
+    ]);
+    if (
+      signal?.aborted ||
+      !idleNow.current ||
+      !terms ||
+      !/^[a-f0-9]{64}$/i.test(terms.policy_sha256) ||
+      view.terms_sha256 !== terms.policy_sha256
+    )
+      return;
+    // The native queue owns dialler uploads and the Undo period.
     if (!readFound) {
-      if ((await autoCaptureStatus())?.on) setNativeCapture(true);
+      if (capture?.on && (!capture.health || capture.health === "ok"))
+        setNativeCapture(true);
       return;
     }
     setError(null);
     setState("reading");
     let chosen: File;
-    let terms: UploadPolicy;
     try {
-      chosen = readFound ? await readFound() : await readPhoneRecording(found);
-      terms = policy ?? (await readUploadPolicy());
+      chosen = await readFound();
     } catch {
       setError(
         "Your phone didn't share the recording. Pick it from your files instead.",
@@ -3914,12 +3977,12 @@ function RecordingUpload({
       return;
     }
     const key = crypto.randomUUID();
-    setPicked(chosen);
+    setTarget(thisCall);
     setFile(chosen);
     setPolicy(terms);
     setAttempt(key);
     setAutomatic(true);
-    await send(chosen, terms, key, "standing", true);
+    await send(chosen, terms, key, "standing", thisCall);
   };
 
   // The latest start for the effect below, which runs once per recording.
@@ -3936,8 +3999,11 @@ function RecordingUpload({
       (view) => {
         if (controller.signal.aborted || !idleNow.current) return;
         askedFor.current = found.name;
+        setCanEnableAutomatic(
+          !view.can_start && (view.state === "ask" || view.state === "off"),
+        );
         const choice = afterCallStart(view);
-        if (choice === "start") void startRef.current();
+        if (choice === "start") void startRef.current(view, controller.signal);
         else if (choice === "ask") {
           // The day's one gentle ask (auto-start.ts nudgeDue).
           markNudged();
@@ -3950,7 +4016,11 @@ function RecordingUpload({
     return () => controller.abort();
   }, [found, silent, warning]);
 
-  const picker = (label: string, sub: string) => (
+  const picker = (
+    label: string,
+    sub: string,
+    forCall: typeof target = null,
+  ) => (
     <label className={styles.recordPick}>
       <span className={styles.wayIcon}>
         <Mic size={20} aria-hidden="true" />
@@ -3968,7 +4038,7 @@ function RecordingUpload({
         accept={AUDIO}
         aria-label={label}
         onChange={(event) => {
-          void choose(event.target.files?.[0]);
+          void choose(event.target.files?.[0], forCall);
           event.target.value = "";
         }}
       />
@@ -3989,9 +4059,8 @@ function RecordingUpload({
       <section className={styles.panel} aria-label="Call recording">
         <h3>Automatic upload on</h3>
         <p>
-          Recordings with a lead&apos;s number and matching time upload in the
-          background. Use Undo in the upload notification to keep this call on
-          your phone.
+          Matched lead recordings upload in the background. Use Undo in the
+          upload notification to keep this call on your phone.
         </p>
         <AutoCaptureState eventId={callEventId} />
         {picker(
@@ -4062,8 +4131,19 @@ function RecordingUpload({
           Looking for your phone&apos;s recording of this call…
         </p>
       ) : null}
-      {state === "idle" ? picker(words.label, words.sub) : null}
+      {state === "idle"
+        ? picker(
+            words.label,
+            words.sub,
+            next || (!!found && !nativeCapture) || !another ? thisCall : null,
+          )
+        : null}
       {state === "idle" ? linkUploaded : null}
+      {state === "idle" && canEnableAutomatic ? (
+        <Button variant="ghost" onClick={() => setAsking(true)}>
+          Turn on automatic analysis
+        </Button>
+      ) : null}
       {state === "reading" ? (
         <p className={styles.hint}>Getting the recording from your phone…</p>
       ) : null}
@@ -4165,8 +4245,8 @@ function RecordingUpload({
         open={asking}
         onSaved={(view) => {
           turnedOn.current = true;
-          // This call goes first (uploads are still off here, so it takes the one-tap path)...
-          if (view.can_start && idleNow.current) void startOnItsOwn();
+          if (view.can_start) setCanEnableAutomatic(false);
+          if (view.can_start && idleNow.current) void startOnItsOwn(view);
           // ...then a phone the 16 Nov terms change stopped turns back on (Android's Turn on words first),
           // so the next lead calls upload by themselves (SX-AUTOUPLOAD, 25 Nov 2026).
           if (view.state === "on") void resumeAfterAgreeing();
@@ -4872,6 +4952,20 @@ export function LeadCard({
     phoneCall !== null ||
     company.found !== null ||
     waitingRecording.item !== null;
+  const pending = waitingRecording.item;
+  const pendingForRecording =
+    !phoneCall ||
+    (!phoneCall.recording &&
+      phoneCall.appCallId &&
+      pending &&
+      detail.events.some(
+        (event) =>
+          event.kind === "call" &&
+          event.event_id === pending.eventId &&
+          event.app_call_id === phoneCall.appCallId,
+      ))
+      ? pending
+      : null;
   const recording =
     detail.can_edit &&
     detail.call_mode === "phone" &&
@@ -4887,7 +4981,7 @@ export function LeadCard({
         found={
           company.found ??
           phoneCall?.recording ??
-          waitingRecording.item?.recording ??
+          pendingForRecording?.recording ??
           null
         }
         readFound={company.found ? company.readRecording : undefined}
@@ -4897,17 +4991,26 @@ export function LeadCard({
         callEventId={
           company.found
             ? (company.call?.eventId ?? null)
-            : phoneCall
-              ? null
-              : (waitingRecording.item?.eventId ?? null)
+            : (pendingForRecording?.eventId ?? null)
+        }
+        appCall={
+          !company.found &&
+          !pendingForRecording &&
+          phoneCall &&
+          phoneCall.startedMs > 0
+            ? {
+                app_call_id: phoneCall.appCallId,
+                started_at: new Date(phoneCall.startedMs).toISOString(),
+              }
+            : undefined
         }
         hidden={waitingRecording.hidden}
         onAttached={
           company.found
             ? company.dismiss
-            : phoneCall
-              ? undefined
-              : waitingRecording.done
+            : pendingForRecording
+              ? waitingRecording.done
+              : undefined
         }
       />
     ) : null;
@@ -6459,6 +6562,7 @@ export function LeadSheet({
     leadId: string;
     saved: LeadDetail;
     talked: boolean;
+    call: NativeCall | null;
   } | null>(null);
   const wrapping =
     !!detail && questionOpen && (mustAnswer || wrapLater !== leadId);
@@ -6605,7 +6709,12 @@ export function LeadSheet({
           // The Saved screen says where the lead went, with its Undo: the
           // corner card would only repeat it (v1.93 judge round 2).
           dismissNotice(`outcome-${leadId}`);
-          setWrapDone({ leadId, saved: next, talked });
+          setWrapDone({
+            leadId,
+            saved: next,
+            talked,
+            call: after?.heard ?? null,
+          });
           return;
         }
         // From Call Next, on to the list's next lead. A one-off
@@ -6790,6 +6899,7 @@ export function LeadSheet({
           <WrapUpDone
             saved={wrapDone.saved}
             talked={wrapDone.talked}
+            appCallId={wrapDone.call?.appCallId}
             reportExpected={wrapDone.saved.call_mode === "phone"}
             onCallNext={
               callNext

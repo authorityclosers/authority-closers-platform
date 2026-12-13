@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { PERSON_WEEKS } from "./organisation/people/person-data";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { readLeads } from "./leads/leads-client";
+import { readLeads, readSides } from "./leads/leads-client";
 
 import {
   allowEarlyConversationReads,
@@ -13,6 +13,7 @@ import {
   earlyPersonWeeks,
   earlyReadsFor,
   earlyReadsScript,
+  earlySides,
   forgetSharedReads,
 } from "./early-reads";
 
@@ -353,6 +354,7 @@ it("starts the desk and All leads' first page once the directory says Sales X-Ra
     "/v1/me/sales-xray-workspaces",
     "/v1/lead-desk",
     `${LIST}mine&side=inbound&view=to_call`,
+    "/v1/lead-desk/sides?scope=mine",
   ]);
   // Sales X-Ray off, or signed out: nothing past the session.
   directory = workspace("owner", false);
@@ -381,6 +383,65 @@ it("starts the desk and All leads' first page once the directory says Sales X-Ra
   expect(await start("/leads")).toEqual([earlyLeadsList("owner")]);
   network.mockClear();
   await (await earlyFetch(earlyLeadsList("owner"))).json();
+  expect(network).not.toHaveBeenCalled();
+});
+
+it("starts the sides' numbers on any Leads entry, exactly as the page asks for them (13 Dec 2026)", async () => {
+  expect(earlySides("owner")).toBe("/v1/lead-desk/sides?scope=team");
+  expect(earlySides("viewer")).toBe(earlySides("owner"));
+  expect(earlySides("member")).toBe("/v1/lead-desk/sides?scope=mine");
+  expect(earlySides(null)).toBe(earlySides("member"));
+  expect(earlySides("owner", true)).toBe(
+    "/v1/lead-desk/sides?scope=team&fresh=1",
+  );
+  const numbers = {
+    inbound: { leads: 1, new: 1, to_call: 1, follow_ups: 0 },
+    cold: { imported: 0, unworked: 0, attempted: 0 },
+  };
+  network.mockImplementation(async () => Response.json(numbers));
+  await readSides("team");
+  await readSides("mine");
+  await readSides("team", undefined, true);
+  expect(network.mock.calls.map(([url]) => url)).toEqual([
+    earlySides("owner"),
+    earlySides("member"),
+    earlySides("owner", true),
+  ]);
+
+  let role = "member";
+  network.mockImplementation(async (url: string) =>
+    Response.json(
+      url === "/v1/me/sales-xray-workspaces"
+        ? {
+            selected_tenant_id: "cedar",
+            workspaces: [
+              { tenant_id: "cedar", role, sales_xray_enabled: true },
+            ],
+          }
+        : numbers,
+    ),
+  );
+  const sides = async (path: string, conversation = true) => {
+    network.mockClear();
+    forgetSharedReads();
+    delete (window as EarlyWindow).__sxEarly;
+    boot(path, conversation);
+    for (let n = 0; n < 5; n++) await new Promise((r) => setTimeout(r, 0));
+    return network.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.startsWith("/v1/lead-desk/sides"));
+  };
+  // A first visit, another view or a filter: the rows wait for them anyway.
+  expect(await sides("/leads", false)).toEqual([earlySides("member")]);
+  expect(await sides("/leads?stage=won")).toEqual([earlySides("member")]);
+  role = "admin";
+  expect(await sides("/leads?q=Fictional")).toEqual([earlySides("admin")]);
+  // Never on another page.
+  expect(await sides("/dashboard")).toEqual([]);
+  // The page's own read takes the early answer instead of asking again.
+  expect(await sides("/leads")).toEqual([earlySides("owner")]);
+  network.mockClear();
+  expect(await readSides("team")).toEqual(numbers);
   expect(network).not.toHaveBeenCalled();
 });
 
@@ -487,6 +548,7 @@ it("asks the new desktop layout's desk and first page exactly as that page does"
       "/v1/me/sales-xray-workspaces",
       "/v1/lead-desk?fresh=1",
       earlyLeadsList("owner", true),
+      earlySides("owner", true),
     ]);
     // The page's own reads take them.
     network.mockClear();

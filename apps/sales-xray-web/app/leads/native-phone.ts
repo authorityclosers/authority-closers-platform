@@ -714,6 +714,8 @@ export type CallLogStatus = {
   on: boolean;
   /** The phone lets Sales Xray read its call history. */
   access: boolean;
+  /** Android's READ_CALL_LOG grant. Older apps only report combined access. */
+  historyAccess?: boolean;
   sims: CallLogSim[];
   /** The work SIM; "" means every SIM. */
   sim: string;
@@ -741,6 +743,11 @@ export function parseCallLog(raw: unknown): CallLogStatus | null {
   return {
     on: value.on,
     access: value.access === true,
+    ...(typeof value.historyAccess === "boolean"
+      ? { historyAccess: value.historyAccess }
+      : value.access === false && value.state === "no_access"
+        ? { historyAccess: false }
+        : {}),
     sims,
     sim: text(value.sim),
     lastSyncMs:
@@ -1390,6 +1397,7 @@ export type AutoCaptureItem = {
   /** Native P0-3 queue metadata. Absent on older app builds. */
   recordingMs?: number;
   canCancel?: boolean;
+  canAnalyse?: boolean;
 };
 /** Retry on one held call (the upload-status screen); null when the app can't (older builds). */
 export async function autoCaptureRetryOne(
@@ -1467,6 +1475,27 @@ export async function autoCaptureDecline(
       : null;
   } catch {
     return null;
+  }
+}
+
+/** Start the exact matched recording in its native queue under existing upload consent. */
+export async function autoCaptureAnalyseNow(
+  id: string,
+  eventId: string,
+  identity: string,
+): Promise<boolean> {
+  if (!inPhoneApp() || !id || !eventId || callAccount !== identity)
+    return false;
+  const generation = callAccountGeneration;
+  try {
+    const raw = await ask<{ accepted?: unknown }>(
+      "autoCaptureAnalyseNow",
+      { id, eventId, identity },
+      5_000,
+    );
+    return generation === callAccountGeneration && raw?.accepted === true;
+  } catch {
+    return false;
   }
 }
 

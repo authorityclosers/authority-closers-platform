@@ -40,7 +40,7 @@ from ac_platform.lead_desk import sla
 from ac_platform.lead_desk.chats import reads as chat_reads
 from ac_platform.lead_desk.connectors import app_return, meta
 from ac_platform.lead_desk.connectors.app_return import AppComplete, AppCompleted
-from ac_platform.lead_desk.models import LeadDeskSettings, LeadWhatsAppNumber, LeadWhatsAppTemplate
+from ac_platform.lead_desk.models import LeadWhatsAppNumber, LeadWhatsAppTemplate
 from ac_platform.lead_desk.social import inbox as social_inbox
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.lead_desk.whatsapp import campaigns as wa_campaigns
@@ -1325,16 +1325,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 stored = sla.as_config(value)
             except ValueError as error:
                 raise DeskError(422, str(error)) from None
-            row = await desk.db.get(LeadDeskSettings, desk.tenant_id, with_for_update=True)
-            if row is None:
-                row = LeadDeskSettings(
-                    tenant_id=desk.tenant_id,
-                    revision=1,
-                    config={},
-                    updated_by_person_id=None,
-                    updated_at=desk.now,
-                )
-                desk.db.add(row)
+            row = await desk.settings_for_edit()
             # Its own part of the settings: the team settings form's revision stays.
             row.config = {**(row.config or {}), sla.KEY: stored}
             await desk.db.flush()

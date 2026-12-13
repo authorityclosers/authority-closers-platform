@@ -571,20 +571,11 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
     # ----- Meta Lead Ads --------------------------------------------------------------
 
     async def meta_sources(desk: LeadDesk) -> list[LeadSource]:
-        return list(
-            (
-                await desk.db.scalars(
-                    select(LeadSource)
-                    .where(LeadSource.tenant_id == desk.viewer.tenant_id, LeadSource.kind == "meta")
-                    .order_by(LeadSource.created_at)
-                )
-            ).all()
-        )
+        return await meta.workspace_sources(desk.db, desk.viewer.tenant_id)
 
     def page_view(source: LeadSource, *, real: bool = False) -> MetaPage:
         config = source.config or {}
-        forms = config.get("forms", "all")
-        forms = forms if forms == "all" or isinstance(forms, list) else "all"
+        forms = meta.selected_forms(source)
         return MetaPage(
             connected_at=_epoch_iso(meta_backfill.connected_at(config)),
             real_leads=real,
@@ -625,11 +616,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
     async def status_view(desk: LeadDesk) -> MetaStatus:
         """Every connected Page (a disconnected account's are gone), each saying whether a
         real form has sent it a lead, and when its Facebook account was first connected."""
-        sources = [
-            source
-            for source in await meta_sources(desk)
-            if isinstance((source.config or {}).get("token"), dict)
-        ]
+        sources = [source for source in await meta_sources(desk) if meta.connected(source)]
         labels = {source.label for source in sources}
         real = (
             set(

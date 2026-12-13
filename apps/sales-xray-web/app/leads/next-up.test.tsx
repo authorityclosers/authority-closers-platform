@@ -441,7 +441,7 @@ it("starts step 2 ready: Interested chosen, tomorrow's time, one way back", asyn
 
 it("says only what it knows of the report on its way", () => {
   expect(reportRows(null, "Ravi").rows).toEqual([]);
-  expect(reportRows(null, "Ravi").line).toContain("about 2 min");
+  expect(reportRows(null, "Ravi").title).toBe("Tap Analyse to get the report");
   expect(
     reportRows(
       { done: 4, label: "Analysing", stuck: false, recording: "arrived" },
@@ -466,7 +466,7 @@ it("says only what it knows of the report on its way", () => {
   ).toBe("No recording for this call");
 });
 
-it("ends a talk on Saved with the report on its way and one Call next lead", async () => {
+it("ends a talk on Saved with a manual report prompt and one Call next lead", async () => {
   const saved = {
     ...detail(ONE, "Ravi Kulkarni"),
     lead: { ...detail(ONE, "Ravi Kulkarni").lead, stage_label: "Interested" },
@@ -483,7 +483,7 @@ it("ends a talk on Saved with the report on its way and one Call next lead", asy
       />,
     ),
   );
-  expect(host.textContent).toContain("Your call report is on its way");
+  expect(host.textContent).toContain("Tap Analyse to get the report");
   const next = tile("Call next lead");
   expect(next.className).toMatch(/primary/);
   expect(tile("Back to Ravi").className).toMatch(/secondary/);

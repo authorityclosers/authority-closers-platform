@@ -90,6 +90,10 @@ export function ChatHome({
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [revealing, setRevealing] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ id: string; text: string } | null>(
+    null,
+  );
+  const previewText = preview?.id === state.pending?.id ? preview?.text : null;
   const [growth, setGrowth] = useState<Growth | null>(null);
   const missions = growth?.active?.length ?? null;
   const [report, setReport] = useState<string | null>(null);
@@ -335,7 +339,7 @@ export function ChatHome({
     });
     Array.from(panel.children).forEach((child) => observer.observe(child));
     return () => observer.disconnect();
-  }, [thread, restoredKey]);
+  }, [thread, restoredKey, previewText]);
   const refreshHistory = async () => {
     const [body, saved] = await Promise.all([
       chatRequest<{ conversations: Summary[] }>(),
@@ -402,6 +406,7 @@ export function ChatHome({
     setBusy(true);
     setError("");
     setHistoryOpen(false);
+    setPreview(null);
     const current = stateRef.current;
     const pending =
       retry && current.pending
@@ -443,11 +448,25 @@ export function ChatHome({
             after: pending.after,
           }),
         },
+        (text) => {
+          const sent = stateRef.current.pending;
+          if (
+            alive.current &&
+            !controller.signal.aborted &&
+            sent?.id === pending.id
+          ) {
+            update({ pending: { ...sent, accepted: true } });
+            setPreview({ id: sent.id, text });
+          }
+        },
       );
       if (!alive.current || controller.signal.aborted) return;
       accept(body);
       atBottom.current = true;
-      setRevealing(body.pending ? null : (body.messages.at(-1)?.id ?? null));
+      const reply = body.messages.at(-1);
+      setRevealing(
+        body.pending || reply?.source === "ai" ? null : (reply?.id ?? null),
+      );
       void refreshHistory().catch(() => {});
     } catch (e) {
       if (!alive.current || writeController.current !== controller) return;
@@ -480,7 +499,10 @@ export function ChatHome({
       if (writeController.current === controller) {
         writeController.current = null;
         sending.current = false;
-        if (alive.current) setBusy(false);
+        if (alive.current) {
+          setPreview(null);
+          setBusy(false);
+        }
       }
     }
   };
@@ -772,17 +794,35 @@ export function ChatHome({
                 {state.pending.text}
               </p>
             )}
-          {chatMode && waiting && !error && (
-            // ChatGPT's wait: one quiet "Thinking" line with a light sweep,
-            // where the answer will start (owner, 12 Dec 2026).
-            <p role="status" className={css.thinking}>
-              <span className={css.thinkingDot} aria-hidden="true" />
-              <span className={css.thinkingWord} aria-hidden="true">
-                Thinking
-              </span>
-              <span className={css.srOnly}>{copy.waiting}</span>
-            </p>
-          )}
+          {chatMode &&
+            waiting &&
+            !error &&
+            (previewText ? (
+              <article
+                className={css.reply}
+                data-latest
+                aria-label="Ask Dipak reply"
+                aria-busy="true"
+              >
+                <div className={css.replyHead}>
+                  <p className={css.source}>Dipak (AI) · Sample guidance</p>
+                </div>
+                <div className={css.answerText}>
+                  {previewText}
+                  <span className={css.cursor} aria-hidden="true" />
+                </div>
+              </article>
+            ) : (
+              // ChatGPT's wait: one quiet "Thinking" line with a light sweep,
+              // where the answer will start (owner, 12 Dec 2026).
+              <p role="status" className={css.thinking}>
+                <span className={css.thinkingDot} aria-hidden="true" />
+                <span className={css.thinkingWord} aria-hidden="true">
+                  Thinking
+                </span>
+                <span className={css.srOnly}>{copy.waiting}</span>
+              </p>
+            ))}
           {!loaded && <p role="status">Opening your conversations…</p>}
           {error && (
             <div className={css.error} role="alert">

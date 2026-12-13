@@ -2435,6 +2435,11 @@ class PhoneCall(Command):
     tracked_started_at: AwareDatetime | None = None
 
 
+class AppCallRecordingTarget(Command):
+    started_at: AwareDatetime
+    app_call_id: UUID | None = None
+
+
 class RecordingCommand(Command):
     """The recording of a call on this lead, uploaded as a Sales Xray call (its own consent)."""
 
@@ -2443,6 +2448,13 @@ class RecordingCommand(Command):
     # The call on this lead it is the recording of (a call the phone logged by itself,
     # owner 22 Oct 2026): it joins that call in the history instead of adding another.
     call_event_id: UUID | None = None
+    app_call: AppCallRecordingTarget | None = None
+
+    @model_validator(mode="after")
+    def one_target(self) -> RecordingCommand:
+        if self.call_event_id is not None and self.app_call is not None:
+            raise ValueError("Choose one way to identify the call.")
+        return self
 
 
 class PushConfig(Model):

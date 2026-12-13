@@ -269,6 +269,10 @@ async function sendOwnSource({
  * calls automatically", owner, 26 Oct 2026), which the server checks.
  */
 export type UploadConsent = "accepted" | "standing";
+export type AppCallRecordingTarget = {
+  app_call_id?: string;
+  started_at: string;
+};
 
 const standingOff = () =>
   new LeadsError(
@@ -293,6 +297,7 @@ export async function runRecordingUpload({
   signal,
   attempt = crypto.randomUUID(),
   callEventId = null,
+  appCall,
   consent = "accepted",
 }: {
   lead: LeadDetail;
@@ -302,6 +307,7 @@ export async function runRecordingUpload({
   signal: AbortSignal;
   attempt?: string;
   callEventId?: string | null;
+  appCall?: AppCallRecordingTarget;
   /** With "standing", a 409 means the consent isn't on: the card falls back to the tap. */
   consent?: UploadConsent;
 }): Promise<LeadDetail> {
@@ -347,6 +353,7 @@ export async function runRecordingUpload({
     signal,
     callEventId,
     await attemptId(`lead-recording-attach:${lead.lead.lead_id}:${attempt}`),
+    appCall,
   );
   await nameCall(bound.id, `${lead.lead.name} · call`, signal);
   const started = await startAnalysis(
@@ -481,6 +488,7 @@ function attachRecording(
   signal: AbortSignal,
   callEventId: string | null,
   command: string = commandId(),
+  appCall?: AppCallRecordingTarget,
 ) {
   return json<LeadDetail>(
     `${API}/leads/${encodeURIComponent(lead.lead.lead_id)}/recordings`,
@@ -491,6 +499,7 @@ function attachRecording(
         command_id: command,
         submission_id: submissionId,
         ...(callEventId ? { call_event_id: callEventId } : {}),
+        ...(appCall ? { app_call: appCall } : {}),
       }),
       signal,
     },

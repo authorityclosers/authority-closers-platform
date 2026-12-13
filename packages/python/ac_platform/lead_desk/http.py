@@ -1582,6 +1582,7 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                     command_id=command.command_id,
                     submission_id=command.submission_id,
                     call_event_id=command.call_event_id,
+                    app_call=command.app_call,
                 )
         except HTTPException as refused:
             if refused.status_code != 409 or refused.detail != recording_guard.DUPLICATE:

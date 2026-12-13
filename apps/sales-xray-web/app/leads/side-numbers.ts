@@ -71,6 +71,7 @@ export function useSideNumbers({
   version,
   fresh = false,
   wait = SIDES_WAIT_MS,
+  seed = null,
 }: {
   /** Signed in with a role: the numbers can be asked for. */
   ready: boolean;
@@ -82,10 +83,13 @@ export function useSideNumbers({
   fresh?: boolean;
   /** How long a first read is waited for before the page draws without it. */
   wait?: number;
+  /** The numbers the server read with this page (leads-seed.ts sidesFor):
+   *  drawn at once, on the server too, until the fresh read answers. */
+  seed?: SideNumbers | null;
 }): { numbers: SideNumbers | null; settled: boolean } {
   const [got, setGot] = useState<{ key: string; value: SideNumbers } | null>(
     () => {
-      const value = kept.get(keyed);
+      const value = kept.get(keyed) ?? seed;
       return value ? { key: keyed, value } : null;
     },
   );
@@ -100,7 +104,8 @@ export function useSideNumbers({
   const [looked, setLooked] = useState<string | null>(null);
   if (hydrated && looked !== keyed) {
     setLooked(keyed);
-    const value = kept.has(keyed) ? null : stored(keyed);
+    // The server's numbers for this page are newer than this device's.
+    const value = kept.has(keyed) || got?.key === keyed ? null : stored(keyed);
     if (value) setGot({ key: keyed, value });
   }
   useEffect(() => {

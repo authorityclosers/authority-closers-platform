@@ -66,6 +66,46 @@ it("reads only the first page through the existing bounded private server reader
   expect(left).toBeGreaterThan(0);
   expect(left).toBeLessThanOrEqual(800);
 });
+it("reads the sides' numbers beside the list, so the server can draw the rows", async () => {
+  const sides = {
+    inbound: { leads: 12, new: 6, to_call: 12, follow_ups: 6 },
+    cold: { imported: 3, unworked: 1, attempted: 2 },
+  };
+  const list = "/v1/lead-desk/leads?scope=team&side=inbound&view=to_call";
+  const answer = (body: unknown, status = 200) =>
+    vi
+      .mocked(serverReads)
+      .mockReset()
+      .mockResolvedValueOnce(reads())
+      .mockResolvedValueOnce({
+        [list]: { status: 200, body: page },
+        "/v1/lead-desk/sides?scope=team": { status, body },
+      });
+  answer(sides);
+  expect(await load()).toMatchObject({
+    firstPage: { scope: "team", page },
+    sides: { scope: "team", numbers: sides },
+  });
+  // One read for both, in what is left of the same budget.
+  expect(vi.mocked(serverReads).mock.calls[1][0]).toEqual([
+    list,
+    "/v1/lead-desk/sides?scope=team",
+  ]);
+  // Bell lines are the browser's to raise with the rows: then the browser
+  // reads the numbers itself, as before. So too for a failed or odd answer.
+  for (const [body, status] of [
+    [{ ...sides, bell_lines: [{ id: "fictional-line" }] }, 200],
+    [sides, 500],
+    [{ inbound: sides.inbound }, 200],
+    [{ ...sides, cold: { ...sides.cold, imported: "3" } }, 200],
+  ] as const) {
+    answer(body, status);
+    expect(await load()).toMatchObject({
+      firstPage: { scope: "team", page },
+      sides: null,
+    });
+  }
+});
 it("leaves the list to the browser once the budget is spent", async () => {
   const now = vi.spyOn(Date, "now").mockReturnValue(1000);
   vi.mocked(serverReads)
@@ -74,7 +114,11 @@ it("leaves the list to the browser once the budget is spent", async () => {
       now.mockReturnValue(1800);
       return reads();
     });
-  expect(await load()).toMatchObject({ identity, firstPage: null });
+  expect(await load()).toMatchObject({
+    identity,
+    firstPage: null,
+    sides: null,
+  });
   expect(serverReads).toHaveBeenCalledOnce();
   now.mockRestore();
 });

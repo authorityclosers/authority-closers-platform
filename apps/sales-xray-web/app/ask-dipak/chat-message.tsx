@@ -10,8 +10,21 @@ import css from "./chat.module.css";
 
 // ChatGPT-like pace: a few words at a time, the newest fading in (owner,
 // 12 Dec 2026: "feel how interactive UI works").
-const WORDS_PER_FRAME = 2;
-const FRAME_MS = 36;
+// Answers type out at a pace a person can read along with (owner, 13 Dec
+// 2026: the old 2 words every 36 ms read as a flash, not as typing): one word
+// at a time, a beat after a comma and a longer one after a sentence ends.
+const WORDS_PER_FRAME = 1;
+const WORD_MS = 62;
+const COMMA_MS = 140;
+const SENTENCE_MS = 300;
+const wordDelay = (word: string | undefined) =>
+  !word
+    ? WORD_MS
+    : /[.!?।…]["'”’)]*\s*$/.test(word)
+      ? SENTENCE_MS
+      : /[,;:—–]\s*$/.test(word)
+        ? COMMA_MS
+        : WORD_MS;
 const COPY = {
   en: {
     lesson: "Dipak's lesson",
@@ -78,14 +91,15 @@ export function ChatMessage({
     return () => media?.removeEventListener("change", update);
   }, []);
   const complete = !reveal || reduced || shown >= words.length;
+  const nextDelay = wordDelay(words[shown - 1]);
   useEffect(() => {
     if (complete) return;
-    const timer = window.setInterval(
+    const timer = window.setTimeout(
       () => setShown((n) => Math.min(n + WORDS_PER_FRAME, words.length)),
-      FRAME_MS,
+      nextDelay,
     );
-    return () => clearInterval(timer);
-  }, [complete, words.length]);
+    return () => clearTimeout(timer);
+  }, [complete, shown, nextDelay, words.length]);
   useEffect(() => {
     if (complete && reveal) onRevealed?.();
   }, [complete, reveal, onRevealed]);

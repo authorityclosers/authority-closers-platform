@@ -15,7 +15,7 @@ from ac_platform.ai_spend import policy
 from ac_platform.ask_dipak.chat_http import rendered
 from ac_platform.provider_hub import plans
 from ac_platform.provider_hub import server_identity as source
-from ac_platform.provider_hub.adapters import Answer, Failure, Request, Usage
+from ac_platform.provider_hub.adapters import Answer, Event, Failure, Request, Usage
 
 
 def test_cap_is_dedicated_and_cannot_exceed_the_owner_ceiling() -> None:
@@ -268,3 +268,105 @@ def test_real_manifest_hash_is_pinned_without_opening_any_identity_or_database_f
     path.write_bytes(path.read_bytes() + b" ")
     with pytest.raises(Failure, match="server_identity_unavailable"):
         instance.launcher()
+
+
+@pytest.mark.parametrize("reflected", [False, True])
+def test_stream_checks_a_split_credential_before_preview_and_preserves_final_usage(
+    monkeypatch: Any, reflected: bool
+) -> None:
+    key = "fictional-credential"
+    environment = {"GEMINI_API_KEY": key, "INFISICAL_TOKEN": "fictional-service"}
+    monkeypatch.setattr(source, "os", SimpleNamespace(environ=environment))
+    beginning = "Start by asking what the customer compared your pricing with"
+    tail = " before talking about a discount."
+    previews: list[str] = []
+
+    def stream(request: Request):
+        if reflected:
+            yield Event("text", "The fictional answer starts and repeats the fictional-")
+            yield Event("text", "credential here. It should never appear anywhere.")
+        else:
+            yield Event("text", beginning)
+            assert previews and beginning.startswith(previews[0])
+            yield Event("text", tail)
+        yield Event("usage", Usage(100, 3))
+        yield Event("finish", "STOP")
+        yield Event("usage", Usage(100, 21))
+
+    monkeypatch.setattr(source, "GeminiAdapter", lambda _: SimpleNamespace(stream=stream))
+    request = Request(source.MODEL, [], max_tokens=1024)
+    output = source.provider_child(
+        json.dumps({"request": asdict(request), "preview": True}).encode(),
+        previews.append,
+    )
+    assert key.encode() not in output
+    if reflected:
+        # The first preview may contain the harmless words before the split key,
+        # but no part of the key's unfinished word and no final answer escape.
+        assert all("fictional-" not in text for text in previews)
+        assert "answer" not in json.loads(output)
+    else:
+        reply = json.loads(output)["answer"]
+        assert reply["text"] == beginning + tail
+        assert reply["usage"]["output_tokens"] == 21
+        assert len(previews) == 1
+
+
+def test_stream_requires_a_terminal_candidate_and_does_not_bill_partial_usage() -> None:
+    latest = Event("usage", Usage(100, 3))
+    with pytest.raises(Failure, match="provider_response_invalid"):
+        source.stream_answer(
+            SimpleNamespace(stream=lambda _: iter([latest])),
+            Request(source.MODEL, []),
+            [],
+            lambda _: None,
+        )
+    answer = source.stream_answer(
+        SimpleNamespace(stream=lambda _: iter([latest, Event("finish", "STOP")])),
+        Request(source.MODEL, []),
+        [],
+        lambda _: None,
+    )
+    assert answer.usage == Usage()
+
+
+@pytest.mark.asyncio
+async def test_joined_child_exposes_first_frame_before_exit() -> None:
+    import asyncio
+    import sys
+
+    from ac_platform.conversation_intelligence.inference_broker import (
+        _run_subprocess,
+        _safe_child_environment,
+    )
+
+    first_line: asyncio.Future[bytes] = asyncio.get_running_loop().create_future()
+    commands = (
+        "import sys, time; sys.stdin.buffer.read(); "
+        "print('preview frame', flush=True); time.sleep(0.6); print('finished', end='')"
+    )
+
+    def received(line: bytes) -> None:
+        first_line.set_result(line)
+
+    task = asyncio.create_task(
+        _run_subprocess(
+            (sys.executable, "-c", commands),
+            b"{}",
+            environment=_safe_child_environment(),
+            timeout_seconds=5,
+            max_output_bytes=64,
+            on_first_line=received,
+        )
+    )
+    assert await asyncio.wait_for(first_line, 3) == b"preview frame"
+    assert not task.done()
+    assert await task == b"preview frame\nfinished"
+
+
+def test_preview_preserves_plain_guidance_when_formatted_or_followed_by_a_number() -> None:
+    preview = source.safe_preview(
+        "**Try this:** “Ask what the customer compared your price with.” Then offer 3 examples.",
+        [],
+    )
+    assert preview == "Try this: “Ask what the customer compared your price with.” Then offer"

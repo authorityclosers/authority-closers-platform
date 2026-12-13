@@ -84,11 +84,13 @@ export function AutoCapturePanel({
         <strong>Automatic call uploads</strong>
       </p>
       <p>
-        {status.on
+        {status.on && consentOn
           ? "On: matched lead calls upload in the background after a 60-second Undo window."
-          : status.offSinceMs
-            ? "Off: recordings stay on your phone. Turning uploads on again asks whether to include the calls saved while off."
-            : "Off: recordings stay on your phone until you choose to upload them."}
+          : status.on
+            ? "Agree to automatic analysis to resume uploads. You can still choose a recording to analyse."
+            : status.offSinceMs
+              ? "Off: recordings stay on your phone. Turning uploads on again asks whether to include the calls saved while off."
+              : "Off: recordings stay on your phone until you choose to upload them."}
       </p>
       <p>
         <Button

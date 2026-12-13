@@ -5,7 +5,7 @@ import {
   serverReads,
   SESSION_PATHS,
 } from "../server-reads";
-import type { Desk, LeadPage } from "./leads-client";
+import type { Desk, LeadPage, SideNumbers } from "./leads-client";
 import type { ServerLeads } from "./leads-seed";
 import { listScope, OPENING_QUERY, OPENING_WORK } from "./opening";
 
@@ -67,11 +67,15 @@ export async function serverLeads(
   ]);
   const scope = listScope(desk.me);
   const path = `/v1/lead-desk/leads?scope=${scope}&${OPENING_QUERY}`;
+  // The sides' numbers beside the list: the rows wait for them, so without
+  // them the server drew only the page's outline (13 Dec 2026).
+  const sidesPath = `/v1/lead-desk/sides?scope=${scope}`;
   const left = deadline - Date.now();
   // None left: the desk comes with the page and the browser reads the list.
-  const list = left > 0 ? await serverReads([path], left) : null;
+  const list = left > 0 ? await serverReads([path, sidesPath], left) : null;
   const answer = list?.[path];
   const page = answer?.body as LeadPage | null;
+  const numbers = sideNumbers(list?.[sidesPath]);
   return {
     identity,
     desk: withDisplayNames(desk, NAMES),
@@ -81,5 +85,28 @@ export async function serverLeads(
       typeof page.total === "number"
         ? { scope, page: withDisplayNames(page, NAMES) }
         : null,
+    sides: numbers ? { scope, numbers } : null,
   };
+}
+
+const counted = (value: unknown, keys: readonly string[]) =>
+  keys.every((key) => typeof record(value)[key] === "number");
+
+/**
+ * Both sides' numbers as the browser's read takes them, or null: not a 200,
+ * not their shape, or carrying bell lines ("<name> is your lead now"), which
+ * the browser's own read raises in the same draw as the rows, as before.
+ */
+function sideNumbers(
+  answer: { status: number; body: unknown } | null | undefined,
+): SideNumbers | null {
+  if (answer?.status !== 200) return null;
+  const body = record(answer.body);
+  if (
+    !counted(body.inbound, ["leads", "new", "to_call", "follow_ups"]) ||
+    !counted(body.cold, ["imported", "unworked", "attempted"]) ||
+    (Array.isArray(body.bell_lines) && body.bell_lines.length > 0)
+  )
+    return null;
+  return body as SideNumbers;
 }

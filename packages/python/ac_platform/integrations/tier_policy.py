@@ -23,7 +23,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from ac_platform.integrations.scopes import APP_SCOPES, KEY_SCOPES, SCOPES
+from ac_platform.integrations.scopes import APP_SCOPES, KEY_SCOPES, SCOPES, WORKSPACE_SETUP
 
 TIERS = ("unbilled", "trial", "personal", "organisation", "enterprise")
 # Which tier a paid plan key gives; any other plan, or none, is the trial.
@@ -166,6 +166,10 @@ def validate(section: Any) -> dict[str, Any]:
         scopes = raw["scopes"]
         if not isinstance(scopes, list) or any(scope not in EVERY for scope in scopes):
             raise TierSettingsError(f"{name}_scopes")
+        # Existing stored tiers may predate this permission. It comes with importing leads.
+        tier_scopes = set(scopes) - {WORKSPACE_SETUP}
+        if "leads:write" in tier_scopes:
+            tier_scopes.add(WORKSPACE_SETUP)
         for flag in ("api_keys", "enforce_existing"):
             if not isinstance(raw[flag], bool):
                 raise TierSettingsError(f"{name}_{flag}")
@@ -177,7 +181,7 @@ def validate(section: Any) -> dict[str, Any]:
             raise TierSettingsError(f"{name}_per_minute")
         tiers[name] = {
             "label": label.strip(),
-            "scopes": sorted(set(scopes)),
+            "scopes": sorted(tier_scopes),
             "api_keys": raw["api_keys"],
             "per_minute": per_minute,
             "workspace_per_minute": workspace,
