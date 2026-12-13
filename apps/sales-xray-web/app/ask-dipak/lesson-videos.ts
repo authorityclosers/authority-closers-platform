@@ -12,6 +12,7 @@
  * visit. No answer, a failed one or one not understood: no video.
  */
 import { useEffect, useState } from "react";
+import { useWorkspaceAccess } from "../workspace-access";
 
 import {
   isVideoSource,
@@ -88,12 +89,12 @@ export function fromServed(raw: unknown): Videos {
   return out;
 }
 
-let asked: Promise<Videos> | null = null;
+let asked: { scope: string; reply: Promise<Videos> } | null = null;
 
 /** The approved videos, asked of the server once per visit. */
-export function loadVideos(): Promise<Videos> {
-  if (!asked) {
-    asked = (async () => {
+export function loadVideos(scope = "review"): Promise<Videos> {
+  if (asked?.scope !== scope) {
+    const reply = (async () => {
       try {
         const response = await fetch(VIDEOS_PATH, {
           credentials: "same-origin",
@@ -106,8 +107,9 @@ export function loadVideos(): Promise<Videos> {
         return NONE;
       }
     })();
+    asked = { scope, reply };
   }
-  return asked;
+  return asked.reply;
 }
 
 /** Forget this visit's answer (tests). */
@@ -117,17 +119,31 @@ export function forgetVideos() {
 
 /** Every approved video, or null while asking. */
 export function useLessonVideos(): Videos | null {
-  const [videos, setVideos] = useState<Videos | null>(null);
+  const access = useWorkspaceAccess();
+  const identity = access?.context;
+  const scope = identity
+    ? `${identity.sessionId}:${identity.tenantId}`
+    : access
+      ? null
+      : "review";
+  const [result, setResult] = useState<{
+    scope: string;
+    videos: Videos;
+  } | null>(null);
   useEffect(() => {
+    if (scope === null) {
+      forgetVideos();
+      return;
+    }
     let live = true;
-    void loadVideos().then((found) => {
-      if (live) setVideos(found);
+    void loadVideos(scope).then((videos) => {
+      if (live) setResult({ scope, videos });
     });
     return () => {
       live = false;
     };
-  }, []);
-  return videos;
+  }, [scope]);
+  return result?.scope === scope ? result.videos : null;
 }
 
 /** A lesson's approved video, or null: while asking, when off, or when it has none. */

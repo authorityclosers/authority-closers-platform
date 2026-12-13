@@ -3,14 +3,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AskDipakVideoPreview } from "../review-fixture/ask-dipak-video/preview";
+import { WorkspaceAccessContext } from "../workspace-access";
 import { AnswerClip, AnswerVideo, CLIP_COPY } from "./answer-clip";
 import {
-  answerLessons,
   inside,
+  NOT_REVIEWED_BY_DIPAK,
   pickAnswerClip,
-  pickClip,
   readClips,
-  scoreClip,
 } from "./answer-clips";
 import type { ChatMessage } from "./chat-state";
 import { forgetVideos, fromServed, VIDEOS_PATH } from "./lesson-videos";
@@ -79,6 +78,7 @@ const LESSON_ANSWER: ChatMessage = {
   source: "approved",
   lesson_id: "PB03",
   text: "Ask about their budget and confirm the next step.",
+  clip: { lesson_id: "PB03", clip_id: "clarify-budget" },
 };
 const AI_ANSWER: ChatMessage = {
   ...LESSON_ANSWER,
@@ -185,7 +185,7 @@ describe("the served shape: a lesson video with its transcript and clips", () =>
       poster: "/v/a.jpg",
       seconds: 61,
     });
-    expect(pickClip(plain.PB03!, "anything")).toBeNull();
+    expect(pickAnswerClip(LESSON_ANSWER, plain)).toBeNull();
   });
 });
 
@@ -198,26 +198,10 @@ describe("which clip an answer plays", () => {
     expect(pick?.lines.at(-1)?.text).toContain("Confirm the next step.");
   });
 
-  it("an AI answer picks from the lessons it was written from", () => {
-    expect(answerLessons(AI_ANSWER)).toEqual(["PB03"]);
-    expect(pickAnswerClip(AI_ANSWER, VIDEOS)?.clip.id).toBe("clarify-budget");
-  });
-
-  it("matches the point the answer makes, by keywords and shared words", () => {
-    const open: ChatMessage = {
-      ...AI_ANSWER,
-      text: "Summarize the customer's needs.",
-    };
-    expect(pickAnswerClip(open, VIDEOS)?.clip.id).toBe("summarize");
-    const budget = PB03.clips!.find((c) => c.id === "clarify-budget")!;
+  it("does not pick the lesson's primary clip when the server finds no match", () => {
     expect(
-      scoreClip(budget, PB03.transcript!, "Ask about their spending range"),
-    ).toBeGreaterThanOrEqual(3);
-  });
-
-  it("with nothing in common, the lesson's primary clip", () => {
-    const vague: ChatMessage = { ...AI_ANSWER, text: "Hmm." };
-    expect(pickAnswerClip(vague, VIDEOS)?.clip.id).toBe("clarify-budget");
+      pickAnswerClip({ ...AI_ANSWER, clip: undefined }, VIDEOS),
+    ).toBeNull();
   });
 
   it("a clip the server names wins", () => {
@@ -226,6 +210,9 @@ describe("which clip an answer plays", () => {
       clip: { lesson_id: "PB03", clip_id: "practice" },
     };
     expect(pickAnswerClip(named, VIDEOS)?.clip.id).toBe("practice");
+    expect(
+      pickAnswerClip({ ...named, lesson_ids: ["NX02"] }, VIDEOS)?.clip.id,
+    ).toBe("practice");
   });
 
   it("no clip for a question back, a user message, a lesson with no video, or no videos", () => {
@@ -236,7 +223,10 @@ describe("which clip an answer plays", () => {
       pickAnswerClip({ ...LESSON_ANSWER, role: "user" }, VIDEOS),
     ).toBeNull();
     expect(
-      pickAnswerClip({ ...LESSON_ANSWER, lesson_id: "OB03" }, VIDEOS),
+      pickAnswerClip(
+        { ...LESSON_ANSWER, clip: { lesson_id: "OB03", clip_id: "practice" } },
+        VIDEOS,
+      ),
     ).toBeNull();
     expect(pickAnswerClip(LESSON_ANSWER, null)).toBeNull();
   });
@@ -398,6 +388,69 @@ describe("AnswerVideo: only when the server allows the lesson's video", () => {
       await Promise.resolve();
     });
     expect(host.innerHTML).toBe("");
+  });
+
+  it("shows the server's timed pending excerpt only in the workspace that received it", async () => {
+    const line = sample.videos.PB03.transcript[3]!;
+    const pending = {
+      ...sample.videos.PB03.clips[2],
+      src: "/media/pending.mp4",
+      approval_state: "pending",
+      not_reviewed_by_dipak: true,
+    };
+    const clips = { ...sample.videos.PB03, clips: [pending] };
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ videos: { PB03: clips } }),
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ videos: {} }) });
+    vi.stubGlobal("fetch", fetcher);
+    const message: ChatMessage = {
+      ...LESSON_ANSWER,
+      clip: {
+        lesson_id: "PB03",
+        clip_id: "clarify-budget",
+        start: line.start,
+        end: line.end,
+        transcript: [line],
+      },
+    };
+    const renderWorkspace = (
+      tenantId: string,
+      answer: ChatMessage = message,
+    ) => (
+      <WorkspaceAccessContext.Provider
+        value={{
+          status: "ready",
+          authenticated: true,
+          retry: () => undefined,
+          context: {
+            tenantId,
+            sessionId: "one-session",
+            personId: "one-person",
+          },
+        }}
+      >
+        <AnswerVideo message={answer} active={false} />
+      </WorkspaceAccessContext.Provider>
+    );
+    await act(async () => root.render(renderWorkspace("allowed")));
+    expect(host.textContent).toContain(NOT_REVIEWED_BY_DIPAK);
+    expect(host.querySelector("video")?.getAttribute("src")).toBe(
+      "/media/pending.mp4#t=6,9",
+    );
+    expect(host.querySelector("input")?.min).toBe("46");
+    expect(host.querySelector("input")?.max).toBe("49");
+    expect(host.querySelectorAll("ol li")).toHaveLength(1);
+    expect(host.textContent).toContain(line.text);
+    expect(host.textContent).not.toContain(CLIP_COPY.full);
+    draw(renderWorkspace("allowed", { ...message, clip: undefined }));
+    expect(host.innerHTML).toBe("");
+    await act(async () => root.render(renderWorkspace("unlisted")));
+    expect(host.innerHTML).toBe("");
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 });
 

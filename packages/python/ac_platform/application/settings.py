@@ -121,6 +121,7 @@ class Settings(BaseSettings):
     # R2 delivery base, either a same-origin mount or an HTTPS address.
     ask_dipak_answer_clips_enabled: bool = False
     ask_dipak_answer_clips_media_base_url: str | None = None
+    ask_dipak_answer_clips_allowed_org_ids: frozenset[UUID] = frozenset()
     email_provider: Literal["fake", "resend"] = "fake"
     resend_api_key: SecretStr | None = None
     resend_from: str | None = None
