@@ -20,6 +20,7 @@ operations team keep their own checks.
 
 from __future__ import annotations
 
+import re
 from typing import Final, Literal
 
 Capability = Literal[
@@ -111,6 +112,9 @@ _OWN_WRITES: Final[tuple[str, ...]] = (
     "/v1/feedback",
     "/v1/telemetry",
 )
+_ASK_DIPAK_TURN: Final = re.compile(
+    r"/v1/sales-xray/ask-dipak/conversations/[0-9a-fA-F-]{36}/messages"
+)
 # Finance pays: checkout, verifying its own order, and a subscription's cancellation.
 _BILLING_WRITES: Final[tuple[str, ...]] = ("/v1/checkout", "/v1/orders", "/v1/subscriptions")
 
@@ -118,6 +122,10 @@ _BILLING_WRITES: Final[tuple[str, ...]] = ("/v1/checkout", "/v1/orders", "/v1/su
 def read_only_refusal(role: str | None, method: str, path: str) -> bool:
     """Whether a request is a change that this role may not make (Viewer, Finance)."""
     if role not in READ_ONLY_ROLES or method.upper() in _READS:
+        return False
+    # A viewer can ask a question in their own private chat. The chat route
+    # checks origin and ownership. Its Sales X-Ray tools are separately read-only.
+    if role == "viewer" and method.upper() == "POST" and _ASK_DIPAK_TURN.fullmatch(path):
         return False
     allowed = _OWN_WRITES + (_BILLING_WRITES if role == "finance" else ())
     return not any(path == prefix or path.startswith(prefix + "/") for prefix in allowed)

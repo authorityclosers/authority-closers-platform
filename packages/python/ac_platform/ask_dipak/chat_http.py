@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -13,8 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import cast, select
 from sqlalchemy.dialects.postgresql import JSONB
 
-from ac_platform.ask_dipak import chat, library
-from ac_platform.ask_dipak.chat_language import Choice
+from ac_platform.ask_dipak import chat, chat_tools, library
+from ac_platform.ask_dipak.chat_language import Choice, Language
 from ac_platform.ask_dipak.http import PRIVATE
 from ac_platform.ask_dipak.models import AskDipakConversation as Conversation
 from ac_platform.http.auth import AuthenticatedTransaction, require_safe_origin
@@ -274,40 +275,74 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             **answer,
             "created_at": now.isoformat(),
         }
-        question = f"Reply in {answer['language']}. {command.text}"
-        if answer.get("practice"):
+        language: Language = answer["language"]
+        question = f"Reply in {language}. {command.text}"
+        practising = answer.get("practice", False)
+        if practising:
             question = (
-                f"Reply in {answer['language']}. Continue practice as a clearly labelled "
+                f"Reply in {language}. Continue practice as a clearly labelled "
                 "fictional buyer, one turn at a time. The seller's latest message is: "
                 + command.text
             )
-        runtime, prepared = None, None
-        if needs_ai:
-            from ac_platform.provider_hub import mentor
-            from ac_platform.provider_hub.adapters import Failure
+        tools, turn = None, None
+        if needs_ai and not practising:
+            turn = chat_tools.ToolTurn(chat.unquoted_intent(command.text), language)
+            if ai_on or turn.grounding_required:
+                tools = await chat_tools.ChatTools.open(auth, settings, request.url.hostname)
+                if tools is not None:
+                    await turn.prime(tools)
 
-            if ai_on:
-                try:
-                    runtime = mentor.runtime_for(settings)
-                    prepared = await auth.database.run_sync(
-                        lambda db: mentor.prepare(
-                            runtime,
-                            db,
-                            tenant=tenant,
-                            person=person,
-                            question=question,
-                            lessons={code: served.lessons[code] for code in ids},
-                            version=served.version,
-                            history=history,
-                        )
-                    )
-                except Failure as error:
-                    if error.code == "feature_daily_cap":
-                        assistant["text"] = (
-                            "Detailed AI answers are paused for today; "
-                            "here's Dipak's lesson\n\n"
-                            + chat.lesson_reply(ids[0], answer["language"], served, set())["text"]
-                        )
+        def data_reply(text: str, *, generated: bool = False) -> None:
+            assistant.pop("lesson_id", None)
+            assistant.pop("related_lesson_id", None)
+            assistant.update(
+                text=text,
+                source="ai",
+                label="Dipak (AI) · Sales X-Ray" if generated else "Sales X-Ray",
+                translated=False,
+                translation_unavailable=False,
+                suggestions=[],
+                sales_xray_data=True,
+            )
+
+        if turn is not None and turn.grounding_required:
+            # Even if the route, budget or report is unavailable, never
+            # substitute a general lesson for a claimed fact about the app.
+            data_reply(turn.fallback())
+
+        from ac_platform.provider_hub import mentor
+        from ac_platform.provider_hub.adapters import Failure
+
+        kwargs: dict[str, Any] = dict(
+            tenant=tenant,
+            person=person,
+            question=question,
+            lessons={code: served.lessons[code] for code in ids},
+            version=served.version,
+            history=history,
+        )
+        cap_text = None
+        if needs_ai and (turn is None or not turn.grounding_required):
+            cap_text = (
+                "Detailed AI answers are paused for today; here's Dipak's lesson\n\n"
+                + chat.lesson_reply(ids[0], language, served, set())["text"]
+            )
+        ready = not (turn and (turn.blocked or turn.lead_total))
+        runtime, prepared = None, None
+        if needs_ai and ai_on and ready:
+            try:
+                runtime = mentor.runtime_for(settings)
+                initial = (
+                    turn.context(tools, final=turn.latest)
+                    if turn is not None and tools is not None
+                    else None
+                )
+                prepared = await auth.database.run_sync(
+                    lambda db: mentor.prepare(runtime, db, **kwargs, sales_xray=initial)
+                )
+            except Failure as error:
+                if error.code == "feature_daily_cap" and cap_text is not None:
+                    assistant["text"] = cap_text
         row.messages = [*history, user, assistant]
         row.updated_at = now
         if prepared is None:
@@ -319,70 +354,107 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                 )
             await auth.database.flush()
             return public(row)
-        # Persist acceptance + deterministic recovery before provider work. The auth
-        # dependency owns a begin() block: after commit it must never be reused.
+        # Commit the accepted turn before any model dispatch. Each later read
+        # uses a fresh authenticated transaction, with no DB lock held over IO.
         user["_pending"] = {
             "until": (now + timedelta(seconds=240)).isoformat(),
-            "fallback": assistant,
+            "fallback": dict(assistant),
         }
-        assert runtime is not None
-        (plan, authorize), provider_request = prepared
+        role = auth.resolved.membership_role
 
-        def still_owned(db: Any, source: Any, target: Any) -> Any:
-            # The committed accepted turn is the dispatch fence. A deletion or
-            # recovery before dispatch refuses before opening the identity.
-            messages = db.scalar(
-                select(Conversation.messages).where(
-                    Conversation.id == thread,
-                    Conversation.tenant_id == tenant,
-                    Conversation.person_id == person,
-                )
-            )
+        def same_scope(fresh: AuthenticatedTransaction) -> None:
             if (
-                not messages
-                or messages[-1].get("id") != user["id"]
-                or "_pending" not in messages[-1]
-                or "_pending" not in rendered(messages)[-1]
+                scope(request, response, fresh, writing=True) != (tenant, person)
+                or fresh.resolved.membership_role != role
             ):
-                raise Failure("route_source_changed")
-            return authorize(db, source, target)
+                raise HTTPException(404, "No such conversation.", headers=PRIVATE)
 
-        prepared = (plan, still_owned), provider_request
+        def pending_turn(messages: list[dict[str, Any]] | None) -> bool:
+            visible = rendered(messages or [])
+            return bool(visible and visible[-1]["id"] == user["id"] and "_pending" in visible[-1])
+
+        def fence(plan_and_request: Any) -> Any:
+            (plan, authorize), provider_request = plan_and_request
+
+            def still_owned(db: Any, source: Any, target: Any) -> Any:
+                messages = db.scalar(
+                    select(Conversation.messages).where(
+                        Conversation.id == thread,
+                        Conversation.tenant_id == tenant,
+                        Conversation.person_id == person,
+                    )
+                )
+                if not pending_turn(messages):
+                    raise Failure("route_source_changed")
+                return authorize(db, source, target)
+
+            return (plan, still_owned), provider_request
+
+        assert runtime is not None
         row.messages = [*history, user]
         await auth.database.flush()
         await auth.database.commit()
         result = None
         try:
-            result = await asyncio.to_thread(
-                mentor.reply,
-                runtime,
-                tenant=tenant,
-                person=person,
-                question=question,
-                lessons={code: served.lessons[code] for code in ids},
-                version=served.version,
-                history=history,
-                prepared=prepared,
-            )
+            async with asyncio.timeout(205):
+                for batch in range(chat_tools.MAX_BATCHES + 1):
+                    draft = await asyncio.to_thread(
+                        mentor.reply, runtime, **kwargs, prepared=fence(prepared)
+                    )
+                    if draft is None:
+                        break
+                    calls = chat_tools.tool_calls(draft["answer"]) if tools is not None else None
+                    if calls is None:
+                        result = draft["answer"]
+                        break
+                    assert turn is not None
+                    if not calls or turn.latest or batch == chat_tools.MAX_BATCHES:
+                        turn.failed = True
+                        break
+                    async with asynccontextmanager(ctx.require_actor)(request) as fresh:
+                        same_scope(fresh)
+                        pending = await owned(fresh, thread, tenant, person)
+                        if not pending_turn(pending.messages):
+                            break
+                        next_tools = await chat_tools.ChatTools.open(
+                            fresh, settings, request.url.hostname
+                        )
+                        if next_tools is None:
+                            turn.failed = True
+                            break
+                        for call in calls:
+                            observed = await next_tools.read(call, breakdown=turn.breakdown)
+                            turn.record(call, observed)
+                        next_context = turn.context(
+                            next_tools, final=batch + 1 == chat_tools.MAX_BATCHES
+                        )
+                        prepared = await fresh.database.run_sync(
+                            partial(mentor.prepare, runtime, **kwargs, sales_xray=next_context)
+                        )
+                    if prepared is None:
+                        turn.failed = True
+                        break
         except Failure as error:
-            if error.code == "feature_daily_cap":
-                assistant["text"] = (
-                    "Detailed AI answers are paused for today; here's Dipak's lesson\n\n"
-                    + chat.lesson_reply(ids[0], answer["language"], served, set())["text"]
-                )
-        # Reauthenticate after network latency; deletion/logout/workspace removal
-        # cannot be undone by a late provider response. Never recreate the row.
+            if error.code == "feature_daily_cap" and cap_text is not None:
+                assistant["text"] = cap_text
+        except TimeoutError:
+            pass
+
+        # Reauthenticate after network latency. A late reply cannot restore
+        # a deleted conversation or persist data after the caller's role changed.
         async with asynccontextmanager(ctx.require_actor)(request) as fresh:
-            if scope(request, response, fresh, writing=True) != (tenant, person):
-                raise HTTPException(404, "No such conversation.", headers=PRIVATE)
+            same_scope(fresh)
             row = await owned(fresh, thread, tenant, person)
             current = rendered(row.messages)
-            if not current or current[-1].get("id") != user["id"] or "_pending" not in current[-1]:
+            if not pending_turn(current):
                 row.messages = current
                 return public(row)
-            if result:
+            if turn is not None and (turn.grounding_required or turn.results or turn.failed):
+                text = turn.finish(result) if result else turn.fallback()
+                data_reply(text, generated=bool(result and turn.grounded))
+            elif result:
                 assistant.update(
-                    text=result["answer"],
+                    text=result,
                     source="ai",
                     label=chat.AI_LABEL,
                     translated=False,

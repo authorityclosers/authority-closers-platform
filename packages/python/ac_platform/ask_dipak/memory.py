@@ -47,6 +47,8 @@ def context_for(history: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
         {"role": row["role"], "text": row["text"]}
         for row in history
         if row.get("role") in ("user", "assistant")
+        # Fresh app data must go through the tools again after a role change.
+        and not (row.get("role") == "assistant" and row.get("sales_xray_data"))
         and isinstance(row.get("text"), str)
         and row["text"].strip()
     ]

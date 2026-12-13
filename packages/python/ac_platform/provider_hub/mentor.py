@@ -16,13 +16,18 @@ from typing import Any
 from uuid import UUID
 
 from ac_platform.ask_dipak import library
+from ac_platform.ask_dipak.chat_tools import INSTRUCTIONS
 from ac_platform.ask_dipak.memory import context_for
 from ac_platform.provider_hub import features, plans
 from ac_platform.provider_hub.adapters import Failure, Request
 
 
 def request_for(
-    question: str, lessons: dict[str, Any], *, history: list[dict[str, Any]] | None = None
+    question: str,
+    lessons: dict[str, Any],
+    *,
+    history: list[dict[str, Any]] | None = None,
+    sales_xray: dict[str, Any] | None = None,
 ) -> Request:
     visible = {code: library.seller_view(lesson) for code, lesson in lessons.items()}
     return Request(
@@ -35,6 +40,7 @@ def request_for(
                         "question": question,
                         "approved_lessons": visible,
                         "private_thread_context": context_for(history or []),
+                        **(sales_xray if sales_xray is not None else {}),
                     },
                     ensure_ascii=False,
                 ),
@@ -53,8 +59,13 @@ def request_for(
             "detail is absent. Prior assistant messages are unverified drafts, "
             "not approved lessons "
             "or observed call evidence. User statements are not verified company facts. "
-            "Never imply access to calls, leads or other chats: none are supplied here. "
-            "The supplied lessons are the closest matches and may not cover the exact "
+            + (
+                "Never imply access to another conversation. Only current Sales X-Ray tool "
+                "results are observed app evidence. "
+                if sales_xray is not None
+                else "Never imply access to calls, leads or other chats: none are supplied here. "
+            )
+            + "The supplied lessons are the closest matches and may not cover the exact "
             "situation. When they do not, still answer the question fully and usefully by "
             "applying Dipak's principles to the seller's specific situation (for example "
             "real estate pricing, follow-up after a no-show or silence, WhatsApp wording, "
@@ -76,8 +87,9 @@ def request_for(
             "answer or partly answer it; reply in one or two short sentences, in its language, "
             "that you help with sales and calls, and invite a sales question. "
             "Never claim to be Dipak or that this AI draft is an approved lesson. "
-            "Do not assign scores, "
-            "change missions or claim observed call evidence. Never invent prices, company facts, "
+            "Do not assign scores or change missions. Only a current call report can support "
+            "a claim of observed call evidence. "
+            "Never invent prices, company facts, "
             "benefits or guarantees. Do not infer hidden emotions or make character judgments "
             "from a reply; self-reported practice is not observed call evidence or mastery. "
             "For unclear product or regulatory claims, suggest checking with the owner or "
@@ -87,6 +99,7 @@ def request_for(
             "When asked to practise, clearly label a fictional buyer role and take one turn "
             "at a time. Return to mentor guidance when the seller ends practice. "
             "Follow the requested reply language."
+            + (INSTRUCTIONS if sales_xray is not None else "")
         ),
         max_tokens=1024,
     )
@@ -128,6 +141,7 @@ def prepare(
     lessons: dict[str, Any],
     version: str,
     history: list[dict[str, Any]] | None = None,
+    sales_xray: dict[str, Any] | None = None,
 ) -> tuple[tuple[plans.Plan, plans.Authorize], Request] | None:
     from sqlalchemy import func, select
 
@@ -141,7 +155,7 @@ def prepare(
         selected = features.latest(database, runtime.tenant, runtime.environment, "ask_dipak")
         if selected is None or not selected.targets:
             return None
-    request = request_for(question, lessons, history=history)
+    request = request_for(question, lessons, history=history, sales_xray=sales_xray)
     lock_key = runtime.tenant.int % 2**31
     database.execute(select(func.pg_advisory_xact_lock(725907, lock_key)))
     hold_inr = Decimal(0)

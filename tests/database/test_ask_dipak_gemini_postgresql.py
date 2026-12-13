@@ -58,6 +58,7 @@ def command(tenant: Any, person: Any) -> dict[str, Any]:
 def test_source_commits_reservation_before_child_and_settles_actual_without_panel_key(
     postgres_harness: Any,
     monkeypatch: Any,
+    tmp_path: Path,
 ) -> None:
     seeded = _call(postgres_harness)
     tenant, person = seeded["owner"].tenant_id, seeded["owner"].person_id
@@ -68,7 +69,7 @@ def test_source_commits_reservation_before_child_and_settles_actual_without_pane
         "fictional-project",
         "test",
         "/sales-xray-test/gemini",
-        next(iter(source.TOKEN_PATHS)),
+        str(tmp_path / "fictional-token-reference"),
     )
     monkeypatch.setattr(instance, "launcher", lambda: launcher)
     seen = []
