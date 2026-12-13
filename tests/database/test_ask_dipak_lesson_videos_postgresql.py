@@ -16,16 +16,19 @@ import asyncio
 import copy
 import importlib.util
 import json
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 from uuid import uuid4
 
 import httpx
 import pytest
+from pydantic import AnyHttpUrl, SecretStr
 from sqlalchemy import func, select, update
 
-from ac_platform.ask_dipak import catalogue, library, videos
+from ac_platform.ask_dipak import catalogue, library, r2_media, videos
 from ac_platform.ask_dipak.chat_http import install_ask_dipak_chat_http
 from ac_platform.ask_dipak.coaching_http import install_ask_dipak_coaching_http
 from ac_platform.ask_dipak.models import SalesXrayAskDipakLibraryVersion
@@ -46,6 +49,13 @@ PB03_MEDIA = {
     "seconds": 61,
 }
 PB03 = {**PB03_MEDIA, "video_source": "ai_character", "approval_state": "approved"}
+AI_PREVIEW = {
+    "placeholder": True,
+    "video_source": "ai_character",
+    "voice": "clone",
+    "approval_state": "pending",
+    "not_reviewed_by_dipak": True,
+}
 
 
 @pytest.fixture
@@ -587,7 +597,8 @@ def test_ob03_is_withdrawn_even_from_existing_catalogue_rows(
                     settings.ask_dipak_answer_clips_enabled = enabled
                     response = await http.get(f"{BASE}/videos")
                     assert response.status_code == 200
-                    assert response.json() == {"videos": {"PB03": PB03}}
+                    expected = {"PB03": PB03, "OB03": AI_PREVIEW} if enabled else {"PB03": PB03}
+                    assert response.json() == {"videos": expected}
                     answer = await http.post(
                         f"{BASE}/conversations/{uuid4()}/messages",
                         json={"request_id": str(uuid4()), "text": "OB03"},
@@ -617,5 +628,196 @@ def test_ob03_is_withdrawn_even_from_existing_catalogue_rows(
         finally:
             catalogue.use_lessons(catalogue.bundled_lessons())
             await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_private_media_uses_the_active_workspace_and_current_catalogue(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    approved = json.loads(CLIP_FIXTURE.read_text(encoding="utf-8"))["videos"]["PB03"]
+    for field in ("src", "poster"):
+        approved[field] = f"ask-dipak/{approved[field]}"
+    approved["clips"][0].pop("poster")
+    preview = copy.deepcopy(approved)
+    preview.update(
+        src="ask-dipak/synthetic/preview.mp4",
+        poster="ask-dipak/synthetic/preview.jpg",
+        org_preview_only=True,
+    )
+    for clip in preview["clips"]:
+        clip.update(approval_state="pending")
+        clip.pop("approved_by")
+        clip.pop("approved_at")
+    approved_video = videos.check_video("PB03", PB03["src"], PB03["poster"], 61, clips=approved)
+    preview_video = videos.check_video("OB03", PB03["src"], PB03["poster"], 61, clips=preview)
+
+    class ClipBytes(httpx.AsyncByteStream):
+        def __init__(self, body: bytes) -> None:
+            self.body = body
+            self.closed = False
+
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            yield self.body
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+    requests: list[httpx.Request] = []
+    streams: list[ClipBytes] = []
+
+    def storage(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        assert request.url.host == f"{'0' * 32}.r2.cloudflarestorage.com"
+        assert request.url.path.startswith("/private-test/ask-dipak/")
+        assert request.url.query == b""
+        assert "cookie" not in request.headers
+        assert request.headers["authorization"].startswith(
+            "AWS4-HMAC-SHA256 Credential=synthetic-test-key/"
+        )
+        assert "/auto/s3/aws4_request" in request.headers["authorization"]
+        headers = {"Cache-Control": "public, max-age=86400", "Set-Cookie": "upstream=fake"}
+        byte_range = request.headers.get("range")
+        if byte_range == "bytes=40-":
+            return httpx.Response(416, headers={"Content-Range": "bytes */10"})
+        if byte_range:
+            assert "SignedHeaders=host;range;" in request.headers["authorization"]
+            partial_body = {"bytes=2-4": b"234", "bytes=7-": b"789", "bytes=-3": b"789"}
+            body = partial_body[byte_range]
+            headers["Content-Range"] = (
+                "bytes 2-4/10" if byte_range == "bytes=2-4" else "bytes 7-9/10"
+            )
+        else:
+            body = b"poster" if request.url.path.endswith(".jpg") else b"0123456789"
+        headers["Content-Length"] = str(len(body))
+        stream = ClipBytes(b"" if request.method == "HEAD" else body)
+        streams.append(stream)
+        return httpx.Response(206 if byte_range else 200, stream=stream, headers=headers)
+
+    monkeypatch.setattr(
+        r2_media, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(storage))
+    )
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        other_root = tmp_path / "other-workspace"
+        other_root.mkdir()
+        other = await _setup(postgres_harness, other_root)
+        settings = setup.settings.model_copy(
+            update={
+                "environment": "production",
+                "sales_xray_app_url": AnyHttpUrl("https://app.salesxray.in"),
+                "ask_dipak_answer_clips_enabled": True,
+                "ask_dipak_answer_clips_media_base_url": r2_media.BASE_PATH,
+                "ask_dipak_answer_clips_allowed_org_ids": frozenset({setup.state.tenant_id}),
+                "r2_endpoint": f"https://{'0' * 32}.r2.cloudflarestorage.com",
+                "r2_object_bucket": "private-test",
+                "r2_access_key_id": SecretStr("synthetic-test-key"),
+                "r2_secret_access_key": SecretStr("synthetic-test-secret"),
+            },
+        )
+        for app in (setup, other):
+            install_ask_dipak_coaching_http(
+                app.app, RouteContext(settings, app.require_actor, app.sessions)
+            )
+        state = {"enabled": True, "videos": {"PB03": approved_video, "OB03": preview_video}}
+
+        async def store(changed: dict[str, Any]) -> None:
+            async with setup.sessions() as db, db.begin():
+                await videos.record(
+                    db,
+                    state=changed,
+                    approved_by="synthetic-owner",
+                    issue="TEST-PRIVATE-MEDIA",
+                    note="Synthetic clip delivery",
+                    now=datetime.now(UTC),
+                )
+
+        canonical = "https://app.salesxray.in"
+        legacy = "https://salesxray.authorityclosers.com"
+        media_path = f"{r2_media.BASE_PATH}/{preview['src']}"
+        poster_path = f"{r2_media.BASE_PATH}/{preview['poster']}"
+        try:
+            await store(state)
+            async with (
+                httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=setup.app), base_url=canonical
+                ) as http,
+                httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=other.app), base_url=canonical
+                ) as stranger,
+            ):
+                assert (await http.get(media_path)).status_code == 401
+                http.cookies.set(settings.session_cookie_name, setup.token)
+                stranger.cookies.set(settings.session_cookie_name, other.token)
+                assert (await stranger.get(media_path)).status_code == 404
+                assert (await stranger.get(poster_path)).status_code == 404
+                assert "OB03" not in (await stranger.get(f"{BASE}/videos")).json()["videos"]
+                assert (await http.get(f"https://api.salesxray.in{media_path}")).status_code == 404
+                assert (
+                    await http.get(f"{r2_media.BASE_PATH}/ask-dipak/not-listed.mp4")
+                ).status_code == 404
+                assert requests == []
+
+                permitted = (await http.get(f"{BASE}/videos")).json()["videos"]["OB03"]
+                assert (permitted["src"], permitted["poster"]) == (media_path, poster_path)
+                assert {clip["approval_state"] for clip in permitted["clips"]} == {"pending"}
+                assert all(clip["not_reviewed_by_dipak"] for clip in permitted["clips"])
+                for origin, requested, result_range, body in (
+                    (canonical, "bytes=2-4", "bytes 2-4/10", b"234"),
+                    (legacy, "bytes=7-", "bytes 7-9/10", b"789"),
+                    (legacy, "bytes=-3", "bytes 7-9/10", b"789"),
+                ):
+                    response = await http.get(f"{origin}{media_path}", headers={"Range": requested})
+                    assert response.status_code == 206
+                    assert response.content == body
+                    assert response.headers["content-range"] == result_range
+                    assert response.headers["content-length"] == "3"
+                    assert response.headers["content-type"] == "video/mp4"
+                    assert response.headers["accept-ranges"] == "bytes"
+                    assert response.headers["cache-control"] == "private, no-store"
+                    assert response.headers["cross-origin-resource-policy"] == "same-origin"
+                    assert "set-cookie" not in response.headers
+                bad = await http.get(media_path, headers={"Range": "bytes=40-"})
+                assert bad.status_code == 416 and bad.headers["content-range"] == "bytes */10"
+                before = len(requests)
+                assert (
+                    await http.get(media_path, headers={"Range": "bytes=0-1,3-5"})
+                ).status_code == 416
+                assert len(requests) == before
+                assert (
+                    await http.get(
+                        media_path, headers={"Range": "bytes=2-4", "If-Range": '"stale"'}
+                    )
+                ).content == b"0123456789"
+                head = await http.head(media_path)
+                assert head.status_code == 200 and head.headers["content-length"] == "10"
+                assert head.content == b"" and requests[-1].method == "HEAD"
+                poster = await http.get(poster_path)
+                assert (
+                    poster.content == b"poster" and poster.headers["content-type"] == "image/jpeg"
+                )
+                assert all(stream.closed for stream in streams)
+
+                approved_path = f"{r2_media.BASE_PATH}/{approved['src']}"
+                assert (await stranger.get(approved_path)).status_code == 200
+                before = len(requests)
+                settings.ask_dipak_answer_clips_enabled = False
+                assert (await http.get(media_path)).status_code == 404
+                assert (await stranger.get(approved_path)).status_code == 404
+                settings.ask_dipak_answer_clips_enabled = True
+                await store({**state, "enabled": False})
+                assert (await http.get(media_path)).status_code == 404
+                rejected = copy.deepcopy(state)
+                rejected["videos"]["OB03"]["answer_clips"]["clips"][0]["approval_state"] = (
+                    "rejected"
+                )
+                await store(rejected)
+                assert (await http.get(media_path)).status_code == 404
+                assert (await http.get(f"{BASE}/videos")).json()["videos"]["OB03"] == AI_PREVIEW
+                assert len(requests) == before
+        finally:
+            await setup.engine.dispose()
+            await other.engine.dispose()
 
     run(exercise())
