@@ -79,7 +79,14 @@ def _recording(lesson: str, seconds: int, clips: Any) -> dict[str, Any]:
 
 
 def check_video(
-    lesson: str, src: Any, poster: Any, seconds: Any, *, clips: Any = None
+    lesson: str,
+    src: Any,
+    poster: Any,
+    seconds: Any,
+    *,
+    clips: Any = None,
+    video_source: Any = answer_clips.DEFAULT_VIDEO_SOURCE,
+    approval_state: Any = "pending",
 ) -> dict[str, Any]:
     """One lesson's video as stored and served, or VideoError."""
     if lesson not in catalogue.QUESTION_IDS:
@@ -95,6 +102,12 @@ def check_video(
     }
     if clips is not None:
         video["answer_clips"] = _recording(lesson, seconds, clips)
+    else:
+        if video_source not in answer_clips.VIDEO_SOURCES:
+            raise VideoError(f"invalid video source for {lesson}")
+        if approval_state not in answer_clips.APPROVAL_STATES:
+            raise VideoError(f"invalid approval state for {lesson}")
+        video.update(video_source=video_source, approval_state=approval_state)
     return video
 
 
@@ -114,6 +127,8 @@ def state_of(source: Any) -> dict[str, Any]:
                 video.get("poster"),
                 video.get("seconds"),
                 clips=video.get("answer_clips"),
+                video_source=video.get("video_source", answer_clips.DEFAULT_VIDEO_SOURCE),
+                approval_state=video.get("approval_state", "pending"),
             )
             if "answer_clips" in video and "answer_clips" not in checked:
                 raise VideoError("empty answer clip metadata")
@@ -140,7 +155,9 @@ async def current(db: AsyncSession) -> dict[str, Any]:
 def _with_clips(video: dict[str, Any], base: str | None) -> dict[str, Any] | None:
     recording = video.get("answer_clips")
     if recording is None:
-        return video
+        if video["approval_state"] == "approved" and video["video_source"] != "none":
+            return video
+        return None
     if not base or base.startswith("//") or "%" in base:
         return None
     prefix = base.rstrip("/")
