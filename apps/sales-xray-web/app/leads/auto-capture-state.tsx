@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
+  autoCaptureAnalyseNow,
   autoCaptureStates,
   onPhoneSignal,
   openDialer,
@@ -124,6 +125,8 @@ export const TRACK_STEPS = [
 export type Track = {
   /** Stable call ownership keeps an active attachment alive through status refreshes. */
   target?: { leadId: string; eventId: string };
+  /** The local queue has the exact recording and supports an explicit start. */
+  analyse?: { id: string; eventId: string };
   /** The last step done (0 = dialled); the next one is where the call is, or is stuck. */
   done: number;
   label: string;
@@ -411,6 +414,13 @@ function captureTrack(
       label: "Waiting to upload",
       stuck: false,
       recording: arrived,
+      analyse:
+        native.canAnalyse &&
+        native.id &&
+        native.eventId &&
+        (!server || server.event_id === native.eventId)
+          ? { id: native.id, eventId: native.eventId }
+          : undefined,
     };
   if (server?.recording_expected === false) return null;
   const health = folder?.health;
@@ -500,7 +510,13 @@ export function CallTrack({
             `Recording: ${track.recording}`
           : `${track.recording ? "Recording: arrived · " : ""}${track.stuck ? "Stuck · " : ""}${track.label}`}
       </small>
-      {links ? <CaptureRepair fix={track.fix} target={track.target} /> : null}
+      {links ? (
+        <CaptureRepair
+          fix={track.fix}
+          target={track.target}
+          analyse={track.analyse}
+        />
+      ) : null}
     </span>
   );
 }
@@ -509,9 +525,11 @@ export function CallTrack({
 export function CaptureRepair({
   fix,
   target,
+  analyse,
 }: {
   fix?: Track["fix"];
   target?: Track["target"];
+  analyse?: Track["analyse"];
 }) {
   const call = target ?? fix?.attach;
   const repair = fix?.attach ? null : fix?.sheet ? (
@@ -527,7 +545,46 @@ export function CaptureRepair({
     <>
       {call ? <CallRecordingAttach {...call} visible={!!fix?.attach} /> : null}
       {repair}
+      {analyse ? <AnalyseQueued key={analyse.id} {...analyse} /> : null}
     </>
+  );
+}
+
+function AnalyseQueued({ id, eventId }: NonNullable<Track["analyse"]>) {
+  const access = useWorkspaceAccess();
+  const identity =
+    access?.status === "ready" && access.authenticated && access.context
+      ? `${access.context.tenantId}:${access.context.personId}`
+      : null;
+  const [state, setState] = useState<"ready" | "sending" | "queued" | "error">(
+    "ready",
+  );
+  if (!identity) return null;
+  return (
+    <button
+      className={styles.fix}
+      type="button"
+      disabled={state === "sending" || state === "queued"}
+      onClick={async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        setState("sending");
+        setState(
+          (await autoCaptureAnalyseNow(id, eventId, identity))
+            ? "queued"
+            : "error",
+        );
+        look();
+      }}
+    >
+      {state === "sending"
+        ? "Starting…"
+        : state === "queued"
+          ? "Queued for analysis"
+          : state === "error"
+            ? "Try Analyse again"
+            : "Analyse this call’s recording"}
+    </button>
   );
 }
 

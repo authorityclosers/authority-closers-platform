@@ -23,7 +23,7 @@ from ac_platform.conversation_intelligence.acquisition_models import (
     ConversationAcquisitionUsage,
 )
 from ac_platform.lead_desk import recording_guard
-from ac_platform.lead_desk.models import LeadEvent
+from ac_platform.lead_desk.models import Lead, LeadEvent
 from ac_platform.tenancy.models import Membership
 from tests.database.test_conversation_postgresql import run, seed
 from tests.database.test_conversation_submission_http_postgresql import ORIGIN, _setup
@@ -184,6 +184,12 @@ def test_oneplus_after_call_recording_joins_the_confirmed_call(
                 device = str(uuid4())
                 pin = "392be2b0-0000-4000-8000-000000000001"
                 start = datetime.now(UTC) - timedelta(minutes=2)
+                async with setup.sessions() as db, db.begin():
+                    await db.execute(
+                        update(Lead)
+                        .where(Lead.id == UUID(lead))
+                        .values(created_at=start - timedelta(minutes=5))
+                    )
                 row = {
                     "log_id": "1530",
                     "number": "9800000052",
@@ -255,12 +261,15 @@ def test_oneplus_after_call_recording_joins_the_confirmed_call(
 
                 # A quick redial makes the time-only request ambiguous. A different pin must
                 # never claim either call. Both refusals leave the original recording alone.
+                redial_pin = str(uuid4())
+                redial_start = start + timedelta(seconds=50)
                 redial = await log(
                     {
                         **row,
                         "log_id": "1531",
-                        "app_call_id": str(uuid4()),
-                        "started_at": (start + timedelta(seconds=50)).isoformat(),
+                        "app_call_id": redial_pin,
+                        "started_at": redial_start.isoformat(),
+                        "duration_seconds": 99,
                     }
                 )
                 assert redial != call_id
@@ -303,6 +312,38 @@ def test_oneplus_after_call_recording_joins_the_confirmed_call(
                 assert [
                     (event["event_id"], event["submission_id"]) for event in _recordings(detail)
                 ] == [(call_id, other_audio)]
+
+                # The native scanner and its worker register using the confirmed pin command.
+                # Registration returns the same event on a lost-response retry.
+                registration = {
+                    "command_id": redial_pin,
+                    "number": row["number"],
+                    "started_at": redial_start.isoformat(),
+                    "duration_seconds": 99,
+                }
+
+                async def register() -> httpx.Response:
+                    return await client.post(
+                        f"{BASE}/recording-call", json=registration, headers=WRITE
+                    )
+
+                for response in await asyncio.gather(register(), register()):
+                    assert response.status_code == 200, response.text
+                    assert response.json()["event_id"] == redial
+                auto_audio = await _upload(setup, "oneplus-auto-capture")
+                automatic = await attach(
+                    {
+                        "command_id": str(uuid4()),
+                        "submission_id": auto_audio,
+                        "call_event_id": redial,
+                    }
+                )
+                assert automatic.status_code == 200, automatic.text
+                detail = automatic.json()
+                assert detail["lead"]["calls"] == 2
+                assert {
+                    event["event_id"]: event["submission_id"] for event in _recordings(detail)
+                } == {call_id: other_audio, redial: auto_audio}
         finally:
             await setup.engine.dispose()
 

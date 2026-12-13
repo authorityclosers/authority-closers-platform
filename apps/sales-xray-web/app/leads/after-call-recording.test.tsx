@@ -7,6 +7,7 @@ import type {
   PendingRecordings,
 } from "./native-phone";
 
+const currentTerms = "a".repeat(64);
 const phone = vi.hoisted(() => ({
   inApp: true,
   listeners: new Set<(call: NativeCall) => void>(),
@@ -27,6 +28,7 @@ vi.mock("./simulated-call", async (load) => ({
   readUploadPolicy: async () => ({
     title: "Recording terms",
     description: "Test",
+    policy_sha256: currentTerms,
   }),
   runRecordingUpload: phone.upload,
 }));
@@ -526,9 +528,16 @@ describe("the after-call recording choice", () => {
     );
     expect(request.mock.calls.length).toBe(requestsBeforeDecline);
   });
-  it.each([null, false, true])(
-    "never lets the web auto-upload a phone file when native status is %s",
-    async (on) => {
+  it.each([
+    { on: null, terms: currentTerms, promised: false },
+    { on: false, terms: currentTerms, promised: false },
+    { on: true, terms: currentTerms, promised: true },
+    { on: true, terms: null, promised: false },
+    { on: true, terms: "b".repeat(64), promised: false },
+    { on: true, terms: currentTerms, consentOff: true, promised: false },
+  ])(
+    "only promises native automatic upload for local status $on and current terms $promised",
+    async ({ on, terms, consentOff, promised }) => {
       Element.prototype.scrollIntoView = () => undefined;
       phone.status.mockResolvedValue(
         on === null
@@ -578,8 +587,9 @@ describe("the after-call recording choice", () => {
           url.includes("/call-ai/auto-analysis")
             ? Response.json({
                 schema: "sales-xray-auto-analysis/1",
-                state: "on",
-                can_start: true,
+                state: consentOff ? "off" : "on",
+                can_start: !consentOff,
+                terms_sha256: terms,
               })
             : Response.json({ detail: "Not Found" }, { status: 404 }),
         ),
@@ -604,12 +614,18 @@ describe("the after-call recording choice", () => {
         await act(async () => {
           await Promise.resolve();
         });
-      expect(phone.status).toHaveBeenCalled();
+      if (consentOff) {
+        expect(phone.status).not.toHaveBeenCalled();
+        expect(host.textContent).toContain("Turn on automatic analysis");
+      } else {
+        expect(phone.status).toHaveBeenCalled();
+      }
       expect(phone.readFile).not.toHaveBeenCalled();
       expect(host.textContent).not.toContain("Analysis started automatically.");
-      if (on === true) {
+      if (promised) {
         expect(host.textContent).toContain("Automatic upload on");
       } else {
+        expect(host.textContent).not.toContain("Automatic upload on");
         const manual = [...host.querySelectorAll("button")].find((item) =>
           item.textContent?.includes("Analyse this call's recording"),
         );

@@ -18,6 +18,7 @@ import type { CaptureCall } from "../leads/capture-guard-client";
 import { parseSetup, parseRecorder } from "../leads/native-phone";
 import { readCaptureGuard } from "../leads/capture-guard-client";
 import {
+  autoCaptureAnalyseNow,
   autoCaptureSetup,
   autoCaptureStates,
   autoCaptureStatus,
@@ -29,9 +30,18 @@ import {
 import { AutoCapturePanel } from "../settings/auto-capture-panel";
 
 vi.mock("../leads/capture-guard-client", () => ({ readCaptureGuard: vi.fn() }));
+vi.mock("../workspace-access", async (original) => ({
+  ...(await original<typeof import("../workspace-access")>()),
+  useWorkspaceAccess: () => ({
+    status: "ready",
+    authenticated: true,
+    context: { tenantId: "tenant", personId: "person", sessionId: "session" },
+  }),
+}));
 vi.mock("../leads/native-phone", async (original) => ({
   ...(await original<typeof import("../leads/native-phone")>()),
   autoCaptureStates: vi.fn(async () => []),
+  autoCaptureAnalyseNow: vi.fn(async () => true),
   autoCaptureStatus: vi.fn(async () => null),
   autoCaptureSetup: vi.fn(),
   setupStatus: vi.fn(async () => null),
@@ -686,6 +696,31 @@ it("names the fix 3 minutes after a folder phone's call with no recording", () =
       now,
     )?.label,
   ).toBe("Waiting to upload");
+});
+it("analyses the matched recording on this call from the lead row", async () => {
+  vi.mocked(autoCaptureStates).mockResolvedValue([
+    { eventId: "other", id: "other-job", state: "waiting", canAnalyse: true },
+    { eventId: "event", id: "matched-job", state: "waiting", canAnalyse: true },
+  ]);
+  vi.mocked(readCaptureGuard).mockResolvedValue({
+    generated_at: "2026-12-13",
+    rates: [],
+    calls: [serverCall({ state: "missing" })],
+  });
+  await render(
+    <AutoCaptureState eventId="event" connected confirmation="call_log" />,
+  );
+  expect(host.textContent).toContain("Recording: arrived");
+  const analyse = [...host.querySelectorAll("button")].find(
+    (button) => button.textContent === "Analyse this call’s recording",
+  );
+  expect(analyse).toBeDefined();
+  await act(async () => analyse?.click());
+  expect(autoCaptureAnalyseNow).toHaveBeenCalledExactlyOnceWith(
+    "matched-job",
+    "event",
+    "tenant:person",
+  );
 });
 it("picks the folder only when none of the known folders is on the phone", () => {
   const setup = (states: string[], folderPicked = false) =>
