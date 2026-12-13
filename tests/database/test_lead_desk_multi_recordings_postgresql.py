@@ -10,18 +10,20 @@ seller adds only their own uploads; a manager adds anyone's.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import asyncio
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
 import httpx
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from ac_platform.conversation_intelligence.acquisition_models import (
     ConversationAcquisitionUsage,
 )
 from ac_platform.lead_desk import recording_guard
+from ac_platform.lead_desk.models import LeadEvent
 from ac_platform.tenancy.models import Membership
 from tests.database.test_conversation_postgresql import run, seed
 from tests.database.test_conversation_submission_http_postgresql import ORIGIN, _setup
@@ -150,6 +152,157 @@ def test_a_lead_takes_a_second_calls_recording_from_another_number(
                 assert mine.status_code == 200, mine.text
                 assert len(_recordings(mine.json())) == 4
                 assert theirs not in {e["submission_id"] for e in _recordings(mine.json())}
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_oneplus_after_call_recording_joins_the_confirmed_call(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            await _organisation(setup)
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+                made = await client.post(
+                    f"{BASE}/leads",
+                    json={
+                        "command_id": str(uuid4()),
+                        "name": "Fictional OnePlus lead",
+                        "phone": "9800000052",
+                        "assign": "me",
+                    },
+                    headers=WRITE,
+                )
+                assert made.status_code == 201, made.text
+                lead = made.json()["lead"]["lead_id"]
+                device = str(uuid4())
+                pin = "392be2b0-0000-4000-8000-000000000001"
+                start = datetime.now(UTC) - timedelta(minutes=2)
+                row = {
+                    "log_id": "1530",
+                    "number": "9800000052",
+                    "started_at": start.isoformat(),
+                    "duration_seconds": 35,
+                    "direction": "outgoing",
+                    "in_app": True,
+                    "app_call_id": pin,
+                    "lead_id": lead,
+                    "confirmation": "call_log",
+                    "raw_type": 100,
+                }
+
+                async def log(provider_row: dict[str, Any]) -> str:
+                    logged = await client.post(
+                        f"{BASE}/phone-log",
+                        json={"device_id": device, "calls": [provider_row]},
+                        headers=WRITE,
+                    )
+                    assert logged.status_code == 200, logged.text
+                    return str(logged.json()["calls"][0]["event_id"])
+
+                async def attach(body: dict[str, Any]) -> httpx.Response:
+                    return await client.post(
+                        f"{BASE}/leads/{lead}/recordings", json=body, headers=WRITE
+                    )
+
+                # The browser intent arrives before the provider supplies the real start.
+                intent = await client.post(
+                    f"{BASE}/leads/{lead}/calls/phone",
+                    json={
+                        "command_id": pin,
+                        "tracked_started_at": (start - timedelta(seconds=110)).isoformat(),
+                    },
+                    headers=WRITE,
+                )
+                assert intent.status_code == 200, intent.text
+                call_id = await log(row)
+                dial = next(event for event in intent.json()["events"] if event["kind"] == "call")
+                assert call_id == dial["event_id"]
+                picked = {
+                    "command_id": str(uuid4()),
+                    "submission_id": await _upload(setup, "oneplus-app-call"),
+                    "app_call": {"app_call_id": pin, "started_at": start.isoformat()},
+                }
+                # Concurrent retries reuse the same attachment and never add a second call row.
+                for reply in await asyncio.gather(attach(picked), attach(picked)):
+                    assert reply.status_code == 200, reply.text
+                    detail = reply.json()
+                    assert detail["lead"]["calls"] == 1
+                    events = [event for event in detail["events"] if event["kind"] == "call"]
+                    assert len(events) == 1
+                    assert events[0]["event_id"] == call_id
+                    assert events[0]["app_call_id"] == pin
+                    assert events[0]["submission_id"] == picked["submission_id"]
+                    assert events[0]["duration_seconds"] == 35
+                    assert events[0]["confirmation"] == "call_log"
+                    assert events[0]["connected"] is True
+
+                # Without a pin, the 90-second match uses provider time, not the intent's time.
+                by_time = {
+                    **picked,
+                    "command_id": str(uuid4()),
+                    "app_call": {"started_at": start.isoformat()},
+                }
+                matched = await attach(by_time)
+                assert matched.status_code == 200, matched.text
+                assert [event["event_id"] for event in _recordings(matched.json())] == [call_id]
+
+                # A quick redial makes the time-only request ambiguous. A different pin must
+                # never claim either call. Both refusals leave the original recording alone.
+                redial = await log(
+                    {
+                        **row,
+                        "log_id": "1531",
+                        "app_call_id": str(uuid4()),
+                        "started_at": (start + timedelta(seconds=50)).isoformat(),
+                    }
+                )
+                assert redial != call_id
+                other_audio = await _upload(setup, "oneplus-different-call")
+                for app_call in (
+                    {"started_at": start.isoformat()},
+                    {"started_at": start.isoformat(), "app_call_id": str(uuid4())},
+                    {"started_at": (start - timedelta(minutes=8)).isoformat()},
+                ):
+                    refused = await attach(
+                        {
+                            "command_id": str(uuid4()),
+                            "submission_id": other_audio,
+                            "app_call": app_call,
+                        }
+                    )
+                    assert refused.status_code == 409, refused.text
+                async with setup.sessions() as db:
+                    attachments = (
+                        await db.scalars(
+                            select(LeadEvent).where(
+                                LeadEvent.lead_id == UUID(lead),
+                                LeadEvent.data["recording"].as_boolean().is_(True),
+                            )
+                        )
+                    ).all()
+                    assert [
+                        (item.data["for_call"], item.data["submission_id"]) for item in attachments
+                    ] == [(call_id, picked["submission_id"])]
+
+                replacement = await attach(
+                    {**picked, "command_id": str(uuid4()), "submission_id": other_audio}
+                )
+                assert replacement.status_code == 200, replacement.text
+                detail = replacement.json()
+                assert detail["lead"]["calls"] == 2
+                assert {
+                    event["event_id"] for event in detail["events"] if event["kind"] == "call"
+                } == {call_id, redial}
+                assert [
+                    (event["event_id"], event["submission_id"]) for event in _recordings(detail)
+                ] == [(call_id, other_audio)]
         finally:
             await setup.engine.dispose()
 
