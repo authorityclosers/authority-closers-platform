@@ -68,6 +68,7 @@ from ac_platform.lead_desk.contracts import (
     ActivityKind,
     ActivityPage,
     AlertText,
+    AppCallRecordingTarget,
     Badge,
     Board,
     BoardColumn,
@@ -3091,7 +3092,6 @@ class LeadDesk:
         )
         # A recording that names its call joins that call's row (owner, 22 Oct 2026).
         joined = self._joined_recordings(events)
-        absorbed = {str(recording.id) for recording in joined.values()}
         can_edit = self.viewer.can_manage or lead.owner_person_id == self.viewer.person_id
         reps = tuple(
             RepOption(
@@ -3195,7 +3195,7 @@ class LeadDesk:
                 and not (event.data.get("via") == CALL_FILL and str(event.id) in undone)
                 and (str(event.id) not in hidden or event.actor_person_id == self.viewer.person_id)
                 and str(event.id) not in never
-                and str(event.id) not in absorbed
+                and not (event.kind == "call" and str(event.data.get("for_call")) in joined)
             ),
             can_edit=can_edit,
             can_assign=self.viewer.can_manage,
@@ -6320,23 +6320,29 @@ class LeadDesk:
         command_id: UUID,
         submission_id: UUID,
         call_event_id: UUID | None = None,
+        app_call: AppCallRecordingTarget | None = None,
     ) -> LeadDetail:
         """Puts an uploaded call recording on the lead; the call itself was already counted.
 
         With ``call_event_id`` (a call already on this lead, such as one the phone
         logged by itself) the recording joins that call in the history. The call's
         own event is never changed: this event names it, and the newest one wins.
-        Without it the recording is a call of its own: a lead holds one recording per
+        ``app_call`` resolves that same attachment from the call pin or provider time.
+        Without a target the recording is a call of its own: a lead holds one recording per
         call, as many as it had (Rajesh, 11 Dec 2026: a dropped call captured by the
         phone, then a 30-minute call from his other number uploaded by hand). The same
         audio twice is still refused (recording_guard).
         """
-        seen = await self._command_seen(command_id)
-        if seen is not None:
-            return await self.detail(seen.lead_id)
         lead = await self._lead(lead_id, lock=True)
         if not (self.viewer.can_manage or lead.owner_person_id == self.viewer.person_id):
             raise DeskError(403, "Only the lead's owner or a manager can add its call recording.")
+        seen = await self._command_seen(command_id)
+        if seen is not None:
+            if seen.lead_id != lead.id or seen.data.get("submission_id") != str(submission_id):
+                raise DeskError(409, "That upload id was used for another recording.")
+            return await self.detail(lead.id)
+        if app_call is not None:
+            call_event_id = await self._app_call_recording_target(lead.id, app_call)
         data: dict[str, Any] = {
             "submission_id": str(submission_id),
             "simulated": False,
@@ -6365,6 +6371,68 @@ class LeadDesk:
         self._event(lead, "call", data, actor=self.viewer.person_id, command_id=command_id)
         await self.db.flush()
         return await self.detail(lead.id)
+
+    async def _app_call_recording_target(
+        self, lead_id: UUID, target: AppCallRecordingTarget
+    ) -> UUID:
+        from .call_evidence import call_started_at, project_events
+
+        calls = select(LeadEvent).where(
+            LeadEvent.tenant_id == self.tenant_id,
+            LeadEvent.lead_id == lead_id,
+            LeadEvent.actor_person_id == self.viewer.person_id,
+            LeadEvent.kind == "call",
+        )
+        if target.app_call_id is not None:
+            pinned = await self.db.scalar(
+                calls.where(LeadEvent.data["app_call_id"].as_string() == str(target.app_call_id))
+            )
+            if pinned is not None:
+                if str(pinned.id) in await self._private_calls(lead_id=lead_id):
+                    raise DeskError(409, "This call is private.")
+                return pinned.id
+            claimed = await self._command_seen(target.app_call_id)
+            if claimed is not None:
+                raise DeskError(409, "This recording belongs to another call.")
+
+        # Provider evidence can move a tracked call's projected start by up to two minutes.
+        # Search that extra range, then use the measured start for the 90-second match.
+        window = timedelta(seconds=90)
+        start = target.started_at
+        nearby = (
+            await self.db.scalars(
+                calls.where(
+                    LeadEvent.created_at >= start - window - DIAL_MATCH,
+                    LeadEvent.created_at <= start + window + DIAL_MATCH,
+                )
+            )
+        ).all()
+        candidates = [
+            event
+            for event in nearby
+            if not (event.data.get("recording") or event.data.get("simulated"))
+            and not (target.app_call_id and event.data.get("app_call_id"))
+            and event.data.get("direction") in {None, "outgoing"}
+        ]
+        evidence = await project_events(self.db, self.tenant_id, candidates)
+        matches = [
+            event
+            for event in candidates
+            if (measured := evidence[event.id]).get("confirmation") == "call_log"
+            and call_seconds(measured) > 0
+            and abs(call_started_at(measured, event.created_at) - start) <= window
+        ]
+        if len(matches) > 1:
+            raise DeskError(
+                409, "More than one call matches this recording. Open the right call to attach it."
+            )
+        if not matches:
+            raise DeskError(
+                409, "The phone's call hasn't synced yet. Try again after it appears on the lead."
+            )
+        if str(matches[0].id) in await self._private_calls(lead_id=lead_id):
+            raise DeskError(409, "This call is private.")
+        return matches[0].id
 
     # ----- calls the phone logged by itself (UX study item 5) -----------------------
 

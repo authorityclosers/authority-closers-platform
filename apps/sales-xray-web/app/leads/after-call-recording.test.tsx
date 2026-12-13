@@ -1,7 +1,11 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AutoCaptureItem, NativeCall } from "./native-phone";
+import type {
+  AutoCaptureItem,
+  NativeCall,
+  PendingRecordings,
+} from "./native-phone";
 
 const phone = vi.hoisted(() => ({
   inApp: true,
@@ -12,6 +16,19 @@ const phone = vi.hoisted(() => ({
   account: { tenantId: "tenant", personId: "person", sessionId: "session" },
   read: vi.fn<() => Promise<AutoCaptureItem[] | null>>(),
   decline: vi.fn<() => Promise<boolean | null>>(),
+  pending: vi.fn<() => Promise<PendingRecordings | null>>(),
+  logStatus:
+    vi.fn<() => Promise<import("./native-phone").CallLogStatus | null>>(),
+  setupOpen: vi.fn<() => Promise<boolean>>(),
+  upload: vi.fn<typeof import("./simulated-call").runRecordingUpload>(),
+}));
+vi.mock("./simulated-call", async (load) => ({
+  ...(await load<typeof import("./simulated-call")>()),
+  readUploadPolicy: async () => ({
+    title: "Recording terms",
+    description: "Test",
+  }),
+  runRecordingUpload: phone.upload,
 }));
 vi.mock("../workspace-access", () => ({
   useWorkspaceAccess: () => ({ context: phone.account }),
@@ -24,6 +41,9 @@ vi.mock("./native-phone", async (load) => ({
   readLastCall: async () => null,
   autoCaptureStatus: phone.status,
   readPhoneRecording: phone.readFile,
+  pendingRecordings: phone.pending,
+  callLogStatus: phone.logStatus,
+  setupOpen: phone.setupOpen,
   onPhoneCall: (listener: (call: NativeCall) => void) => {
     phone.listeners.add(listener);
     return () => phone.listeners.delete(listener);
@@ -33,8 +53,8 @@ vi.mock("./native-phone", async (load) => ({
 import { AfterCallRecording, recordingForCall } from "./after-call-recording";
 import { reportRows, WrapUpFrame } from "./wrap-up";
 import { trackFor } from "./auto-capture-state";
-import { LeadCard, LeadSheet } from "./lead-sheet";
-import type { LeadDetail } from "./leads-client";
+import { CallOutcome, LeadCard, LeadSheet } from "./lead-sheet";
+import type { LeadDetail, LeadEvent } from "./leads-client";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -85,7 +105,11 @@ beforeEach(() => {
     sessionId: "session",
   };
   phone.read.mockReset().mockResolvedValue([{ ...job }]);
+  phone.pending.mockReset().mockResolvedValue(null);
   phone.decline.mockReset().mockResolvedValue(true);
+  phone.logStatus.mockReset().mockResolvedValue(null);
+  phone.setupOpen.mockReset().mockResolvedValue(true);
+  phone.upload.mockReset().mockImplementation(async ({ lead }) => lead);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -99,6 +123,182 @@ afterEach(async () => {
 });
 
 describe("the after-call recording choice", () => {
+  const onePlus = {
+    ...call,
+    appCallId: "392be2b0-0000-4000-8000-000000000001",
+    startedMs: Date.parse("2026-12-13T14:56:06Z"),
+    durationSeconds: 35,
+    confirmation: "call_log",
+  };
+  const original = {
+    kind: "call",
+    event_id: "b0db97c4-0000-4000-8000-000000000001",
+    app_call_id: onePlus.appCallId,
+    at: new Date(onePlus.startedMs).toISOString(),
+    connected: true,
+    duration_seconds: 35,
+    confirmation: "call_log",
+  } as LeadEvent;
+  const leadDetail = {
+    lead: {
+      lead_id: call.leadId,
+      revision: 1,
+      name: "Ravi Fictional",
+      stage: "new",
+      stage_label: "New",
+      source: "manual",
+      source_label: "Added by hand",
+      calls: 1,
+      attempts: 1,
+    },
+    fields: [],
+    source_fields: [],
+    events: [original],
+    can_edit: true,
+    can_assign: false,
+    reps: [],
+    call_mode: "phone",
+  } as unknown as LeadDetail;
+
+  it.each(["found on the phone", "picked from files"])(
+    "passes the same 35-second call pin when its recording is %s",
+    async (source) => {
+      Element.prototype.scrollIntoView = () => undefined;
+      const file = new File(["synthetic"], "call.mp3", { type: "audio/mpeg" });
+      const found = {
+        source: "tree:synthetic",
+        name: file.name,
+        size: file.size,
+        durationMs: 31_000,
+        ext: "mp3",
+        mime: file.type,
+        supported: true,
+      };
+      phone.readFile.mockResolvedValue(file);
+      phone.pending.mockResolvedValue({
+        items: [
+          {
+            eventId: "previous-call",
+            leadId: onePlus.leadId,
+            startedMs: onePlus.startedMs - 20_000,
+            seconds: 13,
+            direction: "outgoing",
+            recording: { ...found, name: "previous-call.mp3" },
+            looking: false,
+          },
+        ],
+        needsAllFiles: false,
+        allFilesSupported: false,
+      });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => Response.json({}, { status: 404 })),
+      );
+      await act(async () =>
+        root.render(
+          <LeadCard
+            detail={leadDetail}
+            me={{
+              person_id: "person",
+              name: "Test",
+              role: "member",
+              can_manage: false,
+            }}
+            onChanged={() => undefined}
+            outcome={null}
+            afterCall={{ step: "recording" }}
+            phoneCall={{
+              ...onePlus,
+              recording: source === "found on the phone" ? found : null,
+            }}
+          />,
+        ),
+      );
+      expect(host.textContent).toContain("Tried 1 time, talked once");
+      expect(host.textContent).not.toContain("previous-call.mp3");
+      const action = (label: string) =>
+        [...host.querySelectorAll("button")].find((item) =>
+          item.textContent?.includes(label),
+        )!;
+      if (source === "found on the phone") {
+        await act(async () => action("Analyse this call's recording").click());
+      } else {
+        const input = host.querySelector<HTMLInputElement>(
+          'input[aria-label="Add the recording"]',
+        )!;
+        Object.defineProperty(input, "files", { value: [file] });
+        await act(async () =>
+          input.dispatchEvent(new Event("change", { bubbles: true })),
+        );
+      }
+      const analyse = action("Analyse the call");
+      expect(analyse.disabled).toBe(true);
+      expect(phone.upload).not.toHaveBeenCalled();
+      const terms = [
+        ...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+      ].find((input) =>
+        input.parentElement?.textContent?.includes("customer knows"),
+      )!;
+      await act(async () => terms.click());
+      await act(async () => analyse.click());
+      expect(phone.upload).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          file,
+          consent: "accepted",
+          appCall: { app_call_id: onePlus.appCallId, started_at: original.at },
+        }),
+      );
+    },
+  );
+
+  it.each([false, true])(
+    "checks the actual call history grant (%s)",
+    async (historyAccess) => {
+      phone.logStatus.mockResolvedValue({
+        on: false,
+        access: false,
+        historyAccess,
+        sims: [],
+        sim: "",
+        lastSyncMs: null,
+        lastLogged: 0,
+        state: "never",
+      });
+      await act(async () =>
+        root.render(
+          <CallOutcome
+            detail={leadDetail}
+            submitLabel="Save"
+            heard={{
+              ...onePlus,
+              confirmation: "not_confirmed",
+              connected: null,
+            }}
+            attention={false}
+            beforeSave={async () => leadDetail}
+            onSaved={() => undefined}
+          />,
+        ),
+      );
+      const settings = [...host.querySelectorAll("button")].find(
+        (item) => item.textContent === "Open app settings",
+      );
+      if (historyAccess) {
+        expect(host.textContent).toContain(
+          "Your phone did not say whether the call was answered",
+        );
+        expect(settings).toBeUndefined();
+      } else {
+        expect(host.textContent).toContain("Call history is off");
+        expect(host.textContent).not.toContain(
+          "Your phone did not say whether the call was answered",
+        );
+        await act(async () => settings!.click());
+        expect(phone.setupOpen).toHaveBeenCalledExactlyOnceWith("appSettings");
+      }
+    },
+  );
+
   it("shows the file's duration and confirms only the native decline acknowledgement", async () => {
     const fetch = vi.spyOn(globalThis, "fetch");
     await show();
@@ -471,6 +671,23 @@ describe("after-call queue correlation", () => {
 });
 
 describe("the saved report message after a local choice", () => {
+  it("asks for Analyse when there is no upload, even if the server expects a file", () => {
+    const server = { state: "waiting", recording_expected: true } as Parameters<
+      typeof trackFor
+    >[1];
+    for (const track of [null, trackFor(null, server)]) {
+      expect(reportRows(track, "Ravi").title).toBe(
+        "Tap Analyse to get the report",
+      );
+      expect(reportRows(track, "Ravi").rows).toEqual([]);
+    }
+    const queued = trackFor(job, server);
+    expect(reportRows(queued, "Ravi").title).toBe(
+      "Recording queued for upload",
+    );
+    const held = trackFor({ ...job, state: "held", hold: "consent" }, server);
+    expect(reportRows(held, "Ravi").title).toBe("Recording upload is paused");
+  });
   it("does not promise a report for a declined recording", () => {
     const track = trackFor({ ...job, state: "cancelled" }, null, false);
     expect(reportRows(track, "Ravi")).toEqual({

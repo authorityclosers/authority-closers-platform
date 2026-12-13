@@ -714,6 +714,8 @@ export type CallLogStatus = {
   on: boolean;
   /** The phone lets Sales Xray read its call history. */
   access: boolean;
+  /** Android's READ_CALL_LOG grant. Older apps only report combined access. */
+  historyAccess?: boolean;
   sims: CallLogSim[];
   /** The work SIM; "" means every SIM. */
   sim: string;
@@ -741,6 +743,11 @@ export function parseCallLog(raw: unknown): CallLogStatus | null {
   return {
     on: value.on,
     access: value.access === true,
+    ...(typeof value.historyAccess === "boolean"
+      ? { historyAccess: value.historyAccess }
+      : value.access === false && value.state === "no_access"
+        ? { historyAccess: false }
+        : {}),
     sims,
     sim: text(value.sim),
     lastSyncMs:

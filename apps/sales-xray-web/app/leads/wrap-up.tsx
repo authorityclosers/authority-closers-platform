@@ -196,11 +196,11 @@ export function reportRows(
       rows: [],
       line: `More than one file matched. Add the right recording on ${first}'s page to get a report.`,
     };
-  if (!track || track.done < 0)
+  if (!track || track.done < 0 || track.recording === "waiting")
     return {
-      title: onItsWay,
+      title: "Tap Analyse to get the report",
       rows: [],
-      line: `Ready about 2 min after the recording arrives, on ${first}'s page and in Reports.`,
+      line: `Open the recording on ${first}'s page to start analysis.`,
     };
   if (track.done >= 6)
     return {
@@ -227,15 +227,13 @@ export function reportRows(
       rows: [],
       line: `So there is no report yet. You can add the recording on ${first}'s page.`,
     };
-  if (track.recording === "waiting")
+  if (track.done === 2)
     return {
-      title: onItsWay,
-      rows: [
-        { label: "Looking for the recording", state: "now" },
-        { label: "Upload", state: "wait" },
-        { label: reading, state: "wait" },
-      ],
-      line: null,
+      title: track.stuck
+        ? "Recording upload is paused"
+        : "Recording queued for upload",
+      rows: [],
+      line: track.stuck ? track.label : null,
     };
   if (track.done >= 4)
     return {
@@ -349,6 +347,7 @@ export function WrapUpDone({
   saved,
   talked,
   reportExpected,
+  appCallId,
   onCallNext,
   onUndo,
   onBack,
@@ -357,16 +356,21 @@ export function WrapUpDone({
   /** Take the answer back, while the server allows it (the corner card's Undo, here). */
   onUndo?: () => void;
   talked: boolean;
-  /** A call the phone records: its report follows by itself. */
+  /** Show recording and report status for the saved phone call. */
   reportExpected: boolean;
+  appCallId?: string;
   onCallNext?: () => void;
   onBack: () => void;
 }) {
   const first = saved.lead.name.split(" ")[0] ?? saved.lead.name;
   // The call just saved: the newest call on the lead's history.
   const callId =
-    saved.events.find((event) => event.kind === "call" && event.event_id)
-      ?.event_id ?? null;
+    saved.events.find(
+      (event) =>
+        event.kind === "call" &&
+        event.event_id &&
+        (!appCallId || event.app_call_id === appCallId),
+    )?.event_id ?? null;
   return (
     <section className={styles.done} aria-labelledby="wrap-up-done">
       <CheckCircle2 className={styles.doneMark} size={40} aria-hidden="true" />

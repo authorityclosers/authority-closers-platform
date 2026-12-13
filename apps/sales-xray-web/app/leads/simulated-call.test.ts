@@ -83,7 +83,11 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const upload = (attempt = "try-1", callEventId: string | null = "event-1") =>
+const upload = (
+  attempt = "try-1",
+  callEventId: string | null = "event-1",
+  appCall?: Parameters<typeof runRecordingUpload>[0]["appCall"],
+) =>
   runRecordingUpload({
     lead: LEAD,
     file: new File(["fictional audio"], "call.m4a", { type: "audio/mp4" }),
@@ -92,6 +96,7 @@ const upload = (attempt = "try-1", callEventId: string | null = "event-1") =>
     signal: new AbortController().signal,
     attempt,
     callEventId,
+    appCall,
   });
 
 it("uploads the seller's own recording, puts it on the lead and starts its analysis", async () => {
@@ -130,6 +135,18 @@ it("finds a try that was already saved instead of sending it again", async () =>
   await upload();
   expect(sent.filter((item) => item.method === "PUT")).toEqual([]);
   expect(vi.mocked(startAnalysis)).toHaveBeenCalledTimes(2);
+});
+
+it("sends the app call pin and start time on the recording attachment request", async () => {
+  const appCall = {
+    app_call_id: "392be2b0-0000-4000-8000-000000000001",
+    started_at: "2026-12-13T14:56:06.000Z",
+  };
+  await upload("tracked", null, appCall);
+  const attach = sent.find((item) => item.url.endsWith("/recordings"));
+  const body = JSON.parse(String(attach?.body));
+  expect(body.app_call).toEqual(appCall);
+  expect(body).not.toHaveProperty("call_event_id");
 });
 
 it("puts the call on the lead once, however often an attempt is tried", async () => {
