@@ -46,7 +46,7 @@ export function LessonVideo({ id }: { id: string }) {
       // A browser without media playback keeps the controls to start it.
     }
   }, [playing]);
-  if (!file) return null;
+  if (!file?.src || !file.poster) return null;
   return (
     <figure className={styles.video} data-lesson-video={id}>
       <div className={styles.frame}>

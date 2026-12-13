@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from contextlib import suppress
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import uuid4
@@ -42,6 +41,8 @@ from ac_platform.ask_dipak.models import SalesXrayAskDipakLibraryVersion as Vers
 OFF: dict[str, Any] = {"enabled": False, "videos": {}}
 MAX_SECONDS = 600
 MAX_URL = 300
+# OB03 stays without media until the content owner approves a new take.
+_WITHDRAWN_LESSONS = frozenset({"OB03"})
 # A same-origin path ("/dev-media/...") or an https address; never "//host" or "..".
 _URL = re.compile(r"^(/(?!/)[A-Za-z0-9._~/-]+|https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~%/-]*)?)$")
 _VIDEO = (".mp4",)
@@ -74,7 +75,7 @@ def _recording(lesson: str, seconds: int, clips: Any) -> dict[str, Any]:
         raise VideoError(f"invalid answer clip metadata for {lesson}: {fields}") from None
     if recording.seconds != seconds:
         raise VideoError(f"answer clip recording duration differs from the video for {lesson}")
-    return recording.model_dump(exclude_none=True)
+    return recording.model_dump(mode="json", exclude_none=True)
 
 
 def check_video(
@@ -83,6 +84,8 @@ def check_video(
     """One lesson's video as stored and served, or VideoError."""
     if lesson not in catalogue.QUESTION_IDS:
         raise VideoError(f"{lesson} is not one of Dipak's questions")
+    if lesson in _WITHDRAWN_LESSONS:
+        raise VideoError(f"{lesson} has no approved video take")
     if isinstance(seconds, bool) or not isinstance(seconds, int) or not 1 <= seconds <= MAX_SECONDS:
         raise VideoError(f"seconds must be a whole number from 1 to {MAX_SECONDS}")
     video: dict[str, Any] = {
@@ -106,16 +109,16 @@ def state_of(source: Any) -> dict[str, Any]:
             if not isinstance(video, Mapping):
                 raise VideoError("not a video")
             checked = check_video(
-                lesson, video.get("src"), video.get("poster"), video.get("seconds")
+                lesson,
+                video.get("src"),
+                video.get("poster"),
+                video.get("seconds"),
+                clips=video.get("answer_clips"),
             )
+            if "answer_clips" in video and "answer_clips" not in checked:
+                raise VideoError("empty answer clip metadata")
         except VideoError:
             continue
-        if "answer_clips" in video:
-            # Retain the approved full lesson if its optional clip metadata is unreadable.
-            with suppress(VideoError):
-                checked["answer_clips"] = _recording(
-                    lesson, checked["seconds"], video["answer_clips"]
-                )
         videos[lesson] = checked
     return {"enabled": raw.get("enabled") is True, "videos": dict(sorted(videos.items()))}
 
@@ -134,24 +137,63 @@ async def current(db: AsyncSession) -> dict[str, Any]:
     return state_of(row)
 
 
-def _with_clips(video: dict[str, Any], base: str | None) -> dict[str, Any]:
-    legacy = {key: value for key, value in video.items() if key != "answer_clips"}
+def _with_clips(video: dict[str, Any], base: str | None) -> dict[str, Any] | None:
     recording = video.get("answer_clips")
-    if not recording or not base or base.startswith("//") or "%" in base:
-        return legacy
+    if recording is None:
+        return video
+    if not base or base.startswith("//") or "%" in base:
+        return None
     prefix = base.rstrip("/")
     try:
-        src = _url(f"{prefix}/{recording['src']}", _VIDEO, "src")
-        poster = _url(f"{prefix}/{recording['poster']}", _POSTER, "poster")
-        clips = [
-            {**clip, "poster": _url(f"{prefix}/{clip['poster']}", _POSTER, "clip poster")}
-            if "poster" in clip
-            else clip
+        approved = [
+            clip
             for clip in recording["clips"]
+            if clip["approval_state"] == "approved" and clip["video_source"] != "none"
         ]
+        # Only independently cut files can play while the shared asset contains unapproved
+        # material. Hiding a timestamp or player control cannot restrict access to the MP4.
+        shared = (
+            len(approved) == len(recording["clips"])
+            and recording["video_source"] != "none"
+            and all("src" not in clip for clip in approved)
+        )
+        clips = []
+        for clip in approved:
+            if not shared and "src" not in clip:
+                continue
+            media = dict(clip)
+            if "src" in media:
+                media["src"] = _url(f"{prefix}/{media['src']}", _VIDEO, "clip src")
+            if "poster" in media:
+                media["poster"] = _url(f"{prefix}/{media['poster']}", _POSTER, "clip poster")
+            clips.append(media)
+        if not clips:
+            return None
+        result = {
+            "seconds": recording["seconds"],
+            "video_source": recording["video_source"],
+            "title": recording["title"],
+            "clips": clips,
+        }
+        if shared:
+            return {
+                **result,
+                "src": _url(f"{prefix}/{recording['src']}", _VIDEO, "src"),
+                "poster": _url(f"{prefix}/{recording['poster']}", _POSTER, "poster"),
+                "transcript": recording["transcript"],
+            }
+        return {
+            **result,
+            "transcript": [
+                line
+                for line in recording["transcript"]
+                if any(
+                    clip["start"] <= line["start"] <= line["end"] <= clip["end"] for clip in clips
+                )
+            ],
+        }
     except VideoError:
-        return legacy
-    return {**recording, "src": src, "poster": poster, "clips": clips}
+        return None
 
 
 async def served(db: AsyncSession, *, clips_base_url: str | None = None) -> dict[str, Any]:
@@ -159,7 +201,11 @@ async def served(db: AsyncSession, *, clips_base_url: str | None = None) -> dict
     state = await current(db)
     if not state["enabled"]:
         return {}
-    return {lesson: _with_clips(video, clips_base_url) for lesson, video in state["videos"].items()}
+    return {
+        lesson: deliverable
+        for lesson, video in state["videos"].items()
+        if (deliverable := _with_clips(video, clips_base_url)) is not None
+    }
 
 
 async def record(
@@ -172,12 +218,18 @@ async def record(
     now: datetime,
 ) -> dict[str, Any]:
     """Append the newest lessons again with ``state`` as their videos; the caller's transaction
-    takes the library lock before reading the old state and commits or rolls back. Returns before
-    and after; nothing is written when they are equal."""
+    takes the library lock before reading the old state and commits or rolls back. A stored
+    withdrawal is superseded even when it has already disappeared from the effective state."""
     after = state_of({library.VIDEOS: state})
     newest = await _newest(db)
-    before = state_of(newest.source if newest is not None else None)
-    if before == after:
+    old_source = newest.source if newest is not None else None
+    before = state_of(old_source)
+    raw_state = old_source.get(library.VIDEOS) if isinstance(old_source, Mapping) else None
+    raw_videos = raw_state.get("videos") if isinstance(raw_state, Mapping) else None
+    has_withdrawn = isinstance(raw_videos, Mapping) and not _WITHDRAWN_LESSONS.isdisjoint(
+        raw_videos
+    )
+    if before == after and not has_withdrawn:
         return {"status": "already_set", "before": before, "after": before}
     if newest is not None:
         lessons = dict(newest.lessons)

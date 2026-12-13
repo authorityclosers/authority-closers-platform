@@ -63,10 +63,14 @@ Ask Dipak (the whole platform; no --tenant-id):
     ask-dipak remove-video --lesson Q              that lesson shows no video
 Each change appends Dipak's lessons again with the new videos (ask_dipak/videos.py), so the
 history stays; the app sees it at its next visit.
-The optional file uses the review JSON shape {"videos": {"Q": {...}}}, with locally produced
-transcript lines and clip timings for the approved recording. In this file, src and poster
-are object keys relative to AC_ASK_DIPAK_ANSWER_CLIPS_MEDIA_BASE_URL. The URL arguments are
-the full lesson's existing addresses. The API defaults to AC_ASK_DIPAK_ANSWER_CLIPS_ENABLED=false.
+The optional file uses {"videos": {"Q": {...}}}, with locally produced transcript lines,
+clip timings and video_source on the lesson and each clip. Each clip also records voice and
+approval_state. To serve an approved clip requires approved_by "dipak" and an approved_at
+timestamp with a timezone. AI-character clips use voice "clone". The file's src and poster
+values are object keys relative to AC_ASK_DIPAK_ANSWER_CLIPS_MEDIA_BASE_URL. A shared recording
+is available after every clip is approved. With standalone cuts, give each clip to be
+published a distinct src for its independently cut file starting at zero. The API defaults
+to AC_ASK_DIPAK_ANSWER_CLIPS_ENABLED=false.
 
 Leads (--tenant-id T):
     leads list [--search S] [--where-* ...] [--names] [--offset N] [--limit N]

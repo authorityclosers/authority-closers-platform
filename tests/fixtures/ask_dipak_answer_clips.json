@@ -1,0 +1,43 @@
+{
+  "videos": {
+    "PB03": {
+      "src": "synthetic/practice.mp4",
+      "poster": "synthetic/practice.jpg",
+      "seconds": 61,
+      "video_source": "recorded",
+      "title": "Synthetic practice lesson",
+      "transcript": [
+        {"start": 0, "end": 5, "text": "Clarify the budget. कीमत पूछिए।"},
+        {"start": 10, "end": 15, "text": "Confirm the next step."}
+      ],
+      "clips": [
+        {
+          "id": "clarify-budget",
+          "start": 0,
+          "end": 6,
+          "title": "Clarify the budget",
+          "keywords": ["budget", "कीमत"],
+          "primary": true,
+          "poster": "synthetic/budget.jpg",
+          "voice": "own",
+          "video_source": "recorded",
+          "approval_state": "approved",
+          "approved_by": "dipak",
+          "approved_at": "2026-12-13T12:36:00Z"
+        },
+        {
+          "id": "next-step",
+          "start": 10,
+          "end": 16,
+          "title": "Confirm the next step",
+          "keywords": ["next step"],
+          "voice": "own",
+          "video_source": "recorded",
+          "approval_state": "approved",
+          "approved_by": "dipak",
+          "approved_at": "2026-12-13T12:36:00Z"
+        }
+      ]
+    }
+  }
+}

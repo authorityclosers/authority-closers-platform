@@ -24,9 +24,9 @@ const PB03 = {
   poster: "/dev-media/ask-dipak/lessons/pb03-lesson-poster.jpg",
   seconds: 61,
 };
-const OB03 = {
-  src: "https://media.example.test/ob03-lesson.mp4",
-  poster: "https://media.example.test/ob03-lesson-poster.jpg",
+const DM02 = {
+  src: "https://media.example.test/synthetic-lesson.mp4",
+  poster: "https://media.example.test/synthetic-lesson-poster.jpg",
   seconds: 55,
 };
 
@@ -96,7 +96,7 @@ describe("LessonVideo: only approved videos, behind the server's switch (owner, 
 
   it("shows nothing for a lesson without an approved video", async () => {
     serve({ videos: { PB03 } });
-    await draw("DM02");
+    await draw("OB03");
     expect(host.innerHTML).toBe("");
   });
 
@@ -113,11 +113,11 @@ describe("LessonVideo: only approved videos, behind the server's switch (owner, 
   });
 
   it("plays only after a tap, with the phone's controls and never on its own", async () => {
-    serve({ videos: { OB03 } });
-    await draw("OB03");
+    serve({ videos: { DM02 } });
+    await draw("DM02");
     act(() => host.querySelector("button")?.click());
     const video = host.querySelector("video");
-    expect(video?.getAttribute("src")).toBe(OB03.src);
+    expect(video?.getAttribute("src")).toBe(DM02.src);
     expect(video?.hasAttribute("controls")).toBe(true);
     expect(video?.hasAttribute("autoplay")).toBe(false);
     expect(host.querySelector("track")).toBeNull();
