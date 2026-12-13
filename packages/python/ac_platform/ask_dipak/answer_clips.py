@@ -5,9 +5,11 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import (
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
@@ -33,6 +35,7 @@ DisplayTitle = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
 ]
 Second = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+VideoSource = Literal["none", "recorded", "ai_character", "edit"]
 
 
 def _object_key(value: str, suffixes: tuple[str, ...]) -> str:
@@ -64,12 +67,44 @@ class LessonClip(BaseModel):
         Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
     ] = Field(max_length=40)
     primary: bool | None = None
+    src: str | None = Field(default=None, max_length=300)
     poster: str | None = Field(default=None, max_length=300)
+    voice: Literal["own", "clone"]
+    video_source: VideoSource
+    approval_state: Literal["pending", "approved", "rejected"]
+    approved_by: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = (
+        Field(default=None, max_length=120)
+    )
+    approved_at: AwareDatetime | None = Field(default=None, strict=False)
+
+    @field_validator("src")
+    @classmethod
+    def video_key(cls, value: str | None) -> str | None:
+        return _object_key(value, (".mp4",)) if value is not None else None
 
     @field_validator("poster")
     @classmethod
     def poster_key(cls, value: str | None) -> str | None:
         return _object_key(value, _IMAGE_SUFFIXES) if value is not None else None
+
+    @field_validator("approved_at", mode="before")
+    @classmethod
+    def approval_timestamp(cls, value: Any) -> Any:
+        if value is not None and not isinstance(value, str | datetime):
+            raise ValueError("expected an ISO 8601 timestamp with a timezone")
+        if isinstance(value, str):
+            return datetime.fromisoformat(value)
+        return value
+
+    @model_validator(mode="after")
+    def check_provenance(self) -> LessonClip:
+        if self.video_source == "ai_character" and self.voice != "clone":
+            raise ValueError("an AI character requires Dipak's voice clone")
+        if self.approval_state == "approved" and (
+            self.approved_by != "dipak" or self.approved_at is None
+        ):
+            raise ValueError("an approved clip requires Dipak's approval and a timestamp")
+        return self
 
 
 class Recording(BaseModel):
@@ -79,7 +114,7 @@ class Recording(BaseModel):
     src: str = Field(max_length=300)
     poster: str = Field(max_length=300)
     seconds: int = Field(gt=0)
-    recorded: Literal["dipak", "ai"]
+    video_source: VideoSource
     title: DisplayTitle
     transcript: list[TranscriptLine] = Field(min_length=1, max_length=400)
     clips: list[LessonClip] = Field(min_length=1, max_length=24)
@@ -102,6 +137,17 @@ class Recording(BaseModel):
             raise ValueError("clip is outside the recording or shorter than three seconds")
         if len({clip.id for clip in self.clips}) != len(self.clips):
             raise ValueError("clip IDs must be unique within a recording")
+        keys = [clip.src for clip in self.clips if clip.src is not None]
+        # The cut must be its own file. A fragment of the shared recording exposes the whole file.
+        if self.src in keys or len(set(keys)) != len(keys):
+            raise ValueError("each standalone clip needs a distinct object key")
+        if any(
+            clip.src is None
+            and clip.video_source != "none"
+            and clip.video_source != self.video_source
+            for clip in self.clips
+        ):
+            raise ValueError("a clip from the shared recording must have the same video source")
         return self
 
 

@@ -6,19 +6,15 @@
  * The shape, as GET /v1/sales-xray/ask-dipak/videos serves it beside a
  * lesson's video (lesson-videos.ts reads it, each part optional):
  *
- *   recorded    "dipak" when it is Dipak's own recording, "ai" when made with
- *               AI (then labelled so).
- *   transcript  [{start, end, text}]: the recording's lines with their times
- *               in seconds, Dipak's own words as said.
- *   clips       [{id, start, end, title, keywords, primary?, poster?}]: the
- *               points inside it. A clip is a time range of the same file,
- *               never a copy, so "Watch full lesson" carries on from it.
+ *   transcript  [{start, end, text}]: the approved lines on the lesson timeline.
+ *   clips       Dipak's approved points. A clip can use a time range of the
+ *               shared lesson file or its own cut, which starts at zero.
  *
  * Which clip an answer plays: the server may name it on the message
  * (`clip: {lesson_id, clip_id}`); otherwise the answer's lesson (the lesson it
  * is, or the first lesson it cites that has a video) and, inside it, the clip
  * whose keywords and words the answer shares most, else the lesson's primary
- * clip. Nothing here judges the teaching: it only points at Dipak's own words.
+ * clip.
  */
 import type { ChatMessage } from "./chat-state";
 import type { LessonVideoFile } from "./lesson-videos";
@@ -29,6 +25,8 @@ export type TranscriptLine = Readonly<{
   text: string;
 }>;
 
+export type VideoSource = "none" | "recorded" | "ai_character" | "edit";
+
 export type LessonClip = Readonly<{
   id: string;
   start: number;
@@ -36,7 +34,13 @@ export type LessonClip = Readonly<{
   title: string;
   keywords: readonly string[];
   primary?: boolean;
+  src?: string;
   poster?: string;
+  voice?: "own" | "clone";
+  video_source?: VideoSource;
+  approval_state?: "approved";
+  approved_by?: string;
+  approved_at?: string;
 }>;
 
 export type AnswerClipPick = Readonly<{
@@ -51,8 +55,21 @@ const MAX_LINES = 400;
 const MAX_CLIPS = 24;
 const MAX_TEXT = 600;
 const ID = /^[a-z0-9-]{1,40}$/;
-const POSTER =
-  /^(\/(?!\/)[\w.~/-]+|https:\/\/[\w.-]+(\/[\w.~%/-]*)?)\.(jpe?g|png|webp)$/i;
+const URL_OK = /^(\/(?!\/)[\w.~/-]+|https:\/\/[\w.-]+(\/[\w.~%/-]*)?)$/;
+
+export const mediaAddress = (value: unknown, ends: RegExp): string | null =>
+  typeof value === "string" &&
+  URL_OK.test(value) &&
+  !value.includes("..") &&
+  ends.test(value.toLowerCase())
+    ? value
+    : null;
+
+export const isVideoSource = (value: unknown): value is VideoSource =>
+  value === "none" ||
+  value === "recorded" ||
+  value === "ai_character" ||
+  value === "edit";
 
 const seconds = (value: unknown, limit: number): value is number =>
   typeof value === "number" &&
@@ -93,6 +110,8 @@ export function readClips(raw: unknown, length: number): readonly LessonClip[] {
   for (const item of raw.slice(0, MAX_CLIPS)) {
     if (typeof item !== "object" || item === null) continue;
     const clip = item as Record<string, unknown>;
+    const src = mediaAddress(clip.src, /\.mp4$/);
+    const poster = mediaAddress(clip.poster, /\.(jpe?g|png|webp)$/);
     if (
       typeof clip.id !== "string" ||
       !ID.test(clip.id) ||
@@ -100,7 +119,9 @@ export function readClips(raw: unknown, length: number): readonly LessonClip[] {
       !seconds(clip.start, length) ||
       !seconds(clip.end, length) ||
       clip.end - clip.start < 3 ||
-      !text(clip.title, 120)
+      !text(clip.title, 120) ||
+      (clip.src !== undefined && !src) ||
+      (clip.approval_state !== undefined && clip.approval_state !== "approved")
     )
       continue;
     seen.add(clip.id);
@@ -115,10 +136,22 @@ export function readClips(raw: unknown, length: number): readonly LessonClip[] {
             .slice(0, 40)
         : [],
       ...(clip.primary === true ? { primary: true } : {}),
-      ...(typeof clip.poster === "string" &&
-      POSTER.test(clip.poster) &&
-      !clip.poster.includes("..")
-        ? { poster: clip.poster }
+      ...(src ? { src } : {}),
+      ...(poster ? { poster } : {}),
+      ...(clip.voice === "own" || clip.voice === "clone"
+        ? { voice: clip.voice }
+        : {}),
+      ...(isVideoSource(clip.video_source)
+        ? { video_source: clip.video_source }
+        : {}),
+      ...(clip.approval_state === "approved"
+        ? { approval_state: clip.approval_state }
+        : {}),
+      ...(typeof clip.approved_by === "string"
+        ? { approved_by: clip.approved_by }
+        : {}),
+      ...(typeof clip.approved_at === "string"
+        ? { approved_at: clip.approved_at }
         : {}),
     });
   }

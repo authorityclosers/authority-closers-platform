@@ -13,15 +13,10 @@
  * - Its transcript piece under it, the line being said marked; a tap on a
  *   line plays from there, as in a call recording.
  * - "More from this lesson": the recording's other points, a tap away, and
- *   "Watch full lesson", which carries on in the same player.
- *
- * Labelled with what it is: Dipak's own recording (or an AI video), and the
- * pairing with this answer made by AI, not reviewed by Dipak.
+ *   "Watch full lesson" when the shared video is available.
  */
 import { Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import {
-  createContext,
-  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -44,7 +39,8 @@ export const CLIP_COPY = {
   label: "Dipak explains",
   real: "Dipak’s own recording",
   ai: "AI video",
-  picked: "Clip matched by AI · not reviewed by Dipak",
+  cloned: "Dipak’s cloned voice",
+  picked: "Clip matched automatically",
   sound: "Tap for sound",
   mute: "Mute",
   unmute: "Sound on",
@@ -59,9 +55,6 @@ export const CLIP_COPY = {
   transcript: "What Dipak says",
 } as const;
 
-/** Frames by link hold every answer's clip at one moment (review only). */
-export const ClipStillContext = createContext<ClipStill | null>(null);
-
 /** The answer's clip, when the server allows a video for its lesson. */
 export function AnswerVideo({
   message,
@@ -71,7 +64,6 @@ export function AnswerVideo({
   active: boolean;
 }) {
   const videos = useLessonVideos();
-  const still = useContext(ClipStillContext);
   const pick = useMemo(
     () => pickAnswerClip(message, videos),
     [message, videos],
@@ -82,7 +74,6 @@ export function AnswerVideo({
       key={`${pick.lesson}:${pick.clip.id}`}
       pick={pick}
       autoplay={active}
-      still={still ?? undefined}
     />
   );
 }
@@ -155,7 +146,11 @@ export function AnswerClip({
   const box = useRef<HTMLOListElement | null>(null);
   const held = useRef(false);
   const placed = useRef(false);
+  const playOnLoad = useRef(false);
   const may = useMayAutoplay(autoplay && !still);
+  const cut = !full && clip.src;
+  const mediaSrc = cut || file.src;
+  const offset = cut ? clip.start : 0;
   const range = full ? { start: 0, end: file.seconds } : clip;
   const lines = full
     ? (file.transcript ?? [])
@@ -168,7 +163,7 @@ export function AnswerClip({
 
   useEffect(() => {
     if (player.current) player.current.muted = muted;
-  }, [muted]);
+  }, [mediaSrc, muted]);
 
   // Start muted when the newest answer's card is mostly on screen; pause
   // when it scrolls away or a newer answer arrives.
@@ -181,7 +176,7 @@ export function AnswerClip({
       return;
     }
     const go = () => {
-      if (held.current || video.currentTime >= clip.end - 0.1) return;
+      if (held.current || video.currentTime + offset >= range.end - 0.1) return;
       video.muted = true;
       setMuted(true);
       start(video);
@@ -200,9 +195,9 @@ export function AnswerClip({
     );
     watch.observe(element);
     return () => watch.disconnect();
-    // The clip end is read when the card comes into view.
+    // Keep the observer attached while seeking within the same media file.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [may, still]);
+  }, [may, still, mediaSrc]);
 
   // Keep the line being said in view inside the transcript, not the page.
   useEffect(() => {
@@ -227,7 +222,7 @@ export function AnswerClip({
     setTime(to);
     setEnded(false);
     if (!video) return;
-    video.currentTime = to;
+    video.currentTime = to - offset;
     if (play) {
       held.current = false;
       start(video);
@@ -240,7 +235,7 @@ export function AnswerClip({
     if (playing) {
       held.current = true;
       video.pause();
-    } else if (ended || video.currentTime >= range.end - 0.1) {
+    } else if (ended || video.currentTime + offset >= range.end - 0.1) {
       seek(range.start, true);
     } else {
       held.current = false;
@@ -255,7 +250,7 @@ export function AnswerClip({
     if (!video) return;
     video.muted = next;
     if (!next && video.paused) {
-      if (ended || video.currentTime >= range.end - 0.1)
+      if (ended || video.currentTime + offset >= range.end - 0.1)
         seek(range.start, true);
       else {
         held.current = false;
@@ -267,6 +262,14 @@ export function AnswerClip({
   const span = Math.max(1, range.end - range.start);
   const done = Math.min(1, Math.max(0, (time - range.start) / span));
   const others = clips.filter((c) => c.id !== clip.id);
+  const provenance =
+    clip.video_source === "ai_character" || file.recorded === "ai"
+      ? CLIP_COPY.ai
+      : clip.voice === "clone"
+        ? CLIP_COPY.cloned
+        : clip.video_source === "recorded" || file.recorded === "dipak"
+          ? CLIP_COPY.real
+          : null;
 
   return (
     <section
@@ -289,9 +292,14 @@ export function AnswerClip({
       </header>
       <div className={css.stage}>
         <video
+          key={mediaSrc}
           ref={player}
           className={css.media}
-          src={`${file.src}#t=${still?.time ?? pick.clip.start}`}
+          src={
+            cut
+              ? cut
+              : file.src && `${file.src}#t=${still?.time ?? pick.clip.start}`
+          }
           poster={clip.poster ?? file.poster}
           playsInline
           muted
@@ -301,14 +309,19 @@ export function AnswerClip({
           aria-label={clip.title}
           onLoadedMetadata={(event) => {
             const video = event.currentTarget;
-            const at = still?.time ?? range.start;
+            const at = Math.max(0, (still?.time ?? range.start) - offset);
             if (Math.abs(video.currentTime - at) > 0.3) video.currentTime = at;
+            if (playOnLoad.current) {
+              playOnLoad.current = false;
+              start(video);
+            }
           }}
           onTimeUpdate={(event) => {
             const video = event.currentTarget;
             if (still) return;
-            setTime(video.currentTime);
-            if (!full && video.currentTime >= clip.end) {
+            const current = video.currentTime + offset;
+            setTime(current);
+            if (!full && current >= clip.end) {
               video.pause();
               setEnded(true);
             }
@@ -419,43 +432,57 @@ export function AnswerClip({
           ))}
         </ol>
       )}
-      <div className={css.more} aria-label={CLIP_COPY.more}>
-        <button
-          type="button"
-          className={css.chip}
-          data-strong=""
-          onClick={() => {
-            if (full) {
-              setFull(false);
-              const back =
-                time < clip.start || time >= clip.end ? clip.start : time;
-              seek(back, playing);
-            } else {
-              setFull(true);
-              const from = ended ? clip.end : time;
-              seek(from, true);
-            }
-          }}
-        >
-          {full ? CLIP_COPY.back : `${CLIP_COPY.full} · ${whole(file.seconds)}`}
-        </button>
-        {!full &&
-          others.map((other) => (
+      {(file.src || others.length > 0) && (
+        <div className={css.more} aria-label={CLIP_COPY.more}>
+          {file.src && (
             <button
-              key={other.id}
               type="button"
               className={css.chip}
+              data-strong=""
               onClick={() => {
-                setClip(other);
-                seek(other.start, true);
+                if (full) {
+                  setFull(false);
+                  const back =
+                    time < clip.start || time >= clip.end ? clip.start : time;
+                  seek(back, playing);
+                } else {
+                  setFull(true);
+                  const from = ended ? clip.end : time;
+                  seek(from, true);
+                }
               }}
             >
-              {other.title}
+              {full
+                ? CLIP_COPY.back
+                : `${CLIP_COPY.full} · ${whole(file.seconds)}`}
             </button>
-          ))}
-      </div>
+          )}
+          {!full &&
+            others.map((other) => (
+              <button
+                key={other.id}
+                type="button"
+                className={css.chip}
+                onClick={() => {
+                  setClip(other);
+                  if (other.src || cut) {
+                    held.current = false;
+                    playOnLoad.current = true;
+                    setTime(other.start);
+                    setEnded(false);
+                    setPlaying(false);
+                  } else {
+                    seek(other.start, true);
+                  }
+                }}
+              >
+                {other.title}
+              </button>
+            ))}
+        </div>
+      )}
       <p className={css.note}>
-        {file.recorded === "ai" ? CLIP_COPY.ai : CLIP_COPY.real} ·{" "}
+        {provenance && `${provenance} · `}
         {CLIP_COPY.picked}
       </p>
     </section>

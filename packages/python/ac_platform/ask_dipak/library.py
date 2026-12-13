@@ -157,12 +157,16 @@ async def record_import(
         return result
     if current.imported_at is not None and current.imported_at >= now:
         now = current.imported_at + timedelta(microseconds=1)
-    # A new import of his docs keeps the video switch and the approved videos as they were.
+    # Carry forward the current video catalogue, with withdrawn and malformed entries removed.
+    from ac_platform.ask_dipak.videos import state_of
+
     kept = await db.scalar(
         select(Version.source).order_by(Version.created_at.desc(), Version.id.desc()).limit(1)
     )
-    if isinstance(kept, Mapping) and VIDEOS in kept and VIDEOS not in source:
-        source = {**source, VIDEOS: kept[VIDEOS]}
+    if VIDEOS in source:
+        source = {**source, VIDEOS: state_of(source)}
+    elif isinstance(kept, Mapping) and VIDEOS in kept:
+        source = {**source, VIDEOS: state_of(kept)}
     row = Version(
         id=uuid4(),
         content_sha256=sha,

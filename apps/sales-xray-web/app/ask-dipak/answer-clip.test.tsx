@@ -2,11 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import sample from "../review-fixture/ask-dipak-video/ob03-video.json";
-import {
-  AI_ANSWER,
-  LESSON_ANSWER,
-} from "../review-fixture/ask-dipak-video/preview";
+import { AskDipakVideoPreview } from "../review-fixture/ask-dipak-video/preview";
 import { AnswerClip, AnswerVideo, CLIP_COPY } from "./answer-clip";
 import {
   answerLessons,
@@ -23,8 +19,76 @@ import { forgetVideos, fromServed, VIDEOS_PATH } from "./lesson-videos";
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+const approval = {
+  voice: "own",
+  video_source: "recorded",
+  approval_state: "approved",
+  approved_by: "dipak",
+  approved_at: "2026-12-13T12:36:00Z",
+};
+const sample = {
+  videos: {
+    PB03: {
+      src: "https://media.example.test/synthetic-lesson.mp4",
+      poster: "https://media.example.test/synthetic-lesson.jpg",
+      seconds: 70,
+      title: "Synthetic practice lesson",
+      video_source: "recorded",
+      transcript: [
+        { start: 2, end: 5, text: "Start with a practice question." },
+        { start: 21, end: 24, text: "Summarize the customer's needs." },
+        { start: 42, end: 45, text: "Clarify the budget." },
+        { start: 46, end: 49, text: "Ask about the spending range." },
+        { start: 50, end: 54, text: "Confirm the next step." },
+      ],
+      clips: [
+        {
+          ...approval,
+          id: "practice",
+          start: 0,
+          end: 10,
+          title: "Practice question",
+          keywords: ["practice"],
+        },
+        {
+          ...approval,
+          id: "summarize",
+          start: 20,
+          end: 28,
+          title: "Summarize their needs",
+          keywords: ["summarize"],
+        },
+        {
+          ...approval,
+          id: "clarify-budget",
+          start: 40,
+          end: 60,
+          title: "Clarify the budget",
+          keywords: ["spending range", "budget"],
+          primary: true,
+          poster: "https://media.example.test/synthetic-budget.jpg",
+        },
+      ],
+    },
+  },
+};
+const LESSON_ANSWER: ChatMessage = {
+  id: "lesson",
+  role: "assistant",
+  language: "en",
+  source: "approved",
+  lesson_id: "PB03",
+  text: "Ask about their budget and confirm the next step.",
+};
+const AI_ANSWER: ChatMessage = {
+  ...LESSON_ANSWER,
+  id: "ai",
+  source: "ai",
+  lesson_id: undefined,
+  lesson_ids: ["PB03"],
+};
 const VIDEOS = fromServed(sample);
-const OB03 = VIDEOS.OB03!;
+const PB03 = VIDEOS.PB03!;
 
 let host: HTMLDivElement;
 let root: Root;
@@ -78,17 +142,15 @@ afterEach(() => {
 });
 
 describe("the served shape: a lesson video with its transcript and clips", () => {
-  it("keeps Dipak's recording, its 33 lines and five clips", () => {
-    expect(OB03.recorded).toBe("dipak");
-    expect(OB03.title).toBe("“I will get back to you”");
-    expect(OB03.transcript).toHaveLength(33);
-    expect(OB03.clips?.map((c) => c.id)).toEqual([
-      "why-not-push",
-      "be-open",
-      "what-i-say",
-      "whats-stopping",
-      "understand-first",
+  it("keeps the transcript and approved clip provenance", () => {
+    expect(PB03.title).toBe("Synthetic practice lesson");
+    expect(PB03.transcript).toHaveLength(5);
+    expect(PB03.clips?.map((c) => c.id)).toEqual([
+      "practice",
+      "summarize",
+      "clarify-budget",
     ]);
+    expect(PB03.clips?.[0]).toMatchObject(approval);
   });
 
   it("leaves out clips it can't play: outside the recording, too short, unnamed, repeated", () => {
@@ -108,7 +170,7 @@ describe("the served shape: a lesson video with its transcript and clips", () =>
           poster: "//evil.test/a.jpg",
         },
       ],
-      182,
+      180,
     );
     expect(clips.map((c) => c.id)).toEqual(["ok", "poster"]);
     expect(clips[1]!.poster).toBeUndefined();
@@ -128,46 +190,42 @@ describe("the served shape: a lesson video with its transcript and clips", () =>
 });
 
 describe("which clip an answer plays", () => {
-  it("Dipak's OB03 answer plays 'Ask what is stopping them' (2:07-2:34)", () => {
+  it("plays the matching clip for a lesson answer", () => {
     const pick = pickAnswerClip(LESSON_ANSWER, VIDEOS);
-    expect(pick?.lesson).toBe("OB03");
-    expect(pick?.clip.id).toBe("whats-stopping");
-    expect(pick?.lines[0]?.text).toBe("लेकिन कई बार reason अलग होता है।");
-    expect(pick?.lines.at(-1)?.text).toContain("decision नहीं ले पा रहे हो");
+    expect(pick?.lesson).toBe("PB03");
+    expect(pick?.clip.id).toBe("clarify-budget");
+    expect(pick?.lines[0]?.text).toBe("Clarify the budget.");
+    expect(pick?.lines.at(-1)?.text).toContain("Confirm the next step.");
   });
 
   it("an AI answer picks from the lessons it was written from", () => {
-    expect(answerLessons(AI_ANSWER)).toEqual(["OB03"]);
-    expect(pickAnswerClip(AI_ANSWER, VIDEOS)?.clip.id).toBe("whats-stopping");
+    expect(answerLessons(AI_ANSWER)).toEqual(["PB03"]);
+    expect(pickAnswerClip(AI_ANSWER, VIDEOS)?.clip.id).toBe("clarify-budget");
   });
 
   it("matches the point the answer makes, by keywords and shared words", () => {
     const open: ChatMessage = {
       ...AI_ANSWER,
-      text: "Be transparent. No trick or technique: buyers see through it.",
+      text: "Summarize the customer's needs.",
     };
-    expect(pickAnswerClip(open, VIDEOS)?.clip.id).toBe("be-open");
-    const stopping = OB03.clips!.find((c) => c.id === "whats-stopping")!;
+    expect(pickAnswerClip(open, VIDEOS)?.clip.id).toBe("summarize");
+    const budget = PB03.clips!.find((c) => c.id === "clarify-budget")!;
     expect(
-      scoreClip(
-        stopping,
-        OB03.transcript!,
-        "Ask which part they need to consider",
-      ),
+      scoreClip(budget, PB03.transcript!, "Ask about their spending range"),
     ).toBeGreaterThanOrEqual(3);
   });
 
   it("with nothing in common, the lesson's primary clip", () => {
     const vague: ChatMessage = { ...AI_ANSWER, text: "Hmm." };
-    expect(pickAnswerClip(vague, VIDEOS)?.clip.id).toBe("whats-stopping");
+    expect(pickAnswerClip(vague, VIDEOS)?.clip.id).toBe("clarify-budget");
   });
 
   it("a clip the server names wins", () => {
     const named: ChatMessage = {
       ...LESSON_ANSWER,
-      clip: { lesson_id: "OB03", clip_id: "understand-first" },
+      clip: { lesson_id: "PB03", clip_id: "practice" },
     };
-    expect(pickAnswerClip(named, VIDEOS)?.clip.id).toBe("understand-first");
+    expect(pickAnswerClip(named, VIDEOS)?.clip.id).toBe("practice");
   });
 
   it("no clip for a question back, a user message, a lesson with no video, or no videos", () => {
@@ -178,17 +236,16 @@ describe("which clip an answer plays", () => {
       pickAnswerClip({ ...LESSON_ANSWER, role: "user" }, VIDEOS),
     ).toBeNull();
     expect(
-      pickAnswerClip({ ...LESSON_ANSWER, lesson_id: "DM02" }, VIDEOS),
+      pickAnswerClip({ ...LESSON_ANSWER, lesson_id: "OB03" }, VIDEOS),
     ).toBeNull();
     expect(pickAnswerClip(LESSON_ANSWER, null)).toBeNull();
   });
 
   it("a clip's lines are the transcript lines inside its range", () => {
-    const lines = inside(OB03.transcript!, { start: 0, end: 36.2 });
-    expect(lines[0]?.text).toBe("I will get back to you.");
-    expect(lines.at(-1)?.text).toBe(
-      "That's what we are going to see in this video.",
-    );
+    const lines = inside(PB03.transcript!, { start: 20, end: 28 });
+    expect(lines.map(({ text }) => text)).toEqual([
+      "Summarize the customer's needs.",
+    ]);
   });
 });
 
@@ -199,23 +256,30 @@ function draw(node: React.ReactNode) {
 const pick = pickAnswerClip(LESSON_ANSWER, VIDEOS)!;
 
 describe("the clip card under the answer", () => {
-  it("says what it is: the point, Dipak's own recording, matched by AI, not reviewed by Dipak", () => {
+  it("labels a point from Dipak's own recording and the automatic match", () => {
     draw(<AnswerClip pick={pick} autoplay={false} />);
-    expect(host.textContent).toContain("Ask what is stopping them");
+    expect(host.textContent).toContain("Clarify the budget");
     expect(host.textContent).toContain(
       `${CLIP_COPY.real} · ${CLIP_COPY.picked}`,
     );
-    expect(host.textContent).toContain("Watch full lesson · 3:02");
+    expect(host.textContent).toContain("Watch full lesson · 1:10");
     const video = host.querySelector("video")!;
-    expect(video.getAttribute("src")).toBe(`${OB03.src}#t=127.4`);
-    expect(video.getAttribute("poster")).toContain("clip-stopping.jpg");
+    expect(video.getAttribute("src")).toBe(`${PB03.src}#t=40`);
+    expect(video.getAttribute("poster")).toContain("synthetic-budget.jpg");
     expect(video.hasAttribute("playsinline")).toBe(true);
     expect(video.hasAttribute("controls")).toBe(false);
-    expect(host.querySelectorAll("ol button")).toHaveLength(6);
+    expect(host.querySelectorAll("ol button")).toHaveLength(3);
   });
 
   it("an AI video says so", () => {
-    const ai = { ...pick, video: { ...pick.video, recorded: "ai" as const } };
+    const ai = {
+      ...pick,
+      clip: {
+        ...pick.clip,
+        voice: "clone" as const,
+        video_source: "ai_character" as const,
+      },
+    };
     draw(<AnswerClip pick={ai} autoplay={false} />);
     expect(host.textContent).toContain(`${CLIP_COPY.ai} · ${CLIP_COPY.picked}`);
   });
@@ -257,9 +321,9 @@ describe("the clip card under the answer", () => {
     );
     expect(video.muted).toBe(false);
     expect(play).toHaveBeenCalledTimes(1);
-    const line = host.querySelectorAll<HTMLButtonElement>("ol button")[3]!;
+    const line = host.querySelectorAll<HTMLButtonElement>("ol button")[1]!;
     act(() => line.click());
-    expect(video.currentTime).toBeCloseTo(135.22, 1);
+    expect(video.currentTime).toBe(46);
     expect(play).toHaveBeenCalledTimes(2);
   });
 
@@ -268,7 +332,7 @@ describe("the clip card under the answer", () => {
       <AnswerClip
         pick={pick}
         autoplay={false}
-        still={{ time: 154, ended: true }}
+        still={{ time: 60, ended: true }}
       />,
     );
     expect(host.querySelector("button")?.getAttribute("aria-label")).toBe(
@@ -284,15 +348,13 @@ describe("the clip card under the answer", () => {
       ),
     ];
     expect(chips.map((c) => c.textContent)).toEqual([
-      "Watch full lesson · 3:02",
-      "Why “take your time” is not enough",
-      "Be open with them, no tricks",
-      "What I say instead",
-      "Understand first, then solve",
+      "Watch full lesson · 1:10",
+      "Practice question",
+      "Summarize their needs",
     ]);
     act(() => chips[2]!.click());
-    expect(host.textContent).toContain("Be open with them, no tricks");
-    expect(host.querySelector("video")!.currentTime).toBeCloseTo(35.9, 1);
+    expect(host.textContent).toContain("Summarize their needs");
+    expect(host.querySelector("video")!.currentTime).toBe(20);
     act(() =>
       host
         .querySelector<HTMLButtonElement>(
@@ -301,8 +363,8 @@ describe("the clip card under the answer", () => {
         .click(),
     );
     expect(host.querySelector("[data-full]")).not.toBeNull();
-    expect(host.textContent).toContain("Full lesson · 3:02");
-    expect(host.querySelectorAll("ol button")).toHaveLength(33);
+    expect(host.textContent).toContain("Full lesson · 1:10");
+    expect(host.querySelectorAll("ol button")).toHaveLength(5);
     expect(host.textContent).toContain(CLIP_COPY.back);
   });
 });
@@ -319,7 +381,7 @@ describe("AnswerVideo: only when the server allows the lesson's video", () => {
     });
     expect(fetcher).toHaveBeenCalledWith(VIDEOS_PATH, expect.anything());
     expect(
-      host.querySelector("[data-answer-clip='OB03:whats-stopping']"),
+      host.querySelector("[data-answer-clip='PB03:clarify-budget']"),
     ).not.toBeNull();
 
     act(() => root.unmount());
@@ -337,4 +399,57 @@ describe("AnswerVideo: only when the server allows the lesson's video", () => {
     });
     expect(host.innerHTML).toBe("");
   });
+});
+
+it("plays standalone cuts on their own timeline and offers no full lesson", () => {
+  const budgetSrc = "https://media.example.test/synthetic-budget.mp4";
+  const otherSrc = "https://media.example.test/synthetic-practice.mp4";
+  const [practice, summarize, budget] = sample.videos.PB03.clips;
+  const standalone = fromServed({
+    videos: {
+      PB03: {
+        seconds: 70,
+        transcript: PB03.transcript,
+        clips: [
+          { ...practice, src: otherSrc },
+          { ...summarize, src: otherSrc, approval_state: "pending" },
+          { ...budget, src: budgetSrc, voice: "clone", video_source: "edit" },
+        ],
+      },
+    },
+  });
+  draw(
+    <AnswerClip
+      pick={pickAnswerClip(LESSON_ANSWER, standalone)!}
+      autoplay={false}
+    />,
+  );
+  const video = host.querySelector("video")!;
+  expect(video.getAttribute("src")).toBe(budgetSrc);
+  expect(host.textContent).toContain(CLIP_COPY.cloned);
+  expect(host.textContent).not.toContain(CLIP_COPY.full);
+  expect(host.textContent).not.toContain("Summarize their needs");
+  act(() => host.querySelectorAll<HTMLButtonElement>("ol button")[1]!.click());
+  expect(video.currentTime).toBe(6);
+  act(() =>
+    host
+      .querySelector<HTMLButtonElement>(
+        "[aria-label='More from this lesson'] button",
+      )!
+      .click(),
+  );
+  const other = host.querySelector("video")!;
+  expect(other.getAttribute("src")).toBe(otherSrc);
+  act(() => other.dispatchEvent(new Event("loadedmetadata")));
+  expect(other.currentTime).toBe(0);
+  expect(play).toHaveBeenCalledTimes(2);
+});
+
+it("the OB03 review fixture displays the withdrawal without loading any media", () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  draw(<AskDipakVideoPreview />);
+  expect(host.textContent).toContain("until a new take is approved");
+  expect(host.querySelector("video, img, audio")).toBeNull();
+  expect(fetcher).not.toHaveBeenCalled();
 });
