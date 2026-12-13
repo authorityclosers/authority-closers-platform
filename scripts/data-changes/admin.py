@@ -57,11 +57,16 @@ Ask Dipak (the whole platform; no --tenant-id):
                                                    and the owner approve (owner, 19 Nov 2026:
                                                    "the videos are not approved")
     ask-dipak add-video --lesson Q --src URL --poster URL --seconds N
+                        [--answer-clips-file PATH]
                                                    one approved video for lesson Q (a /path or
                                                    https:// address); shown only while on
     ask-dipak remove-video --lesson Q              that lesson shows no video
 Each change appends Dipak's lessons again with the new videos (ask_dipak/videos.py), so the
 history stays; the app sees it at its next visit.
+The optional file uses the review JSON shape {"videos": {"Q": {...}}}, with locally produced
+transcript lines and clip timings for the approved recording. In this file, src and poster
+are object keys relative to AC_ASK_DIPAK_ANSWER_CLIPS_MEDIA_BASE_URL. The URL arguments are
+the full lesson's existing addresses. The API defaults to AC_ASK_DIPAK_ANSWER_CLIPS_ENABLED=false.
 
 Leads (--tenant-id T):
     leads list [--search S] [--where-* ...] [--names] [--offset N] [--limit N]
@@ -253,6 +258,17 @@ def _action_input(value: str) -> dict[str, Any]:
     return data
 
 
+def _answer_clips_file(value: str) -> dict[str, Any]:
+    try:
+        data = json.loads(Path(value).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise argparse.ArgumentTypeError("expected a readable answer clip JSON file") from error
+    reviews = data.get("videos") if isinstance(data, dict) else None
+    if not isinstance(reviews, dict):
+        raise argparse.ArgumentTypeError("answer clip JSON must have a videos object")
+    return reviews
+
+
 def _on_off(value: str) -> bool:
     if value not in ("on", "off"):
         raise ValueError("on or off")
@@ -410,6 +426,7 @@ def _parser() -> argparse.ArgumentParser:
     video.add_argument("--src", required=True)
     video.add_argument("--poster", required=True)
     video.add_argument("--seconds", type=int, required=True)
+    video.add_argument("--answer-clips-file", type=_answer_clips_file)
     return parser
 
 
@@ -535,6 +552,7 @@ def _intent(args: argparse.Namespace) -> dict[str, Any]:
         "command",
         "names",
         "input",
+        "answer_clips_file",
     }
     intent: dict[str, Any] = {"command": f"{args.group} {args.command}"}
     for name, value in sorted(vars(args).items()):
@@ -549,6 +567,11 @@ def _intent(args: argparse.Namespace) -> dict[str, Any]:
         intent[name] = value
     if args.group == "leads" and args.command == "import":
         intent["input_sha256"] = _input_digest(args.input)
+    if getattr(args, "answer_clips_file", None) is not None:
+        from ac_platform.ask_dipak.library import content_sha256
+
+        lesson = args.lesson.upper()
+        intent["answer_clips_sha256"] = content_sha256({lesson: args.answer_clips_file.get(lesson)})
     return intent
 
 
@@ -1235,22 +1258,44 @@ async def workspaces_lead_rules(ctx: Context) -> Result:
 
 async def ask_dipak_videos(ctx: Context) -> Result:
     """The lesson-video switch and the approved videos; with on or off, the switch changes."""
-    from ac_platform.ask_dipak import videos
+    from ac_platform.ask_dipak import library, videos
+
+    def summary(state: Result) -> Result:
+        entries = {}
+        for lesson, video in state["videos"].items():
+            item = {key: value for key, value in video.items() if key != "answer_clips"}
+            if clips := video.get("answer_clips"):
+                item["answer_clips_sha256"] = library.content_sha256(clips)
+                item["clip_ids"] = [clip["id"] for clip in clips["clips"]]
+            entries[lesson] = item
+        return {"enabled": state["enabled"], "videos": entries}
 
     before = await videos.current(ctx.database)
     tenant = {"tenant_id": str(ctx.settings.operations_tenant_id)}
     key = _key(ctx.args)
     if key == ("ask-dipak", "videos") and ctx.args.state is None:
-        return {"status": "read", "lesson_videos": before}
+        return {"status": "read", "lesson_videos": summary(before)}
     after = {"enabled": before["enabled"], "videos": dict(before["videos"])}
     try:
         if key == ("ask-dipak", "videos"):
             after["enabled"] = ctx.args.state == "on"
         elif key == ("ask-dipak", "add-video"):
             lesson = ctx.args.lesson.upper()
-            after["videos"][lesson] = videos.check_video(
-                lesson, ctx.args.src, ctx.args.poster, ctx.args.seconds
+            clip_file = ctx.args.answer_clips_file
+            clips = clip_file.get(lesson) if clip_file is not None else None
+            if clip_file is not None and not isinstance(clips, dict):
+                raise videos.VideoError(f"answer clip JSON has no recording for {lesson}")
+            added = videos.check_video(
+                lesson, ctx.args.src, ctx.args.poster, ctx.args.seconds, clips=clips
             )
+            existing = before["videos"].get(lesson)
+            if (
+                clips is None
+                and existing
+                and all(existing.get(key) == value for key, value in added.items())
+            ):
+                added = existing
+            after["videos"][lesson] = added
         else:
             after["videos"].pop(ctx.args.lesson.upper(), None)
     except videos.VideoError as error:
@@ -1263,6 +1308,7 @@ async def ask_dipak_videos(ctx: Context) -> Result:
         note=f"admin.py {ctx.args.group} {ctx.args.command}",
         now=datetime.now(UTC),
     )
+    result.update(before=summary(result["before"]), after=summary(result["after"]))
     return {**result, **tenant}
 
 
@@ -1610,6 +1656,10 @@ async def _batch(database: AsyncSession, settings: Settings, args: argparse.Name
     actor = await database.get(Person, args.actor_person_id)
     if actor is None or actor.status != "active" or actor.email_verified_at is None:
         raise OrganisationCommandError("named active verified operator person required")
+    if key[0] == "ask-dipak":
+        from ac_platform.ask_dipak.library import lock_for_update
+
+        await lock_for_update(database)
     intent = _intent(args)
     command_id = _command_id(args, intent)
     reason = _reason(args, command_id)
