@@ -14,6 +14,7 @@ import {
   type ChatMessage as Message,
   type Conversation,
 } from "./chat-state";
+import { forgetVideos, VIDEOS_PATH } from "./lesson-videos";
 
 const { accessMock, callsMock, growthMock } = vi.hoisted(() => ({
   accessMock: vi.fn(),
@@ -1364,7 +1365,7 @@ it("shows Dipak's ten topics on Mentor's first screen, each opening its lessons"
   expect(window.location.search).toContain("category=04");
 });
 
-it("renders streamed text while the turn is pending, then replaces it with the saved reply", async () => {
+it("renders streamed text while pending and shows the matched excerpt with the final reply", async () => {
   const original = vi.mocked(fetch).getMockImplementation()!;
   const encoder = new TextEncoder();
   let emit!: (bytes: Uint8Array) => void;
@@ -1372,7 +1373,38 @@ it("renders streamed text while the turn is pending, then replaces it with the s
   let finalFrame!: string;
   const partial = "पहले ग्राहक से पूछिए कि उन्होंने कीमत की तुलना किससे की।";
   const reply = partial + " फिर सुनिए।";
+  const media = "/v1/sales-xray/ask-dipak/media/ask-dipak/synthetic/lesson.mp4";
+  const line = { start: 8, end: 12, text: "Clarify the budget." };
+  const play = vi
+    .spyOn(HTMLMediaElement.prototype, "play")
+    .mockResolvedValue(undefined);
+  forgetVideos();
   vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (input === VIDEOS_PATH) {
+      return json({
+        videos: {
+          PB03: {
+            src: media,
+            poster: media.replace(".mp4", ".jpg"),
+            seconds: 30,
+            transcript: [{ start: 3, end: 6, text: "Set the agenda." }, line],
+            clips: [
+              {
+                id: "clarify-budget",
+                start: 0,
+                end: 20,
+                title: "Clarify the budget",
+                keywords: ["budget"],
+                video_source: "recorded",
+                voice: "own",
+                approval_state: "pending",
+                not_reviewed_by_dipak: true,
+              },
+            ],
+          },
+        },
+      });
+    }
     if (init?.method !== "POST") return original(input, init);
     expect(new Headers(init.headers).get("accept")).toBe("text/event-stream");
     const command = JSON.parse(String(init.body));
@@ -1395,6 +1427,13 @@ it("renders streamed text while the turn is pending, then replaces it with the s
           source: "ai",
           language: "hi",
           text: reply,
+          clip: {
+            lesson_id: "PB03",
+            clip_id: "clarify-budget",
+            start: line.start,
+            end: line.end,
+            transcript: [line],
+          },
         },
       ],
     };
@@ -1430,6 +1469,7 @@ it("renders streamed text while the turn is pending, then replaces it with the s
       .querySelector('[aria-label="Ask Dipak reply"]')
       ?.getAttribute("aria-busy"),
   ).toBe("true");
+  expect(host.querySelector("video")).toBeNull();
   await act(async () => {
     emit(encoder.encode(finalFrame));
     finish();
@@ -1439,4 +1479,12 @@ it("renders streamed text while the turn is pending, then replaces it with the s
     1,
   );
   expect(button("Show full reply")).toBeUndefined();
+  expect(host.querySelector("video")?.getAttribute("src")).toBe(
+    `${media}#t=8,12`,
+  );
+  expect(host.textContent).toContain("not reviewed by Dipak");
+  expect(host.textContent).toContain(line.text);
+  expect(host.textContent).not.toContain("Set the agenda.");
+  play.mockRestore();
+  forgetVideos();
 });
