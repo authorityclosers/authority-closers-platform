@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 from uuid import uuid4
@@ -12,6 +13,7 @@ from uuid import uuid4
 import httpx
 import pytest
 
+from ac_platform.ask_dipak import videos
 from ac_platform.ask_dipak.chat_http import install_ask_dipak_chat_http
 from ac_platform.http.routes import RouteContext
 from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
@@ -722,6 +724,20 @@ def test_gemini_preview_reaches_asgi_before_completion_and_is_never_saved(
     calls = 0
     preview_text = "Ask what the customer compared your pricing with."
     final_text = preview_text + " Then clarify the budget before discussing changes."
+    fixture = Path(__file__).parents[1] / "fixtures/ask_dipak_answer_clips.json"
+    recording = json.loads(fixture.read_text(encoding="utf-8"))["videos"]["PB03"]
+    budget = recording["clips"][0]
+    budget["approval_state"] = "pending"
+    budget.pop("approved_by")
+    budget.pop("approved_at")
+    recording["clips"] = [budget]
+    pick = {
+        "lesson_id": "PB03",
+        "clip_id": "clarify-budget",
+        "start": 0,
+        "end": 5,
+        "transcript": recording["transcript"][:1],
+    }
 
     monkeypatch.setattr(mentor, "runtime_for", lambda _: object())
     monkeypatch.setattr(
@@ -741,6 +757,21 @@ def test_gemini_preview_reaches_asgi_before_completion_and_is_never_saved(
         setup = await _setup(postgres_harness, tmp_path)
         setup.settings.external_side_effects_hold = False
         setup.settings.ask_dipak_gemini_enabled = True
+        setup.settings.ask_dipak_answer_clips_enabled = True
+        setup.settings.ask_dipak_answer_clips_media_base_url = "/dev-media/ask-dipak"
+        setup.settings.ask_dipak_answer_clips_allowed_org_ids = frozenset({setup.state.tenant_id})
+        async with setup.sessions() as db, db.begin():
+            video = videos.check_video(
+                "PB03", "/lesson.mp4", "/lesson.jpg", recording["seconds"], clips=recording
+            )
+            await videos.record(
+                db,
+                state={"enabled": True, "videos": {"PB03": video}},
+                approved_by="test-operator",
+                issue="streamed-answer-clip-test",
+                note="Synthetic pending clip",
+                now=datetime.now(UTC),
+            )
         install_ask_dipak_chat_http(
             setup.app, RouteContext(setup.settings, setup.require_actor, setup.sessions)
         )
@@ -797,7 +828,13 @@ def test_gemini_preview_reaches_asgi_before_completion_and_is_never_saved(
                     assert visible.status_code == 404
                 else:
                     assert frames[1] == {"type": "final", "conversation": visible.json()}
-                    assert frames[1]["conversation"]["messages"][-1]["text"] == final_text
+                    answer = frames[1]["conversation"]["messages"][-1]
+                    assert answer["text"] == final_text
+                    assert answer["clip"] == pick
+                    setup.settings.ask_dipak_answer_clips_allowed_org_ids = frozenset()
+                    retry = await client.post(thread + "/messages", json=command, headers=WRITE)
+                    assert retry.status_code == 200
+                    assert "clip" not in retry.json()["messages"][-1]
                 assert len(frames) == 2 and calls == 1
         finally:
             release.set()
