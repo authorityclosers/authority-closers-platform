@@ -441,3 +441,45 @@
     white-space: nowrap;
   }
 }
+
+/* A seller's pinned skills on their day (Dipak's call of 12 Dec 2026). */
+.pinnedList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pinnedList li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: var(--sx-tile-edge);
+  border-radius: var(--sx-tile-radius);
+  background: var(--sx-tile-fill);
+}
+
+.pinnedList li > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--sx-accent);
+}
+
+.pinnedList li > span {
+  display: grid;
+  min-width: 0;
+}
+
+.pinnedList strong {
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.pinnedList li > span > span {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}

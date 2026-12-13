@@ -215,7 +215,8 @@ async def _extras(
     statement = select(PersonProfileDetails).where(PersonProfileDetails.person_id == person_id)
     details = await session.scalar(statement.with_for_update() if lock else statement)
     own = await session.scalar(select(PersonPhoto.sha256).where(PersonPhoto.person_id == person_id))
-    if own is not None:
+    # A retired character (the animals, 12 Dec 2026) is as if there were no own photo.
+    if own is not None and not characters.is_retired(own):
         return url_for(person_id, own), True, details, own
     return (await photo_urls(session, [person_id]))[person_id], False, details, None
 

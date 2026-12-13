@@ -78,6 +78,29 @@ export const setActive = (questionId: string, active: boolean) =>
 
 export const readCalls = () => call<Calls>("/calls");
 
+/** One seller's pinned skills and how the after-call answers went, for owners
+    and managers (GET /team; a seller gets 403). */
+export type TeamSkill = Readonly<{
+  question_id: string;
+  title: string;
+  active: boolean;
+  done_calls: number;
+  partly_calls?: number;
+  not_done_calls: number;
+  no_opportunity_calls?: number;
+}>;
+export type TeamSeller = Readonly<{
+  person_id: string;
+  name: string;
+  active: readonly string[];
+  missions: readonly TeamSkill[];
+}>;
+export type Team = Readonly<{
+  max_active: number;
+  people: readonly TeamSeller[];
+}>;
+export const readTeam = () => call<Team>("/team");
+
 export const answerCall = (callId: string, questionId: string, done: boolean) =>
   call<unknown>(`/calls/${encodeURIComponent(callId)}/check`, {
     method: "PUT",

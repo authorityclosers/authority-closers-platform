@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -471,9 +472,8 @@ async def test_profile_http_surface_returns_only_204_when_current_account_is_rea
             "avatar_url": None,
             "own_photo": False,
             "character": None,
-            "default_character": (
-                None if not characters.load() else characters.default_for(PERSON_ID).key  # type: ignore[union-attr]
-            ),
+            # The animals are retired (12 Dec 2026): no default, initials until a pick.
+            "default_character": None,
             "completion": {
                 "done": 2,
                 "total": 6,
@@ -753,6 +753,7 @@ async def test_a_character_is_chosen_as_the_photo_listed_and_served(
                 "key": "panda",
                 "label": "Panda",
                 "url": panda.url,
+                "kind": "animal",
             }
             picture = await client.get(panda.url, cookies=cookies)
             assert picture.status_code == 200 and picture.content == panda.data
@@ -799,6 +800,43 @@ async def test_a_character_is_chosen_as_the_photo_listed_and_served(
             assert fallback is not None
             assert removed.json()["character"] is None
             assert removed.json()["default_character"] == fallback.key
+
+            # The animals out (owner, 12 Dec 2026): a photo stored as a character that is
+            # later retired is never shown or listed, and can't be chosen again; the
+            # stored bytes stay as they were.
+            chosen_again = await client.put(
+                "/v1/me/sales-xray-profile/character",
+                json={"character": "panda"},
+                headers=write,
+                cookies=cookies,
+            )
+            assert chosen_again.status_code == 200, chosen_again.text
+            folder = characters.FOLDER
+            spec = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+            for item in spec["characters"]:
+                item["kind"] = "retired" if item["key"] == "panda" else "animal"
+            (folder / "manifest.json").write_text(json.dumps(spec), encoding="utf-8")
+            characters.load.cache_clear()
+            hidden = (await client.get("/v1/me/sales-xray-profile", cookies=cookies)).json()
+            assert hidden["avatar_url"] is None and hidden["own_photo"] is False
+            assert hidden["character"] is None
+            assert (
+                await client.get("/v1/me/sales-xray-profile/photo", cookies=cookies)
+            ).status_code == 404
+            assert [
+                item["key"]
+                for item in (await client.get("/v1/people/characters", cookies=cookies)).json()[
+                    "characters"
+                ]
+            ] == ["otter", "robot"]
+            assert (await client.get(panda.url, cookies=cookies)).status_code == 404
+            retired = await client.put(
+                "/v1/me/sales-xray-profile/character",
+                json={"character": "panda"},
+                headers=write,
+                cookies=cookies,
+            )
+            assert retired.status_code == 422
 
             # Before the builder's files ship: nothing to list, nothing to choose.
             monkeypatch.setattr(characters, "FOLDER", tmp_path / "none")

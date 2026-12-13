@@ -24,7 +24,6 @@ import {
   Inbox,
   Mail,
   Phone,
-  UserRound,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -446,11 +445,20 @@ export function LeadLine({
               data-peek="owner"
             >
               <span className={styles.leadSep}>· </span>
-              <UserRound
-                size={13}
-                className={styles.metaIcon}
-                aria-hidden="true"
-              />
+              {/* The seller's own photo, small, when they have set one; no
+                  stand-in icon when not (owner, live bench, 12 Dec 2026:
+                  "agar profile set ho to profile ka chhota icon ... agar kuch
+                  nahi ho to kuch na aaye"). */}
+              {row.owner_photo_url ? (
+                <span className={styles.ownerFace} aria-hidden="true">
+                  <Avatar
+                    key={row.owner_photo_url}
+                    name={row.owner_name}
+                    photoUrl={row.owner_photo_url}
+                    size={16}
+                  />
+                </span>
+              ) : null}
               {row.owner_name.trim().split(/\s+/)[0]}
             </span>
           </>

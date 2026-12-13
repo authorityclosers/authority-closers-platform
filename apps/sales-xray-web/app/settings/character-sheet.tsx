@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * Choose your character (owner #32, 26 Oct 2026): one of the illustrated
- * animal faces as your photo, wherever your team sees it. The server keeps
- * the choice as the photo itself (option B, no migration); removing the photo
- * goes back to the character picked from your person id. A character that
- * would replace a photo asks first.
+ * Choose your face (owner #32, 26 Oct 2026; 11 Dec 2026: "each person picks
+ * once"; 12 Dec 2026: no animals): one of the illustrated people as your
+ * photo, wherever your team sees it. The server keeps the choice as the photo
+ * itself (no migration); removing the photo goes back to your initials. A face
+ * that would replace a photo asks first.
  */
 
 import { Check } from "lucide-react";
@@ -25,6 +25,9 @@ export function CharacterSheet({
   replacesPhoto,
   onClose,
   onChosen,
+  title = "Choose your face",
+  description = "Pick the one most like you. It shows wherever your photo would.",
+  later,
 }: {
   open: boolean;
   /** The character shown now: the chosen one, or the default without a photo. */
@@ -33,6 +36,10 @@ export function CharacterSheet({
   replacesPhoto: boolean;
   onClose: () => void;
   onChosen: (character: Character) => void;
+  title?: string;
+  description?: string;
+  /** A "Later" button in the footer, for an ask the person can put off. */
+  later?: () => void;
 }) {
   const characters = useCharacters(open);
   const [asking, setAsking] = useState<Character | null>(null);
@@ -56,10 +63,10 @@ export function CharacterSheet({
       notify({
         id: "profile-character",
         tone: "error",
-        title: "Character not saved",
+        title: "Face not saved",
         message:
           status === 409
-            ? "Characters aren't ready yet. Try again later."
+            ? "Faces aren't ready yet. Try again later."
             : status === 401
               ? "Your session ended. Sign in again to choose."
               : "Try again in a moment.",
@@ -78,8 +85,8 @@ export function CharacterSheet({
     <Sheet
       open={open}
       onClose={close}
-      title="Choose your character"
-      description="Your team sees it wherever your photo would show."
+      title={title}
+      description={description}
       footer={
         asking ? (
           <div className={styles.confirm} role="group" aria-label="Confirm">
@@ -91,15 +98,21 @@ export function CharacterSheet({
                 disabled={saving !== null}
                 onClick={() => void save(asking)}
               >
-                {saving ? "Saving…" : `Use the ${asking.label.toLowerCase()}`}
+                {saving ? "Saving…" : "Use this face"}
               </Button>
             </div>
+          </div>
+        ) : later ? (
+          <div className={styles.confirmActions}>
+            <Button disabled={saving !== null} onClick={later}>
+              Later
+            </Button>
           </div>
         ) : undefined
       }
     >
       {characters.length ? (
-        <ul className={styles.grid} aria-label="Characters">
+        <ul className={styles.grid} aria-label="Faces">
           {characters.map((character) => {
             const now = character.key === current;
             const chosen = now || character.key === asking?.key;
@@ -131,7 +144,7 @@ export function CharacterSheet({
         </ul>
       ) : (
         <p className={styles.waiting} aria-busy="true">
-          Getting the characters…
+          Getting the faces…
         </p>
       )}
     </Sheet>

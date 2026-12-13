@@ -1090,10 +1090,26 @@ function TopDeck({
   const shell = useRef<HTMLDivElement>(null);
   const touched = useRef(false);
   const [active, setActive] = useState(0);
+  // The New layout on a computer lays the panels side by side (desktop
+  // bench, 12 Dec 2026): every panel is live, none is behind another.
+  const flat = useDesktopUi();
   useEffect(() => {
     const list = track.current;
     const deck = shell.current;
     if (!list || !deck) return;
+    if (flat) {
+      // Side by side nothing folds, swipes or nudges: every card is open
+      // (all its rows shown) and nothing the deck measured is kept.
+      list.style.removeProperty("height");
+      list.style.removeProperty("--deck-fold");
+      for (const card of list.children) {
+        card.setAttribute("data-open", "");
+        (card.firstElementChild as HTMLElement | null)?.style.removeProperty(
+          "--deck-open",
+        );
+      }
+      return;
+    }
     let frame = 0;
     let rest = 0;
     let idle = 0;
@@ -1284,7 +1300,7 @@ function TopDeck({
       list.removeEventListener("scrollend", onScrollEnd);
       list.removeEventListener("touchend", settle);
     };
-  }, [panels.length]);
+  }, [panels.length, flat]);
   const go = (index: number) => {
     const list = track.current;
     const card = list?.children[index] as HTMLElement | undefined;
@@ -1310,7 +1326,7 @@ function TopDeck({
             key={panel.key}
             aria-label={`${panel.label}, ${index + 1} of ${panels.length}`}
             aria-roledescription="slide"
-            inert={index !== active || undefined}
+            inert={(!flat && index !== active) || undefined}
           >
             {panel.content}
           </li>
@@ -2102,6 +2118,225 @@ export function FloorOutline({ more }: { more: ReactNode }) {
   );
 }
 
+/** Home on a computer, the New layout (owner's pick "Team callboard", desktop
+ *  bench, 12 Dec 2026): one Calling today strip, the day's four numbers side
+ *  by side, each opening the calls it counts, over one bar of how the tries
+ *  went (connected, not connected, outcome unknown). */
+function CalmNumbers({
+  effort,
+  side,
+  calls,
+}: {
+  effort: Effort | null;
+  side: Side;
+  calls: More[];
+}) {
+  const day = effort?.[side] ?? null;
+  const pick = (key: string) => calls.find((figure) => figure.key === key);
+  const tried = pick("tried");
+  const tiles: More[] = [
+    {
+      key: "connected",
+      label: "Connected",
+      value: count(day?.connected),
+      href: `/analysis/calls?day=today&team=1&side=${side}&outcome=connected`,
+      help: "Calls answered today",
+    },
+    ...(tried ? [{ ...tried, label: "Calls tried" }] : []),
+    ...(["not_connected", "talk"] as const)
+      .map(pick)
+      .filter((figure): figure is More => Boolean(figure)),
+  ];
+  const unknown = day?.unknown ?? 0;
+  const missed = day ? Math.max(0, day.attempted - day.connected - unknown) : 0;
+  const sideName = side === "cold" ? "Cold" : "Inbound";
+  return (
+    <section className={styles.calmBoard} aria-label="Calling today">
+      <header className={styles.calmBoardHead}>
+        <h3>Calling today</h3>
+        <span>
+          {sideName}
+          {day && day.attempted
+            ? ` · ${share(day.connected, day.attempted)} of tries connected`
+            : null}
+        </span>
+      </header>
+      <ul className={styles.calmNumbers} aria-label="Today's numbers">
+        {tiles.map((tile) => (
+          <li key={tile.key}>
+            <Link
+              className={styles.calmTile}
+              href={tile.href ?? "/analysis/calls"}
+              title={tile.help}
+              data-tile={tile.key}
+            >
+              <small>{tile.label}</small>
+              <b>{tile.value ?? <Wait />}</b>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <div
+        className={styles.calmMix}
+        aria-hidden="true"
+        data-empty={!day || !day.attempted || undefined}
+      >
+        {day && day.attempted ? (
+          <>
+            <i data-part="connected" style={{ flexGrow: day.connected }} />
+            <i data-part="missed" style={{ flexGrow: missed }} />
+            {unknown ? (
+              <i data-part="unknown" style={{ flexGrow: unknown }} />
+            ) : null}
+          </>
+        ) : null}
+      </div>
+      <p className={styles.calmLegend}>
+        <span data-part="connected">Connected</span>
+        <span data-part="missed">Not connected</span>
+        {unknown ? (
+          <Link
+            data-part="unknown"
+            href={`/analysis/calls?day=today&team=1&side=${side}`}
+            title="Calls whose outcome the phone never sent back"
+          >
+            <b>{unknown}</b> unknown
+          </Link>
+        ) : null}
+      </p>
+    </section>
+  );
+}
+
+/** Each seller on a computer, the New layout (owner's pick A): one plain
+ *  table, the busiest first; who hasn't started sits at its foot with a way
+ *  to their leads. */
+function CalmSellers({
+  effort,
+  side,
+  me,
+  chosenDay = null,
+}: {
+  effort: Effort | null;
+  side: Side;
+  me: string | null;
+  chosenDay?: string | null;
+}) {
+  if (!effort) return <div className={styles.loading} aria-busy="true" />;
+  const sellers = [...effort.sellers].sort(
+    (a, b) => b[side].attempted - a[side].attempted,
+  );
+  if (!sellers.length)
+    return (
+      <p className={styles.quiet}>
+        No sellers on {side === "cold" ? "Cold" : "Inbound"} yet.
+      </p>
+    );
+  const tones = faceTones(sellers);
+  const sideName = side === "cold" ? "Cold" : "Inbound";
+  const working = sellers.filter((seller) => seller[side].attempted > 0);
+  const idle = sellers.filter((seller) => !seller[side].attempted);
+  const name = (seller: SellerEffort) =>
+    seller.person_id === me ? "You" : displayName(seller.name);
+  return (
+    <div className={styles.calmSellers}>
+      {working.length ? (
+        <table className={styles.calmTable}>
+          <thead>
+            <tr>
+              <th scope="col">Seller</th>
+              <th scope="col">Call mix</th>
+              <th scope="col">Tried</th>
+              <th scope="col">Connected</th>
+              <th scope="col">Picked up</th>
+              <th scope="col">Talk</th>
+            </tr>
+          </thead>
+          <tbody>
+            {working.map((seller) => {
+              const day = seller[side];
+              const last =
+                !chosenDay && seller.last_call_at
+                  ? `Last call ${CLOCK.format(new Date(seller.last_call_at))}`
+                  : undefined;
+              const missed = Math.max(
+                0,
+                day.attempted - day.connected - (day.unknown ?? 0),
+              );
+              return (
+                <tr key={seller.person_id}>
+                  <th scope="row">
+                    <Link
+                      href="/growth"
+                      className={styles.calmWho}
+                      title={last}
+                    >
+                      <span className={styles.rowFace} aria-hidden="true">
+                        <Face
+                          seller={seller}
+                          tone={tones.get(seller.person_id)}
+                        />
+                      </span>
+                      <strong>{name(seller)}</strong>
+                    </Link>
+                  </th>
+                  <td>
+                    <span className={styles.calmRowMix} aria-hidden="true">
+                      <i
+                        data-part="connected"
+                        style={{ flexGrow: day.connected }}
+                      />
+                      <i data-part="missed" style={{ flexGrow: missed }} />
+                      {day.unknown ? (
+                        <i
+                          data-part="unknown"
+                          style={{ flexGrow: day.unknown }}
+                        />
+                      ) : null}
+                    </span>
+                  </td>
+                  <td>{day.attempted}</td>
+                  <td>{day.connected}</td>
+                  <td>{share(day.connected, day.attempted)}</td>
+                  <td>{minutes(day.talk_seconds)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : null}
+      {idle.length ? (
+        <div className={styles.calmIdle}>
+          <small>Not started on {sideName}</small>
+          <ul>
+            {idle.map((seller) => (
+              <li key={seller.person_id}>
+                <Link
+                  href={leadsHref(side, {
+                    tab: "all",
+                    seller: seller.person_id,
+                  })}
+                  aria-label={`${displayName(seller.name)}'s ${sideName} leads`}
+                >
+                  <span className={styles.rowFace} aria-hidden="true">
+                    <Face seller={seller} tone={tones.get(seller.person_id)} />
+                  </span>
+                  {name(seller)}
+                  <ChevronRight
+                    size={14}
+                    strokeWidth={2.25}
+                    aria-hidden="true"
+                  />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function FloorBody({
   side,
   onSide,
@@ -2134,6 +2369,8 @@ function FloorBody({
   const at = effort ? Date.parse(effort.end) : undefined;
   // Needs you now on a phone: the first three, the rest a tap away.
   const [allNeeds, setAllNeeds] = useState(false);
+  // The New layout on a computer draws its own calm Home (pick A).
+  const calm = useDesktopUi();
   return (
     <div className={styles.floor} data-stale={stale ? "" : undefined}>
       <div className={styles.main}>
@@ -2155,34 +2392,43 @@ function FloorBody({
           <div className={styles.head} data-controls="">
             <SideSelector value={side} onChange={onSide} tone="home" />
             {controls}
+            {calm && !chosenDay && at ? (
+              <span className={styles.calmFresh}>
+                <Freshness at={at} />
+              </span>
+            ) : null}
           </div>
           {/* One deck (owner, live bench, 11 Dec 2026: "panels for scroll, like
               the sellers"): Today, then Calls, a swipe apart. Speed, Inbound
               against Cold and the 7 and 30 days went to Growth (owner, 11 Dec
               2026: Home is what to do now; Growth is how it's going). The
               lead queues joined Needs you now (owner: "merge them"). */}
-          <TopDeck
-            label="The team's numbers"
-            aside={!chosenDay && at ? <Freshness at={at} /> : null}
-            panels={[
-              {
-                key: "today",
-                label: "Today",
-                content: (
-                  <FloorHero
-                    effort={effort}
-                    side={side}
-                    past={Boolean(chosenDay)}
-                  />
-                ),
-              },
-              {
-                key: "calls",
-                label: "Calls",
-                content: <FigureCard figures={figures.calls} />,
-              },
-            ]}
-          />
+          {calm ? (
+            <CalmNumbers effort={effort} side={side} calls={figures.calls} />
+          ) : (
+            <TopDeck
+              label="The team's numbers"
+              aside={!chosenDay && at ? <Freshness at={at} /> : null}
+              panels={[
+                {
+                  key: "today",
+                  label: "Today",
+                  content: (
+                    <FloorHero
+                      effort={effort}
+                      side={side}
+                      past={Boolean(chosenDay)}
+                    />
+                  ),
+                },
+                {
+                  key: "calls",
+                  label: "Calls",
+                  content: <FigureCard figures={figures.calls} />,
+                },
+              ]}
+            />
+          )}
         </section>
         <section
           className={`${styles.block} ${styles.sellers}`}
@@ -2191,23 +2437,49 @@ function FloorBody({
           data-side={side}
         >
           <div className={styles.head}>
+            {calm ? (
+              <span className={styles.calmIcon} aria-hidden="true">
+                <Users size={18} strokeWidth={2.2} />
+              </span>
+            ) : null}
             <h2 id="sellers-title">
               {chosenDay
                 ? `Each seller · ${dayName(chosenDay)}`
                 : "Each seller today"}
+              {calm ? (
+                <span className={styles.scope}>
+                  {side === "cold" ? "Cold" : "Inbound"}
+                  {effort?.sellers.length
+                    ? ` · ${
+                        effort.sellers.filter(
+                          (seller) => seller[side].attempted > 0,
+                        ).length
+                      } of ${effort.sellers.length} started`
+                    : ""}
+                </span>
+              ) : null}
             </h2>
             <Link className={styles.seeAll} href="/growth">
               See details
               <ChevronRight size={16} aria-hidden="true" />
             </Link>
           </div>
-          <Sellers
-            effort={effort}
-            side={side}
-            me={me}
-            chosenDay={chosenDay}
-            manages={manages}
-          />
+          {calm ? (
+            <CalmSellers
+              effort={effort}
+              side={side}
+              me={me}
+              chosenDay={chosenDay}
+            />
+          ) : (
+            <Sellers
+              effort={effort}
+              side={side}
+              me={me}
+              chosenDay={chosenDay}
+              manages={manages}
+            />
+          )}
         </section>
       </div>
       <aside className={styles.side} aria-label="Needs you">
@@ -2310,7 +2582,10 @@ function FloorBody({
           </div>
         </section>
         {mine ? <div className={styles.mineBlock}>{mine}</div> : null}
-        {more}
+        {/* Go deeper leaves the New layout's computer Home (owner, desktop
+            bench, 12 Dec 2026): Performance, the team and call reports sit
+            in the sidebar already. */}
+        {calm ? null : more}
       </aside>
     </div>
   );

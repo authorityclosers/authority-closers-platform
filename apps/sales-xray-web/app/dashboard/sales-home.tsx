@@ -35,6 +35,7 @@ import { useWideHome } from "./wide-home";
 import { WorkQueue } from "./work-queue";
 import { FirstRun } from "./first-run";
 import { MyTasks, SellerBlocks, useSidesAccess } from "./seller-home";
+import { MeDesk } from "./me-desk";
 import type { Side } from "../ui/side-selector";
 import { SetupStart } from "./home-v2";
 import { TeamFloor, type StageKeys } from "./team-floor";
@@ -59,7 +60,6 @@ import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderNotice } from "../shell/calm/older/older-notice";
 import { InCorner } from "../notice-center";
 import { ScopeRow } from "./scope-row";
-import { CalmTeamHome } from "./calm/team-home";
 import type { HomeDesk } from "./my-day-client";
 import styles from "./sales-home.module.css";
 
@@ -304,6 +304,7 @@ function SellerHome({
   state: ReturnType<typeof useDesk>;
   onDrawn?: () => void;
 }) {
+  const calm = useDesktopUi();
   const [side, setSide] = useHomeSide();
   const access = useKeptSides(useSidesAccess());
   const answered = state.status !== "loading";
@@ -323,6 +324,19 @@ function SellerHome({
   // (the test robot, 1 Nov 2026: 0.06 at 360 px). Later visits draw at once
   // from the kept answer.
   const status = access ? state.status : "loading";
+  // The New layout's computer: the Work inbox Me (owner, desktop bench,
+  // 12 Dec 2026); the phone and Classic keep SellerBlocks.
+  if (calm)
+    return (
+      <MeDesk
+        desk={
+          access && state.status === "ready" ? (state.desk as HomeDesk) : null
+        }
+        side={side}
+        onSide={setSide}
+        access={access}
+      />
+    );
   return (
     <SellerBlocks
       desk={
@@ -482,18 +496,9 @@ export function SalesHome({
   useEffect(() => {
     if (answered && (starting || shown === "team")) onDrawn?.();
   }, [answered, starting, shown, onDrawn]);
-  if (calm && shown === "team" && works) {
-    return (
-      <div ref={area}>
-        <PullMark mark={spinner} />
-        <HomeLoadWatch />
-        <CalmTeamHome
-          newStep={stagesOf(desk)?.newKey ?? null}
-          onMe={() => chooseView("mine")}
-        />
-      </div>
-    );
-  }
+  // On a computer in the New layout, Team is the callboard below (owner,
+  // desktop bench, 12 Dec 2026: "Callboard", chosen over the First calls
+  // Team Home of v1.121).
   if (starting)
     return (
       <div className={styles.home}>
@@ -556,7 +561,10 @@ export function SalesHome({
         {calm && shown === "mine" && desk.status === "ready" ? (
           <OlderNotice count={desk.desk.older} />
         ) : null}
-        <DesktopVisitMetrics scope={shown} />
+        {/* Visits and bookings leave the New layout's computer Home (owner,
+            desktop bench, 12 Dec 2026: "yeh to poora real estate ka specific
+            sa tha"); Classic keeps it. */}
+        {calm ? null : <DesktopVisitMetrics scope={shown} />}
         {shown === "mine" ? <WorkQueue /> : null}
       </div>
     </DayInScopeRow.Provider>

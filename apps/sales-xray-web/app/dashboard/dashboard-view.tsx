@@ -35,6 +35,7 @@ import { seededDashboard, type ServerDashboard } from "./dashboard-seed";
 import { useServerSeedAllowed } from "../initial-session";
 import { CALL_LABEL_EVENT, type CallLabelChange } from "../call-label-client";
 import { PolicyFooter } from "../policy-footer";
+import { ChooseFaceOnce } from "../people/choose-face-once";
 import {
   cachedCallsPage,
   cachedPanel,
@@ -365,6 +366,8 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
           }}
         />
       ) : null}
+      {/* Once, for someone with no photo and no chosen face (owner, 11 Dec 2026). */}
+      <ChooseFaceOnce ready={revealed} />
     </LightboxShell>
   );
 }

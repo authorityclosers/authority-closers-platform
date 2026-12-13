@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Curls">
+<defs><clipPath id="head"><ellipse cx="128" cy="124" rx="50" ry="58"/></clipPath></defs>
+<rect width="256" height="256" fill="#F1E6FF"/>
+<g transform="translate(128 150) scale(1.1) translate(-128 -146)">
+<circle cx="78" cy="110" r="20" fill="#1F1A18"/>
+<circle cx="74" cy="140" r="20" fill="#1F1A18"/>
+<circle cx="78" cy="168" r="20" fill="#1F1A18"/>
+<circle cx="178" cy="110" r="20" fill="#1F1A18"/>
+<circle cx="182" cy="140" r="20" fill="#1F1A18"/>
+<circle cx="178" cy="168" r="20" fill="#1F1A18"/>
+<circle cx="86" cy="186" r="20" fill="#1F1A18"/>
+<circle cx="170" cy="186" r="20" fill="#1F1A18"/>
+<path d="M108 160 L108 200 L148 200 L148 160 Z" fill="#976543"/>
+<path d="M30 256 C30 216 70 194 128 194 C186 194 226 216 226 256 Z" fill="#2D8A6E"/>
+<path d="M104 194 C108 214 148 214 152 194 Z" fill="#976543"/>
+<ellipse cx="78" cy="130" rx="10" ry="13" fill="#9B6744"/>
+<ellipse cx="178" cy="130" rx="10" ry="13" fill="#9B6744"/>
+<ellipse cx="128" cy="124" rx="50" ry="58" fill="#A8704A"/>
+<circle cx="78" cy="150" r="4.5" fill="#E8B640"/>
+<circle cx="178" cy="150" r="4.5" fill="#E8B640"/>
+<circle cx="88" cy="92" r="17" fill="#1F1A18"/>
+<circle cx="104" cy="74" r="17" fill="#1F1A18"/>
+<circle cx="128" cy="66" r="17" fill="#1F1A18"/>
+<circle cx="152" cy="74" r="17" fill="#1F1A18"/>
+<circle cx="168" cy="92" r="17" fill="#1F1A18"/>
+<circle cx="116" cy="82" r="17" fill="#1F1A18"/>
+<circle cx="140" cy="82" r="17" fill="#1F1A18"/>
+<path d="M98 112 Q108 106 118 111" stroke="#1F1A18" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+<path d="M138 111 Q148 106 158 112" stroke="#1F1A18" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+<circle cx="108" cy="128" r="6" fill="#2B2B2B"/>
+<circle cx="148" cy="128" r="6" fill="#2B2B2B"/>
+<circle cx="110" cy="126" r="1.8" fill="#FFFFFF"/>
+<circle cx="150" cy="126" r="1.8" fill="#FFFFFF"/>
+<path d="M126 134 Q121 148 130 149" stroke="#795135" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+<ellipse cx="96" cy="150" rx="9" ry="5" fill="#F28F8F" opacity="0.28"/>
+<ellipse cx="160" cy="150" rx="9" ry="5" fill="#F28F8F" opacity="0.28"/>
+<path d="M112 162 Q128 176 144 162" stroke="#8A3B2E" stroke-width="4" fill="none" stroke-linecap="round"/>
+</g>
+</svg>

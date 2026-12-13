@@ -701,6 +701,8 @@ export function ChatHome({
             <LearningHome
               busy={busy || !loaded || waiting}
               missions={missions}
+              pinned={growth?.missions?.filter((mission) => mission.active)}
+              maxPinned={growth?.max_active}
               report={report}
               recent={history[0]}
               onResume={(id) => void resume(id)}

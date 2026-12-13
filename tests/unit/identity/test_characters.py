@@ -93,3 +93,64 @@ def test_the_shipped_characters_are_valid() -> None:
     characters.load.cache_clear()
     found = characters.load()
     assert all(len(item.data) <= characters.MAX_BYTES for item in found)
+
+
+def test_a_default_is_only_ever_an_animal_never_a_persons_face(tmp_path: Path) -> None:
+    """Each person picks their own face (owner, 11 Dec 2026): the default is drawn from the
+    animals alone, so adding faces moves nobody's default and never guesses how they look."""
+    folder = make(tmp_path / "c", ["face-a", "otter", "face-b", "panda", "robot"])
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    for item in manifest["characters"]:
+        if item["key"].startswith("face-"):
+            item["kind"] = "person"
+    (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    found = characters.load.__wrapped__(folder)
+    assert [item.kind for item in found] == ["person", "animal", "person", "animal", "animal"]
+    animals = [item for item in found if item.kind == "animal"]
+    for person in (
+        UUID("11111111-1111-4111-8111-111111111111"),
+        UUID("0000000a-0000-4000-8000-000000000000"),
+        UUID("ffffffff-1234-4abc-8def-000000000000"),
+    ):
+        pool = tuple(item for item in found if item.kind == characters.ANIMAL)
+        assert pool == tuple(animals)
+        assert pool[int(person.hex[:8], 16) % len(pool)].kind == "animal"
+
+
+def test_an_unknown_kind_is_refused(tmp_path: Path) -> None:
+    folder = make(tmp_path / "c", ["otter"])
+    (folder / "manifest.json").write_text(
+        json.dumps({"characters": [{"key": "otter", "label": "Otter", "kind": "robot"}]})
+    )
+    with pytest.raises(ValueError):
+        characters.load.__wrapped__(folder)
+
+
+# The eight animals as first shipped (26 Oct 2026). A stored choice is matched by its file's
+# sha256, so these files may never change; since 12 Dec 2026 they are retired (owner: the
+# animals out, production included), kept only so a stored animal is recognised and hidden.
+SHIPPED_ANIMALS = ["fox", "owl", "panda", "cat", "bear", "rabbit", "penguin", "koala"]
+
+
+def test_the_shipped_faces_are_listed_and_the_animals_retired() -> None:
+    characters.load.cache_clear()
+    found = characters.load()
+    people = [item for item in found if item.kind == characters.PERSON]
+    assert 12 <= len(people) <= 16
+    assert all(item.key.startswith("face-") for item in people)
+    assert all((characters.FOLDER / f"{item.key}.svg").is_file() for item in people)
+    # Only the faces are listed or chosen; no animal is a default any more (initials).
+    assert characters.listed() == tuple(people)
+    assert characters.defaults() == ()
+    assert characters.default_for(UUID("0000000a-0000-4000-8000-000000000000")) is None
+    retired = [item for item in found if item.kind == characters.RETIRED]
+    assert [item.key for item in retired] == SHIPPED_ANIMALS
+    for item in retired:
+        assert (characters.FOLDER / f"{item.key}.webp").is_file()
+        assert characters.by_key(item.key) is None
+        assert characters.is_retired(item.sha256)
+    # Every file is still found by its sha256; a face is never retired.
+    for item in found:
+        assert characters.by_sha(hashlib.sha256(item.data).hexdigest()) == item
+    assert not any(characters.is_retired(item.sha256) for item in people)
+    assert not characters.is_retired(None) and not characters.is_retired("0" * 64)

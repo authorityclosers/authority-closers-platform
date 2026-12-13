@@ -28,13 +28,11 @@ import { ChevronDown, LibraryBig } from "lucide-react";
 import styles from "./ask-dipak.module.css";
 import chatCss from "./chat.module.css";
 import { COPY } from "./copy";
-import { CoachMark, TopicArt } from "./art";
+import { TopicArt } from "./art";
+import { TopicIcon } from "./topic-icons";
 import { readGrowth, type Growth } from "./coaching-client";
-import { ContinueCard, MissionStrip } from "./home-desk";
 import { Breadcrumb, ScreenButton, type Open } from "./bits";
 import { AskIcon } from "./icons";
-import { CharacterStill, type CharacterStillName } from "./characters";
-import { AskDipakLockup } from "./lockup";
 import { LessonScreen } from "./lesson-screen";
 import { MissionsScreen } from "./missions-screen";
 import { ChatHome } from "./chat-home";
@@ -43,12 +41,10 @@ import {
   CATEGORY_LABELS,
   FEATURED,
   QUESTIONS,
-  REAL_SITUATIONS,
   categoryById,
   categoryQuestions,
   featuredById,
   featuredQuestions,
-  lessonChip,
   questionById,
   questionLabel,
   searchQuestions,
@@ -70,7 +66,7 @@ import {
 } from "./nav";
 import { loadProgress, useProgress, type Progress } from "./progress";
 import { rememberLesson } from "./recent";
-import { toneOfCategory, toneOfFeatured, type Tone } from "./tones";
+import { toneOfCategory, toneOfFeatured } from "./tones";
 
 /** The element that scrolls this page: the shell's panel, or the window. */
 function scrollerOf(node: HTMLElement | null): Element {
@@ -139,223 +135,6 @@ function Tools({ view, open }: { view: AskView; open: Open }) {
 }
 
 /**
- * Dipak's card (sx-redesign board pick B "calm list", owner 21 Nov 2026): the
- * one hero on the page. The kit's Ask Dipak lockup, his monogram (never a
- * generated face) and his hello in Newsreader, his question, his intro lines
- * folded behind "Dipak के बारे में" (owner, 16 Nov 2026), then the ask box
- * (Search of his library, with the round green arrow, the page's one solid
- * green) and two topics to try. Saved lessons opens from its corner.
- */
-function Greeting({ open }: { open: Open }) {
-  const [more, setMore] = useState(false);
-  const moreId = useId();
-  return (
-    <section
-      className={`${styles.hero} ${styles.homeHero}`}
-      data-more={more || undefined}
-    >
-      <div className={styles.homeHeroTop}>
-        <AskDipakLockup className={styles.heroLockup} />
-        <button
-          type="button"
-          className={styles.heroSaved}
-          aria-label={COPY.savedLessons}
-          onClick={() => open({ kind: "saved" })}
-        >
-          <AskIcon name="bookmark" size={20} />
-        </button>
-      </div>
-      <div className={styles.coachRow}>
-        <CoachMark />
-        <div className={styles.coachWords}>
-          <p className={styles.eyebrow}>{COPY.eyebrow}</p>
-          <h2 className={styles.hello}>{COPY.hello}</h2>
-          <p className={styles.heroAsk}>
-            <strong>{COPY.introAsk}</strong>
-          </p>
-        </div>
-      </div>
-      <div
-        className={styles.introMore}
-        id={moreId}
-        aria-hidden={!more}
-        inert={!more}
-      >
-        <div>
-          {COPY.intro.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </div>
-      </div>
-      <button
-        type="button"
-        className={styles.introToggle}
-        aria-expanded={more}
-        aria-controls={moreId}
-        onClick={() => setMore((now) => !now)}
-      >
-        {more ? COPY.introLess : COPY.introMore}
-        <span className={styles.foldArrow} data-open={more || undefined}>
-          <AskIcon name="right" size={16} />
-        </span>
-      </button>
-      <ScreenButton
-        view={{ kind: "search" }}
-        open={open}
-        className={`${styles.searchHome} ${styles.askBox}`}
-      >
-        <AskIcon name="search" size={21} />
-        <span>{COPY.searchPlaceholder}</span>
-        <span className={styles.askGo} aria-hidden="true">
-          <AskIcon name="right" size={20} />
-        </span>
-      </ScreenButton>
-      <div className={styles.askChips}>
-        {ASK_CHIPS.map((id) => {
-          const topic = featuredById(id);
-          return topic ? (
-            <ScreenButton
-              key={id}
-              view={{ kind: "topic", id }}
-              open={open}
-              className={styles.askChip}
-            >
-              {topic.name}
-            </ScreenButton>
-          ) : null;
-        })}
-      </div>
-    </section>
-  );
-}
-
-/** The two topics the ask box offers to try, as Dipak's library names them. */
-const ASK_CHIPS = ["price", "close"] as const;
-
-/**
- * The three real situations each look like their own moment (Dipak's report
- * 226, 16 Nov 2026): Rohit, the customer, with the face their words bring
- * (character kit v2: hook only), and the topic each belongs to.
- */
-const SITUATION_LOOK: Readonly<
-  Record<string, { tone: Tone; category: string; face: CharacterStillName }>
-> = {
-  PB03: { tone: "action", category: "08", face: "rohit-sceptical" },
-  DM02: { tone: "info", category: "06", face: "rohit-worried" },
-  OB03: { tone: "good", category: "09", face: "rohit-thinking" },
-};
-
-/**
- * Ask Dipak's home (sx-redesign board pick B, owner 21 Nov 2026), top to
- * bottom: Dipak's card with the ask box; My missions (today's mission while
- * one is active, and the way into all of them); Lessons in one white card
- * (Continue, then the three real situations in the customer's words); the
- * four topics in another, with See all. Short rows, one solid green.
- */
-function HomeScreen({ open }: { open: Open }) {
-  return (
-    <div className={styles.home}>
-      <Greeting open={open} />
-      <section className={styles.homeBlock} aria-labelledby="ask-missions">
-        <h2 className={styles.homeLabel} id="ask-missions">
-          {COPY.myMissionsShort}
-        </h2>
-        <div className={styles.homeCard}>
-          <MissionStrip open={open} />
-          <ScreenButton
-            view={{ kind: "missions" }}
-            open={open}
-            className={`${styles.entry} ${styles.missionsEntry} ${styles.homeRow}`}
-          >
-            <span className={styles.homeTile} data-tone="mission">
-              <AskIcon name="target" size={21} />
-            </span>
-            <span className={styles.entryCopy}>
-              <span className={styles.entryTitle}>{COPY.myMissions}</span>
-              <span className={styles.entryMeta}>{COPY.myMissionsMeta}</span>
-            </span>
-            <AskIcon name="right" size={18} />
-          </ScreenButton>
-        </div>
-      </section>
-      <section className={styles.homeBlock} aria-labelledby="ask-lessons">
-        <h2 className={styles.homeLabel} id="ask-lessons">
-          {COPY.lessonsLabel}
-        </h2>
-        <div className={styles.homeCard}>
-          <ContinueCard open={open} />
-          {REAL_SITUATIONS.map((id) => {
-            const question = questionById(id);
-            if (!question) return null;
-            const look = SITUATION_LOOK[id];
-            return (
-              <ScreenButton
-                key={id}
-                view={{ kind: "lesson", id }}
-                open={open}
-                className={`${styles.situation} ${styles.homeRow} ${styles[look?.tone ?? toneOfCategory(question.categoryId)]}`}
-              >
-                <span className={styles.homeFace} aria-hidden="true">
-                  {look ? (
-                    <CharacterStill name={look.face} size={40} />
-                  ) : (
-                    <TopicArt category={question.categoryId} size={28} />
-                  )}
-                </span>
-                <span className={styles.entryCopy}>
-                  <span className={styles.homeTitle}>
-                    {questionLabel(question)}
-                  </span>
-                  <span className={styles.entryMeta}>
-                    {lessonChip(question)}
-                  </span>
-                </span>
-                <AskIcon name="right" size={18} />
-              </ScreenButton>
-            );
-          })}
-        </div>
-      </section>
-      <section className={styles.homeBlock} aria-labelledby="ask-topics">
-        <div className={styles.homeLabelRow}>
-          <h2 className={styles.homeLabel} id="ask-topics">
-            {COPY.explore}
-          </h2>
-          <ScreenButton
-            view={{ kind: "topics" }}
-            open={open}
-            className={styles.see}
-          >
-            {`${COPY.seeAll} ${CATEGORIES.length}`}
-            <AskIcon name="right" size={16} />
-          </ScreenButton>
-        </div>
-        <div className={`${styles.homeCard} ${styles.homeTopics}`}>
-          {FEATURED.map((topic) => (
-            <ScreenButton
-              key={topic.id}
-              view={{ kind: "topic", id: topic.id }}
-              open={open}
-              className={`${styles.topicTile} ${styles.homeRow} ${styles[toneOfFeatured(topic.id)]}`}
-            >
-              <span className={styles.homeTile} data-tone="topic">
-                <TopicArt featured={topic.id} size={30} />
-              </span>
-              <span className={styles.entryCopy}>
-                <span className={styles.topicTitle}>{topic.name}</span>
-                <span className={styles.topicSub}>{topic.sub}</span>
-              </span>
-              <AskIcon name="right" size={18} />
-            </ScreenButton>
-          ))}
-        </div>
-      </section>
-      <p className={styles.notice}>{COPY.notice}</p>
-    </div>
-  );
-}
-
-/**
  * A topic's cover (owner's pick C-A, 17 Nov 2026; redesign study §5 S2): its
  * drawing on its soft colour, its number or kind, name, short line and real
  * lesson count.
@@ -388,6 +167,44 @@ function Cover({
   );
 }
 
+/**
+ * The menu's Lesson library: a slim search and Dipak's ten topics, one quiet
+ * row each with its mark and count (owner, live bench, 12 Dec 2026: the old
+ * card here, with its big search, the serif hello and the faces, went; "sab
+ * ghatiya").
+ */
+function LibraryList({ open }: { open: Open }) {
+  return (
+    <div className={styles.libraryList}>
+      <ScreenButton
+        view={{ kind: "search" }}
+        open={open}
+        className={styles.librarySearch}
+      >
+        <AskIcon name="search" size={18} />
+        Search 150+ lessons
+      </ScreenButton>
+      {CATEGORIES.map((category) => (
+        <ScreenButton
+          key={category.id}
+          view={{ kind: "category", id: category.id }}
+          open={open}
+          className={`${styles.libraryRow} ${styles[toneOfCategory(category.id)]}`}
+        >
+          <span className={styles.topicMark}>
+            <TopicIcon category={category.id} size={18} />
+          </span>
+          <span className={styles.libraryWords}>
+            <strong>{category.name}</strong>
+            <span>{COPY.lessonCount(categoryQuestions(category).length)}</span>
+          </span>
+          <AskIcon name="right" size={16} />
+        </ScreenButton>
+      ))}
+    </div>
+  );
+}
+
 function TopicsScreen({ open, back }: { open: Open; back: () => void }) {
   return (
     <>
@@ -402,8 +219,8 @@ function TopicsScreen({ open, back }: { open: Open; back: () => void }) {
             open={open}
             className={`${styles.topicCard} ${styles.topicTile} ${styles[toneOfCategory(category.id)]}`}
           >
-            <span className={styles.topicArt}>
-              <TopicArt category={category.id} size={52} />
+            <span className={styles.topicMark}>
+              <TopicIcon category={category.id} size={24} />
             </span>
             <span className={styles.topicTitle}>{category.name}</span>
             <span className={styles.topicSub}>
@@ -474,7 +291,11 @@ function CategoryScreen({
         title={category.name}
         sub={CATEGORY_LABELS[category.id]}
         count={categoryQuestions(category).length}
-        art={<TopicArt category={category.id} size={64} />}
+        art={
+          <span className={`${styles.topicMark} ${styles.topicMarkBig}`}>
+            <TopicIcon category={category.id} size={34} />
+          </span>
+        }
       />
       <p className={styles.pageSub}>{COPY.categorySub}</p>
       <div className={`${styles.rows} ${styles[toneOfCategory(category.id)]}`}>
@@ -799,7 +620,7 @@ export function AskDipakView({
                 Lesson library
                 <ChevronDown size={18} aria-hidden="true" />
               </summary>
-              <HomeScreen open={open} />
+              <LibraryList open={open} />
             </details>
           </ChatHome>
         </>

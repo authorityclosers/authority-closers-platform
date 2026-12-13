@@ -1,11 +1,13 @@
 /**
  * Phone setup's little sounds and taps (owner, 12 Dec 2026: "a good sound
  * effect" when a permission is granted, and an organic "don't skip" buzz).
- * Drawn live with Web Audio, never a file: nothing to download, nothing to
- * license, ready the instant it's needed. A browser lets a page make sound
+ * The granted tick plays the library's Warm V2 success (the owner's pick);
+ * the plea buzz is drawn live with Web Audio. A browser lets a page make sound
  * only after a tap, so the walk primes it on the button tap that asks.
  * Everything here fails silently: no sound or no buzz never breaks setup.
  */
+
+import { playSound } from "../sounds/player";
 
 type Ctx = AudioContext;
 
@@ -66,6 +68,10 @@ function note(
 /** Granted: two rising bell notes and a light tap. */
 export function playChime(): void {
   buzz(14);
+  // The owner's pick (12 Dec 2026, "Use Warm V2"): the library's Warm V2
+  // success, the same family as every other Sales X-Ray sound. The two
+  // made-up notes stay only where the file can't play.
+  if (playSound("warm-v2.success")) return;
   const at = audio();
   if (!at || at.state !== "running") return;
   const now = at.currentTime + 0.02;

@@ -1,28 +1,25 @@
 "use client";
 
 import { Avatar } from "../ui/kit";
-import { characterFor, useCharacters } from "./characters";
 
 /**
- * A person's avatar: their photo, else their character (owner #32, 26 Oct
- * 2026), else their initials while the characters are read or before they
- * ship.
+ * A person's avatar: their photo (an upload, Google's, or the face they chose),
+ * else their initials. No face is given as a default (owner, 12 Dec 2026: the
+ * animals out; a face is only ever the person's own pick).
  */
 export function PersonAvatar({
-  personId,
   name,
   photoUrl = null,
   size = 24,
 }: {
+  /** Kept for callers; a face is never picked from it. */
   personId: string | null;
   name: string;
   photoUrl?: string | null;
   size?: number;
 }) {
-  const characters = useCharacters(!photoUrl && personId !== null);
-  const url =
-    photoUrl ??
-    (personId ? (characterFor(personId, characters)?.url ?? null) : null);
   // A new picture gets a new avatar, so one that failed doesn't hide the next.
-  return <Avatar key={url ?? ""} name={name} photoUrl={url} size={size} />;
+  return (
+    <Avatar key={photoUrl ?? ""} name={name} photoUrl={photoUrl} size={size} />
+  );
 }

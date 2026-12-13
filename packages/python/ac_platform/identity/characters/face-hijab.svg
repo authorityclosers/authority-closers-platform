@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Hijab">
+<defs><clipPath id="head"><ellipse cx="128" cy="124" rx="50" ry="58"/></clipPath></defs>
+<rect width="256" height="256" fill="#E8EAF6"/>
+<g transform="translate(128 150) scale(1.1) translate(-128 -146)">
+<path d="M58 150 C54 74 94 44 128 44 C162 44 202 74 198 150 C198 190 184 210 128 222 C72 210 58 190 58 150 Z" fill="#5C6BC0"/>
+<path d="M30 256 C30 216 66 200 100 200 L156 200 C190 200 226 216 226 256 Z" fill="#5C6BC0"/>
+<ellipse cx="128" cy="124" rx="50" ry="58" fill="#F2CBA5"/>
+<path d="M76 118 C76 74 104 62 128 62 C152 62 180 74 180 118 C174 90 154 78 128 78 C102 78 82 90 76 118 Z" fill="#4F5CA5"/>
+<path d="M150 196 C170 192 186 176 192 150 C192 186 178 210 150 220 Z" fill="#4F5CA5"/>
+<path d="M98 112 Q108 106 118 111" stroke="#2B2B2B" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+<path d="M138 111 Q148 106 158 112" stroke="#2B2B2B" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+<circle cx="108" cy="128" r="6" fill="#2B2B2B"/>
+<circle cx="148" cy="128" r="6" fill="#2B2B2B"/>
+<circle cx="110" cy="126" r="1.8" fill="#FFFFFF"/>
+<circle cx="150" cy="126" r="1.8" fill="#FFFFFF"/>
+<path d="M126 134 Q121 148 130 149" stroke="#AE9277" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+<ellipse cx="96" cy="150" rx="9" ry="5" fill="#F28F8F" opacity="0.28"/>
+<ellipse cx="160" cy="150" rx="9" ry="5" fill="#F28F8F" opacity="0.28"/>
+<path d="M112 162 Q128 176 144 162" stroke="#8A3B2E" stroke-width="4" fill="none" stroke-linecap="round"/>
+</g>
+</svg>

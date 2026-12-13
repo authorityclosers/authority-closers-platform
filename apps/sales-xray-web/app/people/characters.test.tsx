@@ -5,8 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   CHARACTERS_PATH,
   characterFor,
+  readCharacters,
   resetCharactersForTests,
-  type Character,
 } from "./characters";
 import { PersonAvatar } from "./person-avatar";
 
@@ -14,37 +14,10 @@ import { PersonAvatar } from "./person-avatar";
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-// Characters (owner #32, 26 Oct 2026): someone without a photo shows the
-// character the server picks for their person id, never one chosen by name.
-const KEYS = [
-  "fox",
-  "owl",
-  "panda",
-  "cat",
-  "bear",
-  "rabbit",
-  "penguin",
-  "koala",
-];
-const LIST: Character[] = KEYS.map((key) => ({
-  key,
-  label: key,
-  url: `${CHARACTERS_PATH}/${key}?v=0123abcd`,
-}));
-
-it("picks the server's character: the id's first 8 hex digits modulo the count", () => {
-  // As identity/characters.py: int(person_id.hex[:8], 16) % len(characters).
-  expect(characterFor("0000000a-0000-4000-8000-000000000000", LIST)?.key).toBe(
-    "panda",
-  );
-  expect(characterFor("ffffffff-0000-4000-8000-000000000000", LIST)?.key).toBe(
-    "koala",
-  );
-  expect(characterFor("00000008-ffff-4fff-8fff-ffffffffffff", LIST)?.key).toBe(
-    "fox",
-  );
-  expect(characterFor("0000000a-0000-4000-8000-000000000000", [])).toBeNull();
-});
+// The animals out (owner, 12 Dec 2026): a face is only ever a person's own
+// pick, which arrives as their photo; without one, initials. Never a face
+// picked from an id or a name.
+const url = (key: string) => `${CHARACTERS_PATH}/${key}?v=0123abcd`;
 
 let root: Root;
 let host: HTMLDivElement;
@@ -56,13 +29,26 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  vi.stubGlobal("fetch", async (url: string) => {
-    fetched(url);
+  vi.stubGlobal("fetch", async (address: string) => {
+    fetched(address);
     return Response.json({
       characters: [
-        ...LIST,
-        // Anything that isn't one of ours is left out.
-        { key: "x", label: "x", url: "https://elsewhere.example/x.webp" },
+        {
+          key: "face-crew",
+          label: "Short hair",
+          url: url("face-crew"),
+          kind: "person",
+        },
+        // An older server's animals, a retired one and anything not ours: left out.
+        { key: "fox", label: "Fox", url: url("fox") },
+        { key: "owl", label: "Owl", url: url("owl"), kind: "animal" },
+        { key: "panda", label: "Panda", url: url("panda"), kind: "retired" },
+        {
+          key: "x",
+          label: "x",
+          url: "https://elsewhere.example/x.webp",
+          kind: "person",
+        },
       ],
     });
   });
@@ -74,21 +60,36 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+it("keeps only the faces a person can pick, never an animal", async () => {
+  expect(await readCharacters()).toEqual([
+    {
+      key: "face-crew",
+      label: "Short hair",
+      url: url("face-crew"),
+      kind: "person",
+    },
+  ]);
+});
+
+it("gives nobody a default face", async () => {
+  const list = await readCharacters();
+  for (const person of [
+    "0000000a-0000-4000-8000-000000000000",
+    "ffffffff-0000-4000-8000-000000000000",
+  ])
+    expect(characterFor(person, list)).toBeNull();
+});
+
 const pictures = () =>
   [...host.querySelectorAll("img")].map((img) => img.getAttribute("src"));
 
-it("shows a photo first, then the character, and reads the list once", async () => {
+it("shows a photo, else initials, and reads no list for it", async () => {
   await act(async () =>
     root.render(
       <>
         <PersonAvatar
           personId="0000000a-0000-4000-8000-000000000000"
           name="Asha Fictional"
-          size={40}
-        />
-        <PersonAvatar
-          personId="ffffffff-0000-4000-8000-000000000000"
-          name="Dev Fictional"
           size={40}
         />
         <PersonAvatar
@@ -103,16 +104,14 @@ it("shows a photo first, then the character, and reads the list once", async () 
   await act(async () => {
     for (let i = 0; i < 6; i++) await Promise.resolve();
   });
-  expect(fetched).toHaveBeenCalledTimes(1);
-  expect(fetched).toHaveBeenCalledWith(CHARACTERS_PATH);
+  expect(fetched).not.toHaveBeenCalled();
   expect(pictures()).toEqual([
-    `${CHARACTERS_PATH}/panda?v=0123abcd`,
-    `${CHARACTERS_PATH}/koala?v=0123abcd`,
     "/v1/people/00000001-0000-4000-8000-000000000000/photo?v=1",
   ]);
+  expect(host.textContent).toBe("AF");
 });
 
-it("keeps initials without a person, and reads nothing", async () => {
+it("keeps initials without a person", async () => {
   await act(async () =>
     root.render(<PersonAvatar personId={null} name="No owner" size={40} />),
   );

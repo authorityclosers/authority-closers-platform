@@ -14,6 +14,7 @@ import { deskRequest } from "../leads/leads-client";
 import { Sheet } from "../ui/sheet";
 import type { SellerEffort } from "./performance-client";
 import styles from "./performance.module.css";
+import { SellerPinned } from "./seller-pinned";
 
 /** What the day's work list carries for each thing done. */
 export type DayItem = {
@@ -95,6 +96,7 @@ export function SellerDay({
       title={seller ? `${seller.name}'s day` : ""}
     >
       {children}
+      {person ? <SellerPinned person={person} /> : null}
       <h3 className={styles.dayTitle}>Today</h3>
       {failed ? (
         <p className={styles.quiet} role="alert">

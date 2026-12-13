@@ -39,8 +39,10 @@ from ac_platform.conversation_intelligence.acquisition_models import (
 from ac_platform.identity.models import Person
 from ac_platform.lead_desk.models import Lead, LeadEvent
 
-#: At most this many missions are active at a time (meeting, section 5, point 7).
-MAX_ACTIVE = 6
+#: At most this many missions (pinned skills) are active at a time: 3 to 5 at once, Dipak
+#: said (call, 12 Dec 2026); it was 6 (meeting, section 5, point 7). A seller who already has
+#: six keeps them; only a new pin past five is refused.
+MAX_ACTIVE = 5
 
 ANSWERS = ("yes", "partly", "not_yet", "no_opportunity")
 

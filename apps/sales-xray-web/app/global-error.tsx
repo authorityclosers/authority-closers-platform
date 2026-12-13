@@ -1,6 +1,7 @@
 "use client";
 
-import { RotateCw } from "lucide-react";
+import "@fontsource-variable/plus-jakarta-sans/wght.css";
+import { PhoneCall, PhoneOff, RotateCw } from "lucide-react";
 
 import "./styles.css";
 import styles from "./error-page.module.css";
@@ -10,6 +11,12 @@ import styles from "./error-page.module.css";
  * the root layout), Next shows this in place of the whole document. It is a
  * proper page: a title and its language (the test robot, 31 Oct 2026: axe
  * found Next's bare error document with neither), calm words and a retry.
+ *
+ * The owner, live bench, 12 Dec 2026 ("poora ka poora ghatiya dikh raha hai
+ * ... aur bhi bahut achha immersive feel de sakta hai"): the whole screen in
+ * the app's own colour and type, slow soft light behind, and the dropped call
+ * the screens' own error draws (error.tsx), so it never reads as a blank page
+ * in the phone's serif font.
  */
 export default function GlobalError({
   error,
@@ -20,28 +27,38 @@ export default function GlobalError({
 }) {
   return (
     <html lang="en" data-lx-root="" data-theme="light">
-      <body>
+      <body className={styles.globalBody}>
         <title>Sales X-Ray · Authority Closers</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <main className={styles.wrap}>
-          <section className={styles.card} role="alert">
-            <svg
-              className={styles.art}
-              viewBox="0 0 64 64"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <circle cx="32" cy="32" r="28" className={styles.ring} />
-              <path d="M20 36c4-6 8-6 12 0s8 6 12 0" className={styles.wave} />
-            </svg>
-            <h1>This screen didn’t load</h1>
+        <main className={styles.global}>
+          <span className={styles.glow} aria-hidden="true" />
+          <span className={styles.glow} aria-hidden="true" />
+          <section
+            className={`${styles.card} ${styles.dropped} ${styles.globalCard}`}
+            role="alert"
+          >
+            <span className={styles.scene} aria-hidden="true">
+              <i className={styles.dot} />
+              <i className={styles.dot} />
+              <i className={styles.dot} />
+              <span className={styles.bubble}>
+                <PhoneOff size={40} strokeWidth={2} />
+              </span>
+              <span className={styles.signal}>
+                <i />
+                <i />
+                <i />
+              </span>
+            </span>
+            <p className={styles.eyebrow}>This screen didn’t load</p>
+            <h1>Oops, the line dropped</h1>
             <p>
-              Your calls and reports are safe. Check your connection, then try
-              again.
+              Sales X-Ray hit a snag on our side. Your calls, leads and reports
+              are safe. Give it another ring.
             </p>
             <div className={styles.actions}>
               <button type="button" className={styles.primary} onClick={reset}>
-                <RotateCw size={15} aria-hidden="true" />
+                <PhoneCall size={18} aria-hidden="true" />
                 Try again
               </button>
               <button
@@ -49,7 +66,8 @@ export default function GlobalError({
                 className={styles.secondary}
                 onClick={() => window.location.reload()}
               >
-                Reload
+                <RotateCw size={18} aria-hidden="true" />
+                Reload the app
               </button>
             </div>
             {error.digest ? (

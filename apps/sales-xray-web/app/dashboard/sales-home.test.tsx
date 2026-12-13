@@ -17,6 +17,13 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+// The New layout on a computer draws its own Home (pick A); off by default.
+const desktopUi = vi.hoisted(() => ({ calm: false }));
+vi.mock("../shell/calm/desktop-ui", async (original) => ({
+  ...(await original<typeof import("../shell/calm/desktop-ui")>()),
+  useDesktopUi: () => desktopUi.calm,
+}));
+
 import { SalesHome } from "./sales-home";
 import { resetHomeReads } from "./home-load";
 import { NoticeCenter } from "../notice-center";
@@ -388,6 +395,107 @@ const withStages = (open_key: string | null) => {
   const keys = { new_key: "enquiry", open_key, upcoming: [] };
   return { ...owner(desk([])), sides: { inbound: keys, cold: keys } };
 };
+
+// Owner's pick A (desktop bench, 12 Dec 2026): on a computer in the New
+// layout, four equal number boxes and each seller in one plain table.
+it("gives the New layout on a computer four number boxes and a seller table", async () => {
+  desktopUi.calm = true;
+  try {
+    // The New layout reads the desk fresh (?fresh=1): answer both reads.
+    answer({
+      "/v1/lead-desk": owner(desk([])),
+      "/v1/lead-desk?fresh=1": owner(desk([])),
+      "/v1/lead-desk/reports/performance*": performance(),
+      "/v1/lead-desk/team": team({ new: 4, not_connected: 3, won: 3 }),
+      "/v1/lead-desk/performance/sellers*": effort(true),
+      ...counts("inbound", 4, 7, 2),
+      ...counts("cold", 9, 11, 0),
+    });
+    await mount(true);
+    for (let tick = 0; tick < 6; tick += 1)
+      await act(async () => Promise.resolve());
+    expect(
+      Array.from(host.querySelectorAll("a[data-tile]"), (tile) => [
+        tile.getAttribute("data-tile"),
+        tile.querySelector("b")?.textContent,
+      ]),
+    ).toEqual([
+      ["connected", "6"],
+      ["tried", "12"],
+      ["not_connected", "6"],
+      ["talk", "25 min"],
+    ]);
+    // No swipe deck on a computer: the seller table instead.
+    expect(host.querySelector("[data-deck]")).toBeNull();
+    const rows = Array.from(
+      host.querySelectorAll("table tbody tr"),
+      (row) => row.querySelector("strong")?.textContent,
+    );
+    expect(rows.join(" ").toLowerCase()).toContain("priya example");
+  } finally {
+    desktopUi.calm = false;
+  }
+});
+
+// Owner's Me pick (desktop bench, 12 Dec 2026): on a computer in the New
+// layout, Me is the Work inbox, with no Call button (calls are on the phone).
+it("gives Me on a computer the Work inbox and no Call button", async () => {
+  desktopUi.calm = true;
+  try {
+    const mineDesk = owner(
+      desk([
+        row("ravi sample"),
+        row("meera follow", {
+          stage: "follow_up",
+          stage_label: "Follow-up",
+          why: "Follow-up due",
+          why_kind: "due",
+          next_action_at: "2026-10-22T04:30:00Z",
+          overdue: true,
+        }),
+      ]),
+    );
+    answer({
+      "/v1/lead-desk": mineDesk,
+      "/v1/lead-desk?fresh=1": mineDesk,
+      "/v1/lead-desk/reports/performance*": performance(),
+      "/v1/lead-desk/sides?scope=mine": { inbound: true, cold: false },
+      "/v1/lead-desk/tasks?view=today": { tasks: [], counts: {} },
+      "/v1/lead-desk/tasks?view=overdue": { tasks: [], counts: {} },
+    });
+    await mount(true);
+    const mine = Array.from(host.querySelectorAll("button")).find(
+      (button) => button.textContent === "Me",
+    )!;
+    await act(async () => mine.click());
+    for (let tick = 0; tick < 6; tick += 1)
+      await act(async () => Promise.resolve());
+    const tabs = Array.from(
+      host.querySelectorAll('[data-me-desk] [role="tab"] span'),
+      (tab) => tab.textContent,
+    );
+    expect(tabs).toEqual(["Priority", "First calls", "Follow-ups", "Tasks"]);
+    // Priority: the overdue follow-up first, then the first call.
+    const names = Array.from(
+      host.querySelectorAll("#me-inbox-panel li b"),
+      (name) => name.textContent?.toLowerCase(),
+    );
+    expect(names.slice(0, 2)).toEqual(["meera follow", "ravi sample"]);
+    expect(host.textContent).not.toContain("Call now");
+    expect(host.textContent).not.toContain("Next action");
+    const first = Array.from(host.querySelectorAll('[role="tab"]')).find(
+      (tab) => tab.textContent?.startsWith("First calls"),
+    ) as HTMLButtonElement;
+    await act(async () => first.click());
+    expect(
+      Array.from(host.querySelectorAll("#me-inbox-panel li b"), (name) =>
+        name.textContent?.toLowerCase(),
+      ),
+    ).toEqual(["ravi sample"]);
+  } finally {
+    desktopUi.calm = false;
+  }
+});
 
 it("opens each lead card's stage as the server found it by meaning", async () => {
   answer({

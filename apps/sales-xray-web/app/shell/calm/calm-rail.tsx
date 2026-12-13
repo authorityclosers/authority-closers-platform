@@ -12,7 +12,7 @@ import {
   UserRound,
 } from "lucide-react";
 import Link from "next/link";
-import type { MouseEvent, ReactNode } from "react";
+import type { MouseEvent, PointerEvent, ReactNode } from "react";
 
 import { useFreshBadge } from "./older/fresh-badge";
 import {
@@ -50,6 +50,13 @@ export type CalmRailProps = {
   account?: CalmAccount | null;
   /** The brand mark at the top (brand-lockup.tsx). */
   logo?: ReactNode;
+  /** Resting the pointer on an area's icon opens its panel (rail-hover.ts). */
+  hover?: (area: CalmAreaKey) => {
+    onPointerEnter: (event: PointerEvent<HTMLElement>) => void;
+    onPointerLeave: (event: PointerEvent<HTMLElement>) => void;
+  };
+  /** The area whose panel the pointer opened. */
+  peek?: CalmAreaKey | null;
 };
 
 const ICON = 20;
@@ -110,6 +117,8 @@ export function CalmRail({
   bell = null,
   account = null,
   logo = null,
+  hover,
+  peek = null,
 }: CalmRailProps) {
   const { late, due } = useFreshBadge(leadsLive);
   const leadsWords = [
@@ -129,6 +138,8 @@ export function CalmRail({
               className={styles.railItem}
               href={area.href}
               data-calm-area={area.key}
+              data-peek={peek === area.key && !here ? "" : undefined}
+              {...hover?.(area.key)}
               aria-current={here ? "true" : undefined}
               aria-label={
                 area.key === "leads" ? `${area.label}${leadsWords}` : undefined

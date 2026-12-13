@@ -1,0 +1,401 @@
+/* Me on a computer, New layout only (owner, desktop bench, 12 Dec 2026):
+   the component renders only when useDesktopUi() is true, and every rule sits
+   under html[data-ui="calm"] at 900 px and up. */
+
+@media (min-width: 900px) {
+  :global(html[data-ui="calm"]) .me {
+    display: grid;
+    gap: 20px;
+    min-width: 0;
+  }
+
+  /* Next up: one quiet line, never a hero; calls happen on the phone. */
+  :global(html[data-ui="calm"]) .nextUp {
+    font: var(--sx-text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    margin: 0;
+    padding: 10px 14px 10px 16px;
+    border: 1px solid var(--sx-hairline);
+    border-radius: 16px;
+    background: var(--sx-elevated);
+  }
+
+  :global(html[data-ui="calm"]) .nextLabel {
+    font: var(--sx-text-meta);
+    color: var(--lx-home-emerald, var(--sx-accent));
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  :global(html[data-ui="calm"]) .nextName {
+    color: var(--sx-ink);
+    font-weight: 800;
+    text-decoration: none;
+  }
+
+  :global(html[data-ui="calm"]) .nextWhy {
+    overflow: hidden;
+    min-width: 0;
+    color: var(--sx-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :global(html[data-ui="calm"]) .nextOpen,
+  :global(html[data-ui="calm"]) .fullList {
+    font: var(--sx-text-secondary);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    color: var(--lx-home-emerald, var(--sx-accent));
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  /* The Work inbox: tabs left, the chosen list right, one card. */
+  :global(html[data-ui="calm"]) .inbox {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    overflow: hidden;
+    border: 1px solid transparent;
+    border-radius: 24px;
+    background:
+      linear-gradient(var(--sx-glass-fill), var(--sx-glass-fill)) padding-box,
+      linear-gradient(
+          160deg,
+          var(--sx-glass-rim-hi),
+          var(--sx-glass-rim-lo) 40%,
+          var(--sx-glass-rim-lo)
+        )
+        border-box;
+    box-shadow:
+      inset 0 1px 0 var(--sx-lit-top),
+      0 1px 2px color-mix(in oklab, var(--lx-film) 6%, transparent),
+      0 18px 36px -22px color-mix(in oklab, var(--lx-film) 45%, transparent);
+  }
+
+  :global(html[data-ui="calm"]) .tabs {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    padding: 18px 12px;
+    border-right: 1px solid var(--sx-hairline);
+    background: var(--sx-fill-soft);
+  }
+
+  :global(html[data-ui="calm"]) .tabs h2 {
+    font: var(--sx-text-title);
+    margin: 0 8px 4px;
+    font-weight: 800;
+  }
+
+  :global(html[data-ui="calm"]) .tabs [role="tablist"] {
+    display: grid;
+    gap: 4px;
+  }
+
+  :global(html[data-ui="calm"]) .tab {
+    font: var(--sx-text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 38px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--sx-ink);
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 140ms var(--sx-ease-out);
+  }
+
+  :global(html[data-ui="calm"]) .tab:hover {
+    background: var(--sx-fill);
+  }
+
+  :global(html[data-ui="calm"]) .tab:focus-visible {
+    outline: none;
+    box-shadow: var(--sx-focus-ring);
+  }
+
+  :global(html[data-ui="calm"]) .tab[aria-selected="true"] {
+    background: color-mix(
+      in oklab,
+      var(--lx-home-emerald, var(--sx-accent)) 12%,
+      transparent
+    );
+    color: var(--lx-home-emerald, var(--sx-accent));
+    font-weight: 800;
+  }
+
+  :global(html[data-ui="calm"]) .tab b {
+    color: var(--sx-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :global(html[data-ui="calm"]) .panel {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    min-width: 0;
+    padding: 18px 20px 14px;
+  }
+
+  :global(html[data-ui="calm"]) .panelHead {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 4px;
+  }
+
+  :global(html[data-ui="calm"]) .panelHead h3 {
+    font: var(--sx-text-heading);
+    margin: 0;
+    font-weight: 800;
+  }
+
+  :global(html[data-ui="calm"]) .panelHead p {
+    font: var(--sx-text-secondary);
+    margin: 2px 0 0;
+    color: var(--sx-muted);
+  }
+
+  :global(html[data-ui="calm"]) .rows {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  :global(html[data-ui="calm"]) .row {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 0;
+    border-top: 1px solid var(--sx-hairline);
+  }
+
+  :global(html[data-ui="calm"]) .row:first-child {
+    border-top: 0;
+  }
+
+  :global(html[data-ui="calm"]) .rowIcon {
+    font: var(--sx-text-meta);
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: color-mix(
+      in oklab,
+      var(--lx-home-emerald, var(--sx-accent)) 14%,
+      transparent
+    );
+    color: var(--lx-home-emerald, var(--sx-accent));
+    font-weight: 800;
+  }
+
+  :global(html[data-ui="calm"]) .rowIcon[data-kind="task"] {
+    border-radius: 10px;
+    background: color-mix(in oklab, var(--lx-danger) 10%, transparent);
+    color: var(--lx-danger);
+  }
+
+  :global(html[data-ui="calm"]) .rowMain {
+    display: grid;
+    min-width: 0;
+    color: var(--sx-ink);
+    text-decoration: none;
+  }
+
+  :global(html[data-ui="calm"]) .rowMain b,
+  :global(html[data-ui="calm"]) .rowMain small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :global(html[data-ui="calm"]) .rowMain b {
+    font: var(--sx-text-secondary);
+    font-weight: 700;
+  }
+
+  :global(html[data-ui="calm"]) .rowMain small {
+    font: var(--sx-text-meta);
+    color: var(--sx-muted);
+  }
+
+  :global(html[data-ui="calm"]) .tagLate,
+  :global(html[data-ui="calm"]) .tagTime {
+    font: var(--sx-text-meta);
+    padding: 3px 8px;
+    border-radius: var(--sx-radius-pill);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  :global(html[data-ui="calm"]) .tagLate {
+    background: color-mix(in oklab, var(--lx-danger) 12%, transparent);
+    color: var(--lx-danger);
+  }
+
+  :global(html[data-ui="calm"]) .tagTime {
+    background: var(--sx-fill);
+    color: var(--sx-muted);
+  }
+
+  :global(html[data-ui="calm"]) .rowGo {
+    font: var(--sx-text-meta);
+    padding: 6px 14px;
+    border-radius: var(--sx-radius-pill);
+    background: color-mix(
+      in oklab,
+      var(--lx-home-emerald, var(--sx-accent)) 12%,
+      transparent
+    );
+    color: var(--lx-home-emerald, var(--sx-accent));
+    font-weight: 800;
+    text-decoration: none;
+  }
+
+  :global(html[data-ui="calm"]) .rowGo:focus-visible,
+  :global(html[data-ui="calm"]) .rowMain:focus-visible,
+  :global(html[data-ui="calm"]) .fullList:focus-visible,
+  :global(html[data-ui="calm"]) .nextOpen:focus-visible,
+  :global(html[data-ui="calm"]) .nextName:focus-visible {
+    outline: none;
+    border-radius: 8px;
+    box-shadow: var(--sx-focus-ring);
+  }
+
+  :global(html[data-ui="calm"]) .quiet,
+  :global(html[data-ui="calm"]) .count {
+    font: var(--sx-text-secondary);
+    margin: 0;
+    padding: 10px 0 2px;
+    color: var(--sx-muted);
+  }
+
+  /* Later today and Tasks, two equal cards; Today's plan and Done today. */
+  :global(html[data-ui="calm"]) .pair,
+  :global(html[data-ui="calm"]) .plan {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 20px;
+    min-width: 0;
+  }
+}
+
+@media (min-width: 1024px) {
+  :global(html[data-ui="calm"]) .plan {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    align-items: start;
+  }
+}
+
+/* Today's plan: one time line (Codex concept 02, owner's pick of its card).
+   Desktop calls happen on the phone: no Call buttons inside this Me. */
+@media (min-width: 900px) {
+  :global(html[data-ui="calm"]) .me [class*="followCall"] {
+    display: none;
+  }
+
+  :global(html[data-ui="calm"]) .pair > * {
+    display: flex;
+    flex-direction: column;
+  }
+
+  :global(html[data-ui="calm"]) .pair > * > :last-child,
+  :global(html[data-ui="calm"]) .pair > * > [class*="cardFoot"] {
+    margin-top: auto;
+  }
+
+  :global(html[data-ui="calm"]) .planCard {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    padding: 18px 20px 14px;
+    border: 1px solid var(--sx-hairline);
+    border-radius: 24px;
+    background: var(--sx-elevated);
+    box-shadow: var(--sx-shadow-1);
+  }
+
+  :global(html[data-ui="calm"]) .timeline {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  :global(html[data-ui="calm"]) .step {
+    position: relative;
+    display: grid;
+    grid-template-columns: 84px 14px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 0;
+  }
+
+  :global(html[data-ui="calm"]) .step::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(84px + 12px + 6px);
+    width: 2px;
+    background: var(--sx-hairline);
+  }
+
+  :global(html[data-ui="calm"]) .step:first-child::before {
+    top: 50%;
+  }
+
+  :global(html[data-ui="calm"]) .step:last-child::before {
+    bottom: 50%;
+  }
+
+  :global(html[data-ui="calm"]) .stepTime {
+    font: var(--sx-text-meta);
+    display: grid;
+    color: var(--sx-muted);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  :global(html[data-ui="calm"]) .stepTime small {
+    font: var(--sx-text-badge);
+    font-weight: 600;
+  }
+
+  :global(html[data-ui="calm"]) .step[data-late] .stepTime {
+    color: var(--lx-danger);
+  }
+
+  :global(html[data-ui="calm"]) .stepDot {
+    position: relative;
+    z-index: 1;
+    width: 10px;
+    height: 10px;
+    margin: 0 2px;
+    border: 2px solid var(--lx-home-emerald, var(--sx-accent));
+    border-radius: 50%;
+    background: var(--sx-elevated);
+  }
+
+  :global(html[data-ui="calm"]) .step[data-late] .stepDot {
+    border-color: var(--lx-danger);
+  }
+}

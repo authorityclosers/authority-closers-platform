@@ -1873,3 +1873,322 @@
     width: auto;
   }
 }
+
+/* Mentor's first screen: Dipak's ten categories, open, a soft tile each in
+   its topic's colour with one clean mark (Dipak, call of 12 Dec 2026; owner,
+   live bench: the old drawings went), then what sat behind More ways to
+   learn, on the page. The greeting sits small above them. */
+.welcome:has(.mentorTopics) .hero {
+  flex: 0 0 auto;
+  padding: 12px 0 16px;
+}
+
+.mentorTopics {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.mentorHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.mentorHead span {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+}
+
+.mentorTopicGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.chat .mentorTopic {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 116px;
+  padding: 12px;
+  border: 1px solid color-mix(in oklab, var(--ad-tone) 16%, var(--sx-line));
+  border-radius: 18px;
+  background: linear-gradient(
+    160deg,
+    color-mix(in oklab, var(--ad-tone-soft) 80%, var(--sx-chat-surface)),
+    var(--sx-chat-surface) 72%
+  );
+  text-align: start;
+  transition: transform 0.15s var(--sx-ease-out);
+}
+
+.chat .mentorTopic:active,
+.mentorActions > :active,
+.mentorChallenge > button:first-child:active {
+  transform: scale(0.98);
+}
+
+.mentorTopicMark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(
+    150deg,
+    color-mix(in oklab, var(--ad-tone) 22%, var(--sx-chat-surface)),
+    color-mix(in oklab, var(--ad-tone) 10%, var(--sx-chat-surface))
+  );
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--ad-tone) 18%, transparent);
+  color: var(--ad-tone);
+}
+
+.mentorTopicWords {
+  display: grid;
+  gap: 2px;
+}
+
+.mentorTopicWords strong {
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  text-wrap: balance;
+}
+
+.mentorTopicWords span {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.mentorChallenge {
+  position: relative;
+  display: flex;
+  border-radius: 18px;
+  background: linear-gradient(
+    150deg,
+    color-mix(in oklab, var(--sx-tone-action) 14%, var(--sx-chat-surface)),
+    var(--sx-chat-surface)
+  );
+  border: 1px solid
+    color-mix(in oklab, var(--sx-tone-action) 20%, var(--sx-line));
+}
+
+.chat .mentorChallenge > button:first-child {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 44px 12px 12px;
+  text-align: start;
+}
+
+.mentorActionMark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(
+    in oklab,
+    var(--sx-tone-action) 18%,
+    var(--sx-chat-surface)
+  );
+  color: var(--sx-tone-action);
+}
+
+.chat .mentorDismiss {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--sx-muted);
+}
+
+.mentorActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.chat .mentorActions > button,
+.mentorActions > a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 12px;
+  border: 1px solid var(--sx-line);
+  border-radius: 16px;
+  background: var(--sx-chat-surface);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  line-height: var(--sx-leading-20);
+  text-align: start;
+  text-decoration: none;
+  transition: transform 0.15s var(--sx-ease-out);
+}
+
+.mentorActions svg {
+  flex: none;
+  color: var(--sx-accent);
+}
+
+.mentorActionWords {
+  display: grid;
+  min-width: 0;
+}
+
+.mentorActionWords small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.chat .mentorMore {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--sx-accent);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+}
+
+.mentorMore[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+@media (min-width: 900px) {
+  .mentorTopicGrid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .mentorActions {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat .mentorTopic,
+  .mentorActions > button,
+  .mentorActions > a {
+    transition: none;
+  }
+}
+
+/* The empty chat's hello and its rolling question, one centred column in the
+   same face (owner, live bench, 12 Dec 2026: the two lines didn't match): the
+   hello is a quiet line in the display face, the question below it changes
+   every few seconds, rising in softly while the last one lifts away, in a
+   box two lines tall so nothing below moves. */
+.hero > .heroHello {
+  font-family: var(--lx-font-display);
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--sx-accent);
+}
+
+.hero .heroRoll {
+  display: grid;
+  min-height: calc(var(--sx-leading-28) * 2);
+  align-content: center;
+  justify-items: center;
+}
+
+.heroRollLine {
+  display: block;
+  animation: adRoll 0.6s var(--sx-ease-out) both;
+}
+
+@keyframes adRoll {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heroRollLine {
+    animation: none;
+  }
+}
+
+/* Mentor's pinned skills: the few Dipak asks about after each call (Dipak's
+   call of 12 Dec 2026). One quiet row each, tap to open its lesson. */
+.mentorPinned {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.mentorPinList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mentorPinList button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: var(--sx-tile-edge);
+  border-radius: var(--sx-tile-radius);
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+  color: var(--sx-ink);
+  text-align: start;
+}
+
+.mentorPinList button > svg {
+  flex: none;
+  color: var(--sx-accent);
+}
+
+.mentorPinWords {
+  display: grid;
+  min-width: 0;
+}
+
+.mentorPinWords strong {
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.mentorPinWords span,
+.mentorPinEmpty {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.mentorPinEmpty {
+  margin: 0;
+}
