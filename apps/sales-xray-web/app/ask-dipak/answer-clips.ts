@@ -7,14 +7,11 @@
  * lesson's video (lesson-videos.ts reads it, each part optional):
  *
  *   transcript  [{start, end, text}]: the approved lines on the lesson timeline.
- *   clips       Dipak's approved points. A clip can use a time range of the
+ *   clips       Points available to this workspace. A clip can use a range of the
  *               shared lesson file or its own cut, which starts at zero.
  *
- * Which clip an answer plays: the server may name it on the message
- * (`clip: {lesson_id, clip_id}`); otherwise the answer's lesson (the lesson it
- * is, or the first lesson it cites that has a video) and, inside it, the clip
- * whose keywords and words the answer shares most, else the lesson's primary
- * clip.
+ * The server names the clip and its excerpt on the message. An answer with
+ * no choice has no video, even when a cited lesson has clips.
  */
 import type { ChatMessage } from "./chat-state";
 import type { LessonVideoFile } from "./lesson-videos";
@@ -26,6 +23,7 @@ export type TranscriptLine = Readonly<{
 }>;
 
 export type VideoSource = "none" | "recorded" | "ai_character" | "edit";
+export const NOT_REVIEWED_BY_DIPAK = "not reviewed by Dipak";
 
 export type LessonClip = Readonly<{
   id: string;
@@ -38,7 +36,8 @@ export type LessonClip = Readonly<{
   poster?: string;
   voice?: "own" | "clone";
   video_source?: VideoSource;
-  approval_state?: "approved";
+  approval_state?: "approved" | "pending";
+  not_reviewed_by_dipak?: true;
   approved_by?: string;
   approved_at?: string;
 }>;
@@ -49,6 +48,7 @@ export type AnswerClipPick = Readonly<{
   clip: LessonClip;
   /** The transcript lines inside the clip. */
   lines: readonly TranscriptLine[];
+  segment?: Readonly<{ start: number; end: number }>;
 }>;
 
 const MAX_LINES = 400;
@@ -121,7 +121,12 @@ export function readClips(raw: unknown, length: number): readonly LessonClip[] {
       clip.end - clip.start < 3 ||
       !text(clip.title, 120) ||
       (clip.src !== undefined && !src) ||
-      (clip.approval_state !== undefined && clip.approval_state !== "approved")
+      (clip.approval_state !== undefined &&
+        clip.approval_state !== "approved" &&
+        !(
+          clip.approval_state === "pending" &&
+          clip.not_reviewed_by_dipak === true
+        ))
     )
       continue;
     seen.add(clip.id);
@@ -144,9 +149,11 @@ export function readClips(raw: unknown, length: number): readonly LessonClip[] {
       ...(isVideoSource(clip.video_source)
         ? { video_source: clip.video_source }
         : {}),
-      ...(clip.approval_state === "approved"
-        ? { approval_state: clip.approval_state }
-        : {}),
+      ...(clip.approval_state === "pending"
+        ? { approval_state: "pending", not_reviewed_by_dipak: true }
+        : clip.approval_state === "approved"
+          ? { approval_state: clip.approval_state }
+          : {}),
       ...(typeof clip.approved_by === "string"
         ? { approved_by: clip.approved_by }
         : {}),
@@ -156,63 +163,6 @@ export function readClips(raw: unknown, length: number): readonly LessonClip[] {
     });
   }
   return out;
-}
-
-/** The lessons an answer is, or cites, in order. */
-export function answerLessons(message: ChatMessage): readonly string[] {
-  const all = [
-    message.clip?.lesson_id,
-    message.lesson_id,
-    ...(message.lesson_ids ?? []),
-    message.related_lesson_id,
-  ].filter((id): id is string => typeof id === "string" && id.length > 0);
-  return [...new Set(all)];
-}
-
-// Words too common to say which point an answer makes (English, Hindi).
-const COMMON = new Set(
-  (
-    "the and you your yours they them their what that this with for are not but " +
-    "can will would should could have has had was were from into about when then " +
-    "than there here just also only very more most some any all its it's our out " +
-    "one two who how why which been being does did don't sir ask say said " +
-    "है हैं में के की को से और नहीं भी तो कि एक यह वह आप हम ये वो पर था थी " +
-    "करें करो करना होता होती कोई कुछ अगर लिए साथ बात"
-  ).split(" "),
-);
-
-const wordsOf = (value: string): Set<string> =>
-  new Set(
-    (
-      value
-        .toLowerCase()
-        .normalize("NFC")
-        .match(/[\p{L}\p{M}\p{N}']{3,}/gu) ?? []
-    )
-      .map((word) => word.replace(/'/g, ""))
-      .filter((word) => word.length >= 3 && !COMMON.has(word)),
-  );
-
-/** How well a clip matches an answer: its keywords count three, shared words one. */
-export function scoreClip(
-  clip: LessonClip,
-  lines: readonly TranscriptLine[],
-  answer: string,
-): number {
-  const said = answer.toLowerCase().normalize("NFC");
-  const words = wordsOf(said);
-  let score = 0;
-  for (const keyword of clip.keywords) {
-    const key = keyword.toLowerCase().normalize("NFC");
-    if (key.includes(" ") ? said.includes(key) : words.has(key)) score += 3;
-  }
-  const spoken = wordsOf(
-    inside(lines, clip)
-      .map((l) => l.text)
-      .join(" "),
-  );
-  for (const word of spoken) if (words.has(word)) score += 1;
-  return score;
 }
 
 /** The transcript lines that fall inside a time range. */
@@ -225,46 +175,35 @@ export function inside(
   );
 }
 
-/** The clip an answer plays from one video, or null when it has none. */
-export function pickClip(
-  video: LessonVideoFile,
-  answer: string,
-  named?: string,
-): LessonClip | null {
-  const clips = video.clips ?? [];
-  if (clips.length === 0) return null;
-  const chosen = named ? clips.find((clip) => clip.id === named) : undefined;
-  if (chosen) return chosen;
-  const lines = video.transcript ?? [];
-  const fallback = clips.find((clip) => clip.primary) ?? clips[0]!;
-  let best = fallback;
-  let top = 0;
-  for (const clip of clips) {
-    const score = scoreClip(clip, lines, answer);
-    // A tie goes to the lesson's primary clip.
-    if (score > top || (score === top && score > 0 && clip.primary)) {
-      best = clip;
-      top = score;
-    }
-  }
-  return best;
-}
-
-/** An answer's clip, from the videos the server allows, or null. */
+/** Resolve the named excerpt against the media available to this workspace. */
 export function pickAnswerClip(
   message: ChatMessage,
   videos: Readonly<Record<string, LessonVideoFile>> | null,
 ): AnswerClipPick | null {
-  if (!videos || message.role !== "assistant") return null;
-  if (message.source === "diagnosis" || !message.text.trim()) return null;
-  for (const lesson of answerLessons(message)) {
-    const video = videos[lesson];
-    if (!video) continue;
-    const named =
-      message.clip?.lesson_id === lesson ? message.clip.clip_id : undefined;
-    const clip = pickClip(video, message.text, named);
-    if (!clip) continue;
+  if (!videos || message.role !== "assistant" || message.source === "diagnosis")
+    return null;
+  const named = message.clip;
+  if (!named || !message.text.trim()) return null;
+  const lesson = named.lesson_id;
+  const video = videos[lesson];
+  const clip = video?.clips?.find(
+    (candidate) => candidate.id === named.clip_id,
+  );
+  if (!video || !clip) return null;
+  const { start, end, transcript } = named;
+  if (start === undefined && end === undefined && transcript === undefined)
     return { lesson, video, clip, lines: inside(video.transcript ?? [], clip) };
-  }
-  return null;
+  if (
+    !seconds(start, clip.end) ||
+    !seconds(end, clip.end) ||
+    start < clip.start ||
+    end <= start
+  )
+    return null;
+  const lines = readTranscript(transcript, end).filter(
+    (line) => line.start >= start && line.end > line.start,
+  );
+  return lines.length
+    ? { lesson, video, clip, lines, segment: { start, end } }
+    : null;
 }

@@ -12,8 +12,7 @@
  * - Play and pause, a bar that scrubs the clip only, and Replay at its end.
  * - Its transcript piece under it, the line being said marked; a tap on a
  *   line plays from there, as in a call recording.
- * - "More from this lesson": the recording's other points, a tap away, and
- *   "Watch full lesson" when the shared video is available.
+ * - The review player can also browse other points and the full lesson.
  */
 import { Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import {
@@ -26,6 +25,7 @@ import {
 
 import {
   inside,
+  NOT_REVIEWED_BY_DIPAK,
   pickAnswerClip,
   type AnswerClipPick,
   type LessonClip,
@@ -71,7 +71,7 @@ export function AnswerVideo({
   if (!pick) return null;
   return (
     <AnswerClip
-      key={`${pick.lesson}:${pick.clip.id}`}
+      key={`${pick.lesson}:${pick.clip.id}:${pick.segment?.start}:${pick.segment?.end}`}
       pick={pick}
       autoplay={active}
     />
@@ -139,7 +139,9 @@ export function AnswerClip({
   const [full, setFull] = useState(still?.full ?? false);
   const [playing, setPlaying] = useState(still?.playing ?? false);
   const [muted, setMuted] = useState(still?.muted ?? true);
-  const [time, setTime] = useState(still?.time ?? pick.clip.start);
+  const [time, setTime] = useState(
+    still?.time ?? pick.segment?.start ?? pick.clip.start,
+  );
   const [ended, setEnded] = useState(still?.ended ?? false);
   const player = useRef<HTMLVideoElement | null>(null);
   const card = useRef<HTMLElement | null>(null);
@@ -151,10 +153,14 @@ export function AnswerClip({
   const cut = !full && clip.src;
   const mediaSrc = cut || file.src;
   const offset = cut ? clip.start : 0;
-  const range = full ? { start: 0, end: file.seconds } : clip;
+  const range = pick.segment ?? (full ? { start: 0, end: file.seconds } : clip);
+  const excerpt =
+    pick.segment && `#t=${range.start - offset},${range.end - offset}`;
   const lines = full
     ? (file.transcript ?? [])
-    : inside(file.transcript ?? [], clip);
+    : pick.segment
+      ? pick.lines
+      : inside(file.transcript ?? [], clip);
   const said = lines.findIndex(
     (line, i) =>
       time >= line.start - 0.05 &&
@@ -296,9 +302,8 @@ export function AnswerClip({
           ref={player}
           className={css.media}
           src={
-            cut
-              ? cut
-              : file.src && `${file.src}#t=${still?.time ?? pick.clip.start}`
+            mediaSrc &&
+            `${mediaSrc}${excerpt || (cut ? "" : `#t=${still?.time ?? pick.clip.start}`)}`
           }
           poster={clip.poster ?? file.poster}
           playsInline
@@ -321,7 +326,7 @@ export function AnswerClip({
             if (still) return;
             const current = video.currentTime + offset;
             setTime(current);
-            if (!full && current >= clip.end) {
+            if (!full && current >= range.end) {
               video.pause();
               setEnded(true);
             }
@@ -432,7 +437,7 @@ export function AnswerClip({
           ))}
         </ol>
       )}
-      {(file.src || others.length > 0) && (
+      {!pick.segment && (file.src || others.length > 0) && (
         <div className={css.more} aria-label={CLIP_COPY.more}>
           {file.src && (
             <button
@@ -484,6 +489,7 @@ export function AnswerClip({
       <p className={css.note}>
         {provenance && `${provenance} · `}
         {CLIP_COPY.picked}
+        {clip.not_reviewed_by_dipak && ` · ${NOT_REVIEWED_BY_DIPAK}`}
       </p>
     </section>
   );

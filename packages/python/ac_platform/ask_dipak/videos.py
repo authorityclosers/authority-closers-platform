@@ -152,7 +152,9 @@ async def current(db: AsyncSession) -> dict[str, Any]:
     return state_of(row)
 
 
-def _with_clips(video: dict[str, Any], base: str | None) -> dict[str, Any] | None:
+def _with_clips(
+    video: dict[str, Any], base: str | None, *, allow_pending: bool
+) -> dict[str, Any] | None:
     recording = video.get("answer_clips")
     if recording is None:
         if video["approval_state"] == "approved" and video["video_source"] != "none":
@@ -162,23 +164,27 @@ def _with_clips(video: dict[str, Any], base: str | None) -> dict[str, Any] | Non
         return None
     prefix = base.rstrip("/")
     try:
-        approved = [
+        states = {"approved", "pending"} if allow_pending else {"approved"}
+        eligible = [
             clip
             for clip in recording["clips"]
-            if clip["approval_state"] == "approved" and clip["video_source"] != "none"
+            if clip["approval_state"] in states and clip["video_source"] != "none"
         ]
-        # Only independently cut files can play while the shared asset contains unapproved
-        # material. Hiding a timestamp or player control cannot restrict access to the MP4.
+        # A shared file is eligible only when this viewer may see every listed clip.
         shared = (
-            len(approved) == len(recording["clips"])
+            len(eligible) == len(recording["clips"])
             and recording["video_source"] != "none"
-            and all("src" not in clip for clip in approved)
+            and all("src" not in clip for clip in eligible)
         )
         clips = []
-        for clip in approved:
+        for clip in eligible:
             if not shared and "src" not in clip:
                 continue
             media = dict(clip)
+            if media["approval_state"] == "pending":
+                media["not_reviewed_by_dipak"] = True
+                media.pop("approved_by", None)
+                media.pop("approved_at", None)
             if "src" in media:
                 media["src"] = _url(f"{prefix}/{media['src']}", _VIDEO, "clip src")
             if "poster" in media:
@@ -213,7 +219,9 @@ def _with_clips(video: dict[str, Any], base: str | None) -> dict[str, Any] | Non
         return None
 
 
-async def served(db: AsyncSession, *, clips_base_url: str | None = None) -> dict[str, Any]:
+async def served(
+    db: AsyncSession, *, clips_base_url: str | None = None, allow_pending: bool = False
+) -> dict[str, Any]:
     """What the app may show: the videos when the switch is on, else none."""
     state = await current(db)
     if not state["enabled"]:
@@ -221,7 +229,8 @@ async def served(db: AsyncSession, *, clips_base_url: str | None = None) -> dict
     return {
         lesson: deliverable
         for lesson, video in state["videos"].items()
-        if (deliverable := _with_clips(video, clips_base_url)) is not None
+        if (deliverable := _with_clips(video, clips_base_url, allow_pending=allow_pending))
+        is not None
     }
 
 
