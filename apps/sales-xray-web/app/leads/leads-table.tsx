@@ -331,6 +331,10 @@ const WIDE_WIDTH: Record<Exclude<Column, "name">, number> = {
 };
 /** A whole number ("+91 98765 43210") rather than its last four digits. */
 const WIDE_PHONE_FULL = 128;
+// The New layout on a computer lets the name give up to 32 px before a column
+// goes (sx-ship's v1.128.1 review, 14 Dec 2026: at 1440 with a scrollbar an
+// admin's table was 9 px short, so Last call went and the name took 387 px).
+const NAME_GIVE_CALM = 32;
 // Created goes before Last call (v1.93: an owner's 1440 table lost Last call,
 // the column a caller reads, to keep Created).
 const DROP_FIRST: Column[] = [
@@ -353,12 +357,14 @@ export function wideWidth(column: Column, fullPhone: boolean): number | null {
 }
 
 /** The columns a computer's pane holds beside a whole name, lowest-value
- *  dropped first; all of them while the width is unknown. */
+ *  dropped first; all of them while the width is unknown. `give`: pixels the
+ *  name may give up before a column goes. */
 export function wideColumns<C extends Column>(
   width: number,
   columns: readonly C[],
   ticks: boolean,
   fullPhone = false,
+  give = 0,
 ): C[] {
   if (!width) return [...columns];
   const kept = new Set<C>(columns);
@@ -370,7 +376,7 @@ export function wideColumns<C extends Column>(
       0,
     );
   for (const column of DROP_FIRST) {
-    if (used() <= width) break;
+    if (used() - give <= width) break;
     kept.delete(column as C);
   }
   return columns.filter((column) => kept.has(column));
@@ -530,6 +536,12 @@ export function LeadsTable({
   // format the table should scroll sideways", no drop-down); a computer still
   // fits a narrow pane.
   const phone = usePhone();
+  // The New layout marks the page (html[data-ui="calm"]); read it rather than
+  // the layout hook, which reads the app config and would add a read to a
+  // cold open.
+  const calm =
+    typeof document !== "undefined" &&
+    document.documentElement.dataset.ui === "calm";
   usePinnedEdge(pane, phone);
   // Narrow rows opened to show the columns that don't fit.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
@@ -589,7 +601,13 @@ export function LeadsTable({
   const rowColumns: Column[] = fit
     ? ["name", ...fit.keys]
     : wide
-      ? wideColumns(paneWidth, columns, selecting || ticks, fullPhone)
+      ? wideColumns(
+          paneWidth,
+          columns,
+          selecting || ticks,
+          fullPhone,
+          calm ? NAME_GIVE_CALM : 0,
+        )
       : columns;
   // The next action rides under the stage (or under the name, with no room
   // for a column) rather than waiting in the opened row.

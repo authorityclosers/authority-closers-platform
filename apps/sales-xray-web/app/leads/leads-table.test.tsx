@@ -326,6 +326,12 @@ it("keeps a whole name in a computer's pane, dropping Created, then Last call", 
   expect(wideColumns(620, all, true)).toEqual(["name", "stage", "next"]);
   // Whole numbers take more room than the last four digits.
   expect(wideColumns(882, all, true, true)).not.toContain("created");
+  // 1440 with a scrollbar, 1015 px (sx-ship's v1.128.1 review): 9 px short of
+  // a whole name. Classic drops Last call; the New layout lets the name give
+  // up to 32 px and keeps it, but never past that.
+  expect(wideColumns(1015, all, true)).not.toContain("last");
+  expect(wideColumns(1015, all, true, false, 32)).toContain("last");
+  expect(wideColumns(990, all, true, false, 32)).not.toContain("last");
 });
 
 it("says a next step's day, short", () => {
