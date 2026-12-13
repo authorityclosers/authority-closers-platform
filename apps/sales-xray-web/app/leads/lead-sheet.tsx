@@ -211,7 +211,10 @@ import {
   markNudged,
   notNow,
 } from "./auto-start";
-import { readAutoAnalysis } from "../settings/auto-analysis-client";
+import {
+  readAutoAnalysis,
+  type AutoAnalysis,
+} from "../settings/auto-analysis-client";
 import { AutoAnalysisSheet } from "../settings/auto-analysis-sheet";
 import { resumeAfterAgreeing } from "../settings/resume-after-agreeing";
 import {
@@ -3818,6 +3821,7 @@ function RecordingUpload({
   const [automatic, setAutomatic] = useState(false);
   const [nativeCapture, setNativeCapture] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [canEnableAutomatic, setCanEnableAutomatic] = useState(false);
   const askedFor = useRef<string | null>(null);
   const turnedOn = useRef(false);
   const idleNow = useRef(true);
@@ -3940,22 +3944,31 @@ function RecordingUpload({
   };
 
   // The found recording, uploaded and started under the standing consent.
-  const startOnItsOwn = async () => {
-    if (!found) return;
-    // Only the native queue may auto-upload dialler files: a missing/off status
-    // must not bypass Don't upload, network policy or retry identity in the web.
-    // The rep can still explicitly choose a manual recording below.
+  const startOnItsOwn = async (view: AutoAnalysis, signal?: AbortSignal) => {
+    if (!found || view.state !== "on" || !view.can_start) return;
+    const [terms, capture] = await Promise.all([
+      readUploadPolicy(signal).catch(() => null),
+      readFound ? null : autoCaptureStatus(),
+    ]);
+    if (
+      signal?.aborted ||
+      !idleNow.current ||
+      !terms ||
+      !/^[a-f0-9]{64}$/i.test(terms.policy_sha256) ||
+      view.terms_sha256 !== terms.policy_sha256
+    )
+      return;
+    // The native queue owns dialler uploads and the Undo period.
     if (!readFound) {
-      if ((await autoCaptureStatus())?.on) setNativeCapture(true);
+      if (capture?.on && (!capture.health || capture.health === "ok"))
+        setNativeCapture(true);
       return;
     }
     setError(null);
     setState("reading");
     let chosen: File;
-    let terms: UploadPolicy;
     try {
-      chosen = readFound ? await readFound() : await readPhoneRecording(found);
-      terms = policy ?? (await readUploadPolicy());
+      chosen = await readFound();
     } catch {
       setError(
         "Your phone didn't share the recording. Pick it from your files instead.",
@@ -3986,8 +3999,11 @@ function RecordingUpload({
       (view) => {
         if (controller.signal.aborted || !idleNow.current) return;
         askedFor.current = found.name;
+        setCanEnableAutomatic(
+          !view.can_start && (view.state === "ask" || view.state === "off"),
+        );
         const choice = afterCallStart(view);
-        if (choice === "start") void startRef.current();
+        if (choice === "start") void startRef.current(view, controller.signal);
         else if (choice === "ask") {
           // The day's one gentle ask (auto-start.ts nudgeDue).
           markNudged();
@@ -4043,9 +4059,8 @@ function RecordingUpload({
       <section className={styles.panel} aria-label="Call recording">
         <h3>Automatic upload on</h3>
         <p>
-          Recordings with a lead&apos;s number and matching time upload in the
-          background. Use Undo in the upload notification to keep this call on
-          your phone.
+          Matched lead recordings upload in the background. Use Undo in the
+          upload notification to keep this call on your phone.
         </p>
         <AutoCaptureState eventId={callEventId} />
         {picker(
@@ -4124,6 +4139,11 @@ function RecordingUpload({
           )
         : null}
       {state === "idle" ? linkUploaded : null}
+      {state === "idle" && canEnableAutomatic ? (
+        <Button variant="ghost" onClick={() => setAsking(true)}>
+          Turn on automatic analysis
+        </Button>
+      ) : null}
       {state === "reading" ? (
         <p className={styles.hint}>Getting the recording from your phone…</p>
       ) : null}
@@ -4225,8 +4245,8 @@ function RecordingUpload({
         open={asking}
         onSaved={(view) => {
           turnedOn.current = true;
-          // This call goes first (uploads are still off here, so it takes the one-tap path)...
-          if (view.can_start && idleNow.current) void startOnItsOwn();
+          if (view.can_start) setCanEnableAutomatic(false);
+          if (view.can_start && idleNow.current) void startOnItsOwn(view);
           // ...then a phone the 16 Nov terms change stopped turns back on (Android's Turn on words first),
           // so the next lead calls upload by themselves (SX-AUTOUPLOAD, 25 Nov 2026).
           if (view.state === "on") void resumeAfterAgreeing();
