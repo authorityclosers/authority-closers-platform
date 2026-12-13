@@ -2024,6 +2024,13 @@
   gap: 8px;
 }
 
+/* An odd last tile (From your last call shows only after a call) takes the
+   full row, so no tile ever sits alone with a hole beside it (owner, live
+   bench 13 Dec 2026). */
+.mentorActions > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .chat .mentorActions > button,
 .mentorActions > a {
   display: flex;
@@ -2138,10 +2145,15 @@
 
 /* Mentor's pinned skills: the few Dipak asks about after each call (Dipak's
    call of 12 Dec 2026). One quiet row each, tap to open its lesson. */
+/* Pinned skills sit like the topic tiles below them: same edge, corner and
+   inner space, the pin in its own small square, and a clear gap before
+   Dipak's 10 topics (owner, live bench 13 Dec 2026: the card touched the
+   next heading and its pin and lines sat off-centre). */
 .mentorPinned {
   display: grid;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
+  margin-bottom: 24px;
 }
 
 .mentorPinList {
@@ -2156,23 +2168,32 @@
   display: flex;
   width: 100%;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: var(--sx-tile-edge);
-  border-radius: var(--sx-tile-radius);
-  background: var(--sx-tile-fill);
-  box-shadow: var(--sx-tile-depth);
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--sx-line);
+  border-radius: 18px;
+  background: var(--sx-chat-surface);
   color: var(--sx-ink);
   text-align: start;
+  transition: transform 0.15s var(--sx-ease-out);
+}
+
+.mentorPinList button:active {
+  transform: scale(0.98);
 }
 
 .mentorPinList button > svg {
   flex: none;
+  box-sizing: content-box;
+  padding: 10px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--sx-accent) 10%, transparent);
   color: var(--sx-accent);
 }
 
 .mentorPinWords {
   display: grid;
+  gap: 4px;
   min-width: 0;
 }
 
