@@ -1363,3 +1363,80 @@ it("shows Dipak's ten topics on Mentor's first screen, each opening its lessons"
   );
   expect(window.location.search).toContain("category=04");
 });
+
+it("renders streamed text while the turn is pending, then replaces it with the saved reply", async () => {
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  const encoder = new TextEncoder();
+  let emit!: (bytes: Uint8Array) => void;
+  let finish!: () => void;
+  let finalFrame!: string;
+  const partial = "पहले ग्राहक से पूछिए कि उन्होंने कीमत की तुलना किससे की।";
+  const reply = partial + " फिर सुनिए।";
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (init?.method !== "POST") return original(input, init);
+    expect(new Headers(init.headers).get("accept")).toBe("text/event-stream");
+    const command = JSON.parse(String(init.body));
+    const id = String(input).split("/").at(-2)!;
+    const conversation: Conversation = {
+      id,
+      title: command.text,
+      created_at: "2026-12-13T13:00:00Z",
+      updated_at: "2026-12-13T13:00:00Z",
+      messages: [
+        {
+          id: "question",
+          role: "user",
+          text: command.text,
+          request_id: command.request_id,
+        },
+        {
+          id: "answer",
+          role: "assistant",
+          source: "ai",
+          language: "hi",
+          text: reply,
+        },
+      ],
+    };
+    finalFrame =
+      "data: " + JSON.stringify({ type: "final", conversation }) + "\n\n";
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          emit = (bytes) => controller.enqueue(bytes);
+          finish = () => controller.close();
+        },
+      }),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+  });
+  await mount();
+  await click("Chat");
+  await type("How should I handle a new competitor?");
+  await click("Send");
+  expect(host.textContent).toContain("Thinking");
+  const frame = encoder.encode(
+    "data: " + JSON.stringify({ type: "preview", text: partial }) + "\n\n",
+  );
+  // End the first network read within a UTF-8 character.
+  const split = frame.findIndex((byte) => byte >= 0xe0) + 1;
+  await act(async () => emit(frame.slice(0, split)));
+  expect(host.textContent).toContain("Thinking");
+  await act(async () => emit(frame.slice(split)));
+  expect(host.textContent).toContain(partial);
+  expect(host.textContent).not.toContain("Thinking");
+  expect(
+    host
+      .querySelector('[aria-label="Ask Dipak reply"]')
+      ?.getAttribute("aria-busy"),
+  ).toBe("true");
+  await act(async () => {
+    emit(encoder.encode(finalFrame));
+    finish();
+  });
+  expect(host.textContent).toContain(reply);
+  expect(host.querySelectorAll('[aria-label="Ask Dipak reply"]')).toHaveLength(
+    1,
+  );
+  expect(button("Show full reply")).toBeUndefined();
+});

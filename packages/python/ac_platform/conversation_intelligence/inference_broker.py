@@ -569,7 +569,11 @@ def _subprocess_kwargs() -> dict[str, Any]:
     return {"start_new_session": True}
 
 
-async def _read_bounded(stream: asyncio.StreamReader, maximum: int) -> bytes:
+async def _read_bounded(
+    stream: asyncio.StreamReader,
+    maximum: int,
+    on_first_line: Callable[[bytes], None] | None = None,
+) -> bytes:
     captured = bytearray()
     while True:
         block = await stream.read(min(65_536, maximum + 1 - len(captured)))
@@ -578,6 +582,11 @@ async def _read_bounded(stream: asyncio.StreamReader, maximum: int) -> bytes:
         captured.extend(block)
         if len(captured) > maximum:
             raise InferenceBrokerError("broker_response_too_large")
+        if on_first_line is not None:
+            end = captured.find(b"\n")
+            if end >= 0:
+                on_first_line(bytes(captured[:end]))
+                on_first_line = None
 
 
 async def _join_process(
@@ -666,6 +675,7 @@ async def _run_subprocess(
     environment: Mapping[str, str],
     timeout_seconds: float,
     max_output_bytes: int,
+    on_first_line: Callable[[bytes], None] | None = None,
 ) -> bytes:
     deadline = asyncio.get_running_loop().time() + timeout_seconds
     spawn_task = asyncio.create_task(_spawn_process(argv, environment))
@@ -699,7 +709,7 @@ async def _run_subprocess(
             raise InferenceBrokerError("broker_timeout") from None
         guard = _ProcessTreeGuard(process.pid)
         assert process.stdout is not None
-        reader = asyncio.create_task(_read_bounded(process.stdout, max_output_bytes))
+        reader = asyncio.create_task(_read_bounded(process.stdout, max_output_bytes, on_first_line))
         try:
             guard.attach()
         except InferenceBrokerError:

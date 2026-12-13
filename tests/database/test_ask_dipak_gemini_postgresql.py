@@ -55,9 +55,12 @@ def command(tenant: Any, person: Any) -> dict[str, Any]:
     )
 
 
+@pytest.mark.parametrize("with_preview", [False, True])
 def test_source_commits_reservation_before_child_and_settles_actual_without_panel_key(
     postgres_harness: Any,
     monkeypatch: Any,
+    tmp_path: Path,
+    with_preview: bool,
 ) -> None:
     seeded = _call(postgres_harness)
     tenant, person = seeded["owner"].tenant_id, seeded["owner"].person_id
@@ -68,7 +71,7 @@ def test_source_commits_reservation_before_child_and_settles_actual_without_pane
         "fictional-project",
         "test",
         "/sales-xray-test/gemini",
-        next(iter(source.TOKEN_PATHS)),
+        tmp_path / "synthetic-identity",
     )
     monkeypatch.setattr(instance, "launcher", lambda: launcher)
     seen = []
@@ -83,25 +86,38 @@ def test_source_commits_reservation_before_child_and_settles_actual_without_pane
             "INFISICAL_TOKEN",
             "AC_INTEGRATIONS_SEAL_KEY",
         }.intersection(options["environment"])
-        assert set(seen[-1]) == {"request"}
+        assert set(seen[-1]) == ({"request", "preview"} if with_preview else {"request"})
         assert seen[-1]["request"]["model"] == source.MODEL
         with postgres_harness.begin() as db:
             row = db.execute(select(ATTEMPTS)).one()
             assert row.outcome == "started" and row.cost_usd is None and row.reserved_cost_usd > 0
             # The admission lock is released during provider latency.
             assert db.scalar(select(func.pg_try_advisory_xact_lock(725907, tenant.int % 2**31)))
-        return json.dumps(
+        final = json.dumps(
             {"answer": asdict(Answer("Synthetic guidance", [], Usage(1000, 100)))}
         ).encode()
+        if with_preview:
+            line = b'{"preview":"Synthetic"}'
+            options["on_first_line"](line)
+            return line + b"\n" + final
+        assert options["on_first_line"] is None
+        return final
 
     monkeypatch.setattr(source, "_run_subprocess", child)
     with postgres_harness.begin() as db:
         prepared = mentor.prepare(instance, db, **command(tenant, person))
     assert prepared is not None
+    excerpts: list[str] = []
     assert (
-        mentor.reply(instance, **command(tenant, person), prepared=prepared)["answer"]
+        mentor.reply(
+            instance,
+            **command(tenant, person),
+            prepared=prepared,
+            preview=excerpts.append if with_preview else None,
+        )["answer"]
         == "Synthetic guidance"
     )
+    assert excerpts == (["Synthetic"] if with_preview else [])
     assert len(seen) == 1
     # Replay of an accepted plan is fenced by the deterministic attempt id.
     with pytest.raises(Failure, match="route_dispatch_unavailable"):

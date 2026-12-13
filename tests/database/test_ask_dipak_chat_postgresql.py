@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import json
 from pathlib import Path
 from typing import Any, cast
 from uuid import uuid4
@@ -704,6 +705,102 @@ def test_practice_routes_resumed_seller_keyword_replies_to_provider(
                 assert "fictional buyer" not in calls[-1]["question"]
                 assert next(iter(calls[-1]["lessons"])) == "PB05"
         finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+@pytest.mark.parametrize("delete_after_preview", [False, True])
+def test_gemini_preview_reaches_asgi_before_completion_and_is_never_saved(
+    postgres_harness, tmp_path, monkeypatch, delete_after_preview
+):
+    from threading import Event
+
+    from ac_platform.provider_hub import mentor
+
+    release = Event()
+    calls = 0
+    preview_text = "Ask what the customer compared your pricing with."
+    final_text = preview_text + " Then clarify the budget before discussing changes."
+
+    monkeypatch.setattr(mentor, "runtime_for", lambda _: object())
+    monkeypatch.setattr(
+        mentor, "prepare", lambda *args, **kwargs: ((object(), lambda *a: None), object())
+    )
+
+    def provider(runtime, *, preview, **kwargs):
+        nonlocal calls
+        calls += 1
+        preview(preview_text)
+        assert release.wait(10), "test did not unblock the synthetic provider"
+        return {"answer": final_text, "draft": True}
+
+    monkeypatch.setattr(mentor, "reply", provider)
+
+    async def exercise():
+        setup = await _setup(postgres_harness, tmp_path)
+        setup.settings.external_side_effects_hold = False
+        setup.settings.ask_dipak_gemini_enabled = True
+        install_ask_dipak_chat_http(
+            setup.app, RouteContext(setup.settings, setup.require_actor, setup.sessions)
+        )
+        first = asyncio.Event()
+
+        async def capture(scope, receive, send):
+            async def capture_send(message):
+                body = message.get("body", b"")
+                if b'"type": "preview"' in body:
+                    assert preview_text.encode() in body
+                    first.set()
+                await send(message)
+
+            await setup.app(scope, receive, capture_send)
+
+        try:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=capture), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+                thread = f"{BASE}/{uuid4()}"
+                command = {
+                    "request_id": str(uuid4()),
+                    "text": "How should I handle a new competitor?",
+                }
+                response_task = asyncio.create_task(
+                    client.post(
+                        thread + "/messages",
+                        json=command,
+                        headers={**WRITE, "Accept": "text/event-stream"},
+                    )
+                )
+                try:
+                    await asyncio.wait_for(first.wait(), 5)
+                    assert not response_task.done()
+                    pending = await client.get(thread)
+                    assert pending.json()["pending"] is True
+                    assert preview_text not in pending.text
+                    retry = await client.post(thread + "/messages", json=command, headers=WRITE)
+                    assert retry.json() == pending.json()
+                    if delete_after_preview:
+                        assert (await client.delete(thread, headers=WRITE)).status_code == 200
+                finally:
+                    release.set()
+
+                response = await asyncio.wait_for(response_task, 5)
+                assert response.headers["content-type"].startswith("text/event-stream")
+                assert response.headers["cache-control"] == "private, no-store, no-transform"
+                frames = [json.loads(line[6:]) for line in response.text.splitlines() if line]
+                assert frames[0] == {"type": "preview", "text": preview_text}
+                visible = await client.get(thread)
+                if delete_after_preview:
+                    assert frames[1]["type"] == "error" and frames[1]["status"] == 404
+                    assert visible.status_code == 404
+                else:
+                    assert frames[1] == {"type": "final", "conversation": visible.json()}
+                    assert frames[1]["conversation"]["messages"][-1]["text"] == final_text
+                assert len(frames) == 2 and calls == 1
+        finally:
+            release.set()
             await setup.engine.dispose()
 
     run(exercise())

@@ -515,6 +515,8 @@ class HttpAdapter:
                             raise Failure("provider_stream_failed")
                         if data.get("candidates"):
                             answer = self.normalize(data)
+                            if answer.finish:
+                                yield Event("finish", answer.finish)
                             if answer.text:
                                 yield Event("text", answer.text)
                             for tool in answer.tools:
