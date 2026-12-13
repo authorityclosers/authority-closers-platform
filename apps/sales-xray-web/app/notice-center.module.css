@@ -695,11 +695,14 @@
    initials ring twice, a thin bar runs out its seconds (held while a finger
    or the pointer is on it), then it shrinks into the bell. */
 .islands {
+  --island-safe: env(safe-area-inset-top, 0px);
   position: fixed;
   z-index: 90;
-  top: calc(env(safe-area-inset-top, 0px) + 10px);
-  right: 10px;
-  left: 10px;
+  /* Under the page's top bar when one shows (IslandStage measures it), else
+     at the very top. */
+  top: calc(max(var(--island-bar, 0px), var(--island-safe)) + 8px);
+  right: 8px;
+  left: 8px;
   display: grid;
   justify-items: center;
   pointer-events: none;
@@ -724,12 +727,12 @@
   -webkit-backdrop-filter: var(--sx-glass-blur);
   pointer-events: auto;
   touch-action: pan-x;
-  transform-origin: calc(100% - 30px) 0;
-  animation: island-drop 640ms cubic-bezier(0.18, 1.4, 0.4, 1) both;
+  transform-origin: 50% 0;
+  animation: island-drop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .island[data-tucking] {
   pointer-events: none;
-  animation: island-tuck 420ms cubic-bezier(0.6, 0, 0.8, 0.4) forwards;
+  animation: island-tuck 260ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 .islandAvatar {
   position: relative;
@@ -743,7 +746,7 @@
   font-size: var(--sx-text-sm);
   font-weight: 800;
   line-height: var(--sx-leading-20);
-  animation: island-pop 520ms cubic-bezier(0.2, 1.6, 0.4, 1) 180ms both;
+  animation: island-pop 360ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
 }
 .islandAvatar::after {
   position: absolute;
@@ -752,7 +755,7 @@
   border-radius: 50%;
   content: "";
   opacity: 0;
-  animation: island-ring 1.2s var(--sx-ease-out) 420ms 2;
+  animation: island-ring 1.2s var(--sx-ease-out) 360ms 1;
 }
 .islandText {
   display: grid;
@@ -848,10 +851,13 @@
   transform-origin: 50% 10%;
   animation: bell-catch 700ms cubic-bezier(0.3, 1.6, 0.4, 1) 260ms;
 }
+/* One calm settle in and a quick lift out, the way a phone's own banners
+   move: no bounce, no squash (owner, live bench 13 Dec 2026: "the way it
+   folds feels not so good and polished"). */
 @keyframes island-drop {
   0% {
     opacity: 0;
-    transform: translateY(-120%) scale(0.86);
+    transform: translateY(-14px) scale(0.96);
   }
   100% {
     opacity: 1;
@@ -863,20 +869,18 @@
     opacity: 1;
     transform: none;
   }
-  60% {
-    opacity: 0.9;
-    transform: translateY(-6px) scaleX(0.3) scaleY(0.7);
-  }
   100% {
     opacity: 0;
-    transform: translateY(-10px) scale(0.06);
+    transform: translateY(-10px) scale(0.96);
   }
 }
 @keyframes island-pop {
   0% {
-    transform: scale(0.3) rotate(-20deg);
+    opacity: 0;
+    transform: scale(0.7);
   }
   100% {
+    opacity: 1;
     transform: none;
   }
 }
@@ -935,6 +939,36 @@
    top right under the top bar, and slides back out to the right when its
    seconds run out. 900 px and the New layout only; phones keep their island
    at the top. */
+/* A tablet, or a computer in the classic layout: the lead slides in at the
+   top right under the bar, as on the New layout, never over the middle of
+   the bar (owner, live bench 13 Dec 2026). */
+@media (min-width: 600px) {
+  .islands {
+    right: 16px;
+    left: auto;
+    width: min(400px, calc(100vw - 32px));
+    justify-items: stretch;
+  }
+
+  .island {
+    width: 100%;
+    border-radius: 18px;
+    transform-origin: 100% 0;
+    animation: island-slide 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .island[data-tucking] {
+    animation: island-slide-out 320ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  }
+}
+
+@media (min-width: 600px) and (prefers-reduced-motion: reduce) {
+  .island,
+  .island[data-tucking] {
+    animation: none;
+  }
+}
+
 @media (min-width: 900px) {
   :global(html[data-ui="calm"]) .islands {
     top: 76px;
