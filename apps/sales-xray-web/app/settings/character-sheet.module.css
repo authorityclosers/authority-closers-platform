@@ -107,3 +107,9 @@
     transform: none;
   }
 }
+
+/* The last row's names clear the sheet's footer (Later) at the end of the
+   scroll, with the phone's home bar on top (v1.128.1 design review, 360 px). */
+.grid {
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}

@@ -10925,3 +10925,27 @@ fieldset.form {
   margin-right: 4px;
   vertical-align: -3px;
 }
+
+/* v1.128.1 design review (BLOCK, 14 Dec 2026): newest-first took the sort off
+   the list's head, and a phone keeps List | Table in the Filter sheet and an
+   owner's Select under a long press, so the head held nothing but still drew
+   a 44 px band (a grey slab in dark mode) with the quiet sync dot alone at
+   its end. On a phone the head shows only while it says something: a sort, a
+   sync under way or paused, or a Select that is on screen. */
+@media (max-width: 599.98px) {
+  .listHead[data-bare]:not(:has(.listSort)):not(
+      :has(.syncChip:not([data-quiet]))
+    ):not(:has(.selectToggle:not([data-held]))) {
+    display: none;
+  }
+}
+
+/* A tablet: the lead cards float on the page, so the head with List | Table
+   and Select sits on the page too, not on a square white bar. */
+@media (min-width: 600px) and (max-width: 899.98px) {
+  .listHead[data-bare] {
+    border-bottom: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+}
