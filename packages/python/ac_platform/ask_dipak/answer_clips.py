@@ -6,7 +6,7 @@ import re
 import unicodedata
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import (
     AwareDatetime,
@@ -36,6 +36,10 @@ DisplayTitle = Annotated[
 ]
 Second = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 VideoSource = Literal["none", "recorded", "ai_character", "edit"]
+ApprovalState = Literal["pending", "approved", "rejected"]
+DEFAULT_VIDEO_SOURCE: VideoSource = "ai_character"
+VIDEO_SOURCES = get_args(VideoSource)
+APPROVAL_STATES = get_args(ApprovalState)
 
 
 def _object_key(value: str, suffixes: tuple[str, ...]) -> str:
@@ -70,8 +74,8 @@ class LessonClip(BaseModel):
     src: str | None = Field(default=None, max_length=300)
     poster: str | None = Field(default=None, max_length=300)
     voice: Literal["own", "clone"]
-    video_source: VideoSource
-    approval_state: Literal["pending", "approved", "rejected"]
+    video_source: VideoSource = DEFAULT_VIDEO_SOURCE
+    approval_state: ApprovalState
     approved_by: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = (
         Field(default=None, max_length=120)
     )
@@ -96,6 +100,17 @@ class LessonClip(BaseModel):
             return datetime.fromisoformat(value)
         return value
 
+    @model_validator(mode="before")
+    @classmethod
+    def default_generated_voice(cls, data: Any) -> Any:
+        if (
+            isinstance(data, Mapping)
+            and "voice" not in data
+            and data.get("video_source") != "recorded"
+        ):
+            return {**data, "voice": "clone"}
+        return data
+
     @model_validator(mode="after")
     def check_provenance(self) -> LessonClip:
         if self.video_source == "ai_character" and self.voice != "clone":
@@ -114,7 +129,7 @@ class Recording(BaseModel):
     src: str = Field(max_length=300)
     poster: str = Field(max_length=300)
     seconds: int = Field(gt=0)
-    video_source: VideoSource
+    video_source: VideoSource = DEFAULT_VIDEO_SOURCE
     title: DisplayTitle
     transcript: list[TranscriptLine] = Field(min_length=1, max_length=400)
     clips: list[LessonClip] = Field(min_length=1, max_length=24)

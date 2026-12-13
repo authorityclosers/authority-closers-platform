@@ -85,6 +85,27 @@ def test_invalid_approval_or_provenance_is_rejected(changes: dict[str, object]) 
         answer_clips.Recording.model_validate(recording)
 
 
+@pytest.mark.parametrize("source", ["ai_character", "edit"])
+def test_generated_video_defaults_preserve_explicit_approval(source: str) -> None:
+    raw = json.loads(FIXTURE.read_text(encoding="utf-8"))["videos"]["PB03"]
+    for item in [raw, *raw["clips"]]:
+        if source == "edit":
+            item["video_source"] = source
+        else:
+            del item["video_source"]
+    for clip in raw["clips"]:
+        del clip["voice"]
+
+    reviewed = answer_clips.Recording.model_validate(raw)
+    assert reviewed.video_source == source
+    assert all(clip.video_source == source and clip.voice == "clone" for clip in reviewed.clips)
+    assert all(clip.approval_state == "approved" for clip in reviewed.clips)
+
+    del raw["clips"][0]["approval_state"]
+    with pytest.raises(ValidationError, match="approval_state"):
+        answer_clips.Recording.model_validate(raw)
+
+
 def test_a_standalone_clip_cannot_point_at_the_full_recording() -> None:
     recording = json.loads(FIXTURE.read_text(encoding="utf-8"))["videos"]["PB03"]
     recording["clips"][0]["src"] = "/" + recording["src"]

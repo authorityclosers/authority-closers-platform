@@ -57,16 +57,18 @@ Ask Dipak (the whole platform; no --tenant-id):
                                                    and the owner approve (owner, 19 Nov 2026:
                                                    "the videos are not approved")
     ask-dipak add-video --lesson Q --src URL --poster URL --seconds N
-                        [--answer-clips-file PATH]
-                                                   one approved video for lesson Q (a /path or
-                                                   https:// address); shown only while on
+                        [--answer-clips-file PATH | --video-source SOURCE --approval-state STATE]
+                                                   one video for lesson Q (a /path or https://
+                                                   address); shown only when approved and on
     ask-dipak remove-video --lesson Q              that lesson shows no video
 Each change appends Dipak's lessons again with the new videos (ask_dipak/videos.py), so the
 history stays; the app sees it at its next visit.
-The optional file uses {"videos": {"Q": {...}}}, with locally produced transcript lines,
-clip timings and video_source on the lesson and each clip. Each clip also records voice and
-approval_state. To serve an approved clip requires approved_by "dipak" and an approved_at
-timestamp with a timezone. AI-character clips use voice "clone". The file's src and poster
+For a standalone lesson video, set --approval-state approved after Dipak approves the video.
+The optional clip file uses {"videos": {"Q": {...}}}, with locally produced transcript lines
+and clip timings. Lesson and clip video_source default to "ai_character". Set "edit" for an
+edited video or "recorded" for Dipak's own recording. Non-recorded clips default to voice
+"clone". Each clip needs an approval_state. An approved clip requires approved_by "dipak"
+and an approved_at timestamp with a timezone. The file's src and poster
 values are object keys relative to AC_ASK_DIPAK_ANSWER_CLIPS_MEDIA_BASE_URL. A shared recording
 is available after every clip is approved. With standalone cuts, give each clip to be
 published a distinct src for its independently cut file starting at zero. The API defaults
@@ -137,6 +139,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from ac_platform.application.asyncio_runtime import run_async
 from ac_platform.application.release_identity import require_baked_release_id
 from ac_platform.application.settings import Settings
+from ac_platform.ask_dipak import answer_clips
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import append_audit_event
 from ac_platform.identity.models import Person
@@ -431,6 +434,8 @@ def _parser() -> argparse.ArgumentParser:
     video.add_argument("--poster", required=True)
     video.add_argument("--seconds", type=int, required=True)
     video.add_argument("--answer-clips-file", type=_answer_clips_file)
+    video.add_argument("--video-source", choices=answer_clips.VIDEO_SOURCES)
+    video.add_argument("--approval-state", choices=answer_clips.APPROVAL_STATES)
     return parser
 
 
@@ -1289,16 +1294,25 @@ async def ask_dipak_videos(ctx: Context) -> Result:
             clips = clip_file.get(lesson) if clip_file is not None else None
             if clip_file is not None and not isinstance(clips, dict):
                 raise videos.VideoError(f"answer clip JSON has no recording for {lesson}")
+            provenance = {
+                key: value
+                for key in ("video_source", "approval_state")
+                if (value := getattr(ctx.args, key)) is not None
+            }
+            if clips is not None and provenance:
+                raise videos.VideoError("set lesson and clip metadata in the answer clip JSON")
             added = videos.check_video(
-                lesson, ctx.args.src, ctx.args.poster, ctx.args.seconds, clips=clips
+                lesson, ctx.args.src, ctx.args.poster, ctx.args.seconds, clips=clips, **provenance
             )
             existing = before["videos"].get(lesson)
             if (
                 clips is None
                 and existing
-                and all(existing.get(key) == value for key, value in added.items())
+                and all(existing[key] == added[key] for key in ("src", "poster", "seconds"))
             ):
-                added = existing
+                if provenance and "answer_clips" in existing:
+                    raise videos.VideoError("update approval or source in the answer clip JSON")
+                added = {**existing, **provenance}
             after["videos"][lesson] = added
         else:
             after["videos"].pop(ctx.args.lesson.upper(), None)

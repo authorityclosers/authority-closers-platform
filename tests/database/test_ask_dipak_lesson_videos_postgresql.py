@@ -40,11 +40,12 @@ ROOT = Path(__file__).resolve().parents[2]
 CLIP_FIXTURE = ROOT / "tests/fixtures/ask_dipak_answer_clips.json"
 BASE = "/v1/sales-xray/ask-dipak"
 NOW = datetime(2026, 11, 20, 6, 0, tzinfo=UTC)
-PB03 = {
+PB03_MEDIA = {
     "src": "/dev-media/ask-dipak/lessons/pb03-lesson.mp4",
     "poster": "/dev-media/ask-dipak/lessons/pb03-lesson-poster.jpg",
     "seconds": 61,
 }
+PB03 = {**PB03_MEDIA, "video_source": "ai_character", "approval_state": "approved"}
 
 
 @pytest.fixture
@@ -63,7 +64,10 @@ def _admin() -> Any:
 
 
 def test_a_video_is_checked_before_it_is_kept() -> None:
-    assert videos.check_video("PB03", PB03["src"], PB03["poster"], 61) == PB03
+    assert videos.check_video("PB03", PB03["src"], PB03["poster"], 61) == {
+        **PB03,
+        "approval_state": "pending",
+    }
     for bad in (
         ("ZZ99", PB03["src"], PB03["poster"], 61),
         ("PB03", "//evil.test/x.mp4", PB03["poster"], 61),
@@ -77,9 +81,11 @@ def test_a_video_is_checked_before_it_is_kept() -> None:
             videos.check_video(*bad)
     # Anything unreadable in a stored row is OFF.
     assert videos.state_of(None) == {"enabled": False, "videos": {}}
-    assert videos.state_of({library.VIDEOS: {"enabled": "yes", "videos": {"PB03": PB03}}}) == {
+    assert videos.state_of(
+        {library.VIDEOS: {"enabled": "yes", "videos": {"PB03": PB03_MEDIA}}}
+    ) == {
         "enabled": False,
-        "videos": {"PB03": PB03},
+        "videos": {"PB03": {**PB03, "approval_state": "pending"}},
     }
     assert videos.state_of({library.VIDEOS: {"enabled": True, "videos": {"PB03": 1}}}) == {
         "enabled": True,
@@ -166,17 +172,18 @@ def test_videos_stay_off_until_switched_on_and_each_is_added_by_the_cli(
                 version = (await http.get(f"{BASE}/lessons/PB03")).json()["version"]
 
                 # A dry run of adding PB03's video rolls back: no row, no audit.
-                dry = await cli(*add)
+                approve = ("--approval-state", "approved")
+                dry = await cli(*add, *approve)
                 assert dry["mode"] == "dry_run" and dry["rolled_back"] is True
                 assert dry["after"]["videos"] == {"PB03": PB03}
                 assert (await rows(), await audits()) == (0, 0)
 
                 # Applied while the switch is off: kept, audited, still not sent.
-                done = await cli(*add, apply=True)
+                done = await cli(*add, *approve, apply=True)
                 assert done["status"] == "applied" and done["audit"] == "written"
                 assert (await rows(), await audits()) == (1, 1)
                 assert await sent() == {}
-                again = await cli(*add, apply=True)
+                again = await cli(*add, *approve, apply=True)
                 assert again["status"] == "replayed"
                 assert (await rows(), await audits()) == (1, 1)
 
@@ -208,6 +215,8 @@ def test_videos_stay_off_until_switched_on_and_each_is_added_by_the_cli(
                 assert gone["after"] == {"enabled": True, "videos": {}}
                 assert await sent() == {}
                 await cli(*add, "--command-id", str(uuid4()), apply=True)
+                assert await sent() == {}
+                await cli(*add, *approve, "--command-id", str(uuid4()), apply=True)
                 assert await sent() == {"PB03": PB03}
                 off = await cli("ask-dipak", "videos", "off", apply=True)
                 assert off["after"]["enabled"] is False
@@ -376,10 +385,11 @@ def test_answer_clips_follow_the_flag_and_recording_approval(
 
                 settings.ask_dipak_answer_clips_enabled = True
                 reviewed = copy.deepcopy(fixture)
+                del reviewed["video_source"]
                 approved, pending = reviewed["clips"]
-                approved.update(
-                    src="synthetic/approved-cut.mp4", voice="clone", video_source="ai_character"
-                )
+                del approved["voice"]
+                del approved["video_source"]
+                approved["src"] = "synthetic/approved-cut.mp4"
                 pending.update(
                     src="synthetic/pending-cut.mp4",
                     voice="clone",
@@ -412,11 +422,13 @@ def test_answer_clips_follow_the_flag_and_recording_approval(
                         "PB03": {
                             "seconds": 61,
                             "title": reviewed["title"],
-                            "video_source": "recorded",
+                            "video_source": "ai_character",
                             "transcript": reviewed["transcript"][:1],
                             "clips": [
                                 {
                                     **approved,
+                                    "video_source": "ai_character",
+                                    "voice": "clone",
                                     "src": f"{base}/{approved['src']}",
                                     "poster": f"{base}/{approved['poster']}",
                                 }
@@ -431,6 +443,7 @@ def test_answer_clips_follow_the_flag_and_recording_approval(
 
                 # A mixed shared recording has no safe full video or shared clip to send.
                 approved.pop("src")
+                reviewed["video_source"] = "recorded"
                 approved.update(voice="own", video_source="recorded")
                 mixed_file.write_text(json.dumps({"videos": {"PB03": reviewed}}), encoding="utf-8")
                 await cli(*add[:-1], str(mixed_file), "--command-id", str(uuid4()))
