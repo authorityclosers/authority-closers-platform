@@ -124,9 +124,53 @@ export class ChatRequestError extends Error {
   }
 }
 
+const EVENT_STREAM = "text/event-stream";
+const MAX_EVENT_LENGTH = 16 * 1024 * 1024;
+
+async function readAnswerStream(
+  response: Response,
+  onPreview: (text: string) => void,
+): Promise<Conversation | null> {
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const decoder = new TextDecoder();
+  let buffered = "";
+  try {
+    while (true) {
+      const next = await reader.read();
+      if (next.done) return null;
+      buffered += decoder.decode(next.value, { stream: true });
+      let boundary = buffered.indexOf("\n\n");
+      while (boundary !== -1) {
+        const message = buffered.slice(0, boundary);
+        buffered = buffered.slice(boundary + 2);
+        boundary = buffered.indexOf("\n\n");
+        if (!message.startsWith("data: ")) continue;
+        const frame = JSON.parse(message.slice(6));
+        if (frame?.type === "preview" && typeof frame.text === "string") {
+          onPreview(frame.text);
+        } else if (frame?.type === "final") {
+          return frame.conversation;
+        } else if (frame?.type === "error") {
+          throw new ChatRequestError(
+            humanDetail(frame.detail) ??
+              "Couldn’t load your chat. Your draft is kept. Try again.",
+            typeof frame.status === "number" ? frame.status : 500,
+          );
+        }
+      }
+      if (buffered.length > MAX_EVENT_LENGTH) return null;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 export async function chatRequest<T>(
   path = "",
   init: RequestInit = {},
+  onPreview?: (text: string) => void,
 ): Promise<T> {
   const response = await fetch(
     `/v1/sales-xray/ask-dipak/conversations${path}`,
@@ -136,13 +180,17 @@ export async function chatRequest<T>(
       redirect: "error",
       ...init,
       headers: {
-        accept: "application/json",
+        accept: onPreview ? EVENT_STREAM : "application/json",
         ...(init.body ? { "content-type": "application/json" } : {}),
         ...init.headers,
       },
     },
   );
-  const data = await response.json().catch(() => null);
+  const contentType = response.headers.get("content-type")?.split(";")[0];
+  const data =
+    response.ok && onPreview && contentType === EVENT_STREAM
+      ? await readAnswerStream(response, onPreview)
+      : await response.json().catch(() => null);
   if (!response.ok || !data)
     throw new ChatRequestError(
       humanDetail(data?.detail) ??

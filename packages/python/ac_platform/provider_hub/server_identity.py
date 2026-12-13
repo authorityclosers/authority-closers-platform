@@ -11,6 +11,8 @@ import asyncio
 import json
 import os
 import sys
+import unicodedata
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -39,6 +41,7 @@ from ac_platform.provider_hub.adapters import (
     Failure,
     HttpAdapter,
     Request,
+    Usage,
 )
 
 MODULE = "ac_platform.provider_hub.server_identity"
@@ -203,12 +206,38 @@ class GeminiRuntime(features.Runtime):
             (plans.ApprovedTarget(candidate, grant),),
         ), authorize
 
-    def execute(self, prepared: Any, request: Request) -> plans.Receipt:
+    def execute(
+        self,
+        prepared: tuple[plans.Plan, plans.Authorize],
+        request: Request,
+        *,
+        preview: Callable[[str], None] | None = None,
+    ) -> plans.Receipt:
         plan, authorize = prepared
+
+        def preview_text(line: bytes) -> str | None:
+            if len(line) > 2048:
+                return None
+            try:
+                frame = json.loads(line)
+            except ValueError:
+                return None
+            if isinstance(frame, dict) and set(frame) == {"preview"}:
+                text = frame["preview"]
+                if isinstance(text, str) and 0 < len(text) <= 160:
+                    return text
+            return None
+
+        def first_line(line: bytes) -> None:
+            if preview is not None and (text := preview_text(line)) is not None:
+                preview(text)
 
         def dispatch(candidate: plans.Candidate, chosen: Request) -> Answer:
             launcher = self.launcher()
-            payload = json.dumps({"request": asdict(chosen)}, ensure_ascii=False).encode()
+            message: dict[str, Any] = {"request": asdict(chosen)}
+            if preview is not None:
+                message["preview"] = True
+            payload = json.dumps(message, ensure_ascii=False).encode()
             if len(payload) > MAX_BYTES:
                 raise Failure("route_input_too_large")
             # Fixed identity module, sterile environment, joined process group/deadline.
@@ -222,8 +251,13 @@ class GeminiRuntime(features.Runtime):
                     environment=environment,
                     timeout_seconds=60,
                     max_output_bytes=MAX_BYTES,
+                    on_first_line=first_line if preview is not None else None,
                 )
             )
+            if preview is not None and b"\n" in output:
+                line, output = output.split(b"\n", 1)
+                if preview_text(line) is None or b"\n" in output:
+                    raise Failure("provider_transport_uncertain")
             return text_worker.decode(output)
 
         return plans.execute(
@@ -244,7 +278,68 @@ class GeminiAdapter(HttpAdapter):
         return suffix, body
 
 
-def provider_child(payload: bytes) -> bytes:
+def safe_preview(text: str, secrets: list[str]) -> str | None:
+    """Bound a plain-text prefix at a word boundary and reject reflected credentials."""
+    # Render emphasis and headings as plain text in the temporary excerpt.
+    leading = " ".join(text.replace("*", "").split()).lstrip("# ")
+    # Stop before encoded text, digits (including lesson codes), and controls.
+    # Keep a usable opening when a later word contains one of them.
+    allowed = " ,.?!’‘'“”\"।:;–—-()/"
+    limit = next(
+        (
+            index
+            for index, char in enumerate(leading[:161])
+            if char not in allowed and unicodedata.category(char)[0] not in "LM"
+        ),
+        min(len(leading), 160),
+    )
+    end = leading.rfind(" ", 0, limit + 1)
+    if limit == len(leading) and text[-1:].isspace():
+        end = limit
+    if end < 40:
+        return None
+    prefix = leading[:end]
+    # A word boundary prevents an unterminated credential from being exposed.
+    folded = prefix.casefold()
+    if any(key and (any(c.isspace() for c in key) or key.casefold() in folded) for key in secrets):
+        return None
+    return prefix
+
+
+def stream_answer(
+    adapter: GeminiAdapter, request: Request, secrets: list[str], preview: Callable[[str], None]
+) -> Answer:
+    text = ""
+    usage = Usage()
+    finish = None
+    preview_sent = False
+    for event in adapter.stream(request):
+        if event.kind == "text":
+            text += event.value
+            if len(text) > 16000:
+                raise Failure("feature_response_invalid")
+            if (
+                finish is None
+                and not preview_sent
+                and (prefix := safe_preview(text[:320], secrets))
+            ):
+                preview(prefix)
+                preview_sent = True
+        elif event.kind == "usage":
+            # An unfinished usage sample cannot settle the reservation.
+            if finish is not None:
+                usage = event.value
+        elif event.kind == "finish":
+            finish = event.value
+            usage = Usage()
+        else:
+            raise Failure("provider_response_invalid")
+    if finish not in {"STOP", "MAX_TOKENS"}:
+        raise Failure("provider_response_invalid")
+    return Answer(text, [], usage, finish)
+
+
+def provider_child(payload: bytes, preview: Callable[[str], None] | None = None) -> bytes:
     """Runs after Infisical injection. Neither credentials nor reflections escape."""
     from ac_platform.provider_hub.plans import _reflects
 
@@ -253,7 +348,8 @@ def provider_child(payload: bytes) -> bytes:
     try:
         if not 0 < len(payload) <= MAX_BYTES or not secrets[0]:
             raise Failure("credential_unavailable")
-        request = Request(**json.loads(payload)["request"])
+        document = json.loads(payload)
+        request = Request(**document["request"])
         if (
             request.model != MODEL
             or request.tools
@@ -261,9 +357,12 @@ def provider_child(payload: bytes) -> bytes:
             or not 0 < request.max_tokens <= 1024
         ):
             raise Failure("route_plan_mismatch")
-        answer = GeminiAdapter(
-            Connection("server-gemini", "gemini", features_base(), secrets[0])
-        ).chat(request)
+        adapter = GeminiAdapter(Connection("server-gemini", "gemini", features_base(), secrets[0]))
+        answer = (
+            stream_answer(adapter, request, secrets, preview)
+            if document.get("preview") is True and preview is not None
+            else adapter.chat(request)
+        )
         if any(_reflects(answer, key) for key in secrets if key):
             raise Failure("provider_response_invalid")
         result = json.dumps({"answer": asdict(answer)}, ensure_ascii=False).encode()
@@ -278,7 +377,12 @@ def provider_child(payload: bytes) -> bytes:
 
 def main() -> None:
     if sys.argv[1:] == ["--provider"]:
-        sys.stdout.buffer.write(provider_child(sys.stdin.buffer.read(MAX_BYTES + 1)))
+
+        def preview_frame(text: str) -> None:
+            sys.stdout.buffer.write(json.dumps({"preview": text}).encode() + b"\n")
+            sys.stdout.buffer.flush()
+
+        sys.stdout.buffer.write(provider_child(sys.stdin.buffer.read(MAX_BYTES + 1), preview_frame))
         return
     # Reuse call analysis' exact token-file validator and sterile Infisical env.
     from ac_platform.conversation_intelligence.child_identity import (

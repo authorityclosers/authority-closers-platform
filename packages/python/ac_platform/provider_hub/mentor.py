@@ -208,6 +208,7 @@ def reply(
     version: str,
     history: list[dict[str, Any]] | None = None,
     prepared: tuple[tuple[plans.Plan, plans.Authorize], Request] | None = None,
+    preview: Callable[[str], None] | None = None,
 ) -> dict[str, Any] | None:
     if prepared is None:
         with runtime.engine.begin() as database:
@@ -224,6 +225,14 @@ def reply(
     if prepared is None:
         return None
     plan, request = prepared
-    result = runtime.execute(plan, request)
+    if preview is not None:
+        from ac_platform.provider_hub.server_identity import GeminiRuntime
+
+        if isinstance(runtime, GeminiRuntime):
+            result = runtime.execute(plan, request, preview=preview)
+        else:
+            result = runtime.execute(plan, request)
+    else:
+        result = runtime.execute(plan, request)
     validate(result.answer.text)
     return {"answer": clean(result.answer.text), "draft": True, "lesson_ids": list(lessons)}
