@@ -2272,3 +2272,102 @@
   font-size: var(--sx-text-xs);
   line-height: var(--lx-leading-devanagari);
 }
+
+/* The empty chat's starters drift past in an endless loop: two copies of the
+   cards side by side, moved left by exactly one copy, so the seam never shows.
+   A finger, the pointer or keyboard focus stops it; with reduced motion it is
+   a plain row you swipe (owner, live bench 13 Dec 2026). */
+.welcome .starters {
+  display: block;
+  overflow: hidden;
+  padding: 2px 0 4px;
+  scroll-snap-type: none;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent,
+    var(--sx-ink) 20px,
+    var(--sx-ink) calc(100% - 20px),
+    transparent
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    var(--sx-ink) 20px,
+    var(--sx-ink) calc(100% - 20px),
+    transparent
+  );
+  animation: adRise 0.5s var(--sx-ease-out) 0.5s both;
+}
+.starterTrack {
+  display: flex;
+  gap: 8px;
+  width: max-content;
+  padding-left: 20px;
+  animation: adMarquee 36s linear 1.2s infinite;
+}
+.starters:hover .starterTrack,
+.starters:active .starterTrack,
+.starters:focus-within .starterTrack {
+  animation-play-state: paused;
+}
+.starterGroup {
+  display: flex;
+  gap: 8px;
+}
+.chat .starterGroup > button,
+.starterGroup > a {
+  width: 208px;
+  animation: none;
+  scroll-snap-align: none;
+}
+@keyframes adMarquee {
+  to {
+    transform: translateX(calc(-50% - 4px + 10px));
+  }
+}
+.chat .starterResume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in oklab, var(--sx-accent) 30%, var(--sx-line));
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--sx-accent) 6%, var(--sx-chat-surface));
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-align: start;
+  animation: adRise 0.5s var(--sx-ease-out) 0.45s both;
+}
+.starterResume > svg,
+.starterResume > strong {
+  flex: none;
+  color: var(--sx-accent);
+}
+.starterResume > strong {
+  font-weight: 600;
+}
+.starterResume > span {
+  overflow: hidden;
+  color: var(--sx-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome .starters {
+    overflow-x: auto;
+    -webkit-mask-image: none;
+    mask-image: none;
+    scrollbar-width: none;
+  }
+  .starterTrack {
+    padding-right: 20px;
+    animation: none;
+  }
+  .starterGroup[aria-hidden] {
+    display: none;
+  }
+}

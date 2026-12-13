@@ -87,39 +87,53 @@ export function ChatWelcome({
         <p className={css.heroHello}>Hey! Dipak this side.</p>
         <RollingQuestion />
       </div>
+      {/* Where you left off stays still, on its own row; the questions to
+          start with drift past slowly in a loop that stops under a finger or
+          the pointer (owner, live bench 13 Dec 2026: "a nice auto scrolling
+          infinite type design"). */}
+      {history[0] && (
+        <button
+          type="button"
+          className={css.starterResume}
+          disabled={busy}
+          onClick={() => onResume(history[0].id)}
+        >
+          <History size={16} aria-hidden="true" />
+          <strong>Continue</strong>
+          <span>{history[0].title}</span>
+        </button>
+      )}
       <div className={css.starters} aria-label="Start a conversation">
-        {history[0] && (
-          <button
-            type="button"
-            className={css.starterContinue}
-            disabled={busy}
-            onClick={() => onResume(history[0].id)}
-          >
-            <strong>
-              <History size={14} aria-hidden="true" /> Continue
-            </strong>
-            <span>{history[0].title}</span>
-          </button>
-        )}
-        {STARTERS.map(({ label, text }) => (
-          <button
-            key={label}
-            type="button"
-            disabled={busy}
-            onClick={() => onAsk(text)}
-          >
-            <strong>{label}</strong>
-            <span>{text}</span>
-          </button>
-        ))}
-        {report && (
-          <a href={`/analysis/calls/${encodeURIComponent(report)}`}>
-            <strong>
-              My last call <ArrowUpRight size={14} aria-hidden="true" />
-            </strong>
-            <span>What should I improve from it?</span>
-          </a>
-        )}
+        <div className={css.starterTrack}>
+          {[false, true].map((copy) => (
+            <div
+              key={copy ? "copy" : "cards"}
+              className={css.starterGroup}
+              aria-hidden={copy || undefined}
+              inert={copy || undefined}
+            >
+              {STARTERS.map(({ label, text }) => (
+                <button
+                  key={label}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onAsk(text)}
+                >
+                  <strong>{label}</strong>
+                  <span>{text}</span>
+                </button>
+              ))}
+              {report && (
+                <a href={`/analysis/calls/${encodeURIComponent(report)}`}>
+                  <strong>
+                    My last call <ArrowUpRight size={14} aria-hidden="true" />
+                  </strong>
+                  <span>What should I improve from it?</span>
+                </a>
+              )}
+            </div>
+          ))}
+        </div>
       </div>
       <p className={css.welcomeNote}>
         Answers come from Dipak’s approved material.
