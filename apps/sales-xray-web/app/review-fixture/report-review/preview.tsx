@@ -297,6 +297,11 @@ export function ReportPreview({ phase }: { phase: Phase }) {
   }, [phase]);
   return (
     <div style={{ height: "100dvh" }}>
+      <style>{`
+        button[data-tone="good"][aria-pressed="false"] {
+          background-color: rgb(from var(--sx-paper) calc(r - 1) g b) !important;
+        }
+      `}</style>
       <ReportFlow
         assignmentId="00000000-0000-4000-8000-000000000001"
         workspace={data}
