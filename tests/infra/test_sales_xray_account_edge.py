@@ -23,6 +23,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 ELIGIBILITY = "/v1/me/sales-xray-profile/write-eligibility"
+CLIP_MEDIA = "/v1/sales-xray/ask-dipak/media/ask-dipak/synthetic/preview.mp4"
 PROCESSING = (
     ("POST", "/v1/conversation/acquisition/session"),
     ("PUT", "/v1/conversation/acquisition/submissions/item/source"),
@@ -64,7 +65,13 @@ class Edge:
         return f"{surface}{suffix}.authorityclosers.com"
 
     def request(
-        self, method: str, path: str, *, cookie: str = "", surface: str = "salesxray"
+        self,
+        method: str,
+        path: str,
+        *,
+        cookie: str = "",
+        surface: str = "salesxray",
+        byte_range: str = "",
     ) -> tuple[int, bytes]:
         self.seen.clear()
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
@@ -73,7 +80,7 @@ class Edge:
                 method,
                 path,
                 body=b"synthetic-audio-bytes",
-                headers={"Host": self.host(surface), "Cookie": cookie},
+                headers={"Host": self.host(surface), "Cookie": cookie, "Range": byte_range},
             )
             response = connection.getresponse()
             assert response.getheader("Cache-Control") == "no-store"
@@ -156,6 +163,12 @@ def edge(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactor
                 result = b"" if status == 204 else b"eligibility-denied"
                 if cookie == "html":
                     result = b"<html>Accidental fallback</html>"
+            elif self.path == CLIP_MEDIA:
+                status, result = (
+                    (206, b"abc")
+                    if (cookie, self.headers.get("Range")) == ("synthetic-session", "bytes=0-2")
+                    else (400, b"missing media headers")
+                )
             else:
                 status, result = 200, body or b"preserved"
             self.send_response(status)
@@ -327,6 +340,17 @@ def test_the_customer_domain_app_serves_its_pages(edge: Edge):
     _production_only(edge)
     assert _page(edge, "GET", "app.salesxray.in", "/leads") == (200, None)
     assert edge.seen[0][:2] == ("GET", "/leads")
+
+
+def test_both_app_hosts_forward_private_media_and_range(edge: Edge):
+    canonical = (
+        "app.salesxray.in" if edge.environment == "production" else "app-staging.salesxray.in"
+    )
+    for host in ("salesxray", canonical):
+        assert edge.request(
+            "GET", CLIP_MEDIA, surface=host, cookie="synthetic-session", byte_range="bytes=0-2"
+        ) == (206, b"abc")
+        assert edge.seen[0][:2] == ("GET", CLIP_MEDIA)
 
 
 @pytest.mark.parametrize("host", ("salesxray.in", "api.salesxray.in", "mcp.salesxray.in"))

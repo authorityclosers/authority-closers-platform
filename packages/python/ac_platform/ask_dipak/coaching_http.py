@@ -8,6 +8,7 @@ GET  /v1/sales-xray/ask-dipak/lessons/{id}          a question and its lesson (n
 GET  /v1/sales-xray/ask-dipak/videos                the lessons' approved videos, none while
                                                     the switch is off (videos.py; owner, 19 Nov
                                                     2026: off until Dipak and the owner approve)
+GET  /v1/sales-xray/ask-dipak/media/{key}           private R2 video or poster for the workspace
 GET  /v1/sales-xray/ask-dipak/how-to-improve?skills=&objections=
                                                     Dipak's questions for a report's weaknesses
 GET  /v1/sales-xray/ask-dipak/growth                my ticked and active missions, with counts
@@ -36,6 +37,7 @@ from ac_platform.ask_dipak import (
     coaching,
     how_to_improve,
     library,
+    r2_media,
     store,
     team,
     videos,
@@ -244,16 +246,43 @@ def install_ask_dipak_coaching_http(app: FastAPI, ctx: RouteContext) -> None:
     ) -> dict[str, Any]:
         response.headers.update(PRIVATE)
         on_app_host(request)
-        base = settings.ask_dipak_answer_clips_media_base_url
         return {
-            "videos": await videos.served(
-                auth.database,
-                clips_base_url=base if settings.ask_dipak_answer_clips_enabled else None,
-                allow_pending=(
-                    auth.resolved.actor.tenant_id in settings.ask_dipak_answer_clips_allowed_org_ids
-                ),
+            "videos": await videos.served_for_workspace(
+                auth.database, settings, auth.resolved.actor.tenant_id
             )
         }
+
+    @router.get(r2_media.ROUTE + "/{key:path}", include_in_schema=False)
+    @router.head(r2_media.ROUTE + "/{key:path}", include_in_schema=False)
+    async def clip_media(
+        request: Request, key: str, auth: AuthenticatedTransaction = read_dependency
+    ) -> Response:
+        on_app_host(request)
+        tenant_id = auth.resolved.actor.tenant_id
+        base = settings.ask_dipak_answer_clips_media_base_url
+        missing = HTTPException(404, "Not found.", headers=r2_media.PRIVATE_MEDIA)
+        if (
+            request.url.hostname not in settings.sales_xray_app_origins
+            or tenant_id is None
+            or not settings.ask_dipak_answer_clips_enabled
+            or not base
+            or base.rstrip("/") != r2_media.BASE_PATH
+            or not r2_media.is_clip_key(key)
+        ):
+            raise missing
+        visible = await videos.served_for_workspace(auth.database, settings, tenant_id)
+        if not videos.includes_clip_media(visible, f"{r2_media.BASE_PATH}/{key}"):
+            raise missing
+        return await r2_media.deliver(
+            settings,
+            key,
+            method=request.method,
+            byte_range=(
+                None
+                if "if-range" in request.headers
+                else ",".join(request.headers.getlist("range")) or None
+            ),
+        )
 
     @router.get("/how-to-improve")
     async def improve(

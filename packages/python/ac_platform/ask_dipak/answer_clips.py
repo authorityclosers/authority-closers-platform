@@ -131,6 +131,7 @@ class Recording(BaseModel):
     poster: str = Field(max_length=300)
     seconds: int = Field(gt=0)
     video_source: VideoSource = DEFAULT_VIDEO_SOURCE
+    org_preview_only: Literal[True] | None = None
     title: DisplayTitle
     transcript: list[TranscriptLine] = Field(min_length=1, max_length=400)
     clips: list[LessonClip] = Field(min_length=1, max_length=24)

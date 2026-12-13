@@ -5,8 +5,8 @@ won't go live on the app in the next update". v1.88 showed the studio's PB03 and
 with no switch and was rolled back. From now on a lesson shows a video only when:
 
 - the switch is on (``admin.py ask-dipak videos on``), and
-- that lesson has a video added (``admin.py ask-dipak add-video``), each one only after Dipak and
-  the owner approve it.
+- that lesson has a video added (``admin.py ask-dipak add-video``) and the viewer can see it.
+  Pending answer clips are available only in allowlisted workspaces.
 
 Both live with Dipak's lessons, in the newest ``sales_xray_ask_dipak_library_versions`` row's
 ``source`` (``library.VIDEOS``): every change appends one row with the same lessons, the approver
@@ -18,9 +18,9 @@ The app asks ``GET /v1/sales-xray/ask-dipak/videos`` once per visit and never ke
 so switching off takes effect at the next visit. The files are not in the web app's build; an
 approved video is added with where it is served from.
 
-Optional ``answer_clips`` on each approved video hold the reviewed recording metadata and
-object keys. The API expands those keys against the configured R2 delivery base only when
-answer clips are enabled. The delivery base may be a same-origin path to an R2 mount.
+Optional ``answer_clips`` hold recording metadata and object keys. The answer-clips flag
+enables catalogue URLs, picks and private media reads. An owner-authorised preview can
+require the authenticated media route even when another delivery base is configured.
 """
 
 from __future__ import annotations
@@ -29,20 +29,28 @@ import re
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ac_platform.ask_dipak import answer_clips, catalogue, library
+from ac_platform.application.settings import Settings
+from ac_platform.ask_dipak import answer_clips, catalogue, library, r2_media
 from ac_platform.ask_dipak.models import SalesXrayAskDipakLibraryVersion as Version
 
 OFF: dict[str, Any] = {"enabled": False, "videos": {}}
 MAX_SECONDS = 600
 MAX_URL = 300
-# OB03 stays without media until the content owner approves a new take.
-_WITHDRAWN_LESSONS = frozenset({"OB03"})
+# Legacy OB03 rows stay withdrawn. The owner authorised a separate, pending org preview.
+_PREVIEW_LESSON = "OB03"
+_AI_PLACEHOLDER = {
+    "placeholder": True,
+    "video_source": "ai_character",
+    "voice": "clone",
+    "approval_state": "pending",
+    "not_reviewed_by_dipak": True,
+}
 # A same-origin path ("/dev-media/...") or an https address; never "//host" or "..".
 _URL = re.compile(r"^(/(?!/)[A-Za-z0-9._~/-]+|https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~%/-]*)?)$")
 _VIDEO = (".mp4",)
@@ -91,8 +99,6 @@ def check_video(
     """One lesson's video as stored and served, or VideoError."""
     if lesson not in catalogue.QUESTION_IDS:
         raise VideoError(f"{lesson} is not one of Dipak's questions")
-    if lesson in _WITHDRAWN_LESSONS:
-        raise VideoError(f"{lesson} has no approved video take")
     if isinstance(seconds, bool) or not isinstance(seconds, int) or not 1 <= seconds <= MAX_SECONDS:
         raise VideoError(f"seconds must be a whole number from 1 to {MAX_SECONDS}")
     video: dict[str, Any] = {
@@ -108,6 +114,18 @@ def check_video(
         if approval_state not in answer_clips.APPROVAL_STATES:
             raise VideoError(f"invalid approval state for {lesson}")
         video.update(video_source=video_source, approval_state=approval_state)
+    if lesson == _PREVIEW_LESSON:
+        recording = video.get("answer_clips", {})
+        if not (
+            recording.get("org_preview_only") is True
+            and recording.get("video_source") == "recorded"
+            and all(
+                (clip["video_source"], clip["voice"], clip["approval_state"])
+                == ("recorded", "own", "pending")
+                for clip in recording["clips"]
+            )
+        ):
+            raise VideoError(f"{lesson} has no approved video take")
     return video
 
 
@@ -163,6 +181,14 @@ def _with_clips(
     if not base or base.startswith("//") or "%" in base:
         return None
     prefix = base.rstrip("/")
+    if recording.get("org_preview_only") and (not allow_pending or prefix != r2_media.BASE_PATH):
+        return None
+
+    def address(key: str, extensions: tuple[str, ...]) -> str:
+        if prefix == r2_media.BASE_PATH and not r2_media.is_clip_key(key):
+            raise VideoError("private clips must be under ask-dipak/")
+        return _url(f"{prefix}/{key}", extensions, "clip media")
+
     try:
         states = {"approved", "pending"} if allow_pending else {"approved"}
         eligible = [
@@ -186,9 +212,9 @@ def _with_clips(
                 media.pop("approved_by", None)
                 media.pop("approved_at", None)
             if "src" in media:
-                media["src"] = _url(f"{prefix}/{media['src']}", _VIDEO, "clip src")
+                media["src"] = address(media["src"], _VIDEO)
             if "poster" in media:
-                media["poster"] = _url(f"{prefix}/{media['poster']}", _POSTER, "clip poster")
+                media["poster"] = address(media["poster"], _POSTER)
             clips.append(media)
         if not clips:
             return None
@@ -201,8 +227,8 @@ def _with_clips(
         if shared:
             return {
                 **result,
-                "src": _url(f"{prefix}/{recording['src']}", _VIDEO, "src"),
-                "poster": _url(f"{prefix}/{recording['poster']}", _POSTER, "poster"),
+                "src": address(recording["src"], _VIDEO),
+                "poster": address(recording["poster"], _POSTER),
                 "transcript": recording["transcript"],
             }
         return {
@@ -226,12 +252,40 @@ async def served(
     state = await current(db)
     if not state["enabled"]:
         return {}
-    return {
+    visible = {
         lesson: deliverable
         for lesson, video in state["videos"].items()
         if (deliverable := _with_clips(video, clips_base_url, allow_pending=allow_pending))
         is not None
     }
+    if clips_base_url and allow_pending and _PREVIEW_LESSON not in visible:
+        visible[_PREVIEW_LESSON] = dict(_AI_PLACEHOLDER)
+    return visible
+
+
+async def served_for_workspace(
+    db: AsyncSession, settings: Settings, tenant_id: UUID | None
+) -> dict[str, Any]:
+    return await served(
+        db,
+        clips_base_url=(
+            settings.ask_dipak_answer_clips_media_base_url
+            if settings.ask_dipak_answer_clips_enabled
+            else None
+        ),
+        allow_pending=tenant_id in settings.ask_dipak_answer_clips_allowed_org_ids,
+    )
+
+
+def includes_clip_media(visible: Mapping[str, Any], url: str) -> bool:
+    """Only URLs exposed by the clip catalogue can be requested from private R2."""
+    return any(
+        item.get(field) == url
+        for video in visible.values()
+        if video.get("clips")
+        for item in (video, *video["clips"])
+        for field in ("src", "poster")
+    )
 
 
 async def record(
@@ -252,8 +306,10 @@ async def record(
     before = state_of(old_source)
     raw_state = old_source.get(library.VIDEOS) if isinstance(old_source, Mapping) else None
     raw_videos = raw_state.get("videos") if isinstance(raw_state, Mapping) else None
-    has_withdrawn = isinstance(raw_videos, Mapping) and not _WITHDRAWN_LESSONS.isdisjoint(
-        raw_videos
+    has_withdrawn = (
+        isinstance(raw_videos, Mapping)
+        and _PREVIEW_LESSON in raw_videos
+        and _PREVIEW_LESSON not in before["videos"]
     )
     if before == after and not has_withdrawn:
         return {"status": "already_set", "before": before, "after": before}
@@ -283,4 +339,14 @@ async def record(
     return {"status": "eligible", "before": before, "after": after, "row_id": str(row.id)}
 
 
-__all__ = ["OFF", "VideoError", "check_video", "current", "record", "served", "state_of"]
+__all__ = [
+    "OFF",
+    "VideoError",
+    "check_video",
+    "current",
+    "includes_clip_media",
+    "record",
+    "served",
+    "served_for_workspace",
+    "state_of",
+]
