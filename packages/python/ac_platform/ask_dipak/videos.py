@@ -17,20 +17,26 @@ production) shows no video until someone turns it on as a recorded data change.
 The app asks ``GET /v1/sales-xray/ask-dipak/videos`` once per visit and never keeps the answer,
 so switching off takes effect at the next visit. The files are not in the web app's build; an
 approved video is added with where it is served from.
+
+Optional ``answer_clips`` on each approved video hold the reviewed recording metadata and
+object keys. The API expands those keys against the configured R2 delivery base only when
+answer clips are enabled. The delivery base may be a same-origin path to an R2 mount.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from contextlib import suppress
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ac_platform.ask_dipak import catalogue, library
+from ac_platform.ask_dipak import answer_clips, catalogue, library
 from ac_platform.ask_dipak.models import SalesXrayAskDipakLibraryVersion as Version
 
 OFF: dict[str, Any] = {"enabled": False, "videos": {}}
@@ -58,17 +64,35 @@ def _url(value: Any, ends: tuple[str, ...], what: str) -> str:
     return value
 
 
-def check_video(lesson: str, src: Any, poster: Any, seconds: Any) -> dict[str, Any]:
+def _recording(lesson: str, seconds: int, clips: Any) -> dict[str, Any]:
+    try:
+        recording = answer_clips.Recording.model_validate(clips)
+    except ValidationError as error:
+        fields = ", ".join(
+            ".".join(map(str, item["loc"])) or "recording" for item in error.errors()
+        )
+        raise VideoError(f"invalid answer clip metadata for {lesson}: {fields}") from None
+    if recording.seconds != seconds:
+        raise VideoError(f"answer clip recording duration differs from the video for {lesson}")
+    return recording.model_dump(exclude_none=True)
+
+
+def check_video(
+    lesson: str, src: Any, poster: Any, seconds: Any, *, clips: Any = None
+) -> dict[str, Any]:
     """One lesson's video as stored and served, or VideoError."""
     if lesson not in catalogue.QUESTION_IDS:
         raise VideoError(f"{lesson} is not one of Dipak's questions")
     if isinstance(seconds, bool) or not isinstance(seconds, int) or not 1 <= seconds <= MAX_SECONDS:
         raise VideoError(f"seconds must be a whole number from 1 to {MAX_SECONDS}")
-    return {
+    video: dict[str, Any] = {
         "src": _url(src, _VIDEO, "src"),
         "poster": _url(poster, _POSTER, "poster"),
         "seconds": seconds,
     }
+    if clips is not None:
+        video["answer_clips"] = _recording(lesson, seconds, clips)
+    return video
 
 
 def state_of(source: Any) -> dict[str, Any]:
@@ -76,16 +100,23 @@ def state_of(source: Any) -> dict[str, Any]:
     raw = source.get(library.VIDEOS) if isinstance(source, Mapping) else None
     if not isinstance(raw, Mapping) or not isinstance(raw.get("videos"), Mapping):
         return {"enabled": False, "videos": {}}
-    videos: dict[str, Any] = {}
+    videos: dict[str, dict[str, Any]] = {}
     for lesson, video in raw["videos"].items():
         try:
             if not isinstance(video, Mapping):
                 raise VideoError("not a video")
-            videos[lesson] = check_video(
+            checked = check_video(
                 lesson, video.get("src"), video.get("poster"), video.get("seconds")
             )
         except VideoError:
             continue
+        if "answer_clips" in video:
+            # Retain the approved full lesson if its optional clip metadata is unreadable.
+            with suppress(VideoError):
+                checked["answer_clips"] = _recording(
+                    lesson, checked["seconds"], video["answer_clips"]
+                )
+        videos[lesson] = checked
     return {"enabled": raw.get("enabled") is True, "videos": dict(sorted(videos.items()))}
 
 
@@ -103,10 +134,32 @@ async def current(db: AsyncSession) -> dict[str, Any]:
     return state_of(row)
 
 
-async def served(db: AsyncSession) -> dict[str, Any]:
+def _with_clips(video: dict[str, Any], base: str | None) -> dict[str, Any]:
+    legacy = {key: value for key, value in video.items() if key != "answer_clips"}
+    recording = video.get("answer_clips")
+    if not recording or not base or base.startswith("//") or "%" in base:
+        return legacy
+    prefix = base.rstrip("/")
+    try:
+        src = _url(f"{prefix}/{recording['src']}", _VIDEO, "src")
+        poster = _url(f"{prefix}/{recording['poster']}", _POSTER, "poster")
+        clips = [
+            {**clip, "poster": _url(f"{prefix}/{clip['poster']}", _POSTER, "clip poster")}
+            if "poster" in clip
+            else clip
+            for clip in recording["clips"]
+        ]
+    except VideoError:
+        return legacy
+    return {**recording, "src": src, "poster": poster, "clips": clips}
+
+
+async def served(db: AsyncSession, *, clips_base_url: str | None = None) -> dict[str, Any]:
     """What the app may show: the videos when the switch is on, else none."""
     state = await current(db)
-    return dict(state["videos"]) if state["enabled"] else {}
+    if not state["enabled"]:
+        return {}
+    return {lesson: _with_clips(video, clips_base_url) for lesson, video in state["videos"].items()}
 
 
 async def record(
@@ -119,7 +172,8 @@ async def record(
     now: datetime,
 ) -> dict[str, Any]:
     """Append the newest lessons again with ``state`` as their videos; the caller's transaction
-    commits or rolls back. Returns before and after; nothing is written when they are equal."""
+    takes the library lock before reading the old state and commits or rolls back. Returns before
+    and after; nothing is written when they are equal."""
     after = state_of({library.VIDEOS: state})
     newest = await _newest(db)
     before = state_of(newest.source if newest is not None else None)
