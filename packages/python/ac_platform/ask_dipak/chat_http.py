@@ -76,9 +76,16 @@ def public(
         visible_messages = rendered(row.messages)
         result["pending"] = bool(visible_messages and "_pending" in visible_messages[-1])
         payload = []
+        question = ""
         for message in visible_messages:
             visible = {k: v for k, v in message.items() if k not in {"_pending", "clip"}}
-            if lesson_videos and (pick := answer_clips.pick(visible, lesson_videos)) is not None:
+            if visible.get("role") == "user":
+                question = visible.get("text", "")
+            elif (
+                lesson_videos
+                and (pick := answer_clips.pick(visible, lesson_videos, question=question))
+                is not None
+            ):
                 visible["clip"] = pick
             payload.append(visible)
         result["messages"] = payload
@@ -158,7 +165,12 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
         base = settings.ask_dipak_answer_clips_media_base_url
         # Resolve the pick at read time so old answers follow current catalogue approvals.
         if settings.ask_dipak_answer_clips_enabled and base:
-            return public(row, lesson_videos=await videos.served(db, clips_base_url=base))
+            catalogue = await videos.served(
+                db,
+                clips_base_url=base,
+                allow_pending=row.tenant_id in settings.ask_dipak_answer_clips_allowed_org_ids,
+            )
+            return public(row, lesson_videos=catalogue)
         return public(row)
 
     def scope(

@@ -249,6 +249,9 @@ def install_ask_dipak_coaching_http(app: FastAPI, ctx: RouteContext) -> None:
             "videos": await videos.served(
                 auth.database,
                 clips_base_url=base if settings.ask_dipak_answer_clips_enabled else None,
+                allow_pending=(
+                    auth.resolved.actor.tenant_id in settings.ask_dipak_answer_clips_allowed_org_ids
+                ),
             )
         }
 

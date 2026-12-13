@@ -1,3 +1,5 @@
+import type { TranscriptLine } from "./answer-clips";
+
 export type Language = "auto" | "en" | "hi" | "mr" | "hinglish";
 export type Suggestion = Readonly<{ id: string; text: string }>;
 export type ChatMessage = Readonly<{
@@ -12,7 +14,13 @@ export type ChatMessage = Readonly<{
   /** The lessons an AI answer was written from. */
   lesson_ids?: readonly string[];
   /** The lesson clip the server chose for this answer (answer-clips.ts). */
-  clip?: Readonly<{ lesson_id: string; clip_id: string }>;
+  clip?: Readonly<{
+    lesson_id: string;
+    clip_id: string;
+    start?: number;
+    end?: number;
+    transcript?: readonly TranscriptLine[];
+  }>;
   version?: string;
   translated?: boolean;
   translation_unavailable?: boolean;

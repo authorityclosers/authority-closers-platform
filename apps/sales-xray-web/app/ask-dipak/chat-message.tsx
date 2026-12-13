@@ -6,6 +6,7 @@ import type { Growth } from "./coaching-client";
 import { ReplyActions } from "./reply-actions";
 import { AnswerMarkdown } from "./answer-markdown";
 import { AnswerVideo } from "./answer-clip";
+import { NOT_REVIEWED_BY_DIPAK } from "./answer-clips";
 import { go } from "./nav";
 import css from "./chat.module.css";
 
@@ -143,7 +144,7 @@ export function ChatMessage({
             is this here?"). */}
         {message.translated && message.source !== "ai" && (
           <span className={css.translation}>
-            Translated · not reviewed by Dipak
+            Translated · {NOT_REVIEWED_BY_DIPAK}
           </span>
         )}
       </div>

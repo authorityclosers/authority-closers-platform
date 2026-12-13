@@ -317,7 +317,11 @@ def test_answer_clips_follow_the_flag_and_recording_approval(
             ) as http:
                 http.cookies.set(settings.session_cookie_name, setup.token)
                 thread = f"{BASE}/conversations/{uuid4()}"
-                send = {"request_id": str(uuid4()), "text": "PB03"}
+                send = {
+                    "request_id": str(uuid4()),
+                    "text": "प्रतिस्पर्धी की कीमत कम है, ऐसे में क्या कहूँ?",
+                    "language": "hi",
+                }
                 headers = {"origin": ORIGIN}
 
                 async def sent() -> Any:
@@ -354,8 +358,14 @@ def test_answer_clips_follow_the_flag_and_recording_approval(
                 assert await sent() == {"videos": {"PB03": expected}}
                 user, enabled = await messages()
                 assert "clip" not in user
-                assert enabled["clip"]["lesson_id"] == "PB03"
-                assert enabled["clip"]["clip_id"] in {"clarify-budget", "next-step"}
+                budget_pick = {
+                    "lesson_id": "PB03",
+                    "clip_id": "clarify-budget",
+                    "start": 0,
+                    "end": 5,
+                    "transcript": fixture["transcript"][:1],
+                }
+                assert enabled["clip"] == budget_pick
                 assert {key: value for key, value in enabled.items() if key != "clip"} == answer
                 first = await http.post(
                     f"{BASE}/conversations/{uuid4()}/messages", json=send, headers=headers
@@ -436,10 +446,80 @@ def test_answer_clips_follow_the_flag_and_recording_approval(
                         }
                     }
                 }
-                assert (await messages())[-1]["clip"] == {
-                    "lesson_id": "PB03",
-                    "clip_id": "clarify-budget",
+                assert (await messages())[-1]["clip"] == budget_pick
+
+                next_step = {
+                    "request_id": str(uuid4()),
+                    "text": "How do I confirm the next step with a hesitant buyer?",
+                    "language": "en",
                 }
+                pending_thread = f"{BASE}/conversations/{uuid4()}"
+                response = await http.post(
+                    f"{pending_thread}/messages", json=next_step, headers=headers
+                )
+                assert response.status_code == 200
+                assert "clip" not in response.json()["messages"][-1]
+
+                settings.ask_dipak_answer_clips_allowed_org_ids = frozenset({setup.state.tenant_id})
+                allowed = (await sent())["videos"]["PB03"]
+                assert "src" not in allowed
+                assert [clip["id"] for clip in allowed["clips"]] == ["clarify-budget", "next-step"]
+                assert allowed["clips"][1] == {
+                    **{
+                        key: value
+                        for key, value in pending.items()
+                        if key not in {"approved_at", "approved_by"}
+                    },
+                    "src": f"{base}/{pending['src']}",
+                    "not_reviewed_by_dipak": True,
+                }
+                picked = await http.get(pending_thread)
+                assert picked.json()["messages"][-1]["clip"] == {
+                    "lesson_id": "PB03",
+                    "clip_id": "next-step",
+                    "start": 10,
+                    "end": 15,
+                    "transcript": reviewed["transcript"][1:],
+                }
+                no_match = await http.post(
+                    f"{BASE}/conversations/{uuid4()}/messages",
+                    json={"request_id": str(uuid4()), "text": "How do I find my invoice?"},
+                    headers=headers,
+                )
+                assert no_match.status_code == 200
+                assert "clip" not in no_match.json()["messages"][-1]
+
+                stranger_path = tmp_path / "stranger"
+                stranger_path.mkdir()
+                stranger = await _setup(postgres_harness, stranger_path)
+                other_ctx = RouteContext(settings, stranger.require_actor, stranger.sessions)
+                install_ask_dipak_coaching_http(stranger.app, other_ctx)
+                install_ask_dipak_chat_http(stranger.app, other_ctx)
+                try:
+                    async with httpx.AsyncClient(
+                        transport=httpx.ASGITransport(app=stranger.app), base_url=ORIGIN
+                    ) as other:
+                        other.cookies.set(settings.session_cookie_name, stranger.token)
+                        catalogue = await other.get(f"{BASE}/videos")
+                        assert catalogue.status_code == 200
+                        visible = catalogue.json()["videos"]["PB03"]
+                        assert [clip["id"] for clip in visible["clips"]] == ["clarify-budget"]
+                        assert visible["transcript"] == reviewed["transcript"][:1]
+                        assert (await other.get(pending_thread)).status_code == 404
+                        reply = await other.post(
+                            f"{BASE}/conversations/{uuid4()}/messages",
+                            json=next_step,
+                            headers=headers,
+                        )
+                        assert reply.status_code == 200
+                        assert "clip" not in reply.json()["messages"][-1]
+                finally:
+                    await stranger.engine.dispose()
+
+                settings.ask_dipak_answer_clips_enabled = False
+                assert await sent() == {"videos": {}}
+                assert "clip" not in (await http.get(pending_thread)).json()["messages"][-1]
+                settings.ask_dipak_answer_clips_enabled = True
 
                 # A mixed shared recording has no safe full video or shared clip to send.
                 approved.pop("src")
@@ -447,7 +527,9 @@ def test_answer_clips_follow_the_flag_and_recording_approval(
                 approved.update(voice="own", video_source="recorded")
                 mixed_file.write_text(json.dumps({"videos": {"PB03": reviewed}}), encoding="utf-8")
                 await cli(*add[:-1], str(mixed_file), "--command-id", str(uuid4()))
-                assert await sent() == {"videos": {}}
+                remaining = (await sent())["videos"]["PB03"]
+                assert "src" not in remaining
+                assert [clip["id"] for clip in remaining["clips"]] == ["next-step"]
                 assert "clip" not in (await messages())[-1]
 
                 await cli("ask-dipak", "videos", "off")
@@ -473,6 +555,7 @@ def test_ob03_is_withdrawn_even_from_existing_catalogue_rows(
         settings = setup.settings
         settings.ask_dipak_answer_clips_enabled = True
         settings.ask_dipak_answer_clips_media_base_url = "/litmus"
+        settings.ask_dipak_answer_clips_allowed_org_ids = frozenset({setup.state.tenant_id})
         ctx = RouteContext(settings, setup.require_actor, setup.sessions)
         install_ask_dipak_coaching_http(setup.app, ctx)
         install_ask_dipak_chat_http(setup.app, ctx)

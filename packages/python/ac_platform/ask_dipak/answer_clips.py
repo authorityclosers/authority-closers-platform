@@ -20,13 +20,14 @@ from pydantic import (
 
 _OBJECT_KEY = re.compile(r"[A-Za-z0-9._~/-]+")
 _IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
-# Keep the common words in the same groups as the web matcher for comparison.
+# Common words in English and Hindi carry little evidence about the sales point.
 _COMMON = frozenset(
     (  # noqa: SIM905
         "the and you your yours they them their what that this with for are not but "
         "can will would should could have has had was were from into about when then "
         "than there here just also only very more most some any all its it's our out "
         "one two who how why which been being does did don't sir ask say said "
+        "call customer sales prospect buyer seller client lesson "
         "है हैं में के की को से और नहीं भी तो कि एक यह वह आप हम ये वो पर था थी "
         "करें करो करना होता होती कोई कुछ अगर लिए साथ बात"
     ).split()
@@ -166,37 +167,23 @@ class Recording(BaseModel):
         return self
 
 
-def _words(text: str) -> set[str]:
-    # Match the letters, marks, numbers and apostrophes used by the web matcher.
-    tokens = "".join(
-        char if char == "'" or unicodedata.category(char)[0] in "LMN" else " " for char in text
-    ).split()
-    words = {word.replace("'", "") for word in tokens}
-    return {word for word in words - _COMMON if len(word) >= 3}
-
-
-def _pick(video: Mapping[str, Any], text: str) -> str:
+def _normalize(text: str) -> str:
     text = unicodedata.normalize("NFC", text.lower())
-    words = _words(text)
-    clips = video["clips"]
-    best = next((clip for clip in clips if clip.get("primary")), clips[0])
-    highest = 0
-    for clip in clips:
-        keywords = [unicodedata.normalize("NFC", keyword.lower()) for keyword in clip["keywords"]]
-        matches = sum(keyword in (text if " " in keyword else words) for keyword in keywords)
-        spoken = " ".join(
-            line["text"]
-            for line in video["transcript"]
-            if line["end"] > clip["start"] + 0.2 and line["start"] < clip["end"] - 0.2
-        )
-        score = 3 * matches + len(words & _words(unicodedata.normalize("NFC", spoken.lower())))
-        if score > highest or (score == highest and score > 0 and clip.get("primary")):
-            best, highest = clip, score
-    return str(best["id"])
+    tokens = "".join(
+        char if unicodedata.category(char)[0] in "LMN" else " "
+        for char in text.replace("'", "").replace("’", "")
+    ).split()
+    return " ".join(tokens)
 
 
-def pick(message: Mapping[str, Any], videos: Mapping[str, Any]) -> dict[str, str] | None:
-    """Match an assistant answer to the first cited lesson with approved clips."""
+def _words(normalized: str) -> set[str]:
+    return {word for word in normalized.split() if len(word) >= 3 and word not in _COMMON}
+
+
+def pick(
+    message: Mapping[str, Any], videos: Mapping[str, Any], *, question: str = ""
+) -> dict[str, Any] | None:
+    """Find a relevant, timed transcript excerpt among the clips this workspace can see."""
     text = message.get("text")
     if (
         not videos
@@ -206,12 +193,57 @@ def pick(message: Mapping[str, Any], videos: Mapping[str, Any]) -> dict[str, str
         or not text.strip()
     ):
         return None
-    lessons = message.get("lesson_ids")
-    for lesson in (
+    cited = message.get("lesson_ids")
+    references = (
         message.get("lesson_id"),
-        *(lessons if isinstance(lessons, list | tuple) else ()),
+        *(cited if isinstance(cited, list | tuple) else ()),
         message.get("related_lesson_id"),
-    ):
-        if isinstance(lesson, str) and (video := videos.get(lesson)) and video.get("clips"):
-            return {"lesson_id": lesson, "clip_id": _pick(video, text)}
-    return None
+    )
+    lessons = dict.fromkeys([ref for ref in references if isinstance(ref, str)] + list(videos))
+    asked, answered = _normalize(question), _normalize(text)
+    question_words, answer_words = _words(asked), _words(answered)
+    query_words = question_words | answer_words
+    best = None
+    highest = (0, 0, False)
+    for order, lesson in enumerate(lessons):
+        video = videos.get(lesson, {})
+        for clip in video.get("clips", []):
+            lines = [
+                line
+                for line in video["transcript"]
+                if clip["start"] <= line["start"] < line["end"] <= clip["end"]
+            ]
+            if not lines:
+                continue
+            keywords = {_normalize(keyword) for keyword in clip["keywords"]} - {""}
+            asked_matches = sum(f" {key} " in f" {asked} " for key in keywords)
+            answered_matches = sum(f" {key} " in f" {answered} " for key in keywords)
+            spoken = [_words(_normalize(line["text"])) for line in lines]
+            clip_words = set().union(*spoken)
+            if not (asked_matches or answered_matches or len(query_words & clip_words) >= 2):
+                continue
+            score = (
+                3 * (2 * asked_matches + answered_matches)
+                + 2 * len(question_words & clip_words)
+                + len(answer_words & clip_words)
+            )
+            rank = (score, -order, bool(clip.get("primary")))
+            if rank > highest:
+                matching = [
+                    line for line, words in zip(lines, spoken, strict=True) if words & query_words
+                ]
+                # Keywords can match a translated reply even when the transcript is in Hindi.
+                start = min(line["start"] for line in matching or lines)
+                end = max(line["end"] for line in matching or lines)
+                best = {
+                    "lesson_id": lesson,
+                    "clip_id": clip["id"],
+                    "start": start,
+                    "end": end,
+                    "transcript": sorted(
+                        (line for line in lines if start <= line["start"] and line["end"] <= end),
+                        key=lambda line: line["start"],
+                    ),
+                }
+                highest = rank
+    return best
