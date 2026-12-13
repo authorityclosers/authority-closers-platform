@@ -1210,7 +1210,7 @@ it("switches modes within the same conversation without posting or losing its dr
 it("offers three Mentor starters and no card that repeats the box below", async () => {
   await mount();
   const starter = host.querySelector('[aria-label="Start a conversation"]')!;
-  expect(starter.children).toHaveLength(3);
+  expect(starter.querySelectorAll(":scope > button")).toHaveLength(3);
   expect(starter.textContent).not.toContain("Type your own");
   expect(host.querySelector("textarea")?.placeholder).toBe("Type your own…");
 });
