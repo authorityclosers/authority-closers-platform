@@ -1522,7 +1522,7 @@ export function NoticeCenter() {
         : null}
       {islands.length || islandWork
         ? createPortal(
-            <div className={styles.islands} aria-live="polite">
+            <IslandStage>
               {islands.length ? (
                 <LeadIsland
                   key={islands[islands.length - 1].id}
@@ -1535,13 +1535,71 @@ export function NoticeCenter() {
                   leave={workGone}
                 />
               ) : null}
-            </div>,
+            </IslandStage>,
             document.body,
           )
         : null}
       {/* Urgent work: a centre card over the page, by design. */}
       <AlertHost />
     </>
+  );
+}
+
+/** The top bar a page shows right now: the full-width bar at the very top
+ *  (the shell's bar, or a page's own such as Ask Dipak's Chat | Mentor), or
+ *  nothing once it has scrolled away. */
+function topBarBottom(stage: HTMLElement): number {
+  if (typeof document.elementsFromPoint !== "function") return 0;
+  const inset = Number.parseFloat(
+    getComputedStyle(stage).getPropertyValue("--island-safe"),
+  );
+  const safe = Number.isFinite(inset) ? inset : 0;
+  const y = safe + 2;
+  const wide = window.innerWidth * 0.6;
+  for (const element of document.elementsFromPoint(window.innerWidth / 2, y)) {
+    if (stage.contains(element)) continue;
+    const box = element.getBoundingClientRect();
+    if (
+      box.top <= y &&
+      box.width >= wide &&
+      box.height >= 40 &&
+      box.height <= 140
+    )
+      return box.bottom;
+  }
+  return 0;
+}
+
+/**
+ * Where a new lead lands: just under the page's top bar, so the menu, the
+ * bell and a page's own switch (Ask Dipak's Chat | Mentor) stay in sight and
+ * in reach; at the very top when no bar shows (owner, live bench 13 Dec 2026:
+ * "it does not understand certain pages like Mentor mode").
+ */
+function IslandStage({ children }: { children: ReactNode }) {
+  const stage = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const node = stage.current;
+    if (!node) return;
+    const place = () => setTop(topBarBottom(node));
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, []);
+  return (
+    <div
+      ref={stage}
+      className={styles.islands}
+      aria-live="polite"
+      style={
+        top
+          ? ({ "--island-bar": `${Math.round(top)}px` } as CSSProperties)
+          : undefined
+      }
+    >
+      {children}
+    </div>
   );
 }
 

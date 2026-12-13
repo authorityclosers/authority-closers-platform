@@ -1476,7 +1476,16 @@ def test_exit_also_stops_descendants_in_separate_process_groups(
     assert result["status"] == expected
     identity = int((tmp_path / "child.pid").read_text())
     stat = Path(f"/proc/{identity}/stat")
+
+    def live() -> bool:
+        # The descendant may be reaped between any two reads of /proc; a pid
+        # that has vanished (ENOENT or ESRCH) has exited, which is what we want.
+        try:
+            return stat.read_text().rsplit(")", 1)[1].split()[0] != "Z"
+        except (FileNotFoundError, ProcessLookupError):
+            return False
+
     deadline = time.monotonic() + 1
-    while stat.exists() and stat.read_text().rsplit(")", 1)[1].split()[0] != "Z":
+    while live():
         assert time.monotonic() < deadline, "check left a live descendant"
         time.sleep(0.01)

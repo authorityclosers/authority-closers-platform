@@ -5,7 +5,10 @@ import {
   Bookmark,
   ChartNoAxesColumn,
   ChevronRight,
+  Handshake,
   History,
+  IndianRupee,
+  Lightbulb,
   MessageCircle,
   Search,
   Target,
@@ -301,49 +304,57 @@ export function LearningHome({
           </div>
         )}
       </section>
-      <div className={css.starters} aria-label="Start a conversation">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => onAsk("Customer says price is high")}
-        >
-          <strong>Price objection</strong>
-          <span lang="hi">ग्राहक कह रहा है कीमत ज़्यादा है</span>
-        </button>
-        {/* A starter answers here, in the chat; it never leaves for Calls
-            (owner, 12 Dec 2026: "it redirects to calls"). */}
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() =>
-            onAsk(
-              report
-                ? "What can I do better in my last call?"
-                : "How can I ask better discovery questions?",
-            )
-          }
-        >
-          {report ? (
-            <>
-              <strong>Improve my last call</strong>
-              <span lang="hi">पिछली कॉल में क्या बेहतर कर सकता हूँ?</span>
-            </>
-          ) : (
-            <>
-              <strong>Ask better questions</strong>
-              <span lang="hi">ग्राहक की ज़रूरत कैसे समझूँ?</span>
-            </>
-          )}
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => onAsk("Practise closing with me")}
-        >
-          <strong>Practise closing</strong>
-          <span lang="hi">बात को डील तक कैसे ले जाऊँ?</span>
-        </button>
-      </div>
+      {/* Ask Dipak straight away: three full-width rows in the Pinned skills
+          look, each one line of English and one of Hindi, never a sideways
+          strip cut at the edge (owner, live bench 13 Dec 2026). A starter
+          answers here, in the chat; it never leaves for Calls (owner, 12 Dec
+          2026: "it redirects to calls"). */}
+      <section className={css.mentorAsk} aria-label="Start a conversation">
+        <p className={css.mentorHead}>Ask Dipak now</p>
+        {(
+          [
+            {
+              Icon: IndianRupee,
+              title: "Price objection",
+              hindi: "ग्राहक कह रहा है कीमत ज़्यादा है",
+              ask: "Customer says price is high",
+            },
+            report
+              ? {
+                  Icon: Lightbulb,
+                  title: "Improve my last call",
+                  hindi: "पिछली कॉल में क्या बेहतर कर सकता हूँ?",
+                  ask: "What can I do better in my last call?",
+                }
+              : {
+                  Icon: Lightbulb,
+                  title: "Ask better questions",
+                  hindi: "ग्राहक की ज़रूरत कैसे समझूँ?",
+                  ask: "How can I ask better discovery questions?",
+                },
+            {
+              Icon: Handshake,
+              title: "Practise closing",
+              hindi: "बात को डील तक कैसे ले जाऊँ?",
+              ask: "Practise closing with me",
+            },
+          ] as const
+        ).map(({ Icon, title, hindi, ask }) => (
+          <button
+            key={title}
+            type="button"
+            disabled={busy}
+            onClick={() => onAsk(ask)}
+          >
+            <Icon size={18} aria-hidden="true" />
+            <span className={css.mentorAskWords}>
+              <strong>{title}</strong>
+              <span lang="hi">{hindi}</span>
+            </span>
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
+        ))}
+      </section>
     </div>
   );
 }
