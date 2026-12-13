@@ -81,7 +81,11 @@ async def _mixed_library(case, client, postgres, tmp_path):
             ("direct", state)
             for state in ("active", "active", "held", "quoted", "cancelled", "completed")
         ],
-        *[("direct", None)] * 17,
+        *[
+            (code, "held")
+            for code in ("ai_data_only", "ai_off", "ai_short_call", "ai_no_conversation")
+        ],
+        *[("direct", None)] * 13,
         *[(excluded, None) for excluded in ("revoked", "expired", "deleting", "deleted")],
     ]
     for kind, state in cases:
@@ -116,7 +120,7 @@ async def _mixed_library(case, client, postgres, tmp_path):
                         manifest={},
                         acceptance_command_id=command.id if state == "active" else None,
                         state=state,
-                        progress={},
+                        progress={"failure_code": kind} if kind.startswith("ai_") else {},
                         next_check_at=setup.clock[0],
                         created_at=setup.clock[0],
                         expires_at=setup.clock[0] + timedelta(hours=1),
@@ -175,7 +179,11 @@ async def _mixed_library(case, client, postgres, tmp_path):
                 recording.state = kind
             else:
                 expected[upload["submission_id"]] = (
-                    "completed" if kind == "draft" else PLAN_BUCKETS.get(state, "total_only")
+                    "completed"
+                    if kind == "draft"
+                    else PLAN_BUCKETS.get(state, "total_only")
+                    if kind == "direct"
+                    else "total_only"
                 )
     # Valid uploads outside this account and tenant must not affect the counts.
     other = await seed(setup.engine, tenant_id=setup.state.tenant_id)

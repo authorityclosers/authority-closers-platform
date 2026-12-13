@@ -793,19 +793,13 @@ def library_row_summary(payload: Any) -> dict[str, Any] | None:
 
 def _analysis_started() -> Any:
     """1 when the call has a Report or a processing plan (analysis started), else 0."""
-    has_report, latest_plan = _report_columns()
-    return case((or_(has_report, latest_plan.is_not(None)), 1), else_=0)
+    return case((or_(_has_report(), _processing_plans().exists()), 1), else_=0)
 
 
-def _report_columns() -> tuple[Any, Any]:
-    """Per-row report presence and latest plan state for the library scope."""
-    recording, link = ConversationRecording, ConversationGuestSubmission
-    draft, retained, plan = (
-        ConversationReportDraft,
-        ConversationRetainedC5Version,
-        ConversationProcessingPlan,
-    )
-    has_report = or_(
+def _has_report() -> Any:
+    recording = ConversationRecording
+    draft, retained = ConversationReportDraft, ConversationRetainedC5Version
+    return or_(
         select(draft.id)
         .where(
             draft.recording_id == recording.id,
@@ -825,12 +819,38 @@ def _report_columns() -> tuple[Any, Any]:
         )
         .exists(),
     )
+
+
+def _processing_plans() -> Select[tuple[UUID]]:
+    recording, link, plan = (
+        ConversationRecording,
+        ConversationGuestSubmission,
+        ConversationProcessingPlan,
+    )
+    return (
+        select(plan.id)
+        .where(
+            plan.recording_id == recording.id,
+            plan.tenant_id == recording.tenant_id,
+            plan.person_id == recording.person_id,
+            plan.processing_lease_id == link.processing_lease_id,
+            plan.generation == recording.generation,
+            plan.erased_at.is_(None),
+        )
+        .correlate(recording, link)
+    )
+
+
+def _report_columns() -> tuple[Any, Any]:
+    """Per-row report presence and latest plan state for the library scope."""
+    plan = ConversationProcessingPlan
     # AI on calls: a call its seller's level stopped reads as that level (data_only,
     # ai_off), not as a held call that needs attention.
     failure = plan.progress["failure_code"].as_string()
     held = plan.state == "held"
     latest_plan = (
-        select(
+        _processing_plans()
+        .with_only_columns(
             case(
                 (held & (failure == "ai_data_only"), "data_only"),
                 (held & (failure == "ai_off"), "ai_off"),
@@ -840,20 +860,11 @@ def _report_columns() -> tuple[Any, Any]:
                 else_=plan.state,
             )
         )
-        .where(
-            plan.recording_id == recording.id,
-            plan.tenant_id == recording.tenant_id,
-            plan.person_id == recording.person_id,
-            plan.processing_lease_id == link.processing_lease_id,
-            plan.generation == recording.generation,
-            plan.erased_at.is_(None),
-        )
         .order_by(plan.created_at.desc(), plan.id.desc())
         .limit(1)
-        .correlate(recording, link)
         .scalar_subquery()
     )
-    return has_report, latest_plan
+    return _has_report(), latest_plan
 
 
 async def account_library_summary(
@@ -864,25 +875,18 @@ async def account_library_summary(
     await ownership.sessions._owner(None, actor, now, shared_identity_locks=shared_identity_locks)
     every_owner = await ownership.organisation_call_reader(actor)
     has_report, latest_plan = _report_columns()
-    rows = (
+    state = case((has_report, "report_ready"), else_=latest_plan).label("library_state")
+    # Group once per call. Separate count filters can repeat the report and plan
+    # subqueries for every bucket after PostgreSQL inlines the scoped SELECT.
+    statement = (
         _account_library_query(actor, now, every_owner=every_owner)
-        .with_only_columns(
-            has_report.label("has_report"), latest_plan.label("state"), maintain_column_froms=True
-        )
-        .subquery()
+        .with_only_columns(func.count(), state, maintain_column_froms=True)
+        .group_by(state.name)
     )
-    counts = (
-        await ownership.database.execute(
-            select(
-                func.count().label("total"),
-                func.count().filter(rows.c.has_report).label("completed"),
-                func.count()
-                .filter(~rows.c.has_report, rows.c.state == "active")
-                .label("processing"),
-                func.count()
-                .filter(~rows.c.has_report, rows.c.state == "held")
-                .label("needs_attention"),
-            ).select_from(rows)
-        )
-    ).one()
-    return dict(counts._mapping)
+    counts = {value: count for count, value in await ownership.database.execute(statement)}
+    return {
+        "total": sum(counts.values()),
+        "completed": counts.get("report_ready", 0),
+        "processing": counts.get("active", 0),
+        "needs_attention": counts.get("held", 0),
+    }

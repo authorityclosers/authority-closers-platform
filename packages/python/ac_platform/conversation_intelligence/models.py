@@ -12,11 +12,13 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     Integer,
     LargeBinary,
     String,
     UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -360,6 +362,13 @@ class ConversationReportDraft(Base):
         ),
         UniqueConstraint("run_id", "report_sha256"),
         CheckConstraint("source_revision >= 1", name="positive_source_revision"),
+        Index(
+            "ix_conversation_report_drafts_live_recording",
+            "recording_id",
+            text("created_at DESC"),
+            text("id DESC"),
+            postgresql_where=text("erased_at IS NULL"),
+        ),
     )
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
     tenant_id: Mapped[UUID] = mapped_column(Uuid)
@@ -436,6 +445,15 @@ class ConversationProcessingPlan(Base):
         ),
         CheckConstraint("state <> 'active' OR acceptance_command_id IS NOT NULL", name="consent"),
         CheckConstraint("(session_id IS NULL) <> (processing_lease_id IS NULL)", name="one_actor"),
+        Index(
+            "ix_conversation_processing_plans_live_recording",
+            "recording_id",
+            "processing_lease_id",
+            "generation",
+            text("created_at DESC"),
+            text("id DESC"),
+            postgresql_where=text("erased_at IS NULL"),
+        ),
     )
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
     tenant_id: Mapped[UUID] = mapped_column(Uuid)
