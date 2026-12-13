@@ -38,6 +38,10 @@ from uuid import UUID
 
 import httpx
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ac_platform.lead_desk.models import LeadSource
 
 GRAPH: Final[str] = "https://graph.facebook.com"
 DIALOG: Final[str] = "https://www.facebook.com"
@@ -61,6 +65,27 @@ MAX_FORMS: Final[int] = 500
 MAX_AD_ACCOUNTS: Final[int] = 50
 
 ErrorKind = Literal["token", "permission", "lead_access", "other"]
+
+
+async def workspace_sources(db: AsyncSession, tenant_id: UUID) -> list[LeadSource]:
+    return list(
+        (
+            await db.scalars(
+                select(LeadSource)
+                .where(LeadSource.tenant_id == tenant_id, LeadSource.kind == "meta")
+                .order_by(LeadSource.created_at)
+            )
+        ).all()
+    )
+
+
+def connected(source: LeadSource) -> bool:
+    return isinstance((source.config or {}).get("token"), dict)
+
+
+def selected_forms(source: LeadSource) -> Literal["all"] | list[str]:
+    forms = (source.config or {}).get("forms", "all")
+    return forms if isinstance(forms, list) else "all"
 
 
 class MetaError(ValueError):

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+WORKSPACE_SETUP = "workspace:setup"
+
 # Key -> the words the Integrations page shows.
 SCOPES: dict[str, str] = {
     "calls:read": "Read calls and their status",
@@ -48,6 +50,7 @@ APP_SCOPES: dict[str, str] = {
     "calls:write": "Send call recordings for you to add to your calls",
     # Missions are a person's own (Ask Dipak, 14 Nov 2026).
     "coaching:write": "Save lessons, choose Next-call missions and answer them after calls",
+    WORKSPACE_SETUP: "Set up your organisation's company details and lead rules",
 }
 
 

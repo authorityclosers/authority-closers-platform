@@ -40,6 +40,7 @@ from ac_platform.integrations import (
     recordings_api,
     reports_api,
     tiers,
+    workspace_setup,
 )
 from ac_platform.integrations.api_http import (
     ApiError,
@@ -58,6 +59,7 @@ from ac_platform.integrations.api_http import (
     make_opener,
 )
 from ac_platform.integrations.oauth_http import connect_scopes
+from ac_platform.integrations.scopes import WORKSPACE_SETUP
 from ac_platform.lead_desk.commitments import TASK_KINDS
 
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -70,7 +72,15 @@ INSTRUCTIONS = (
     "facts as Sales X-Ray gives them; withheld parts of a call are never shown. With "
     "permission, notes and tasks can be added to a lead; each shows which app sent it "
     "and can be undone for 7 days. Ask Dipak's sales lessons are here too, with the "
-    "person's Next-call missions and their after-call answers."
+    "person's Next-call missions and their after-call answers.\n\n"
+    "When someone is new or setup is unfinished, call get_setup and ask one question at a "
+    "time about the company name, logo, address, what they sell, how leads come in and are "
+    "handled, and the first-call goal. Use the logo upload link. Preview each answer with "
+    "setup_workspace, then save it with the same request_id after confirmation. If get_setup "
+    "is unavailable, use whoami. In Personal, direct them to Create an organisation or switch "
+    "workspaces in Sales X-Ray, then reconnect as an owner or admin with setup permission. "
+    "Offer import_leads for up to 250 pasted rows "
+    "or create_lead_import_upload for a CSV. Check get_lead_import and list_leads to confirm."
 )
 
 _ID = {"type": "string", "description": "The id from a list."}
@@ -664,6 +674,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
     # One definition per admin action (owner, 10 Dec 2026; admin_actions/): admin_* tools for
     # an organisation's own key held by an owner or admin.
     *admin_actions_mcp.TOOLS,
+    *workspace_setup.TOOLS,
 )
 _BY_NAME = {tool["name"]: tool for tool in TOOLS}
 
@@ -707,10 +718,18 @@ def tools_for(reader: Reader) -> list[dict[str, Any]]:
     exactly the tools the scopes allow, as before. Then a connected app also sees the tools
     its plan allows but it hasn't asked for, each with its securitySchemes, so it can ask
     for that scope when it needs it."""
+    setup_visible = (
+        WORKSPACE_SETUP in reader.key.scopes
+        and workspace_setup.eligible(reader)
+        and reader.tier.allows(WORKSPACE_SETUP)
+    )
     if not _advertised(reader):
-        return listed(reader.key.scopes)
+        scopes = reader.key.scopes if setup_visible else reader.key.scopes - {WORKSPACE_SETUP}
+        return listed(scopes)
     shown = []
     for tool in TOOLS:
+        if tool["name"] in workspace_setup.NAMES and not setup_visible:
+            continue
         needs = _needs(tool)
         if not (_allowed(tool, reader.key.scopes) or all(reader.tier.allows(s) for s in needs)):
             continue
@@ -1023,6 +1042,12 @@ async def run_tool(reader: Reader, name: str, args: dict[str, Any]) -> Any:
         return await admin_api.run_tool(reader, name, args)
     if name in admin_actions_mcp.NAMES:
         return await admin_actions_mcp.run_tool(reader, name, args)
+    if name == "get_setup":
+        if args:
+            raise ApiError(422, "argument", "get_setup takes no arguments.")
+        return await workspace_setup.get_setup(reader)
+    if name == "setup_workspace":
+        return await workspace_setup.setup_workspace(reader, args)
     raise KeyError(name)
 
 
@@ -1078,7 +1103,12 @@ async def handle(reader: Reader, message: dict[str, Any]) -> dict[str, Any] | No
         tool = _BY_NAME.get(name)
         if tool is None:
             return _fail(ident, -32602, f"Unknown tool: {name}")
-        challenge = _challenge(reader, tool)
+        # Setup's role and Personal-workspace responses take precedence over a scope prompt.
+        challenge = (
+            _challenge(reader, tool)
+            if name not in workspace_setup.NAMES or workspace_setup.eligible(reader)
+            else None
+        )
         if challenge is not None:
             return _reply(ident, challenge)
         try:
