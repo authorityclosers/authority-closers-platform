@@ -165,11 +165,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
         base = settings.ask_dipak_answer_clips_media_base_url
         # Resolve the pick at read time so old answers follow current catalogue approvals.
         if settings.ask_dipak_answer_clips_enabled and base:
-            catalogue = await videos.served(
-                db,
-                clips_base_url=base,
-                allow_pending=row.tenant_id in settings.ask_dipak_answer_clips_allowed_org_ids,
-            )
+            catalogue = await videos.served_for_workspace(db, settings, row.tenant_id)
             return public(row, lesson_videos=catalogue)
         return public(row)
 

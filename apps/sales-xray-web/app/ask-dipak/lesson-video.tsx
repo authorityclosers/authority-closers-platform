@@ -17,6 +17,7 @@
 import { Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { NOT_REVIEWED_BY_DIPAK } from "./answer-clips";
 import styles from "./lesson-video.module.css";
 import { useLessonVideoFile } from "./lesson-videos";
 
@@ -46,6 +47,12 @@ export function LessonVideo({ id }: { id: string }) {
       // A browser without media playback keeps the controls to start it.
     }
   }, [playing]);
+  if (file?.placeholder)
+    return (
+      <p className={styles.caption}>
+        AI video preview pending · {NOT_REVIEWED_BY_DIPAK}
+      </p>
+    );
   if (
     !file?.src ||
     !file.poster ||

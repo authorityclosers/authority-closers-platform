@@ -35,6 +35,7 @@ export type LessonVideoFile = {
   /** "dipak": his own recording; "ai": made with AI, and labelled so. */
   recorded?: "dipak" | "ai";
   video_source?: VideoSource;
+  placeholder?: true;
   title?: string;
   /** Its lines with their times, and the points inside it (answer-clips.ts). */
   transcript?: readonly TranscriptLine[];
@@ -53,6 +54,16 @@ export function fromServed(raw: unknown): Videos {
   for (const [id, value] of Object.entries(videos)) {
     if (typeof value !== "object" || value === null) continue;
     const item = value as Record<string, unknown>;
+    if (
+      item.placeholder === true &&
+      item.video_source === "ai_character" &&
+      item.voice === "clone" &&
+      item.approval_state === "pending" &&
+      item.not_reviewed_by_dipak === true
+    ) {
+      out[id] = { seconds: 0, video_source: "ai_character", placeholder: true };
+      continue;
+    }
     const src = mediaAddress(item.src, /\.mp4$/);
     const poster = mediaAddress(item.poster, /\.(jpe?g|png|webp)$/);
     const seconds = item.seconds;

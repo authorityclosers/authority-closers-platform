@@ -100,6 +100,26 @@ describe("LessonVideo: only approved videos, behind the server's switch (owner, 
     expect(host.innerHTML).toBe("");
   });
 
+  it("labels the server-supplied AI preview without requesting media", async () => {
+    const fetcher = serve({
+      videos: {
+        OB03: {
+          placeholder: true,
+          video_source: "ai_character",
+          voice: "clone",
+          approval_state: "pending",
+          not_reviewed_by_dipak: true,
+        },
+      },
+    });
+    await draw("OB03");
+    expect(host.textContent).toContain(
+      "AI video preview pending · not reviewed by Dipak",
+    );
+    expect(host.querySelector("video, img, button")).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it("switch on: the poster and one play button first, nothing plays, nothing loads", async () => {
     serve({ videos: { PB03 } });
     await draw("PB03");

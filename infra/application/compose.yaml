@@ -211,6 +211,14 @@ services:
       AC_ASK_DIPAK_GEMINI_ENABLED: "false"
       AC_ASK_DIPAK_GEMINI_SERVICE_CONFIG: ""
       AC_ASK_DIPAK_GEMINI_SERVICE_SHA256: ""
+      # Only the API reads the private Ask Dipak media bucket.
+      AC_ASK_DIPAK_ANSWER_CLIPS_ENABLED: ${AC_ASK_DIPAK_ANSWER_CLIPS_ENABLED:-false}
+      AC_ASK_DIPAK_ANSWER_CLIPS_MEDIA_BASE_URL: ${AC_ASK_DIPAK_ANSWER_CLIPS_MEDIA_BASE_URL:-}
+      AC_ASK_DIPAK_ANSWER_CLIPS_ALLOWED_ORG_IDS: '${AC_ASK_DIPAK_ANSWER_CLIPS_ALLOWED_ORG_IDS:-[]}'
+      R2_ENDPOINT: ${R2_ENDPOINT:-}
+      R2_OBJECT_BUCKET: ${R2_OBJECT_BUCKET:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
       AC_INTAKE_SPOOL_ROOT: /var/lib/ac-intake-spool
     volumes:
       # Leads a release's hold kept (lead_desk/spool.py); the API files them every minute.
