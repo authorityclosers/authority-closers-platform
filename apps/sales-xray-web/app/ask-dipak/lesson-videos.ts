@@ -14,23 +14,26 @@
 import { useEffect, useState } from "react";
 
 import {
+  isVideoSource,
+  mediaAddress,
   readClips,
   readTranscript,
   type LessonClip,
   type TranscriptLine,
+  type VideoSource,
 } from "./answer-clips";
 
 export const VIDEOS_PATH = "/v1/sales-xray/ask-dipak/videos";
 
 export type LessonVideoFile = {
-  src: string;
-  poster: string;
+  src?: string;
+  poster?: string;
   /** Whole seconds, for the time on the poster. */
   seconds: number;
   captions?: { src: string; lang: string; label: string };
   /** "dipak": his own recording; "ai": made with AI, and labelled so. */
   recorded?: "dipak" | "ai";
-  /** The recording's own name ("I will get back to you"). */
+  video_source?: VideoSource;
   title?: string;
   /** Its lines with their times, and the points inside it (answer-clips.ts). */
   transcript?: readonly TranscriptLine[];
@@ -40,17 +43,6 @@ export type LessonVideoFile = {
 export type Videos = Readonly<Record<string, LessonVideoFile>>;
 
 const NONE: Videos = Object.freeze({});
-// A same-origin path or an https address, as the server allows.
-const URL_OK = /^(\/(?!\/)[\w.~/-]+|https:\/\/[\w.-]+(\/[\w.~%/-]*)?)$/;
-
-const address = (value: unknown, ends: RegExp): string | null =>
-  typeof value === "string" &&
-  URL_OK.test(value) &&
-  !value.includes("..") &&
-  ends.test(value.toLowerCase())
-    ? value
-    : null;
-
 /** The server's answer in the app's shape; anything unreadable is left out. */
 export function fromServed(raw: unknown): Videos {
   if (typeof raw !== "object" || raw === null) return NONE;
@@ -60,25 +52,29 @@ export function fromServed(raw: unknown): Videos {
   for (const [id, value] of Object.entries(videos)) {
     if (typeof value !== "object" || value === null) continue;
     const item = value as Record<string, unknown>;
-    const src = address(item.src, /\.mp4$/);
-    const poster = address(item.poster, /\.(jpe?g|png|webp)$/);
+    const src = mediaAddress(item.src, /\.mp4$/);
+    const poster = mediaAddress(item.poster, /\.(jpe?g|png|webp)$/);
     const seconds = item.seconds;
     if (
-      !src ||
-      !poster ||
       typeof seconds !== "number" ||
       !Number.isInteger(seconds) ||
       seconds < 1
     )
       continue;
     const transcript = readTranscript(item.transcript, seconds);
-    const clips = readClips(item.clips, seconds);
+    const full = src && poster ? { src, poster } : null;
+    const clips = readClips(item.clips, seconds).filter(
+      (clip) => full || clip.src,
+    );
+    if (!full && !clips.length) continue;
     out[id] = {
-      src,
-      poster,
+      ...full,
       seconds,
       ...(item.recorded === "dipak" || item.recorded === "ai"
         ? { recorded: item.recorded }
+        : {}),
+      ...(isVideoSource(item.video_source)
+        ? { video_source: item.video_source }
         : {}),
       ...(typeof item.title === "string" &&
       item.title.trim() &&

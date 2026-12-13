@@ -37,7 +37,7 @@ from tests.database.test_conversation_postgresql import run
 from tests.database.test_conversation_submission_http_postgresql import ORIGIN, _setup
 
 ROOT = Path(__file__).resolve().parents[2]
-OB03_FIXTURE = ROOT / "apps/sales-xray-web/app/review-fixture/ask-dipak-video/ob03-video.json"
+CLIP_FIXTURE = ROOT / "tests/fixtures/ask_dipak_answer_clips.json"
 BASE = "/v1/sales-xray/ask-dipak"
 NOW = datetime(2026, 11, 20, 6, 0, tzinfo=UTC)
 PB03 = {
@@ -224,7 +224,7 @@ def test_videos_stay_off_until_switched_on_and_each_is_added_by_the_cli(
                         "ask-dipak",
                         "add-video",
                         "--lesson",
-                        "OB03",
+                        "PB03",
                         "--src",
                         "//x.test/a.mp4",
                         "--poster",
@@ -245,22 +245,21 @@ def test_answer_clips_follow_the_flag_and_recording_approval(
     postgres_harness: Any, tmp_path: Path
 ) -> None:
     tool = _admin()
-    fixture = json.loads(OB03_FIXTURE.read_text(encoding="utf-8"))["videos"]["OB03"]
-    legacy = {"src": "/approved/ob03.mp4", "poster": "/approved/ob03.jpg", "seconds": 182}
+    fixture = json.loads(CLIP_FIXTURE.read_text(encoding="utf-8"))["videos"]["PB03"]
     base = "https://clips.example.test/lesson-media"
     add = (
         "ask-dipak",
         "add-video",
         "--lesson",
-        "OB03",
+        "PB03",
         "--src",
-        legacy["src"],
+        PB03["src"],
         "--poster",
-        legacy["poster"],
+        PB03["poster"],
         "--seconds",
-        "182",
+        "61",
         "--answer-clips-file",
-        str(OB03_FIXTURE),
+        str(CLIP_FIXTURE),
     )
 
     async def exercise() -> None:
@@ -300,7 +299,7 @@ def test_answer_clips_follow_the_flag_and_recording_approval(
             first, retry = await asyncio.gather(cli(*add), cli(*add))
             applied, replayed = sorted((first, retry), key=lambda attempt: attempt["status"])
             assert applied["status"] == "applied" and replayed["status"] == "replayed"
-            receipt = applied["after"]["videos"]["OB03"]
+            receipt = applied["after"]["videos"]["PB03"]
             assert receipt["clip_ids"] == [clip["id"] for clip in fixture["clips"]]
             assert "transcript" not in json.dumps(applied)
 
@@ -309,7 +308,7 @@ def test_answer_clips_follow_the_flag_and_recording_approval(
             ) as http:
                 http.cookies.set(settings.session_cookie_name, setup.token)
                 thread = f"{BASE}/conversations/{uuid4()}"
-                send = {"request_id": str(uuid4()), "text": "OB03"}
+                send = {"request_id": str(uuid4()), "text": "PB03"}
                 headers = {"origin": ORIGIN}
 
                 async def sent() -> Any:
@@ -325,29 +324,29 @@ def test_answer_clips_follow_the_flag_and_recording_approval(
                 assert settings.ask_dipak_answer_clips_enabled is False
                 assert await sent() == {"videos": {}}
                 await cli("ask-dipak", "videos", "on")
-                assert await sent() == {"videos": {"OB03": legacy}}
+                assert await sent() == {"videos": {}}
 
                 response = await http.post(f"{thread}/messages", json=send, headers=headers)
                 assert response.status_code == 200, response.text
                 user, answer = response.json()["messages"]
-                assert answer["lesson_id"] == "OB03"
+                assert answer["lesson_id"] == "PB03"
                 assert "clip" not in user and "clip" not in answer
 
                 settings.ask_dipak_answer_clips_enabled = True
                 expected = {
                     **fixture,
-                    "src": base + fixture["src"],
-                    "poster": base + fixture["poster"],
+                    "src": f"{base}/{fixture['src']}",
+                    "poster": f"{base}/{fixture['poster']}",
                 }
-                expected.pop("recorded_on")
                 expected["clips"] = [
-                    {**clip, "poster": base + clip["poster"]} if "poster" in clip else clip
+                    {**clip, "poster": f"{base}/{clip['poster']}"} if "poster" in clip else clip
                     for clip in fixture["clips"]
                 ]
-                assert await sent() == {"videos": {"OB03": expected}}
+                assert await sent() == {"videos": {"PB03": expected}}
                 user, enabled = await messages()
                 assert "clip" not in user
-                assert enabled["clip"] == {"lesson_id": "OB03", "clip_id": "whats-stopping"}
+                assert enabled["clip"]["lesson_id"] == "PB03"
+                assert enabled["clip"]["clip_id"] in {"clarify-budget", "next-step"}
                 assert {key: value for key, value in enabled.items() if key != "clip"} == answer
                 first = await http.post(
                     f"{BASE}/conversations/{uuid4()}/messages", json=send, headers=headers
@@ -362,24 +361,165 @@ def test_answer_clips_follow_the_flag_and_recording_approval(
                 assert save.json()["messages"][-1] == {**enabled, "saved": True}
 
                 settings.ask_dipak_answer_clips_media_base_url = "/r2-media/"
-                assert (await sent())["videos"]["OB03"]["src"] == "/r2-media" + fixture["src"]
+                assert (await sent())["videos"]["PB03"]["src"] == f"/r2-media/{fixture['src']}"
                 assert (await messages())[-1]["clip"] == enabled["clip"]
 
                 for missing_or_invalid_base in (None, "//invalid.test", "http://invalid.test"):
                     settings.ask_dipak_answer_clips_media_base_url = missing_or_invalid_base
-                    assert await sent() == {"videos": {"OB03": legacy}}
+                    assert await sent() == {"videos": {}}
                     assert "clip" not in (await messages())[-1]
 
                 settings.ask_dipak_answer_clips_media_base_url = base
                 settings.ask_dipak_answer_clips_enabled = False
-                assert await sent() == {"videos": {"OB03": legacy}}
+                assert await sent() == {"videos": {}}
                 assert "clip" not in (await messages())[-1]
 
                 settings.ask_dipak_answer_clips_enabled = True
+                reviewed = copy.deepcopy(fixture)
+                approved, pending = reviewed["clips"]
+                approved.update(
+                    src="synthetic/approved-cut.mp4", voice="clone", video_source="ai_character"
+                )
+                pending.update(
+                    src="synthetic/pending-cut.mp4",
+                    voice="clone",
+                    video_source="ai_character",
+                    approval_state="pending",
+                )
+                reviewed["clips"].extend(
+                    [
+                        {
+                            **pending,
+                            "id": "rejected",
+                            "src": "synthetic/rejected-cut.mp4",
+                            "video_source": "edit",
+                            "approval_state": "rejected",
+                        },
+                        {
+                            **pending,
+                            "id": "no-video",
+                            "src": "synthetic/no-video.mp4",
+                            "video_source": "none",
+                            "approval_state": "approved",
+                        },
+                    ]
+                )
+                mixed_file = tmp_path / "synthetic-mixed-approval.json"
+                mixed_file.write_text(json.dumps({"videos": {"PB03": reviewed}}), encoding="utf-8")
+                await cli(*add[:-1], str(mixed_file), "--command-id", str(uuid4()))
+                assert await sent() == {
+                    "videos": {
+                        "PB03": {
+                            "seconds": 61,
+                            "title": reviewed["title"],
+                            "video_source": "recorded",
+                            "transcript": reviewed["transcript"][:1],
+                            "clips": [
+                                {
+                                    **approved,
+                                    "src": f"{base}/{approved['src']}",
+                                    "poster": f"{base}/{approved['poster']}",
+                                }
+                            ],
+                        }
+                    }
+                }
+                assert (await messages())[-1]["clip"] == {
+                    "lesson_id": "PB03",
+                    "clip_id": "clarify-budget",
+                }
+
+                # A mixed shared recording has no safe full video or shared clip to send.
+                approved.pop("src")
+                approved.update(voice="own", video_source="recorded")
+                mixed_file.write_text(json.dumps({"videos": {"PB03": reviewed}}), encoding="utf-8")
+                await cli(*add[:-1], str(mixed_file), "--command-id", str(uuid4()))
+                assert await sent() == {"videos": {}}
+                assert "clip" not in (await messages())[-1]
+
                 await cli("ask-dipak", "videos", "off")
                 assert await sent() == {"videos": {}}
                 assert "clip" not in (await messages())[-1]
         finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_ob03_is_withdrawn_even_from_existing_catalogue_rows(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    fixture = json.loads(CLIP_FIXTURE.read_text(encoding="utf-8"))["videos"]["PB03"]
+    # Use synthetic addresses to emulate a historical OB03 row.
+    stale = {**PB03, "answer_clips": fixture}
+    with pytest.raises(videos.VideoError, match="no approved video take"):
+        videos.check_video("OB03", PB03["src"], PB03["poster"], 61, clips=fixture)
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        settings = setup.settings
+        settings.ask_dipak_answer_clips_enabled = True
+        settings.ask_dipak_answer_clips_media_base_url = "/litmus"
+        ctx = RouteContext(settings, setup.require_actor, setup.sessions)
+        install_ask_dipak_coaching_http(setup.app, ctx)
+        install_ask_dipak_chat_http(setup.app, ctx)
+        lessons = dict(library.bundled().lessons)
+        try:
+            async with setup.sessions() as db, db.begin():
+                db.add(
+                    SalesXrayAskDipakLibraryVersion(
+                        id=uuid4(),
+                        content_sha256=library.content_sha256(lessons),
+                        lessons=lessons,
+                        source={
+                            library.VIDEOS: {
+                                "enabled": True,
+                                "videos": {"OB03": stale, "PB03": PB03},
+                            }
+                        },
+                        lesson_count=len(lessons),
+                        approved_by="synthetic-owner",
+                        issue="TEST-WITHDRAWAL",
+                        created_at=NOW,
+                    )
+                )
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as http:
+                http.cookies.set(settings.session_cookie_name, setup.token)
+                for enabled in (True, False):
+                    settings.ask_dipak_answer_clips_enabled = enabled
+                    response = await http.get(f"{BASE}/videos")
+                    assert response.status_code == 200
+                    assert response.json() == {"videos": {"PB03": PB03}}
+                    answer = await http.post(
+                        f"{BASE}/conversations/{uuid4()}/messages",
+                        json={"request_id": str(uuid4()), "text": "OB03"},
+                        headers={"origin": ORIGIN},
+                    )
+                    assert answer.status_code == 200, answer.text
+                    assert answer.json()["messages"][-1]["lesson_id"] == "OB03"
+                    assert "clip" not in answer.json()["messages"][-1]
+            async with setup.sessions() as db, db.begin():
+                edited = copy.deepcopy(lessons)
+                edited["PB03"]["cue"] = "Synthetic updated cue"
+                await library.record_import(
+                    db,
+                    lessons=edited,
+                    source={},
+                    approved_by="synthetic-owner",
+                    issue="TEST-WITHDRAWAL",
+                    now=datetime.now(UTC),
+                    apply=True,
+                )
+                newest = await db.scalar(
+                    select(SalesXrayAskDipakLibraryVersion.source)
+                    .order_by(SalesXrayAskDipakLibraryVersion.created_at.desc())
+                    .limit(1)
+                )
+                assert newest[library.VIDEOS]["videos"] == {"PB03": PB03}
+        finally:
+            catalogue.use_lessons(catalogue.bundled_lessons())
             await setup.engine.dispose()
 
     run(exercise())
