@@ -19,12 +19,12 @@ import hashlib
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import cache
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.ask_dipak import catalogue
@@ -117,6 +117,11 @@ def check(lessons: Mapping[str, Any]) -> None:
             raise LibraryError(f"{code}: next questions {unknown} are not Dipak's")
 
 
+async def lock_for_update(db: AsyncSession) -> None:
+    """Serialize imports and approvals that append replacements for the newest row."""
+    await db.execute(select(func.pg_advisory_xact_lock(func.hashtext(Version.__tablename__))))
+
+
 async def record_import(
     db: AsyncSession,
     *,
@@ -133,6 +138,8 @@ async def record_import(
     ``apply``. The caller owns the transaction."""
     check(lessons)
     sha = content_sha256(lessons)
+    if apply:
+        await lock_for_update(db)
     current = await served(db)
     changed = sorted(code for code in lessons if current.lessons.get(code) != lessons[code])
     result: dict[str, Any] = {
@@ -148,6 +155,8 @@ async def record_import(
     }
     if result["unchanged"] or not apply:
         return result
+    if current.imported_at is not None and current.imported_at >= now:
+        now = current.imported_at + timedelta(microseconds=1)
     # A new import of his docs keeps the video switch and the approved videos as they were.
     kept = await db.scalar(
         select(Version.source).order_by(Version.created_at.desc(), Version.id.desc()).limit(1)

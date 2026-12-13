@@ -118,6 +118,9 @@ class Settings(BaseSettings):
     ask_dipak_gemini_enabled: bool = False
     ask_dipak_gemini_service_config: str | None = None
     ask_dipak_gemini_service_sha256: str | None = None
+    # R2 delivery base, either a same-origin mount or an HTTPS address.
+    ask_dipak_answer_clips_enabled: bool = False
+    ask_dipak_answer_clips_media_base_url: str | None = None
     email_provider: Literal["fake", "resend"] = "fake"
     resend_api_key: SecretStr | None = None
     resend_from: str | None = None

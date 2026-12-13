@@ -244,7 +244,13 @@ def install_ask_dipak_coaching_http(app: FastAPI, ctx: RouteContext) -> None:
     ) -> dict[str, Any]:
         response.headers.update(PRIVATE)
         on_app_host(request)
-        return {"videos": await videos.served(auth.database)}
+        base = settings.ask_dipak_answer_clips_media_base_url
+        return {
+            "videos": await videos.served(
+                auth.database,
+                clips_base_url=base if settings.ask_dipak_answer_clips_enabled else None,
+            )
+        }
 
     @router.get("/how-to-improve")
     async def improve(

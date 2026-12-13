@@ -17,8 +17,9 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import cast, select
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from ac_platform.ask_dipak import chat, library
+from ac_platform.ask_dipak import answer_clips, chat, library, videos
 from ac_platform.ask_dipak.chat_language import Choice
 from ac_platform.ask_dipak.http import PRIVATE
 from ac_platform.ask_dipak.models import AskDipakConversation as Conversation
@@ -61,7 +62,9 @@ def rendered(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [*messages[:-1], user, pending["fallback"]]
 
 
-def public(row: Conversation, *, messages: bool = True) -> dict[str, Any]:
+def public(
+    row: Conversation, *, messages: bool = True, lesson_videos: dict[str, Any] | None = None
+) -> dict[str, Any]:
     result: dict[str, Any] = {
         "id": str(row.id),
         "title": row.title,
@@ -72,9 +75,13 @@ def public(row: Conversation, *, messages: bool = True) -> dict[str, Any]:
     if messages:
         visible_messages = rendered(row.messages)
         result["pending"] = bool(visible_messages and "_pending" in visible_messages[-1])
-        result["messages"] = [
-            {k: v for k, v in message.items() if k != "_pending"} for message in visible_messages
-        ]
+        payload = []
+        for message in visible_messages:
+            visible = {k: v for k, v in message.items() if k not in {"_pending", "clip"}}
+            if lesson_videos and (pick := answer_clips.pick(visible, lesson_videos)) is not None:
+                visible["clip"] = pick
+            payload.append(visible)
+        result["messages"] = payload
     return result
 
 
@@ -146,6 +153,13 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
     router = APIRouter(
         prefix="/v1/sales-xray/ask-dipak/conversations", tags=["sales-xray-ask-dipak"]
     )
+
+    async def conversation(row: Conversation, db: AsyncSession) -> dict[str, Any]:
+        base = settings.ask_dipak_answer_clips_media_base_url
+        # Resolve the pick at read time so old answers follow current catalogue approvals.
+        if settings.ask_dipak_answer_clips_enabled and base:
+            return public(row, lesson_videos=await videos.served(db, clips_base_url=base))
+        return public(row)
 
     def scope(
         request: Request,
@@ -231,7 +245,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
         )
         if row is None:
             raise HTTPException(404, "No such conversation.", headers=PRIVATE)
-        return public(row)
+        return await conversation(row, auth.database)
 
     @router.put("/{thread}/messages/{message}/saved")
     async def save_answer(
@@ -255,7 +269,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             {**m, "saved": command.saved} if m["id"] == str(message) else m for m in row.messages
         ]
         await auth.database.flush()
-        return public(row)
+        return await conversation(row, auth.database)
 
     async def begin_turn() -> float:
         return perf_counter()
@@ -291,7 +305,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
         history = rendered(row.messages)
         row.messages = history
         if any(m.get("request_id") == str(command.request_id) for m in history):
-            return public(row)
+            return await conversation(row, auth.database)
         if history and "_pending" in history[-1]:
             raise HTTPException(
                 409,
@@ -404,7 +418,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                 retrieval_ms=milliseconds(retrieval_finished - library_finished),
                 total_ms=milliseconds(perf_counter() - started),
             )
-            return public(row)
+            return await conversation(row, auth.database)
         # Persist acceptance + deterministic recovery before provider work. The auth
         # dependency owns a begin() block: after commit it must never be reused.
         user["_pending"] = {
@@ -476,7 +490,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                     or "_pending" not in current[-1]
                 ):
                     row.messages = current
-                    return public(row)
+                    return await conversation(row, fresh.database)
                 if result:
                     assistant.update(
                         text=result["answer"],
@@ -496,7 +510,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                     fresh.database, settings.operations_tenant_id, settings.environment
                 )
                 await fresh.database.flush()
-                final = public(row)
+                final = await conversation(row, fresh.database)
             log.info(
                 "ask_dipak_turn_timing",
                 outcome="ai" if result else "fallback",
@@ -550,7 +564,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
         row = await owned(auth, thread, tenant, person)
         row.title = command.title
         await auth.database.flush()
-        return public(row)
+        return await conversation(row, auth.database)
 
     @router.delete("/{thread}")
     async def delete(
