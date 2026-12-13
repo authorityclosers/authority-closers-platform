@@ -1,5 +1,5 @@
 import { ORG_ROLES, type OrgRole } from "./organisation/organisation-api";
-import { earlyFetch } from "./early-reads";
+import { earlyFetch, WORKSPACE_DIRECTORY_PATH } from "./early-reads";
 
 export type SalesXrayWorkspace = Readonly<{
   tenant_id: string;
@@ -69,7 +69,7 @@ export function parseSalesXrayWorkspaces(
 }
 
 export async function readSalesXrayWorkspaces(signal: AbortSignal) {
-  const response = await earlyFetch("/v1/me/sales-xray-workspaces", {
+  const response = await earlyFetch(WORKSPACE_DIRECTORY_PATH, {
     method: "GET",
     credentials: "same-origin",
     cache: "no-store",

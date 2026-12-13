@@ -4,14 +4,18 @@ import { RefreshCw } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { callIdFromPath } from "./analysis-routes";
+import {
+  dropEarlyReads,
+  earlyFetch,
+  WORKSPACE_IDENTITY_PATH,
+} from "./early-reads";
 import { forgetAccess } from "./last-access";
 import { ConsentRenewal } from "./consent-renewal";
 import { PhoneOnboarding } from "./leads/phone-onboarding";
-import { UUID_RE } from "./uuid";
 import { PurchaseShell } from "./plans/purchase-shell";
 import styles from "./plans/plans.module.css";
 import { readSalesXrayWorkspaces } from "./sales-xray-workspaces";
+import { isShellRoute, PURCHASE_ROUTES } from "./session-routes";
 import { parseWorkspaceChoices, StandaloneStudio } from "./standalone-studio";
 import { WorkspaceLeadsPrompt } from "./workspace-leads-prompt";
 import {
@@ -19,71 +23,7 @@ import {
   type WorkspaceAccessValue,
 } from "./workspace-access";
 
-const SHELL_ROUTES = new Set([
-  "/",
-  "/dashboard",
-  "/calls",
-  "/prospects",
-  "/account",
-  "/organisation",
-  "/organisation/invites",
-  // The company view for owners and admins (AUT-1798).
-  "/organisation/insights",
-  "/analysis",
-  "/analysis/new",
-  "/analysis/calls",
-  // Coaching keeps the signed-in session across navigation, so it opens
-  // without re-checking the account (AUT-1678).
-  "/coaching",
-  // Sales Xray CRM: the seller's lead desk (owner order 16 Oct 2026).
-  "/leads",
-  // Notes, all written on the seller's leads (owner, 25 Oct 2026).
-  "/leads/notes",
-  // Archived and the Bin, each with Restore (owner's M3-A, 17 Nov 2026).
-  "/leads/shelf",
-  // An owner alert's list and the day's summary (competitor teardown 19 and
-  // 20, 1 Nov 2026); without them they stayed a skeleton, as Performance did.
-  "/leads/alerts",
-  "/leads/summary",
-  // Chats: WhatsApp, Messenger and Instagram in one inbox (owner, 20 Oct 2026).
-  "/chats",
-  // Settings and each of its sections (owner, 20 Oct 2026).
-  "/settings",
-  // Reports: every kind of report in one place (owner, 25 Oct 2026).
-  "/reports",
-  // Performance: each seller's calls, talk time and breaks (Leads section 6;
-  // without it the page never got its workspace and stayed a skeleton).
-  "/performance",
-  // My Growth: Analytics, then Coaching (Dipak's tab bar, 31 Oct 2026).
-  "/growth",
-  // Ask Dipak: his library, with your saved lessons and Next-call missions
-  // (Dipak's spec, 13 Nov 2026); without it the page stayed its outline.
-  "/ask-dipak",
-  // Outreach: every message sent to leads, by whom (v1.95, 22 Nov 2026).
-  "/outreach",
-]);
-
-export function isShellRoute(pathname: string | null) {
-  if (!pathname) return false;
-  // Static exports use trailing slashes for the same application pages.
-  const route = pathname.replace(/\/$/, "") || "/";
-  const prospectId = route.match(/^\/prospects\/([^/]+)$/)?.[1];
-  const personId = route.match(/^\/organisation\/people\/([^/]+)$/)?.[1];
-  return (
-    SHELL_ROUTES.has(route) ||
-    // A section (/settings/team) or a group's page (/settings/group/leads):
-    // both inside the signed-in frame (v1.94, owner 22 Nov 2026: the group
-    // page showed the signed-out shell, Home / New / Sign in).
-    /^\/settings\/(group\/)?[a-z-]+$/.test(route) ||
-    callIdFromPath(route) !== null ||
-    (prospectId !== undefined && UUID_RE.test(prospectId)) ||
-    (personId !== undefined && UUID_RE.test(personId))
-  );
-}
-
-// The payment page sends the buyer back to /account/billing/return: it needs the
-// signed-in identity too, or a paid buyer reads "Sign in to see this order".
-const PURCHASE_ROUTES = new Set(["/plans", "/account/billing/return"]);
+export { isShellRoute } from "./session-routes";
 
 /** Confirm the same AC identity/directory without mounting the app frame. */
 function PurchaseSession({ children }: { children: ReactNode }) {
@@ -93,6 +33,7 @@ function PurchaseSession({ children }: { children: ReactNode }) {
     "retry"
   > | null>(null);
   const retry = () => {
+    dropEarlyReads();
     setAccess(null);
     setAttempt((value) => value + 1);
   };
@@ -100,7 +41,7 @@ function PurchaseSession({ children }: { children: ReactNode }) {
     const controller = new AbortController();
     const { signal } = controller;
     void (async () => {
-      const response = await fetch("/v1/me/workspaces", {
+      const response = await earlyFetch(WORKSPACE_IDENTITY_PATH, {
         method: "GET",
         credentials: "same-origin",
         cache: "no-store",
@@ -184,18 +125,18 @@ function PurchaseSession({ children }: { children: ReactNode }) {
  */
 export function AppSession({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const inApp =
-    isShellRoute(pathname) ||
-    PURCHASE_ROUTES.has(pathname?.replace(/\/$/, "") ?? "");
+  const purchase = PURCHASE_ROUTES.has(pathname?.replace(/\/$/, "") ?? "");
+  const shell = isShellRoute(pathname);
+  const inApp = shell || purchase;
   // Sign-in, sign-out and other pages outside the app: the frame this tab
   // last confirmed is forgotten, so no next person meets it (last-access.ts).
   useEffect(() => {
     if (!inApp) forgetAccess();
   }, [inApp]);
-  if (PURCHASE_ROUTES.has(pathname?.replace(/\/$/, "") ?? "")) {
+  if (purchase) {
     return <PurchaseSession>{children}</PurchaseSession>;
   }
-  if (isShellRoute(pathname)) {
+  if (shell) {
     return (
       <StandaloneStudio>
         {children}

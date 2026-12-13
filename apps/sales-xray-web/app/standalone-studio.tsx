@@ -30,6 +30,7 @@ import { PageSkeleton } from "./shell/page-skeleton";
 import {
   allowEarlyConversationReads,
   dropEarlyReads,
+  WORKSPACE_IDENTITY_PATH,
   earlyFetch,
 } from "./early-reads";
 import { telemetry } from "./telemetry";
@@ -253,7 +254,7 @@ async function readWorkspaceChoices(
 ): Promise<ReadChoices | null> {
   // On a full load both reads were started by the page's early reads, so
   // reading them in turn costs no extra round trip.
-  const response = await earlyFetch("/v1/me/workspaces", {
+  const response = await earlyFetch(WORKSPACE_IDENTITY_PATH, {
     method: "GET",
     credentials: "same-origin",
     cache: "no-store",
@@ -578,7 +579,10 @@ function StandaloneStudioView({
           quietRetry.current += 1;
           window.clearTimeout(quietTimer.current);
           quietTimer.current = window.setTimeout(
-            () => setQuietAttempt((value) => value + 1),
+            () => {
+              dropEarlyReads();
+              setQuietAttempt((value) => value + 1);
+            },
             retryDelay(quietRetry.current) * 1000,
           );
         }
@@ -658,6 +662,7 @@ function StandaloneStudioView({
   }
 
   const retry = () => {
+    dropEarlyReads();
     // A check that failed keeps its notice until the read answers, so the
     // page is never left with only its skeleton while it tries again (the
     // test robot, 0320c84e, 2 Nov 2026).

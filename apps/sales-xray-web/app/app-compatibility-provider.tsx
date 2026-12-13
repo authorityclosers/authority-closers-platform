@@ -15,6 +15,7 @@ import {
   updateState,
   validConfig,
 } from "./app-compatibility";
+import { APP_CONFIG_PATH, settleEarlyRead, takeEarlyRead } from "./early-reads";
 import { afterFirstPaint } from "./shell/after-first-paint";
 import { BrandMark } from "./shell/brand-lockup";
 import { Button } from "./ui/kit";
@@ -100,12 +101,19 @@ export function AppCompatibilityProvider({
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
+    let first = true;
+    let refreshing = false;
     async function refresh() {
+      if (refreshing) return;
+      refreshing = true;
+      const init = { credentials: "omit", signal: controller.signal } as const;
+      const early = first ? takeEarlyRead(APP_CONFIG_PATH, init, true) : null;
+      first = false;
       try {
-        const response = await fetch("/v1/app/config", {
-          credentials: "omit",
-          signal: controller.signal,
-        });
+        const answer = await early;
+        if (!active) return;
+        if (early) settleEarlyRead(APP_CONFIG_PATH);
+        const response = answer ?? (await fetch(APP_CONFIG_PATH, init));
         if (!response.ok) return;
         const next: unknown = await response.json();
         if (active && validConfig(next)) {
@@ -120,9 +128,11 @@ export function AppCompatibilityProvider({
         }
       } catch {
         /* An unreachable config must not block the app. */
+      } finally {
+        refreshing = false;
       }
     }
-    // The first read after the page's first paint (then every minute).
+    // Apply the HTML's answer at the usual point, and keep refreshing it.
     const cancel = afterFirstPaint(() => void refresh());
     const timer = window.setInterval(() => void refresh(), 60_000);
     const focus = () => void refresh();

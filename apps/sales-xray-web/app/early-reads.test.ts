@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { PERSON_WEEKS } from "./organisation/people/person-data";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi, type Mock } from "vitest";
 import { readLeads, readSides } from "./leads/leads-client";
 
 import {
   allowEarlyConversationReads,
+  APP_CONFIG_PATH,
   dropEarlyReads,
   EARLY_READ_TTL_MS,
   earlyDesk,
@@ -15,26 +16,35 @@ import {
   earlyReadsScript,
   earlySides,
   forgetSharedReads,
+  takeEarlyRead,
+  WORKSPACE_DIRECTORY_PATH,
+  WORKSPACE_IDENTITY_PATH,
 } from "./early-reads";
 
 type EarlyWindow = Window & { __sxEarly?: Record<string, unknown> };
 const early = () => (window as EarlyWindow).__sxEarly;
 const A = "/v1/conversation/acquisition";
 
-let network: ReturnType<typeof vi.fn>;
+type FetchMock = (url: string, init?: RequestInit) => unknown;
+let network: Mock<FetchMock>;
+let config: Mock<FetchMock>;
 
 /** Run the layout's inline script for an address, as the browser would. */
 function boot(path: string, conversation = true) {
+  delete (window as EarlyWindow).__sxEarly;
   window.history.replaceState(null, "", path);
   allowEarlyConversationReads(conversation);
   new Function(earlyReadsScript())();
 }
 
 beforeEach(() => {
-  network = vi.fn(async (url: string) =>
+  network = vi.fn<FetchMock>(async (url) =>
     Response.json({ url }, { status: url.includes("forbidden") ? 403 : 200 }),
   );
-  vi.stubGlobal("fetch", network);
+  config = vi.fn<FetchMock>(async () => Response.json({ features_off: [] }));
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+    (url === APP_CONFIG_PATH ? config : network)(url, init),
+  );
 });
 
 afterEach(() => {
@@ -115,6 +125,82 @@ it("starts the reads from the inline script with the browser's own session", asy
   expect(network.mock.calls.map(([url]) => url)).toEqual(
     earlyReadsFor("/organisation/people/0000000A-0000-4000-8000-000000000003"),
   );
+});
+
+it.each([
+  "/ask-dipak/",
+  "/settings/group/leads",
+  "/prospects/00000000-0000-4000-8000-000000000001",
+  "/plans",
+  "/account/billing/return",
+])("starts config and both workspace reads while parsing %s", async (path) => {
+  let finishIdentity!: (response: Response) => void;
+  network.mockImplementationOnce(
+    () => new Promise<Response>((resolve) => (finishIdentity = resolve)),
+  );
+  boot(path, false);
+  expect(config).toHaveBeenCalledExactlyOnceWith(APP_CONFIG_PATH, {
+    credentials: "omit",
+  });
+  expect(network.mock.calls.map(([url]) => url)).toEqual([
+    WORKSPACE_IDENTITY_PATH,
+    WORKSPACE_DIRECTORY_PATH,
+  ]);
+  const pending = earlyFetch(WORKSPACE_IDENTITY_PATH, {
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+  finishIdentity(Response.json({ error: "signed out" }, { status: 401 }));
+  expect((await pending).status).toBe(401);
+  expect(network).toHaveBeenCalledTimes(2);
+});
+
+it.each(["/login", "/pricing", "/review-fixture/sign-in", "/constructor"])(
+  "only starts credential-free config on %s",
+  async (path) => {
+    boot(path);
+    expect(network).not.toHaveBeenCalled();
+    expect(config).toHaveBeenCalledExactlyOnceWith(APP_CONFIG_PATH, {
+      credentials: "omit",
+    });
+    dropEarlyReads();
+    expect(await (await takeEarlyRead(APP_CONFIG_PATH))?.json()).toEqual({
+      features_off: [],
+    });
+  },
+);
+
+it("hands a pending identity check to the active mount after cancellation", async () => {
+  vi.useFakeTimers();
+  let finish!: (response: Response) => void;
+  network.mockImplementationOnce(
+    () => new Promise<Response>((resolve) => (finish = resolve)),
+  );
+  boot("/settings", false);
+  const first = new AbortController();
+  const old = earlyFetch(WORKSPACE_IDENTITY_PATH, { signal: first.signal });
+  first.abort();
+  vi.setSystemTime(Date.now() + EARLY_READ_TTL_MS + 1);
+  const current = earlyFetch(WORKSPACE_IDENTITY_PATH);
+  finish(Response.json({ person_id: "fictional" }));
+  await expect(old).rejects.toMatchObject({ name: "AbortError" });
+  expect(await (await current).json()).toEqual({ person_id: "fictional" });
+  expect(network).toHaveBeenCalledTimes(2);
+});
+
+it("never returns an in-flight identity from before a workspace change", async () => {
+  let finish!: (response: Response) => void;
+  network.mockImplementationOnce(
+    () => new Promise<Response>((resolve) => (finish = resolve)),
+  );
+  boot("/settings", false);
+  const pending = earlyFetch(WORKSPACE_IDENTITY_PATH);
+  dropEarlyReads();
+  finish(Response.json({ person_id: "previous" }));
+  expect(await (await pending).json()).toEqual({
+    url: WORKSPACE_IDENTITY_PATH,
+  });
+  expect(network).toHaveBeenCalledTimes(3);
 });
 
 it("reads every early answer at once, so no request stays open", async () => {
@@ -276,7 +362,7 @@ it("never serves writes, custom requests, stale or dropped answers", async () =>
   vi.useRealTimers();
   boot("/dashboard");
   dropEarlyReads();
-  expect(Object.keys(early() ?? {})).toEqual([]);
+  expect(Object.keys(early() ?? {})).toEqual([APP_CONFIG_PATH]);
   await earlyFetch(`${A}/activity`);
   expect(network).toHaveBeenCalledTimes(15);
 });

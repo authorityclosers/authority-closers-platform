@@ -13,8 +13,8 @@
  * - an answer is used within EARLY_READ_TTL_MS of the page load, and by the
  *   first reader that is not cancelled (React's development double mount
  *   cancels the first one, which leaves the answer for the second);
- * - every early answer is dropped when the workspace selection changes, so
- *   no page reads data fetched for another workspace.
+ * - workspace answers are dropped when the selection changes, so no page
+ *   reads data fetched for another workspace. Public config is independent.
  *
  * Nothing here decides access, progress or payment; the server answers each
  * read as usual.
@@ -22,6 +22,11 @@
 
 import { OPENING_QUERY, OPENING_WORK } from "./leads/opening";
 import CAPABILITIES from "./organisation/role-capabilities.json";
+import {
+  PURCHASE_ROUTES,
+  SHELL_ROUTES,
+  SHELL_ROUTE_PATTERNS,
+} from "./session-routes";
 
 export const EARLY_READ_TTL_MS = 10_000;
 
@@ -48,7 +53,10 @@ export function allowEarlyConversationReads(allowed: boolean) {
 }
 
 const ACQUISITION = "/v1/conversation/acquisition";
-const SESSION = ["/v1/me/workspaces", "/v1/me/sales-xray-workspaces"];
+export const APP_CONFIG_PATH = "/v1/app/config";
+export const WORKSPACE_IDENTITY_PATH = "/v1/me/workspaces";
+export const WORKSPACE_DIRECTORY_PATH = "/v1/me/sales-xray-workspaces";
+const SESSION = [WORKSPACE_IDENTITY_PATH, WORKSPACE_DIRECTORY_PATH];
 const STUDIO = [
   `${ACQUISITION}/entry`,
   `${ACQUISITION}/upload-policy`,
@@ -82,7 +90,6 @@ export const EARLY_READS: Readonly<Record<string, readonly string[]>> = {
   "/leads": [...SESSION, "/v1/lead-desk"],
 };
 
-const DIRECTORY = SESSION[1];
 const LEAD_DESK = "/v1/lead-desk";
 
 /**
@@ -173,7 +180,7 @@ export function earlyReadsFor(
   if (call) return [...CALL_READS, ...callReads(call.toLowerCase())];
   const person = PERSON_PAGE.exec(route)?.[1];
   if (person) return PERSON_READS;
-  const reads = EARLY_READS[route] ?? [];
+  const reads = Object.hasOwn(EARLY_READS, route) ? EARLY_READS[route] : [];
   return calm
     ? reads.map((url) => (url === LEAD_DESK ? CALM_DESK : url))
     : reads;
@@ -189,11 +196,12 @@ type Answer = {
   headers: [string, string][];
   body: string;
 };
-type Early = { at: number; p: Promise<Answer | null> };
+type Early = { at: number; p: Promise<Answer | null>; pending?: boolean };
 
 /** A fresh Response for each reader, from the answer kept in memory. */
 function responseOf(answer: Answer): Response {
-  const empty = answer.status === 204 || answer.status === 304;
+  const empty =
+    answer.status === 204 || answer.status === 205 || answer.status === 304;
   return new Response(empty ? null : answer.body, {
     status: answer.status,
     statusText: answer.statusText,
@@ -216,7 +224,13 @@ export function earlyReadsScript(): string {
   const personReadsJson = JSON.stringify(PERSON_READS);
   const acquisition = JSON.stringify(ACQUISITION);
   const key = JSON.stringify(EARLY_CONVERSATION_KEY);
-  const directory = JSON.stringify(DIRECTORY);
+  const directory = JSON.stringify(WORKSPACE_DIRECTORY_PATH);
+  const config = JSON.stringify(APP_CONFIG_PATH);
+  const session = JSON.stringify(SESSION);
+  const sessionRoutes = JSON.stringify([...SHELL_ROUTES, ...PURCHASE_ROUTES]);
+  const sessionPatterns = JSON.stringify(
+    SHELL_ROUTE_PATTERNS.map(({ source, flags }) => [source, flags]),
+  );
   const desk = JSON.stringify(LEAD_DESK);
   const viewers = JSON.stringify(TEAM_VIEWERS);
   const calmDesk = JSON.stringify(CALM_DESK);
@@ -230,7 +244,85 @@ export function earlyReadsScript(): string {
   // the desk and the list with fresh=1, as the page does (earlyDesk).
   // The sides' numbers too, on any Leads entry (earlySides): the first rows
   // wait a moment for them.
-  return `(function(){try{if(typeof fetch!=="function")return;var t=${table},r=location.pathname.replace(/\\/$/,"")||"/",c=document.documentElement.getAttribute("data-ui")==="calm",k=c?${calmDesk}:${desk},m=new RegExp(${call},"i").exec(r),p,l=m?${callReadsJson}.concat(["","/transcript","/report"].map(function(x){return ${acquisition}+"/submissions/"+m[1].toLowerCase()+x})):(p=new RegExp(${person},"i").exec(r))?${personReadsJson}:t[r];if(!l||!l.length)return;l=l.map(function(u){return u===${desk}?k:u});var ok=false;try{ok=localStorage.getItem(${key})==="1"}catch(e){}if(!ok)l=l.filter(function(u){return u.indexOf("/v1/me/")===0});var s=window.__sxEarly={},a=Date.now(),g=function(u,at){s[u]={at:at,p:fetch(u,{method:"GET",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{accept:"application/json"}}).then(function(r){return r.text().then(function(b){var h=[];r.headers.forEach(function(v,k){h.push([k,v])});return{status:r.status,statusText:r.statusText,headers:h,body:b}})}).catch(function(){return null})}};l.forEach(function(u){if(!s[u])g(u,a)});var q=true,d=s[${directory}];new URLSearchParams(location.search).forEach(function(v,k){if(k!=="theme"&&!(k==="tab"&&v==="all")&&${JSON.stringify(OPENING_WORK)}[k]!==v)q=false});if(r==="/leads"&&d)d.p.then(function(x){var j=x&&x.status===200?JSON.parse(x.body):null,w=j&&j.workspaces&&j.workspaces.filter(function(i){return i.tenant_id===j.selected_tenant_id})[0],u;if(!w||w.sales_xray_enabled!==true||s[${directory}]!==d)return;if(!s[k])g(k,Date.now());u="/v1/lead-desk/leads?scope="+(${viewers}.indexOf(w.role)<0?"mine":"team")+"&"+(c?${JSON.stringify(CALM_OPENING_QUERY)}:${JSON.stringify(OPENING_QUERY)});if(q&&!s[u])g(u,Date.now());u="/v1/lead-desk/sides?scope="+(${viewers}.indexOf(w.role)<0?"mine":"team")+(c?"&fresh=1":"");if(!s[u])g(u,Date.now())}).catch(function(){});if(p&&d&&ok)d.p.then(function(x){var j=x&&x.status===200?JSON.parse(x.body):null,w=j&&j.workspaces&&j.workspaces.filter(function(i){return i.tenant_id===j.selected_tenant_id})[0],u;if(!w||${viewers}.indexOf(w.role)<0||s[${directory}]!==d)return;u="/v1/organisation/members/"+p[1].toLowerCase()+"/activity?weeks=12";if(!s[u])g(u,Date.now())}).catch(function(){})}catch(e){}})();`;
+  return `(function(){
+    try {
+      if(typeof fetch!=="function")return;
+      var store=window.__sxEarly||(window.__sxEarly=Object.create(null));
+      function start(url) {
+        if(store[url])return;
+        var init=url===${config}?{credentials:"omit"}:{
+          method:"GET",credentials:"same-origin",cache:"no-store",
+          redirect:"error",headers:{accept:"application/json"}
+        };
+        var entry={at:Date.now(),pending:true};
+        entry.p=fetch(url,init).then(function(response){
+          return response.text().then(function(body){
+            var headers=[];
+            response.headers.forEach(function(value,key){headers.push([key,value])});
+            return {status:response.status,statusText:response.statusText,headers:headers,body:body};
+          });
+        }).catch(function(){return null}).then(function(answer){
+          entry.pending=false;
+          return answer;
+        });
+        store[url]=entry;
+      }
+      start(${config});
+      var route=location.pathname.replace(/\\/$/,"")||"/";
+      var calm=document.documentElement.getAttribute("data-ui")==="calm";
+      var desk=calm?${calmDesk}:${desk};
+      var call=new RegExp(${call},"i").exec(route);
+      var person=new RegExp(${person},"i").exec(route);
+      var table=${table};
+      var reads=Object.prototype.hasOwnProperty.call(table,route)?table[route]:null;
+      if(call) {
+        reads=${callReadsJson}.concat(["","/transcript","/report"].map(function(suffix){
+          return ${acquisition}+"/submissions/"+call[1].toLowerCase()+suffix;
+        }));
+      } else if(person) {
+        reads=${personReadsJson};
+      } else if(!reads&&(${sessionRoutes}.indexOf(route)>=0||${sessionPatterns}.some(function(x){
+        return new RegExp(x[0],x[1]).test(route);
+      }))) {
+        reads=${session};
+      }
+      if(!reads)return;
+      var allowed=false;
+      try {allowed=localStorage.getItem(${key})==="1"} catch(e) {}
+      reads.forEach(function(url){
+        if(allowed||url.indexOf("/v1/me/")===0)start(url===${desk}?desk:url);
+      });
+      var directory=store[${directory}];
+      function selectedWorkspace(answer) {
+        if(!answer||answer.status!==200||store[${directory}]!==directory)return null;
+        var data=JSON.parse(answer.body);
+        return data&&data.workspaces&&data.workspaces.find(function(workspace){
+          return workspace.tenant_id===data.selected_tenant_id;
+        });
+      }
+      if(route==="/leads"&&directory) {
+        var plain=true;
+        new URLSearchParams(location.search).forEach(function(value,key){
+          if(key!=="theme"&&!(key==="tab"&&value==="all")&&${JSON.stringify(OPENING_WORK)}[key]!==value)plain=false;
+        });
+        directory.p.then(function(answer){
+          var workspace=selectedWorkspace(answer);
+          if(!workspace||workspace.sales_xray_enabled!==true)return;
+          var scope=${viewers}.indexOf(workspace.role)<0?"mine":"team";
+          start(desk);
+          if(plain)start("/v1/lead-desk/leads?scope="+scope+"&"+(calm?${JSON.stringify(CALM_OPENING_QUERY)}:${JSON.stringify(OPENING_QUERY)}));
+          start("/v1/lead-desk/sides?scope="+scope+(calm?"&fresh=1":""));
+        }).catch(function(){});
+      }
+      if(person&&directory&&allowed) {
+        directory.p.then(function(answer){
+          var workspace=selectedWorkspace(answer);
+          if(!workspace||${viewers}.indexOf(workspace.role)<0)return;
+          start("/v1/organisation/members/"+person[1].toLowerCase()+"/activity?weeks=12");
+        }).catch(function(){});
+      }
+    } catch(e) {}
+  })();`;
 }
 
 function store(): EarlyStore | null {
@@ -296,19 +388,27 @@ export function startEarlyReads(pathname: string) {
 export function takeEarlyRead(
   url: string,
   init: RequestInit = {},
+  acceptErrors = false,
 ): Promise<Response | null> | null {
   const early = store()?.[url];
   if (!early) return null;
   if ((init.method ?? "GET").toUpperCase() !== "GET" || init.body) return null;
-  if (Date.now() - early.at > EARLY_READ_TTL_MS) {
+  if (
+    Date.now() - early.at > EARLY_READ_TTL_MS &&
+    !(acceptErrors && early.pending)
+  ) {
     delete store()?.[url];
     return null;
   }
-  if (init.signal?.aborted) return null;
-  // Only a success is served: an early "not ready" or error answer may be
-  // stale by the time a later reader asks (a call that finished meanwhile).
+  if (
+    init.signal?.aborted ||
+    (init.credentials === "omit" && url !== APP_CONFIG_PATH)
+  )
+    return null;
+  // Ordinary page reads retry an early error that could now be stale.
+  // Bootstrap readers handle the HTTP status themselves.
   return early.p.then((answer) =>
-    answer && answer.status >= 200 && answer.status < 300
+    answer && (acceptErrors || (answer.status >= 200 && answer.status < 300))
       ? responseOf(answer)
       : null,
   );
@@ -326,7 +426,9 @@ export function settleEarlyRead(url: string) {
  */
 export function dropEarlyReads() {
   const early = store();
-  if (early) for (const url of Object.keys(early)) delete early[url];
+  if (early)
+    for (const url of Object.keys(early))
+      if (url !== APP_CONFIG_PATH) delete early[url];
   forgetSharedReads();
 }
 
@@ -345,6 +447,7 @@ export const sessionOnly = (urls: readonly string[]) =>
  */
 type Shared = { response: Response; until: number };
 const shared = new Map<string, Shared>();
+let workspaceEpoch = 0;
 
 const cancelled = () =>
   new DOMException("The read was cancelled.", "AbortError");
@@ -363,11 +466,10 @@ export async function earlyFetch(
   const plain = (init.method ?? "GET").toUpperCase() === "GET" && !init.body;
   // A write may change what was read: nothing shared is served after it.
   if (!plain) {
-    shared.clear();
-    inFlight.clear();
+    forgetSharedReads();
     return fetch(url, init);
   }
-  const reused = shared.get(url);
+  const reused = init.credentials === "omit" ? undefined : shared.get(url);
   if (reused) {
     if (Date.now() < reused.until) {
       if (init.signal?.aborted) throw cancelled();
@@ -376,17 +478,21 @@ export async function earlyFetch(
     shared.delete(url);
   }
   const earlyAt = store()?.[url]?.at;
-  const early = takeEarlyRead(url, init);
+  const epoch = workspaceEpoch;
+  const early = takeEarlyRead(url, init, SESSION.includes(url));
   if (early) {
     const response = await early;
     if (init.signal?.aborted) throw cancelled();
-    settleEarlyRead(url);
-    if (response) {
-      shared.set(url, {
-        response: response.clone(),
-        until: (earlyAt ?? Date.now()) + EARLY_READ_TTL_MS,
-      });
-      return response;
+    if (epoch === workspaceEpoch) {
+      settleEarlyRead(url);
+      if (response) {
+        if (response.ok)
+          shared.set(url, {
+            response: response.clone(),
+            until: (earlyAt ?? Date.now()) + EARLY_READ_TTL_MS,
+          });
+        return response;
+      }
     }
   }
   return share ? together(url, init) : fetch(url, init);
@@ -488,6 +594,7 @@ function join(entry: InFlight, init: RequestInit): Promise<Response> {
 
 /** A write was sent: reads after it ask the server (also for tests). */
 export function forgetSharedReads() {
+  workspaceEpoch++;
   shared.clear();
   inFlight.clear();
 }
