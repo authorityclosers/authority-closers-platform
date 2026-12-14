@@ -29,6 +29,7 @@ from ac_platform.conversation_intelligence.processing_plan import ProcessingPlan
 from ac_platform.conversation_intelligence.provider_call import in_provider_call
 from ac_platform.conversation_intelligence.provider_lanes import (
     configure_provider_lanes,
+    lock_provider_lanes,
     read_provider_queue,
 )
 from ac_platform.conversation_intelligence.providers import ProviderResult
@@ -53,6 +54,23 @@ def postgres_harness() -> Iterator[Engine]:
     yield from conversation_harness(ROOT)
 
 
+def _duration_sample(tenant_id: UUID, start: datetime, index: int, duration: int) -> Job:
+    finished = start + timedelta(minutes=index)
+    return Job(
+        id=uuid4(),
+        tenant_id=tenant_id,
+        kind=INFERENCE_JOB,
+        dedupe_key=f"synthetic-duration:{index}",
+        payload={},
+        status="succeeded",
+        provider_idempotency_key=f"synthetic-key:{index}",
+        dispatch_started_at=finished - timedelta(seconds=duration),
+        provider_receipt={"synthetic": True},
+        provider_receipt_digest="0" * 64,
+        receipt_recorded_at=finished,
+    )
+
+
 async def _assert_submission_queue(
     setup: SimpleNamespace, client: httpx.AsyncClient, path: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -65,12 +83,12 @@ async def _assert_submission_queue(
         assert response.status_code == 200, response.text
         value = response.json()["queue"]
         assert isinstance(value, dict)
-        assert set(value) == {"ahead", "eta_seconds", "reason", "as_of"}
+        assert set(value) == {"ahead", "ahead_exact", "eta_seconds", "reason", "as_of"}
         assert datetime.fromisoformat(value["as_of"]).tzinfo is not None
         timestamps.append(value["as_of"])
         return {key: item for key, item in value.items() if key != "as_of"}
 
-    assert await queue() == {"ahead": 0, "eta_seconds": None, "reason": None}
+    assert await queue() == {"ahead": 0, "ahead_exact": True, "eta_seconds": None, "reason": None}
     other = await seed(setup.engine)
     third = await seed(setup.engine)
     now = datetime.now(UTC)
@@ -97,34 +115,31 @@ async def _assert_submission_queue(
         for index in range(6)
     ]
 
-    def sample(index: int, duration: int) -> Job:
-        finished = older + timedelta(minutes=index)
-        return Job(
-            id=uuid4(),
-            tenant_id=other.tenant_id,
-            kind=INFERENCE_JOB,
-            dedupe_key=f"synthetic-duration:{index}",
-            payload={},
-            status="succeeded",
-            provider_idempotency_key=f"synthetic-key:{index}",
-            dispatch_started_at=finished - timedelta(seconds=duration),
-            provider_receipt={"synthetic": True},
-            provider_receipt_digest="0" * 64,
-            receipt_recorded_at=finished,
-        )
-
-    historical = [sample(index, duration) for index, duration in enumerate((20, 40, 60, 80, 100))]
+    historical = [
+        _duration_sample(other.tenant_id, older, index, duration)
+        for index, duration in enumerate((20, 40, 60, 80, 100))
+    ]
     async with setup.sessions.begin() as database:
         await configure_provider_lanes(database, provider_consumers=6, max_lanes_per_org=4)
         database.add_all([foreign_waiter, *leased, *historical[:4]])
-    assert await queue() == {"ahead": 0, "eta_seconds": None, "reason": None}
+    assert await queue() == {"ahead": 0, "ahead_exact": True, "eta_seconds": None, "reason": None}
     assert timestamps[-1] == timestamps[0]
     ticks += 5
-    assert await queue() == {"ahead": 1, "eta_seconds": None, "reason": "lanes_busy"}
+    assert await queue() == {
+        "ahead": 1,
+        "ahead_exact": True,
+        "eta_seconds": None,
+        "reason": "lanes_busy",
+    }
     async with setup.sessions.begin() as database:
         database.add(historical[4])
     ticks += 5
-    assert await queue() == {"ahead": 1, "eta_seconds": 60, "reason": "lanes_busy"}
+    assert await queue() == {
+        "ahead": 1,
+        "ahead_exact": True,
+        "eta_seconds": 60,
+        "reason": "lanes_busy",
+    }
 
     async with setup.sessions.begin() as database:
         await database.execute(
@@ -146,9 +161,19 @@ async def _assert_submission_queue(
     ticks += 5
     event.listen(setup.engine.sync_engine, "before_cursor_execute", capture)
     try:
-        assert await queue() == {"ahead": 1, "eta_seconds": 60, "reason": "org_cap"}
+        assert await queue() == {
+            "ahead": 1,
+            "ahead_exact": True,
+            "eta_seconds": 60,
+            "reason": "org_cap",
+        }
         ticks += 4
-        assert await queue() == {"ahead": 1, "eta_seconds": 60, "reason": "org_cap"}
+        assert await queue() == {
+            "ahead": 1,
+            "ahead_exact": True,
+            "eta_seconds": 60,
+            "reason": "org_cap",
+        }
         assert timestamps[-1] == timestamps[-2]
     finally:
         event.remove(setup.engine.sync_engine, "before_cursor_execute", capture)
@@ -174,13 +199,26 @@ async def _assert_submission_queue(
     async with setup.sessions.begin() as database:
         database.add_all(older_same_org)
     ticks += 5
-    assert await queue() == {"ahead": 3, "eta_seconds": 60, "reason": "org_cap"}
+    assert await queue() == {
+        "ahead": 3,
+        "ahead_exact": True,
+        "eta_seconds": 60,
+        "reason": "org_cap",
+    }
 
-    recent = [sample(index, 3600 if index >= 14 else 100) for index in range(5, 25)]
+    recent = [
+        _duration_sample(other.tenant_id, older, index, 3600 if index >= 14 else 100)
+        for index in range(5, 25)
+    ]
     async with setup.sessions.begin() as database:
         database.add_all(recent)
     ticks += 5
-    assert await queue() == {"ahead": 3, "eta_seconds": 1800, "reason": "org_cap"}
+    assert await queue() == {
+        "ahead": 3,
+        "ahead_exact": True,
+        "eta_seconds": 1800,
+        "reason": "org_cap",
+    }
 
     # Remove the synthetic scheduling rows before the real work resumes.
     fixture_ids = [
@@ -256,6 +294,20 @@ def test_submission_queue_reasons_eta_and_privacy(
 ) -> None:
     async def exercise() -> None:
         async with _queued_submission(postgres_harness, tmp_path) as (setup, client, path, plan_id):
+            schema = setup.app.openapi()
+            progress_path = path.rsplit("/", 1)[0] + "/{submission_id}"
+            response = schema["paths"][progress_path]["get"]["responses"]["200"]
+            components = schema["components"]["schemas"]
+            progress_ref = response["content"]["application/json"]["schema"]["$ref"]
+            progress = components[progress_ref.rsplit("/", 1)[-1]]
+            queue_variants = progress["properties"]["queue"]["anyOf"]
+            assert {"type": "null"} in queue_variants
+            queue_ref = next(variant["$ref"] for variant in queue_variants if "$ref" in variant)
+            queue_model = components[queue_ref.rsplit("/", 1)[-1]]
+            assert {"ahead", "ahead_exact"} <= set(queue_model["required"])
+            assert queue_model["properties"]["ahead"]["type"] == "integer"
+            assert queue_model["properties"]["ahead_exact"]["type"] == "boolean"
+
             await _assert_submission_queue(setup, client, path, monkeypatch)
 
             broker = ReportingBroker(_wav_one_second_48k())
@@ -280,30 +332,79 @@ def test_submission_queue_reasons_eta_and_privacy(
     run(exercise())
 
 
-def test_submission_queue_caps_backlog_and_replay(
-    postgres_harness: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+async def _add_backlog(
+    setup: SimpleNamespace, tenant_id: UUID, oldest: datetime, count: int
+) -> list[UUID]:
+    jobs = [uuid4() for _ in range(count)]
+    async with setup.sessions.begin() as database:
+        await database.execute(
+            insert(Job),
+            [
+                {
+                    "id": job_id,
+                    "kind": INFERENCE_JOB,
+                    "tenant_id": tenant_id,
+                    "dedupe_key": f"synthetic-backlog:{index}",
+                    "payload": {},
+                    "status": "queued" if index % 2 == 0 else "retry_wait",
+                    "available_at": oldest + timedelta(seconds=index),
+                }
+                for index, job_id in enumerate(jobs)
+            ],
+        )
+    return jobs
+
+
+@pytest.mark.parametrize(("sample_count", "eta"), [(4, None), (5, 1800)])
+def test_submission_queue_reports_integer_past_org_horizon(
+    postgres_harness: Engine, tmp_path: Path, sample_count: int, eta: int | None
 ) -> None:
     async def exercise() -> None:
         async with _queued_submission(postgres_harness, tmp_path) as (setup, client, path, _):
             horizon = 2000
             oldest = datetime.now(UTC) - timedelta(days=1)
             tenant_id = setup.state.tenant_id
-            jobs = [uuid4() for _ in range(horizon + 25)]
+            jobs = await _add_backlog(setup, tenant_id, oldest, horizon + 25)
             async with setup.sessions.begin() as database:
-                await database.execute(
-                    insert(Job),
-                    [
-                        {
-                            "id": job_id,
-                            "kind": INFERENCE_JOB,
-                            "tenant_id": tenant_id,
-                            "dedupe_key": f"synthetic-backlog:{index}",
-                            "payload": {},
-                            "status": "queued" if index % 2 == 0 else "retry_wait",
-                            "available_at": oldest + timedelta(seconds=index),
-                        }
-                        for index, job_id in enumerate(jobs)
-                    ],
+                database.add_all(
+                    _duration_sample(tenant_id, oldest, index, 1) for index in range(sample_count)
+                )
+
+            response = await client.get(path)
+            assert response.status_code == 200, response.text
+            queue = response.json()["queue"]
+            assert set(queue) == {"ahead", "ahead_exact", "eta_seconds", "reason", "as_of"}
+            assert type(queue["ahead"]) is int and queue["ahead"] == horizon
+            assert queue["ahead_exact"] is False
+            assert queue["eta_seconds"] == eta
+
+            async with setup.sessions() as database:
+                boundary = await read_provider_queue(
+                    database, job_id=jobs[horizon - 1], tenant_id=tenant_id
+                )
+                assert boundary is not None and boundary["ahead"] == horizon - 1
+                assert boundary["ahead_exact"] is True
+                assert boundary["eta_seconds"] == eta
+                assert boundary["as_of"] == queue["as_of"]
+
+    run(exercise())
+
+
+def test_submission_queue_replays_org_heads_before_deep_backlog(
+    postgres_harness: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def exercise() -> None:
+        async with _queued_submission(postgres_harness, tmp_path) as (setup, client, path, _):
+            horizon = 2000
+            oldest = datetime.now(UTC) - timedelta(days=1)
+            other = await seed(setup.engine)
+            jobs = await _add_backlog(setup, other.tenant_id, oldest, horizon + 25)
+            async with setup.sessions.begin() as database:
+                await configure_provider_lanes(database, provider_consumers=2, max_lanes_per_org=1)
+                state = await lock_provider_lanes(database)
+                state.recent_tenants = [str(other.tenant_id)]
+                database.add_all(
+                    _duration_sample(other.tenant_id, oldest, index, 30) for index in range(5)
                 )
 
             replay_sizes: list[int] = []
@@ -317,18 +418,23 @@ def test_submission_queue_caps_backlog_and_replay(
             response = await client.get(path)
             assert response.status_code == 200, response.text
             queue = response.json()["queue"]
-            assert set(queue) == {"ahead", "eta_seconds", "reason", "as_of"}
-            assert queue["ahead"] == "2000+"
-            assert queue["eta_seconds"] == 1800
+            assert queue["ahead"] == 0
+            assert queue["ahead_exact"] is True
+            assert queue["eta_seconds"] == 30
 
             async with setup.sessions() as database:
                 boundary = await read_provider_queue(
-                    database, job_id=jobs[horizon - 1], tenant_id=tenant_id
+                    database, job_id=jobs[horizon - 2], tenant_id=other.tenant_id
                 )
                 assert boundary is not None and boundary["ahead"] == horizon - 1
-                assert boundary["eta_seconds"] is None
-                assert boundary["as_of"] == queue["as_of"]
-                assert replay_sizes == [horizon]
+                assert boundary["ahead_exact"] is True
+                overflow = await read_provider_queue(
+                    database, job_id=jobs[horizon - 1], tenant_id=other.tenant_id
+                )
+                assert overflow is not None and overflow["ahead"] == horizon - 1
+                assert overflow["ahead_exact"] is False
+                assert overflow["as_of"] == boundary["as_of"] == queue["as_of"]
+            assert replay_sizes == [horizon]
 
     run(exercise())
 

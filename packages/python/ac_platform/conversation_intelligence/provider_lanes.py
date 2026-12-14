@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from heapq import heapify, heappop, heappush
 from math import ceil
 from time import monotonic
-from typing import Literal, TypedDict
+from typing import Literal
 from uuid import UUID
 from weakref import WeakKeyDictionary
 
@@ -25,11 +25,11 @@ from sqlalchemy import (
     or_,
     select,
     true,
-    union_all,
     update,
 )
 from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from typing_extensions import TypedDict
 
 from ac_platform.conversation_intelligence.inference import INFERENCE_JOB
 from ac_platform.conversation_intelligence.provider_lane_models import ProviderLaneState
@@ -53,8 +53,8 @@ _QUEUE_HORIZON = 2000
 
 
 class QueueProgress(TypedDict):
-    # A string such as "2000+" means the job is past the FIFO snapshot horizon.
-    ahead: int | str
+    ahead: int
+    ahead_exact: bool
     eta_seconds: int | None
     reason: Literal["lanes_busy", "org_cap"] | None
     as_of: str
@@ -254,41 +254,56 @@ def _claim_order(
             del queued[tenant]
 
 
+_QueueKey = tuple[datetime, datetime, UUID]
+
+
 @dataclass
 class _QueueSnapshot:
     ranks: dict[UUID, tuple[UUID | None, int]]
-    boundary: tuple[datetime, datetime, UUID] | None
+    org_boundaries: dict[UUID | None, tuple[_QueueKey, int | None]]
+    org_head_limit: _QueueKey | None
     active: Counter[UUID | None]
     lanes: int
     cap: int
     median: float | None
     as_of: str
 
-    def for_job(
-        self, tenant_id: UUID, key: tuple[datetime, datetime, UUID]
-    ) -> QueueProgress | None:
+    def for_job(self, tenant_id: UUID, key: _QueueKey) -> QueueProgress | None:
         entry = self.ranks.get(key[2])
-        ahead: int | str
-        eta: int | None
-        if entry is None:
-            if self.boundary is None or key <= self.boundary:
-                return None
-            ahead, eta = f"{_QUEUE_HORIZON}+", _MAX_ETA_SECONDS
-        else:
+        ahead_exact = entry is not None
+        if entry is not None:
             tenant, ahead = entry
             if tenant != tenant_id:
                 return None
+        elif (boundary := self.org_boundaries.get(tenant_id)) is not None:
+            last_key, horizon = boundary
+            if horizon is None or key <= last_key:
+                return None
+            ahead = horizon
+        elif self.org_head_limit is not None and key > self.org_head_limit:
+            # All slots went to first jobs. This organisation has no rows in the snapshot.
+            ahead = 0
+        else:
+            return None
+        eta = None
+        if self.median is not None:
             eta = (
-                None
-                if self.median is None
-                else min(_MAX_ETA_SECONDS, ceil((ahead // self.lanes + 1) * self.median))
+                min(_MAX_ETA_SECONDS, ceil((ahead // self.lanes + 1) * self.median))
+                if ahead_exact
+                else _MAX_ETA_SECONDS
             )
         reason: Literal["lanes_busy", "org_cap"] | None = None
         if self.cap < self.lanes and self.active[tenant_id] >= self.cap:
             reason = "org_cap"
         elif self.active.total() >= self.lanes:
             reason = "lanes_busy"
-        return {"ahead": ahead, "eta_seconds": eta, "reason": reason, "as_of": self.as_of}
+        return {
+            "ahead": ahead,
+            "ahead_exact": ahead_exact,
+            "eta_seconds": eta,
+            "reason": reason,
+            "as_of": self.as_of,
+        }
 
 
 @dataclass
@@ -316,27 +331,30 @@ async def _read_queue_snapshot(database: AsyncSession) -> _QueueSnapshot:
     as_of = func.statement_timestamp(type_=DateTime(timezone=True))
     generation = _recovery_generation()
     order = (Job.available_at, Job.created_at, Job.id)
-    eligible = select(Job.id, Job.tenant_id, Job.available_at, Job.created_at).where(
-        _ACTIVE,
-        generation.is_not(None),
-        job_available_for_claim(as_of=as_of, recovery_generation=generation),
-    )
-    # The queue index leads with status. Limit each ordered index range before
-    # merging them, so the snapshot does not have to sort the whole backlog.
-    candidates = union_all(
-        *(
-            eligible.where(
-                Job.status == literal_column(f"'{status}'"),
-                (Job.leased_until if status == "leased" else Job.available_at) <= as_of,
-            )
-            .order_by(*order)
-            .limit(_QUEUE_HORIZON)
-            for status in _QUEUE_STATUSES
+    ranked = (
+        select(
+            Job.id,
+            Job.tenant_id,
+            Job.available_at,
+            Job.created_at,
+            func.row_number()
+            .over(partition_by=Job.tenant_id, order_by=order)
+            .label("org_position"),
+            func.lead(Job.id).over(partition_by=Job.tenant_id, order_by=order).label("next_job"),
         )
-    ).subquery()
+        .where(
+            _ACTIVE,
+            generation.is_not(None),
+            job_available_for_claim(as_of=as_of, recovery_generation=generation),
+        )
+        .subquery()
+    )
+    # Give each organisation its head before spending slots on deeper positions.
+    # Replay the selected FIFO prefixes in actual turn and capacity order below.
     prefix = (
-        select(candidates)
-        .order_by(candidates.c.available_at, candidates.c.created_at, candidates.c.id)
+        select(ranked)
+        .where(ranked.c.org_position <= _QUEUE_HORIZON)
+        .order_by(ranked.c.org_position, ranked.c.available_at, ranked.c.created_at, ranked.c.id)
         .limit(_QUEUE_HORIZON)
         .subquery()
     )
@@ -346,6 +364,10 @@ async def _read_queue_snapshot(database: AsyncSession) -> _QueueSnapshot:
         func.array_agg(aggregate_order_by(prefix.c.tenant_id, *prefix_order)).label("tenants"),
         func.array_agg(aggregate_order_by(prefix.c.available_at, *prefix_order)).label("available"),
         func.array_agg(aggregate_order_by(prefix.c.created_at, *prefix_order)).label("created"),
+        func.array_agg(aggregate_order_by(prefix.c.org_position, *prefix_order)).label("positions"),
+        func.array_agg(aggregate_order_by(prefix.c.next_job.is_not(None), *prefix_order)).label(
+            "has_more"
+        ),
     ).subquery("provider_queue_waiting")
     occupied = (
         select(Job.tenant_id, func.count().label("lanes"))
@@ -383,6 +405,8 @@ async def _read_queue_snapshot(database: AsyncSession) -> _QueueSnapshot:
                 waiting.c.tenants,
                 waiting.c.available,
                 waiting.c.created,
+                waiting.c.positions,
+                waiting.c.has_more,
                 counts.c.tenants,
                 counts.c.lanes,
                 timing.c.samples,
@@ -403,6 +427,8 @@ async def _read_queue_snapshot(database: AsyncSession) -> _QueueSnapshot:
         pending,
         available,
         created,
+        positions,
+        has_more,
         tenants,
         leases,
         samples,
@@ -425,10 +451,20 @@ async def _read_queue_snapshot(database: AsyncSession) -> _QueueSnapshot:
     ranks = {jobs[index]: (pending[index], ahead) for ahead, index in enumerate(schedule)}
     if len(ranks) != len(jobs):
         raise ValueError("Provider queue replay did not rank the entire snapshot")
-    boundary = (available[-1], created[-1], jobs[-1]) if len(jobs) == _QUEUE_HORIZON else None
+    org_boundaries: dict[UUID | None, tuple[_QueueKey, int | None]] = {
+        tenant: (
+            (available[index], created[index], jobs[index]),
+            positions[index] if has_more[index] else None,
+        )
+        for index, tenant in enumerate(pending)
+    }
+    org_head_limit = None
+    if len(jobs) == _QUEUE_HORIZON and max(positions) == 1:
+        org_head_limit = (available[-1], created[-1], jobs[-1])
     return _QueueSnapshot(
         ranks=ranks,
-        boundary=boundary,
+        org_boundaries=org_boundaries,
+        org_head_limit=org_head_limit,
         active=active,
         lanes=lanes,
         cap=cap,
