@@ -65,13 +65,15 @@ const onHash = (change: () => void) => {
 
 type Opened = Pick<ChatThread, "key" | "channel" | "leadId" | "accountId">;
 
-/** "#chat=messenger:<lead id>[:<account id>]" → the chat to open. */
+/** The hash holds a lead address or the WhatsApp number and opaque contact key. */
 export function openedFromHash(hash: string): Opened | null {
   const value = new URLSearchParams(hash.replace(/^#/, "")).get("chat");
   if (!value) return null;
   const [channel, leadId, accountId] = value.split(":");
   if (!CHANNELS.includes(channel as ChatChannel)) return null;
   if (!leadId || !/^[0-9a-f-]{36}$/i.test(leadId)) return null;
+  if (channel === "whatsapp" && /^[0-9a-f]{16}$/.test(accountId ?? ""))
+    return { key: value, channel, leadId: null, accountId: leadId };
   if (accountId && !/^[0-9a-f-]{36}$/i.test(accountId)) return null;
   return {
     key: value,
@@ -180,7 +182,11 @@ export function ChatsRoute() {
 
   const threads = useMemo(() => list?.threads ?? [], [list]);
   const openThread =
-    (opened && threads.find((thread) => sameThread(thread, opened))) ?? null;
+    (opened &&
+      threads.find((thread) =>
+        opened.leadId ? sameThread(thread, opened) : thread.key === opened.key,
+      )) ??
+    null;
 
   if (!authenticated) {
     const loading =
@@ -252,6 +258,7 @@ export function ChatsRoute() {
         // Undefined while the list loads; empty when the chat is older than it.
         leadName: openThread?.leadName ?? (ready ? "" : undefined),
         place: openThread?.place,
+        waId: openThread?.waId,
       }
     : null;
   const leadId = shownThread?.leadId ?? null;
@@ -306,17 +313,7 @@ export function ChatsRoute() {
                 activeKey={openThread?.key ?? opened?.key ?? null}
                 showOwner={showScopes}
                 now={now}
-                onOpen={(thread) =>
-                  openChat(
-                    {
-                      key: thread.key,
-                      channel: thread.channel,
-                      leadId: thread.leadId,
-                      accountId: thread.accountId,
-                    },
-                    !!opened,
-                  )
-                }
+                onOpen={(thread) => openChat(thread, !!opened)}
                 onClear={() => setFilter(NO_FILTER)}
                 canConnect={canManage}
               />

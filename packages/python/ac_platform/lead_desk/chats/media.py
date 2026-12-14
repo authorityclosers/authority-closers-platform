@@ -33,7 +33,7 @@ from ac_platform.lead_desk.models import (
 )
 from ac_platform.lead_desk.social import graph
 from ac_platform.lead_desk.store import LeadDesk
-from ac_platform.lead_desk.whatsapp import cloud
+from ac_platform.lead_desk.whatsapp import cloud, inbox
 
 log = structlog.get_logger(__name__)
 
@@ -162,9 +162,15 @@ async def _whatsapp(desk: LeadDesk, message_id: UUID, client: httpx.AsyncClient)
             LeadWhatsAppMessage.erased_at.is_(None),
         )
     )
-    if message is None or message.lead_id is None:
+    if message is None:
         raise MediaError(404, "This file isn't in a chat on your desk.")
-    await desk._lead(message.lead_id)
+    if message.lead_id is not None:
+        await desk._lead(message.lead_id)
+    elif (
+        await inbox.last_inbound_for_number(desk, message.number_id, message.wa_id, team_only=True)
+        is None
+    ):
+        raise MediaError(404, "This file isn't in a chat on your desk.")
     media = message.media or {}
     media_id = str(media.get("id") or "")
     if message.kind not in MEDIA_KINDS["whatsapp"] or not cloud.META_ID.fullmatch(media_id):

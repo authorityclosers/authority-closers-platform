@@ -788,6 +788,16 @@ def refusal(error: Mapping[str, Any]) -> WhatsAppError:
         )
     if code in (131026, 131021):
         return WhatsAppError("This number can't get WhatsApp messages.", code)
+    if code == 131058:
+        return WhatsAppError(
+            "This template only works with Meta's test number. Send 'Hi' to your connected"
+            " number and try again.",
+            code,
+        )
+    if code in (132000, 132012):
+        return WhatsAppError(
+            "WhatsApp couldn't fill in this template. Try a different template.", code
+        )
     if code == 132001:
         return WhatsAppError("That template isn't approved in this language yet.", code)
     if code in (131048, 131056, 130429, 80007):
@@ -797,3 +807,9 @@ def refusal(error: Mapping[str, Any]) -> WhatsAppError:
             "WhatsApp didn't give permission for this. Connect the number again.", code
         )
     return WhatsAppError("WhatsApp refused the message. Try again.", code)
+
+
+def delivery_failure(code: str | None) -> str:
+    """Turn a failure code from a delivery update into customer-facing words."""
+    number = int(code) if code and re.fullmatch(r"[0-9]{1,10}", code) else None
+    return str(refusal({"code": number}))

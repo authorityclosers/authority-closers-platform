@@ -19,6 +19,7 @@ import { ChannelMark, ChatAvatar } from "./channel-mark";
 import {
   CHANNEL_LABEL,
   CHANNELS,
+  TEAM_CHAT_LABEL,
   filterThreads,
   isUnread,
   listTime,
@@ -121,6 +122,7 @@ export function ThreadFilters({
           <label className={styles.pickChip}>
             <UserRound size={13} aria-hidden="true" />
             <Picker
+              mode="cell"
               title="Whose chats"
               ariaLabel="Whose chats"
               value={filter.scope}
@@ -188,7 +190,7 @@ function ThreadRow({
   onOpen: (thread: ChatThread) => void;
 }) {
   const since = thread.waiting ? (thread.waitingSince ?? thread.lastAt) : null;
-  const gone = !thread.leadId;
+  const gone = !thread.leadId && !thread.waId;
   // Their messages since this person last read the chat, when the server
   // counts them; a dot when only this phone knows it is unread.
   const count = unread && thread.unread ? thread.unread : 0;
@@ -230,9 +232,13 @@ function ThreadRow({
             {/* Owner, 22 Oct: which app each chat is on, in words. */}
             <span className={styles.channelTag} data-channel={thread.channel}>
               <ChannelMark channel={thread.channel} size={13} />
-              {gone ? "Lead removed" : CHANNEL_LABEL[thread.channel]}
+              {thread.waId
+                ? TEAM_CHAT_LABEL
+                : gone
+                  ? "Lead removed"
+                  : CHANNEL_LABEL[thread.channel]}
             </span>
-            {showOwner ? (
+            {showOwner && !thread.waId ? (
               <span
                 className={styles.owner}
                 data-none={!thread.ownerId || undefined}
