@@ -250,13 +250,9 @@ function AnalysisPart(props: PartProps) {
     />
   );
   if (look.scoring !== "brain4_beta" || view.illustrative) return pointers;
-  if (!view.brain4)
-    return (
-      <>
-        {view.pointers.length ? <Brain4Pending /> : null}
-        {pointers}
-      </>
-    );
+  // Every call gets its Brain 4.0 read (owner, 14 Dec 2026); until it lands the part
+  // says so and waits, never falling back to the 27 pointers.
+  if (!view.brain4) return <Brain4Pending />;
   return <Brain4Analysis view={view.brain4} onSelect={props.onSelect} />;
 }
 
@@ -275,8 +271,7 @@ function ProspectSection(props: PartProps) {
 function AnalysisProgress(props: PartProps) {
   const view = useXrayView(props.data, props.callId, props.illustration);
   const look = useReportLook();
-  if (look.scoring === "brain4_beta" && view.brain4 && !view.illustrative)
-    return null;
+  if (look.scoring === "brain4_beta" && !view.illustrative) return null;
   return <PointerProgress pointers={lookPointers(view.pointers, look)} />;
 }
 

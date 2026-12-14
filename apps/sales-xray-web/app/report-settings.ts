@@ -206,7 +206,9 @@ export const VERSION_1_LOOK: ReportLook = {
   pointers: null,
   maxPointers: null,
   scores: true,
-  scoring: "classic",
+  // Brain 4.0 is every workspace's scoring now (owner, 14 Dec 2026: "its not beta
+  // anymore ... AC orgs way is all orgs way now"): its 18 skills, never the old 27.
+  scoring: "brain4_beta",
   evidence: true,
   tips: true,
   prospect: { detail: "standard", sections: ALL_SECTIONS, inferred: true },
@@ -256,7 +258,8 @@ export function reportLook(settings: AppReportSettings): ReportLook {
     pointers: ids && ids.length ? ids : null,
     maxPointers: maxPointers !== null && maxPointers < 27 ? maxPointers : null,
     scores: on(report.show_scores),
-    scoring: choice(report.scoring, ["classic", "brain4_beta"], "classic"),
+    // A saved "classic" no longer brings back the 27 pointers (owner, 14 Dec 2026).
+    scoring: "brain4_beta",
     evidence: on(report.show_evidence) && detail !== "simple",
     tips: on(report.show_how_to_improve) && detail !== "simple",
     prospect: {
