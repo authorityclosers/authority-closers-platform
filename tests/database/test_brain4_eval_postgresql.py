@@ -195,22 +195,36 @@ def test_gold_evaluation_route_is_admin_only(brain4_case) -> None:
     run(exercise())
 
 
-def test_gold_calls_get_a_shadow_read_that_the_evaluation_counts(brain4_case) -> None:
+def test_gold_calls_reuse_saved_reads_and_evaluation_counts_historical_attempts(
+    brain4_case,
+) -> None:
     from datetime import UTC, datetime
+    from typing import Any
 
-    from ac_platform.conversation_intelligence import brain4_eval, brain4_shadow
-    from ac_platform.conversation_intelligence.brain4_models import ConversationBrain4Review
+    from ac_platform.conversation_intelligence import brain4_eval, brain4_queue, brain4_shadow
+    from ac_platform.conversation_intelligence.brain4_models import (
+        ConversationBrain4Job,
+        ConversationBrain4Review,
+    )
 
     case, _, review = brain4_case
 
     async def exercise():
-        now = datetime.now(UTC)
         async with case.sessions() as db:
             pointer = await db.get(ConversationPointerReview, review)
-            found = await db.run_sync(
-                lambda sync: brain4_shadow.gold_reports(sync.connection(), now, 10)
-            )
-        assert [item["draft_id"] for item in found] == [pointer.report_draft_id]
+            assert pointer is not None
+            key = (pointer.recording_id, pointer.transcript_revision)
+            job = await db.get(ConversationBrain4Job, key)
+            assert job is not None
+            now = max(datetime.now(UTC), job.queued_at + brain4_queue.INITIAL_DELAY)
+
+        def unexpected_provider(_body: dict[str, Any]) -> Any:
+            pytest.fail("An embedded Brain 4.0 result must be reused")
+
+        lines = await brain4_shadow.run(
+            case.sessions, environment="development", call_provider=unexpected_provider, now=now
+        )
+        assert [line["skipped"] for line in lines] == ["already_saved"]
         block = brain4_block(3)
         async with case.sessions() as db, db.begin():
             db.add(
@@ -237,11 +251,13 @@ def test_gold_calls_get_a_shadow_read_that_the_evaluation_counts(brain4_case) ->
             )
         async with case.sessions() as db:
             data = await brain4_eval.load(db)
-            again = await db.run_sync(
-                lambda sync: brain4_shadow.gold_reports(sync.connection(), now, 10)
-            )
-        # The review's own block first, then the shadow read: two runs of one call.
+        # The embedded block and the historical standalone read both inform repeatability.
         assert [run["dimensions"][-1]["rating"] for run in data.brain4[str(review)]] == [2, 3]
-        assert again == []
+        assert (
+            await brain4_shadow.run(
+                case.sessions, environment="development", call_provider=unexpected_provider, now=now
+            )
+            == []
+        )
 
     run(exercise())
