@@ -10,17 +10,19 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from psycopg.errors import LockNotAvailable
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
 from ac_platform.audit.models import AuditEvent
 from ac_platform.http.routes import RouteContext
 from ac_platform.lead_desk import connected_apps
-from ac_platform.lead_desk.models import Lead, LeadWhatsAppNumber
+from ac_platform.lead_desk.models import Lead, LeadWhatsAppMessage, LeadWhatsAppNumber
 from ac_platform.lead_desk.store import LeadDesk, Viewer
 from ac_platform.lead_desk.whatsapp import cloud, dispatch, inbox
 from ac_platform.lead_desk.whatsapp import media as files
 from ac_platform.lead_desk.whatsapp.http import install_whatsapp_http
+from ac_platform.lead_desk.whatsapp.runner import whatsapp_pass
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_conversation_submission_http_postgresql import ORIGIN, _setup
 from tests.database.test_lead_desk_postgresql import _admin_sells, _organisation
@@ -40,6 +42,142 @@ from tests.unit.lead_desk_whatsapp.test_whatsapp_cloud import ENV
 
 # pytest imports the explicit disposable-loopback fixture above.
 __all__ = ["postgres_harness"]
+
+
+def test_new_number_without_policy_blocks_manual_and_scheduled_sends(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name, value in ENV.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("AC_WHATSAPP_DISPATCH_POLICY_ON", "1")
+    monkeypatch.setenv("AC_WHATSAPP_STOP_FILE", str(tmp_path / "stop"))
+    monkeypatch.setenv("AC_WHATSAPP_SEND_STOP", "0")
+    monkeypatch.setattr(cloud, "Cloud", FakeCloud)
+    FakeCloud.sent = []
+    FakeCloud.templates_at_meta = [WELCOME]
+    cfg = cloud.config()
+    assert cfg is not None
+    approved_template = {"template": "welcome_lead", "language": "en"}
+    template = {**approved_template, "values": ["Asha"]}
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            await _organisation(setup)
+            await _admin_sells(setup)
+            settings = setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()})
+            install_whatsapp_http(
+                setup.app, RouteContext(settings, setup.require_actor, setup.sessions)
+            )
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+                connected = await client.post(
+                    f"{BASE}/whatsapp/connect",
+                    json={"code": "signup-code", "wabaId": WABA_ID, "phoneNumberId": NUMBER_ID},
+                    headers=WRITE,
+                )
+                assert connected.status_code == 200, connected.text
+                number = connected.json()["numbers"][0]
+                assert number["dispatchPolicy"]["mode"] is None
+                assert number["dispatchPolicy"]["paused"] is True
+
+                body, headers = _signed(_inbound("wamid.PAUSED", "Hello", datetime.now(UTC)))
+                accepted = await client.post(
+                    f"{BASE}/whatsapp/webhook", content=body, headers=headers
+                )
+                assert accepted.status_code == 200, accepted.text
+                async with setup.sessions() as db:
+                    lead = await db.scalar(select(Lead).where(Lead.phone == f"+{CALLER}"))
+                    assert lead is not None
+                    lead_id = str(lead.id)
+
+                for kind, message in (("text", {"text": "A reply"}), ("template", template)):
+                    reply = await client.post(
+                        f"{BASE}/leads/{lead_id}/whatsapp",
+                        json={"commandId": str(uuid4()), **message},
+                        headers=WRITE,
+                    )
+                    assert reply.status_code == 200, reply.text
+                    assert reply.headers["X-WhatsApp-Error"] == "1"
+                    assert any(
+                        m["kind"] == kind and m["status"] == "failed" and "paused" in m["error"]
+                        for m in reply.json()["messages"]
+                        if m["direction"] == "out"
+                    )
+                bulk = await client.post(
+                    f"{BASE}/leads/bulk-whatsapp",
+                    json={
+                        **template,
+                        "leadIds": [lead_id],
+                        "commandId": str(uuid4()),
+                        "confirm": 1,
+                    },
+                    headers=WRITE,
+                )
+                assert bulk.status_code == 200, bulk.text
+                assert (bulk.json()["sent"], bulk.json()["failed"]) == (0, 1)
+
+                rule = await client.put(
+                    f"{BASE}/whatsapp/numbers/{number['id']}/auto-replies",
+                    json={
+                        "firstReply": {
+                            **approved_template,
+                            "on": True,
+                            "who": "every_lead",
+                            "agreed": True,
+                        }
+                    },
+                    headers=WRITE,
+                )
+                assert rule.status_code == 200, rule.text
+                created = await client.post(
+                    f"{BASE}/leads",
+                    json={
+                        "command_id": str(uuid4()),
+                        "name": "New lead",
+                        "phone": "+919811100022",
+                        "assign": "me",
+                    },
+                    headers=WRITE,
+                )
+                assert created.status_code == 201, created.text
+                campaign = await client.post(
+                    f"{BASE}/whatsapp/campaigns",
+                    json={
+                        "commandId": str(uuid4()),
+                        "kind": "broadcast",
+                        "name": "Test broadcast",
+                        "filters": {"leadIds": [lead_id]},
+                        "steps": [template],
+                        "confirm": 1,
+                    },
+                    headers=WRITE,
+                )
+                assert campaign.status_code == 201, campaign.text
+                result = await whatsapp_pass(
+                    setup.sessions, cfg, cloud.Cloud(cfg), now=datetime.now(UTC)
+                )
+                assert (result["first"], result["campaign"]) == (0, 0)
+                assert FakeCloud.sent == []
+                async with setup.sessions() as db:
+                    attempts = (
+                        await db.scalars(
+                            select(LeadWhatsAppMessage).where(
+                                LeadWhatsAppMessage.auto.in_(("first_reply", "broadcast"))
+                            )
+                        )
+                    ).all()
+                    assert sorted((m.auto or "", m.status) for m in attempts) == [
+                        ("broadcast", "failed"),
+                        ("first_reply", "failed"),
+                    ]
+                    assert all("paused" in (m.error_title or "") for m in attempts)
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
 
 
 def test_policy_commands_and_all_send_origins(
@@ -155,7 +293,7 @@ def test_policy_commands_and_all_send_origins(
                         ),
                     )
                     test_result = await connected_apps.test_whatsapp(
-                        desk, f"+{CALLER}", UUID(number_id), api=FakeCloud(cloud.config())
+                        desk, f"+{CALLER}", UUID(number_id)
                     )
                     assert test_result.status == "failed"
                 assert FakeCloud.sent == []
@@ -199,7 +337,7 @@ def test_policy_commands_and_all_send_origins(
                         message = await inbox.send(
                             desk,
                             cfg,
-                            FakeCloud(cfg),
+                            cloud.Cloud(cfg),
                             lead_id,
                             command_id=uuid4(),
                             number_id=None,
@@ -400,11 +538,11 @@ def test_pause_commits_while_send_transaction_holds_number_foreign_key(
                                 command_id=uuid4(),
                                 reason="test",
                             )
-                        assert blocked.value.orig.sqlstate == "55P03"
+                        assert isinstance(blocked.value.orig, LockNotAvailable)
 
             cfg = cloud.config()
             assert cfg is not None
-            api = FakeCloud(cfg)
+            api = cloud.Cloud(cfg)
             media_send = AsyncMock()
             monkeypatch.setattr(api, "send_media", media_send, raising=False)
             attachment_id = uuid4()
