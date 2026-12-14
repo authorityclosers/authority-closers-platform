@@ -270,7 +270,7 @@ export function Brain4Analysis({
 }
 
 /** A call without its Brain 4.0 read yet: every call gets one within minutes (owner, 14 Dec 2026). */
-export function Brain4Pending() {
+export function Brain4Pending({ note }: { note: { body: string } }) {
   return (
     <section
       className={styles.xr}
@@ -281,8 +281,7 @@ export function Brain4Pending() {
         <strong>AI coaching score · 18 skills</strong>
       </div>
       <p className={`${styles.card} ${styles.empty}`}>
-        <Clock3 aria-hidden="true" /> Rating this call&apos;s 18 sales skills.
-        The AI coaching score shows here in a few minutes.
+        <Clock3 aria-hidden="true" /> {note.body}
       </p>
     </section>
   );

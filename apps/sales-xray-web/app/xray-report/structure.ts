@@ -5,6 +5,7 @@ import {
   POINTERS,
   clock,
   spelled,
+  type Brain4Status,
   type Pointer,
   type PointerQuote,
   type PointerStatus,
@@ -173,6 +174,10 @@ export type StructureView = {
   beta: { version: string } | null;
   /** Brain 4.0's 18 skills when the review has them (a beta). */
   brain4: Brain4View | null;
+  /** Where the 18-skill read is (BRAIN4ALL, 14 Dec 2026); null from older servers. */
+  brain4Status: Brain4Status | null;
+  /** When the 18-skill read was queued, when the server says. */
+  brain4StartedAt: string | null;
   /** Why no score yet, when the server says (owner, 18 Oct). */
   scoring: Scoring;
   roles: StructureRoles;
@@ -313,6 +318,8 @@ export function readStructure(
     brain4: readBrain4(structure.brain4, (value) =>
       evidenceList(value, transcript),
     ),
+    brain4Status: brain4StatusFrom(structure.brain4_status),
+    brain4StartedAt: text(structure.brain4_started_at, 64),
     scoring: aiDraft ? null : scoringFrom(structure.pointer_review),
     roles: apiRoles,
   };
@@ -335,13 +342,27 @@ export function scoringPending(structure: unknown): boolean {
  * hotya.. ithe old waal 27 distay").
  */
 export function brain4Pending(structure: unknown): boolean {
-  return (
-    isObject(structure) &&
-    structure.version === "report-structure/1" &&
-    !scoringPending(structure) &&
-    structure.review_status === "ai_draft_not_dipak_reviewed" &&
-    !isObject(structure.brain4)
-  );
+  if (
+    !isObject(structure) ||
+    structure.version !== "report-structure/1" ||
+    isObject(structure.brain4) ||
+    scoringPending(structure)
+  )
+    return false;
+  // BRAIN4ALL (14 Dec 2026): the server says where the read is; a queued or
+  // retrying read lands by itself, so the page keeps waiting for it.
+  const status = brain4StatusFrom(structure.brain4_status);
+  if (status) return status === "queued" || status === "retrying";
+  return structure.review_status === "ai_draft_not_dipak_reviewed";
+}
+
+function brain4StatusFrom(value: unknown): Brain4Status | null {
+  return value === "saved" ||
+    value === "queued" ||
+    value === "retrying" ||
+    value === "unavailable"
+    ? value
+    : null;
 }
 
 function scoringFrom(value: unknown): Scoring {

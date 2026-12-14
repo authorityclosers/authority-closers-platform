@@ -1778,7 +1778,7 @@ export function AcquisitionStudio({
     if (!submission || !scoringRunId || !waitingFor || review.requested) return;
     const abort = new AbortController();
     const bound = submission;
-    // Keep re-reading until the 18-skill read lands, up to 15 minutes (owner, 14 Dec).
+    // The 18-skill read queues and retries for up to 15 minutes (BRAIN4ALL).
     const [every, most] = waitingFor === "scores" ? [45_000, 20] : [20_000, 45];
     let tries = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;

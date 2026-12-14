@@ -96,44 +96,60 @@ export type Scoring = {
   reportCreatedAt: string | null;
 } | null;
 
+/**
+ * The server's word on a call's Brain 4.0 read (the 18 skills): saved, still in its
+ * queue, retrying after a provider error, or closed without a read (BRAIN4ALL,
+ * 14 Dec 2026). Absent from older servers.
+ */
+export type Brain4Status = "saved" | "queued" | "retrying" | "unavailable";
+
+/** What the report's top says while a call has no 18-skill read (owner, 14 Dec 2026). */
+export function ratingNote(
+  status: Brain4Status | null | undefined,
+  scoring: Scoring | undefined,
+  /** When the read was queued (structure.brain4_started_at), when the server says. */
+  startedAt: string | null = null,
+  now = Date.now(),
+): { title: string; body: string; pending: boolean } {
+  if (status === "unavailable")
+    return {
+      title: "Not rated",
+      body: "This call’s 18 sales skills could not be rated. Its numbers and notes below are ready.",
+      pending: false,
+    };
+  const since = startedAt ?? scoring?.reportCreatedAt ?? null;
+  const created = since ? Date.parse(since) : NaN;
+  const elapsed = Number.isNaN(created) ? null : (now - created) / 60_000;
+  // The queue retries at 2, 4 and 8 min (4 tries); past that a read that is still
+  // "retrying" waits for the team, so the page stops promising it.
+  if (elapsed !== null && elapsed >= RATING_GIVE_UP_MINUTES)
+    return {
+      title: "Delayed",
+      body: "Rating this call’s 18 sales skills is delayed. It shows here once it’s done; check back later.",
+      pending: false,
+    };
+  if (status === "retrying" || (elapsed !== null && elapsed >= 10))
+    return {
+      title: "Still rating…",
+      body: "Still rating this call’s 18 sales skills. Check back in a few minutes.",
+      pending: true,
+    };
+  const left =
+    elapsed === null ? null : Math.max(1, Math.ceil(SCORING_MINUTES - elapsed));
+  return {
+    title: "Rating…",
+    body: left
+      ? `Rating this call’s 18 sales skills, about ${left} min. The score shows here by itself.`
+      : "Rating this call’s 18 sales skills, usually a few minutes. The score shows here by itself.",
+    pending: true,
+  };
+}
+
 /** Scores usually land this long after the report (2-minute runner + review). */
 export const SCORING_MINUTES = 3;
 
-/** Past this, a read that has not landed is called not rated (owner, 14 Dec 2026). */
+/** Past this, the 18-skill read's retries (2 + 4 + 8 min) are spent. */
 export const RATING_GIVE_UP_MINUTES = 20;
-
-/**
- * The top of a Brain 4.0 organisation's report while the call has no score yet: no
- * "–/100" ring, no "taking longer than usual" (owner, 14 Dec 2026: "Fix the phone
- * report after meeting"). Timed from the report, as the server tells it today.
- */
-export function ratingNote(
-  scoring: Scoring | undefined,
-  now = Date.now(),
-): { title: string; body: string } {
-  if (scoring?.status === "scoring") {
-    const created = scoring.reportCreatedAt
-      ? Date.parse(scoring.reportCreatedAt)
-      : NaN;
-    const elapsed = Number.isNaN(created) ? 0 : (now - created) / 60_000;
-    if (elapsed < 10) {
-      const left = Math.max(1, Math.ceil(SCORING_MINUTES - elapsed));
-      return {
-        title: "Rating…",
-        body: `Rating this call’s 18 sales skills, about ${left} min. The score shows here by itself.`,
-      };
-    }
-    if (elapsed < RATING_GIVE_UP_MINUTES)
-      return {
-        title: "Still rating…",
-        body: "Still rating this call’s 18 sales skills. Check back in a few minutes.",
-      };
-  }
-  return {
-    title: "Not rated",
-    body: "This call’s 18 sales skills are not rated yet. Its numbers and notes below are ready.",
-  };
-}
 
 /** What to say while a call has no scores: "Scoring…" for a new call. */
 export function scoringNote(
@@ -185,6 +201,10 @@ export type XrayView = {
   beta?: { version: string } | null;
   /** Brain 4.0's 18 skills (Report settings "Brain 4.0 beta"), a beta. */
   brain4?: Brain4View | null;
+  /** Where the 18-skill read is when the call has none yet (server-told). */
+  brain4Status?: Brain4Status | null;
+  /** When that read was queued (server-told); null from older servers. */
+  brain4StartedAt?: string | null;
   overview: {
     summary: Line | null;
     score: { value: number; label: string; line: string } | null;
