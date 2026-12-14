@@ -52,14 +52,17 @@ OWN_CALL_SOURCES: Final[frozenset[str]] = frozenset(
 WEAK_CUES: Final[frozenset[str]] = frozenset({"led_talk_and_questions"})
 SOURCE: Final = "auto"
 SELLER_ROLES: Final[frozenset[str]] = frozenset({"you", "salesperson"})
+LEGACY_GEMINI_SINGLE_MAX_MS: Final = 15 * 60_000
 
 
 def joined_from_parts(transcript: Mapping[str, Any]) -> bool:
-    """Whether C2 heard this call as several Flash-Lite requests (``gemini_audio.plan_parts``:
-    longer than one request's 15 minutes), so its speaker ids across parts are joined on
-    words, not voices. The duration is the transcript's own, else its last word's end."""
+    """Whether C2 stitched speakers across separate Gemini requests."""
     if transcript.get("timebase_id") != gemini_audio.TIMEBASE:
         return False
+    part_count = transcript.get("provider_part_count")
+    if type(part_count) is int:
+        return part_count > 1
+    # Older checkpoints did not record the part count. Preserve their original cutoff.
     duration = transcript.get("duration_ms")
     if type(duration) is not int:
         ends: list[int] = [
@@ -68,7 +71,7 @@ def joined_from_parts(transcript: Mapping[str, Any]) -> bool:
             if isinstance(row, Mapping) and type(row.get("end_ms")) is int
         ]
         duration = max(ends, default=0)
-    return bool(duration > gemini_audio.SINGLE_MAX_MS)
+    return bool(duration > LEGACY_GEMINI_SINGLE_MAX_MS)
 
 
 def auto_decisions(

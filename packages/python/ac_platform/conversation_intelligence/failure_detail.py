@@ -53,6 +53,7 @@ from ac_platform.conversation_intelligence.report_overview import DetailedOvervi
 from ac_platform.conversation_intelligence.reports import REPORT_VALIDATOR_REVISION
 
 FAILURE_DETAIL_SCHEMA = "ac.job-failure-detail/1"
+PROVIDER_RESULT_VALIDATION_FAILED = "conversation_provider_result_validation_failed"
 FAILURE_DETAIL_MAX_BYTES = 2048
 REDACTED = "<redacted>"
 _REDACTED_KEY = "<key>"

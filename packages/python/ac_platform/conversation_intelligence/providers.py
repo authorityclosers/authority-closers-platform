@@ -1,6 +1,6 @@
 """Bounded provider transports. Only the separate broker injects credentials.
 
-No environment reads, retries, redirects, purchases or content/error logging.
+No environment reads, redirects, purchases or content/error logging.
 The caller supplies a freshly authorized, durable in-flight reservation.
 """
 
@@ -144,8 +144,32 @@ class BoundedProviders:
         audio_content_type: str = "application/octet-stream",
         audio_fields: dict[str, str] | None = None,
         deadline_seconds: int = MAX_STREAM_SECONDS,
+        deadline: float | None = None,
     ) -> ProviderResult:
-        deadline = self._monotonic() + deadline_seconds
+        extensions: dict[str, Any] | None = None
+        if deadline is None:
+            deadline = self._monotonic() + deadline_seconds
+        else:
+            limits = {"connect": 15, "write": 60, "pool": 5, "read": deadline_seconds}
+            timeouts: dict[str, float] = {}
+
+            def set_remaining_time(event: str, info: dict[str, Any]) -> None:
+                if event.endswith(".started") and not event.endswith("closed.started"):
+                    remaining = deadline - self._monotonic()
+                    if remaining <= 0:
+                        raise ProviderError("provider_execution_deadline")
+                    timeouts.update(
+                        (phase, min(limit, remaining)) for phase, limit in limits.items()
+                    )
+                    # TCP and TLS take their timeout from the trace arguments,
+                    # which may have been prepared before the preceding phase.
+                    if "timeout" in info:
+                        info["timeout"] = timeouts["connect"]
+
+            set_remaining_time("request.started", {})
+            # httpcore reads the timeout extension at each HTTP phase. Update it
+            # after connect/write so they cannot borrow time from the next wave.
+            extensions = {"timeout": timeouts, "trace": set_remaining_time}
         try:
             with (
                 httpx.Client(
@@ -159,6 +183,7 @@ class BoundedProviders:
                     url,
                     headers=headers,
                     params=params,
+                    extensions=extensions,
                     json=json_body,
                     data=audio_fields if audio is not None and not binary_audio else None,
                     content=audio if audio is not None and binary_audio else None,
@@ -183,7 +208,7 @@ class BoundedProviders:
                         response_body_complete = False
                     else:
                         try:
-                            for block in response.iter_bytes(4096):
+                            for block in response.iter_bytes(None if extensions else 4096):
                                 if self._monotonic() > deadline:
                                     response_body_complete = False
                                     break
@@ -295,12 +320,12 @@ class BoundedProviders:
                     failure.failure_observation = observation
                     raise failure
                 raw = bytearray()
-                for block in response.iter_bytes(65536):
+                for block in response.iter_bytes(None if extensions else 65536):
                     if self._monotonic() > deadline:
                         raise ProviderError("provider_execution_deadline")
-                    raw.extend(block)
-                    if len(raw) > MAX_JSON_BYTES:
+                    if len(raw) + len(block) > MAX_JSON_BYTES:
                         raise ProviderError("provider_response_too_large")
+                    raw.extend(block)
                 payload = json.loads(raw)
                 if not isinstance(payload, dict):
                     raise ProviderError("provider_response_invalid")
@@ -354,7 +379,14 @@ class BoundedProviders:
         except Exception:
             raise ProviderError("provider_transport_or_response_failed") from None
 
-    def transcribe(self, reservation: Reservation, audio: bytes) -> ProviderResult:
+    def transcribe(
+        self,
+        reservation: Reservation,
+        audio: bytes,
+        *,
+        split_audio: bool = False,
+        broker_deadline: float | None = None,
+    ) -> ProviderResult:
         if type(audio) is not bytes or not 0 < len(audio) <= MAX_AUDIO_BYTES:
             raise ProviderError("provider_audio_or_model_invalid")
         if reservation.quote.input_sha256 != reservation.quote.source.source_sha256:
@@ -384,44 +416,173 @@ class BoundedProviders:
             )
         if provider == "gemini" and model in gemini_audio.MODELS:
             self._admit(reservation, provider, gemini_audio.OPERATION, audio)
-            return self._gemini_audio(reservation, model, audio)
+            return self._gemini_audio(
+                reservation, model, audio, split_audio=split_audio, broker_deadline=broker_deadline
+            )
         raise ProviderError("provider_model_not_supported")
 
-    def _gemini_audio(self, reservation: Reservation, model: str, audio: bytes) -> ProviderResult:
-        """C2 on Gemini audio: the admitted source as speech MP3. Up to 15 minutes it is one
-        request (inline when it fits, else through the Files API, removed at once); longer
-        calls go as overlapping 10-minute parts sent at once, their responses kept together
-        as one receipt (``gemini_audio.PARTS_SCHEMA``)."""
+    def _gemini_audio(
+        self,
+        reservation: Reservation,
+        model: str,
+        audio: bytes,
+        *,
+        split_audio: bool,
+        broker_deadline: float | None,
+    ) -> ProviderResult:
+        """Transcribe one admitted source with bounded subdivision and one receipt."""
+        ceiling = math.inf if broker_deadline is None else broker_deadline
+        flex_seconds = gemini_tiers.FLEX_WINDOW_SECONDS if gemini_tiers.is_flex(model) else 0
+
+        def transcode_timeout() -> float:
+            seconds = ceiling - self._monotonic()
+            if seconds <= 0:
+                raise ProviderError("provider_execution_deadline")
+            return min(seconds, gemini_audio.TRANSCODE_SECONDS)
+
         try:
-            speech = gemini_audio.speech_mp3(audio)
-            plan = gemini_audio.plan_parts(gemini_audio.speech_ms(speech))
-            pieces = (
-                [(0, speech)]
-                if len(plan) == 1
-                else [(offset, gemini_audio.cut(speech, offset, length)) for offset, length in plan]
+            speech = (
+                gemini_audio.speech_mp3(audio)
+                if broker_deadline is None
+                else gemini_audio.speech_mp3(audio, timeout=transcode_timeout())
             )
+            plan = gemini_audio.plan_parts(gemini_audio.speech_ms(speech))
         except gemini_audio.GeminiAudioError as error:
             raise ProviderError(str(error)) from None
-        if len(pieces) == 1:
-            return self._gemini_request(reservation, model, speech)
-        with ThreadPoolExecutor(
-            max_workers=min(gemini_audio.PARALLEL, len(pieces)), thread_name_prefix="c2-gemini"
-        ) as pool:
-            results = list(
-                pool.map(lambda piece: self._gemini_request(reservation, model, piece[1]), pieces)
+
+        if split_audio:
+            plan = gemini_audio.retry_parts(plan)
+
+        def deadline(seconds: int) -> float:
+            return min(ceiling, self._monotonic() + seconds + flex_seconds)
+
+        def with_duration(result: ProviderResult, duration: int) -> ProviderResult:
+            standard = not flex_seconds or result.usage.get(gemini_tiers.FALLBACK_USAGE)
+            return replace(
+                result,
+                usage={
+                    **result.usage,
+                    gemini_audio.REQUEST_AUDIO_MS: duration,
+                    gemini_audio.STANDARD_AUDIO_MS: duration if standard else 0,
+                },
             )
+
+        def send(intervals: list[tuple[int, int]], *, recovery: bool) -> list[ProviderResult]:
+            def check_split_time() -> None:
+                if recovery and ceiling - self._monotonic() < gemini_audio.MIN_SPLIT_SECONDS:
+                    raise ProviderError("provider_execution_deadline")
+
+            check_split_time()
+            pieces = []
+            try:
+                for offset, length in intervals:
+                    pieces.append(
+                        gemini_audio.cut(speech, offset, length)
+                        if broker_deadline is None
+                        else gemini_audio.cut(speech, offset, length, timeout=transcode_timeout())
+                    )
+            except gemini_audio.GeminiAudioError as error:
+                raise ProviderError(str(error)) from None
+            check_split_time()
+            wave_deadline = deadline(gemini_audio.WAVE_SECONDS)
+            with ThreadPoolExecutor(
+                max_workers=min(len(pieces), gemini_audio.PARALLEL), thread_name_prefix="c2-gemini"
+            ) as pool:
+                futures = [
+                    pool.submit(
+                        self._gemini_request, reservation, model, piece, deadline=wave_deadline
+                    )
+                    for piece in pieces
+                ]
+                results = []
+                failure = None
+                for (offset, length), future in zip(intervals, futures, strict=True):
+                    try:
+                        results.append((offset, with_duration(future.result(), length)))
+                    except ProviderError as error:
+                        failure = failure or error
+                if failure is not None:
+                    if recovery:
+                        # Retain usage from any siblings that did return an answer.
+                        discarded.extend(results)
+                    raise failure
+            return [result for _, result in results]
+
+        discarded: list[tuple[int, ProviderResult]] = []
+        if len(plan) == 1:
+            single = self._gemini_request(
+                reservation, model, speech, deadline=deadline(gemini_audio.DEADLINE_SECONDS)
+            )
+            split = gemini_audio.split_part(*plan[0])
+            if not gemini_audio.hit_token_limit(single.data) or len(split) == 1:
+                return single
+            original = with_duration(single, plan[0][1])
+            try:
+                results = send(split, recovery=True)
+            except ProviderError:
+                if not discarded:
+                    return original
+                # The original MAX_TOKENS envelope is still the validator input.
+                usage_with_siblings = dict(original.usage)
+                for _, result in discarded:
+                    for key, value in result.usage.items():
+                        usage_with_siblings[key] = usage_with_siblings.get(key, 0) + value
+                return replace(original, usage=usage_with_siblings)
+            discarded.append((0, original))
+            plan = split
+        else:
+            results = send(plan, recovery=False)
+
+        subdivisions = [
+            gemini_audio.split_part(*part) if gemini_audio.hit_token_limit(result.data) else [part]
+            for part, result in zip(plan, results, strict=True)
+        ]
+        children = [part for split in subdivisions if len(split) > 1 for part in split]
+        if children and len(plan) + len(children) // 2 <= gemini_audio.MAX_PARTS:
+            try:
+                replacements = iter(send(children, recovery=True))
+            except ProviderError:
+                # Preserve the provider-returned MAX_TOKENS result for validation.
+                pass
+            else:
+                final_plan: list[tuple[int, int]] = []
+                final_results: list[ProviderResult] = []
+                for split, result in zip(subdivisions, results, strict=True):
+                    final_plan.extend(split)
+                    if len(split) == 1:
+                        final_results.append(result)
+                    else:
+                        discarded.append((split[0][0], result))
+                        final_results.extend(next(replacements) for _ in split)
+                plan, results = final_plan, final_results
+
+        parts: list[dict[str, Any]] = []
+        preceding_end = gemini_audio.OVERLAP_MS
+        for (offset, length), result in zip(plan, results, strict=True):
+            part = {"offset_ms": offset, "response": result.data}
+            overlap = max(0, preceding_end - offset)
+            if overlap != gemini_audio.OVERLAP_MS:
+                part["overlap_ms"] = overlap
+            parts.append(part)
+            preceding_end = offset + length
         data = {
             "schema": gemini_audio.PARTS_SCHEMA,
-            "parts": [
-                {"offset_ms": offset, "response": result.data}
-                for (offset, _), result in zip(pieces, results, strict=True)
-            ],
+            "parts": parts,
         }
+        if discarded:
+            data["discarded"] = [
+                {
+                    "offset_ms": offset,
+                    "response_sha256": result.response_sha256,
+                    "usage": result.usage,
+                }
+                for offset, result in discarded
+            ]
         raw = canonical(data)
         if len(raw) > MAX_JSON_BYTES:
             raise ProviderError("provider_response_too_large")
         usage: dict[str, int] = {}
-        for result in results:
+        for result in [*results, *(result for _, result in discarded)]:
             for key, value in result.usage.items():
                 usage[key] = usage.get(key, 0) + value
         return ProviderResult(
@@ -436,12 +597,14 @@ class BoundedProviders:
         )
 
     def _gemini_request(
-        self, reservation: Reservation, model: str, speech: bytes
+        self, reservation: Reservation, model: str, speech: bytes, *, deadline: float
     ) -> ProviderResult:
         """One generateContent request for one piece of speech MP3."""
         key = self._credentials.get("gemini", "")
         uploaded: str | None = None
         try:
+            if self._monotonic() >= deadline - 1:
+                raise ProviderError("provider_execution_deadline")
             if len(speech) <= gemini_audio.INLINE_AUDIO_BYTES:
                 part = gemini_audio.audio_part(speech)
             else:
@@ -456,6 +619,7 @@ class BoundedProviders:
                     part, fmt=gemini_audio.format_of(reservation.quote.recipe_revision)
                 ),
                 deadline_seconds=gemini_audio.DEADLINE_SECONDS,
+                deadline=deadline,
             )
         finally:
             if uploaded is not None:
@@ -470,10 +634,17 @@ class BoundedProviders:
         body: dict[str, Any],
         *,
         deadline_seconds: int,
+        deadline: float | None = None,
     ) -> ProviderResult:
         """A Gemini request; on a Flex route (gemini_tiers) it asks for Flex first and,
         after a busy, lost or too-slow answer, once more on standard. The receipt says
         Flex was asked and whether it fell back (billed at standard)."""
+
+        def local_deadline(maximum: int) -> float | None:
+            if deadline is None:
+                return None
+            return min(deadline, self._monotonic() + maximum)
+
         if not gemini_tiers.is_flex(model):
             return self._post(
                 "gemini",
@@ -484,6 +655,7 @@ class BoundedProviders:
                 json_body=body,
                 input_sha256=reservation.quote.input_sha256,
                 deadline_seconds=deadline_seconds,
+                deadline=local_deadline(deadline_seconds),
             )
         try:
             result = self._post(
@@ -495,6 +667,7 @@ class BoundedProviders:
                 json_body={**body, "service_tier": "flex"},
                 input_sha256=reservation.quote.input_sha256,
                 deadline_seconds=gemini_tiers.FLEX_WINDOW_SECONDS,
+                deadline=local_deadline(gemini_tiers.FLEX_WINDOW_SECONDS),
             )
             return replace(result, usage={**result.usage, gemini_tiers.FLEX_USAGE: 1})
         except ProviderError as error:
@@ -508,7 +681,8 @@ class BoundedProviders:
             headers=headers,
             json_body=body,
             input_sha256=reservation.quote.input_sha256,
-            deadline_seconds=min(deadline_seconds, MAX_STREAM_SECONDS),
+            deadline_seconds=deadline_seconds,
+            deadline=local_deadline(deadline_seconds),
         )
         return replace(
             result,

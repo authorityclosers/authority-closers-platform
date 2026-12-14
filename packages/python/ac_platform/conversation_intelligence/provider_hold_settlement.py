@@ -22,6 +22,9 @@ the same rules inside the worker's receipt transaction, so a hold settles the
 moment its receipt is saved, once, with an audit event naming the approval.
 Holds whose provider outcome is unknown, and older holds these rules can't
 price, stay open for an invoice check.
+
+A terminal Gemini transcription with a proven token-limit rejection can settle
+returned usage within the quote. The settlement records zero delivered seconds.
 """
 
 from __future__ import annotations
@@ -36,6 +39,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.audit.service import AuditRepository
+from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.admin_pricing import estimate_provider_usage
 from ac_platform.conversation_intelligence.entitlements import (
     BudgetAccount,
@@ -92,17 +96,25 @@ def list_price_receipt(
     job_succeeded: bool,
     tenant_id: UUID,
     duration_ms: int | None,
+    rejected_audio: bool = False,
 ) -> tuple[SettlementReceipt | None, str]:
     """The list-price settlement for one open hold, or why it must stay open."""
 
     quote = reservation.quote
+    if rejected_audio and (
+        quote.provider_id != "gemini"
+        or quote.provider_model not in gemini_audio.MODELS
+        or quote.operation != gemini_audio.OPERATION
+    ):
+        return None, "receipt_does_not_match_quote"
     if reservation.uncertainty_ref != f"{UNCERTAIN_PREFIX}{reservation.reservation_id}":
         return None, "other_uncertainty"
     if (
         not job_succeeded
         or not isinstance(receipt, dict)
         or receipt.get("schema") != _RECEIPT_SCHEMA
-        or receipt.get("validation_state") != "validated"
+        or receipt.get("validation_state")
+        != ("provider_returned" if rejected_audio else "validated")
         or receipt.get("cost_state") != "reconciliation_required"
     ):
         return None, "no_final_receipt"
@@ -131,7 +143,7 @@ def list_price_receipt(
             quote_fingerprint=quote.fingerprint,
             provider_id=quote.provider_id,
             attempt_id=reservation.attempt_id,
-            actual_seconds=quote.entitlement_seconds,
+            actual_seconds=0 if rejected_audio else quote.entitlement_seconds,
             actual_paise=paise,
             receipt_ref=f"{RECEIPT_PREFIX}:{pricing_ref}:job:{job_id}",
         ),
@@ -301,12 +313,15 @@ async def settle_on_receipt(
     job_id: UUID,
     receipt: Any,
     now: datetime,
+    rejected_audio: bool = False,
 ) -> bool:
     """Settle one hold at list price as its validated receipt is saved (owner, 19 Oct).
 
     Runs inside the worker's receipt transaction, on the account rows it has
     just updated. Idempotent: a settled hold is left as it is and no second
-    audit event is written. A hold these rules can't price stays open.
+    audit event is written. For a proven terminal Gemini token-limit rejection,
+    settle returned provider usage with zero delivered customer seconds. A hold
+    these rules can't price stays open.
     """
 
     minutes = MinuteAccount.from_dict(minutes_row.snapshot)
@@ -323,6 +338,7 @@ async def settle_on_receipt(
         job_succeeded=True,
         tenant_id=task.tenant_id,
         duration_ms=await _duration_ms(db, task),
+        rejected_audio=rejected_audio,
     )
     if settlement is None:
         return False
@@ -343,14 +359,18 @@ async def settle_on_receipt(
         payload={
             "schema": "ac.sales-xray.provider-hold-settled/1",
             "basis": RECEIPT_PREFIX,
-            "approval": APPROVAL,
+            "approval": reservation.permission.authorization_ref if rejected_audio else APPROVAL,
             "reservation_id": reservation.reservation_id,
             "job_id": str(job_id),
             "receipt_ref": settlement.receipt_ref,
             "settled_paise": settlement.actual_paise,
             "released_paise": reservation.quote.max_cost_paise - settlement.actual_paise,
         },
-        reason="Settled at list price when the validated provider receipt was saved.",
+        reason=(
+            "Settled returned Gemini audio usage at list price after token-limit rejection."
+            if rejected_audio
+            else "Settled at list price when the validated provider receipt was saved."
+        ),
         now=now,
     )
     return True

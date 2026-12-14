@@ -197,6 +197,7 @@ async def _setup(
     tmp_path: Path,
     *,
     gemini: bool = False,
+    asr_provider: str = "elevenlabs",
     separate_operations: bool = False,
     funded: bool = False,
     text_cost_paise: int = 0,
@@ -256,12 +257,27 @@ async def _setup(
             funded=funded,
             text_provider="gemini",
             text_cost_paise=text_cost_paise,
+            asr_provider=asr_provider,
             asr_cost_paise=asr_cost_paise,
         )
         async with sessions() as db, db.begin():
             view = await ConversationProviderAdmin(ConversationApplication(db)).save(
                 admin, config.as_dict(), expected_revision=0, key="guest-gemini-config"
             )
+            if asr_provider == "gemini":
+                db.add(
+                    ConversationProviderActivation(
+                        id=uuid4(),
+                        tenant_id=control_state.tenant_id,
+                        person_id=admin.person_id,
+                        session_id=admin.session_id,
+                        configuration_id=UUID(view["id"]),
+                        configuration_revision=view["revision"],
+                        configuration_sha256=view["configuration_sha256"],
+                        sequence=1,
+                        created_at=state.now,
+                    )
+                )
         principal_scope = SimpleNamespace(tenant_id=state.tenant_id, person_id=principal)
         bundle = _bundle(
             principal_scope,
@@ -271,6 +287,7 @@ async def _setup(
             funded=funded,
             text_provider="gemini",
             text_cost_paise=text_cost_paise,
+            asr_provider=asr_provider,
             asr_cost_paise=asr_cost_paise,
         )
         stage_templates = bundle.stages
