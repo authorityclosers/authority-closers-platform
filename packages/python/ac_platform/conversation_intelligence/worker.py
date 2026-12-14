@@ -1053,6 +1053,7 @@ class OfflineConversationWorker:
                     await make_plans_due(db, recording)
 
     async def _erase_job(self, work: Work) -> None:
+        from ac_platform.conversation_intelligence.inference import INFERENCE_JOB_MAX_ATTEMPTS
         from ac_platform.conversation_intelligence.source_objects import release_source_object
 
         async with _FencedExecutor(self.storage.root) as fenced:  # noqa: SIM117
@@ -1082,8 +1083,8 @@ class OfflineConversationWorker:
                 ).all()
                 inference_tasks = (
                     await db.execute(
-                        select(ConversationInferenceTask, Job.attempt_count)
-                        .join(Job, Job.id == ConversationInferenceTask.job_id)
+                        select(ConversationInferenceTask, Job.max_attempts)
+                        .outerjoin(Job, Job.id == ConversationInferenceTask.job_id)
                         .where(
                             ConversationInferenceTask.recording_id == recording.id,
                             ConversationInferenceTask.tenant_id == recording.tenant_id,
@@ -1123,9 +1124,9 @@ class OfflineConversationWorker:
                             provider_retry_blob_id(task.run_id, attempt),
                             ObjectKind.PROVIDER_RESPONSE,
                         )
-                        for task, attempt_count in inference_tasks
+                        for task, max_attempts in inference_tasks
                         if task.stage == "C2"
-                        for attempt in range(1, attempt_count + 1)
+                        for attempt in range(1, (max_attempts or INFERENCE_JOB_MAX_ATTEMPTS) + 1)
                     ),
                 )
                 receipt = await fenced.run(

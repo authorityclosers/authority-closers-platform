@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 
+from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.application import ConversationConflict
 from ac_platform.conversation_intelligence.checkpoints import content_hash
 from ac_platform.conversation_intelligence.models import ConversationInferenceTask
@@ -123,15 +124,18 @@ def test_retries_require_reconciled_job_without_a_returned_receipt(field, value)
 
 
 @pytest.mark.parametrize(
-    ("validation_state", "failure_code", "allowed"),
+    ("provider", "validation_state", "failure_code", "code", "allowed"),
     [
-        ("provider_returned", "conversation_provider_result_validation_failed", True),
-        ("provider_returned", "conversation_provider_storage_failed", False),
-        ("validated", "conversation_provider_result_validation_failed", False),
+        ("gemini", "provider_returned", "validation", gemini_audio.ANSWER_TOO_LONG, True),
+        ("gemini", "provider_returned", "validation", "gemini_audio_transcript_invalid", False),
+        ("gemini", "provider_returned", "storage", gemini_audio.ANSWER_TOO_LONG, False),
+        ("gemini", "validated", "validation", gemini_audio.ANSWER_TOO_LONG, False),
+        ("elevenlabs", "provider_returned", "validation", "scribe_transcript_invalid", False),
+        ("openai", "provider_returned", "validation", "openai_response_invalid", False),
     ],
 )
-def test_owner_retry_accepts_only_a_receipt_with_local_validation_failure(
-    validation_state, failure_code, allowed
+def test_owner_retry_accepts_only_gemini_audio_token_limit_receipts(
+    provider, validation_state, failure_code, code, allowed
 ):
     recording, db, add, jobs = fixture()
     previous = add()
@@ -143,8 +147,17 @@ def test_owner_retry_accepts_only_a_receipt_with_local_validation_failure(
         "schema": "ac.sales-xray.provider-receipt/1",
         "validation_state": validation_state,
         "idempotency_key": job.provider_idempotency_key,
+        "provider": provider,
     }
-    job.failure_detail = {"failure_code": failure_code}
+    job.failure_detail = {
+        "stage": "C2",
+        "failure_code": (
+            "conversation_provider_result_validation_failed"
+            if failure_code == "validation"
+            else "conversation_provider_storage_failed"
+        ),
+        "code": code,
+    }
     retry = require_retry_predecessor(db, recording, task.run_id, now=datetime.now(UTC))
     if allowed:
         assert run(retry) is task

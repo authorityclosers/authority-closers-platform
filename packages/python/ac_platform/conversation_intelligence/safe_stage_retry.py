@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.audit.models import AuditEvent
+from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.application import ConversationConflict, utc
 from ac_platform.conversation_intelligence.checkpoints import content_hash
 from ac_platform.conversation_intelligence.failure_detail import PROVIDER_RESULT_VALIDATION_FAILED
@@ -30,17 +31,20 @@ MAX_SOURCE_STAGE_ATTEMPTS = 3
 
 
 def provider_result_was_rejected(job: Job) -> bool:
-    """A returned answer that the local validator explicitly rejected."""
+    """A returned Gemini transcription that exceeded the output token limit."""
     receipt = job.provider_receipt
     return (
         isinstance(receipt, dict)
         and receipt.get("schema") == "ac.sales-xray.provider-receipt/1"
         and receipt.get("validation_state") == "provider_returned"
+        and receipt.get("provider") == "gemini"
         and job.dispatch_started_at is not None
         and job.provider_idempotency_key is not None
         and receipt.get("idempotency_key") == job.provider_idempotency_key
         and isinstance(job.failure_detail, dict)
+        and job.failure_detail.get("stage") == "C2"
         and job.failure_detail.get("failure_code") == PROVIDER_RESULT_VALIDATION_FAILED
+        and job.failure_detail.get("code") == gemini_audio.ANSWER_TOO_LONG
     )
 
 

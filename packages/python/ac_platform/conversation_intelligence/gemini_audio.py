@@ -73,15 +73,19 @@ SINGLE_MAX_MS: Final = 10 * 60_000
 PART_MS: Final = 10 * 60_000
 OVERLAP_MS: Final = 30_000
 MAX_PARTS: Final = 14
+PARALLEL: Final = MAX_PARTS
 ANSWER_TOO_LONG: Final = "gemini_audio_answer_too_long"
 BYTES_PER_SECOND: Final = 4_000  # 32 kbps
-PARALLEL: Final = 8
 LEGACY_PARTS_SCHEMA: Final = "ac.sales-xray.gemini-audio-parts/1"
 PARTS_SCHEMA: Final = "ac.sales-xray.gemini-audio-parts/2"
 # base64 grows a third; a request stays under Gemini's 20 MB inline limit.
 INLINE_AUDIO_BYTES: Final = 14 * 1024 * 1024
-# Inside the broker's hard 180-second limit for the whole provider call.
 DEADLINE_SECONDS: Final = 170
+WAVE_SECONDS: Final = 150
+MIN_SPLIT_SECONDS: Final = 75
+BROKER_MARGIN_SECONDS: Final = 10
+REQUEST_AUDIO_MS: Final = "geminiAudioDurationMs"
+STANDARD_AUDIO_MS: Final = "geminiStandardAudioDurationMs"
 TRANSCODE_SECONDS: Final = 300
 MAX_SEGMENTS: Final = 5_000
 URL: Final = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -132,7 +136,9 @@ class GeminiAudioError(ValueError):
     """A stable, content-free code."""
 
 
-def speech_mp3(source: bytes, *, ffmpeg: str | None = None) -> bytes:
+def speech_mp3(
+    source: bytes, *, ffmpeg: str | None = None, timeout: float = TRANSCODE_SECONDS
+) -> bytes:
     """Mono 16 kHz 32 kbps MP3 of any input the C1 audio check accepted."""
     tool = ffmpeg or shutil.which("ffmpeg")
     if not tool:
@@ -164,7 +170,7 @@ def speech_mp3(source: bytes, *, ffmpeg: str | None = None) -> bytes:
                 ],
                 check=True,
                 capture_output=True,
-                timeout=TRANSCODE_SECONDS,
+                timeout=timeout,
                 env={"PATH": "/usr/bin:/bin"},
             )
             audio = target.read_bytes()
@@ -202,12 +208,30 @@ def split_part(offset: int, length: int) -> list[tuple[int, int]]:
     return [(offset, midpoint + overlap), (offset + midpoint, length - midpoint)]
 
 
+def retry_parts(plan: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Split the longest pieces first when only some fit under MAX_PARTS."""
+    longest = sorted(range(len(plan)), key=lambda index: -plan[index][1])
+    split_indices = set(longest[: MAX_PARTS - len(plan)])
+    return [
+        part
+        for index, interval in enumerate(plan)
+        for part in (split_part(*interval) if index in split_indices else [interval])
+    ]
+
+
 def speech_ms(speech: bytes) -> int:
     """The speech MP3's length from its constant 32 kbps rate."""
     return round(len(speech) * 1000 / BYTES_PER_SECOND)
 
 
-def cut(speech: bytes, offset_ms: int, length_ms: int, *, ffmpeg: str | None = None) -> bytes:
+def cut(
+    speech: bytes,
+    offset_ms: int,
+    length_ms: int,
+    *,
+    ffmpeg: str | None = None,
+    timeout: float = TRANSCODE_SECONDS,
+) -> bytes:
     """One part of the speech MP3, copied frame by frame (no second encode)."""
     tool = ffmpeg or shutil.which("ffmpeg")
     if not tool:
@@ -238,7 +262,7 @@ def cut(speech: bytes, offset_ms: int, length_ms: int, *, ffmpeg: str | None = N
                 ],
                 check=True,
                 capture_output=True,
-                timeout=TRANSCODE_SECONDS,
+                timeout=timeout,
                 env={"PATH": "/usr/bin:/bin"},
             )
             part = target.read_bytes()
