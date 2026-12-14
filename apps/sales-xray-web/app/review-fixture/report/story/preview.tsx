@@ -137,8 +137,11 @@ export function StoryShellPreview({
   example = null,
   apiStructure = false,
   coach = false,
+  ratingMinutes = null,
   clean = false,
 }: {
+  /** No score yet, this many minutes after the report (the top's "Rating…" states). */
+  ratingMinutes?: number | null;
   fixture?: StoryFixture;
   /** For tutorial recordings: no development labels (the call stays fictional). */
   clean?: boolean;
@@ -150,14 +153,34 @@ export function StoryShellPreview({
   example?: OutcomeKind | null;
 }) {
   const title = example ? "Siddhant Pawar · discovery call" : fixture.title;
-  const amitReport = coach
+  const [ratingAt] = useState(() =>
+    ratingMinutes === null
+      ? null
+      : new Date(Date.now() - ratingMinutes * 60_000).toISOString(),
+  );
+  const amitReport = ratingAt
     ? {
         ...fixture.report,
-        structure: { ...AMIT_STRUCTURE, brain4: AMIT_BRAIN4 },
+        structure: {
+          ...AMIT_STRUCTURE,
+          review_status: "ai_draft_pending",
+          overview: { ...AMIT_STRUCTURE.overview, score: null },
+          pointers: AMIT_STRUCTURE.pointers.map((pointer) => ({
+            ...pointer,
+            score: null,
+            score_status: "not_scored",
+          })),
+          pointer_review: { status: "scoring", report_created_at: ratingAt },
+        },
       }
-    : apiStructure
-      ? { ...fixture.report, structure: AMIT_STRUCTURE }
-      : fixture.report;
+    : coach
+      ? {
+          ...fixture.report,
+          structure: { ...AMIT_STRUCTURE, brain4: AMIT_BRAIN4 },
+        }
+      : apiStructure
+        ? { ...fixture.report, structure: AMIT_STRUCTURE }
+        : fixture.report;
   const FIXTURE_DURATION_MS = fixture.transcript.duration_ms;
   const audio = useRef<HTMLAudioElement>(null);
   // Like the live studio: a light report sheet unless the app is dark.

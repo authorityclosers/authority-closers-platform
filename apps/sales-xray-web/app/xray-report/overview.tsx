@@ -32,6 +32,7 @@ import { brain4Band, brain4Highlights, type Brain4View } from "./brain4";
 import { MoneyBag, TargetArrow } from "./icons";
 import {
   scoreBand,
+  ratingNote,
   scoringNote,
   type OutcomeKind,
   type Stat,
@@ -615,6 +616,12 @@ export function OverviewScore({
     rubric === "brain4_beta" && view.brain4 && !view.illustrative
       ? view.brain4
       : null;
+  // A Brain 4.0 organisation's call with no score yet (owner, 14 Dec 2026): the
+  // top says it is rating the 18 skills, never a "–/100" ring.
+  const rating =
+    rubric === "brain4_beta" && !coach && !score && !view.illustrative
+      ? ratingNote(view.scoring)
+      : null;
   const { strength, improvement } = coach
     ? brain4Highlights(coach)
     : view.overview;
@@ -638,6 +645,11 @@ export function OverviewScore({
         {scores && coach ? (
           <>
             <CoachScore view={coach} />
+            <hr className={styles.rule} />
+          </>
+        ) : scores && rating ? (
+          <>
+            <CoachPending note={rating} />
             <hr className={styles.rule} />
           </>
         ) : scores ? (
@@ -866,6 +878,22 @@ const AREA: Record<string, string> = {
 };
 
 /** The AI coaching score: each area's plain mean of its rated skills (1-5); no total. */
+/** The top while the 18-skill read is on its way, or did not come. */
+function CoachPending({ note }: { note: { title: string; body: string } }) {
+  return (
+    <div
+      className={`${styles.score} ${styles.neutral}`}
+      data-xray-coach-score="pending"
+    >
+      <span className={styles.eyebrow}>AI Coaching Score</span>
+      <p className={styles.body}>{note.body}</p>
+      <span className={`${styles.pill} ${styles.scoreBadge}`}>
+        {note.title}
+      </span>
+    </div>
+  );
+}
+
 function CoachScore({ view }: { view: Brain4View }) {
   return (
     <>
