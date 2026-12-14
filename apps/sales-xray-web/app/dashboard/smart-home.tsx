@@ -79,6 +79,7 @@ export function SmartCounter({
     </div>
   ) : (
     <Link
+      data-sx-feature="home_smart_counter"
       className={styles.counter}
       href={href}
       data-card={id}
@@ -207,6 +208,7 @@ export function TickMark({
   return (
     <label className={styles.tick}>
       <input
+        data-sx-feature="home_smart_change"
         type="checkbox"
         aria-label={label}
         checked={checked}
@@ -231,6 +233,7 @@ export function CallMark({
 }) {
   return (
     <Link
+      data-sx-feature="home_smart_click"
       className={styles.call}
       href={href}
       aria-label={label}
@@ -397,7 +400,11 @@ export function DoneToday({
       <ul className={styles.done}>
         {figures.map((figure) => (
           <li key={figure.key}>
-            <Link href={figure.href} data-done={figure.key}>
+            <Link
+              data-sx-feature="home_smart_link_open"
+              href={figure.href}
+              data-done={figure.key}
+            >
               <span className={styles.doneLabel}>
                 <Words text={figure.label} end={<Go />} />
               </span>

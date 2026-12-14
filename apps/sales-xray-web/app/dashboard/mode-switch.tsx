@@ -7,6 +7,8 @@
  * group. No motion when the person asks for less.
  */
 
+import { controlChoiceValue } from "../ui/kit";
+import { trackControlChange } from "../telemetry-controls";
 import { UserRound, UsersRound } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 
@@ -36,6 +38,11 @@ export function ModeSwitch({
   const [moved, setMoved] = useState(false);
   const pick = (next: HomeMode) => {
     if (next === value) return;
+    trackControlChange(
+      "home_scope_select",
+      "change",
+      controlChoiceValue(["team", "mine"], next),
+    );
     tick();
     setMoved(true);
     onChange(next);
@@ -72,6 +79,9 @@ export function ModeSwitch({
         const chosen = mode.key === value;
         return (
           <button
+            data-sx-feature="home_scope_select"
+            data-sx-value={controlChoiceValue(["team", "mine"], mode.key)}
+            data-sx-kind="managed"
             key={mode.key}
             ref={(node) => {
               buttons.current[index] = node;

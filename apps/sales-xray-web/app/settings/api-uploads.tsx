@@ -112,6 +112,7 @@ export function ApiUploadsSwitch() {
       title={notice.title}
       tools={
         <Button
+          data-sx-feature="settings_api_uploads_turn_on"
           variant={on ? "secondary" : "primary"}
           disabled={busy}
           onClick={() => choose(on ? "withdrawn" : "granted")}

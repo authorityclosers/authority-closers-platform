@@ -134,6 +134,7 @@ export function CalmRail({
           const upload = area.key === "calls" && area.label !== "Calls";
           return (
             <ScreenLink
+              data-sx-feature="shell_calm_rail"
               key={area.key}
               className={styles.railItem}
               href={area.href}
@@ -176,6 +177,7 @@ export function CalmRail({
         <div className={styles.railFoot}>
           {news ? (
             <button
+              data-sx-feature="shell_calm_rail_foot"
               type="button"
               className={styles.railFootItem}
               onClick={(event) => news.open(event.currentTarget)}
@@ -198,6 +200,7 @@ export function CalmRail({
           ) : null}
           {news ? (
             <Link
+              data-sx-feature="shell_calm_rail_help"
               className={styles.railFootItem}
               href="/settings/help"
               prefetch={false}
@@ -221,6 +224,7 @@ export function CalmRail({
           ) : null}
           {account ? (
             <Link
+              data-sx-feature="shell_calm_rail_click"
               className={styles.railFootItem}
               href={account.href}
               onClick={account.onClick}

@@ -1,5 +1,6 @@
 "use client";
 
+import { controlChoiceValue } from "./ui/kit";
 import {
   Bug,
   ChartNoAxesCombined,
@@ -325,6 +326,7 @@ export function AccountSettings({
             </div>
             {onClose ? (
               <button
+                data-sx-feature="account_settings_close_settings"
                 type="button"
                 className={styles.close}
                 aria-label="Close settings"
@@ -343,6 +345,19 @@ export function AccountSettings({
           >
             {SECTIONS.map(({ id, label, icon: Icon }) => (
               <button
+                data-sx-feature="account_settings_open"
+                data-sx-value={controlChoiceValue(
+                  [
+                    "general",
+                    "profile",
+                    "usage",
+                    "billing",
+                    "security",
+                    "help",
+                  ],
+                  id,
+                )}
+                data-sx-kind="change"
                 key={id}
                 ref={(node) => {
                   tabs.current[id] = node;
@@ -398,6 +413,7 @@ export function AccountSettings({
           action={
             profile.state === "ready" && !editing ? (
               <button
+                data-sx-feature="account_settings_edit_details"
                 type="button"
                 className={styles.secondary}
                 onClick={() => setEditing(true)}
@@ -421,6 +437,7 @@ export function AccountSettings({
                     : "A profile update may have been saved, but its status could not be confirmed. Refresh before editing again."}
               </p>
               <button
+                data-sx-feature="account_settings_refresh_profile"
                 type="button"
                 className={styles.secondary}
                 onClick={retry}
@@ -466,6 +483,7 @@ export function AccountSettings({
               </div>
               <div className={styles.rowControl}>
                 <button
+                  data-sx-feature="account_settings_top_up_minutes"
                   type="button"
                   className={styles.secondary}
                   onClick={() => {
@@ -542,6 +560,7 @@ export function AccountSettings({
             hint="End your Sales X-Ray session on this device."
           >
             <button
+              data-sx-feature="account_settings_sign_out"
               type="button"
               className={styles.danger}
               disabled={signingOut}
@@ -578,6 +597,7 @@ export function AccountSettings({
             hint="Say what went wrong here in the app. The team sees it at once, and Your reports shows when it's fixed."
           >
             <button
+              data-sx-feature="account_settings_report_a_problem"
               type="button"
               className={styles.secondary}
               onClick={() => openBugReport()}
@@ -591,6 +611,7 @@ export function AccountSettings({
             hint="Questions about a call, a report or your account? Write to the Authority Closers team."
           >
             <a
+              data-sx-feature="account_settings_email_support"
               className={styles.secondary}
               href="mailto:support@authorityclosers.com"
             >
@@ -672,6 +693,7 @@ function Pane({
         <div className={styles.paneHead}>
           {only ? null : (
             <button
+              data-sx-feature="account_settings_back_to_settings"
               type="button"
               className={styles.back}
               aria-label="Back to settings"
@@ -754,6 +776,7 @@ function CallActivitySummary({ variant }: { variant: "page" | "dialog" }) {
         hint="Saved calls and analysis activity in your selected workspace."
       >
         <Link
+          data-sx-feature="account_settings_open_dashboard"
           className={styles.secondary}
           href="/dashboard"
           replace={variant === "dialog"}
@@ -830,7 +853,12 @@ function ActivityReadStatus({
   return (
     <div className={styles.error} role="alert">
       <p>{label} could not be loaded.</p>
-      <button type="button" className={styles.secondary} onClick={onRetry}>
+      <button
+        data-sx-feature="account_settings_reload_activity"
+        type="button"
+        className={styles.secondary}
+        onClick={onRetry}
+      >
         <RefreshCw size={15} aria-hidden="true" /> Reload activity
       </button>
     </div>
@@ -846,6 +874,7 @@ function FirstCallGuideRow({ onStart }: { onStart?: () => void }) {
       hint="Turn it on to start it again on New analysis. It's kept on this device."
     >
       <button
+        data-sx-feature="account_settings_first_call_guide"
         type="button"
         role="switch"
         aria-label="First call guide"
@@ -1041,6 +1070,7 @@ export function ProfileForm({
       <label>
         <span>Full name</span>
         <input
+          data-sx-feature="account_settings_name"
           value={name}
           autoComplete="name"
           maxLength={120}
@@ -1050,6 +1080,7 @@ export function ProfileForm({
       <label>
         <span>Country or region</span>
         <Picker
+          data-sx-feature="account_settings_country_or_region"
           title="Country or region"
           value={country}
           options={COUNTRIES.map((choice) => ({
@@ -1062,6 +1093,7 @@ export function ProfileForm({
       <label>
         <span>Phone number</span>
         <input
+          data-sx-feature="account_settings_phone"
           value={phone}
           inputMode="tel"
           autoComplete="tel"
@@ -1084,6 +1116,7 @@ export function ProfileForm({
       <div className={styles.actions}>
         {refreshReason ? (
           <button
+            data-sx-feature="account_settings_check_latest"
             type="button"
             className={styles.secondary}
             disabled={saving || checkingLatest}
@@ -1093,6 +1126,8 @@ export function ProfileForm({
           </button>
         ) : null}
         <button
+          data-sx-feature="account_settings_save_details"
+          data-sx-kind="submit"
           type="submit"
           className={styles.primary}
           disabled={saving || checkingLatest || refreshReason !== null}
@@ -1100,6 +1135,7 @@ export function ProfileForm({
           {saving ? "Saving…" : "Save details"}
         </button>
         <button
+          data-sx-feature="account_settings_cancel"
           type="button"
           className={styles.secondary}
           disabled={saving || checkingLatest}
@@ -1466,6 +1502,7 @@ export function PlanAndBillingPane({
         <div className={styles.actions}>
           {purchasesAllowed ? (
             <Link
+              data-sx-feature="account_settings_plans_open"
               className={styles.primary}
               href="/plans"
               replace={variant === "dialog"}
@@ -1483,6 +1520,7 @@ export function PlanAndBillingPane({
                 </p>
                 <div className={styles.actions}>
                   <button
+                    data-sx-feature="account_settings_yes_stop_renewal"
                     type="button"
                     className={styles.danger}
                     disabled={busy || !onCancel}
@@ -1491,6 +1529,7 @@ export function PlanAndBillingPane({
                     Yes, stop renewal
                   </button>
                   <button
+                    data-sx-feature="account_settings_keep_renewal"
                     type="button"
                     className={styles.secondary}
                     disabled={busy}
@@ -1502,6 +1541,7 @@ export function PlanAndBillingPane({
               </div>
             ) : (
               <button
+                data-sx-feature="account_settings_cancel_renewal"
                 type="button"
                 className={styles.secondary}
                 disabled={busy || status !== "ready" || !canCancel || !onCancel}
@@ -1532,6 +1572,7 @@ export function PlanAndBillingPane({
         <div className={styles.billingCardHead}>
           <h3>Analysis time</h3>
           <Link
+            data-sx-feature="account_settings_analyse_a_call"
             className={styles.secondary}
             href="/analysis/new"
             replace={variant === "dialog"}
@@ -1577,6 +1618,7 @@ export function PlanAndBillingPane({
                     · {pack.audience}
                   </p>
                   <button
+                    data-sx-feature="account_settings_top_up_min"
                     type="button"
                     className={styles.secondary}
                     disabled={busy || !onBuyTopUp}
@@ -1630,6 +1672,7 @@ export function PlanAndBillingPane({
                       <td data-label="Documents">
                         {document.invoiceHref ? (
                           <a
+                            data-sx-feature="account_settings_invoice"
                             href={document.invoiceHref}
                             className={styles.muted}
                           >
@@ -1641,6 +1684,7 @@ export function PlanAndBillingPane({
                           : null}
                         {document.receiptHref ? (
                           <a
+                            data-sx-feature="account_settings_receipt"
                             href={document.receiptHref}
                             className={styles.muted}
                           >

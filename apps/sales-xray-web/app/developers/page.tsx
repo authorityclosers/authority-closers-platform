@@ -66,7 +66,9 @@ function Section({
   return (
     <section id={id} aria-labelledby={`${id}-title`} className={styles.section}>
       <h2 id={`${id}-title`}>
-        <a href={`#${id}`}>{title}</a>
+        <a data-sx-feature="developers_section_link_open" href={`#${id}`}>
+          {title}
+        </a>
       </h2>
       {children}
     </section>
@@ -86,11 +88,19 @@ export default function DevelopersPage() {
   return (
     <main className={styles.page}>
       <header className={styles.top}>
-        <Link className={styles.brand} href="/">
+        <Link
+          data-sx-feature="developers_main_sales_x_ray"
+          className={styles.brand}
+          href="/"
+        >
           Sales X-Ray
         </Link>
         <span className={styles.crumb}>Developers</span>
-        <Link className={styles.openApp} href="/settings/developers">
+        <Link
+          data-sx-feature="developers_main_open_settings_developers"
+          className={styles.openApp}
+          href="/settings/developers"
+        >
           Open Settings → Developers
         </Link>
       </header>
@@ -100,12 +110,22 @@ export default function DevelopersPage() {
           <ul>
             {TOC.map((item) => (
               <li key={item.id}>
-                <a href={`#${item.id}`}>{item.label}</a>
+                <a
+                  data-sx-feature="developers_main_link_open"
+                  href={`#${item.id}`}
+                >
+                  {item.label}
+                </a>
                 {item.children ? (
                   <ul>
                     {item.children.map((child) => (
                       <li key={child.id}>
-                        <a href={`#${child.id}`}>{child.label}</a>
+                        <a
+                          data-sx-feature="developers_main_link_open"
+                          href={`#${child.id}`}
+                        >
+                          {child.label}
+                        </a>
                       </li>
                     ))}
                   </ul>
@@ -129,7 +149,7 @@ export default function DevelopersPage() {
             </p>
             <ul className={styles.cards}>
               <li>
-                <a href="#api">
+                <a data-sx-feature="developers_main_rest_api" href="#api">
                   <strong>REST API</strong>
                   <span>
                     Calls, facts and leads over HTTPS with an API key.
@@ -137,7 +157,7 @@ export default function DevelopersPage() {
                 </a>
               </li>
               <li>
-                <a href="#webhooks">
+                <a data-sx-feature="developers_main_webhooks" href="#webhooks">
                   <strong>Webhooks</strong>
                   <span>
                     Signed events when an analysis is ready or a lead changes.
@@ -145,7 +165,7 @@ export default function DevelopersPage() {
                 </a>
               </li>
               <li>
-                <a href="#mcp">
+                <a data-sx-feature="developers_main_ai_assistants" href="#mcp">
                   <strong>AI assistants</strong>
                   <span>An MCP server for Claude, Cursor and VS Code.</span>
                 </a>
@@ -157,8 +177,13 @@ export default function DevelopersPage() {
             <ol className={styles.steps}>
               <li>
                 <strong>Make a key.</strong> In Sales X-Ray open{" "}
-                <Link href="/settings/developers">Settings → Developers</Link>,
-                choose <b>New key</b>, give it a name and only the permissions
+                <Link
+                  data-sx-feature="developers_main_settings_developers"
+                  href="/settings/developers"
+                >
+                  Settings → Developers
+                </Link>
+                , choose <b>New key</b>, give it a name and only the permissions
                 it needs, and copy it. It is shown once.
               </li>
               <li>
@@ -441,7 +466,11 @@ export default function DevelopersPage() {
               </li>
               <li>
                 <strong>Download</strong>{" "}
-                <a href="/developers/sx.py" download>
+                <a
+                  data-sx-feature="developers_main_sx_py"
+                  href="/developers/sx.py"
+                  download
+                >
                   sx.py
                 </a>{" "}
                 and note where you saved it.

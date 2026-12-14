@@ -55,6 +55,7 @@ export function CallCoachingStory({ coaching }: { coaching: CallCoaching }) {
     return (
       <Panel title={CALL.title}>
         <Empty
+          data-sx-feature="coaching_call_not_ready_open"
           icon={FileSearch}
           title={CALL.notReady}
           text={CALL.notReadyText}
@@ -103,7 +104,12 @@ export function CallCoachingStory({ coaching }: { coaching: CallCoaching }) {
             <StoryCard>
               <p className={styles.momentNote}>
                 {WHY.noTimestamp}{" "}
-                <Link href={report.href}>{CALL.openReport}</Link>
+                <Link
+                  data-sx-feature="coaching_call_open_report"
+                  href={report.href}
+                >
+                  {CALL.openReport}
+                </Link>
               </p>
             </StoryCard>
           )}
@@ -127,6 +133,7 @@ export function CallCoachingStory({ coaching }: { coaching: CallCoaching }) {
         <Panel title={CALL.keepGoing}>
           <List label={CALL.keepGoing}>
             <Row
+              data-sx-feature="coaching_call_title"
               icon={
                 coaching.sandbox ? (
                   <Users size={15} aria-hidden="true" />
@@ -144,12 +151,14 @@ export function CallCoachingStory({ coaching }: { coaching: CallCoaching }) {
             />
             {coaching.sandbox && coaching.rep_person_id ? (
               <Row
+                data-sx-feature="coaching_call_row"
                 icon={<GraduationCap size={15} aria-hidden="true" />}
                 title={CALL.repAcross(coaching.rep_name ?? null)}
                 href={`/coaching?person=${coaching.rep_person_id}`}
               />
             ) : (
               <Row
+                data-sx-feature="coaching_call_mine_across"
                 icon={<GraduationCap size={15} aria-hidden="true" />}
                 title={CALL.mineAcross}
                 href="/coaching"

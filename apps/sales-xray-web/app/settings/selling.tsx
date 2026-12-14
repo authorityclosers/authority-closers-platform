@@ -67,11 +67,20 @@ function Line({
         <span>{children}</span>
       </span>
       {onAction && action ? (
-        <button type="button" className={styles.noteAction} onClick={onAction}>
+        <button
+          data-sx-feature="settings_selling_note"
+          type="button"
+          className={styles.noteAction}
+          onClick={onAction}
+        >
           {action}
         </button>
       ) : href && action ? (
-        <Link href={href} className={styles.noteAction}>
+        <Link
+          data-sx-feature="settings_selling_note"
+          href={href}
+          className={styles.noteAction}
+        >
           {action}
         </Link>
       ) : null}

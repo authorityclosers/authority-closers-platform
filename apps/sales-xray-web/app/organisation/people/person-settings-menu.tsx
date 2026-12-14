@@ -26,6 +26,7 @@ export function PersonSettingsMenu({
   return (
     <>
       <button
+        data-sx-feature="org_people_person_settings_open"
         type="button"
         className={styles.iconButton}
         aria-label={`Settings for ${name}`}
@@ -34,7 +35,13 @@ export function PersonSettingsMenu({
       >
         <MoreHorizontal size={21} aria-hidden />
       </button>
-      <Sheet open={open} onClose={onClose} title={title} footer={footer}>
+      <Sheet
+        data-sx-feature="org_people_person_settings_sheet"
+        open={open}
+        onClose={onClose}
+        title={title}
+        footer={footer}
+      >
         {children}
       </Sheet>
     </>

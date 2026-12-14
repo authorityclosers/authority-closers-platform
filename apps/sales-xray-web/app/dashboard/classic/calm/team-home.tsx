@@ -127,7 +127,9 @@ function HomeLead({
         {initials(name)}
       </span>
       <div className={styles.leadName}>
-        <Link href={leadUrl(lead)}>{name}</Link>
+        <Link data-sx-feature="home_team_lead_open" href={leadUrl(lead)}>
+          {name}
+        </Link>
         <span
           title={[lead.interest, lead.source_label].filter(Boolean).join(" · ")}
         >
@@ -151,6 +153,7 @@ function HomeLead({
       <div className={styles.callCell}>
         {lead.phone_last4 || lead.phone ? (
           <Link
+            data-sx-feature="home_team_call"
             className={styles.call}
             href={leadUrl(lead, true)}
             data-primary={primary || undefined}
@@ -210,10 +213,11 @@ function SetupCard({
           {steps.filter(([done]) => done).length} of {steps.length} done
         </p>
       </div>
-      <Link href={next[2]}>
+      <Link data-sx-feature="home_team_setup_next" href={next[2]}>
         {next[1]} <ChevronRight size={14} aria-hidden="true" />
       </Link>
       <button
+        data-sx-feature="home_team_skip_for_now"
         type="button"
         onClick={() => {
           try {
@@ -310,10 +314,16 @@ export function CalmTeamHome({
       <section className={styles.alerts} aria-label="Needs you now">
         <header>
           <h2>Needs you now</h2>
-          <Link href="/leads/alerts">All alerts</Link>
+          <Link data-sx-feature="home_team_all_alerts" href="/leads/alerts">
+            All alerts
+          </Link>
         </header>
         {missed ? (
-          <Link className={styles.alert} href="/leads/alerts?kind=missed_call">
+          <Link
+            data-sx-feature="home_team_missed_calls"
+            className={styles.alert}
+            href="/leads/alerts?kind=missed_call"
+          >
             <span data-tone="rose">{missed}</span>
             <div>
               <b>Missed calls</b>
@@ -323,6 +333,7 @@ export function CalmTeamHome({
         ) : null}
         {unassigned ? (
           <Link
+            data-sx-feature="home_team_leads_with_no_person"
             className={styles.alert}
             href="/leads?tab=all&stage=open&who=unassigned&side=inbound"
           >
@@ -363,6 +374,7 @@ export function CalmTeamHome({
             }}
           />
           <button
+            data-sx-feature="home_team_picking"
             className={styles.day}
             type="button"
             aria-haspopup="dialog"
@@ -426,6 +438,9 @@ export function CalmTeamHome({
               }}
             >
               <button
+                data-sx-feature="home_team_never_called"
+                data-sx-value="first"
+                data-sx-kind="change"
                 type="button"
                 role="tab"
                 data-tab="first"
@@ -444,6 +459,9 @@ export function CalmTeamHome({
                 )}
               </button>
               <button
+                data-sx-feature="home_team_reports_ready"
+                data-sx-value="reports"
+                data-sx-kind="change"
                 type="button"
                 role="tab"
                 data-tab="reports"
@@ -464,13 +482,17 @@ export function CalmTeamHome({
             )}
             {tab === "reports" ? (
               <Link
+                data-sx-feature="home_team_all_calls"
                 className={styles.allReports}
                 href="/analysis/calls?tab=ready"
               >
                 All calls <ChevronRight size={16} aria-hidden="true" />
               </Link>
             ) : (
-              <Link href={TO_CALL_TODAY}>
+              <Link
+                data-sx-feature="home_team_to_call_today"
+                href={TO_CALL_TODAY}
+              >
                 To call today{queue ? ` · ${queue.toCall}` : ""}
                 <ChevronRight size={16} aria-hidden="true" />
               </Link>
@@ -556,7 +578,11 @@ export function CalmTeamHome({
             </div>
           </section>
           <div className={styles.figures}>
-            <Link className={styles.figure} href="/leads?view=all&who=team">
+            <Link
+              data-sx-feature="home_team_figure"
+              className={styles.figure}
+              href="/leads?view=all&who=team"
+            >
               <h2>
                 <ContactRound size={15} aria-hidden="true" />{" "}
                 {day ? "New leads" : "Leads today"}
@@ -570,7 +596,12 @@ export function CalmTeamHome({
                     : `${delta > 0 ? "Up" : "Down"} ${Math.abs(delta)} from ${day ? "previous day" : "yesterday"}`}
               </small>
             </Link>
-            <Link className={styles.figure} data-tone="violet" href="/growth">
+            <Link
+              data-sx-feature="home_team_growth_open"
+              className={styles.figure}
+              data-tone="violet"
+              href="/growth"
+            >
               <h2>
                 <CircleCheck size={15} aria-hidden="true" /> Bookings
               </h2>
@@ -596,12 +627,19 @@ export function CalmTeamHome({
             <section className={styles.followUps}>
               <header>
                 <h2>Follow-ups due</h2>
-                <Link href={TO_CALL_TODAY}>
+                <Link
+                  data-sx-feature="home_team_to_call_today"
+                  href={TO_CALL_TODAY}
+                >
                   To call today <ChevronRight size={14} aria-hidden="true" />
                 </Link>
               </header>
               {queue.followUps.slice(0, 3).map(({ lead, at }) => (
-                <Link key={lead.lead_id} href={leadUrl(lead)}>
+                <Link
+                  data-sx-feature="home_team_lead_open"
+                  key={lead.lead_id}
+                  href={leadUrl(lead)}
+                >
                   {displayName(lead.name)}{" "}
                   <time dateTime={at}>{timeLabel(at)}</time>
                 </Link>

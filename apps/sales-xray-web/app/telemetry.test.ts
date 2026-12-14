@@ -254,7 +254,10 @@ it("names pages by their templates, never their ids, and bands reads and screens
   expect(routeTemplate("/organisation/people/abc")).toBe(
     "/organisation/people/[personId]",
   );
-  expect(routeTemplate("/login")).toBeNull();
+  expect(routeTemplate("/login")).toBe("/login");
+  expect(routeTemplate("/settings/group/some_group")).toBe(
+    "/settings/group/[group]",
+  );
   expect(routeTemplate("/analysis/calls/a/b")).toBeNull();
   expect(readBand(4_999)).toBe("under_5s");
   expect(readBand(5_000)).toBe("5_30s");
@@ -289,7 +292,9 @@ it("says how capable the device and network are, and the app's version", () => {
   expect(screenOf("/leads")).toBe("leads");
   expect(screenOf("/leads", "?lead=abc")).toBe("lead");
   expect(screenOf("/analysis/calls/3f2b7d10-aaaa")).toBe("report");
-  expect(screenOf("/login")).toBe("other");
+  expect(screenOf("/login")).toBe("signin");
+  expect(screenOf("/ask-dipak")).toBe("askdipak");
+  expect(screenOf("/reports")).toBe("reports");
 });
 
 it("carries where an event ran and stops automatic capture when nothing is recorded", async () => {

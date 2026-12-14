@@ -164,6 +164,7 @@ export function ReviewRoute() {
             </p>
             {problem.status === 403 ? null : (
               <button
+                data-sx-feature="review_home_try_again"
                 type="button"
                 className={styles.navBtn}
                 onClick={() => setRound((value) => value + 1)}
@@ -184,7 +185,11 @@ export function ReviewRoute() {
                   is a human label in the gold set.
                 </p>
               </div>
-              <Link className={styles.barChip} href="/review/figures">
+              <Link
+                data-sx-feature="review_home_figures"
+                className={styles.barChip}
+                href="/review/figures"
+              >
                 <BarChart3 size={14} aria-hidden="true" /> Figures
               </Link>
             </div>
@@ -217,6 +222,7 @@ export function ReviewRoute() {
             </div>
             {next ? (
               <button
+                data-sx-feature="review_home_start_reviewing"
                 type="button"
                 className={styles.start}
                 onClick={() => open(next.assignment_id)}
@@ -239,6 +245,7 @@ export function ReviewRoute() {
                   {queue.items.map((item) => (
                     <li key={item.assignment_id}>
                       <a
+                        data-sx-feature="review_home_link_open"
                         className={styles.row}
                         href={`#call=${item.assignment_id}`}
                         onClick={(event) => {

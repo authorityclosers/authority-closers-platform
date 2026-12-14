@@ -117,6 +117,7 @@ export function Slides({
         <div className={styles.dots}>
           {names.map((name, at) => (
             <button
+              data-sx-feature="home_slides_go"
               key={name}
               type="button"
               className={styles.dot}

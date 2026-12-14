@@ -52,6 +52,7 @@ function Time({ ms, onSeek }: { ms: number; onSeek: (ms: number) => void }) {
     return <span className={styles.time}>{formatClock(ms)}</span>;
   return (
     <button
+      data-sx-feature="report_raw_data_seek"
       type="button"
       className={styles.time}
       onClick={() => onSeek(ms)}
@@ -241,17 +242,33 @@ export function ReportRawData({
           <label className={styles.search}>
             <Search size={14} aria-hidden="true" />
             <input
+              data-sx-feature="report_raw_data_search"
+              data-sx-search=""
+              data-sx-results={
+                questions.length +
+                numbers.length +
+                price.length +
+                findings.length
+              }
               value={query}
               placeholder="Search questions, numbers and findings"
               aria-label="Search the raw data"
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-          <button type="button" onClick={exportJson}>
+          <button
+            data-sx-feature="report_raw_data_json"
+            type="button"
+            onClick={exportJson}
+          >
             <Download size={14} aria-hidden="true" />
             JSON
           </button>
-          <button type="button" onClick={exportCsv}>
+          <button
+            data-sx-feature="report_raw_data_csv"
+            type="button"
+            onClick={exportCsv}
+          >
             <Download size={14} aria-hidden="true" />
             CSV
           </button>

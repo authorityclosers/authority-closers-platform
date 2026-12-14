@@ -160,6 +160,7 @@ function Bubble({
           Not sent{message.error ? `: ${message.error}` : "."}
           {onRetry ? (
             <button
+              data-sx-feature="chats_thread_send_again"
               type="button"
               className={styles.retryButton}
               onClick={onRetry}
@@ -317,6 +318,7 @@ function Composer({
       {state.canWrite ? (
         <div className={styles.composeBox}>
           <textarea
+            data-sx-feature="chats_composer_message"
             aria-label="Write a reply"
             placeholder="Write a reply"
             rows={1}
@@ -332,6 +334,7 @@ function Composer({
             onKeyDown={onKey}
           />
           <button
+            data-sx-feature="chats_composer_send"
             type="button"
             className={styles.sendButton}
             aria-label="Send"
@@ -511,6 +514,7 @@ export function ThreadView({
     >
       <header className={styles.threadHead}>
         <button
+          data-sx-feature="chats_thread_back_to_chats"
           type="button"
           className={styles.backButton}
           aria-label="Back to chats"
@@ -535,6 +539,7 @@ export function ThreadView({
         ) : null}
         {leadId ? (
           <button
+            data-sx-feature="chats_thread_lead"
             type="button"
             className={styles.headAction}
             aria-pressed={leadShown}
@@ -586,7 +591,12 @@ export function ThreadView({
         ) : failed ? (
           <div className={styles.listEmpty}>
             <p className={styles.emptyTitle}>{failed}</p>
-            <button type="button" className={styles.linkButton} onClick={again}>
+            <button
+              data-sx-feature="chats_thread_try_again"
+              type="button"
+              className={styles.linkButton}
+              onClick={again}
+            >
               Try again
             </button>
           </div>

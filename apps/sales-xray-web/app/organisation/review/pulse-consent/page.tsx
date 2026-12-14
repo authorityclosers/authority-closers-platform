@@ -14,10 +14,19 @@ export default function Page() {
         <input type="hidden" name="tab" value="connections" />
         <input type="hidden" name="part" value="pulse" />
         <input type="hidden" name="pulse" value="connected" />
-        <button type="submit">Allow fictional link</button>
+        <button
+          data-sx-feature="org_review_pulse_consent_allow_fictional_link"
+          data-sx-kind="submit"
+          type="submit"
+        >
+          Allow fictional link
+        </button>
       </form>
       <p>
-        <Link href="/organisation/review?tab=connections&part=pulse&pulse=cancelled">
+        <Link
+          data-sx-feature="org_review_pulse_consent_cancel"
+          href="/organisation/review?tab=connections&part=pulse&pulse=cancelled"
+        >
           Cancel
         </Link>
       </p>

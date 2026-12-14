@@ -108,6 +108,7 @@ function Owner({
   return (
     <div className={styles.ownerField}>
       <button
+        data-sx-feature="chats_owner_picker_open"
         type="button"
         className={styles.ownerButton}
         aria-expanded={open}
@@ -117,8 +118,15 @@ function Owner({
         <small>{open ? "Close" : "Change"}</small>
       </button>
       {open ? (
-        <div className={styles.ownerPicker}>
+        <div
+          className={styles.ownerPicker}
+          data-sx-feature="chats_owner_picker"
+          data-sx-overlay=""
+        >
           <input
+            data-sx-feature="chats_owner_search"
+            data-sx-search=""
+            data-sx-results={others.length}
             ref={search}
             type="search"
             aria-label="Find a seller"
@@ -131,6 +139,7 @@ function Owner({
               {others.slice(0, PICK_SHOWN).map((rep) => (
                 <li key={rep.person_id}>
                   <button
+                    data-sx-feature="chats_owner_assign"
                     type="button"
                     disabled={busy}
                     onClick={() => void move(rep.person_id)}
@@ -198,6 +207,7 @@ function Notes({
       {detail.can_edit ? (
         <div className={styles.noteBox}>
           <textarea
+            data-sx-feature="chats_lead_add_a_note"
             aria-label="Add a note"
             placeholder="Add a note"
             rows={2}
@@ -207,6 +217,7 @@ function Notes({
           />
           {text.trim() ? (
             <button
+              data-sx-feature="chats_lead_save"
               type="button"
               className={styles.noteSave}
               disabled={busy}
@@ -267,6 +278,7 @@ export function LeadPanel({
 
   const close = (
     <button
+      data-sx-feature="chats_lead_close_the_lead"
       type="button"
       className={styles.panelClose}
       aria-label="Close the lead"
@@ -285,6 +297,7 @@ export function LeadPanel({
           <div className={styles.listEmpty}>
             <p className={styles.emptyTitle}>{failed}</p>
             <button
+              data-sx-feature="chats_lead_try_again"
               type="button"
               className={styles.linkButton}
               onClick={() => setRound((value) => value + 1)}
@@ -330,6 +343,7 @@ export function LeadPanel({
 
         {detail.phone ? (
           <Link
+            data-sx-feature="chats_lead_call"
             className={styles.callAction}
             href={`${leadHref}&call=1`}
             prefetch={false}
@@ -350,14 +364,22 @@ export function LeadPanel({
         <dl className={styles.facts}>
           {detail.phone ? (
             <Fact label="Phone">
-              <a href={`tel:${dialPhone(detail.phone)}`}>
+              <a
+                data-sx-feature="chats_lead_phone_call"
+                href={`tel:${dialPhone(detail.phone)}`}
+              >
                 {displayPhone(detail.phone)}
               </a>
             </Fact>
           ) : null}
           {detail.email ? (
             <Fact label="Email">
-              <a href={`mailto:${detail.email}`}>{detail.email}</a>
+              <a
+                data-sx-feature="chats_lead_email_open"
+                href={`mailto:${detail.email}`}
+              >
+                {detail.email}
+              </a>
             </Fact>
           ) : null}
           <Fact label="Came from">{sourceText(lead)}</Fact>
@@ -376,7 +398,12 @@ export function LeadPanel({
 
         <Notes detail={detail} onChanged={setDetail} />
 
-        <Link className={styles.panelLink} href={leadHref} prefetch={false}>
+        <Link
+          data-sx-feature="chats_lead_open_the_full_lead"
+          className={styles.panelLink}
+          href={leadHref}
+          prefetch={false}
+        >
           <ExternalLink size={14} aria-hidden="true" />
           Open the full lead
         </Link>
@@ -401,6 +428,7 @@ export function LeadSheetDialog({
 }) {
   return (
     <Sheet
+      data-sx-feature="chats_lead_lead_sheet"
       open={open}
       onClose={onClose}
       title="Lead"

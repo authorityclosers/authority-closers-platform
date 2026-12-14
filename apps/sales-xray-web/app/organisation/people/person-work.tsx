@@ -147,6 +147,7 @@ export function PersonWork({
           <p className={styles.failed}>
             <span>Recent activity didn&apos;t load.</span>
             <button
+              data-sx-feature="org_people_person_work_try_again"
               type="button"
               className={styles.retry}
               onClick={() => {
@@ -252,13 +253,19 @@ export function PersonWork({
       ) : (
         <p className={styles.quiet}>
           Calls, notes, messages and follow-ups will appear here.{" "}
-          <a className={styles.primary} href="/leads">
+          <a
+            data-sx-feature="org_people_person_work_open_leads"
+            className={styles.primary}
+            href="/leads"
+          >
             Open leads
           </a>
         </p>
       )}
       {shown < rows.length || page.next_before ? (
         <button
+          data-sx-feature="org_people_person_work_more"
+          data-sx-kind="more"
           className={styles.more}
           type="button"
           disabled={busy}

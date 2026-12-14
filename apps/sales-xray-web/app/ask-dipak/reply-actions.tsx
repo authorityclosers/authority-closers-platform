@@ -179,12 +179,18 @@ export function ReplyActions({
     <>
       <div className={css.replyActions} aria-label="Answer actions">
         {LISTEN_ON ? (
-          <button type="button" onClick={listen} aria-pressed={speaking}>
+          <button
+            data-sx-feature="askdipak_reply_actions_listen"
+            type="button"
+            onClick={listen}
+            aria-pressed={speaking}
+          >
             <Volume2 size={17} aria-hidden="true" />
             {speaking ? "Stop" : "Listen"}
           </button>
         ) : null}
         <button
+          data-sx-feature="askdipak_reply_save"
           type="button"
           disabled={saving || !onSave}
           aria-pressed={Boolean(message.saved)}
@@ -209,6 +215,7 @@ export function ReplyActions({
           {message.saved ? "Saved" : "Save"}
         </button>
         <button
+          data-sx-feature="askdipak_reply_actions_pin"
           type="button"
           disabled={!lesson || pinning || pinned}
           onClick={() => void pin()}
@@ -222,6 +229,7 @@ export function ReplyActions({
           {pinned ? "Pinned" : "Pin mission"}
         </button>
         <button
+          data-sx-feature="askdipak_reply_actions_more_answer_actions"
           type="button"
           onClick={() => setOpen(true)}
           aria-haspopup="dialog"
@@ -238,12 +246,14 @@ export function ReplyActions({
         </p>
       )}
       <Sheet
+        data-sx-feature="askdipak_reply_reply_actions_sheet"
         open={open}
         onClose={() => setOpen(false)}
         title="Reply actions"
         wide="center"
         footer={
           <Button
+            data-sx-feature="askdipak_reply_actions_copied"
             type="button"
             variant="secondary"
             aria-label={copied ? "Copied reply" : "Copy reply"}
@@ -268,6 +278,7 @@ export function ReplyActions({
           <div className={css.drawerNav} aria-label="Reply actions">
             {REPLY_ACTIONS.map(([label, , Icon], index) => (
               <button
+                data-sx-feature="askdipak_reply_action"
                 key={label}
                 type="button"
                 disabled={

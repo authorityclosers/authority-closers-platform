@@ -300,10 +300,16 @@ function Walkthrough({ search }: { search: string }) {
             This preview never opens {providerLabel(provider)}.
           </p>
           <div className={styles.actions}>
-            <button type="button" className={styles.primary} onClick={signedIn}>
+            <button
+              data-sx-feature="review_sign_in_continue_as_asha_example"
+              type="button"
+              className={styles.primary}
+              onClick={signedIn}
+            >
               Continue as Asha Example
             </button>
             <button
+              data-sx-feature="review_sign_in_back_to_sign_in"
               type="button"
               className={styles.secondary}
               onClick={() => show("signin")}
@@ -335,6 +341,7 @@ function Walkthrough({ search }: { search: string }) {
           </p>
           <div className={styles.actions}>
             <button
+              data-sx-feature="review_sign_in_start_again"
               type="button"
               className={styles.primary}
               onClick={() => show("signin")}
@@ -354,6 +361,19 @@ function Walkthrough({ search }: { search: string }) {
           <label className={styles.picker}>
             <span className={styles.srOnly}>Screen</span>
             <Picker
+              data-sx-feature="review_sign_in_screen"
+              telemetryValues={{
+                signin: "signin",
+                code: "code",
+                password: "password",
+                provider: "provider",
+                setup: "setup",
+                "setup-name": "setup_name",
+                "setup-business": "setup_business",
+                "setup-team": "setup_team",
+                "setup-first": "setup_first",
+                "setup-join": "setup_join",
+              }}
               title="Screen"
               value={screen === "done" ? null : screen}
               placeholder={screen === "done" ? "End of the preview" : undefined}

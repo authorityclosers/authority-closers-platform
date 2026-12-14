@@ -191,6 +191,7 @@ export function DealStands({
       ) : (
         <div className={styles.ctas}>
           <Link
+            data-sx-feature="report_deal_cta"
             className={styles.cta}
             href={
               prospectId
@@ -203,6 +204,7 @@ export function DealStands({
           </Link>
           {onOpenCoaching ? (
             <button
+              data-sx-feature="report_deal_open_coaching"
               type="button"
               className={styles.cta}
               onClick={onOpenCoaching}
@@ -211,7 +213,11 @@ export function DealStands({
               <ArrowRight size={14} aria-hidden="true" />
             </button>
           ) : (
-            <Link className={styles.cta} href="/coaching">
+            <Link
+              data-sx-feature="report_deal_coaching_open"
+              className={styles.cta}
+              href="/coaching"
+            >
               {DEAL.viewCoaching}
               <ArrowRight size={14} aria-hidden="true" />
             </Link>

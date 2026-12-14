@@ -29,6 +29,7 @@ export function CallLens({
 }) {
   return (
     <Link
+      data-sx-feature="ui_call_lens_capsule"
       className={styles.capsule}
       href={href}
       data-call-lens=""

@@ -138,6 +138,7 @@ function Screen({
         {actions}
         {/* Persona QA, 31 Oct 2026: a seller stuck on a setup screen can say so. */}
         <button
+          data-sx-feature="capture_setup_flow_report_a_problem"
           type="button"
           className={own.report}
           onClick={() =>
@@ -217,6 +218,7 @@ function ProfileStep({
       line="Your team sees who made each call, and Sales X-Ray uploads calls only for a seller with a name and phone number."
       actions={
         <Button
+          data-sx-feature="capture_setup_flow_save"
           variant="primary"
           disabled={!profile || saving}
           aria-busy={saving || undefined}
@@ -244,6 +246,7 @@ function ProfileStep({
           <label>
             <span>Your name</span>
             <input
+              data-sx-feature="capture_setup_flow_name"
               value={name}
               autoComplete="name"
               maxLength={200}
@@ -253,6 +256,7 @@ function ProfileStep({
           <label>
             <span>Your mobile number</span>
             <input
+              data-sx-feature="capture_setup_flow_option_98765_43210"
               value={phone}
               inputMode="tel"
               autoComplete="tel"
@@ -328,7 +332,11 @@ function ConsentStep({
         titleId={titleId}
         line="Calls upload by themselves in an organisation's workspace. Here, Sales X-Ray finds each lead call's recording on this phone, and you choose to upload it."
         actions={
-          <Button variant="primary" onClick={onAgreed}>
+          <Button
+            data-sx-feature="setup_consent_continue"
+            variant="primary"
+            onClick={onAgreed}
+          >
             Continue
           </Button>
         }
@@ -383,12 +391,17 @@ function ConsentStep({
       line="So every call with a lead gets its report, without you uploading it."
       actions={
         agreed ? (
-          <Button variant="primary" onClick={onAgreed}>
+          <Button
+            data-sx-feature="setup_consent_continue"
+            variant="primary"
+            onClick={onAgreed}
+          >
             Continue
           </Button>
         ) : (
           <>
             <Button
+              data-sx-feature="capture_setup_flow_i_agree"
               variant="primary"
               disabled={saving || !notice || !terms}
               aria-busy={saving || undefined}
@@ -397,6 +410,7 @@ function ConsentStep({
               I agree
             </Button>
             <Button
+              data-sx-feature="setup_consent_decline"
               variant="ghost"
               disabled={saving}
               onClick={() => void decline()}
@@ -423,7 +437,9 @@ function ConsentStep({
         // Someone who agreed sees their date and goes on; the words stay one
         // tap away instead of a second wall (phone personas, v1.21, 1 Nov 2026).
         <details className={own.agreedWords}>
-          <summary>Read what you agreed to</summary>
+          <summary data-sx-feature="capture_setup_flow_read_what_you_agreed">
+            Read what you agreed to
+          </summary>
           <div className={own.words}>
             <strong>{notice.title}</strong>
             <p>{notice.text}</p>
@@ -577,6 +593,7 @@ function RecordingsStep({
           <>
             {status.recorder?.switchTo ? (
               <Button
+                data-sx-feature="capture_setup_flow_choose_the_phone_app"
                 variant="primary"
                 onClick={() => {
                   void recorderOpen("defaultDialer").then((opened) => {
@@ -593,6 +610,7 @@ function RecordingsStep({
               </Button>
             ) : null}
             <Button
+              data-sx-feature="capture_setup_flow_continue_without_recordings"
               variant={status.recorder?.switchTo ? "ghost" : "primary"}
               onClick={onDone}
             >
@@ -676,6 +694,7 @@ function RecordingsStep({
     actions = (
       <>
         <Button
+          data-sx-feature="capture_setup_flow_open_call_recording_settings"
           variant="primary"
           onClick={() => {
             void setupOpen("recorder").then((opened) => {
@@ -698,6 +717,7 @@ function RecordingsStep({
           Open call recording settings
         </Button>
         <Button
+          data-sx-feature="capture_setup_flow_up_mark"
           variant="ghost"
           onClick={() => {
             void setupMark("recorder", true).then(() => refresh());
@@ -710,6 +730,7 @@ function RecordingsStep({
   else if (first === "folder")
     actions = (
       <Button
+        data-sx-feature="capture_setup_flow_choose_the_folder"
         variant="primary"
         disabled={busy}
         aria-busy={busy || undefined}
@@ -726,11 +747,16 @@ function RecordingsStep({
             scroll, so the test call felt forced). */}
         <span className={own.pair}>
           {!test || test.gaveUp ? (
-            <Button variant="primary" onClick={startTest}>
+            <Button
+              data-sx-feature="capture_setup_flow_start_test"
+              variant="primary"
+              onClick={startTest}
+            >
               {test ? "Test again" : "Open the dialer"}
             </Button>
           ) : null}
           <Button
+            data-sx-feature="capture_setup_flow_skip_the_test_call"
             variant="ghost"
             aria-label="Skip the test call"
             onClick={onSkip}
@@ -739,7 +765,12 @@ function RecordingsStep({
           </Button>
         </span>
         {test?.gaveUp && recorderOn ? (
-          <Button variant="ghost" disabled={busy} onClick={chooseFolder}>
+          <Button
+            data-sx-feature="capture_setup_flow_choose_the_folder_again"
+            variant="ghost"
+            disabled={busy}
+            onClick={chooseFolder}
+          >
             Choose the folder again
           </Button>
         ) : null}
@@ -747,7 +778,11 @@ function RecordingsStep({
     );
   else
     actions = (
-      <Button variant="primary" onClick={onDone}>
+      <Button
+        data-sx-feature="setup_recordings_continue"
+        variant="primary"
+        onClick={onDone}
+      >
         Continue
       </Button>
     );
@@ -862,6 +897,7 @@ function BackgroundStep({
           tried ? (
             <>
               <Button
+                data-sx-feature="capture_setup_flow_open_app_info"
                 variant="primary"
                 onClick={() => {
                   // App info itself: any key the phone doesn't know opens it.
@@ -872,12 +908,17 @@ function BackgroundStep({
               >
                 Open App info
               </Button>
-              <Button variant="ghost" onClick={skipBattery}>
+              <Button
+                data-sx-feature="setup_battery_skip"
+                variant="ghost"
+                onClick={skipBattery}
+              >
                 Skip for now
               </Button>
             </>
           ) : (
             <Button
+              data-sx-feature="capture_setup_flow_allow"
               variant="primary"
               onClick={() => {
                 setTried(true);
@@ -908,6 +949,7 @@ function BackgroundStep({
       actions={
         <>
           <Button
+            data-sx-feature="capture_setup_flow_open_autostart"
             variant="primary"
             onClick={() => {
               void setupOpen("autostart").then((opened) => {
@@ -926,7 +968,11 @@ function BackgroundStep({
           >
             Open Autostart
           </Button>
-          <Button variant="ghost" onClick={onDone}>
+          <Button
+            data-sx-feature="setup_autostart_skip"
+            variant="ghost"
+            onClick={onDone}
+          >
             Skip for now
           </Button>
         </>
@@ -1004,6 +1050,7 @@ function UploadsStep({
       actions={
         !facts.notifications ? (
           <Button
+            data-sx-feature="capture_setup_flow_allow_upload_notices"
             variant="primary"
             disabled={busy}
             onClick={() => {
@@ -1023,6 +1070,7 @@ function UploadsStep({
           </Button>
         ) : (
           <Button
+            data-sx-feature="capture_setup_flow_turn_uploads_on"
             variant="primary"
             disabled={busy}
             aria-busy={busy || undefined}
@@ -1036,6 +1084,8 @@ function UploadsStep({
       <label className={own.choice}>
         <span>Upload using</span>
         <Picker
+          data-sx-feature="capture_setup_flow_upload_using"
+          telemetryValues={["any", "wifi"]}
           title="Upload using"
           value={wifiOnly ? "wifi" : "any"}
           options={[
@@ -1205,15 +1255,24 @@ function DoneStep({
       actions={
         stuck ? (
           <>
-            <Button variant="primary" onClick={onRecordings}>
+            <Button
+              data-sx-feature="capture_setup_flow_set_up_recording"
+              variant="primary"
+              onClick={onRecordings}
+            >
               Set up recording
             </Button>
-            <Button variant="ghost" onClick={onLater}>
+            <Button
+              data-sx-feature="setup_complete_later"
+              variant="ghost"
+              onClick={onLater}
+            >
               Not now
             </Button>
           </>
         ) : failed && !saved ? (
           <Button
+            data-sx-feature="capture_setup_flow_try_again"
             variant="primary"
             onClick={() => {
               setFailed(false);
@@ -1224,6 +1283,7 @@ function DoneStep({
           </Button>
         ) : (
           <Button
+            data-sx-feature="capture_setup_flow_start_working"
             variant="primary"
             disabled={!personal && !saved}
             onClick={() => onDone(saved)}
@@ -1326,13 +1386,18 @@ function PhoneStep({
       titleId={titleId}
       line={words.line}
       actions={
-        <Button variant="primary" onClick={onDone}>
+        <Button
+          data-sx-feature="setup_phone_continue"
+          variant="primary"
+          onClick={onDone}
+        >
           Continue
         </Button>
       }
     >
       {words.play ? (
         <a
+          data-sx-feature="capture_setup_flow_play"
           className={own.link}
           href={PLAY_LISTING}
           target="_blank"
@@ -1587,6 +1652,7 @@ export function CaptureSetupFlow({
 
   return (
     <dialog
+      data-sx-feature="capture_setup_flow_page_dialog"
       ref={frame}
       className={styles.page}
       aria-labelledby={titleId}
@@ -1618,6 +1684,7 @@ export function CaptureSetupFlow({
           ) : null
         ) : (
           <button
+            data-sx-feature="capture_setup_flow_close_call_capture_setup"
             type="button"
             className={styles.close}
             aria-label="Close call capture setup"
@@ -1635,14 +1702,22 @@ export function CaptureSetupFlow({
       {screen}
       {!required && step !== "done" ? (
         <div className={own.skip}>
-          <Button variant="ghost" onClick={next}>
+          <Button
+            data-sx-feature="capture_setup_flow_skip"
+            variant="ghost"
+            onClick={next}
+          >
             Skip
           </Button>
         </div>
       ) : null}
       {switchBack ? (
         <div className={own.skip}>
-          <Button variant="ghost" onClick={switchBack.run}>
+          <Button
+            data-sx-feature="capture_setup_flow_switch_back_to"
+            variant="ghost"
+            onClick={switchBack.run}
+          >
             Switch back to {switchBack.name}
           </Button>
         </div>

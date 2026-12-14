@@ -67,6 +67,7 @@ function ItemRow({
       ) : null}
       {item.what.sources.length > 2 ? (
         <button
+          data-sx-feature="report_worked_didnt_more"
           type="button"
           className={`${styles.more} ${styles.clipToggle}`}
           aria-controls={clipsId}
@@ -126,7 +127,11 @@ function Recurring({ callId }: { callId: string | null }) {
   return (
     <p className={styles.recurring}>
       {DEAL.recurring}{" "}
-      <Link className={styles.link} href={issue.href}>
+      <Link
+        data-sx-feature="report_worked_didnt_link_open"
+        className={styles.link}
+        href={issue.href}
+      >
         {DEAL.viewCoachingShort}
         <ArrowRight size={13} aria-hidden="true" />
       </Link>

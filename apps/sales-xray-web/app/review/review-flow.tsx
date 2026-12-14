@@ -315,10 +315,16 @@ export function ReviewFlow({
           <h2>This review didn&apos;t open</h2>
           <p className={styles.muted}>{failed}</p>
           <div className={styles.inline}>
-            <button type="button" className={styles.navBtn} onClick={load}>
+            <button
+              data-sx-feature="review_flow_try_again"
+              type="button"
+              className={styles.navBtn}
+              onClick={load}
+            >
               Try again
             </button>
             <button
+              data-sx-feature="review_flow_back_to_the_queue"
               type="button"
               className={styles.navBtn}
               onClick={onFinished}
@@ -367,6 +373,7 @@ export function ReviewFlow({
       <div className={styles.top}>
         <div className={styles.topLine}>
           <button
+            data-sx-feature="review_flow_back_to_the_review"
             type="button"
             onClick={onFinished}
             aria-label="Back to the review queue"
@@ -376,6 +383,7 @@ export function ReviewFlow({
           <span className={styles.callName}>{name}</span>
           {playing !== null ? (
             <button
+              data-sx-feature="review_flow_pause_the_recording"
               type="button"
               onClick={() => audio.current?.pause()}
               aria-label="Pause the recording"
@@ -430,6 +438,7 @@ export function ReviewFlow({
         {index >= total ? (
           <div className={styles.nav}>
             <button
+              data-sx-feature="review_flow_back"
               type="button"
               className={styles.navBtn}
               onClick={() => go(total - 1)}
@@ -438,6 +447,7 @@ export function ReviewFlow({
             </button>
             <span />
             <button
+              data-sx-feature="review_flow_next_call"
               type="button"
               className={styles.navBtn}
               data-primary=""
@@ -452,6 +462,7 @@ export function ReviewFlow({
             <div className={styles.chipRow}>
               {(Object.keys(SKIP_WORDS) as SkipReason[]).map((reason) => (
                 <button
+                  data-sx-feature="review_call_skip_confirm"
                   key={reason}
                   type="button"
                   className={styles.chip}
@@ -463,6 +474,7 @@ export function ReviewFlow({
             </div>
             <div className={styles.nav}>
               <button
+                data-sx-feature="review_flow_cancel"
                 type="button"
                 className={styles.navBtn}
                 onClick={() => setSkipping(false)}
@@ -511,7 +523,9 @@ function Evidence({
   if (!line) return null;
   const about = context?.summary ? (
     <details className={styles.more}>
-      <summary>About this call</summary>
+      <summary data-sx-feature="review_flow_about_this_call">
+        About this call
+      </summary>
       <p className={styles.said}>{context.summary}</p>
     </details>
   ) : null;
@@ -625,7 +639,9 @@ function Evidence({
       )}
       {pointer.how_to_improve?.length || pointer.why_it_matters ? (
         <details className={styles.more}>
-          <summary>The AI&apos;s advice</summary>
+          <summary data-sx-feature="review_flow_expand">
+            The AI&apos;s advice
+          </summary>
           {pointer.why_it_matters ? (
             <p className={styles.said}>{pointer.why_it_matters}</p>
           ) : null}
@@ -654,6 +670,7 @@ function PlayButton({
   const active = playing === ms;
   return (
     <button
+      data-sx-feature="review_flow_play"
       type="button"
       className={styles.play}
       data-playing={active ? "" : undefined}
@@ -800,6 +817,7 @@ function Choices({
       <div className={styles.verdicts}>
         {verdicts.map(([value, label, hint, tone]) => (
           <button
+            data-sx-feature="review_flow_choose"
             key={value}
             type="button"
             className={styles.verdict}
@@ -820,6 +838,7 @@ function Choices({
               <div className={styles.chipRow}>
                 {STATUSES.map((status) => (
                   <button
+                    data-sx-feature="review_call_status_select"
                     key={status}
                     type="button"
                     className={styles.chip}
@@ -843,6 +862,7 @@ function Choices({
             <span className={styles.ask}>The right score</span>
             <div className={styles.stepper}>
               <button
+                data-sx-feature="review_flow_five_points_lower"
                 type="button"
                 aria-label="Five points lower"
                 onClick={() =>
@@ -853,6 +873,7 @@ function Choices({
               </button>
               <output aria-live="polite">{draft.score ?? "–"}</output>
               <button
+                data-sx-feature="review_flow_five_points_higher"
                 type="button"
                 aria-label="Five points higher"
                 onClick={() =>
@@ -873,6 +894,7 @@ function Choices({
                 const on = draft.reasons.includes(reason);
                 return (
                   <button
+                    data-sx-feature="review_call_reason_toggle"
                     key={reason}
                     type="button"
                     className={styles.chip}
@@ -893,6 +915,7 @@ function Choices({
             </div>
           </div>
           <input
+            data-sx-feature="review_flow_a_short_note_optional"
             className={styles.note}
             value={draft.note}
             maxLength={4000}
@@ -906,6 +929,7 @@ function Choices({
       ) : null}
       <div className={styles.nav}>
         <button
+          data-sx-feature="review_flow_back"
           type="button"
           className={styles.navBtn}
           onClick={onBack}
@@ -913,10 +937,16 @@ function Choices({
         >
           <ChevronLeft size={16} aria-hidden="true" /> Back
         </button>
-        <button type="button" className={styles.navBtn} onClick={onSkip}>
+        <button
+          data-sx-feature="review_call_skip_open"
+          type="button"
+          className={styles.navBtn}
+          onClick={onSkip}
+        >
           Skip
         </button>
         <button
+          data-sx-feature="review_flow_next"
           type="button"
           className={styles.navBtn}
           data-primary=""

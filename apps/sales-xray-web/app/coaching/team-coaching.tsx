@@ -167,6 +167,9 @@ function RepList({
         <label className={`${kitStyles.field} ${styles.repSearch}`}>
           <span className={styles.srOnly}>{TEAM.findRep}</span>
           <input
+            data-sx-feature="coaching_team_search"
+            data-sx-search=""
+            data-sx-results={shown.length}
             ref={search}
             type="search"
             placeholder={TEAM.findRepHint}
@@ -182,6 +185,29 @@ function RepList({
         hasMissingFocus ||
         area !== "all" ? (
           <Picker
+            data-sx-feature="coaching_team_coaching_area"
+            telemetryValues={[
+              "all",
+              "unknown",
+              "d01",
+              "d02",
+              "d03",
+              "d04",
+              "d05",
+              "d06",
+              "d07",
+              "d08",
+              "d09",
+              "d10",
+              "d11",
+              "d12",
+              "d13",
+              "d14",
+              "d15",
+              "d16",
+              "d17",
+              "d18",
+            ]}
             title="Coaching area"
             ariaLabel="Coaching area"
             className={styles.repArea}
@@ -205,6 +231,8 @@ function RepList({
         ) : null}
         {reps.length > 1 ? (
           <Picker
+            data-sx-feature="coaching_team_sort_reps"
+            telemetryValues={["latest", "name"]}
             title={TEAM.sortReps}
             ariaLabel={TEAM.sortReps}
             className={styles.repOrder}
@@ -225,6 +253,7 @@ function RepList({
         </span>
         {query || area !== "all" ? (
           <button
+            data-sx-feature="coaching_team_clear_filters"
             type="button"
             className={kitStyles.button}
             onClick={() => {
@@ -243,6 +272,7 @@ function RepList({
           <List label="Reps and their current focus">
             {visible.map((rep) => (
               <Row
+                data-sx-feature="coaching_team_row"
                 key={rep.person_id}
                 icon={<Avatar name={rep.name} size={24} />}
                 title={
@@ -297,6 +327,7 @@ function RepList({
       )}
       {shown.length > 8 ? (
         <button
+          data-sx-feature="coaching_team_all"
           type="button"
           className={`${kitStyles.button} ${styles.moreCalls}`}
           data-many=""
@@ -405,6 +436,7 @@ export function TeamCoachingStory({ coaching }: { coaching: TeamCoaching }) {
                           (rep) => rep.skill_id === row.skill_id,
                         ) ? (
                           <button
+                            data-sx-feature="coaching_team_find_reps"
                             type="button"
                             className={kitStyles.button}
                             aria-label={TEAM.findRepsLabel(row.label)}
@@ -479,6 +511,7 @@ export function TeamCoachingStory({ coaching }: { coaching: TeamCoaching }) {
             <Panel title={TEAM.insightsTitle}>
               <List label="Company view">
                 <Row
+                  data-sx-feature="coaching_team_insights"
                   icon={<LineChart size={15} aria-hidden="true" />}
                   title={TEAM.insights}
                   href="/organisation/insights"
@@ -489,7 +522,9 @@ export function TeamCoachingStory({ coaching }: { coaching: TeamCoaching }) {
           )}
           {coaching.limitations.length ? (
             <details className={styles.more}>
-              <summary>{TEAM.counted}</summary>
+              <summary data-sx-feature="coaching_team_counted">
+                {TEAM.counted}
+              </summary>
               <ul className={styles.takeaways}>
                 {coaching.limitations.map((line) => (
                   <li key={line}>{line}</li>

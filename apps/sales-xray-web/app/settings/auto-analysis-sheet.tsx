@@ -93,15 +93,22 @@ export function AutoAnalysisSheet({
 
   return (
     <Sheet
+      data-sx-feature="settings_auto_analysis_sheet"
       open={open}
       onClose={onClose}
       title={notice?.title ?? "Automatic analysis"}
       footer={
         <>
-          <Button variant="ghost" disabled={saving} onClick={onClose}>
+          <Button
+            data-sx-feature="settings_auto_analysis_not_now"
+            variant="ghost"
+            disabled={saving}
+            onClick={onClose}
+          >
             Not now
           </Button>
           <Button
+            data-sx-feature="settings_auto_analysis_turn_on"
             variant="primary"
             disabled={saving || !notice || !terms}
             onClick={() => void turnOn()}

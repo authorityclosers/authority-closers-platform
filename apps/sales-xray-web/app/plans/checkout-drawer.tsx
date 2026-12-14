@@ -220,11 +220,13 @@ export function CheckoutDrawer({
   return (
     <>
       <div
+        data-sx-feature="plans_checkout_drawer_backdrop"
         className={styles.drawerBackdrop}
         onClick={busy ? undefined : onClose}
         aria-hidden="true"
       />
       <section
+        data-sx-feature="plans_checkout_drawer_checkout_summary_dialog"
         ref={panelRef}
         tabIndex={-1}
         className={`${styles.panel} ${styles.checkoutSheet} ${styles.checkoutDrawer}`}
@@ -241,6 +243,7 @@ export function CheckoutDrawer({
             </span>
           </div>
           <button
+            data-sx-feature="plans_checkout_drawer_close_checkout"
             type="button"
             className={styles.closeDrawerBtn}
             disabled={busy}
@@ -372,6 +375,7 @@ export function CheckoutDrawer({
             <label className={styles.field}>
               Organisation name
               <input
+                data-sx-feature="plans_checkout_drawer_buyer_name"
                 required
                 maxLength={200}
                 pattern={".*\\S.*"}
@@ -387,6 +391,7 @@ export function CheckoutDrawer({
             <label className={styles.field}>
               GSTIN (optional)
               <input
+                data-sx-feature="plans_checkout_drawer_enter_a_15_character"
                 maxLength={15}
                 pattern="[0-9]{2}[A-Z0-9]{13}"
                 title="Enter a 15-character GSTIN starting with two digits."
@@ -452,11 +457,21 @@ export function CheckoutDrawer({
             </p>
             <p className={styles.legalLinks}>
               By proceeding, you agree to our{" "}
-              <a href="/terms" target="_blank" rel="noreferrer">
+              <a
+                data-sx-feature="plans_checkout_drawer_terms_of_service"
+                href="/terms"
+                target="_blank"
+                rel="noreferrer"
+              >
                 Terms of Service <ExternalLink size={11} aria-hidden="true" />
               </a>{" "}
               and{" "}
-              <a href="/refunds" target="_blank" rel="noreferrer">
+              <a
+                data-sx-feature="plans_checkout_drawer_refund_policy"
+                href="/refunds"
+                target="_blank"
+                rel="noreferrer"
+              >
                 Refund Policy <ExternalLink size={11} aria-hidden="true" />
               </a>
               .
@@ -473,6 +488,7 @@ export function CheckoutDrawer({
         {/* Actions */}
         <div className={styles.actions}>
           <button
+            data-sx-feature="plans_checkout_drawer_pay"
             type={team ? "submit" : "button"}
             form={team ? "checkout-buyer" : undefined}
             className={styles.pay}
@@ -488,6 +504,7 @@ export function CheckoutDrawer({
                   : `Pay ${total !== null ? money(total) : ""} with Razorpay`}
           </button>
           <button
+            data-sx-feature="plans_checkout_drawer_cancel"
             type="button"
             className={styles.ghost}
             disabled={busy}

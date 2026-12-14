@@ -89,6 +89,7 @@ export function ChatHistory({
   );
   return (
     <dialog
+      data-sx-feature="askdipak_chat_conversation_history_dialog"
       ref={dialog}
       className={css.drawer}
       aria-label="Conversation history"
@@ -103,6 +104,9 @@ export function ChatHistory({
           <label className={css.historySearch}>
             <Search size={18} aria-hidden="true" />
             <input
+              data-sx-feature="askdipak_history_search"
+              data-sx-search=""
+              data-sx-results={items.length}
               type="search"
               aria-label="Search conversations"
               placeholder="Search conversations"
@@ -110,27 +114,49 @@ export function ChatHistory({
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <button type="button" aria-label="Close history" onClick={onClose}>
+          <button
+            data-sx-feature="askdipak_chat_close_history"
+            type="button"
+            aria-label="Close history"
+            onClick={onClose}
+          >
             <X size={22} aria-hidden="true" />
           </button>
         </div>
         {/* One list of rows, then the chats, the way ChatGPT's menu reads
             (owner, 12 Dec 2026: "check ChatGPT how it's nicely made"). */}
         <nav className={css.drawerNav} aria-label="Ask Dipak tools">
-          <button type="button" onClick={onNew} disabled={busy}>
+          <button
+            data-sx-feature="askdipak_chat_history_start_new_chat"
+            type="button"
+            onClick={onNew}
+            disabled={busy}
+          >
             <SquarePen size={20} aria-hidden="true" />
             Start new chat
           </button>
-          <button type="button" onClick={() => go({ kind: "topics" })}>
+          <button
+            data-sx-feature="askdipak_chat_history_explore_lessons"
+            type="button"
+            onClick={() => go({ kind: "topics" })}
+          >
             <Compass size={20} aria-hidden="true" />
             Explore lessons
           </button>
-          <button type="button" onClick={() => go({ kind: "missions" })}>
+          <button
+            data-sx-feature="askdipak_chat_history_my_missions"
+            type="button"
+            onClick={() => go({ kind: "missions" })}
+          >
             <Target size={20} aria-hidden="true" />
             My missions
             {missions ? <span className={css.navCount}>{missions}</span> : null}
           </button>
-          <button type="button" onClick={() => go({ kind: "saved" })}>
+          <button
+            data-sx-feature="askdipak_chat_history_saved_lessons"
+            type="button"
+            onClick={() => go({ kind: "saved" })}
+          >
             <Bookmark size={20} aria-hidden="true" />
             Saved lessons
           </button>
@@ -139,6 +165,7 @@ export function ChatHistory({
           <h2>{savedOnly ? "Saved answers" : "Chats"}</h2>
           {onSavedOnly && (
             <button
+              data-sx-feature="askdipak_chat_history_saved_only"
               type="button"
               className={css.savedFilter}
               aria-pressed={savedOnly}
@@ -169,6 +196,7 @@ export function ChatHistory({
                 )}
                 <div className={css.historyRow}>
                   <button
+                    data-sx-feature="askdipak_chat_history_resume"
                     type="button"
                     onClick={() => onResume(item.id)}
                     disabled={busy}
@@ -177,13 +205,21 @@ export function ChatHistory({
                     {item.title}
                   </button>
                   <details>
-                    <summary aria-label={`Manage ${item.title}`}>
+                    <summary
+                      data-sx-feature="askdipak_chat_history_expand"
+                      aria-label={`Manage ${item.title}`}
+                    >
                       <MoreHorizontal size={18} aria-hidden="true" />
                     </summary>
                     {/* A small menu like ChatGPT's: icon + word, one line each
                         (owner, 12 Dec 2026: the words broke one letter a line). */}
-                    <div className={css.historyActions} role="menu">
+                    <div
+                      data-sx-feature="askdipak_chat_history_actions_menu"
+                      className={css.historyActions}
+                      role="menu"
+                    >
                       <button
+                        data-sx-feature="askdipak_chat_history_rename"
                         type="button"
                         role="menuitem"
                         onClick={(e) => {
@@ -197,6 +233,7 @@ export function ChatHistory({
                         Rename
                       </button>
                       <button
+                        data-sx-feature="askdipak_history_delete_open"
                         type="button"
                         role="menuitem"
                         data-danger=""
@@ -223,14 +260,24 @@ export function ChatHistory({
                     }}
                   >
                     <input
+                      data-sx-feature="askdipak_chat_history_conversation_title"
                       autoFocus
                       aria-label="Conversation title"
                       maxLength={160}
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
                     />
-                    <button disabled={busy || !title.trim()}>Save title</button>
-                    <button type="button" onClick={() => setEditing(null)}>
+                    <button
+                      data-sx-feature="askdipak_chat_history_save_title"
+                      disabled={busy || !title.trim()}
+                    >
+                      Save title
+                    </button>
+                    <button
+                      data-sx-feature="askdipak_history_rename_cancel"
+                      type="button"
+                      onClick={() => setEditing(null)}
+                    >
                       Cancel
                     </button>
                   </form>
@@ -239,6 +286,7 @@ export function ChatHistory({
                   <div role="alert" className={css.historyConfirm}>
                     <p>Delete this chat? Saved lessons and missions stay.</p>
                     <button
+                      data-sx-feature="askdipak_history_delete_confirm"
                       type="button"
                       disabled={busy}
                       onClick={() =>
@@ -249,7 +297,11 @@ export function ChatHistory({
                     >
                       Delete
                     </button>
-                    <button type="button" onClick={() => setDeleting(null)}>
+                    <button
+                      data-sx-feature="askdipak_history_delete_cancel"
+                      type="button"
+                      onClick={() => setDeleting(null)}
+                    >
                       Cancel
                     </button>
                   </div>

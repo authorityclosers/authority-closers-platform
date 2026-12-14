@@ -32,6 +32,7 @@ export function LeadStagesScreen() {
       <div className={styles.screen}>
         <header className={styles.screenHead}>
           <button
+            data-sx-feature="org_setup_lead_stages_back"
             type="button"
             className={styles.screenBack}
             aria-label="Back"

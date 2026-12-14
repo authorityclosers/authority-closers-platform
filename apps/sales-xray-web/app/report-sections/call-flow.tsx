@@ -178,7 +178,7 @@ export function CallFlow({
       ) : null}
       {/* Naming the speakers: the interactive map, folded away. */}
       <details className={styles.fold}>
-        <summary>
+        <summary data-sx-feature="report_call_flow_expand">
           {CALL_FLOW.whoSpokeWhen}
           <ChevronDown
             className={styles.chevron}

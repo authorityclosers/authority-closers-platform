@@ -25,6 +25,7 @@ export function CopyButton({
   }, [copied]);
   return (
     <Button
+      data-sx-feature="settings_snippet_copy"
       variant={variant}
       aria-label={copied ? `${label}: copied` : label}
       onClick={() => {

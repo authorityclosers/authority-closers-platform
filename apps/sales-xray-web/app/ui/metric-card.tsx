@@ -129,6 +129,7 @@ export function MetricCard({
   if (href) {
     return (
       <Link
+        data-sx-feature="ui_metric_card_link_open"
         id={id}
         href={href}
         data-pulse-adapted="true"

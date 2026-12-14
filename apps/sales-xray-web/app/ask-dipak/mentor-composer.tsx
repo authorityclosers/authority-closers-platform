@@ -218,15 +218,22 @@ export function MentorComposer({
           <label className={css.language}>
             <span className={css.srOnly}>Voice language</span>
             <select
+              data-sx-feature="askdipak_composer_language"
               value={language}
               onChange={(event) => {
                 stop();
                 setLanguage(event.target.value);
               }}
             >
-              <option value="hi-IN">Hindi / Hinglish</option>
-              <option value="en-IN">English</option>
-              <option value="mr-IN">Marathi</option>
+              <option value="hi-IN" data-sx-value="hindi">
+                Hindi / Hinglish
+              </option>
+              <option value="en-IN" data-sx-value="english">
+                English
+              </option>
+              <option value="mr-IN" data-sx-value="marathi">
+                Marathi
+              </option>
             </select>
           </label>
         )}
@@ -235,6 +242,7 @@ export function MentorComposer({
             Your sales question
           </span>
           <textarea
+            data-sx-feature="askdipak_mentor_composer_draft"
             ref={field}
             rows={compact ? 1 : 2}
             value={draft}
@@ -252,6 +260,7 @@ export function MentorComposer({
         <div className={css.actions}>
           {(!compact || supported || home) && (
             <Button
+              data-sx-feature="askdipak_mentor_composer_speak"
               type="button"
               aria-label={listening ? "Stop microphone" : "Speak question"}
               aria-pressed={listening}
@@ -269,6 +278,7 @@ export function MentorComposer({
           )}
           {listening && compact && (
             <Button
+              data-sx-feature="askdipak_mentor_composer_cancel"
               type="button"
               onClick={() => {
                 stop();
@@ -280,6 +290,8 @@ export function MentorComposer({
           )}
           {(!compact || draft.trim()) && (
             <Button
+              data-sx-feature="askdipak_send"
+              data-sx-kind="submit"
               type="submit"
               variant="primary"
               aria-label={compact ? "Send" : undefined}

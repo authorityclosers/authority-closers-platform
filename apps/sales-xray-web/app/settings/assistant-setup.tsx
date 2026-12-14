@@ -177,6 +177,7 @@ export function AssistantSetup() {
       >
         {ASSISTANTS.map((item) => (
           <button
+            data-sx-feature="settings_assistant_setup_assistant"
             key={item.key}
             type="button"
             className={styles.assistant}
@@ -246,6 +247,7 @@ export function AssistantSetup() {
             aria-current={index === step ? "step" : undefined}
           >
             <button
+              data-sx-feature="settings_assistant_setup_step"
               type="button"
               className={styles.stepTitle}
               aria-expanded={index === step}
@@ -258,12 +260,19 @@ export function AssistantSetup() {
                 {body[index]}
                 <div className={styles.stepNav}>
                   {index > 0 ? (
-                    <Button variant="ghost" onClick={() => setStep(index - 1)}>
+                    <Button
+                      data-sx-feature="settings_assistant_setup_back"
+                      variant="ghost"
+                      onClick={() => setStep(index - 1)}
+                    >
                       Back
                     </Button>
                   ) : null}
                   {index < STEPS.length - 1 ? (
-                    <Button onClick={() => setStep(index + 1)}>
+                    <Button
+                      data-sx-feature="settings_assistant_setup_next"
+                      onClick={() => setStep(index + 1)}
+                    >
                       Next: {STEPS[index + 1].toLowerCase()}
                     </Button>
                   ) : null}
@@ -275,7 +284,7 @@ export function AssistantSetup() {
       </ol>
       {assistant === "chatgpt" ? null : (
         <details className={styles.stdio}>
-          <summary>
+          <summary data-sx-feature="settings_assistant_setup_expand">
             Can&apos;t add a remote server? Run it on your computer
           </summary>
           <ol className={styles.steps} data-steps="stdio">
@@ -292,7 +301,12 @@ export function AssistantSetup() {
               <span>
                 One file; it needs Python 3.10 or newer and nothing else.
               </span>
-              <a className={styles.download} href="/developers/sx.py" download>
+              <a
+                data-sx-feature="settings_assistant_setup_download_sx_py"
+                className={styles.download}
+                href="/developers/sx.py"
+                download
+              >
                 <Download size={14} aria-hidden="true" />
                 Download sx.py
               </a>

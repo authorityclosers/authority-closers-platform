@@ -89,6 +89,7 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
       <div className={styles.stack}>
         {error ? (
           <button
+            data-sx-feature="org_setup_stages_try_loading_stages_again"
             className={styles.button}
             onClick={() => setAttempt((value) => value + 1)}
           >
@@ -109,6 +110,7 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
     return (
       <div className={styles.stack}>
         <button
+          data-sx-feature="org_setup_lead_stages"
           type="button"
           className={editorStyles.back}
           onClick={() => setAds(false)}
@@ -131,6 +133,8 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
       )}
       {pipes && pipes.pipelines.length > 1 ? (
         <Picker
+          data-sx-feature="org_setup_stages_stage_list"
+          telemetryValues={["main", "inbound", "cold"]}
           title="Stage list"
           ariaLabel="Stage list"
           value={pipeline}
@@ -152,6 +156,7 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
       />
       {pipeline === "main" && view.canEdit ? (
         <button
+          data-sx-feature="org_setup_stages_ad_platforms"
           type="button"
           className={editorStyles.linkRow}
           onClick={() => setAds(true)}

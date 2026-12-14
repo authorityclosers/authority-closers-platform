@@ -53,6 +53,7 @@ function CopyAddress({ text, label }: { text: string; label: string }) {
     });
   return (
     <button
+      data-sx-feature="settings_developers_copied"
       type="button"
       className={styles.consoleCopy}
       data-copied={copied ? "" : undefined}
@@ -114,7 +115,11 @@ function Console() {
           </li>
         ))}
       </ul>
-      <Link href="/developers" className={styles.consoleDocs}>
+      <Link
+        data-sx-feature="settings_developers_read_the_docs"
+        href="/developers"
+        className={styles.consoleDocs}
+      >
         <BookOpen size={16} aria-hidden="true" />
         <span>Read the docs</span>
         <ChevronRight size={16} aria-hidden="true" />

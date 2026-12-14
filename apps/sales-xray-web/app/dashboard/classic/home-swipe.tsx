@@ -15,6 +15,8 @@ import type { ReactNode } from "react";
 
 import { ActionSheet } from "../../leads/action-sheet";
 import { useRowGestures } from "../../leads/gestures";
+import { trackControlGesture } from "../../telemetry-controls";
+import { controlChoiceValue } from "../../ui/kit";
 import styles from "./seller-home.module.css";
 
 export type Later = "hour" | "evening" | "morning" | "week";
@@ -37,17 +39,42 @@ export function SwipeRow({
 }: {
   className: string;
   /** What a right swipe says it does: "Done", "Call". */
-  done: string;
+  done: "Done" | "Call";
   onDone?: () => void;
   onLater?: () => void;
   /** Past its time: first, and in red. */
   late?: boolean;
   children: ReactNode;
 }) {
+  const feature =
+    done === "Call" ? "home_followup_row_gesture" : "home_task_row_gesture";
   const { row, face, bind } = useRowGestures({
-    onSwipeRight: onDone,
-    onSwipeLeft: onLater,
-    onHold: onLater,
+    onSwipeRight: onDone
+      ? () => {
+          trackControlGesture(feature, {
+            kind: "swipe",
+            value: "right",
+            action: done === "Call" ? "call_start" : "complete",
+          });
+          onDone();
+        }
+      : undefined,
+    onSwipeLeft: onLater
+      ? () => {
+          trackControlGesture(feature, {
+            kind: "swipe",
+            value: "left",
+            action: "snooze",
+          });
+          onLater();
+        }
+      : undefined,
+    onHold: onLater
+      ? () => {
+          trackControlGesture(feature, { kind: "long_press" });
+          onLater();
+        }
+      : undefined,
   });
   return (
     <li
@@ -95,9 +122,15 @@ export function LaterSheet({
       <div className={styles.laterTimes}>
         {LATER.map((time) => (
           <button
+            data-sx-feature="home_swipe_later_time"
             key={time.key}
             type="button"
             className={styles.laterTime}
+            data-sx-kind="change"
+            data-sx-value={controlChoiceValue(
+              ["hour", "evening", "morning", "week"],
+              time.key,
+            )}
             onClick={() => onPick(time.key)}
           >
             {time.label}

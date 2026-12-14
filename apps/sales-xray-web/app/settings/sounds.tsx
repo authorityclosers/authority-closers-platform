@@ -209,6 +209,8 @@ function PickSheet({
   const option = (choice: SoundChoice, label: string) => (
     <li key={choice}>
       <div
+        data-sx-feature="settings_sounds_open"
+        data-sx-kind="change"
         className={styles.option}
         aria-selected={chosen === choice}
         role="option"
@@ -242,6 +244,7 @@ function PickSheet({
   );
   return (
     <Sheet
+      data-sx-feature="settings_sounds_sheet"
       open
       onClose={onClose}
       title={event.label}
@@ -590,7 +593,11 @@ export function TeamSounds() {
     return (
       <p className={styles.note}>
         {away}{" "}
-        <Link href="/settings/sounds" className={styles.link}>
+        <Link
+          data-sx-feature="settings_sounds_your_sounds"
+          href="/settings/sounds"
+          className={styles.link}
+        >
           Your sounds
         </Link>
       </p>
@@ -690,6 +697,7 @@ export function TeamSounds() {
                             (the card clips; issue 234, 22 Nov 2026) and is
                             the shared sheet on a phone. */}
                         <Picker
+                          data-sx-feature="settings_sounds_picker"
                           mode="float"
                           title={shortLabel(event)}
                           ariaLabel={`Sound for ${shortLabel(event)}`}

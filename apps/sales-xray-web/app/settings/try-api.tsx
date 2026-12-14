@@ -141,6 +141,8 @@ export function TryApi({
         <label className={styles.field} htmlFor={`${ids}-endpoint`}>
           <span>Request</span>
           <Picker
+            data-sx-feature="settings_try_api_request"
+            telemetryValues={["me", "calls", "leads", "facts"]}
             id={`${ids}-endpoint`}
             title="Request"
             value={endpointId}
@@ -163,6 +165,7 @@ export function TryApi({
           <label className={styles.field} htmlFor={`${ids}-call`}>
             <span>Call id</span>
             <input
+              data-sx-feature="settings_try_api_an_id_from_get"
               id={`${ids}-call`}
               value={callId}
               spellCheck={false}
@@ -175,6 +178,7 @@ export function TryApi({
         <label className={styles.field} htmlFor={`${ids}-key`}>
           <span>API key</span>
           <input
+            data-sx-feature="settings_try_api_typed"
             id={`${ids}-key`}
             type="password"
             value={typed ?? freshKey ?? ""}
@@ -191,7 +195,12 @@ export function TryApi({
         </label>
         <div className={styles.tryActions}>
           {/* Not filled: New key is the screen's one main action. */}
-          <Button type="submit" disabled={!ready || busy}>
+          <Button
+            data-sx-feature="settings_try_api_send_request"
+            data-sx-kind="submit"
+            type="submit"
+            disabled={!ready || busy}
+          >
             <Send size={14} aria-hidden="true" />
             {busy ? "Sending…" : "Send request"}
           </Button>

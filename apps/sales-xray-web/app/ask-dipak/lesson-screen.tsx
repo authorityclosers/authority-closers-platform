@@ -334,6 +334,7 @@ function MissionCard({
             </p>
           ) : null}
           <button
+            data-sx-feature="askdipak_lesson_undo_mission"
             type="button"
             className={styles.smallBtn}
             aria-pressed
@@ -348,6 +349,7 @@ function MissionCard({
         <>
           <p className={styles.mutedNote}>{COPY.missionTodo}</p>
           <button
+            data-sx-feature="askdipak_lesson_mark_mission"
             type="button"
             className={`${styles.smallBtn} ${styles.primary} ${styles.commit}`}
             aria-pressed={false}
@@ -413,6 +415,7 @@ export function LessonScreen({
       </Breadcrumb>
       {lesson ? <Track parts={parts} at={at} /> : null}
       <button
+        data-sx-feature="askdipak_lesson_toggle"
         type="button"
         className={`${styles.mark} ${saved ? styles.active : ""}`}
         aria-pressed={saved}
@@ -435,6 +438,7 @@ export function LessonScreen({
           <div className={styles.panel} data-lesson-state="failed">
             <p className={styles.copy}>{COPY.loadFailed}</p>
             <button
+              data-sx-feature="askdipak_lesson_retry_lesson"
               type="button"
               className={`${styles.smallBtn} ${styles.primary}`}
               onClick={() => void retryLesson(id)}
@@ -479,6 +483,7 @@ export function LessonScreen({
         <nav className={styles.outline} aria-label={COPY.trackLabel}>
           {parts.map((part, index) => (
             <button
+              data-sx-feature="askdipak_lesson_jump"
               key={part}
               type="button"
               className={styles.outlineItem}
@@ -546,6 +551,7 @@ export function LessonScreen({
                 return (
                   <div key={option[0]} className={styles.optionWrap}>
                     <button
+                      data-sx-feature="askdipak_lesson_mcq"
                       type="button"
                       className={`${styles.mcq} ${chosen ? styles.selected : ""}`}
                       aria-pressed={chosen}
@@ -605,6 +611,7 @@ export function LessonScreen({
                               .filter((other) => other !== index)
                               .map((other) => (
                                 <button
+                                  data-sx-feature="askdipak_lesson_compare"
                                   key={other}
                                   type="button"
                                   className={styles.compareLink}
@@ -629,6 +636,7 @@ export function LessonScreen({
               <PartMark part="quick" size={28} />
               <p className={styles.gateText}>{COPY.gate}</p>
               <button
+                data-sx-feature="askdipak_lesson_peek"
                 type="button"
                 className={styles.smallBtn}
                 onClick={() => setPeek(true)}
@@ -693,6 +701,7 @@ export function LessonScreen({
 
               <Section part="deep">
                 <button
+                  data-sx-feature="askdipak_lesson_deep"
                   type="button"
                   className={styles.fold}
                   aria-expanded={deepOpen}
@@ -727,6 +736,7 @@ export function LessonScreen({
                       </p>
                     ))}
                     <button
+                      data-sx-feature="askdipak_lesson_deep"
                       type="button"
                       className={styles.smallBtn}
                       onClick={onDeep}
@@ -805,6 +815,7 @@ export function LessonScreen({
               <p className={styles.railCue}>{lesson.cue}</p>
             </div>
             <button
+              data-sx-feature="askdipak_lesson_jump"
               type="button"
               className={`${styles.railCard} ${styles.railMission}`}
               onClick={() => jump("mission")}

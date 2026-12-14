@@ -1189,6 +1189,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
                     <ClipPlayState startMs={e.start_ms} endMs={e.end_ms}>
                       {(playing) => (
                         <button
+                          data-sx-feature="report_studio_press_clip"
                           className={`text-button evidence-time-button${selectedMomentKey === `${e.segment_id}:${e.start_ms}:${e.end_ms}` ? " selected" : ""}`}
                           type="button"
                           aria-label={`${playing ? "Pause" : copy.playMoment}, ${spokenClipRange(e.start_ms, e.end_ms)}: ${e.quote}`}
@@ -1226,7 +1227,11 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
     >
       {!embedded && (
         <header className="studio-header">
-          <Link href={homeHref} aria-label="Sales Xray home">
+          <Link
+            data-sx-feature="report_studio_sales_xray_home"
+            href={homeHref}
+            aria-label="Sales Xray home"
+          >
             <span className="studio-mark">
               <BrandMark />
             </span>
@@ -1311,6 +1316,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
                   </div>
                   {!busy && !job && (
                     <button
+                      data-sx-feature="report_studio_remove_selected_call"
                       className="icon-button"
                       aria-label="Remove selected call"
                       onClick={restart}
@@ -1320,6 +1326,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
                   )}
                 </div>
                 <audio
+                  data-sx-feature="report_studio_audio"
                   ref={audio}
                   src={audioUrl ?? undefined}
                   controls
@@ -1367,6 +1374,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
                   </div>
                   {!busy && (
                     <button
+                      data-sx-feature="report_studio_close_saved_call"
                       className="icon-button"
                       aria-label="Close saved call"
                       onClick={restart}
@@ -1376,6 +1384,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
                   )}
                 </div>
                 <audio
+                  data-sx-feature="report_studio_audio"
                   ref={audio}
                   src={audioUrl ?? undefined}
                   controls
@@ -1397,6 +1406,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
               </>
             ) : null}
             <input
+              data-sx-feature="report_studio_choose_sales_call_audio"
               ref={input}
               id="call-file"
               className="visually-hidden"
@@ -1416,6 +1426,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
                 </p>
                 {measuredUpload === "available" && (
                   <a
+                    data-sx-feature="report_studio_continue_with_private_upload"
                     className="primary-button studio-wide"
                     href={
                       homeHref === "/home"
@@ -1427,6 +1438,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
                   </a>
                 )}
                 <button
+                  data-sx-feature="report_studio_choose_another_recording"
                   className="secondary-button studio-wide"
                   onClick={() => input.current?.click()}
                 >
@@ -1436,6 +1448,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
             )}
             {file && !quote && !job && !previewUnavailable && (
               <button
+                data-sx-feature="report_studio_prepare"
                 className="primary-button studio-wide"
                 disabled={!!busy || !duration || !workspace?.intake_enabled}
                 onClick={() => void prepare()}
@@ -1454,6 +1467,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
                 <p>{quote.privacy_summary}</p>
                 <label>
                   <input
+                    data-sx-feature="report_studio_consent"
                     type="checkbox"
                     checked={consent}
                     onChange={(e) => setConsent(e.target.checked)}
@@ -1462,6 +1476,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
                   run the local measurement step.
                 </label>
                 <button
+                  data-sx-feature="report_studio_analyze"
                   className="primary-button studio-wide"
                   disabled={!consent || !!busy}
                   onClick={() => void analyze()}
@@ -1495,6 +1510,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
                 </ul>
                 <label>
                   <input
+                    data-sx-feature="report_studio_plan_consent"
                     type="checkbox"
                     checked={planConsent}
                     onChange={(e) => setPlanConsent(e.target.checked)}
@@ -1503,6 +1519,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
                   this processing plan and its privacy terms.
                 </label>
                 <button
+                  data-sx-feature="report_studio_accept_processing_plan"
                   className="primary-button studio-wide"
                   disabled={!planConsent || !!busy}
                   onClick={() => void acceptProcessingPlan()}
@@ -1557,6 +1574,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
                 {(reportBlocked ||
                   ["failed", "cancelled", "completed"].includes(job.state)) && (
                   <button
+                    data-sx-feature="report_studio_choose_a_call_to"
                     className="secondary-button studio-recovery-button"
                     type="button"
                     onClick={restart}
@@ -1601,6 +1619,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
                 </p>
                 {(reportBlocked || plan.state === "completed") && (
                   <button
+                    data-sx-feature="report_studio_choose_a_call_to"
                     className="secondary-button studio-recovery-button"
                     type="button"
                     onClick={restart}
@@ -1653,6 +1672,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
                 {(plan.state === "held" || plan.state === "cancelled") &&
                   plan.failure_code !== "account_profile_required" && (
                     <button
+                      data-sx-feature="report_studio_request_a_fresh_plan"
                       className="secondary-button"
                       disabled={!!busy}
                       onClick={() => void requestFreshProcessingPlan()}
@@ -1676,7 +1696,11 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
                 </strong>
                 {workspace && <p>{workspace.message}</p>}
                 {workspace?.sign_in_url && (
-                  <a className="secondary-button" href={workspace.sign_in_url}>
+                  <a
+                    data-sx-feature="report_studio_sign_in_with_ac"
+                    className="secondary-button"
+                    href={workspace.sign_in_url}
+                  >
                     Sign in with AC <ArrowRight size={16} />
                   </a>
                 )}
@@ -1727,7 +1751,10 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
           )}
         </div>
         <details className="recording-history panel" open={!job?.report}>
-          <summary className={job?.report ? "" : "visually-hidden"}>
+          <summary
+            data-sx-feature="report_studio_saved_calls"
+            className={job?.report ? "" : "visually-hidden"}
+          >
             Saved calls{recordings.length ? ` (${recordings.length})` : ""}
           </summary>
           <div className="history-heading">
@@ -1741,6 +1768,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
             </div>
             {workspace?.authenticated && (
               <button
+                data-sx-feature="report_studio_refresh_history"
                 className="secondary-button"
                 type="button"
                 onClick={refreshHistory}
@@ -1771,6 +1799,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
             <div className="recording-history-list">
               {recordings.map((recording) => (
                 <button
+                  data-sx-feature="report_studio_open_report"
                   className={`recording-history-item${activeRecording?.id === recording.id ? " selected" : ""}`}
                   key={recording.id}
                   type="button"
@@ -1824,6 +1853,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
             <p className="studio-report-summary">{job.report.summary}</p>
             <div className="studio-report-actions">
               <button
+                data-sx-feature="report_studio_activate"
                 className="secondary-button"
                 type="button"
                 onClick={() => window.print()}
@@ -1904,6 +1934,7 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
                               >
                                 {(playing) => (
                                   <button
+                                    data-sx-feature="report_studio_press_clip"
                                     className={`studio-moment${selectedMomentKey === moment.key ? " selected" : ""}`}
                                     type="button"
                                     aria-pressed={
@@ -2015,7 +2046,9 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
               />
             </SourceWaveformProvider>
             <details className="studio-report-details">
-              <summary lang="en">{sections.details}</summary>
+              <summary data-sx-feature="report_studio_details" lang="en">
+                {sections.details}
+              </summary>
               <p lang="en">
                 {sections.detailNote}
                 {` Source: ${job.report.source_label}.`}
@@ -2027,13 +2060,19 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
                   : ""}
               </p>
             </details>
-            <button className="primary-button" onClick={restart}>
+            <button
+              data-sx-feature="report_studio_restart"
+              className="primary-button"
+              onClick={restart}
+            >
               {sections.another} <ArrowRight size={17} />
             </button>
           </section>
         )}
         <details className="studio-help">
-          <summary>How the call analysis works</summary>
+          <summary data-sx-feature="report_studio_how_the_call_analysis">
+            How the call analysis works
+          </summary>
           <p>
             Your recording stays in this workspace while the approved analysis
             runs. The report uses transcript moments from this call to explain

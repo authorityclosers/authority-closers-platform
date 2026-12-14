@@ -548,6 +548,7 @@ export function SignInMethods({ active }: { active: boolean }) {
         </div>
         <div className={styles.rowControl}>
           <button
+            data-sx-feature="settings_signin_methods_try_again"
             type="button"
             className={styles.secondary}
             onClick={() => setAttempt((value) => value + 1)}
@@ -588,6 +589,7 @@ export function SignInMethods({ active }: { active: boolean }) {
           {method.removable ? (
             <div className={styles.rowControl}>
               <button
+                data-sx-feature="settings_signin_methods_remove"
                 type="button"
                 className={styles.danger}
                 disabled={busy !== null}
@@ -641,6 +643,7 @@ export function SignInMethods({ active }: { active: boolean }) {
           {phoneApp ? null : (
             <div className={styles.rowControl}>
               <button
+                data-sx-feature="settings_signin_methods_connect"
                 type="button"
                 className={`${styles.secondary} ${local.connect}`}
                 disabled={busy !== null}

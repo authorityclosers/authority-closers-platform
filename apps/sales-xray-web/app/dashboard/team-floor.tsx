@@ -20,6 +20,7 @@
  * grid: the work on the left, what needs you on the right.
  */
 
+import { controlChoiceValue } from "../ui/kit";
 import {
   AlarmClock,
   ArrowRight,
@@ -71,6 +72,7 @@ import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderNotice } from "../shell/calm/older/older-notice";
 import { useHomeRead } from "./home-load";
 import { dayName, useHomeDay } from "./home-day";
+import { watchCarouselSwipe } from "../telemetry-controls";
 import styles from "./team-floor.module.css";
 import { talkOrDash } from "./talk-time";
 
@@ -476,6 +478,7 @@ function SellerRow({
   return (
     <li>
       <Link
+        data-sx-feature="home_team_floor_growth_open"
         className={`${styles.sellerRow} ${styles.previewSeller}`}
         href="/growth"
       >
@@ -577,6 +580,7 @@ function Sellers({
         </span>
         {manages ? (
           <Link
+            data-sx-feature="home_team_floor_invite_a_seller"
             className={styles.noSellersGo}
             href="/organisation?tab=members&invite=1"
           >
@@ -687,6 +691,7 @@ function Sellers({
                       </small>
                     </span>
                     <Link
+                      data-sx-feature="home_team_floor_leads"
                       className={styles.notStartedGo}
                       href={leadsHref(side, {
                         tab: "all",
@@ -707,6 +712,7 @@ function Sellers({
             </ul>
             {idle.length > IDLE_SHOWN ? (
               <button
+                data-sx-feature="home_team_floor_idle_open"
                 type="button"
                 className={styles.notStartedMore}
                 aria-expanded={idleOpen}
@@ -719,7 +725,11 @@ function Sellers({
           </section>
         ) : null}
         {working.length > SELLERS_ON_HOME ? (
-          <Link className={styles.viewAll} href="/growth">
+          <Link
+            data-sx-feature="home_team_floor_view_all_sellers"
+            className={styles.viewAll}
+            href="/growth"
+          >
             View all {sellers.length} sellers
             <ChevronRight size={16} strokeWidth={2.25} aria-hidden="true" />
           </Link>
@@ -806,8 +816,7 @@ function SellerDeck({
     let frame = 0;
     let rest = 0;
     let current = -1;
-    const pick = () => {
-      frame = 0;
+    const nearest = () => {
       const cards = [...list.children] as HTMLElement[];
       const middle = list.scrollLeft + list.clientWidth / 2;
       let best = 0;
@@ -819,8 +828,13 @@ function SellerDeck({
           best = index;
         }
       });
+      return best;
+    };
+    const pick = () => {
+      frame = 0;
+      const best = nearest();
       if (best === current) return;
-      cards.forEach((card, index) =>
+      [...list.children].forEach((card, index) =>
         card.toggleAttribute("data-on", index === best),
       );
       if (current !== -1 && touched.current) haptic("tap");
@@ -839,6 +853,11 @@ function SellerDeck({
       rest = window.setTimeout(() => (touched.current = false), 400);
     };
     pick();
+    const stopSwipe = watchCarouselSwipe(
+      list,
+      "home_sellers_card_swipe",
+      nearest,
+    );
     list.addEventListener("scroll", onScroll, { passive: true });
     list.addEventListener("pointerdown", touch, { passive: true });
     list.addEventListener("touchstart", touch, { passive: true });
@@ -867,6 +886,7 @@ function SellerDeck({
       nudge.observe(list);
     }
     return () => {
+      stopSwipe();
       window.cancelAnimationFrame(frame);
       window.clearTimeout(rest);
       window.clearTimeout(back);
@@ -969,6 +989,7 @@ function DeckInfo({
     <div className={styles.deckInfo}>
       {onStep ? (
         <button
+          data-sx-feature="home_team_floor_previous_seller"
           type="button"
           aria-label="Previous seller"
           disabled={atStart}
@@ -989,6 +1010,7 @@ function DeckInfo({
       </p>
       {onStep ? (
         <button
+          data-sx-feature="home_team_floor_next_seller"
           type="button"
           aria-label="Next seller"
           disabled={atEnd}
@@ -1202,8 +1224,7 @@ function TopDeck({
       if (list.querySelector(":scope > [data-open]")) open(current);
     });
     faces().forEach((face) => arrivals.observe(face, { childList: true }));
-    const pick = () => {
-      frame = 0;
+    const nearest = () => {
       const cards = [...list.children] as HTMLElement[];
       const middle = list.scrollLeft + list.clientWidth / 2;
       let best = 0;
@@ -1215,8 +1236,13 @@ function TopDeck({
           best = index;
         }
       });
+      return best;
+    };
+    const pick = () => {
+      frame = 0;
+      const best = nearest();
       if (best === current) return;
-      cards.forEach((card, index) =>
+      [...list.children].forEach((card, index) =>
         card.toggleAttribute("data-on", index === best),
       );
       if (current !== -1 && touched.current) {
@@ -1279,12 +1305,14 @@ function TopDeck({
     pick();
     landed();
     wait(6000);
+    const stopSwipe = watchCarouselSwipe(list, "home_team_card_swipe", nearest);
     list.addEventListener("scroll", onScroll, { passive: true });
     list.addEventListener("pointerdown", touch, { passive: true });
     list.addEventListener("touchstart", touch, { passive: true });
     list.addEventListener("scrollend", onScrollEnd);
     list.addEventListener("touchend", settle, { passive: true });
     return () => {
+      stopSwipe();
       window.cancelAnimationFrame(frame);
       window.clearTimeout(rest);
       window.clearTimeout(idle);
@@ -1336,6 +1364,12 @@ function TopDeck({
         <div className={styles.topDots} role="tablist" aria-label={label}>
           {panels.map((panel, index) => (
             <button
+              data-sx-feature="home_team_card_select"
+              data-sx-value={controlChoiceValue(
+                ["today", "calls", "speed", "inbound", "cold", "sellers"],
+                panel.key,
+              )}
+              data-sx-kind="change"
               key={panel.key}
               type="button"
               role="tab"
@@ -1435,6 +1469,7 @@ function NeedRow({
   };
   return (
     <Link
+      data-sx-feature="home_team_floor_need"
       className={styles.need}
       href={need.href}
       title={need.label}
@@ -1490,6 +1525,7 @@ function LeadStrip({ figures }: { figures: More[] }) {
       ) : null}
       {figures.map((figure) => (
         <Link
+          data-sx-feature="home_lead_strip_tile_open"
           key={figure.key}
           href={figure.href ?? "/leads"}
           className={styles.leadChip}
@@ -1717,6 +1753,7 @@ function ExplainSheet({
   const leadShare = leadsOpen ? Math.round((leadsCalled / leadsOpen) * 100) : 0;
   return (
     <Sheet
+      data-sx-feature="home_team_floor_title_sheet"
       open={what !== null}
       onClose={onClose}
       title={h.title}
@@ -1832,7 +1869,12 @@ function ExplainSheet({
           ))}
         </ul>
       )}
-      <Link className={styles.explainSee} href={h.href} onClick={onClose}>
+      <Link
+        data-sx-feature="home_team_floor_close"
+        className={styles.explainSee}
+        href={h.href}
+        onClick={onClose}
+      >
         {h.see}
         <ChevronRight size={16} aria-hidden="true" />
       </Link>
@@ -1880,6 +1922,7 @@ function FloorHero({
     >
       <div className={styles.ringSide}>
         <button
+          data-sx-feature="home_team_floor_explain"
           type="button"
           className={styles.ringCell}
           onClick={() => setExplain("ring")}
@@ -1991,6 +2034,7 @@ function FloorHero({
           ] as const
         ).map((row) => (
           <button
+            data-sx-feature="home_team_floor_explain"
             key={row.key}
             type="button"
             className={styles.stat}
@@ -2006,7 +2050,10 @@ function FloorHero({
         ))}
       </div>
       <div className={styles.foot}>
-        <Link href={`${calls}&outcome=connected`}>
+        <Link
+          data-sx-feature="home_contact_connected_open"
+          href={`${calls}&outcome=connected`}
+        >
           <span className={styles.statName}>
             <ShareRing
               value={day ? day.connected : 0}
@@ -2017,7 +2064,10 @@ function FloorHero({
           </span>
           <b>{day ? count(day.connected) : <Wait />}</b>
         </Link>
-        <Link href={`${calls}&outcome=not_connected`}>
+        <Link
+          data-sx-feature="home_contact_not_connected_open"
+          href={`${calls}&outcome=not_connected`}
+        >
           <span className={styles.statName}>
             <ShareRing
               value={notConnected}
@@ -2029,7 +2079,11 @@ function FloorHero({
           <b>{day ? count(notConnected) : <Wait />}</b>
         </Link>
         {unknown ? (
-          <Link href={`${calls}&outcome=known`} data-unknown="">
+          <Link
+            data-sx-feature="home_team_floor_unknown"
+            href={`${calls}&outcome=known`}
+            data-unknown=""
+          >
             <i data-dot="unknown" aria-hidden="true" />
             <span>Unknown</span>
             <b>{count(unknown)}</b>
@@ -2165,6 +2219,7 @@ function CalmNumbers({
         {tiles.map((tile) => (
           <li key={tile.key}>
             <Link
+              data-sx-feature="home_team_numbers_tile_open"
               className={styles.calmTile}
               href={tile.href ?? "/analysis/calls"}
               title={tile.help}
@@ -2196,6 +2251,7 @@ function CalmNumbers({
         <span data-part="missed">Not connected</span>
         {unknown ? (
           <Link
+            data-sx-feature="home_team_floor_calls_whose_outcome_the"
             data-part="unknown"
             href={`/analysis/calls?day=today&team=1&side=${side}`}
             title="Calls whose outcome the phone never sent back"
@@ -2267,6 +2323,7 @@ function CalmSellers({
                 <tr key={seller.person_id}>
                   <th scope="row">
                     <Link
+                      data-sx-feature="home_team_floor_growth_open"
                       href="/growth"
                       className={styles.calmWho}
                       title={last}
@@ -2312,6 +2369,7 @@ function CalmSellers({
             {idle.map((seller) => (
               <li key={seller.person_id}>
                 <Link
+                  data-sx-feature="home_team_floor_link_open"
                   href={leadsHref(side, {
                     tab: "all",
                     seller: seller.person_id,
@@ -2390,7 +2448,12 @@ function FloorBody({
           {/* No "Back to today" row (owner, live bench, 11 Dec 2026: it broke
               the controls): the date pill opens the sheet, Today is first. */}
           <div className={styles.head} data-controls="">
-            <SideSelector value={side} onChange={onSide} tone="home" />
+            <SideSelector
+              data-sx-feature="home_team_floor_side"
+              value={side}
+              onChange={onSide}
+              tone="home"
+            />
             {controls}
             {calm && !chosenDay && at ? (
               <span className={styles.calmFresh}>
@@ -2459,7 +2522,11 @@ function FloorBody({
                 </span>
               ) : null}
             </h2>
-            <Link className={styles.seeAll} href="/growth">
+            <Link
+              data-sx-feature="home_team_floor_see_details"
+              className={styles.seeAll}
+              href="/growth"
+            >
               See details
               <ChevronRight size={16} aria-hidden="true" />
             </Link>
@@ -2543,6 +2610,7 @@ function FloorBody({
                 </ul>
                 {waiting.length > 3 ? (
                   <button
+                    data-sx-feature="home_team_floor_all_needs"
                     type="button"
                     className={styles.showMore}
                     aria-expanded={allNeeds}

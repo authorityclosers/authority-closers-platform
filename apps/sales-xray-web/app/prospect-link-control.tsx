@@ -344,6 +344,7 @@ function Control({
         <p role="alert">
           {error}{" "}
           <button
+            data-sx-feature="prospect_link_reload"
             className="text-button"
             disabled={busy}
             onClick={() => {
@@ -362,7 +363,10 @@ function Control({
           !page.linked_prospect.confirmed_at
             ? "Detected prospect · not yet confirmed. "
             : "Confirmed link. "}
-          <Link href={`/prospects/${page.membership.prospect_id}`}>
+          <Link
+            data-sx-feature="prospect_link_open_prospect_history"
+            href={`/prospects/${page.membership.prospect_id}`}
+          >
             Open prospect history
           </Link>
         </p>
@@ -371,6 +375,7 @@ function Control({
         page.linked_prospect?.origin === "detected" &&
         !page.linked_prospect.confirmed_at && (
           <button
+            data-sx-feature="prospect_link_confirm_prospect"
             type="button"
             className="secondary-button"
             disabled={busy}
@@ -421,7 +426,9 @@ function Control({
             .
           </p>
           <details>
-            <summary>Matching stated details</summary>
+            <summary data-sx-feature="prospect_link_matching_stated_details">
+              Matching stated details
+            </summary>
             {item.details.map((detail, i) => (
               <div key={i}>
                 <p>
@@ -429,7 +436,10 @@ function Control({
                 </p>
                 {[detail.current, detail.previous].map((ref, j) => (
                   <p key={j}>
-                    <Link href={`/analysis/calls/${ref.submission_id}`}>
+                    <Link
+                      data-sx-feature="prospect_link_analysis_open"
+                      href={`/analysis/calls/${ref.submission_id}`}
+                    >
                       {j === 0 ? "This call" : "Earlier call"}
                     </Link>
                     : {ref.evidence.map((ev) => `“${ev.quote}”`).join(" ")}
@@ -439,6 +449,7 @@ function Control({
             ))}
           </details>
           <button
+            data-sx-feature="prospect_link_same_as"
             type="button"
             className="secondary-button"
             disabled={busy || error !== null}
@@ -463,6 +474,7 @@ function Control({
           <label>
             New prospect name{" "}
             <input
+              data-sx-feature="prospect_link_name"
               className={factStyles.select}
               value={name}
               disabled={busy}
@@ -472,6 +484,8 @@ function Control({
             />
           </label>
           <button
+            data-sx-feature="prospect_link_save_as_new_prospect"
+            data-sx-kind="submit"
             type="submit"
             className="secondary-button"
             disabled={busy || error !== null || !name.trim()}
@@ -482,6 +496,7 @@ function Control({
       )}
       {page?.next_offset !== null && page?.next_offset !== undefined && (
         <button
+          data-sx-feature="prospect_link_look_for_more_matches"
           type="button"
           disabled={busy}
           onClick={() => {

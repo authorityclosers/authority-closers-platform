@@ -129,6 +129,7 @@ export function PersonHeader({
           </h1>
           {onRename ? (
             <button
+              data-sx-feature="org_person_rename_open"
               type="button"
               className={styles.iconButton}
               aria-label={`Rename ${name}`}
@@ -179,6 +180,7 @@ export function PersonHeader({
           footer={
             step === "confirm" && confirming ? (
               <button
+                data-sx-feature="org_person_role_apply"
                 type="button"
                 className={styles.primary}
                 disabled={busy}
@@ -195,6 +197,7 @@ export function PersonHeader({
               </button>
             ) : step === "rename" ? (
               <button
+                data-sx-feature="org_people_person_panels_save_display_name"
                 type="button"
                 className={styles.primary}
                 disabled={!valid || savingName}
@@ -221,6 +224,7 @@ export function PersonHeader({
               <>
                 {onRename ? (
                   <button
+                    data-sx-feature="org_people_person_panels_rename"
                     type="button"
                     onClick={() => {
                       setDraft(name);
@@ -231,12 +235,17 @@ export function PersonHeader({
                   </button>
                 ) : null}
                 {canChangeRole ? (
-                  <button type="button" onClick={() => setStep("role")}>
+                  <button
+                    data-sx-feature="org_person_role_open"
+                    type="button"
+                    onClick={() => setStep("role")}
+                  >
                     Change role
                   </button>
                 ) : null}
                 {canRemove ? (
                   <button
+                    data-sx-feature="org_person_remove_open"
                     type="button"
                     onClick={() => confirm({ kind: "remove" })}
                   >
@@ -249,6 +258,7 @@ export function PersonHeader({
               <div role="group" aria-label={`Role for ${name}`}>
                 {roleChoices.map((role) => (
                   <button
+                    data-sx-feature="org_person_role_select"
                     key={role}
                     type="button"
                     aria-pressed={role === member.role}
@@ -269,7 +279,11 @@ export function PersonHeader({
                       : `Remove ${name}? Their API keys stop working; their leads stay as they are. Their calls stay with the organisation.`
                     : `Make ${name} ${ROLE_LABEL[confirming.role].toLowerCase()}?`}
                 </p>
-                <button type="button" onClick={() => setStep("menu")}>
+                <button
+                  data-sx-feature="org_people_person_panels_cancel"
+                  type="button"
+                  onClick={() => setStep("menu")}
+                >
                   Cancel
                 </button>
               </>
@@ -278,6 +292,7 @@ export function PersonHeader({
               <label className={styles.renameField}>
                 <span>Display name</span>
                 <input
+                  data-sx-feature="org_person_rename_enter"
                   value={draft}
                   maxLength={40}
                   autoCapitalize="words"
@@ -510,6 +525,7 @@ export function SkillsPanel({
                   return (
                     <th scope="col" key={cell.callId}>
                       <Link
+                        data-sx-feature="org_people_person_panels_link_open"
                         href={callHref(cell.callId)}
                         prefetch={false}
                         title={
@@ -604,6 +620,7 @@ export function PersonCalls({
       : data.listed.slice(0, CALLS_SHOWN);
   return (
     <Panel
+      data-sx-feature="org_people_person_panels_calls_open"
       title="Calls"
       sub={`${data.listed.length} in the last ${PERSON_WEEKS} weeks`}
       action={
@@ -625,6 +642,9 @@ export function PersonCalls({
           <label className={styles.callSearchField}>
             <span>Search these calls</span>
             <input
+              data-sx-feature="org_people_person_panels_search"
+              data-sx-search=""
+              data-sx-results={calls.length}
               ref={searchInput}
               type="search"
               placeholder="Call name"
@@ -634,6 +654,8 @@ export function PersonCalls({
             />
           </label>
           <button
+            data-sx-feature="org_people_person_panels_clear_search"
+            data-sx-clears="org_people_person_panels_search"
             type="button"
             className={styles.quiet}
             disabled={search.length === 0}
@@ -658,6 +680,7 @@ export function PersonCalls({
               return (
                 <li key={call.id}>
                   <Link
+                    data-sx-feature="org_people_person_panels_call"
                     href={callHref(call.id)}
                     prefetch={false}
                     className={styles.callRow}
@@ -683,6 +706,7 @@ export function PersonCalls({
           </ul>
           {!query && data.listed.length > CALLS_SHOWN ? (
             <button
+              data-sx-feature="org_people_person_panels_all"
               type="button"
               className={styles.more}
               aria-expanded={all}
@@ -744,6 +768,7 @@ export function LatestCallPanel({
         </p>
         <div className={styles.actions}>
           <Link
+            data-sx-feature="org_people_person_panels_link_open"
             className={styles.actionLink}
             href={callHref(latest.id)}
             prefetch={false}
@@ -752,6 +777,7 @@ export function LatestCallPanel({
           </Link>
           {latest.hasReport ? (
             <Link
+              data-sx-feature="org_people_person_panels_call_coaching"
               className={styles.actionLink}
               href={`/coaching?call=${encodeURIComponent(latest.id)}`}
               prefetch={false}
@@ -764,7 +790,11 @@ export function LatestCallPanel({
           <p className={styles.previousReport}>
             Latest ready report:{" "}
             {ready.label ?? unnamedCallName(ready.createdAt, dates)}{" "}
-            <Link href={callHref(ready.id)} prefetch={false}>
+            <Link
+              data-sx-feature="org_people_person_panels_open_report"
+              href={callHref(ready.id)}
+              prefetch={false}
+            >
               Open report
             </Link>
           </p>
@@ -830,6 +860,7 @@ export function CoachingPanel({
       tools={
         closed ? null : (
           <Link
+            data-sx-feature="org_people_person_panels_open_coaching"
             className={styles.actionLink}
             href={
               isYou
@@ -861,6 +892,7 @@ export function CoachingPanel({
         <div className={styles.focusUnavailable}>
           <p>{coaching.message}</p>
           <button
+            data-sx-feature="org_people_person_panels_try_again"
             type="button"
             className={styles.quiet}
             onClick={() => {

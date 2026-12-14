@@ -26,11 +26,16 @@ export default function NotFound() {
         <h1 id="not-found-title">This page isn’t here</h1>
         <p>The link may be old or mistyped. Your calls and reports are safe.</p>
         <div className={styles.actions}>
-          <Link className={styles.primary} href="/dashboard">
+          <Link
+            data-sx-feature="shell_error_found_go_to_home"
+            className={styles.primary}
+            href="/dashboard"
+          >
             <LayoutGrid size={15} aria-hidden="true" />
             Go to Home
           </Link>
           <button
+            data-sx-feature="shell_error_found_go_back"
             type="button"
             className={styles.secondary}
             onClick={() => window.history.back()}

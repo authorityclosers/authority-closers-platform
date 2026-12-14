@@ -28,6 +28,7 @@ export function ScreenButton({
 }) {
   return (
     <a
+      data-sx-feature="askdipak_bits_link_open"
       className={className}
       href={viewHref(view)}
       aria-label={label}
@@ -58,7 +59,12 @@ export function Breadcrumb({
   children: ReactNode;
 }) {
   return (
-    <button type="button" className={styles.breadcrumb} onClick={onBack}>
+    <button
+      data-sx-feature="askdipak_bits_back"
+      type="button"
+      className={styles.breadcrumb}
+      onClick={onBack}
+    >
       <AskIcon name="left" size={19} />
       {children}
     </button>

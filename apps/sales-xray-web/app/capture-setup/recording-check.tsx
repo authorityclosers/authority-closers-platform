@@ -117,16 +117,29 @@ export function ConsentNudge({
         <span>{nudgeWords(calls)}</span>
         <span aria-hidden="true">·</span>
         {inPhoneApp() ? (
-          <button type="button" data-fix="" onClick={onTurnOn}>
+          <button
+            data-sx-feature="capture_setup_recording_check_turn_on"
+            type="button"
+            data-fix=""
+            onClick={onTurnOn}
+          >
             Turn on
           </button>
         ) : (
-          <Link href={AUTO_ANALYSIS_SETTINGS_HREF} onClick={onTurnOn}>
+          <Link
+            data-sx-feature="capture_setup_recording_check_turn_on"
+            href={AUTO_ANALYSIS_SETTINGS_HREF}
+            onClick={onTurnOn}
+          >
             Turn on
           </Link>
         )}
         <span aria-hidden="true">·</span>
-        <button type="button" onClick={onNotNow}>
+        <button
+          data-sx-feature="capture_setup_recording_check_not_now"
+          type="button"
+          onClick={onNotNow}
+        >
           Not now
         </button>
       </p>
@@ -167,6 +180,7 @@ export function MissingLine({
     <section className={own.missingLine} aria-label="Calls without a recording">
       <p>
         <button
+          data-sx-feature="capture_setup_recording_check_open"
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
@@ -174,7 +188,12 @@ export function MissingLine({
           {missingWords(missing.calls, day)}
         </button>
         <span aria-hidden="true">·</span>
-        <button type="button" data-fix="" onClick={() => void onFix()}>
+        <button
+          data-sx-feature="capture_setup_recording_check_fix"
+          type="button"
+          data-fix=""
+          onClick={() => void onFix()}
+        >
           Fix
         </button>
       </p>
@@ -182,7 +201,10 @@ export function MissingLine({
         <ul>
           {missing.items.map((item) => (
             <li key={item.event_id}>
-              <Link href={`/leads?lead=${encodeURIComponent(item.lead_id)}`}>
+              <Link
+                data-sx-feature="capture_setup_recording_check_leads_open"
+                href={`/leads?lead=${encodeURIComponent(item.lead_id)}`}
+              >
                 {item.lead_name ?? "A lead"}
               </Link>
               <small>

@@ -526,6 +526,7 @@ export function ReportMoments({
         <span className={styles.track} aria-hidden="true" />
         {moments.map((moment, index) => (
           <button
+            data-sx-feature="report_moments_jump"
             key={moment.id}
             type="button"
             className={styles.pin}
@@ -551,6 +552,7 @@ export function ReportMoments({
       <div className={styles.segmented} role="group" aria-label="Show moments">
         {segments.map((segment) => (
           <button
+            data-sx-feature="report_moments_filter"
             key={segment.label}
             type="button"
             aria-pressed={filter === segment.key}
@@ -590,6 +592,7 @@ export function ReportMoments({
                   {formatClock(first.start_ms)}
                 </span>
                 <button
+                  data-sx-feature="report_moments_toggle"
                   type="button"
                   className={styles.rowToggle}
                   aria-expanded={expanded}
@@ -629,6 +632,7 @@ export function ReportMoments({
                 <ClipPlayState startMs={first.start_ms} endMs={first.end_ms}>
                   {(playing) => (
                     <button
+                      data-sx-feature="report_moments_select_evidence"
                       type="button"
                       className={styles.play}
                       aria-pressed={playing}

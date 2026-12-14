@@ -228,6 +228,7 @@ export function ConsentRenewal() {
   return (
     <div className={styles.scrim} onKeyDown={onKeyDown}>
       <section
+        data-sx-feature="consent_renewal_main_section_dialog"
         ref={cardRef}
         className={styles.card}
         role="dialog"
@@ -251,6 +252,7 @@ export function ConsentRenewal() {
         </p>
         <div className={styles.links}>
           <a
+            data-sx-feature="consent_renewal_main_terms"
             className={styles.link}
             href={terms.terms_path}
             target="_blank"
@@ -260,6 +262,7 @@ export function ConsentRenewal() {
             <ExternalLink size={14} aria-hidden="true" />
           </a>
           <a
+            data-sx-feature="consent_renewal_main_privacy_notice"
             className={styles.link}
             href={terms.privacy_path}
             target="_blank"
@@ -272,6 +275,7 @@ export function ConsentRenewal() {
         <form className={styles.form} onSubmit={submit}>
           <label className={styles.check}>
             <input
+              data-sx-feature="consent_renewal_main_checked"
               type="checkbox"
               checked={checked}
               disabled={saving}
@@ -280,6 +284,8 @@ export function ConsentRenewal() {
             <span>{terms.acknowledgement}</span>
           </label>
           <Button
+            data-sx-feature="consent_renewal_main_accept"
+            data-sx-kind="submit"
             type="submit"
             variant="primary"
             className={styles.accept}

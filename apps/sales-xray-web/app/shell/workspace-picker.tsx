@@ -194,6 +194,7 @@ export function WorkspacePicker({
     <div className={styles.picker}>
       {current ? (
         <button
+          data-sx-feature="shell_workspace_picker_current"
           type="button"
           className={styles.current}
           role={itemRole}
@@ -229,6 +230,7 @@ export function WorkspacePicker({
             {others.map((workspace) => {
               return (
                 <button
+                  data-sx-feature="shell_workspace_picker_activate"
                   key={workspace.tenant_id}
                   type="button"
                   role={itemRole}
@@ -279,6 +281,7 @@ export function WorkspacePicker({
           <p className={styles.label}>Invitations</p>
           {invites.map((invite) => (
             <button
+              data-sx-feature="shell_workspace_picker_join"
               key={invite.inviteId}
               type="button"
               role={menu ? "menuitem" : undefined}
@@ -311,6 +314,7 @@ export function WorkspacePicker({
           an action of its own, apart from the places you can switch to. */}
       {onCreate ? (
         <button
+          data-sx-feature="shell_workspace_picker_create_an_organisation"
           type="button"
           role={menu ? "menuitem" : undefined}
           className={styles.create}

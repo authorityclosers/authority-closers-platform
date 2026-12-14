@@ -9,6 +9,8 @@ vi.mock("../leads/native-phone", () => ({
   inPhoneApp: () => phone.app,
 }));
 
+import { telemetry } from "../telemetry";
+
 const { PullMark, pullDistance, usePullToRefresh, PULL_READY } = await import(
   "./pull-refresh"
 );
@@ -23,7 +25,7 @@ let finish: () => void = () => undefined;
 const refresh = vi.fn<() => Promise<void>>();
 
 function Page() {
-  const { area, spinner } = usePullToRefresh(refresh);
+  const { area, spinner } = usePullToRefresh(refresh, "home_page_pull_refresh");
   return (
     <div ref={area} data-testid="area">
       <PullMark mark={spinner} />
@@ -50,6 +52,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  vi.restoreAllMocks();
 });
 
 const area = () => host.querySelector("[data-testid=area]") as HTMLElement;
@@ -149,4 +152,24 @@ it("pulls at half speed, capped", () => {
   expect(pullDistance(-20)).toBe(0);
   expect(pullDistance(100)).toBe(50);
   expect(pullDistance(1000)).toBe(96);
+});
+
+it("records a refresh only when a ready pull is released", async () => {
+  vi.spyOn(telemetry, "active").mockReturnValue(true);
+  const track = vi.spyOn(telemetry, "track");
+  touch("touchstart", 100);
+  touch("touchmove", 100 + PULL_READY * 2);
+  touch("touchcancel", 0);
+  expect(refresh).not.toHaveBeenCalled();
+  expect(track).not.toHaveBeenCalled();
+
+  touch("touchstart", 100);
+  touch("touchmove", 100 + PULL_READY * 2);
+  touch("touchend", 0);
+  expect(track).toHaveBeenCalledExactlyOnceWith("sx.feature_used", {
+    feature: "home_page_pull_refresh",
+    kind: "refresh",
+    screen: "home",
+  });
+  await act(async () => finish());
 });

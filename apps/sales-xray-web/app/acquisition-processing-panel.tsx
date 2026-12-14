@@ -393,10 +393,15 @@ export function AcquisitionProcessingPanel({
         ) : null}
         {!staticPreview && !actionsInline && children ? (
           <details className={styles.more}>
-            <summary aria-label="More actions" title="More actions">
+            <summary
+              data-sx-feature="analysis_processing_more_actions"
+              aria-label="More actions"
+              title="More actions"
+            >
               <MoreHorizontal size={16} aria-hidden="true" />
             </summary>
             <div
+              data-sx-feature="analysis_processing_call_actions"
               className={styles.menu}
               role="group"
               aria-label="Call actions"
@@ -562,6 +567,7 @@ export function AcquisitionProcessingPanel({
       {phase === "done" && openStale ? (
         <div className={styles.actions}>
           <button
+            data-sx-feature="analysis_processing_open_report"
             type="button"
             className="primary-button"
             onClick={() => window.location.reload()}
@@ -576,6 +582,7 @@ export function AcquisitionProcessingPanel({
           <p>Remove this recording and its report? This cannot be undone.</p>
           <div className={styles.actions}>
             <button
+              data-sx-feature="analysis_processing_delete_call"
               type="button"
               className={styles.danger}
               disabled={deleteConfirm.disabled}
@@ -584,6 +591,7 @@ export function AcquisitionProcessingPanel({
               Delete call
             </button>
             <button
+              data-sx-feature="analysis_processing_keep_call"
               type="button"
               className={styles.keep}
               onClick={deleteConfirm.onKeep}

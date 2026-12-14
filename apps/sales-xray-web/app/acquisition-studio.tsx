@@ -2521,9 +2521,14 @@ export function AcquisitionStudio({
             : "Opening observed service state"}
         </h1>
         <p>{review.message || "Verifying live access…"}</p>
-        <a href="/__review/">Review controls</a>
+        <a data-sx-feature="analysis_studio_review_controls" href="/__review/">
+          Review controls
+        </a>
         {activeRequestedCallId && (
-          <Link href={callHref(activeRequestedCallId, homeHref)}>
+          <Link
+            data-sx-feature="analysis_studio_open_the_live_call"
+            href={callHref(activeRequestedCallId, homeHref)}
+          >
             Open the live call
           </Link>
         )}
@@ -2647,6 +2652,7 @@ export function AcquisitionStudio({
       : audioUrl;
     const audioPlayer = !reportReady ? (
       <audio
+        data-sx-feature="analysis_studio_audio"
         ref={audio}
         src={source || undefined}
         controls
@@ -2732,6 +2738,7 @@ export function AcquisitionStudio({
                   {!opening && (
                     <div className={styles.errorActions}>
                       <button
+                        data-sx-feature="analysis_studio_check_again"
                         className="secondary-button"
                         type="button"
                         disabled={!!busy}
@@ -2752,6 +2759,7 @@ export function AcquisitionStudio({
                         Check again
                       </button>
                       <button
+                        data-sx-feature="analysis_studio_start_a_new_call"
                         className="secondary-button"
                         type="button"
                         disabled={!!busy}
@@ -2762,6 +2770,7 @@ export function AcquisitionStudio({
                       </button>
                       {needsSignIn && (
                         <Link
+                          data-sx-feature="analysis_studio_sign_in_to_recover"
                           className="primary-button"
                           href={`/login?next=${encodeURIComponent(
                             activeRequestedCallId
@@ -2778,6 +2787,7 @@ export function AcquisitionStudio({
                     <div className={styles.errorActions}>
                       {!deleteConfirm ? (
                         <button
+                          data-sx-feature="analysis_studio_delete_call"
                           className="text-button"
                           type="button"
                           disabled={!!busy || analysisWriteBlocked}
@@ -2788,6 +2798,7 @@ export function AcquisitionStudio({
                       ) : (
                         <>
                           <button
+                            data-sx-feature="analysis_studio_delete_recording_and_report"
                             className="secondary-button"
                             type="button"
                             disabled={!!busy || analysisWriteBlocked}
@@ -2796,6 +2807,7 @@ export function AcquisitionStudio({
                             Delete recording and report
                           </button>
                           <button
+                            data-sx-feature="analysis_studio_keep_call"
                             className="text-button"
                             type="button"
                             disabled={!!busy || analysisWriteBlocked}
@@ -2806,6 +2818,7 @@ export function AcquisitionStudio({
                         </>
                       )}
                       <button
+                        data-sx-feature="analysis_studio_forget_this_saved_call"
                         className="text-button"
                         type="button"
                         disabled={!!busy}
@@ -2850,10 +2863,15 @@ export function AcquisitionStudio({
             recover it, or start a new call.
           </p>
           <div className={styles.errorActions}>
-            <Link className="text-button" href="/login">
+            <Link
+              data-sx-feature="analysis_studio_sign_in_to_recover"
+              className="text-button"
+              href="/login"
+            >
               Sign in to recover it
             </Link>
             <button
+              data-sx-feature="analysis_studio_start_a_new_call"
               className="secondary-button"
               type="button"
               disabled={!!busy}
@@ -2903,6 +2921,7 @@ export function AcquisitionStudio({
       >
         {earlierReportSubmissionId && (
           <dialog
+            data-sx-feature="analysis_studio_dialog"
             ref={earlierReportDialog}
             className="panel"
             aria-modal="true"
@@ -2936,6 +2955,7 @@ export function AcquisitionStudio({
             <p>Open the earlier report or continue with a new analysis.</p>
             <div>
               <Link
+                data-sx-feature="analysis_studio_view_earlier_report"
                 ref={earlierReportLink}
                 className="secondary-button"
                 href={callHref(earlierReportSubmissionId, homeHref)}
@@ -2944,6 +2964,7 @@ export function AcquisitionStudio({
                 View earlier report
               </Link>
               <button
+                data-sx-feature="analysis_studio_analyse_again"
                 className="primary-button"
                 type="button"
                 onClick={() => {
@@ -2990,16 +3011,31 @@ export function AcquisitionStudio({
               return (
                 <div className={styles.reviewNavigationLinks}>
                   {navigation?.previousUrl ? (
-                    <a href={navigation.previousUrl}>Previous state</a>
+                    <a
+                      data-sx-feature="analysis_studio_previous_state"
+                      href={navigation.previousUrl}
+                    >
+                      Previous state
+                    </a>
                   ) : (
                     <span aria-disabled="true">Previous state</span>
                   )}
                   {navigation?.nextUrl ? (
-                    <a href={navigation.nextUrl}>Next state</a>
+                    <a
+                      data-sx-feature="analysis_studio_next_state"
+                      href={navigation.nextUrl}
+                    >
+                      Next state
+                    </a>
                   ) : (
                     <span aria-disabled="true">Next state</span>
                   )}
-                  <a href="/__review/">All states</a>
+                  <a
+                    data-sx-feature="analysis_studio_all_states"
+                    href="/__review/"
+                  >
+                    All states
+                  </a>
                 </div>
               );
             })()}
@@ -3050,6 +3086,7 @@ export function AcquisitionStudio({
                 </p>
               </div>
               <button
+                data-sx-feature="analysis_studio_save_to_my_account"
                 type="button"
                 className="primary-button"
                 disabled={!!busy || analysisWriteBlocked}
@@ -3076,6 +3113,7 @@ export function AcquisitionStudio({
                   </p>
                   {error ? (
                     <button
+                      data-sx-feature="analysis_studio_dismiss"
                       type="button"
                       className={styles.errorClose}
                       aria-label="Dismiss"
@@ -3099,6 +3137,7 @@ export function AcquisitionStudio({
                 />
                 <div className={styles.errorActions}>
                   <button
+                    data-sx-feature="analysis_studio_error"
                     className="secondary-button"
                     type="button"
                     disabled={!!busy}
@@ -3116,6 +3155,7 @@ export function AcquisitionStudio({
                     submission &&
                     progress?.local_state === "completed" && (
                       <button
+                        data-sx-feature="analysis_studio_void"
                         type="button"
                         className="secondary-button"
                         disabled={
@@ -3134,6 +3174,7 @@ export function AcquisitionStudio({
                     )}
                   {(!submission || !progress || (plan && !plan.accepted)) && (
                     <button
+                      data-sx-feature="analysis_studio_analyse_another_call"
                       type="button"
                       className="secondary-button"
                       disabled={!!busy}
@@ -3156,7 +3197,11 @@ export function AcquisitionStudio({
                   ) : null}
                   {visibleError instanceof AcquisitionError &&
                     visibleError.status === 401 && (
-                      <Link className="text-button" href="/login">
+                      <Link
+                        data-sx-feature="analysis_studio_sign_in"
+                        className="text-button"
+                        href="/login"
+                      >
                         Sign in
                       </Link>
                     )}
@@ -3306,6 +3351,7 @@ export function AcquisitionStudio({
                       report.
                     </p>
                     <button
+                      data-sx-feature="analysis_studio_forget_this_saved_call"
                       type="button"
                       className="text-button"
                       disabled={!!busy}
@@ -3392,6 +3438,7 @@ export function AcquisitionStudio({
                         (phone personas ph2-30, 1 Nov 2026). */}
                     <p className={styles.dropTitle}>Add your audio file</p>
                     <button
+                      data-sx-feature="analysis_studio_choose_a_file"
                       type="button"
                       className={`${styles.dropSelect} ${!policy ? styles.disabled : ""}`}
                       disabled={!policy}
@@ -3453,6 +3500,7 @@ export function AcquisitionStudio({
                       </div>
                       {!submission && (
                         <button
+                          data-sx-feature="analysis_studio_change_selected_call"
                           type="button"
                           className="secondary-button"
                           aria-label="Change selected call"
@@ -3465,7 +3513,9 @@ export function AcquisitionStudio({
                     </div>
                     {!submission && !result ? (
                       <details className={styles.previewDetails}>
-                        <summary>Preview recording</summary>
+                        <summary data-sx-feature="analysis_studio_preview_recording">
+                          Preview recording
+                        </summary>
                         {file ? (
                           audioPlayer
                         ) : (
@@ -3482,6 +3532,7 @@ export function AcquisitionStudio({
                         data-expanded={playbackExpanded}
                       >
                         <button
+                          data-sx-feature="analysis_studio_playback_expanded"
                           type="button"
                           className={styles.playbackToggle}
                           aria-expanded={playbackExpanded}
@@ -3523,6 +3574,7 @@ export function AcquisitionStudio({
                     a9e8d053, 1 Nov 2026: focus went to a 1 px box under the
                     drop area). The label stays for the browser journeys. */}
                 <input
+                  data-sx-feature="analysis_studio_choose_sales_call_audio"
                   ref={input}
                   className="visually-hidden"
                   id="acquisition-file"
@@ -3545,7 +3597,11 @@ export function AcquisitionStudio({
                     <ShieldCheck size={16} />
                     <span>{allowanceLine}</span>
                     {minutesOut && purchasesAllowed ? (
-                      <Link className={styles.moreMinutes} href="/plans">
+                      <Link
+                        data-sx-feature="analysis_studio_get_more_minutes"
+                        className={styles.moreMinutes}
+                        href="/plans"
+                      >
                         Get more minutes
                       </Link>
                     ) : null}
@@ -3578,6 +3634,12 @@ export function AcquisitionStudio({
                               +
                             </span>
                             <Picker
+                              data-sx-feature="analysis_studio_report_language"
+                              telemetryValues={{
+                                en: "english",
+                                "hi-Deva+en": "hindi",
+                                "mr-Deva+en": "marathi",
+                              }}
                               id="report-language"
                               describedBy="report-language-help"
                               title="Report language"
@@ -3631,6 +3693,7 @@ export function AcquisitionStudio({
                         Free analysis · part of your free trial
                       </p>
                       <details
+                        data-sx-feature="analysis_studio_privacy_details"
                         className={styles.privacyDetails}
                         open={displayPrivacyOpen}
                         onClick={(event) => {
@@ -3641,7 +3704,9 @@ export function AcquisitionStudio({
                             setPrivacyOpen(event.currentTarget.open);
                         }}
                       >
-                        <summary>Privacy details</summary>
+                        <summary data-sx-feature="analysis_studio_privacy_details">
+                          Privacy details
+                        </summary>
                         <p>{policy.description}</p>
                         {/* The server's own words come with the terms' fingerprint;
                             the fixed sentences below are only for older servers. */}
@@ -3677,6 +3742,7 @@ export function AcquisitionStudio({
                       </details>
                       <label className={styles.consentLabel}>
                         <input
+                          data-sx-feature="analysis_studio_enter"
                           type="checkbox"
                           checked={displayConsent}
                           disabled={!!busy || reviewSelectionActive}
@@ -3695,11 +3761,17 @@ export function AcquisitionStudio({
                         />
                         <span>
                           I agree to the{" "}
-                          <a href="https://app.authorityclosers.com/terms">
+                          <a
+                            data-sx-feature="analysis_studio_terms"
+                            href="https://app.authorityclosers.com/terms"
+                          >
                             Terms
                           </a>{" "}
                           and{" "}
-                          <a href="https://app.authorityclosers.com/privacy">
+                          <a
+                            data-sx-feature="analysis_studio_privacy_policy"
+                            href="https://app.authorityclosers.com/privacy"
+                          >
                             Privacy Policy
                           </a>
                           .
@@ -3743,6 +3815,7 @@ export function AcquisitionStudio({
                           )
                         )}
                         <button
+                          data-sx-feature="analysis_studio_upload"
                           type="button"
                           className="primary-button studio-wide"
                           disabled={
@@ -3808,7 +3881,9 @@ export function AcquisitionStudio({
                       {new Date(plan.expires_at_epoch * 1000).toLocaleString()}.
                     </p>
                     <details className={styles.privacyDetails}>
-                      <summary>Privacy details</summary>
+                      <summary data-sx-feature="analysis_studio_privacy_details">
+                        Privacy details
+                      </summary>
                       <ul>
                         {plan.stages.map((stage) => (
                           <li key={stage.stage}>{stage.privacy_notice}</li>
@@ -3816,6 +3891,7 @@ export function AcquisitionStudio({
                       </ul>
                     </details>
                     <button
+                      data-sx-feature="analysis_studio_approve_plan"
                       type="button"
                       className="primary-button studio-wide"
                       disabled={
@@ -3835,6 +3911,7 @@ export function AcquisitionStudio({
                     </button>
                     {planExpired && (
                       <button
+                        data-sx-feature="analysis_studio_refresh_and_continue"
                         className="text-button"
                         type="button"
                         disabled={
@@ -3904,6 +3981,7 @@ export function AcquisitionStudio({
                     }
                   >
                     <Link
+                      data-sx-feature="analysis_studio_this_call_s_link"
                       href={callHref(
                         submission.id,
                         embedded ? "/sales-xray" : "/",
@@ -3915,6 +3993,7 @@ export function AcquisitionStudio({
                     </Link>
                     {processingNeedsAttention && (
                       <button
+                        data-sx-feature="analysis_studio_analyse_another_call"
                         type="button"
                         className="secondary-button"
                         disabled={!!busy}
@@ -3926,6 +4005,7 @@ export function AcquisitionStudio({
                     )}
                     {canReviewHeldPlan && (
                       <button
+                        data-sx-feature="analysis_studio_fresh_plan"
                         className="secondary-button"
                         type="button"
                         disabled={
@@ -3939,6 +4019,7 @@ export function AcquisitionStudio({
                     )}
                     {waitingForApproval && !plan && (
                       <button
+                        data-sx-feature="analysis_studio_start_analysis"
                         type="button"
                         className="primary-button"
                         disabled={
@@ -3951,6 +4032,7 @@ export function AcquisitionStudio({
                     )}
                     {!deleteConfirm && (
                       <button
+                        data-sx-feature="analysis_studio_delete_confirm"
                         type="button"
                         className="text-button"
                         disabled={!!busy || analysisWriteBlocked}
@@ -3966,17 +4048,23 @@ export function AcquisitionStudio({
                   (submission && (report || (plan && consent)))) && (
                   <div className={styles.callActions}>
                     <details className={styles.privacyActions}>
-                      <summary>Privacy &amp; support</summary>
+                      <summary data-sx-feature="analysis_studio_expand">
+                        Privacy &amp; support
+                      </summary>
                       <div>
                         <p>
                           Need this call removed?{" "}
-                          <a href="mailto:admin@authorityclosers.com?subject=Sales%20Xray%20deletion%20request">
+                          <a
+                            data-sx-feature="analysis_studio_email_the_ac_team"
+                            href="mailto:admin@authorityclosers.com?subject=Sales%20Xray%20deletion%20request"
+                          >
                             Email the AC team
                           </a>{" "}
                           or request deletion here.
                         </p>
                         {!deleteConfirm ? (
                           <button
+                            data-sx-feature="analysis_studio_delete_call"
                             className="text-button"
                             type="button"
                             disabled={!!busy || analysisWriteBlocked}
@@ -3991,6 +4079,7 @@ export function AcquisitionStudio({
                               be undone.
                             </p>
                             <button
+                              data-sx-feature="analysis_studio_delete_recording_and_report"
                               type="button"
                               className="secondary-button"
                               disabled={!!busy || analysisWriteBlocked}
@@ -3999,6 +4088,7 @@ export function AcquisitionStudio({
                               Delete recording and report
                             </button>
                             <button
+                              data-sx-feature="analysis_studio_keep_call"
                               type="button"
                               className="text-button"
                               disabled={!!busy}
@@ -4128,6 +4218,7 @@ export function AcquisitionStudio({
                     </p>
                     <div>
                       <button
+                        data-sx-feature="analysis_studio_delete_recording_and_report"
                         className={`${styles.reportAction} ${styles.reportActionDanger}`}
                         type="button"
                         disabled={!!busy || analysisWriteBlocked}
@@ -4136,6 +4227,7 @@ export function AcquisitionStudio({
                         Delete recording and report
                       </button>
                       <button
+                        data-sx-feature="analysis_studio_keep_call"
                         className={styles.reportAction}
                         type="button"
                         disabled={!!busy}
@@ -4448,6 +4540,7 @@ function ErrorMessage({ message }: { message: string }) {
       <p className={styles.errorText}>{text}</p>
       {reference ? (
         <button
+          data-sx-feature="analysis_studio_copied"
           type="button"
           className={styles.errorRef}
           title={`Request reference: ${reference}`}

@@ -9,6 +9,7 @@
  * titled. No motion when the person asks for less.
  */
 
+import { controlChoiceValue } from "../ui/kit";
 import {
   ArrowRight,
   CalendarCheck,
@@ -37,6 +38,7 @@ import {
 
 import { Sheet } from "../ui/sheet";
 import { breakLength } from "./home-today";
+import { watchCarouselSwipe } from "../telemetry-controls";
 import styles from "./metric-pager.module.css";
 
 /** A page: its label (the slide's name), its short tab name, and its cards. */
@@ -105,8 +107,15 @@ export function MetricPager({
         setPage(index);
       });
     };
+    const stopSwipe = watchCarouselSwipe(node, "home_metrics_page_swipe", () =>
+      Math.max(
+        0,
+        Math.min(pages.length - 1, Math.round(node.scrollLeft / stepOf(node))),
+      ),
+    );
     node.addEventListener("scroll", onScroll, { passive: true });
     return () => {
+      stopSwipe();
       node.removeEventListener("scroll", onScroll);
       if (frame) window.cancelAnimationFrame(frame);
     };
@@ -138,6 +147,12 @@ export function MetricPager({
         >
           {pages.map((item, index) => (
             <button
+              data-sx-feature="home_metrics_page_select"
+              data-sx-value={controlChoiceValue(
+                ["today", "calls", "speed", "inbound", "cold", "overview"],
+                item.key,
+              )}
+              data-sx-kind="change"
               key={item.key}
               type="button"
               role="tab"
@@ -369,11 +384,16 @@ export function MoreFigures({ figures }: { figures: More[] }) {
           return (
             <li key={figure.key ?? figure.label}>
               {figure.href ? (
-                <Link href={figure.href} {...props}>
+                <Link
+                  data-sx-feature="home_metric_pager_link_open"
+                  href={figure.href}
+                  {...props}
+                >
                   {body}
                 </Link>
               ) : figure.help ? (
                 <button
+                  data-sx-feature="home_metric_pager_explained"
                   type="button"
                   {...props}
                   aria-haspopup="dialog"
@@ -389,6 +409,7 @@ export function MoreFigures({ figures }: { figures: More[] }) {
         })}
       </ul>
       <Sheet
+        data-sx-feature="home_metric_pager_sheet"
         open={explained !== null}
         onClose={() => setExplained(null)}
         title={explained?.label ?? ""}
@@ -510,11 +531,16 @@ export function FigureCard({
             return (
               <li key={figure.key ?? figure.label}>
                 {figure.href ? (
-                  <Link href={figure.href} {...props}>
+                  <Link
+                    data-sx-feature="home_metric_pager_link_open"
+                    href={figure.href}
+                    {...props}
+                  >
                     {body}
                   </Link>
                 ) : figure.help ? (
                   <button
+                    data-sx-feature="home_metric_pager_explained"
                     type="button"
                     {...props}
                     aria-haspopup="dialog"
@@ -531,6 +557,7 @@ export function FigureCard({
         </ul>
       </div>
       <Sheet
+        data-sx-feature="home_metric_pager_sheet"
         open={explained !== null}
         onClose={() => setExplained(null)}
         title={explained?.label ?? ""}

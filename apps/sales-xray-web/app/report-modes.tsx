@@ -1,5 +1,6 @@
 "use client";
 
+import { controlChoiceValue } from "./ui/kit";
 import { callIdFromPath } from "./analysis-routes";
 import dynamic from "next/dynamic";
 import {
@@ -1371,6 +1372,19 @@ export function ReportModes({
         >
           {activePanels.map((panel, index) => (
             <button
+              data-sx-feature="report_sections_select"
+              data-sx-value={controlChoiceValue(
+                {
+                  overview: "overview",
+                  analysis: "analysis",
+                  coaching: "coaching",
+                  outcome: "outcome",
+                  transcript: "transcript",
+                  "prospect-information": "prospect_information",
+                },
+                panel.id,
+              )}
+              data-sx-kind="change"
               key={panel.id}
               ref={(element) => {
                 tabButtons.current[index] = element;
@@ -1418,6 +1432,7 @@ export function ReportModes({
         >
           {activePanels.map((panel) => (
             <a
+              data-sx-feature="report_modes_link_open"
               key={panel.id}
               href={
                 boundCallId
@@ -1458,6 +1473,7 @@ export function ReportModes({
       >
         {primaryViews.map(([value, text, hint, Icon]) => (
           <button
+            data-sx-feature="report_modes_change_view"
             key={value}
             type="button"
             title={hint}
@@ -1479,12 +1495,17 @@ export function ReportModes({
               event.currentTarget.querySelector("summary")?.focus();
             }}
           >
-            <summary aria-label={VIEWS_COPY.more} title={VIEWS_COPY.more}>
+            <summary
+              data-sx-feature="report_modes_more"
+              aria-label={VIEWS_COPY.more}
+              title={VIEWS_COPY.more}
+            >
               <Ellipsis aria-hidden="true" />
             </summary>
             <div className={styles.moreViewsMenu}>
               {moreViews.map(([value, text, hint, Icon]) => (
                 <button
+                  data-sx-feature="report_modes_activate"
                   key={value}
                   type="button"
                   title={hint}
@@ -1559,6 +1580,7 @@ export function ReportModes({
       {returnPoint && (
         <div className={styles.returnBar} data-report-return>
           <button
+            data-sx-feature="report_modes_return_to_origin"
             type="button"
             className={styles.returnButton}
             onClick={returnToOrigin}
@@ -1567,6 +1589,7 @@ export function ReportModes({
             {backTo(returnPoint.label)}
           </button>
           <button
+            data-sx-feature="report_modes_hide_back"
             type="button"
             className={styles.returnDismiss}
             aria-label={NAV.hideBack}

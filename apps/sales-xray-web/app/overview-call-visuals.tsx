@@ -105,6 +105,7 @@ function PlayControl({
   if (startMs === null) return null;
   return (
     <button
+      data-sx-feature="overview_call_visuals_play_seek"
       type="button"
       className={styles.playButton}
       onClick={() => onSeek(startMs)}
@@ -341,7 +342,9 @@ export function OverviewCallVisuals({
         </div>
 
         <details className={styles.timingDetails}>
-          <summary>{MEASURE.timesTitle}</summary>
+          <summary data-sx-feature="overview_call_visuals_main_times_title">
+            {MEASURE.timesTitle}
+          </summary>
           <div className={styles.timingBody}>
             <dl className={styles.talkTimes}>
               {speakerEntries.map(([speakerId, speaker]) => (
@@ -427,6 +430,7 @@ export function OverviewCallVisuals({
                       {keyWords(phase.name)}
                     </span>
                     <button
+                      data-sx-feature="overview_call_visuals_main_seek"
                       type="button"
                       className={styles.playButton}
                       onClick={() => onSeek(phase.start_ms)}

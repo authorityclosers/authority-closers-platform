@@ -130,6 +130,7 @@ function MyMobile({
         error={error}
       >
         <input
+          data-sx-feature="settings_company_calling_option_98765_43210"
           className={styles.input}
           type="tel"
           inputMode="tel"
@@ -143,7 +144,12 @@ function MyMobile({
         />
       </Field>
       <div className={styles.actions}>
-        <Button type="submit" disabled={state === "saving"}>
+        <Button
+          data-sx-feature="settings_calling_mobile_save"
+          data-sx-kind="submit"
+          type="submit"
+          disabled={state === "saving"}
+        >
           {state === "saving"
             ? "Saving…"
             : state === "saved"
@@ -210,6 +216,7 @@ function Setup({
       <h3 className={styles.heading}>For your team (owners and admins)</h3>
       <label className={styles.switch}>
         <input
+          data-sx-feature="settings_company_calling_on"
           type="checkbox"
           role="switch"
           checked={on}
@@ -228,6 +235,7 @@ function Setup({
         hint="The number your leads see when you call."
       >
         <input
+          data-sx-feature="settings_company_calling_option_020_4000_0000"
           className={styles.input}
           type="tel"
           inputMode="tel"
@@ -248,6 +256,7 @@ function Setup({
         {value.sources.map((source) => (
           <label key={source.key} className={styles.check}>
             <input
+              data-sx-feature="settings_company_calling_sources"
               type="checkbox"
               checked={sources.includes(source.key)}
               onChange={(event) => {
@@ -266,6 +275,8 @@ function Setup({
       <div className={styles.window}>
         <span className={styles.label}>…who asked within</span>
         <Segmented
+          data-sx-feature="settings_company_calling_who_asked_within"
+          telemetryValues={{ "7": "days_7", "14": "days_14", "30": "days_30" }}
           label="Who asked within"
           items={windows}
           value={days}
@@ -290,7 +301,13 @@ function Setup({
         </p>
       ) : null}
       <div className={styles.actions}>
-        <Button type="submit" variant="primary" disabled={state === "saving"}>
+        <Button
+          data-sx-feature="settings_calling_preferences_save"
+          data-sx-kind="submit"
+          type="submit"
+          variant="primary"
+          disabled={state === "saving"}
+        >
           {state === "saving"
             ? "Saving…"
             : state === "saved"

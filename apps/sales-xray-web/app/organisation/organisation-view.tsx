@@ -1,5 +1,6 @@
 "use client";
 
+import { controlChoiceValue } from "../ui/kit";
 import { LeaveControl } from "../leads/leave-control";
 import {
   readAvailability,
@@ -506,6 +507,7 @@ export function OrganisationView({
           <h1>The organisation could not be loaded</h1>
           <p>Check your connection, then try again.</p>
           <button
+            data-sx-feature="org_main_retry"
             type="button"
             className={styles.secondary}
             onClick={() => {
@@ -555,6 +557,12 @@ export function OrganisationView({
             <nav className={styles.tabs} aria-label="Organisation sections">
               {(managesOrg ? TABS : MEMBER_TABS).map(({ id, label }) => (
                 <button
+                  data-sx-feature="org_main_tab_select"
+                  data-sx-kind="change"
+                  data-sx-value={controlChoiceValue(
+                    ["overview", "members", "company", "integrations"],
+                    id,
+                  )}
                   key={id}
                   type="button"
                   className={styles.tab}
@@ -746,6 +754,7 @@ function TeamHero({ rows }: { rows: readonly CaptureTeamRow[] }) {
         {waiting.length ? (
           <div className={family.heroActions}>
             <button
+              data-sx-feature="org_organisation_helping"
               type="button"
               className={family.primary}
               onClick={() => setHelping(true)}
@@ -776,6 +785,7 @@ function SignedOut({ onSignIn }: { onSignIn?: () => void }) {
       <h1>Sign in to see your organisation</h1>
       <p>Your team, its calls and their reports appear after you sign in.</p>
       <Link
+        data-sx-feature="org_organisation_sign_in"
         className={styles.primary}
         href="/login"
         onClick={(event) => {
@@ -812,13 +822,18 @@ function PersonalState({ organisations }: { organisations: Workspace[] }) {
       ) : null}
       {/* One action, and only one the server can keep. */}
       {waiting > 0 ? (
-        <Link className={styles.primary} href="/organisation/invites">
+        <Link
+          data-sx-feature="org_organisation_invites_open"
+          className={styles.primary}
+          href="/organisation/invites"
+        >
           {waiting === 1
             ? `See your invitation from ${invites.invites[0].organisationName}`
             : `See your ${waiting} invitations`}
         </Link>
       ) : invites.live && organisations.length === 0 ? (
         <button
+          data-sx-feature="org_organisation_create_an_organisation"
           type="button"
           className={styles.primary}
           onClick={() =>
@@ -861,12 +876,21 @@ function GetStarted({
             : "Calls show here once their recording is saved, with their report status. After a call, add its recording from the lead."}
       </p>
       {invite ? (
-        <button type="button" className={styles.primary} onClick={onInvite}>
+        <button
+          data-sx-feature="org_organisation_invite_people"
+          type="button"
+          className={styles.primary}
+          onClick={onInvite}
+        >
           <UserPlus size={14} aria-hidden="true" />
           Invite people
         </button>
       ) : (
-        <Link className={styles.primary} href={newCallHref("/")}>
+        <Link
+          data-sx-feature="org_organisation_analyse_a_call"
+          className={styles.primary}
+          href={newCallHref("/")}
+        >
           <Plus size={14} aria-hidden="true" />
           Analyse a call
         </Link>
@@ -994,7 +1018,12 @@ function OverviewPanel({
           </h2>
           <p>Calls, minutes and reports for the last 30 days appear here.</p>
           {activity.status === "error" ? (
-            <button type="button" className={styles.secondary} onClick={retry}>
+            <button
+              data-sx-feature="org_overview_retry"
+              type="button"
+              className={styles.secondary}
+              onClick={retry}
+            >
               <RefreshCw size={14} aria-hidden="true" />
               Try again
             </button>
@@ -1157,7 +1186,12 @@ function CallsTable({
           {title}
           <span className={styles.count}>{total}</span>
         </h2>
-        <Link className={styles.textLink} href="/calls" prefetch={false}>
+        <Link
+          data-sx-feature="org_organisation_calls_open"
+          className={styles.textLink}
+          href="/calls"
+          prefetch={false}
+        >
           Open {CALLS_PAGE_NAME}
         </Link>
       </div>
@@ -1169,7 +1203,11 @@ function CallsTable({
               ? "Calls saved by anyone in the organisation appear here with their report status."
               : "Your calls in this organisation appear here with their report status."}
           </p>
-          <Link className={styles.secondary} href={newCallHref("/")}>
+          <Link
+            data-sx-feature="org_organisation_analyse_a_call"
+            className={styles.secondary}
+            href={newCallHref("/")}
+          >
             <Plus size={14} aria-hidden="true" />
             Analyse a call
           </Link>
@@ -1202,6 +1240,7 @@ function CallsTable({
               const person = call.ownerName ?? "Member";
               return (
                 <Link
+                  data-sx-feature="org_organisation_call"
                   key={call.id}
                   href={callHref(call.id)}
                   prefetch={false}
@@ -1264,6 +1303,7 @@ function CallsTable({
           </div>
           {calls.length > CALLS_SHOWN ? (
             <button
+              data-sx-feature="org_organisation_all"
               type="button"
               className={styles.more}
               aria-expanded={all}
@@ -1377,6 +1417,9 @@ function PeopleActivity({
           <label className={styles.peopleSearchField}>
             <span>Search people</span>
             <input
+              data-sx-feature="org_organisation_search"
+              data-sx-search=""
+              data-sx-results={shown.length}
               ref={searchInput}
               type="search"
               placeholder="Name"
@@ -1386,6 +1429,8 @@ function PeopleActivity({
             />
           </label>
           <button
+            data-sx-feature="org_organisation_clear_search"
+            data-sx-clears="org_organisation_search"
             type="button"
             className={styles.secondary}
             disabled={search.length === 0}
@@ -1420,6 +1465,7 @@ function PeopleActivity({
           {shown.map((row) => (
             <li key={row.id} data-quiet={row.calls === 0 ? "" : undefined}>
               <Link
+                data-sx-feature="org_organisation_test"
                 href={personHref(row.id)}
                 prefetch={false}
                 className={styles.personRow}
@@ -1465,6 +1511,7 @@ function PeopleActivity({
         </ul>
         {!query && quiet.length > 0 ? (
           <button
+            data-sx-feature="org_organisation_show_only_people_with"
             type="button"
             className={styles.more}
             aria-expanded={open}
@@ -1805,6 +1852,7 @@ function MembersPanel({
         )}
         {canManage ? (
           <button
+            data-sx-feature="org_organisation_invite_people"
             type="button"
             className={family.neutral}
             aria-label="Invite people"
@@ -1824,6 +1872,7 @@ function MembersPanel({
         ) : null}
 
         <Sheet
+          data-sx-feature="org_organisation_invite_people_sheet"
           open={inviting}
           onClose={() => setInviting(false)}
           title="Invite people"
@@ -1836,6 +1885,7 @@ function MembersPanel({
             >
               <UserPlus size={15} aria-hidden="true" />
               <input
+                data-sx-feature="org_organisation_email_to_invite"
                 type="email"
                 placeholder="Their email address"
                 value={email}
@@ -1858,6 +1908,15 @@ function MembersPanel({
               Role
             </label>
             <Picker
+              data-sx-feature="org_organisation_role_for_the_new"
+              telemetryValues={[
+                "owner",
+                "admin",
+                "manager",
+                "member",
+                "rep",
+                "seller",
+              ]}
               id="org-invite-role"
               className={styles.select}
               mode="inline"
@@ -1884,7 +1943,11 @@ function MembersPanel({
               </small>
             ) : null}
             {inviteBlocked && !invalid ? (
-              <Link className={styles.seatsLink} href="/settings/plan">
+              <Link
+                data-sx-feature="org_organisation_plan_open"
+                className={styles.seatsLink}
+                href="/settings/plan"
+              >
                 See seats in Plan &amp; usage
               </Link>
             ) : null}
@@ -1898,6 +1961,8 @@ function MembersPanel({
               </small>
             ) : null}
             <button
+              data-sx-feature="org_organisation_invite"
+              data-sx-kind="submit"
               type="submit"
               className={styles.primary}
               disabled={addDisabled}
@@ -1908,6 +1973,7 @@ function MembersPanel({
         </Sheet>
 
         <Sheet
+          data-sx-feature="org_organisation_sheet"
           open={more !== null}
           onClose={() => setMore(null)}
           title={shownMore?.name ?? ""}
@@ -1917,6 +1983,7 @@ function MembersPanel({
             <ActionList label={`Actions for ${shownMore.name}`}>
               {shownMore.actions.map((item) => (
                 <ActionRow
+                  data-sx-feature="org_member_menu_action"
                   key={item.key}
                   icon={item.icon}
                   tone={item.tone}
@@ -1936,6 +2003,7 @@ function MembersPanel({
         {/* Design system v2: a member change is confirmed in a sheet, a
             card in the middle on computers and from the bottom on phones. */}
         <Sheet
+          data-sx-feature="org_organisation_confirm_member_change_sheet"
           open={confirming !== null}
           onClose={() => {
             if (!busy) setConfirming(null);
@@ -1947,6 +2015,7 @@ function MembersPanel({
           footer={
             <div className={styles.confirmActions}>
               <button
+                data-sx-feature="org_organisation_cancel"
                 type="button"
                 className={styles.ghost}
                 disabled={busy}
@@ -1955,6 +2024,7 @@ function MembersPanel({
                 Cancel
               </button>
               <button
+                data-sx-feature="org_organisation_danger"
                 type="button"
                 className={
                   shownConfirm?.danger ? styles.danger : styles.primary
@@ -1996,6 +2066,7 @@ function MembersPanel({
                 Type <strong>{shownConfirm.typeName}</strong> to confirm
               </span>
               <input
+                data-sx-feature="org_organisation_organisation_name"
                 value={typed}
                 autoComplete="off"
                 spellCheck={false}
@@ -2114,6 +2185,7 @@ function MembersPanel({
                 <div role="cell" className={family.rowText}>
                   <span className={styles.memberName}>
                     <Link
+                      data-sx-feature="org_organisation_member"
                       href={personHref(member.personId ?? member.inviteId)}
                       prefetch={false}
                       className={`${family.rowTitle} ${styles.memberLink}`}
@@ -2187,6 +2259,7 @@ function MembersPanel({
                   {isYou ? (
                     // Everyone keeps their own name, phone and photo current.
                     <button
+                      data-sx-feature="org_organisation_edit_your_profile"
                       type="button"
                       className={styles.icon}
                       title="Edit your profile"
@@ -2197,6 +2270,7 @@ function MembersPanel({
                     </button>
                   ) : actions.length > 0 ? (
                     <button
+                      data-sx-feature="org_member_menu_open"
                       type="button"
                       className={styles.icon}
                       title="More"
@@ -2280,6 +2354,7 @@ function MembersPanel({
                       </span>
                       {actions.length > 0 ? (
                         <button
+                          data-sx-feature="org_invite_menu_open"
                           type="button"
                           className={styles.icon}
                           title="More"
@@ -2313,6 +2388,7 @@ function MembersPanel({
             <div className={styles.tableNote}>
               <span>Members could not be loaded.</span>
               <button
+                data-sx-feature="org_members_retry"
                 type="button"
                 className={styles.secondary}
                 onClick={reload}
@@ -2341,6 +2417,7 @@ function MembersPanel({
         <p role="status" className={family.note}>
           Availability could not be loaded.{" "}
           <button
+            data-sx-feature="org_leave_state_retry"
             type="button"
             className={family.link}
             onClick={() => setLeaveVersion((value) => value + 1)}
@@ -2350,6 +2427,7 @@ function MembersPanel({
         </p>
       ) : null}
       <button
+        data-sx-feature="org_organisation_who_can_do_what"
         type="button"
         className={family.link}
         onClick={() => setRolesOpen(true)}
@@ -2358,6 +2436,7 @@ function MembersPanel({
         Who can do what
       </button>
       <Sheet
+        data-sx-feature="org_organisation_who_can_do_what_sheet"
         open={rolesOpen}
         onClose={() => setRolesOpen(false)}
         title="Who can do what"
@@ -2448,6 +2527,7 @@ function CompanyPanel({
                 @{domain}
                 {isOwner ? (
                   <button
+                    data-sx-feature="org_organisation_domains"
                     type="button"
                     aria-label={`Remove ${domain}`}
                     onClick={() => {
@@ -2471,6 +2551,7 @@ function CompanyPanel({
                   @
                 </span>
                 <input
+                  data-sx-feature="org_organisation_domain_to_add"
                   placeholder="company.com"
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
@@ -2484,6 +2565,7 @@ function CompanyPanel({
                 />
               </label>
               <button
+                data-sx-feature="org_organisation_add_domain"
                 type="button"
                 className={styles.secondary}
                 onClick={addDomain}
@@ -2494,6 +2576,7 @@ function CompanyPanel({
           ) : null}
           <label className={styles.toggle}>
             <input
+              data-sx-feature="org_organisation_auto_join"
               type="checkbox"
               checked={autoJoin}
               onChange={(event) => {
@@ -2514,6 +2597,7 @@ function CompanyPanel({
           <div className={styles.saveRow}>
             {isOwner && (changed || state === "saving") ? (
               <button
+                data-sx-feature="org_organisation_save"
                 type="button"
                 className={styles.primary}
                 disabled={state === "saving"}

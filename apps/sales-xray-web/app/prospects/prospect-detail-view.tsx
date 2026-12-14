@@ -187,7 +187,11 @@ export function ProspectDetailView({ prospectId }: { prospectId: string }) {
       active="prospects"
     >
       <div className={styles.root}>
-        <Link href="/prospects" className={styles.backLink}>
+        <Link
+          data-sx-feature="prospects_prospect_detail_back_to_prospects"
+          href="/prospects"
+          className={styles.backLink}
+        >
           <ArrowLeft size={16} aria-hidden="true" />
           Back to Prospects
         </Link>
@@ -196,6 +200,7 @@ export function ProspectDetailView({ prospectId }: { prospectId: string }) {
           <div className={informationStyles.cornerError} role="alert">
             <span>{visibleError}</span>
             <button
+              data-sx-feature="prospects_prospect_detail_try_again"
               type="button"
               className={styles.retryBtn}
               onClick={handleRetry}
@@ -250,7 +255,10 @@ export function ProspectDetailView({ prospectId }: { prospectId: string }) {
 
             {/* Authorized calls list */}
             <details className={styles.callsContainer}>
-              <summary className={styles.callsSectionTitle}>
+              <summary
+                data-sx-feature="prospects_prospect_detail_opportunity_history"
+                className={styles.callsSectionTitle}
+              >
                 <Phone size={18} aria-hidden="true" />
                 Opportunity history ({prospect.call_count} visible calls)
               </summary>
@@ -296,6 +304,7 @@ export function ProspectDetailView({ prospectId }: { prospectId: string }) {
 
                         <div className={styles.callItemActions}>
                           <Link
+                            data-sx-feature="prospects_prospect_detail_view_call"
                             href={call.call_url}
                             className={styles.callActionLink}
                             aria-label={`View call ${call.submission_id}`}
@@ -305,6 +314,7 @@ export function ProspectDetailView({ prospectId }: { prospectId: string }) {
                           </Link>
                           {call.has_report && call.report_url ? (
                             <Link
+                              data-sx-feature="prospects_prospect_detail_open_report"
                               href={call.report_url}
                               className={`${styles.callActionLink} ${styles.callActionReport}`}
                               aria-label={`Open report for call ${call.submission_id}`}
@@ -321,6 +331,8 @@ export function ProspectDetailView({ prospectId }: { prospectId: string }) {
                   {nextOffset !== null ? (
                     <div className={styles.loadMoreContainer}>
                       <button
+                        data-sx-feature="prospects_prospect_detail_handle_load_more_calls"
+                        data-sx-kind="more"
                         type="button"
                         className={styles.loadMoreBtn}
                         onClick={handleLoadMoreCalls}

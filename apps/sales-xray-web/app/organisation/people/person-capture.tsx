@@ -84,6 +84,7 @@ export function PersonCapture({
         {summary?.needsFix ? (
           isYou ? (
             <button
+              data-sx-feature="org_people_person_capture_fix"
               type="button"
               className={family.outline}
               onClick={() => openCaptureSetup("recordings")}
@@ -91,7 +92,11 @@ export function PersonCapture({
               Fix
             </button>
           ) : (
-            <Link className={family.outline} href="/settings/phones">
+            <Link
+              data-sx-feature="org_people_person_capture_fix"
+              className={family.outline}
+              href="/settings/phones"
+            >
               Fix
             </Link>
           )

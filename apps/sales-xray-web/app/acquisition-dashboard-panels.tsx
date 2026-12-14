@@ -187,7 +187,10 @@ export function AcquisitionGuideRail({
               </div>
             </div>
             <details>
-              <summary className={styles.cardAction}>
+              <summary
+                data-sx-feature="analysis_dashboard_panels_expand"
+                className={styles.cardAction}
+              >
                 View guides &amp; tips{" "}
                 <ArrowRight size={17} aria-hidden="true" />
               </summary>
@@ -291,7 +294,10 @@ export function AcquisitionGuideRail({
               </div>
             </div>
             <details>
-              <summary className={styles.cardAction}>
+              <summary
+                data-sx-feature="analysis_dashboard_panels_expand"
+                className={styles.cardAction}
+              >
                 View guides &amp; tips{" "}
                 <ArrowRight size={17} aria-hidden="true" />
               </summary>
@@ -346,7 +352,10 @@ export function AcquisitionGuideRail({
         </p>
         {!staticPreview && (
           <details className={styles.sampleExplore}>
-            <summary className={styles.cardAction}>
+            <summary
+              data-sx-feature="analysis_dashboard_panels_explore_a_sample"
+              className={styles.cardAction}
+            >
               Explore a sample analysis{" "}
               <ArrowRight size={17} aria-hidden="true" />
             </summary>
@@ -376,7 +385,10 @@ export function AcquisitionLowerPanels({
         <div className={styles.lowerHeading}>
           <FolderOpen size={28} strokeWidth={1.8} aria-hidden="true" />
           <h2 id="saved-calls-title">Your saved calls</h2>
-          <Link href="/analysis/calls">
+          <Link
+            data-sx-feature="analysis_dashboard_panels_view_all"
+            href="/analysis/calls"
+          >
             View all <ArrowRight size={16} aria-hidden="true" />
           </Link>
         </div>
@@ -395,7 +407,12 @@ export function AcquisitionLowerPanels({
                 </span>
                 <span className={styles.callName}>
                   {call.href ? (
-                    <Link href={call.href}>{call.title}</Link>
+                    <Link
+                      data-sx-feature="analysis_recent_call_open"
+                      href={call.href}
+                    >
+                      {call.title}
+                    </Link>
                   ) : (
                     <strong>{call.title}</strong>
                   )}
@@ -421,7 +438,10 @@ export function AcquisitionLowerPanels({
         <div className={styles.lowerHeading}>
           <Clock3 size={28} strokeWidth={1.8} aria-hidden="true" />
           <h2 id="recent-activity-title">Recent activity</h2>
-          <Link href="/analysis/calls">
+          <Link
+            data-sx-feature="analysis_dashboard_panels_view_all"
+            href="/analysis/calls"
+          >
             View all <ArrowRight size={16} aria-hidden="true" />
           </Link>
         </div>
@@ -438,7 +458,12 @@ export function AcquisitionLowerPanels({
                 </span>
                 <span className={styles.activityName}>
                   {item.href ? (
-                    <Link href={item.href}>{item.title}</Link>
+                    <Link
+                      data-sx-feature="analysis_dashboard_action_open"
+                      href={item.href}
+                    >
+                      {item.title}
+                    </Link>
                   ) : (
                     <strong>{item.title}</strong>
                   )}

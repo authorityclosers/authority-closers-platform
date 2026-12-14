@@ -151,12 +151,17 @@ export function UnlockButton({
   const router = useOptionalRouter();
   if (!router)
     return (
-      <a className={className} href="/login">
+      <a
+        data-sx-feature="report_shared_login_open"
+        className={className}
+        href="/login"
+      >
         {children}
       </a>
     );
   return (
     <button
+      data-sx-feature="report_shared_activate"
       type="button"
       className={className}
       onClick={() => router.push("/login")}

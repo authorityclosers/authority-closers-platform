@@ -50,6 +50,7 @@ function ContextButton({ context }: { context: ContextPlay }) {
     >
       {(playing) => (
         <button
+          data-sx-feature="coaching_evidence_player_play"
           type="button"
           className={styles.withContext}
           aria-pressed={playing}
@@ -77,6 +78,7 @@ function ReportPlay({
     <ClipPlayState startMs={evidence.start_ms} endMs={evidence.end_ms}>
       {(playing) => (
         <button
+          data-sx-feature="coaching_evidence_player_play"
           type="button"
           className={styles.time}
           data-state={playing ? "playing" : "idle"}
@@ -220,6 +222,7 @@ export function EvidencePlayer({
         <ReportPlay evidence={evidence} span={span} onPlay={onPlay} />
       ) : evidence.playable ? (
         <button
+          data-sx-feature="coaching_evidence_player_play"
           type="button"
           className={styles.time}
           onClick={play}
@@ -262,6 +265,7 @@ export function EvidencePlayer({
         </blockquote>
         {longQuote ? (
           <button
+            data-sx-feature="coaching_evidence_player_quote_open"
             type="button"
             className={`${kitStyles.button} ${styles.quoteToggle}`}
             aria-controls={quoteId}
@@ -277,7 +281,10 @@ export function EvidencePlayer({
         <span className={styles.momentMeta}>
           {showCall ? (
             <>
-              <Link href={callHref(evidence.submission_id)}>
+              <Link
+                data-sx-feature="coaching_evidence_player_call_label"
+                href={callHref(evidence.submission_id)}
+              >
                 {evidence.call_label}
               </Link>
               <span>{callDate(evidence.created_at)}</span>
@@ -397,6 +404,7 @@ export function MomentList({
       </ul>
       {evidence.length > 1 ? (
         <button
+          data-sx-feature="coaching_evidence_player_expanded"
           type="button"
           className={`${kitStyles.button} ${styles.moreMoments}`}
           data-many={evidence.length > 2 ? "" : undefined}

@@ -26,10 +26,12 @@ for (on by default, any person or workspace can turn it off) is ``sales_xray_con
 from __future__ import annotations
 
 import hashlib
+import json
 import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 from uuid import UUID
@@ -80,6 +82,14 @@ SCREENS = frozenset(
         "leads",
         "lead",
         "chats",
+        "askdipak",
+        "growth",
+        "help",
+        "outreach",
+        "performance",
+        "policy",
+        "reports",
+        "signin",
         "coaching",
         "prospects",
         "prospect",
@@ -316,6 +326,12 @@ SOUND_PACKS = (
 TAP_ZONES = frozenset(f"r{row}c{column}" for row in range(1, 5) for column in range(1, 4))
 
 
+_ANALYTICS_CONTRACT = Path(__file__).with_name("lake_contracts") / "analytics_events.json"
+_FEATURE_VALUES = frozenset(
+    json.loads(_ANALYTICS_CONTRACT.read_text(encoding="utf-8"))["columns"]["feature_value"]["enum"]
+)
+
+
 def _event(
     *,
     values: Mapping[str, Iterable[str]] | None = None,
@@ -537,9 +553,33 @@ SALES_XRAY_EVENTS: Mapping[str, TelemetryEventDefinition] = MappingProxyType(
             labels=("element", "where"),
             required=("kind", "target"),
         ),
-        # A named feature used (the screens name them), for adoption.
+        # Values are a code enum. Provisioning a control never exposes a live form value.
         "sx.feature_used": _event(
-            values={"screen": SCREENS}, tokens=("feature",), required=("feature",)
+            values={
+                "screen": SCREENS,
+                "kind": (
+                    "tap",
+                    "change",
+                    "toggle",
+                    "open",
+                    "close",
+                    "submit",
+                    "swipe",
+                    "refresh",
+                    "more",
+                    "long_press",
+                    "searched",
+                    "search_cleared",
+                ),
+                "action": ("call_start", "complete", "dismiss", "next", "previous", "snooze"),
+                "value": _FEATURE_VALUES,
+                "query_len": ("1-2", "3-5", "6+"),
+                "results": ("0", "1-5", "6-20", "21+"),
+                "target": TAP_TARGETS,
+                "zone": TAP_ZONES,
+            },
+            tokens=("feature",),
+            required=("feature",),
         ),
         # Shake to report (26 Oct 2026): opened, or a near miss (two swings, not three), with
         # the strongest swing's force in m/s² and the swings counted, to tune from real phones.

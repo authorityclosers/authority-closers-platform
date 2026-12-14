@@ -287,6 +287,7 @@ export function Clip({
           <ClipPlayState startMs={evidence.start_ms} endMs={evidence.end_ms}>
             {(playing) => (
               <button
+                data-sx-feature="report_kit_play"
                 type="button"
                 className={styles.clipPlay}
                 aria-pressed={playing}
@@ -308,6 +309,7 @@ export function Clip({
           >
             {(playing) => (
               <button
+                data-sx-feature="report_kit_clip_context"
                 type="button"
                 className={styles.clipContext}
                 aria-pressed={playing}
@@ -321,6 +323,7 @@ export function Clip({
         ) : null}
       </figcaption>
       <blockquote
+        data-sx-feature="report_kit_open"
         className={styles.quote}
         data-folded={long && !open ? "" : undefined}
         role={long ? "button" : undefined}
@@ -358,6 +361,7 @@ export function Script({
       <span className={styles.scriptHead}>
         {label}
         <button
+          data-sx-feature="report_kit_copied"
           type="button"
           className={styles.copy}
           aria-label={copied ? "Copied" : `Copy: ${label}`}
@@ -429,7 +433,11 @@ export function Locked({
         {count} more {noun} {count === 1 ? "is" : "are"} saved for your account.
       </span>
       {onUnlock ? (
-        <button type="button" onClick={onUnlock}>
+        <button
+          data-sx-feature="report_kit_unlock_with_a_free"
+          type="button"
+          onClick={onUnlock}
+        >
           Unlock with a free account
         </button>
       ) : null}

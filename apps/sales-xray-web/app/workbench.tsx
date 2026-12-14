@@ -190,11 +190,16 @@ export function Workbench({ hasRunLink = false }: { hasRunLink?: boolean }) {
   }
   return (
     <div className="xray-app" data-theme={theme}>
-      <a href="#main" className="skip-link">
+      <a
+        data-sx-feature="workbench_main_skip_to_conversation"
+        href="#main"
+        className="skip-link"
+      >
         Skip to conversation
       </a>
       <aside className="sidebar" aria-label="Sales Xray navigation">
         <Link
+          data-sx-feature="workbench_main_sales_xray_home"
           className="brand"
           href="/"
           prefetch={false}
@@ -211,6 +216,7 @@ export function Workbench({ hasRunLink = false }: { hasRunLink?: boolean }) {
         <nav>
           {nav.map(({ id, label, icon: Icon }) => (
             <button
+              data-sx-feature="workbench_main_navigate"
               key={id}
               type="button"
               aria-label={label}
@@ -258,6 +264,7 @@ export function Workbench({ hasRunLink = false }: { hasRunLink?: boolean }) {
               Local review workspace
             </span>
             <button
+              data-sx-feature="workbench_main_theme"
               className="icon-button"
               onClick={() => setTheme(theme === "light" ? "dark" : "light")}
               aria-label={`Switch to ${theme === "light" ? "dark" : "light"} appearance`}
@@ -290,6 +297,7 @@ export function Workbench({ hasRunLink = false }: { hasRunLink?: boolean }) {
               </p>
             </div>
             <button
+              data-sx-feature="workbench_main_open_checkpoint"
               className="primary-button"
               onClick={() => importInput.current?.click()}
               disabled={importing}
@@ -298,6 +306,7 @@ export function Workbench({ hasRunLink = false }: { hasRunLink?: boolean }) {
               {importing ? "Opening checkpoint…" : "Open checkpoint"}
             </button>
             <input
+              data-sx-feature="workbench_main_open_local_checkpoint_json"
               ref={importInput}
               type="file"
               accept=".json,application/json"
@@ -324,6 +333,7 @@ export function Workbench({ hasRunLink = false }: { hasRunLink?: boolean }) {
                 <Activity size={18} />
                 <span>{error}</span>
                 <button
+                  data-sx-feature="workbench_main_retry_service"
                   className="text-button"
                   onClick={() => {
                     setLoading(true);
@@ -353,6 +363,7 @@ export function Workbench({ hasRunLink = false }: { hasRunLink?: boolean }) {
               )}
               {library.map((v) => (
                 <button
+                  data-sx-feature="workbench_main_run"
                   className="library-row"
                   key={`${v.id}:${v.revision}`}
                   onClick={() => {
@@ -375,6 +386,7 @@ export function Workbench({ hasRunLink = false }: { hasRunLink?: boolean }) {
               ))}
               {library.some((v) => v.local) && (
                 <button
+                  data-sx-feature="workbench_main_clear_local_session_data"
                   className="secondary-button"
                   onClick={() => {
                     setLibrary((current) => current.filter((v) => !v.local));
@@ -642,6 +654,9 @@ function RunWorkspace({
                 <label className="search-field">
                   <Search size={17} />
                   <input
+                    data-sx-feature="workbench_run_workspace_search"
+                    data-sx-search=""
+                    data-sx-results={visible.length}
                     type="search"
                     aria-label="Search transcript"
                     placeholder="Find a word or phrase"
@@ -650,6 +665,8 @@ function RunWorkspace({
                   />
                 </label>
                 <Picker
+                  data-sx-feature="workbench_run_workspace_filter_speaker"
+                  telemetryValues={{ "": "all" }}
                   title="Filter speaker"
                   ariaLabel="Filter speaker"
                   value={speaker === "all" ? null : speaker}
@@ -672,6 +689,7 @@ function RunWorkspace({
                   ))}
                 {visible.map((v) => (
                   <button
+                    data-sx-feature="workbench_run_workspace_seek"
                     type="button"
                     className={`transcript-row ${selected === v.id ? "selected" : ""}`}
                     key={v.id}
@@ -723,6 +741,7 @@ function RunWorkspace({
                       proposing a coaching interpretation.
                     </p>
                     <button
+                      data-sx-feature="workbench_run_workspace_add_a_review_note"
                       className="text-button"
                       onClick={() => navigate("review")}
                     >
@@ -751,6 +770,7 @@ function RunWorkspace({
                       <FolderOpen size={16} />
                       {checking ? "Checking source…" : "Choose local audio"}
                       <input
+                        data-sx-feature="workbench_run_workspace_choose_matching_local"
                         type="file"
                         accept="audio/*,.mpeg"
                         aria-label="Choose matching local audio"
@@ -766,6 +786,7 @@ function RunWorkspace({
                     </p>
                     {audioUrl && (
                       <audio
+                        data-sx-feature="workbench_run_workspace_verified_local_source"
                         ref={audio}
                         src={audioUrl}
                         controls
@@ -811,6 +832,7 @@ function RunWorkspace({
                   Suyash checks measurements.
                 </p>
                 <button
+                  data-sx-feature="workbench_run_workspace_explore_review_lanes"
                   className="text-button"
                   onClick={() => navigate("review")}
                 >
@@ -843,6 +865,7 @@ function RunWorkspace({
                       .filter((v) => v.speaker_id === who)
                       .map((v) => (
                         <button
+                          data-sx-feature="workbench_run_workspace_seek"
                           key={v.id}
                           style={{
                             left: `${(v.start_ms / run.duration) * 100}%`,
@@ -865,6 +888,7 @@ function RunWorkspace({
                 </div>
               ))}
               <button
+                data-sx-feature="workbench_run_workspace_inspect_provenance"
                 className="text-button"
                 onClick={() => navigate("evidence")}
               >
@@ -964,7 +988,9 @@ function ChannelGraph({
         </p>
       )}
       <details>
-        <summary>Inspect exact points ({c.points.length})</summary>
+        <summary data-sx-feature="workbench_channel_graph_inspect_exact_points">
+          Inspect exact points ({c.points.length})
+        </summary>
         <div className="point-table">
           <table>
             <thead>
@@ -1209,6 +1235,9 @@ function Review({
         </p>
         <div className="lane-options" role="group" aria-label="Review lane">
           <button
+            data-sx-feature="workbench_review_sales_context"
+            data-sx-kind="change"
+            data-sx-value="contextual"
             type="button"
             aria-pressed={lane === "contextual"}
             className={lane === "contextual" ? "lane selected" : "lane"}
@@ -1225,6 +1254,9 @@ function Review({
             {lane === "contextual" && <Check size={17} />}
           </button>
           <button
+            data-sx-feature="workbench_review_lane"
+            data-sx-kind="change"
+            data-sx-value="measurements"
             type="button"
             aria-pressed={lane === "measurements"}
             className={lane === "measurements" ? "lane selected" : "lane"}
@@ -1247,6 +1279,7 @@ function Review({
               Measurement series
             </label>
             <Picker
+              data-sx-feature="workbench_review_measurement_series"
               id="measurement-series"
               title="Measurement series"
               value={measurementSelection.series || null}
@@ -1266,6 +1299,7 @@ function Review({
               Exact measurement point
             </label>
             <Picker
+              data-sx-feature="workbench_review_exact_measurement_point"
               id="measurement-point"
               title="Exact measurement point"
               disabled={!series}
@@ -1325,6 +1359,7 @@ function Review({
               Source evidence
             </label>
             <Picker
+              data-sx-feature="workbench_review_source_evidence"
               id="review-evidence"
               title="Source evidence"
               value={selected || null}
@@ -1354,6 +1389,7 @@ function Review({
           Proposed correction
         </label>
         <textarea
+          data-sx-feature="workbench_review_review_note"
           id="review-note"
           rows={6}
           maxLength={6000}
@@ -1379,6 +1415,7 @@ function Review({
         )}
         <div className="review-actions">
           <button
+            data-sx-feature="workbench_review_prepare_local_proposal"
             className="primary-button"
             disabled={
               !(measurementLane ? Boolean(point) : Boolean(selectedSegment)) ||
@@ -1391,6 +1428,7 @@ function Review({
           </button>
           {draftUrl && (
             <a
+              data-sx-feature="workbench_review_download_json"
               className="secondary-button"
               href={draftUrl}
               download="sales-xray-review-proposal.json"

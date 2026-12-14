@@ -63,17 +63,22 @@ export function KitGallery() {
   return (
     <main className={styles.page}>
       <PageHeader
+        data-sx-feature="review_kit_back"
         title="Page kit"
         context={["Fictional data", "app/ui/kit"]}
         back={{ href: "/dashboard", label: "Dashboard" }}
         actions={
           <>
-            <Button>Export</Button>
-            <Button variant="primary">New analysis</Button>
+            <Button data-sx-feature="review_kit_export">Export</Button>
+            <Button data-sx-feature="review_kit_new_analysis" variant="primary">
+              New analysis
+            </Button>
           </>
         }
       />
       <QueryTabs
+        data-sx-feature="review_kit_sections"
+        telemetryValues={["overview", "members", "company"]}
         base="/review-fixture/kit"
         current="overview"
         items={[
@@ -98,6 +103,7 @@ export function KitGallery() {
         />
         <Kpi label="Reports ready" value={12} note="of 14 calls" tone="good" />
         <Kpi
+          data-sx-feature="review_kit_needs_attention_open"
           label="Needs attention"
           value={1}
           note="Review"
@@ -107,11 +113,14 @@ export function KitGallery() {
       </Tiles>
       <div className={styles.columns}>
         <Panel
+          data-sx-feature="review_kit_open_calls_open"
           title="Team calls"
           sub="3 of 14"
           action={{ href: "/analysis/calls", label: "Open Calls" }}
           tools={
             <Segmented
+              data-sx-feature="review_kit_whose_calls"
+              telemetryValues={["team", "mine"]}
               label="Whose calls"
               value={view}
               onChange={setView}
@@ -189,10 +198,13 @@ export function KitGallery() {
         <Panel title="Fields and inline editing">
           <div className={styles.form}>
             <Field label="Company name" hint="2 to 80 characters">
-              <input defaultValue="Brightline Coaching" />
+              <input
+                data-sx-feature="review_kit_enter"
+                defaultValue="Brightline Coaching"
+              />
             </Field>
             <Field label="City" error="Enter a city">
-              <input aria-invalid="true" />
+              <input data-sx-feature="review_kit_enter" aria-invalid="true" />
             </Field>
             <Field label="Call name (inline)" wide>
               <InlineEdit
@@ -213,6 +225,7 @@ export function KitGallery() {
         </Panel>
         <Panel title="States">
           <Empty
+            data-sx-feature="review_kit_analyse_a_call_open"
             icon={Inbox}
             title="No calls yet"
             text="Analyse a call and it appears here."

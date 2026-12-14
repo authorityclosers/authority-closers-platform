@@ -69,7 +69,11 @@ function Note({
         <span>{children}</span>
       </span>
       {href && action ? (
-        <Link href={href} className={styles.noteAction}>
+        <Link
+          data-sx-feature="settings_sections_note"
+          href={href}
+          className={styles.noteAction}
+        >
           {action}
         </Link>
       ) : null}
@@ -91,10 +95,20 @@ function AppPanel() {
           </Note>
           {/* Google Play first (24 Oct 2026); the file stays for people
               without a Play invite. */}
-          <a className={styles.download} href={PLAY.url} rel="noopener">
+          <a
+            data-sx-feature="settings_sections_download"
+            className={styles.download}
+            href={PLAY.url}
+            rel="noopener"
+          >
             {PLAY.get}
           </a>
-          <a className={styles.fileLink} href={ANDROID_APK_URL} rel="noopener">
+          <a
+            data-sx-feature="settings_sections_file"
+            className={styles.fileLink}
+            href={ANDROID_APK_URL}
+            rel="noopener"
+          >
             {PLAY.file}
           </a>
         </>
@@ -110,6 +124,7 @@ function AppPanel() {
         and changes not sent yet are kept.
       </Note>
       <button
+        data-sx-feature="settings_sections_refresh_app_data"
         type="button"
         className={styles.textButton}
         onClick={() => void refreshAppData()}

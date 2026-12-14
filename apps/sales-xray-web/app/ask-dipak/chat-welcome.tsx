@@ -93,6 +93,7 @@ export function ChatWelcome({
           infinite type design"). */}
       {history[0] && (
         <button
+          data-sx-feature="askdipak_chat_welcome_continue"
           type="button"
           className={css.starterResume}
           disabled={busy}
@@ -114,6 +115,7 @@ export function ChatWelcome({
             >
               {STARTERS.map(({ label, text }) => (
                 <button
+                  data-sx-feature="askdipak_chat_welcome_ask"
                   key={label}
                   type="button"
                   disabled={busy}
@@ -124,7 +126,10 @@ export function ChatWelcome({
                 </button>
               ))}
               {report && (
-                <a href={`/analysis/calls/${encodeURIComponent(report)}`}>
+                <a
+                  data-sx-feature="askdipak_chat_welcome_what_should_i_improve"
+                  href={`/analysis/calls/${encodeURIComponent(report)}`}
+                >
                   <strong>
                     My last call <ArrowUpRight size={14} aria-hidden="true" />
                   </strong>

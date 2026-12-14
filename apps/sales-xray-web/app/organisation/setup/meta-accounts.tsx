@@ -189,6 +189,7 @@ export function MetaAccounts({
       ))}
       {groups.length ? (
         <a
+          data-sx-feature="org_setup_meta_accounts_connect_another_facebook"
           className={styles.quietRow}
           href="/v1/lead-desk/meta/connect-another"
           onClick={onAnother}
@@ -290,6 +291,7 @@ export function DisconnectFacebook({ onChanged }: { onChanged: () => void }) {
         Disconnect Facebook account
       </button>
       <Sheet
+        data-sx-feature="org_setup_meta_accounts_disconnect_facebook"
         open={open}
         onClose={() => (busy ? undefined : setOpen(false))}
         title="Disconnect Facebook?"
@@ -306,6 +308,7 @@ export function DisconnectFacebook({ onChanged }: { onChanged: () => void }) {
               {busy ? "Disconnecting…" : "Disconnect"}
             </button>
             <button
+              data-sx-feature="org_setup_meta_accounts_keep"
               type="button"
               className={styles.chip}
               disabled={busy}
@@ -398,6 +401,7 @@ function AccountCard({
         {asking ? null : (
           // Plain ink, never the accent: it isn't the account's main action (ux-audit).
           <button
+            data-sx-feature="org_meta_disconnect_open"
             className={styles.quietButton}
             disabled={busy}
             onClick={() => setAsking(true)}
@@ -407,12 +411,18 @@ function AccountCard({
         )}
       </header>
       {asking ? (
-        <div className={styles.confirm} role="alertdialog" aria-live="polite">
+        <div
+          data-sx-feature="org_setup_meta_accounts_confirm_dialog"
+          className={styles.confirm}
+          role="alertdialog"
+          aria-live="polite"
+        >
           <p>
             Disconnect {group.name}? {stopWords(group)}
           </p>
           <div className={styles.chips}>
             <button
+              data-sx-feature="org_meta_disconnect_confirm"
               className={styles.danger}
               disabled={busy}
               onClick={() => void disconnect()}
@@ -420,6 +430,7 @@ function AccountCard({
               {busy ? "Disconnecting…" : "Disconnect"}
             </button>
             <button
+              data-sx-feature="org_setup_meta_accounts_keep"
               className={styles.chip}
               disabled={busy}
               onClick={() => setAsking(false)}
@@ -439,7 +450,7 @@ function AccountCard({
       ))}
       {group.other.length ? (
         <details className={styles.details}>
-          <summary>
+          <summary data-sx-feature="org_setup_meta_accounts_other_pages_from_this">
             Other Pages from this account ({group.other.length})
           </summary>
           <ul className={styles.rows}>
@@ -451,7 +462,9 @@ function AccountCard({
       ) : null}
       {group.removed.length ? (
         <details className={styles.details}>
-          <summary>Removed Pages ({group.removed.length})</summary>
+          <summary data-sx-feature="org_setup_meta_accounts_removed_pages">
+            Removed Pages ({group.removed.length})
+          </summary>
           <ul className={styles.rows}>
             {group.removed.map((page) => (
               <li key={page.pageId} className={styles.pageRow}>
@@ -471,6 +484,7 @@ function AccountCard({
         </details>
       ) : null}
       <a
+        data-sx-feature="org_setup_meta_accounts_add_pages"
         className={styles.quietRow}
         href="/v1/lead-desk/meta/connect-sources"
         onClick={onAdd}
@@ -524,6 +538,7 @@ function PageAction({
   };
   return (
     <button
+      data-sx-feature="org_setup_meta_accounts_run"
       className={quiet ? styles.quietButton : styles.textButton}
       disabled={busy}
       onClick={() => void run()}
@@ -622,6 +637,7 @@ function PageCard({
       ) : null}
       <label className={styles.allForms}>
         <input
+          data-sx-feature="org_meta_form_pick"
           type="checkbox"
           checked={all}
           disabled={busy}
@@ -658,6 +674,7 @@ function PageCard({
                 {picked.size ? "Unsaved changes" : LAST_FORM}
               </p>
               <button
+                data-sx-feature="org_setup_meta_accounts_undo"
                 type="button"
                 className={styles.button}
                 disabled={busy}
@@ -666,6 +683,7 @@ function PageCard({
                 Undo
               </button>
               <button
+                data-sx-feature="org_meta_forms_save"
                 type="button"
                 className={styles.primary}
                 disabled={busy || picked.size === 0}
@@ -688,6 +706,7 @@ function PageCard({
         <p className={styles.whoLine}>
           <span>New leads: {whoWords(page, sellers)}</span>
           <button
+            data-sx-feature="org_setup_meta_accounts_change"
             className={styles.textButton}
             onClick={() => setChoosing(true)}
           >
@@ -710,6 +729,7 @@ function PageCard({
       ) : (
         <div className={styles.pageActions}>
           <button
+            data-sx-feature="org_setup_meta_accounts_bring_in_older_leads"
             className={styles.chip}
             disabled={busy || run?.state === "running"}
             onClick={() => setOlder(true)}
@@ -796,6 +816,7 @@ function WhoGets({
         <Fragment key={item.key}>
           <label>
             <input
+              data-sx-feature="org_setup_meta_accounts_mode"
               type="radio"
               name={`who-${page.pageId}`}
               checked={mode === item.key}
@@ -812,6 +833,7 @@ function WhoGets({
                   <li key={rep.person_id}>
                     <label className={styles.formRow}>
                       <input
+                        data-sx-feature="org_setup_meta_accounts_person"
                         type="radio"
                         name={`who-one-${page.pageId}`}
                         checked={person === rep.person_id}
@@ -830,13 +852,19 @@ function WhoGets({
       ))}
       <div className={styles.chips}>
         <button
+          data-sx-feature="org_meta_routing_save"
           className={styles.primary}
           disabled={busy || !ready}
           onClick={() => void save()}
         >
           {busy ? "Saving…" : "Save"}
         </button>
-        <button className={styles.chip} disabled={busy} onClick={onClose}>
+        <button
+          data-sx-feature="org_meta_routing_cancel"
+          className={styles.chip}
+          disabled={busy}
+          onClick={onClose}
+        >
           Not now
         </button>
       </div>
@@ -915,6 +943,7 @@ function OlderLeads({
       {(counts?.counts ?? []).map((item) => (
         <label key={item.days}>
           <input
+            data-sx-feature="org_setup_meta_accounts_days"
             type="radio"
             name={`older-${page.pageId}`}
             checked={days === item.days}
@@ -928,6 +957,7 @@ function OlderLeads({
       {counts ? null : <small>Asking Meta how many…</small>}
       <div className={styles.chips}>
         <button
+          data-sx-feature="org_setup_meta_accounts_bring"
           className={styles.primary}
           disabled={busy || !chosen || !chosen.leads}
           onClick={() => void bring()}
@@ -938,7 +968,12 @@ function OlderLeads({
               ? `Bring in ${plural(chosen.leads, "lead")}`
               : "Bring in"}
         </button>
-        <button className={styles.chip} disabled={busy} onClick={onClose}>
+        <button
+          data-sx-feature="org_meta_old_leads_cancel"
+          className={styles.chip}
+          disabled={busy}
+          onClick={onClose}
+        >
           Not now
         </button>
       </div>

@@ -60,6 +60,7 @@ export function ReportButton() {
     // Its own picture of the screen leaves it out (capture.ts).
     <div className={styles.corner} data-capture-skip="">
       <button
+        data-sx-feature="feedback_bug_report_button_report_a_problem"
         type="button"
         className={styles.cornerButton}
         aria-label="Report a problem"
@@ -69,6 +70,7 @@ export function ReportButton() {
         <MessageSquareWarning size={18} aria-hidden="true" />
       </button>
       <button
+        data-sx-feature="feedback_bug_report_button_hide_the_report"
         type="button"
         className={styles.cornerHide}
         aria-label="Hide the report button"

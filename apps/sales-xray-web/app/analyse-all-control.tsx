@@ -106,7 +106,11 @@ export function AnalyseAllControl({
               Couldn&apos;t check your calls. Try again.
             </span>
           ) : null}
-          <Button className={styles.button} onClick={() => void check()}>
+          <Button
+            data-sx-feature="analyse_all_control_main_analyse_all"
+            className={styles.button}
+            onClick={() => void check()}
+          >
             Analyse all
           </Button>
         </>
@@ -120,6 +124,7 @@ export function AnalyseAllControl({
           </span>
           <Meter value={step.checked} max={step.total || 1} />
           <Button
+            data-sx-feature="analysis_bulk_running_cancel"
             variant="ghost"
             className={styles.button}
             onClick={() => run.current?.abort()}
@@ -136,6 +141,7 @@ export function AnalyseAllControl({
           </span>
           <Meter value={step.done + step.failed} max={step.total || 1} />
           <Button
+            data-sx-feature="analyse_all_control_main_stop"
             variant="ghost"
             className={styles.button}
             onClick={() => run.current?.abort()}
@@ -157,6 +163,7 @@ export function AnalyseAllControl({
               : ""}
           </span>
           <Button
+            data-sx-feature="analyse_all_control_main_done"
             variant="ghost"
             className={styles.button}
             onClick={() => setStep({ kind: "idle" })}
@@ -166,6 +173,7 @@ export function AnalyseAllControl({
         </>
       ) : null}
       <Dialog
+        data-sx-feature="analyse_all_control_main_dialog"
         open={confirm !== null}
         title={
           confirm && confirm.planned.length
@@ -183,15 +191,28 @@ export function AnalyseAllControl({
         actions={
           confirm && confirm.planned.length ? (
             <>
-              <Button variant="ghost" onClick={() => setStep({ kind: "idle" })}>
+              <Button
+                data-sx-feature="analysis_bulk_confirmation_cancel"
+                variant="ghost"
+                onClick={() => setStep({ kind: "idle" })}
+              >
                 Cancel
               </Button>
-              <Button variant="primary" onClick={() => void start(confirm)}>
+              <Button
+                data-sx-feature="analyse_all_control_main_start"
+                variant="primary"
+                onClick={() => void start(confirm)}
+              >
                 {`Start ${plural(confirm.planned.length, "analysis", "analyses")}`}
               </Button>
             </>
           ) : (
-            <Button onClick={() => setStep({ kind: "idle" })}>Close</Button>
+            <Button
+              data-sx-feature="analyse_all_control_main_close"
+              onClick={() => setStep({ kind: "idle" })}
+            >
+              Close
+            </Button>
           )
         }
       >

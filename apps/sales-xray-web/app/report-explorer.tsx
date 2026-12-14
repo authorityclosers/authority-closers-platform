@@ -1,5 +1,6 @@
 "use client";
 
+import { controlChoiceValue } from "./ui/kit";
 import "@fontsource-variable/source-sans-3/wght.css";
 import {
   useId,
@@ -85,6 +86,19 @@ export function ReportExplorer({
       <div className={styles.tabs} role="tablist" aria-label={label}>
         {panels.map((panel, index) => (
           <button
+            data-sx-feature="report_explorer_section_select"
+            data-sx-value={controlChoiceValue(
+              {
+                overview: "overview",
+                analysis: "analysis",
+                coaching: "coaching",
+                outcome: "outcome",
+                transcript: "transcript",
+                "prospect-information": "prospect_information",
+              },
+              panel.id,
+            )}
+            data-sx-kind="change"
             key={panel.id}
             ref={(button) => {
               buttons.current[index] = button;

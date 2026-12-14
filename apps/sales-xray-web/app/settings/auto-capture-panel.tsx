@@ -94,6 +94,7 @@ export function AutoCapturePanel({
       </p>
       <p>
         <Button
+          data-sx-feature="settings_auto_capture_choose_recordings_folder"
           variant="ghost"
           disabled={busy}
           onClick={() => void pickRecordingsFolder()}
@@ -103,6 +104,7 @@ export function AutoCapturePanel({
       </p>
       <p>
         <Button
+          data-sx-feature="settings_auto_capture_allow_upload_notices"
           variant="ghost"
           disabled={busy}
           onClick={() => void askNotifications()}
@@ -113,6 +115,8 @@ export function AutoCapturePanel({
       <label>
         Upload using{" "}
         <Picker
+          data-sx-feature="settings_auto_capture_upload_network"
+          telemetryValues={["wifi", "any"]}
           title="Upload network"
           ariaLabel="Upload network"
           disabled={busy}
@@ -130,6 +134,7 @@ export function AutoCapturePanel({
       </label>
       <p>
         <Button
+          data-sx-feature="settings_auto_capture_save"
           variant={status.on ? "ghost" : "primary"}
           disabled={busy || (!status.on && !consentOn)}
           onClick={() => void save(!status.on, status.wifiOnly)}
@@ -142,6 +147,7 @@ export function AutoCapturePanel({
       ) : null}
       <p>
         <Button
+          data-sx-feature="settings_auto_capture_go_through_call_capture"
           variant="ghost"
           disabled={busy}
           onClick={() => openCaptureSetup()}
@@ -152,7 +158,12 @@ export function AutoCapturePanel({
       {needsProfile ? (
         <p role="status">
           Complete your profile first: uploads need your name and phone number.{" "}
-          <Link href="/settings/profile">Open Profile</Link>
+          <Link
+            data-sx-feature="settings_auto_capture_open_profile"
+            href="/settings/profile"
+          >
+            Open Profile
+          </Link>
         </p>
       ) : null}
     </div>

@@ -330,6 +330,7 @@ export function ActivityTimeline({
               return (
                 <li key={row.key}>
                   <Link
+                    data-sx-feature="home_team_activity"
                     className={styles.activityRow}
                     href={row.report ? callHref(row.report) : "/leads"}
                     data-sx-action={row.report ? "report_open" : "lead_open"}
@@ -430,12 +431,17 @@ export function TeamActivity({
     only === "calls" ? rows.filter((row) => CALL_KINDS.has(row.kind)) : rows;
   const sheet = (
     <Sheet
+      data-sx-feature="home_team_activity_sheet"
       open={all}
       onClose={() => setAll(false)}
       title={only === "calls" ? "Today's calls" : "Team today"}
       description={`${every.length} ${only === "calls" ? "calls" : "things"} so far today, newest first`}
       footer={
-        <Link className={timeline.sheetLink} href="/organisation?tab=team">
+        <Link
+          data-sx-feature="home_team_activity_open_the_team"
+          className={timeline.sheetLink}
+          href="/organisation?tab=team"
+        >
           Open the team
           <ChevronRight size={16} aria-hidden="true" />
         </Link>
@@ -469,6 +475,7 @@ export function TeamActivity({
         </div>
         {every.length > TEAM_ROWS ? (
           <button
+            data-sx-feature="home_team_activity_all"
             type="button"
             className={`${styles.more} ${timeline.all}`}
             aria-haspopup="dialog"
@@ -487,6 +494,7 @@ export function TeamActivity({
         <h2 id="team-activity-title">Team today</h2>
         {every.length > TEAM_ROWS ? (
           <button
+            data-sx-feature="home_team_all_activity"
             type="button"
             className={`${styles.more} ${timeline.all}`}
             aria-haspopup="dialog"
@@ -496,7 +504,11 @@ export function TeamActivity({
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         ) : (
-          <Link className={styles.more} href="/organisation?tab=team">
+          <Link
+            data-sx-feature="home_team_activity_team"
+            className={styles.more}
+            href="/organisation?tab=team"
+          >
             Team
             <ChevronRight size={16} aria-hidden="true" />
           </Link>
@@ -547,6 +559,7 @@ function ActivityRecording({ submission }: { submission: string }) {
     <div className={timeline.recording}>
       {playing ? (
         <audio
+          data-sx-feature="home_team_activity_call_recording"
           ref={player}
           aria-label="Call recording"
           controls
@@ -562,7 +575,11 @@ function ActivityRecording({ submission }: { submission: string }) {
           }}
         />
       ) : (
-        <button type="button" onClick={() => setPlaying(true)}>
+        <button
+          data-sx-feature="home_team_activity_play_recording"
+          type="button"
+          onClick={() => setPlaying(true)}
+        >
           <Play size={14} aria-hidden /> Play recording
         </button>
       )}

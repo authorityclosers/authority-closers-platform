@@ -143,6 +143,7 @@ function LogoRow({
   if (!canEdit || !upload) return <div className={family.row}>{content}</div>;
   return (
     <button
+      data-sx-feature="org_company_details_pick"
       type="button"
       className={family.row}
       aria-label={logo ? "Logo: change it" : "Logo: not added, add it"}
@@ -311,6 +312,7 @@ function DetailsEditor({
         )}
         {readFailed ? (
           <button
+            data-sx-feature="org_company_details_try_again"
             type="button"
             className={styles.secondary}
             onClick={() => {
@@ -369,6 +371,7 @@ function DetailsEditor({
               {upload.file ? (
                 <>
                   <button
+                    data-sx-feature="org_company_details_save_logo"
                     type="button"
                     className={family.primary}
                     disabled={upload.saving}
@@ -377,6 +380,7 @@ function DetailsEditor({
                     {upload.saving ? "Saving…" : "Save logo"}
                   </button>
                   <button
+                    data-sx-feature="org_company_details_cancel"
                     type="button"
                     className={family.neutral}
                     disabled={upload.saving}
@@ -387,6 +391,7 @@ function DetailsEditor({
                 </>
               ) : (
                 <button
+                  data-sx-feature="org_company_details_add_logo"
                   type="button"
                   className={family.primary}
                   onClick={upload.pick}
@@ -409,6 +414,7 @@ function DetailsEditor({
           const value = saved[key].trim();
           return (
             <button
+              data-sx-feature="org_company_details_message"
               key={key}
               type="button"
               className={family.row}
@@ -454,6 +460,7 @@ function DetailsEditor({
         ) : null}
       </p>
       <Sheet
+        data-sx-feature="org_company_details_sheet"
         open={editing !== null}
         onClose={close}
         title={field ? field[1] : ""}
@@ -469,6 +476,7 @@ function DetailsEditor({
             <label className={family.field}>
               <span>{field[1]}</span>
               <input
+                data-sx-feature="org_company_details_enter"
                 name={field[0]}
                 type="text"
                 value={draft[field[0]]}
@@ -490,6 +498,8 @@ function DetailsEditor({
               </p>
             ) : null}
             <button
+              data-sx-feature="org_company_details_retry_save"
+              data-sx-kind="submit"
               type="submit"
               className={family.primary}
               disabled={saving || (!changed && !conflict)}

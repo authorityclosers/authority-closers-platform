@@ -104,6 +104,7 @@ function Play({
     <ClipPlayState startMs={clip.source.start_ms} endMs={clip.source.end_ms}>
       {(playing) => (
         <button
+          data-sx-feature="report_document_play"
           type="button"
           className={styles.play}
           aria-pressed={playing}
@@ -379,7 +380,12 @@ export function ReportDocumentSheet({
           <ol>
             {doc.sections.map((section) => (
               <li key={section.id}>
-                <a href={`#${id}-heading-${section.id}`}>{section.heading}</a>
+                <a
+                  data-sx-feature="report_document_heading"
+                  href={`#${id}-heading-${section.id}`}
+                >
+                  {section.heading}
+                </a>
               </li>
             ))}
           </ol>
@@ -436,8 +442,18 @@ export function ReportDocumentSheet({
       <footer className={styles.foot}>
         <p className={styles.closing}>{doc.closing}</p>
         <p className={styles.links}>
-          <Link href="/prospects">{DEAL.viewProspect}</Link>
-          <Link href="/coaching">{DEAL.viewCoaching}</Link>
+          <Link
+            data-sx-feature="report_document_prospects_open"
+            href="/prospects"
+          >
+            {DEAL.viewProspect}
+          </Link>
+          <Link
+            data-sx-feature="report_document_coaching_open"
+            href="/coaching"
+          >
+            {DEAL.viewCoaching}
+          </Link>
         </p>
         <p className={styles.footer}>{DOCUMENT.footer}</p>
       </footer>
@@ -517,6 +533,7 @@ export function ReportDocument({
     >
       <div className={styles.actions}>
         <button
+          data-sx-feature="report_document_activate"
           type="button"
           className={styles.action}
           onClick={() => window.print()}
@@ -527,6 +544,7 @@ export function ReportDocument({
           <span className={styles.short}>{DOCUMENT.printShort}</span>
         </button>
         <button
+          data-sx-feature="report_document_download_word"
           type="button"
           className={styles.action}
           data-primary
@@ -548,6 +566,7 @@ export function ReportDocument({
           <p className={styles.failed} role="alert">
             {DOCUMENT.wordFailed}
             <button
+              data-sx-feature="report_document_download_word"
               type="button"
               className={styles.retry}
               onClick={() => void downloadWord()}

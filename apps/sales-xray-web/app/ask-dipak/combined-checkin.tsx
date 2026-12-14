@@ -1,5 +1,6 @@
 "use client";
 
+import { controlChoiceValue } from "../ui/kit";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../ds";
 import { DsScope } from "../ds/scope";
@@ -114,6 +115,12 @@ export function CombinedCheckin({ callId }: { callId: string }) {
               <div className={css.checkOptions}>
                 {LABELS.map(([answer, label]) => (
                   <button
+                    data-sx-feature="askdipak_combined_checkin_answers"
+                    data-sx-kind="change"
+                    data-sx-value={controlChoiceValue(
+                      ["yes", "no", "partly", "not_yet"],
+                      answer,
+                    )}
                     type="button"
                     key={answer}
                     className={css.option}
@@ -138,6 +145,7 @@ export function CombinedCheckin({ callId }: { callId: string }) {
         )}
         <div className={css.actions}>
           <Button
+            data-sx-feature="askdipak_combined_checkin_save"
             type="button"
             onClick={() => void save()}
             disabled={busy || !Object.keys(answers).length}
@@ -145,6 +153,7 @@ export function CombinedCheckin({ callId }: { callId: string }) {
             Save
           </Button>
           <Button
+            data-sx-feature="askdipak_combined_checkin_skip"
             type="button"
             variant="ghost"
             onClick={() => setSkipped(true)}

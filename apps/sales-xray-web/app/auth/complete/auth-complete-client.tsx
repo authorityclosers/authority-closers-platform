@@ -95,6 +95,7 @@ export function AuthCompleteClient({
         </p>
         {returning ? null : (
           <button
+            data-sx-feature="signin_complete_auth_close_this_window"
             type="button"
             className="secondary-button"
             onClick={() => window.close()}

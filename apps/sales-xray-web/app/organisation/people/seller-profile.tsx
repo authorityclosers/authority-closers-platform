@@ -8,6 +8,7 @@
  * rules and how much AI reads their calls. Errors are corner cards; no prices anywhere.
  */
 
+import { controlChoiceValue } from "../../ui/kit";
 import {
   CalendarDays,
   ChevronRight,
@@ -208,6 +209,12 @@ export function SellerSections({
       >
         {items.map((item) => (
           <button
+            data-sx-feature="org_people_seller_profile_tab"
+            data-sx-value={controlChoiceValue(
+              ["overview", "leads", "settings"],
+              item.key,
+            )}
+            data-sx-kind="change"
             key={item.key}
             type="button"
             role="tab"
@@ -265,6 +272,9 @@ export function SellerSections({
                   <section className={family.card} aria-label="Leads">
                     {rep ? (
                       <button
+                        data-sx-feature="org_seller_leads_open"
+                        data-sx-kind="change"
+                        data-sx-value="leads"
                         type="button"
                         className={family.row}
                         onClick={() => setTab("leads")}
@@ -336,6 +346,7 @@ export function SellerSections({
                         ) : null}
                         {rep && overBy(rep) > 0 && canManage ? (
                           <button
+                            data-sx-feature="org_people_seller_profile_change"
                             type="button"
                             className={family.outline}
                             onClick={() => setTab("settings")}
@@ -464,7 +475,14 @@ function SellerLeads({
       <EmptyState
         icon={<ListChecks aria-hidden />}
         title={isYou ? "No open leads" : `${firstName} has no open leads`}
-        action={<Button href="/leads?tab=all">All leads</Button>}
+        action={
+          <Button
+            data-sx-feature="org_people_seller_profile_all_leads"
+            href="/leads?tab=all"
+          >
+            All leads
+          </Button>
+        }
       >
         New leads go to whoever fits the lead rules and has the fewest open
         leads.
@@ -536,6 +554,7 @@ function SellerLeads({
       <div className={styles.insights} aria-label="Seller lead insights">
         {insights.map(([key, label]) => (
           <button
+            data-sx-feature="org_people_seller_profile_choose"
             type="button"
             key={key}
             aria-pressed={filter === key}
@@ -577,13 +596,22 @@ function SellerLeads({
         ) : (
           <p className={styles.quiet}>
             No leads match this view.{" "}
-            <button type="button" onClick={() => choose("open")}>
+            <button
+              data-sx-feature="org_people_seller_profile_show_open_leads"
+              type="button"
+              onClick={() => choose("open")}
+            >
               Show open leads
             </button>
           </p>
         )}
         {filtered.length > visible ? (
-          <Button variant="ghost" onClick={() => setVisible((n) => n + 20)}>
+          <Button
+            data-sx-feature="org_people_seller_profile_show_more"
+            data-sx-kind="more"
+            variant="ghost"
+            onClick={() => setVisible((n) => n + 20)}
+          >
             Show more
           </Button>
         ) : null}
@@ -704,6 +732,7 @@ function RulesCard({
     >
       <label className={styles.toggle}>
         <input
+          data-sx-feature="org_people_seller_profile_available"
           type="checkbox"
           checked={available}
           onChange={(event) => setAvailable(event.target.checked)}
@@ -721,6 +750,7 @@ function RulesCard({
         <label className={styles.field}>
           <span>Languages</span>
           <input
+            data-sx-feature="org_people_seller_profile_hindi_marathi_english"
             value={languages}
             placeholder="Hindi, Marathi, English"
             onChange={(event) => setLanguages(event.target.value)}
@@ -729,6 +759,7 @@ function RulesCard({
         <label className={styles.field}>
           <span>Areas</span>
           <input
+            data-sx-feature="org_people_seller_profile_cities_or_regions"
             value={areas}
             placeholder="Cities or regions"
             onChange={(event) => setAreas(event.target.value)}
@@ -737,6 +768,7 @@ function RulesCard({
         <label className={styles.field}>
           <span>Products</span>
           <input
+            data-sx-feature="org_people_seller_profile_what_they_sell_as"
             value={interests}
             placeholder="What they sell, as leads name it"
             onChange={(event) => setInterests(event.target.value)}
@@ -744,7 +776,12 @@ function RulesCard({
         </label>
       </div>
       <div>
-        <Button variant="primary" disabled={saving} onClick={() => void save()}>
+        <Button
+          data-sx-feature="org_seller_rules_save"
+          variant="primary"
+          disabled={saving}
+          onClick={() => void save()}
+        >
           {saving ? "Saving…" : "Save rules"}
         </Button>
       </div>
@@ -812,6 +849,7 @@ function AiCard({
             data-checked={option.id === chosen ? "" : undefined}
           >
             <input
+              data-sx-feature="org_people_seller_profile_chosen"
               type="radio"
               name={`ai-${personId}`}
               value={option.id}
@@ -828,6 +866,7 @@ function AiCard({
       </div>
       <div>
         <Button
+          data-sx-feature="org_seller_ai_save"
           variant="primary"
           disabled={saving || chosen === start}
           onClick={() => void save()}

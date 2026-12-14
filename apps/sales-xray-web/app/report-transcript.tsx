@@ -129,7 +129,11 @@ export function ReportTranscript({
       open={inline}
       data-reading={reading || undefined}
     >
-      <summary className={styles.summary} hidden={inline}>
+      <summary
+        data-sx-feature="report_transcript_summary"
+        className={styles.summary}
+        hidden={inline}
+      >
         <span>{copy.transcriptTitle}</span>
         <span className={styles.summaryMeta}>
           {transcript.segments.length} {copy.segmentsLabel}
@@ -145,6 +149,9 @@ export function ReportTranscript({
           <label className={styles.field}>
             <span>{copy.searchLabel}</span>
             <input
+              data-sx-feature="report_transcript_search"
+              data-sx-search=""
+              data-sx-results={filteredSegments.length}
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -156,6 +163,8 @@ export function ReportTranscript({
             <label className={styles.field}>
               <span>{copy.speakerLabel}</span>
               <Picker
+                data-sx-feature="report_transcript_speaker_filter_label"
+                telemetryValues={{ "": "all" }}
                 title={copy.speakerFilterLabel}
                 ariaLabel={copy.speakerFilterLabel}
                 value={
@@ -184,6 +193,7 @@ export function ReportTranscript({
               const end = formatTranscriptTime(segment.end_ms);
               return (
                 <button
+                  data-sx-feature="report_transcript_segment"
                   className={styles.segment}
                   key={segment.id}
                   type="button"
@@ -225,6 +235,7 @@ export function ReportTranscript({
         )}
         {remainingCount > 0 && (
           <button
+            data-sx-feature="report_transcript_pagination"
             className={styles.loadMore}
             type="button"
             onClick={() =>

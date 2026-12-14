@@ -141,7 +141,12 @@ function KnownValue({
       <span>{label}</span>
       <div className={`${styles.readonly} ${styles.known}`}>
         <span>{value}</span>
-        <button type="button" className={styles.change} onClick={onChange}>
+        <button
+          data-sx-feature="account_profile_change"
+          type="button"
+          className={styles.change}
+          onClick={onChange}
+        >
           Change
         </button>
       </div>
@@ -455,6 +460,7 @@ export function AccountProfile({
               <label className={styles.field}>
                 <span>Full name</span>
                 <input
+                  data-sx-feature="account_profile_full_name"
                   ref={nameInput}
                   name="full_name"
                   autoComplete="name"
@@ -497,6 +503,7 @@ export function AccountProfile({
                 <label className={styles.field}>
                   <span>Country or region</span>
                   <Picker
+                    data-sx-feature="account_profile_country_or_region"
                     title="Country or region"
                     buttonRef={countrySelect}
                     name="phone_country"
@@ -517,6 +524,7 @@ export function AccountProfile({
                 <label className={styles.field}>
                   <span>Mobile number</span>
                   <input
+                    data-sx-feature="account_profile_phone_number_e164"
                     ref={phoneInput}
                     name="phone_number_e164"
                     type="tel"
@@ -567,7 +575,12 @@ export function AccountProfile({
               {notice}
             </p>
           ) : null}
-          <button className={styles.primary} type="submit">
+          <button
+            data-sx-feature="account_profile_save_details_and_check"
+            data-sx-kind="submit"
+            className={styles.primary}
+            type="submit"
+          >
             {selectedFile
               ? "Save and analyse my call"
               : "Save details and check access"}{" "}
@@ -590,10 +603,16 @@ export function AccountProfile({
             <small>Your mobile number is not verified yet.</small>
           ) : null}
           <div className={styles.actions}>
-            <button type="button" className={styles.primary} onClick={retry}>
+            <button
+              data-sx-feature="account_profile_check_access_again"
+              type="button"
+              className={styles.primary}
+              onClick={retry}
+            >
               <RefreshCw size={17} aria-hidden="true" /> Check access again
             </button>
             <button
+              data-sx-feature="account_profile_edit_details"
               type="button"
               className={styles.secondary}
               onClick={() => setPhase("form")}
@@ -618,7 +637,12 @@ export function AccountProfile({
             selected file.
           </p>
           {onSignIn ? (
-            <button type="button" className={styles.primary} onClick={onSignIn}>
+            <button
+              data-sx-feature="account_profile_sign_in_again"
+              type="button"
+              className={styles.primary}
+              onClick={onSignIn}
+            >
               Sign in again <ArrowRight size={17} aria-hidden="true" />
             </button>
           ) : null}
@@ -628,7 +652,12 @@ export function AccountProfile({
       {phase === "error" ? (
         <div className={styles.recovery}>
           <p role="alert">{notice}</p>
-          <button type="button" className={styles.primary} onClick={retry}>
+          <button
+            data-sx-feature="account_profile_try_again"
+            type="button"
+            className={styles.primary}
+            onClick={retry}
+          >
             <RefreshCw size={17} aria-hidden="true" /> Try again
           </button>
         </div>

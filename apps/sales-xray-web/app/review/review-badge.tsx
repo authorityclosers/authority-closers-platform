@@ -199,6 +199,7 @@ export function ReviewRailLink({
   const label = badge.waiting ? `Review, ${badge.waiting} waiting` : "Review";
   return (
     <Link
+      data-sx-feature="review_badge_review"
       className={`${className}${active ? ` ${activeClassName}` : ""}`}
       href={badge.reviewer ? "/review" : "/review/figures"}
       prefetch={false}
@@ -222,6 +223,7 @@ export function ReviewBarChip({ live }: { live: boolean }) {
   if (!badge?.reviewer || active) return null;
   return (
     <Link
+      data-sx-feature="review_badge_review"
       className={styles.barChip}
       href="/review"
       prefetch={false}

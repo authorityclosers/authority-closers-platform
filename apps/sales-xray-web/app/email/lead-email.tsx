@@ -149,7 +149,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
     >
       {/* A row like the page's others (owner, live bench, 12 Dec 2026: "what
           is this exactly?"): a mail mark, what it is, what it does. */}
-      <summary>
+      <summary data-sx-feature="settings_email_lead_email_in_sales_x">
         <span className={styles.summaryMark} aria-hidden="true">
           <Mail size={18} />
         </span>
@@ -172,7 +172,13 @@ export function LeadEmail({ leadId }: { leadId: string }) {
           {settings && !connected.length ? (
             <p>
               Connect your mailbox in{" "}
-              <Link href="/settings/email">Email settings</Link>.{" "}
+              <Link
+                data-sx-feature="settings_email_lead_email_settings"
+                href="/settings/email"
+              >
+                Email settings
+              </Link>
+              .{" "}
               {settings.providers.some((p) => p.ready)
                 ? ""
                 : "Mailbox connections are being set up."}
@@ -192,6 +198,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
               <label>
                 From
                 <select
+                  data-sx-feature="settings_email_lead_mailbox"
                   value={mailbox}
                   disabled={busy || retry}
                   onChange={(event) => setMailbox(event.target.value)}
@@ -206,6 +213,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
               <label>
                 Use a template
                 <select
+                  data-sx-feature="settings_email_lead_write_your_own_email"
                   defaultValue=""
                   disabled={busy || retry}
                   onChange={(event) => {
@@ -219,7 +227,9 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                     }
                   }}
                 >
-                  <option value="">Write your own email</option>
+                  <option value="" data-sx-value="manual">
+                    Write your own email
+                  </option>
                   {templates.map((item) => (
                     <option value={item.id} key={item.id}>
                       {item.name}
@@ -230,6 +240,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
               <label>
                 Subject
                 <input
+                  data-sx-feature="settings_email_lead_subject"
                   required
                   maxLength={256}
                   value={subject}
@@ -243,6 +254,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
               <label>
                 Message
                 <textarea
+                  data-sx-feature="settings_email_lead_enter"
                   required
                   maxLength={100000}
                   value={body}
@@ -255,6 +267,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
               </label>
               <div className={styles.row}>
                 <button
+                  data-sx-feature="settings_email_lead_preview"
                   className={styles.button}
                   type="button"
                   disabled={busy || retry || !subject.trim() || !body.trim()}
@@ -283,6 +296,8 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                   Preview
                 </button>
                 <button
+                  data-sx-feature="settings_email_lead_queue_email"
+                  data-sx-kind="submit"
                   className={`${styles.button} ${styles.primary}`}
                   disabled={busy || !mailbox}
                   type="submit"
@@ -345,6 +360,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
               <label>
                 How and when did the lead agree?
                 <input
+                  data-sx-feature="settings_email_lead_evidence"
                   value={evidence}
                   maxLength={200}
                   required
@@ -352,6 +368,8 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                 />
               </label>
               <button
+                data-sx-feature="settings_email_lead_save_email_agreement"
+                data-sx-kind="submit"
                 className={styles.button}
                 disabled={busy || !evidence.trim()}
                 type="submit"
@@ -359,6 +377,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                 Save email agreement
               </button>
               <button
+                data-sx-feature="settings_email_lead_record_request_to_stop"
                 className={styles.button}
                 disabled={busy}
                 type="button"
@@ -393,6 +412,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
               <div className={styles.row}>
                 <h4>Email history</h4>
                 <button
+                  data-sx-feature="settings_email_lead_refresh_status"
                   className={styles.button}
                   type="button"
                   onClick={() => void refresh()}
@@ -418,11 +438,14 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                         {new Date(message.at).toLocaleString("en-IN")}
                       </time>
                       <details>
-                        <summary>Read message</summary>
+                        <summary data-sx-feature="settings_email_lead_read_message">
+                          Read message
+                        </summary>
                         <pre>{message.text}</pre>
                       </details>
                       {message.status === "uncertain" ? (
                         <button
+                          data-sx-feature="settings_email_lead_check_sent_folder"
                           className={styles.button}
                           type="button"
                           onClick={() => {
@@ -445,6 +468,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                       ) : null}
                       {message.status === "queued" ? (
                         <button
+                          data-sx-feature="settings_email_lead_cancel_queued_email"
                           className={styles.button}
                           type="button"
                           onClick={() => {
@@ -471,6 +495,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
               )}
               {history.more ? (
                 <button
+                  data-sx-feature="settings_email_lead_older_email"
                   className={styles.button}
                   type="button"
                   onClick={() => {

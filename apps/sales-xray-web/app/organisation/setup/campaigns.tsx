@@ -62,6 +62,8 @@ function CampaignLine({
         </small>
       </span>
       <Picker
+        data-sx-feature="org_setup_campaigns_picker"
+        telemetryValues={["live", "paused", "ended"]}
         title={`${row.label}: status`}
         ariaLabel={`Status of ${row.label}`}
         mode="inline"
@@ -132,7 +134,7 @@ export function CampaignStatuses() {
       className={styles.details}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>
+      <summary data-sx-feature="org_setup_campaigns">
         <span className={styles.moreTile} aria-hidden="true">
           <Megaphone size={20} />
         </span>
@@ -165,7 +167,9 @@ export function CampaignStatuses() {
               ) : null}
               {ended.length ? (
                 <details className={own.ended}>
-                  <summary>Ended ({ended.length})</summary>
+                  <summary data-sx-feature="org_setup_campaigns_ended">
+                    Ended ({ended.length})
+                  </summary>
                   <ul className={own.rows} aria-label="Ended campaigns">
                     {ended.map((row) => (
                       <CampaignLine

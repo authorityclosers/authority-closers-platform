@@ -59,6 +59,7 @@ export function RevenueTargetCard({ onOpen }: { onOpen: () => void }) {
   const chip = targetChip(targets);
   return (
     <button
+      data-sx-feature="home_revenue_target_card_monthly_revenue_target"
       type="button"
       className={styles.card}
       data-control="revenue"
@@ -369,6 +370,7 @@ export function RevenueTargetDetail() {
           <span className={styles.gridName}>Organisation</span>
           {months.map((month) => (
             <input
+              data-sx-feature="home_revenue_target_card_enter"
               key={month}
               className={styles.input}
               inputMode="decimal"
@@ -395,6 +397,7 @@ export function RevenueTargetDetail() {
               const text = cells[month].own[line.person_id] ?? "";
               return (
                 <input
+                  data-sx-feature="home_revenue_target_card_text"
                   key={month}
                   className={styles.input}
                   inputMode="decimal"
@@ -419,6 +422,7 @@ export function RevenueTargetDetail() {
       {manage ? (
         <div className={styles.gridActions}>
           <button
+            data-sx-feature="home_revenue_target_card_split_equally"
             type="button"
             className={styles.gridAction}
             onClick={splitEqually}
@@ -426,6 +430,7 @@ export function RevenueTargetDetail() {
             Split equally
           </button>
           <button
+            data-sx-feature="home_revenue_target_card_apply_to_all"
             type="button"
             className={styles.gridAction}
             title={`${monthName(this_)}'s targets for ${monthName(next)} too`}
@@ -450,6 +455,7 @@ export function RevenueTargetDetail() {
       ) : null}
       {editable ? (
         <button
+          data-sx-feature="home_revenue_target_card_save"
           type="button"
           className={styles.save}
           disabled={!dirty || invalid || saving}
@@ -474,6 +480,7 @@ export function RevenueTargetDetail() {
               Sellers set their own
             </span>
             <button
+              data-sx-feature="home_revenue_target_card_save_settings"
               type="button"
               role="switch"
               className={styles.toggle}
@@ -488,6 +495,7 @@ export function RevenueTargetDetail() {
               <small>Until there are three won deals</small>
             </span>
             <input
+              data-sx-feature="home_revenue_target_card_typical"
               className={styles.input}
               inputMode="decimal"
               placeholder="₹60,000"

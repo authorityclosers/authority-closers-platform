@@ -209,6 +209,7 @@ export function ReportScrollRail() {
           />
           {rail.checkpoints.map((checkpoint) => (
             <button
+              data-sx-feature="report_scroll_rail_jump_to"
               key={checkpoint.id}
               type="button"
               className={styles.checkpoint}
@@ -225,6 +226,7 @@ export function ReportScrollRail() {
       ) : null}
       {rail?.scrolled ? (
         <button
+          data-sx-feature="report_scroll_rail_back_to_top"
           type="button"
           className={styles.top}
           // On the rail itself (the gutter right of the cards), just below

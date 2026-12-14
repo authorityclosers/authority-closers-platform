@@ -37,6 +37,7 @@ export function PurchaseShell({
       <header className={styles.shellHeader}>
         <div className={styles.shellHeaderLeft}>
           <button
+            data-sx-feature="plans_purchase_shell_back_to_sales_x"
             type="button"
             className={styles.shellBackBtn}
             onClick={handleClose}
@@ -56,6 +57,7 @@ export function PurchaseShell({
         </div>
         <div className={styles.shellHeaderRight}>
           <Link
+            data-sx-feature="plans_purchase_shell_billing_receipts"
             className={styles.shellReceiptLink}
             href="/account#billing"
             aria-label="Billing & receipts"
@@ -66,6 +68,7 @@ export function PurchaseShell({
             </span>
           </Link>
           <button
+            data-sx-feature="plans_purchase_shell_close"
             type="button"
             className={styles.shellCloseBtn}
             onClick={handleClose}

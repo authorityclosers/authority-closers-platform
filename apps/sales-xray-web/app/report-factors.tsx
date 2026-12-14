@@ -53,7 +53,7 @@ export function ReportFactors({
       <div className={styles.grid}>
         {dimensions.map((dimension) => (
           <details key={dimension.dimension_id} className={styles.factor}>
-            <summary>
+            <summary data-sx-feature="report_factors_expand">
               <span>{dimension.label}</span>
               <small>
                 {copy.factorStatus[dimension.status] ??

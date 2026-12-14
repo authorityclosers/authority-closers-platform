@@ -7,6 +7,7 @@
  * and logging every message here. Owners and admins only: they add one,
  * and pause or resume it at once (pausing is not a draft: it stops sends).
  */
+import { controlChoiceValue } from "../../ui/kit";
 import { Bot, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -169,6 +170,7 @@ function AddSender({
 
   return (
     <Sheet
+      data-sx-feature="org_setup_message_senders_add_a_message_sender"
       open={open}
       onClose={onClose}
       title="Add a message sender"
@@ -192,6 +194,7 @@ function AddSender({
         <label className={styles.field}>
           <span>Name</span>
           <input
+            data-sx-feature="org_setup_message_senders_follow_up_engine"
             value={label}
             maxLength={80}
             placeholder="Follow-up engine"
@@ -202,6 +205,7 @@ function AddSender({
         <label className={styles.field}>
           <span>Short key</span>
           <input
+            data-sx-feature="org_setup_message_senders_follow_up_engine"
             value={shownKey}
             maxLength={40}
             placeholder="follow-up-engine"
@@ -215,19 +219,25 @@ function AddSender({
         <label className={styles.field}>
           <span>Who it sends for</span>
           <select
+            data-sx-feature="org_setup_message_senders_an_automation"
             value={kind}
             onChange={(event) =>
               setKind(event.target.value as "automation" | "person_tool")
             }
           >
-            <option value="automation">An automation</option>
-            <option value="person_tool">A person&apos;s own tool</option>
+            <option value="automation" data-sx-value="automation">
+              An automation
+            </option>
+            <option value="person_tool" data-sx-value="person_tool">
+              A person&apos;s own tool
+            </option>
           </select>
         </label>
         {kind === "person_tool" ? (
           <label className={styles.field}>
             <span>Person</span>
             <select
+              data-sx-feature="org_setup_message_senders_pick_a_person"
               value={person}
               onChange={(event) => setPerson(event.target.value)}
             >
@@ -249,6 +259,12 @@ function AddSender({
           >
             {CHANNELS.map((item) => (
               <button
+                data-sx-feature="org_setup_message_senders_channels"
+                data-sx-kind="toggle"
+                data-sx-value={controlChoiceValue(
+                  ["whatsapp", "sms", "email"],
+                  item.channel,
+                )}
                 key={item.channel}
                 type="button"
                 aria-pressed={channels.includes(item.channel)}
@@ -268,6 +284,7 @@ function AddSender({
         <label className={styles.field}>
           <span>API key</span>
           <select
+            data-sx-feature="org_setup_message_senders_api_key"
             value={apiKey}
             onChange={(event) => setApiKey(event.target.value)}
           >
@@ -293,6 +310,9 @@ function AddSender({
             aria-labelledby="sender-hold"
           >
             <button
+              data-sx-feature="org_setup_message_senders_log_and_advise"
+              data-sx-kind="change"
+              data-sx-value="advise"
               type="button"
               aria-pressed={!hold}
               onClick={() => setHold(false)}
@@ -300,6 +320,9 @@ function AddSender({
               Log and advise
             </button>
             <button
+              data-sx-feature="org_setup_message_senders_hold_the_send"
+              data-sx-kind="change"
+              data-sx-value="hold"
               type="button"
               aria-pressed={hold}
               onClick={() => setHold(true)}
@@ -381,6 +404,7 @@ export function MessageSenders({
         <h3 className={card.title}>Message senders</h3>
         <p className={card.sub}>The senders didn&apos;t load.</p>
         <button
+          data-sx-feature="org_setup_message_senders_try_again"
           type="button"
           className={card.retry}
           onClick={() => setAttempt((value) => value + 1)}
@@ -431,7 +455,9 @@ export function MessageSenders({
                   {seenWords(sender.last_seen_at)}
                 </span>
                 <details className={styles.senderDetails}>
-                  <summary>Details</summary>
+                  <summary data-sx-feature="org_setup_message_senders_details">
+                    Details
+                  </summary>
                   <span>{senderDetails(sender)}</span>
                 </details>
               </span>
@@ -454,6 +480,7 @@ export function MessageSenders({
         </p>
       )}
       <button
+        data-sx-feature="org_setup_message_senders_add_a_sender"
         type="button"
         className={styles.add}
         onClick={() => setAdding(true)}

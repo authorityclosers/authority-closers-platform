@@ -230,6 +230,7 @@ function GroupCard({
   const desk = useDesk();
   return (
     <Link
+      data-sx-feature="settings_hub_link_open"
       href={groupHref(group, sections, desk)}
       className={styles.card}
       data-group={GROUP_SLUG[group]}
@@ -341,6 +342,7 @@ function Row({
   return (
     <li>
       <Link
+        data-sx-feature="settings_hub_settings_open"
         href={`/settings/${section.id}`}
         className={styles.row}
         data-section={section.id}
@@ -421,6 +423,7 @@ export function SignOutRow() {
   return (
     <li>
       <button
+        data-sx-feature="settings_hub_sign_out"
         type="button"
         className={styles.signOut}
         onClick={() => void signOut()}
@@ -541,7 +544,11 @@ function RecordingHero({ state }: { state: RecordingState | null }) {
         )}
       </div>
       {!ok && words.href && words.action ? (
-        <Link href={words.href} className={styles.go}>
+        <Link
+          data-sx-feature="settings_hub_go"
+          href={words.href}
+          className={styles.go}
+        >
           {words.action}
         </Link>
       ) : null}
@@ -573,7 +580,11 @@ function ProfileCard() {
         <span className={styles.profileName}>{name ?? "Your profile"}</span>
         <span className={styles.line}>{line}</span>
       </span>
-      <Link href="/settings/profile" className={styles.quiet}>
+      <Link
+        data-sx-feature="settings_hub_edit_profile"
+        href="/settings/profile"
+        className={styles.quiet}
+      >
         Edit profile
       </Link>
     </section>

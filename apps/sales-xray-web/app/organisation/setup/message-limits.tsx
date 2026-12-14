@@ -8,6 +8,7 @@
  * of the page; the page's one Save sends it (PUT /outreach/rules, revision
  * safe, the same revision as the team's lead settings).
  */
+import { controlChoiceValue } from "../../ui/kit";
 import { Check, Minus, Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -231,6 +232,7 @@ function Count({
       <span className={styles.before}>{before}</span>
       <span className={rules.stepper}>
         <button
+          data-sx-feature="org_message_limits_reduce"
           type="button"
           aria-label={`${label}: one less`}
           disabled={disabled || value <= min}
@@ -239,6 +241,7 @@ function Count({
           <Minus size={18} aria-hidden="true" />
         </button>
         <input
+          data-sx-feature="org_setup_message_limits_enter"
           aria-label={label}
           type="number"
           inputMode="numeric"
@@ -253,6 +256,7 @@ function Count({
           }}
         />
         <button
+          data-sx-feature="org_message_limits_increase"
           type="button"
           aria-label={`${label}: one more`}
           disabled={disabled || value >= max}
@@ -282,6 +286,12 @@ function ModePills({
     <div className={styles.pills} role="group" aria-label={label}>
       {CHOICES.map((choice) => (
         <button
+          data-sx-feature="org_message_limits_mode_select"
+          data-sx-kind="change"
+          data-sx-value={controlChoiceValue(
+            ["show", "warn", "block"],
+            choice.mode,
+          )}
           key={choice.mode}
           type="button"
           aria-pressed={value === choice.mode}
@@ -311,7 +321,12 @@ export function MessageLimitsCard({ limits }: { limits: MessageLimitsState }) {
       <section className={card.card}>
         <h3 className={card.title}>Message limits</h3>
         <p className={card.sub}>The message limits didn&apos;t load.</p>
-        <button type="button" className={card.retry} onClick={limits.retry}>
+        <button
+          data-sx-feature="org_setup_message_limits_try_again"
+          type="button"
+          className={card.retry}
+          onClick={limits.retry}
+        >
           Try again
         </button>
       </section>

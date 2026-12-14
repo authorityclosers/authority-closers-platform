@@ -319,6 +319,7 @@ export function ReportFlow({
       <div className={styles.top}>
         <div className={styles.topLine}>
           <button
+            data-sx-feature="review_report_flow_back_to_the_review"
             type="button"
             onClick={onFinished}
             aria-label="Back to the review queue"
@@ -335,6 +336,7 @@ export function ReportFlow({
         </div>
         <div className={styles.inline}>
           <audio
+            data-sx-feature="review_report_flow_player"
             ref={audio}
             className={styles.player}
             src={workspace.audio_source_url}
@@ -349,6 +351,7 @@ export function ReportFlow({
           <div className={styles.chipRow} aria-label="Playback speed">
             {SPEEDS.map((value) => (
               <button
+                data-sx-feature="review_report_flow_change_speed"
                 key={value}
                 type="button"
                 className={styles.chip}
@@ -367,6 +370,7 @@ export function ReportFlow({
             ).length;
             return (
               <button
+                data-sx-feature="review_report_flow_jump"
                 key={section.id}
                 type="button"
                 className={styles.chip}
@@ -411,6 +415,7 @@ export function ReportFlow({
         {!item ? (
           <div className={styles.nav}>
             <button
+              data-sx-feature="review_report_flow_back"
               type="button"
               className={styles.navBtn}
               onClick={() => go(total - 1)}
@@ -420,6 +425,7 @@ export function ReportFlow({
             </button>
             <span />
             <button
+              data-sx-feature="review_report_flow_next_call"
               type="button"
               className={styles.navBtn}
               data-primary=""
@@ -434,6 +440,7 @@ export function ReportFlow({
             <div className={styles.chipRow}>
               {(Object.keys(SKIP_WORDS) as SkipReason[]).map((reason) => (
                 <button
+                  data-sx-feature="review_report_skip_confirm"
                   key={reason}
                   type="button"
                   className={styles.chip}
@@ -445,6 +452,7 @@ export function ReportFlow({
             </div>
             <div className={styles.nav}>
               <button
+                data-sx-feature="review_report_flow_cancel"
                 type="button"
                 className={styles.navBtn}
                 onClick={() => setSkipping(false)}
@@ -463,6 +471,7 @@ export function ReportFlow({
             <div className={styles.verdicts}>
               {VERDICTS.map(([value, label, hint, tone]) => (
                 <button
+                  data-sx-feature="review_report_flow_choose"
                   key={value}
                   type="button"
                   className={styles.verdict}
@@ -480,6 +489,7 @@ export function ReportFlow({
             ) : null}
             <div className={styles.nav}>
               <button
+                data-sx-feature="review_report_flow_back"
                 type="button"
                 className={styles.navBtn}
                 onClick={() => go(index - 1)}
@@ -488,6 +498,7 @@ export function ReportFlow({
                 <ChevronLeft size={16} aria-hidden="true" /> Back
               </button>
               <button
+                data-sx-feature="review_report_skip_open"
                 type="button"
                 className={styles.navBtn}
                 onClick={() => setSkipping(true)}
@@ -496,6 +507,7 @@ export function ReportFlow({
               </button>
               {open ? (
                 <button
+                  data-sx-feature="review_report_flow_save"
                   type="button"
                   className={styles.navBtn}
                   data-primary=""
@@ -506,6 +518,7 @@ export function ReportFlow({
                 </button>
               ) : (
                 <button
+                  data-sx-feature="review_report_flow_next"
                   type="button"
                   className={styles.navBtn}
                   data-primary=""
@@ -543,6 +556,7 @@ function Detail({
           <div className={styles.ratings}>
             {[1, 2, 3, 4, 5].map((value) => (
               <button
+                data-sx-feature="review_report_flow_draft"
                 key={value}
                 type="button"
                 className={styles.rating}
@@ -563,6 +577,7 @@ function Detail({
       ) : null}
       {fix ? (
         <textarea
+          data-sx-feature="review_report_flow_what_it_should_say"
           className={styles.note}
           data-tall=""
           value={draft.correction}
@@ -580,6 +595,7 @@ function Detail({
         />
       ) : null}
       <input
+        data-sx-feature="review_report_flow_a_short_note_optional"
         className={styles.note}
         value={draft.note}
         maxLength={4000}
@@ -620,7 +636,9 @@ function ItemCard({
     <>
       {context?.summary ? (
         <details className={styles.more}>
-          <summary>About this call</summary>
+          <summary data-sx-feature="review_report_flow_about_this_call">
+            About this call
+          </summary>
           <p className={styles.said}>{context.summary}</p>
         </details>
       ) : null}
@@ -739,6 +757,7 @@ function PlayChip({
   const active = playing === ms;
   return (
     <button
+      data-sx-feature="review_report_flow_play"
       type="button"
       className={styles.play}
       data-playing={active ? "" : undefined}

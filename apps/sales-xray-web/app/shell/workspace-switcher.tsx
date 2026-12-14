@@ -185,6 +185,7 @@ export function WorkspaceSwitcher({
       </button>
       {open && (
         <div
+          data-sx-feature="shell_workspace_switcher_switch_account_menu"
           ref={menuRef}
           className={styles.menu}
           role="menu"
@@ -225,7 +226,12 @@ export function GuestSwitcher({
 }) {
   return (
     <div className={styles.container}>
-      <Link className={styles.trigger} href={href} onClick={onSignIn}>
+      <Link
+        data-sx-feature="shell_workspace_switcher_sign_in"
+        className={styles.trigger}
+        href={href}
+        onClick={onSignIn}
+      >
         <span className={styles.tile} data-kind="personal" aria-hidden="true">
           <LogIn size={14} />
         </span>

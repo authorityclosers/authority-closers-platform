@@ -83,6 +83,7 @@ export function CharacterSheet({
 
   return (
     <Sheet
+      data-sx-feature="settings_character_sheet"
       open={open}
       onClose={close}
       title={title}
@@ -92,8 +93,14 @@ export function CharacterSheet({
           <div className={styles.confirm} role="group" aria-label="Confirm">
             <p>This replaces your current photo.</p>
             <div className={styles.confirmActions}>
-              <Button onClick={() => setAsking(null)}>Keep my photo</Button>
               <Button
+                data-sx-feature="settings_character_keep_my_photo"
+                onClick={() => setAsking(null)}
+              >
+                Keep my photo
+              </Button>
+              <Button
+                data-sx-feature="settings_character_save"
                 variant="primary"
                 disabled={saving !== null}
                 onClick={() => void save(asking)}
@@ -104,7 +111,11 @@ export function CharacterSheet({
           </div>
         ) : later ? (
           <div className={styles.confirmActions}>
-            <Button disabled={saving !== null} onClick={later}>
+            <Button
+              data-sx-feature="settings_character_later"
+              disabled={saving !== null}
+              onClick={later}
+            >
               Later
             </Button>
           </div>
@@ -119,6 +130,7 @@ export function CharacterSheet({
             return (
               <li key={character.key}>
                 <button
+                  data-sx-feature="settings_character_choice"
                   type="button"
                   className={styles.choice}
                   aria-pressed={chosen}

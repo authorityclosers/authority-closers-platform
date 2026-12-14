@@ -241,6 +241,7 @@ export function RevenueBar({
           ) : null}
           {opens ? (
             <button
+              data-sx-feature="home_revenue_bar_what_it_takes"
               type="button"
               className={styles.more}
               aria-haspopup="dialog"
@@ -254,6 +255,7 @@ export function RevenueBar({
       </section>
       {opens ? (
         <Sheet
+          data-sx-feature="home_revenue_bar_sheet"
           open={open}
           onClose={() => setOpen(false)}
           title={`${monthName(revenue.month)} revenue`}

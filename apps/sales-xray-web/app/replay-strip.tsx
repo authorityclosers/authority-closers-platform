@@ -76,6 +76,7 @@ export function ReplayStrip({
               >
                 {(playing) => (
                   <button
+                    data-sx-feature="replay_strip_main_marker"
                     type="button"
                     tabIndex={-1}
                     className={styles.marker}
@@ -143,6 +144,7 @@ export function ReplayStrip({
               >
                 {(playing) => (
                   <button
+                    data-sx-feature="replay_strip_main_activate"
                     type="button"
                     className={styles.item}
                     aria-pressed={playing}

@@ -29,7 +29,12 @@ export function InsightsSkeleton({
         <p className={styles.preparing} role="status">
           Insights couldn’t load.{" "}
           {onRetry ? (
-            <button type="button" className={styles.linkish} onClick={onRetry}>
+            <button
+              data-sx-feature="org_insights_skeleton_try_again"
+              type="button"
+              className={styles.linkish}
+              onClick={onRetry}
+            >
               Try again
             </button>
           ) : null}

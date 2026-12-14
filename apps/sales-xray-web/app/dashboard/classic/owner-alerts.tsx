@@ -13,6 +13,7 @@
  * who turns theirs on, on the days they pick, never to anyone else.
  */
 
+import { controlChoiceValue } from "../../ui/kit";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -58,6 +59,7 @@ function Toggle({
 }) {
   return (
     <button
+      data-sx-feature="home_owner_alerts_toggle"
       type="button"
       role="switch"
       aria-checked={on}
@@ -157,6 +159,7 @@ export function OwnerAlertsDetail({
                 </small>
               ) : (
                 <Link
+                  data-sx-feature="home_owner_alerts_see_who_now"
                   className={own.alertLink}
                   href={`/leads/alerts?kind=${kind}`}
                 >
@@ -261,6 +264,20 @@ export function DailySummaryDetail({
         <div className={styles.days} role="group" aria-label="Days">
           {DAY_NAMES.map((name, day) => (
             <button
+              data-sx-feature="home_owner_alerts_day_toggle"
+              data-sx-kind="toggle"
+              data-sx-value={controlChoiceValue(
+                {
+                  "0": "mon",
+                  "1": "tue",
+                  "2": "wed",
+                  "3": "thu",
+                  "4": "fri",
+                  "5": "sat",
+                  "6": "sun",
+                },
+                String(day),
+              )}
               key={name}
               type="button"
               className={styles.day}
@@ -285,6 +302,7 @@ export function DailySummaryDetail({
       </p>
       <div className={own.summaryActions}>
         <button
+          data-sx-feature="home_owner_alerts_test"
           type="button"
           className={own.test}
           disabled={testing}
@@ -292,7 +310,11 @@ export function DailySummaryDetail({
         >
           {testing ? "Sending…" : "Send a test now"}
         </button>
-        <Link className={own.alertLink} href="/leads/summary">
+        <Link
+          data-sx-feature="home_owner_alerts_see_today_s_summary"
+          className={own.alertLink}
+          href="/leads/summary"
+        >
           See today’s summary
         </Link>
       </div>

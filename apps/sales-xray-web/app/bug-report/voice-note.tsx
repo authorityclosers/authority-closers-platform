@@ -188,6 +188,7 @@ export function VoiceNoteRow({
       <div className={styles.voice}>
         {/* A local recording, heard back before it goes. */}
         <audio
+          data-sx-feature="feedback_bug_voice_note_voice_player"
           className={styles.voicePlayer}
           src={note.url}
           controls
@@ -197,6 +198,7 @@ export function VoiceNoteRow({
         </audio>
         <span className={styles.voiceLength}>{note.seconds} s</span>
         <button
+          data-sx-feature="feedback_bug_voice_note_remove_the_voice_note"
           type="button"
           className={styles.remove}
           aria-label="Remove the voice note"
@@ -218,7 +220,12 @@ export function VoiceNoteRow({
         <span className={styles.voiceWords} role="status">
           Recording · {Math.floor(elapsed)} s<small>{left} s left</small>
         </span>
-        <button type="button" className={styles.chip} onClick={stop}>
+        <button
+          data-sx-feature="feedback_bug_voice_note_stop"
+          type="button"
+          className={styles.chip}
+          onClick={stop}
+        >
           <Square size={14} aria-hidden="true" />
           Stop
         </button>
@@ -228,6 +235,7 @@ export function VoiceNoteRow({
   return (
     <>
       <button
+        data-sx-feature="feedback_bug_voice_note_add_a_voice_note"
         type="button"
         className={styles.chip}
         onClick={() => void start()}
@@ -244,6 +252,7 @@ export function VoiceNoteRow({
         <div className={styles.micAsk} role="status">
           <span>Voice notes need the microphone. You can also type.</span>
           <button
+            data-sx-feature="feedback_bug_voice_note_allow_microphone"
             type="button"
             className={styles.chip}
             onClick={() => void start()}

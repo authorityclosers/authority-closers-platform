@@ -108,6 +108,7 @@ export function AppChangesPanel() {
                   <Badge>Undone</Badge>
                 ) : change.canUndo ? (
                   <Button
+                    data-sx-feature="settings_ai_changes_undo"
                     variant="secondary"
                     disabled={busy === change.id}
                     onClick={() => undo(change)}

@@ -333,6 +333,7 @@ export function BlindFlow({
       <div className={styles.top}>
         <div className={styles.topLine}>
           <button
+            data-sx-feature="review_blind_flow_back_to_the_review"
             type="button"
             onClick={onFinished}
             aria-label="Back to the review queue"
@@ -349,6 +350,7 @@ export function BlindFlow({
         </div>
         <div className={styles.inline}>
           <audio
+            data-sx-feature="review_blind_flow_player"
             ref={audio}
             className={styles.player}
             src={workspace.audio_source_url}
@@ -363,6 +365,7 @@ export function BlindFlow({
           <div className={styles.chipRow} aria-label="Playback speed">
             {SPEEDS.map((value) => (
               <button
+                data-sx-feature="review_blind_flow_change_speed"
                 key={value}
                 type="button"
                 className={styles.chip}
@@ -422,6 +425,7 @@ export function BlindFlow({
             </p>
             {ready ? (
               <button
+                data-sx-feature="review_blind_flow_reload"
                 type="button"
                 className={styles.navBtn}
                 onClick={onReload}
@@ -440,7 +444,9 @@ export function BlindFlow({
           onUpdate={updateMoment}
         />
         <details className={styles.more}>
-          <summary>Transcript</summary>
+          <summary data-sx-feature="review_blind_flow_transcript">
+            Transcript
+          </summary>
           <div style={{ display: "grid", gap: 4, marginTop: 6 }}>
             {segments.map((segment) => (
               <blockquote
@@ -484,6 +490,7 @@ export function BlindFlow({
             ) : null}
             <div className={styles.nav}>
               <button
+                data-sx-feature="review_blind_flow_back"
                 type="button"
                 className={styles.navBtn}
                 onClick={() => go(index - 1)}
@@ -492,6 +499,7 @@ export function BlindFlow({
                 <ChevronLeft size={16} aria-hidden="true" /> Back
               </button>
               <button
+                data-sx-feature="review_blind_flow_moment"
                 type="button"
                 className={styles.navBtn}
                 onClick={() => {
@@ -505,6 +513,7 @@ export function BlindFlow({
               </button>
               {index < 0 ? (
                 <button
+                  data-sx-feature="review_blind_flow_start_rating"
                   type="button"
                   className={styles.navBtn}
                   data-primary=""
@@ -514,6 +523,7 @@ export function BlindFlow({
                 </button>
               ) : index >= total ? (
                 <button
+                  data-sx-feature="review_blind_flow_next_call"
                   type="button"
                   className={styles.navBtn}
                   data-primary=""
@@ -523,6 +533,7 @@ export function BlindFlow({
                 </button>
               ) : (
                 <button
+                  data-sx-feature="review_blind_flow_next"
                   type="button"
                   className={styles.navBtn}
                   data-primary=""
@@ -591,7 +602,9 @@ function DimensionCard({
       <p className={styles.said}>{dimension.about}</p>
       {dimension.scale ? (
         <details className={styles.more} open>
-          <summary>What each rating means</summary>
+          <summary data-sx-feature="review_blind_flow_what_each_rating_means">
+            What each rating means
+          </summary>
           <p className={styles.said}>{dimension.scale}</p>
         </details>
       ) : null}
@@ -618,6 +631,7 @@ function Ratings({
       <div className={styles.ratings}>
         {[1, 2, 3, 4, 5].map((value) => (
           <button
+            data-sx-feature="review_blind_flow_rate"
             key={value}
             type="button"
             className={styles.rating}
@@ -633,6 +647,7 @@ function Ratings({
         {(Object.keys(DIMENSION_SKIP_WORDS) as DimensionSkip[]).map(
           (reason) => (
             <button
+              data-sx-feature="review_blind_flow_rate"
               key={reason}
               type="button"
               className={styles.chip}
@@ -707,7 +722,10 @@ function Reveal({
           return (
             <li key={dimension.id}>
               <details className={styles.more}>
-                <summary className={styles.compare}>
+                <summary
+                  data-sx-feature="review_blind_flow_compare"
+                  className={styles.compare}
+                >
                   <span>
                     {dimension.number}. {dimension.label}
                   </span>
@@ -819,6 +837,7 @@ function Moments({
               {revealed
                 ? (Object.keys(CAUGHT_WORDS) as Caught[]).map((value) => (
                     <button
+                      data-sx-feature="review_blind_flow_update"
                       key={value}
                       type="button"
                       className={styles.chip}
@@ -830,6 +849,7 @@ function Moments({
                   ))
                 : null}
               <button
+                data-sx-feature="review_blind_flow_remove"
                 type="button"
                 className={styles.chip}
                 onClick={() => onUpdate(row, { removed: true })}
@@ -877,6 +897,9 @@ function MomentForm({
       <p className={styles.ask}>A moment in the call</p>
       <div className={styles.chipRow}>
         <button
+          data-sx-feature="review_blind_flow_would_correct"
+          data-sx-kind="change"
+          data-sx-value="criticism"
           type="button"
           className={styles.chip}
           aria-pressed={kind === "criticism"}
@@ -885,6 +908,9 @@ function MomentForm({
           Would correct
         </button>
         <button
+          data-sx-feature="review_blind_flow_went_well"
+          data-sx-kind="change"
+          data-sx-value="praise"
           type="button"
           className={styles.chip}
           aria-pressed={kind === "praise"}
@@ -895,6 +921,7 @@ function MomentForm({
       </div>
       <div className={styles.inline}>
         <input
+          data-sx-feature="review_blind_flow_time_in_the_call"
           className={styles.note}
           style={{ width: 90 }}
           value={time}
@@ -903,6 +930,27 @@ function MomentForm({
           onChange={(event) => setTime(event.target.value)}
         />
         <Picker
+          data-sx-feature="review_blind_flow_which_skill_optional"
+          telemetryValues={[
+            "d01",
+            "d02",
+            "d03",
+            "d04",
+            "d05",
+            "d06",
+            "d07",
+            "d08",
+            "d09",
+            "d10",
+            "d11",
+            "d12",
+            "d13",
+            "d14",
+            "d15",
+            "d16",
+            "d17",
+            "d18",
+          ]}
           title="Which skill (optional)"
           ariaLabel="Which skill (optional)"
           className={styles.skillPick}
@@ -916,6 +964,7 @@ function MomentForm({
         />
       </div>
       <input
+        data-sx-feature="review_blind_flow_what_happened_at_this"
         className={styles.note}
         value={text}
         maxLength={600}
@@ -924,11 +973,18 @@ function MomentForm({
         onChange={(event) => setText(event.target.value)}
       />
       <div className={styles.nav}>
-        <button type="button" className={styles.navBtn} onClick={onCancel}>
+        <button
+          data-sx-feature="review_blind_flow_cancel"
+          type="button"
+          className={styles.navBtn}
+          onClick={onCancel}
+        >
           Cancel
         </button>
         <span />
         <button
+          data-sx-feature="review_blind_flow_save_moment"
+          data-sx-kind="submit"
           type="submit"
           className={styles.navBtn}
           data-primary=""
@@ -953,6 +1009,7 @@ function PlayChip({
   const active = playing === ms;
   return (
     <button
+      data-sx-feature="review_blind_flow_play"
       type="button"
       className={styles.play}
       data-playing={active ? "" : undefined}

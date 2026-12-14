@@ -582,6 +582,7 @@ export function CallMap({
           >
             {LENSES.map((option) => (
               <button
+                data-sx-feature="report_map_choose_lens"
                 key={option.key}
                 type="button"
                 aria-label={option.label}
@@ -628,6 +629,7 @@ export function CallMap({
                     const name = laneName(lane);
                     return (
                       <button
+                        data-sx-feature="report_map_speaker"
                         key={lane.lane}
                         type="button"
                         className={styles.speaker}
@@ -711,6 +713,7 @@ export function CallMap({
                       {askIsYou ? "looks like you" : "is the salesperson"}
                     </span>
                     <button
+                      data-sx-feature="report_map_yes"
                       type="button"
                       disabled={!canSave}
                       onClick={() => confirmSeller(askId, askIsYou)}
@@ -718,6 +721,7 @@ export function CallMap({
                       Yes
                     </button>
                     <button
+                      data-sx-feature="report_map_no"
                       type="button"
                       onClick={() =>
                         setDeclined((current) => [...current, askId])
@@ -818,6 +822,7 @@ export function CallMap({
             )}
             {markers.map((marker) => (
               <button
+                data-sx-feature="report_map_select_evidence"
                 key={marker.key}
                 type="button"
                 className={styles.pin}

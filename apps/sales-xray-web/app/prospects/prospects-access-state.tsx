@@ -30,6 +30,7 @@ export function ProspectsAccessState({
           Your saved prospects and their call history appear in your workspace.
         </p>
         <Link
+          data-sx-feature="prospects_access_state_sign_in"
           href="/login"
           prefetch={false}
           className={`${styles.retryBtn} ${styles.accessAction}`}
@@ -48,6 +49,7 @@ export function ProspectsAccessState({
       <div className={informationStyles.cornerError} role="alert">
         <span>Workspace access is unavailable.</span>
         <button
+          data-sx-feature="prospects_access_state_try_again"
           type="button"
           className={styles.retryBtn}
           onClick={access.retry}

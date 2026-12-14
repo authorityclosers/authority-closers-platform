@@ -121,6 +121,7 @@ export function ScopeRow({
     <div ref={row} className={styles.row} data-pull-still="">
       <ModeSwitch value={value} onChange={onChange} look="home" />
       <button
+        data-sx-feature="home_scope_row_picking"
         type="button"
         className={styles.today}
         data-past={chosen ? "" : undefined}
@@ -143,6 +144,7 @@ export function ScopeRow({
         ? createPortal(
             <>
               <button
+                data-sx-feature="home_scope_row_to_top"
                 type="button"
                 className={styles.compact}
                 onClick={toTop}
@@ -153,6 +155,7 @@ export function ScopeRow({
               </button>
               {chosen ? (
                 <button
+                  data-sx-feature="home_scope_row_back_to_today"
                   type="button"
                   className={styles.compactClear}
                   onClick={() => choose(null)}

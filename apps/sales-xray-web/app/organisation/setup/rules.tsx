@@ -168,6 +168,7 @@ export function OrganisationRules() {
               </p>
               <div className={styles.saveActions}>
                 <button
+                  data-sx-feature="org_setup_rules_undo"
                   type="button"
                   className={styles.quiet}
                   disabled={saving}
@@ -344,7 +345,12 @@ function SellerRules({
 
   if (!team)
     return rules.failed ? (
-      <button type="button" className={card.retry} onClick={rules.retry}>
+      <button
+        data-sx-feature="org_setup_rules_try_loading_rules_again"
+        type="button"
+        className={card.retry}
+        onClick={rules.retry}
+      >
         Try loading rules again
       </button>
     ) : (
@@ -361,6 +367,7 @@ function SellerRules({
           {team.reps.map((rep) => (
             <li key={rep.person_id}>
               <button
+                data-sx-feature="org_setup_rules_editing"
                 type="button"
                 className={family.row}
                 onClick={() => {
@@ -429,6 +436,7 @@ function SellerRules({
           <span>After</span>
           <span className={styles.stepper}>
             <button
+              data-sx-feature="org_setup_rules_wait_five_minutes_less"
               type="button"
               aria-label="Wait five minutes less"
               disabled={busy || rules.minutes <= 5}
@@ -437,6 +445,7 @@ function SellerRules({
               <Minus size={18} aria-hidden="true" />
             </button>
             <input
+              data-sx-feature="org_setup_rules_wait_in_minutes"
               aria-label="Wait in minutes"
               type="number"
               inputMode="numeric"
@@ -448,6 +457,7 @@ function SellerRules({
               onChange={(event) => rules.setMinutes(Number(event.target.value))}
             />
             <button
+              data-sx-feature="org_setup_rules_wait_five_minutes_more"
               type="button"
               aria-label="Wait five minutes more"
               disabled={busy || rules.minutes >= 1440}
@@ -551,7 +561,7 @@ function More({
       className={styles.moreItem}
       onToggle={(event) => onToggle?.(event.currentTarget.open)}
     >
-      <summary>
+      <summary data-sx-feature="org_setup_rules_expand">
         <span className={family.tile}>{icon}</span>
         <span className={family.rowText}>
           <span className={styles.moreTitle}>{title}</span>

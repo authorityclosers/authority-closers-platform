@@ -25,7 +25,9 @@ export function OlderNotice({
             : " are out of the way"}
       </span>
       {!leads ? <span aria-hidden="true">·</span> : null}
-      <Link href={OLDER_PATH}>{leads ? "See Older" : "See them"}</Link>
+      <Link data-sx-feature="shell_calm_older_see_them" href={OLDER_PATH}>
+        {leads ? "See Older" : "See them"}
+      </Link>
     </p>
   );
 }

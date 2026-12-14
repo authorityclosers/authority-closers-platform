@@ -160,6 +160,7 @@ export function NewAnalysisView({
         </header>
 
         <div
+          data-sx-feature="analysis_new_upload_audio_file_dropzone"
           className={`${styles.dropZone}${dragging ? ` ${styles.dropZoneDragging}` : ""}`}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
@@ -176,6 +177,7 @@ export function NewAnalysisView({
           aria-label="Upload audio file dropzone"
         >
           <input
+            data-sx-feature="analysis_new_handle_file_change"
             ref={fileInputRef}
             type="file"
             accept="audio/*,video/*,.mp3,.mpeg,.wav,.m4a,.m4b,.mp4,.mov,.ogg,.flac,.amr,.awb,.aac,.3gp,.3ga,.webm,.opus,.mkv,.mka,.aiff,.aif,.aifc,.wma,.asf,.wmv,.caf"
@@ -220,6 +222,7 @@ export function NewAnalysisView({
           <p className={styles.dropPrompt}>Drag and drop an audio file here</p>
 
           <button
+            data-sx-feature="analysis_new_choose_file"
             type="button"
             className={styles.chooseButton}
             onClick={(event) => {
@@ -244,7 +247,11 @@ export function NewAnalysisView({
             <h2 id="recent-card-heading" className={styles.cardTitle}>
               Recent analyses
             </h2>
-            <Link href="/analysis/calls" className={styles.viewAll}>
+            <Link
+              data-sx-feature="analysis_new_calls_open"
+              href="/analysis/calls"
+              className={styles.viewAll}
+            >
               View all &gt;
             </Link>
           </header>
@@ -304,6 +311,7 @@ export function NewAnalysisView({
                     </td>
                     <td>
                       <button
+                        data-sx-feature="analysis_new_activate"
                         type="button"
                         className={styles.actionButton}
                         aria-label={`Options for ${item.callName}`}

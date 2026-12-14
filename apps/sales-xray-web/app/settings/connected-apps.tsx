@@ -7,6 +7,7 @@
  * open in a sheet." Health and tests come from /v1/lead-desk/integrations
  * (connected-apps-client.ts); sign-in providers from /v1/me/sign-in-methods.
  */
+import { controlChoiceValue } from "../ui/kit";
 import Link from "next/link";
 import {
   useCallback,
@@ -329,6 +330,7 @@ function Outcome({
       </div>
       {onDismiss && result.status !== "waiting" ? (
         <button
+          data-sx-feature="settings_connected_apps_hide_the_result"
           type="button"
           className={styles.dismiss}
           aria-label="Hide the result"
@@ -372,6 +374,7 @@ function AppCard({
   const main: ReactNode =
     app.state === "not_set_up" ? (
       <a
+        data-sx-feature="settings_connected_apps_email_open"
         className={styles.linkButton}
         data-variant="tinted"
         href={`mailto:support@authorityclosers.com?subject=${encodeURIComponent(
@@ -385,6 +388,7 @@ function AppCard({
       // the one filled action; connected, the card itself goes there.
       app.state === "problem" || !connected ? (
         <Link
+          data-sx-feature="settings_connected_apps_link_open"
           href={app.page}
           className={styles.linkButton}
           data-variant={app.state === "problem" ? "primary" : "tinted"}
@@ -394,12 +398,35 @@ function AppCard({
       ) : null
     ) : app.state === "problem" && app.connect ? (
       // Its own words ask to connect again: that is the one filled button.
-      <Button variant="primary" onClick={() => connectApp(app)}>
+      <Button
+        data-sx-feature="settings_connected_apps_reconnect"
+        variant="primary"
+        onClick={() => connectApp(app)}
+      >
         <PlugZap size={15} aria-hidden="true" />
         Reconnect
       </Button>
     ) : !connected && app.connect && app.state !== "off" ? (
       <Button
+        data-sx-feature={
+          app.app === "whatsapp"
+            ? "settings_whatsapp_connect"
+            : "settings_apps_connect"
+        }
+        data-sx-value={controlChoiceValue(
+          [
+            "meta_leads",
+            "whatsapp",
+            "messenger",
+            "instagram",
+            "google_ads",
+            "phone_calls",
+            "webhook_sources",
+            "ai_replies",
+            "lead_stages",
+          ],
+          app.app,
+        )}
         variant="secondary"
         className={styles.tinted}
         onClick={() => (GUIDED.has(app.app) ? onManage() : connectApp(app))}
@@ -447,6 +474,7 @@ function AppCard({
             // The test is the card's own action when nothing needs fixing;
             // beside a fix it steps back. Passed, it says so (bug #45).
             <Button
+              data-sx-feature="settings_connected_apps_test"
               variant={main ? "ghost" : "secondary"}
               className={passed ? styles.testPassed : undefined}
               disabled={result?.status === "waiting"}
@@ -466,6 +494,7 @@ function AppCard({
       {/* Last, so the card's own links and buttons come first and sit above it. */}
       {app.page ? (
         <Link
+          data-sx-feature="settings_connected_apps_open"
           href={app.page}
           className={styles.open}
           aria-label={`Manage ${app.name}`}
@@ -473,6 +502,7 @@ function AppCard({
         />
       ) : (
         <button
+          data-sx-feature="settings_connected_apps_manage"
           type="button"
           className={styles.open}
           onClick={onManage}
@@ -513,6 +543,7 @@ function SignInCard({ option }: { option: ConnectOption }) {
       </p>
       <div className={styles.actions}>
         <Link
+          data-sx-feature="settings_connected_apps_security_open"
           href="/settings/security"
           className={styles.linkButton}
           data-variant={option.connected ? "secondary" : "tinted"}
@@ -608,6 +639,7 @@ function TestForm({
         <label className={styles.field}>
           <span>{NEED_LABELS.pageId}</span>
           <Picker
+            data-sx-feature="settings_connected_apps_choose_a_page"
             mode="inline"
             title={NEED_LABELS.pageId}
             value={pageId || null}
@@ -624,6 +656,7 @@ function TestForm({
         <label className={styles.field}>
           <span>{NEED_LABELS.formId}</span>
           <Picker
+            data-sx-feature="settings_connected_apps_form_id"
             mode="inline"
             title={NEED_LABELS.formId}
             value={values.formId || null}
@@ -653,6 +686,7 @@ function TestForm({
         <label className={styles.field}>
           <span>Send from</span>
           <Picker
+            data-sx-feature="settings_connected_apps_send_from"
             mode="inline"
             title="Send from"
             value={values.numberId || null}
@@ -668,6 +702,7 @@ function TestForm({
         <label className={styles.field}>
           <span>{NEED_LABELS.to}</span>
           <input
+            data-sx-feature="settings_connected_apps_option_91_98765_43210"
             type="tel"
             inputMode="tel"
             autoComplete="tel"
@@ -686,6 +721,7 @@ function TestForm({
         <label className={styles.field}>
           <span>{NEED_LABELS.message}</span>
           <textarea
+            data-sx-feature="settings_connected_apps_hi_what_does_the"
             rows={3}
             maxLength={500}
             placeholder="Hi, what does the course cost and when does it start?"
@@ -698,6 +734,7 @@ function TestForm({
       {offer.confirm ? (
         <label className={styles.check}>
           <input
+            data-sx-feature="settings_connected_apps_agreed"
             type="checkbox"
             checked={agreed}
             onChange={(event) => setAgreed(event.target.checked)}
@@ -706,7 +743,13 @@ function TestForm({
         </label>
       ) : null}
       <div>
-        <Button type="submit" variant="primary" disabled={!ready || running}>
+        <Button
+          data-sx-feature="settings_connected_apps_activate"
+          data-sx-kind="submit"
+          type="submit"
+          variant="primary"
+          disabled={!ready || running}
+        >
           {running ? "Testing…" : offer.label}
         </Button>
       </div>
@@ -731,13 +774,18 @@ function ConnectionRow({
           <span>{[item.detail, item.words].filter(Boolean).join(" · ")}</span>
         ) : null}
         {item.fix ? (
-          <Link className={styles.fixLink} href={item.fix}>
+          <Link
+            data-sx-feature="settings_connected_apps_how_to_fix"
+            className={styles.fixLink}
+            href={item.fix}
+          >
             How to fix
           </Link>
         ) : null}
       </div>
       {item.disconnect ? (
         <Button
+          data-sx-feature="settings_connected_apps_disconnect"
           variant="ghost"
           disabled={busy}
           onClick={async () => {
@@ -774,7 +822,11 @@ export function Blockers({ blockers }: { blockers: Blocker[] }) {
             <p className={styles.blockerReason}>{item.reason}</p>
             <p className={styles.blockerFix}>{item.fix}</p>
             {item.page && item.action ? (
-              <Link href={item.page} className={styles.more}>
+              <Link
+                data-sx-feature="settings_apps_blocker_open"
+                href={item.page}
+                className={styles.more}
+              >
                 {item.action} ›
               </Link>
             ) : null}
@@ -875,6 +927,7 @@ function ManageSheet({
   }
   return (
     <Sheet
+      data-sx-feature="settings_connected_apps_sheet"
       open={open}
       title={
         mode === "test" && offer ? `${offer.label} · ${app.name}` : app.name
@@ -941,7 +994,28 @@ function ManageSheet({
           ) : null}
           {app.connect ? (
             <div>
-              <Button onClick={() => connectApp(app)}>
+              <Button
+                data-sx-feature={
+                  app.app === "whatsapp"
+                    ? "settings_whatsapp_connect"
+                    : "settings_apps_connect"
+                }
+                data-sx-value={controlChoiceValue(
+                  [
+                    "meta_leads",
+                    "whatsapp",
+                    "messenger",
+                    "instagram",
+                    "google_ads",
+                    "phone_calls",
+                    "webhook_sources",
+                    "ai_replies",
+                    "lead_stages",
+                  ],
+                  app.app,
+                )}
+                onClick={() => connectApp(app)}
+              >
                 <PlugZap size={15} aria-hidden="true" />
                 {app.connections.length ? "Connect another" : "Connect"}
               </Button>
@@ -971,7 +1045,11 @@ function ManageSheet({
         </section>
       ) : null}
       {mode === "manage" && more ? (
-        <Link href={more.href} className={styles.more}>
+        <Link
+          data-sx-feature="settings_apps_help_open"
+          href={more.href}
+          className={styles.more}
+        >
           {more.label} ›
         </Link>
       ) : null}
@@ -1280,6 +1358,7 @@ export function ConnectedApps() {
           {/* A quiet refresh: an icon beside the name; when they were checked
               sits in the line under it. */}
           <Button
+            data-sx-feature="settings_connected_apps_try_again"
             variant="ghost"
             className={styles.refresh}
             aria-label={
@@ -1309,6 +1388,7 @@ export function ConnectedApps() {
             <div role="group" aria-label="Show apps" className={styles.filters}>
               {SHOWS.map((item) => (
                 <button
+                  data-sx-feature="settings_connected_apps_choose"
                   key={item.key}
                   type="button"
                   className={styles.filter}
@@ -1329,6 +1409,7 @@ export function ConnectedApps() {
             address's filter, so the first paint must not depend on it. */}
         {loaded.state === "ready" && show ? (
           <button
+            data-sx-feature="settings_connected_apps_show_all_apps"
             type="button"
             className={styles.showAll}
             onClick={() => choose(null)}

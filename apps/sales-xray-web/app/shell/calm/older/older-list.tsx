@@ -1,5 +1,6 @@
 "use client";
 
+import { controlChoiceValue } from "../../../ui/kit";
 import { Archive, RotateCcw, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -311,7 +312,10 @@ function OlderList({ me }: { me: Me }) {
             <span>Nothing new for {threshold} days</span>
           ) : null}
           {canSeeSettings ? (
-            <Link href={KEEP_FRESH_PATH}>
+            <Link
+              data-sx-feature="shell_calm_older_view_setting"
+              href={KEEP_FRESH_PATH}
+            >
               {canChoose ? "Change" : "View setting"}
             </Link>
           ) : null}
@@ -319,6 +323,9 @@ function OlderList({ me }: { me: Me }) {
       </header>
       <div className={styles.filters} aria-label="Filter Older leads">
         <input
+          data-sx-feature="shell_calm_older_search"
+          data-sx-search=""
+          data-sx-results={page?.total}
           type="search"
           aria-label="Name or phone"
           placeholder="Name or phone"
@@ -328,13 +335,20 @@ function OlderList({ me }: { me: Me }) {
         />
         {teamScope ? (
           <select
+            data-sx-feature="shell_calm_older_owner"
             aria-label="Owner"
             value={owner}
             onChange={(event) => filter("owner", event.target.value)}
           >
-            <option value="">Owner</option>
-            <option value="none">No person</option>
-            <option value="left">Owner left the team</option>
+            <option value="" data-sx-value="all">
+              Owner
+            </option>
+            <option value="none" data-sx-value="none">
+              No person
+            </option>
+            <option value="left" data-sx-value="owner_left">
+              Owner left the team
+            </option>
             {people.map((person) => (
               <option key={person.person_id} value={person.person_id}>
                 {person.name}
@@ -343,27 +357,47 @@ function OlderList({ me }: { me: Me }) {
           </select>
         ) : null}
         <select
+          data-sx-feature="shell_calm_older_source"
           aria-label="Source"
           value={source}
           onChange={(event) => filter("source", event.target.value)}
         >
-          <option value="">Source</option>
+          <option value="" data-sx-value="all">
+            Source
+          </option>
           {SOURCES.map(([value, label]) => (
-            <option key={value} value={value}>
+            <option
+              key={value}
+              value={value}
+              data-sx-value={controlChoiceValue(
+                ["meta", "webhook", "csv", "sheet", "manual", "referral"],
+                value,
+              )}
+            >
               {label}
             </option>
           ))}
         </select>
         <select
+          data-sx-feature="shell_calm_older_stage"
           aria-label="Stage"
           value={stageChoice}
           onChange={(event) => filter("step", event.target.value)}
         >
-          <option value="">Stage</option>
+          <option value="" data-sx-value="all">
+            Stage
+          </option>
           {stages.map((group) => (
             <optgroup key={group.key} label={group.name}>
               {group.stages.map((stage) => (
-                <option key={stage.key} value={`${stage.key}:${group.key}`}>
+                <option
+                  key={stage.key}
+                  value={`${stage.key}:${group.key}`}
+                  data-sx-value={controlChoiceValue(
+                    ["new", "not_connected", "follow_up", "interested"],
+                    stage.kind,
+                  )}
+                >
                   {stage.label}
                 </option>
               ))}
@@ -373,6 +407,7 @@ function OlderList({ me }: { me: Me }) {
         <fieldset className={styles.ages}>
           <legend>Age</legend>
           <button
+            data-sx-feature="shell_calm_older_all"
             type="button"
             aria-pressed={!age}
             onClick={() => filter("age", "")}
@@ -386,6 +421,7 @@ function OlderList({ me }: { me: Me }) {
               Number(band.split("-")[1]) > threshold,
           ).map((band) => (
             <button
+              data-sx-feature="shell_calm_older_days"
               key={band}
               type="button"
               aria-pressed={age === band}
@@ -406,6 +442,7 @@ function OlderList({ me }: { me: Me }) {
                   <th scope="col">
                     {canWork ? (
                       <input
+                        data-sx-feature="shell_calm_older_select_all_shown_leads"
                         type="checkbox"
                         aria-label="Select all shown leads"
                         checked={all}
@@ -447,6 +484,7 @@ function OlderList({ me }: { me: Me }) {
                       <td>
                         {canWork ? (
                           <input
+                            data-sx-feature="shell_calm_older_enter"
                             type="checkbox"
                             aria-label={`Select ${displayName(row.name)}`}
                             checked={active}
@@ -463,6 +501,7 @@ function OlderList({ me }: { me: Me }) {
                       </td>
                       <td>
                         <button
+                          data-sx-feature="shell_calm_older_lead_id"
                           type="button"
                           className={styles.name}
                           onClick={() => setLeadId(row.lead_id)}
@@ -522,6 +561,7 @@ function OlderList({ me }: { me: Me }) {
                       <td>
                         {mayBring(row) ? (
                           <button
+                            data-sx-feature="shell_older_row_restore"
                             className={styles.rowAction}
                             type="button"
                             disabled={bring.busy}
@@ -540,6 +580,8 @@ function OlderList({ me }: { me: Me }) {
             {page.next_offset !== null ? (
               <div className={styles.more}>
                 <Button
+                  data-sx-feature="shell_calm_older_load_more"
+                  data-sx-kind="more"
                   variant="ghost"
                   disabled={paging}
                   onClick={() => void loadMore()}
@@ -559,16 +601,31 @@ function OlderList({ me }: { me: Me }) {
                   : "No older leads"}
             </h2>
             {filtered ? (
-              <Link href="/leads/older">Clear filters</Link>
+              <Link
+                data-sx-feature="shell_calm_older_clear_filters"
+                href="/leads/older"
+              >
+                Clear filters
+              </Link>
             ) : (
-              <Link href="/leads">Back to Leads</Link>
+              <Link
+                data-sx-feature="shell_calm_older_back_to_leads"
+                href="/leads"
+              >
+                Back to Leads
+              </Link>
             )}
           </div>
         )
       ) : failed === key ? (
         <div className={styles.empty}>
           <p>Older leads could not load.</p>
-          <Button onClick={refresh}>Try again</Button>
+          <Button
+            data-sx-feature="shell_calm_older_try_again"
+            onClick={refresh}
+          >
+            Try again
+          </Button>
         </div>
       ) : (
         <Loading />
@@ -577,6 +634,7 @@ function OlderList({ me }: { me: Me }) {
         <div className={styles.bulk} aria-label="Selected leads">
           <strong>{checked.length} selected</strong>
           <Button
+            data-sx-feature="shell_older_bulk_restore"
             disabled={bring.busy || !checked.every(mayBring)}
             onClick={() => bring.start(checked)}
           >
@@ -585,6 +643,7 @@ function OlderList({ me }: { me: Me }) {
           {canChoose ? (
             <>
               <button
+                data-sx-feature="shell_calm_older_archive"
                 className={styles.subtle}
                 type="button"
                 disabled={bring.busy}
@@ -593,6 +652,7 @@ function OlderList({ me }: { me: Me }) {
                 <Archive size={15} aria-hidden="true" /> Archive
               </button>
               <button
+                data-sx-feature="shell_calm_older_sheet"
                 className={styles.subtle}
                 type="button"
                 disabled={bring.busy}
@@ -604,6 +664,7 @@ function OlderList({ me }: { me: Me }) {
           ) : null}
           <span>Bring back sets a follow-up for today.</span>
           <button
+            data-sx-feature="shell_calm_older_clear"
             className={styles.subtle}
             type="button"
             disabled={bring.busy}

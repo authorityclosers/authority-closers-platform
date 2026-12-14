@@ -191,6 +191,7 @@ function SecretOnce({
   const [copied, setCopied] = useState(false);
   return (
     <Dialog
+      data-sx-feature="org_api_key_secret_dialog"
       open={secret !== null}
       title={title}
       description="Copy it now. For your safety it is not shown again."
@@ -200,6 +201,7 @@ function SecretOnce({
       }}
       actions={
         <Button
+          data-sx-feature="org_integrations_i_have_saved_it"
           variant="primary"
           onClick={() => {
             setCopied(false);
@@ -213,6 +215,7 @@ function SecretOnce({
       <div className={styles.secret}>
         <code data-testid="secret-once">{secret}</code>
         <Button
+          data-sx-feature="org_integrations_copy"
           variant="secondary"
           aria-label="Copy"
           onClick={() => {
@@ -257,6 +260,7 @@ function NewKeyDialog({
   };
   return (
     <Dialog
+      data-sx-feature="org_integrations_new_api_key_dialog"
       open={open}
       title="New API key"
       description="Give it a name you will recognise and only the permissions it needs."
@@ -267,6 +271,7 @@ function NewKeyDialog({
       actions={
         <>
           <Button
+            data-sx-feature="org_api_key_create_cancel"
             onClick={() => {
               reset();
               onClose();
@@ -275,6 +280,7 @@ function NewKeyDialog({
             Cancel
           </Button>
           <Button
+            data-sx-feature="org_integrations_create_key"
             variant="primary"
             disabled={busy}
             onClick={() => {
@@ -305,6 +311,7 @@ function NewKeyDialog({
       <div className={styles.form}>
         <Field label="Name" error={error}>
           <input
+            data-sx-feature="org_integrations_for_example_our_crm"
             value={name}
             maxLength={80}
             placeholder="For example: Our CRM"
@@ -316,6 +323,7 @@ function NewKeyDialog({
           {data.scopes.map((scope) => (
             <label key={scope.key} className={styles.choice}>
               <input
+                data-sx-feature="org_integrations_scopes"
                 type="checkbox"
                 checked={scopes.includes(scope.key)}
                 onChange={(event) =>
@@ -336,6 +344,13 @@ function NewKeyDialog({
         <label className={styles.inline} htmlFor={expiryId}>
           Expires
           <Picker
+            data-sx-feature="org_integrations_expires"
+            telemetryValues={{
+              "30": "days_30",
+              "90": "days_90",
+              "365": "days_365",
+              never: "never",
+            }}
             id={expiryId}
             title="Expires"
             mode="inline"
@@ -393,6 +408,7 @@ function KeysSection({
         // The empty card has its own button; never two "New key".
         data.keys.length ? (
           <Button
+            data-sx-feature="org_integrations_new_key"
             variant="primary"
             className={styles.chip}
             onClick={() => setCreating(true)}
@@ -442,6 +458,7 @@ function KeysSection({
               </span>
               {key.state === "active" ? (
                 <button
+                  data-sx-feature="org_integrations_revoke"
                   type="button"
                   className={keyStyles.revoke}
                   aria-label={`Revoke ${key.name}`}
@@ -463,7 +480,11 @@ function KeysSection({
           <p>
             Make one for each app that connects, so you can revoke it alone.
           </p>
-          <Button variant="primary" onClick={() => setCreating(true)}>
+          <Button
+            data-sx-feature="org_integrations_new_key"
+            variant="primary"
+            onClick={() => setCreating(true)}
+          >
             <Plus size={15} aria-hidden="true" /> New key
           </Button>
         </div>
@@ -486,14 +507,21 @@ function KeysSection({
         onClose={() => setSecret(null)}
       />
       <Dialog
+        data-sx-feature="org_api_key_revoke_dialog"
         open={revoking !== null}
         title={`Revoke “${revoking?.name ?? ""}”?`}
         description="Apps using this key stop working at once. This cannot be undone."
         onClose={() => setRevoking(null)}
         actions={
           <>
-            <Button onClick={() => setRevoking(null)}>Keep it</Button>
             <Button
+              data-sx-feature="org_integrations_keep_it"
+              onClick={() => setRevoking(null)}
+            >
+              Keep it
+            </Button>
+            <Button
+              data-sx-feature="org_integrations_revoke_key"
               variant="primary"
               onClick={() => {
                 const target = revoking;
@@ -571,6 +599,7 @@ function WebhookForm({
         wide
       >
         <input
+          data-sx-feature="org_webhook_url_enter"
           type="url"
           inputMode="url"
           value={url}
@@ -583,6 +612,7 @@ function WebhookForm({
         {data.events.map((item) => (
           <label key={item.key} className={styles.choice}>
             <input
+              data-sx-feature="org_integrations_events"
               type="checkbox"
               checked={events.includes(item.key)}
               onChange={(event) =>
@@ -604,6 +634,7 @@ function WebhookForm({
         <label className={styles.inline} htmlFor={profileId}>
           Facts for quotes
           <Picker
+            data-sx-feature="org_integrations_facts_for_quotes"
             id={profileId}
             title="Facts for quotes"
             value={profile || null}
@@ -617,8 +648,18 @@ function WebhookForm({
         </label>
       ) : null}
       <div className={styles.actions}>
-        {onCancel ? <Button onClick={onCancel}>Cancel</Button> : null}
-        <Button variant="primary" type="submit" disabled={busy}>
+        {onCancel ? (
+          <Button data-sx-feature="org_webhook_edit_cancel" onClick={onCancel}>
+            Cancel
+          </Button>
+        ) : null}
+        <Button
+          data-sx-feature="org_integrations_add_webhook"
+          data-sx-kind="submit"
+          variant="primary"
+          type="submit"
+          disabled={busy}
+        >
           {current ? "Save changes" : "Add webhook"}
         </Button>
       </div>
@@ -675,6 +716,7 @@ function Deliveries({ reloadKey }: { reloadKey: number }) {
               </Badge>
               {item.status === "dead_letter" ? (
                 <Button
+                  data-sx-feature="org_integrations_send_again"
                   variant="ghost"
                   className={styles.chip}
                   onClick={() => void retry(item.id)}
@@ -801,15 +843,25 @@ function WebhookSection({
             </p>
           ) : null}
           <div className={styles.chips}>
-            <Button className={styles.chip} disabled={testing} onClick={test}>
+            <Button
+              data-sx-feature="org_integrations_test"
+              className={styles.chip}
+              disabled={testing}
+              onClick={test}
+            >
               <Send size={14} aria-hidden="true" />
               {testing ? "Sending…" : "Send test event"}
             </Button>
-            <Button className={styles.chip} onClick={() => setEditing(true)}>
+            <Button
+              data-sx-feature="org_webhook_editor_open"
+              className={styles.chip}
+              onClick={() => setEditing(true)}
+            >
               <Pencil size={14} aria-hidden="true" /> Change
             </Button>
             {hook.managedInApp && !hook.rotating ? (
               <Button
+                data-sx-feature="org_integrations_new_secret"
                 className={styles.chip}
                 onClick={() =>
                   rotateSecret()
@@ -827,6 +879,7 @@ function WebhookSection({
             ) : null}
             {hook.rotating ? (
               <Button
+                data-sx-feature="org_integrations_my_app_uses_the"
                 variant="primary"
                 className={styles.chip}
                 onClick={() =>
@@ -841,6 +894,7 @@ function WebhookSection({
               </Button>
             ) : null}
             <Button
+              data-sx-feature="org_webhook_disable_open"
               variant="ghost"
               className={`${styles.chip} ${styles.off}`}
               onClick={() => setConfirmOff(true)}
@@ -859,14 +913,21 @@ function WebhookSection({
         onClose={() => setSecret(null)}
       />
       <Dialog
+        data-sx-feature="org_integrations_turn_off_the_webhook_dialog"
         open={confirmOff}
         title="Turn off the webhook?"
         description="Sales X-Ray stops sending events. Events not yet sent are dropped."
         onClose={() => setConfirmOff(false)}
         actions={
           <>
-            <Button onClick={() => setConfirmOff(false)}>Keep it on</Button>
             <Button
+              data-sx-feature="org_webhook_disable_cancel"
+              onClick={() => setConfirmOff(false)}
+            >
+              Keep it on
+            </Button>
+            <Button
+              data-sx-feature="org_webhook_disable_confirm"
               variant="primary"
               onClick={() => {
                 setConfirmOff(false);
@@ -974,6 +1035,7 @@ function HandoverSection({
             wide
           >
             <input
+              data-sx-feature="org_handover_url_enter"
               type="url"
               inputMode="url"
               value={address}
@@ -990,6 +1052,7 @@ function HandoverSection({
             }
           >
             <input
+              data-sx-feature="org_integrations_service_key"
               type="password"
               autoComplete="off"
               value={serviceKey}
@@ -1001,6 +1064,7 @@ function HandoverSection({
             {menu.parts.map((part) => (
               <label key={part.key} className={styles.choice}>
                 <input
+                  data-sx-feature="org_integrations_parts"
                   type="checkbox"
                   checked={parts.includes(part.key)}
                   onChange={(event) =>
@@ -1024,6 +1088,7 @@ function HandoverSection({
                 hint="Exactly as it appears on your lead form, or leave empty."
               >
                 <input
+                  data-sx-feature="org_integrations_questions"
                   value={questions[question.path] ?? ""}
                   maxLength={200}
                   onChange={(event) =>
@@ -1037,9 +1102,19 @@ function HandoverSection({
             ))}
           <div className={styles.actions}>
             {current ? (
-              <Button onClick={() => setEditing(false)}>Cancel</Button>
+              <Button
+                data-sx-feature="org_handover_edit_cancel"
+                onClick={() => setEditing(false)}
+              >
+                Cancel
+              </Button>
             ) : null}
-            <Button variant="primary" disabled={busy} onClick={save}>
+            <Button
+              data-sx-feature="org_integrations_save"
+              variant="primary"
+              disabled={busy}
+              onClick={save}
+            >
               {current ? "Save changes" : "Set up hand-over"}
             </Button>
           </div>
@@ -1079,10 +1154,15 @@ function HandoverSection({
             </div>
           </dl>
           <div className={styles.chips}>
-            <Button className={styles.chip} onClick={() => setEditing(true)}>
+            <Button
+              data-sx-feature="org_handover_editor_open"
+              className={styles.chip}
+              onClick={() => setEditing(true)}
+            >
               <Pencil size={14} aria-hidden="true" /> Change
             </Button>
             <Button
+              data-sx-feature="org_handover_disable_open"
               variant="ghost"
               className={`${styles.chip} ${styles.off}`}
               onClick={() => setConfirmOff(true)}
@@ -1093,14 +1173,21 @@ function HandoverSection({
         </div>
       ) : null}
       <Dialog
+        data-sx-feature="org_integrations_turn_off_the_hand_dialog"
         open={confirmOff}
         title="Turn off the hand-over?"
         description="Won leads stop going to your app. Hand-overs not yet sent are dropped."
         onClose={() => setConfirmOff(false)}
         actions={
           <>
-            <Button onClick={() => setConfirmOff(false)}>Keep it on</Button>
             <Button
+              data-sx-feature="org_handover_disable_cancel"
+              onClick={() => setConfirmOff(false)}
+            >
+              Keep it on
+            </Button>
+            <Button
+              data-sx-feature="org_handover_disable_confirm"
               variant="primary"
               onClick={() => {
                 setConfirmOff(false);
@@ -1171,6 +1258,7 @@ function AppsSection({
               ]}
               end={
                 <Button
+                  data-sx-feature="org_integrations_disconnect"
                   variant="ghost"
                   className={styles.chip}
                   aria-label={`Disconnect ${item.app}`}
@@ -1207,6 +1295,7 @@ function AppsSection({
                 ]}
                 end={
                   <Button
+                    data-sx-feature="org_integrations_remove"
                     variant="ghost"
                     className={styles.chip}
                     aria-label={`Remove ${app.name}`}
@@ -1226,6 +1315,7 @@ function AppsSection({
       ) : null}
       {/* Rare, so a quiet last row rather than a button in the head. */}
       <button
+        data-sx-feature="org_integrations_register_your_own_app"
         type="button"
         className={keyStyles.registerRow}
         onClick={() => setRegistering(true)}
@@ -1235,14 +1325,21 @@ function AppsSection({
         <ChevronRight size={16} aria-hidden="true" />
       </button>
       <Dialog
+        data-sx-feature="org_integrations_register_your_own_app_dialog"
         open={registering}
         title="Register your own app"
         description="For an app you build that should ask organisations to connect."
         onClose={() => setRegistering(false)}
         actions={
           <>
-            <Button onClick={() => setRegistering(false)}>Cancel</Button>
             <Button
+              data-sx-feature="org_app_register_cancel"
+              onClick={() => setRegistering(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              data-sx-feature="org_integrations_register"
               variant="primary"
               disabled={busy}
               onClick={() => {
@@ -1285,6 +1382,7 @@ function AppsSection({
         <div className={styles.form}>
           <Field label="App name" error={error}>
             <input
+              data-sx-feature="org_integrations_name"
               value={name}
               maxLength={80}
               onChange={(event) => setName(event.target.value)}
@@ -1295,6 +1393,7 @@ function AppsSection({
             hint="One per line, exactly as your app sends them. https://, or http://127.0.0.1 for a desktop app."
           >
             <textarea
+              data-sx-feature="org_integrations_uris"
               className={styles.textarea}
               rows={3}
               value={uris}
@@ -1303,6 +1402,7 @@ function AppsSection({
           </Field>
           <label className={styles.choice}>
             <input
+              data-sx-feature="org_integrations_confidential"
               type="checkbox"
               checked={confidential}
               onChange={(event) => setConfidential(event.target.checked)}
@@ -1443,6 +1543,7 @@ export function IntegrationsPanel({
       <div className={styles.stack}>
         {own}
         <Empty
+          data-sx-feature="org_integrations_try_again_open"
           icon={KeyRound}
           title="Integrations did not load"
           action={{

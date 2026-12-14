@@ -111,6 +111,7 @@ function PlayLine({
   return (
     <li className={styles.line}>
       <button
+        data-sx-feature="report_signals_seek"
         type="button"
         className={styles.play}
         onClick={() => onSeek(item.start_ms)}
@@ -216,6 +217,7 @@ export function CallSignals({
           <div className={styles.choices}>
             {voices.slice(0, 4).map((id, index) => (
               <button
+                data-sx-feature="report_signals_activate"
                 key={id}
                 type="button"
                 disabled={!canSave}
@@ -371,6 +373,7 @@ export function CallSignals({
                     data-done={ticked ? "" : undefined}
                   >
                     <button
+                      data-sx-feature="report_signals_tick"
                       type="button"
                       className={styles.tick}
                       aria-pressed={ticked}
@@ -385,6 +388,7 @@ export function CallSignals({
                       )}
                     </button>
                     <button
+                      data-sx-feature="report_signals_moment_play"
                       type="button"
                       className={styles.play}
                       onClick={() => onSeek(item.start_ms)}
@@ -424,6 +428,7 @@ export function CallSignals({
               <dd>
                 {more.longest_answer ? (
                   <button
+                    data-sx-feature="report_signals_longest_answer_play"
                     type="button"
                     className={styles.link}
                     onClick={() => onSeek(more.longest_answer!.start_ms)}
@@ -442,6 +447,7 @@ export function CallSignals({
                   "—"
                 ) : (
                   <button
+                    data-sx-feature="report_signals_peak_play"
                     type="button"
                     className={styles.link}
                     onClick={() => onSeek(more.prospect_peak_ms!)}
@@ -458,6 +464,7 @@ export function CallSignals({
                   "Not found"
                 ) : (
                   <button
+                    data-sx-feature="report_signals_next_step_play"
                     type="button"
                     className={styles.link}
                     onClick={() => onSeek(more.next_step_ms!)}

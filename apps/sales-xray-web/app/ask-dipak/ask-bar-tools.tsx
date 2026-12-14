@@ -18,6 +18,7 @@ import { go } from "./nav";
 export function AskBarTools({ className }: { className: string }) {
   return (
     <button
+      data-sx-feature="askdipak_ask_bar_tools_search_tool"
       type="button"
       className={`${className} ${styles.barTool}`}
       aria-label={COPY.searchTool}

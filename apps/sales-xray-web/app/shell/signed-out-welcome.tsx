@@ -76,6 +76,7 @@ export function SignedOutWelcome({
       </ul>
       <div className={styles.actions}>
         <Link
+          data-sx-feature="shell_signed_out_welcome_sign_in"
           className={styles.signIn}
           href={signInHref(pathname)}
           onClick={(event) => {
@@ -89,7 +90,11 @@ export function SignedOutWelcome({
           <ArrowRight size={18} aria-hidden="true" />
         </Link>
         {guestHref ? (
-          <Link className={styles.guest} href={guestHref}>
+          <Link
+            data-sx-feature="shell_signed_out_welcome_or_analyse_a_call"
+            className={styles.guest}
+            href={guestHref}
+          >
             Or analyse a call without an account
           </Link>
         ) : null}

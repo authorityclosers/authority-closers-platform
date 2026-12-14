@@ -178,6 +178,7 @@ export function FourTiles({ tiles, label }: { tiles: Four[]; label: string }) {
       {tiles.map((tile) => (
         <li key={tile.key}>
           <Link
+            data-sx-feature="home_today_tile"
             className={styles.tile}
             href={tile.href}
             data-four={tile.key}
@@ -213,6 +214,8 @@ export function RecentToggle({
     <section className={styles.recent} aria-label="Recent">
       <div className={styles.recentHead}>
         <Segmented
+          data-sx-feature="home_today_recent"
+          telemetryValues={["calls", "activity"]}
           label="Recent"
           value={shown}
           onChange={setShown}
@@ -222,7 +225,11 @@ export function RecentToggle({
           ]}
         />
         {link ? (
-          <Link className={styles.more} href={link}>
+          <Link
+            data-sx-feature="home_today_see_all"
+            className={styles.more}
+            href={link}
+          >
             See all
             <ChevronRight size={15} aria-hidden="true" />
           </Link>
@@ -281,6 +288,8 @@ export function MyWork({ desk }: { desk: HomeDesk | null }) {
         <h2 id="my-work-title">Analyse yourself</h2>
         {desk?.numbers_week ? (
           <Segmented
+            data-sx-feature="home_today_analyse_yourself_for"
+            telemetryValues={["today", "week", "month"]}
             label="Analyse yourself for"
             value={when}
             onChange={setWhen}
@@ -305,7 +314,11 @@ export function MyWork({ desk }: { desk: HomeDesk | null }) {
         )}
       </dl>
       {/* One Performance button on Home (Leads redesign, section 6). */}
-      <Link className={styles.workMore} href="/growth">
+      <Link
+        data-sx-feature="home_today_performance"
+        className={styles.workMore}
+        href="/growth"
+      >
         Performance
         <ChevronRight size={16} aria-hidden="true" />
       </Link>

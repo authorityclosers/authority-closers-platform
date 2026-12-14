@@ -200,6 +200,7 @@ export function TeamMore({ sellers }: { sellers: number }) {
           return (
             <li key={way.key} data-way={way.key}>
               <Link
+                data-sx-feature="home_sales_way_tile"
                 className={styles.wayTile}
                 href={way.href}
                 data-tone={way.tone}
@@ -457,7 +458,10 @@ export function SalesHome({
   const desk = useDesk(calm);
   // Pull Home down at its top, or pull the top bar, to read everything again
   // (owner, 10 Nov 2026, his OnePlus: "Refresh isn't well done").
-  const { area, spinner } = usePullToRefresh(retryHome);
+  const { area, spinner } = usePullToRefresh(
+    retryHome,
+    "home_page_pull_refresh",
+  );
   useHomeAutoRefresh();
   const [view, setView] = useHomeView();
   const online = useOnline();

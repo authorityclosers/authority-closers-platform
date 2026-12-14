@@ -1582,6 +1582,7 @@ function LightboxShellFrame({
   const addFloats = phoneTab !== "ask" && !readingReport && !immersive;
   const addButton = (
     <button
+      data-sx-feature="shell_lightbox_add_a_lead_a"
       type="button"
       className={styles.barAdd}
       data-float={addFloats ? "" : undefined}
@@ -1738,7 +1739,11 @@ function LightboxShellFrame({
       data-welcome={Boolean(visibleHero)}
       data-hero-stage={visibleHero}
     >
-      <a className={styles.skip} href="#main-content">
+      <a
+        data-sx-feature="shell_lightbox_skip_to_workspace"
+        className={styles.skip}
+        href="#main-content"
+      >
         Skip to workspace
       </a>
       {/* Work due within the hour: the red banner (demo, workflow 12). */}
@@ -1811,6 +1816,7 @@ function LightboxShellFrame({
                   const Icon = item.icon;
                   return (
                     <ScreenLink
+                      data-sx-feature="shell_lightbox_area"
                       key={item.key}
                       className={`${styles.area}${lit ? ` ${styles.areaActive}` : ""}`}
                       href={item.href}
@@ -1849,6 +1855,7 @@ function LightboxShellFrame({
                 both states, named with its key (orchestrator, 26 Oct
                 2026: the open sidebar had no visible way to collapse). */}
                 <button
+                  data-sx-feature="shell_lightbox_toggle_collapsed"
                   type="button"
                   className={`${styles.stripBtn} ${styles.panelToggle}`}
                   onClick={toggleCollapsed}
@@ -1883,6 +1890,7 @@ function LightboxShellFrame({
                     above it do (IA-fix R7, 11 Dec 2026: settings jobs started
                     at a nameless gear); the rail is a computer's only. */}
                 <Link
+                  data-sx-feature="shell_lightbox_open_account"
                   className={`${styles.stripBtn}${authenticated ? ` ${styles.stripNamed}` : ""}${place === "account" ? ` ${styles.stripBtnActive}` : ""}`}
                   href={accountHref}
                   onClick={openAccount}
@@ -1926,6 +1934,7 @@ function LightboxShellFrame({
                   "analysis" read as jargon); the sidebar is a computer's
                   only, so the phone's words stay. */}
               <ScreenLink
+                data-sx-feature="shell_lightbox_panel_new"
                 className={styles.panelNew}
                 href={newAnalysisHref}
                 aria-label={UPLOAD_CALLS}
@@ -1941,6 +1950,7 @@ function LightboxShellFrame({
               search. */}
               {!guest && (
                 <button
+                  data-sx-feature="shell_lightbox_search"
                   type="button"
                   className={styles.panelSearch}
                   onClick={() => setCommandOpen(true)}
@@ -1972,6 +1982,7 @@ function LightboxShellFrame({
                     const Icon = page.icon;
                     const row = (here: boolean) => (
                       <ScreenLink
+                        data-sx-feature="shell_lightbox_place"
                         className={styles.place}
                         href={page.href}
                         // The rows mount when the area changes, on the press
@@ -2023,6 +2034,7 @@ function LightboxShellFrame({
                 <div className={styles.recentsSection}>
                   <div className={styles.recentsHeader}>
                     <button
+                      data-sx-feature="shell_lightbox_recents"
                       type="button"
                       className={styles.recentsToggleBtn}
                       onClick={() => {
@@ -2045,6 +2057,7 @@ function LightboxShellFrame({
                       <span className={styles.recentsTitle}>Recents</span>
                     </button>
                     <Link
+                      data-sx-feature="shell_lightbox_view_all_calls"
                       href="/analysis/calls"
                       className={styles.recentsViewAll}
                       title="View all calls"
@@ -2102,6 +2115,7 @@ function LightboxShellFrame({
                           <p className={styles.recentsElsewhere}>
                             None of these are yours.{" "}
                             <button
+                              data-sx-feature="shell_lightbox_switch_to_personal"
                               type="button"
                               onClick={() =>
                                 requestWorkspace(recentsElsewhere.tenant_id)
@@ -2138,6 +2152,7 @@ function LightboxShellFrame({
               {/* The organisation's mark opens the account sheet (Log
                   out, Settings), as the face does on other pages. */}
               <button
+                data-sx-feature="shell_lightbox_account_and_log_out"
                 type="button"
                 className={styles.homeMark}
                 onClick={toggleAccountSheet}
@@ -2176,6 +2191,7 @@ function LightboxShellFrame({
               <span className={styles.homeTitles}>
                 {canSwitchHere ? (
                   <button
+                    data-sx-feature="shell_lightbox_workspace_sheet_open"
                     type="button"
                     className={styles.homeName}
                     data-home-name=""
@@ -2212,6 +2228,7 @@ function LightboxShellFrame({
                 <BrandLockup href={homeHref} markOnly />
               ) : (
                 <button
+                  data-sx-feature="shell_lightbox_account_and_log_out"
                   type="button"
                   className={styles.mobileAvatar}
                   onClick={toggleAccountSheet}
@@ -2241,6 +2258,7 @@ function LightboxShellFrame({
                   "workspaces shifter needs to be made in a far better way"). */}
               {canSwitchHere ? (
                 <button
+                  data-sx-feature="shell_lightbox_workspace_sheet_open"
                   type="button"
                   className={styles.mobilePlace}
                   onClick={() => setWorkspaceSheetOpen(true)}
@@ -2294,6 +2312,7 @@ function LightboxShellFrame({
                 in its header, with the unread mark. */}
             {guest || phoneTab !== "leads" || pageRow ? null : (
               <ScreenLink
+                data-sx-feature="shell_lightbox_chats_open"
                 className={styles.barSearch}
                 data-bar-chats=""
                 href="/chats"
@@ -2315,6 +2334,7 @@ function LightboxShellFrame({
               <AskBarTools className={styles.barSearch} />
             ) : (
               <button
+                data-sx-feature="shell_lightbox_search"
                 type="button"
                 className={styles.barSearch}
                 onClick={() => setCommandOpen(true)}
@@ -2347,6 +2367,7 @@ function LightboxShellFrame({
             </p>
             {phoneTab === "leads" ? (
               <ScreenLink
+                data-sx-feature="shell_lightbox_chats_open"
                 className={styles.pageRowTool}
                 href="/chats"
                 aria-label={
@@ -2400,6 +2421,7 @@ function LightboxShellFrame({
           <div className={styles.topBarRight}>
             {guest ? null : (
               <button
+                data-sx-feature="shell_lightbox_command_open"
                 type="button"
                 className={styles.commandButton}
                 onClick={() => setCommandOpen(true)}
@@ -2421,6 +2443,7 @@ function LightboxShellFrame({
             )}
             {authenticated && !guest ? (
               <button
+                data-sx-feature="shell_lightbox_add_a_lead_a"
                 type="button"
                 className={styles.newAnalysisButton}
                 onClick={() => setAddOpen(true)}
@@ -2432,7 +2455,11 @@ function LightboxShellFrame({
                 {calmTeamHome ? "New" : "Add"}
               </button>
             ) : sessionPending && place !== "analyse" ? (
-              <Link className={styles.newAnalysisButton} href={newAnalysisHref}>
+              <Link
+                data-sx-feature="shell_lightbox_new_analysis"
+                className={styles.newAnalysisButton}
+                href={newAnalysisHref}
+              >
                 <Plus size={15} aria-hidden="true" />
                 {UPLOAD_CALLS}
               </Link>
@@ -2503,6 +2530,7 @@ function LightboxShellFrame({
         aria-label="Mobile Sales Xray navigation"
       >
         <ScreenLink
+          data-sx-feature="shell_lightbox_home"
           className={styles.bottomLink}
           href="/dashboard"
           onClick={tapTab("dashboard")}
@@ -2515,6 +2543,7 @@ function LightboxShellFrame({
         {/* Signed out, Leads and Calls only lead to a sign-in prompt (B22). */}
         {guest ? null : (
           <ScreenLink
+            data-sx-feature="shell_lightbox_leads"
             className={styles.bottomLink}
             href="/leads"
             onClick={tapTab("leads")}
@@ -2531,6 +2560,7 @@ function LightboxShellFrame({
             a call, so theirs still goes straight there. */}
         {guest ? (
           <ScreenLink
+            data-sx-feature="shell_lightbox_new_analysis"
             className={`${styles.bottomLink} ${styles.bottomNew}`}
             href={newAnalysisHref}
             aria-label="New analysis"
@@ -2546,6 +2576,7 @@ function LightboxShellFrame({
           // His library is the tab's own page (Dipak's spec, 13 Nov 2026);
           // asking about one lead stays on the lead page.
           <ScreenLink
+            data-sx-feature="shell_lightbox_ask_dipak"
             className={`${styles.bottomLink} ${styles.bottomAsk}`}
             href="/ask-dipak"
             onClick={tapTab("ask")}
@@ -2560,6 +2591,7 @@ function LightboxShellFrame({
             summaries light it (Dipak's handoff, 31 Oct 2026). */}
         {guest ? null : (
           <ScreenLink
+            data-sx-feature="shell_lightbox_calls_open"
             className={styles.bottomLink}
             href="/analysis/calls"
             onClick={tapTab("reports")}
@@ -2573,6 +2605,7 @@ function LightboxShellFrame({
         {/* My Growth: Analytics now, Coaching later as a tab inside it. */}
         {guest ? null : (
           <ScreenLink
+            data-sx-feature="shell_lightbox_growth"
             className={styles.bottomLink}
             href="/growth"
             onClick={tapTab("growth")}
@@ -2589,6 +2622,7 @@ function LightboxShellFrame({
             the app's bar had only Home and New). */}
         {guest ? (
           <ScreenLink
+            data-sx-feature="shell_lightbox_sign_in"
             className={styles.bottomLink}
             href={accountHref}
             onClick={openAccount}
@@ -2646,6 +2680,7 @@ function LightboxShellFrame({
       <UploadReask accountKey={updatesContextKey} openLead={navigateEvent} />
       {authenticated ? (
         <Sheet
+          data-sx-feature="shell_lightbox_workspace_sheet"
           open={workspaceSheetOpen}
           onClose={() => setWorkspaceSheetOpen(false)}
           title="Workspace"
@@ -2685,6 +2720,7 @@ function LightboxShellFrame({
               sheet's own rows. */}
           <nav className={styles.placeLinks} aria-label="Settings">
             <ScreenLink
+              data-sx-feature="shell_lightbox_settings"
               href="/settings"
               className={styles.placeLink}
               onClick={() => setWorkspaceSheetOpen(false)}
@@ -2700,6 +2736,7 @@ function LightboxShellFrame({
             </ScreenLink>
             {shownWorkspace?.kind === "organisation" ? (
               <ScreenLink
+                data-sx-feature="shell_lightbox_organisation_settings"
                 href="/organisation"
                 className={styles.placeLink}
                 onClick={() => setWorkspaceSheetOpen(false)}
@@ -2824,7 +2861,12 @@ function LightboxShellFrame({
           of their own. Computers only: phones never showed the sidebar. */}
       <div className={styles.prefetchOnly} aria-hidden="true" inert>
         {sidebarPlaces.map((href) => (
-          <Link key={href} href={href} tabIndex={-1} />
+          <Link
+            data-sx-feature="shell_lightbox_link_open"
+            key={href}
+            href={href}
+            tabIndex={-1}
+          />
         ))}
       </div>
     </div>
@@ -3011,6 +3053,7 @@ function SubPlaceLink({
 }: SubPlaceProps & { here: boolean }) {
   return (
     <ScreenLink
+      data-sx-feature="shell_lightbox_place_sub"
       className={styles.placeSub}
       href={href}
       // Mounted with its area, like the panel's rows: no prefetch of its own.

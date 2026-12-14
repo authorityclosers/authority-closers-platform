@@ -94,6 +94,28 @@ export type SignInMethod =
   | "pulse";
 
 /** Every event and its payload. Add here first; the server lists what it takes. */
+export type FeatureKind =
+  | "tap"
+  | "change"
+  | "toggle"
+  | "open"
+  | "close"
+  | "submit"
+  | "swipe"
+  | "refresh"
+  | "more"
+  | "long_press"
+  | "searched"
+  | "search_cleared";
+
+export type FeatureSwipeAction =
+  | "call_start"
+  | "complete"
+  | "dismiss"
+  | "next"
+  | "previous"
+  | "snooze";
+
 export type TelemetryEvents = {
   "sx.sign_in": { method: SignInMethod };
   "sx.sign_out": Empty;
@@ -222,7 +244,17 @@ export type TelemetryEvents = {
     /** A fingerprint of its place on the page. */
     where?: string;
   };
-  "sx.feature_used": { feature: string; screen?: Screen };
+  "sx.feature_used": {
+    feature: string;
+    screen?: Screen;
+    kind?: FeatureKind;
+    value?: string;
+    action?: FeatureSwipeAction;
+    query_len?: "1-2" | "3-5" | "6+";
+    results?: "0" | "1-5" | "6-20" | "21+";
+    target?: TapTarget;
+    zone?: TapZone;
+  };
   /** Shake to report: opened, or a near miss (two swings, not three); the
    * strongest swing in m/s² and the swings, to tune from real phones. */
   "sx.shake": { outcome: "opened" | "near"; peak: number; swings: number };
@@ -517,6 +549,14 @@ export type Screen =
   | "leads"
   | "lead"
   | "chats"
+  | "askdipak"
+  | "growth"
+  | "help"
+  | "outreach"
+  | "performance"
+  | "policy"
+  | "reports"
+  | "signin"
   | "coaching"
   | "prospects"
   | "prospect"
@@ -983,6 +1023,32 @@ const STATIC_ROUTES = new Set([
   "/calls",
   "/leads",
   "/chats",
+  "/ask-dipak",
+  "/login",
+  "/auth/complete",
+  "/reports",
+  "/performance",
+  "/outreach",
+  "/growth",
+  "/coaching/guide",
+  "/pricing",
+  "/analysis/sample",
+  "/account/billing/return",
+  "/account-closed",
+  "/organisation/stages",
+  "/organisation/review",
+  "/organisation/review/pulse-consent",
+  "/review/figures",
+  "/connect",
+  "/connect/reflex",
+  "/testers",
+  "/privacy",
+  "/terms",
+  "/refunds",
+  "/data-deletion",
+  "/delivery",
+  "/contact",
+  "/provider-review",
   "/coaching",
   "/prospects",
   "/organisation",
@@ -1003,6 +1069,8 @@ const ROUTE_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^\/prospects\/[^/]+$/, "/prospects/[prospectId]"],
   [/^\/organisation\/people\/[^/]+$/, "/organisation/people/[personId]"],
   [/^\/settings\/[^/]+$/, "/settings/[section]"],
+  [/^\/settings\/group\/[^/]+$/, "/settings/group/[group]"],
+  [/^\/review-fixture(?:\/[^/]+)+$/, "/review-fixture/[fixture]"],
 ];
 
 /** The page's route template, or null for a page the server does not list. */
@@ -1022,6 +1090,34 @@ const SCREENS: Record<string, Screen> = {
   "/calls": "calls",
   "/leads": "leads",
   "/chats": "chats",
+  "/ask-dipak": "askdipak",
+  "/login": "signin",
+  "/auth/complete": "signin",
+  "/reports": "reports",
+  "/performance": "performance",
+  "/outreach": "outreach",
+  "/growth": "growth",
+  "/coaching/guide": "coaching",
+  "/pricing": "plans",
+  "/analysis/sample": "analysis",
+  "/account/billing/return": "billing",
+  "/account-closed": "account",
+  "/organisation/stages": "organisation",
+  "/organisation/review": "organisation",
+  "/organisation/review/pulse-consent": "organisation",
+  "/review/figures": "review",
+  "/connect": "apps",
+  "/connect/reflex": "apps",
+  "/testers": "apps",
+  "/privacy": "policy",
+  "/terms": "policy",
+  "/refunds": "policy",
+  "/data-deletion": "policy",
+  "/delivery": "policy",
+  "/contact": "help",
+  "/provider-review": "review",
+  "/settings/group/[group]": "settings_section",
+  "/review-fixture/[fixture]": "review",
   "/coaching": "coaching",
   "/prospects": "prospects",
   "/prospects/[prospectId]": "prospect",
@@ -1105,7 +1201,10 @@ export function safePayload(
         Number.isFinite(value) &&
         Math.abs(value) < 1e9) ||
         typeof value === "boolean" ||
-        (typeof value === "string" && VALUE.test(value))),
+        (typeof value === "string" &&
+          (VALUE.test(value) ||
+            (key === "query_len" && value === "6+") ||
+            (key === "results" && value === "21+")))),
   );
 }
 

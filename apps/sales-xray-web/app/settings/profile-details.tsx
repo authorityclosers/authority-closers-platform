@@ -297,13 +297,19 @@ export function ProfileDetailsPanel() {
         // One main action, Save; this only goes to the next thing missing
         // (v1.96 device polish: "Finish" at step 1 of 6 read as a second one).
         completion && !complete ? (
-          <Button variant="ghost" onClick={finish}>
+          <Button
+            data-sx-feature="settings_profile_details_next"
+            variant="ghost"
+            onClick={finish}
+          >
             Next
           </Button>
         ) : undefined
       }
       foot={
         <Button
+          data-sx-feature="settings_profile_details_save"
+          data-sx-kind="submit"
           variant="primary"
           type="submit"
           form={formId}
@@ -320,6 +326,7 @@ export function ProfileDetailsPanel() {
           {/* Tap the avatar to add or change it (owner, 26 Oct 2026); the gallery only, no
             camera, so the app needs no camera permission. */}
           <button
+            data-sx-feature="settings_profile_details_avatar"
             type="button"
             className={styles.avatarButton}
             aria-label={details.avatarUrl ? "Change your photo" : "Add a photo"}
@@ -336,6 +343,7 @@ export function ProfileDetailsPanel() {
             {details.handle ? <span>@{details.handle}</span> : null}
             <span className={styles.photoActions}>
               <Button
+                data-sx-feature="settings_profile_details_add_photo"
                 variant="secondary"
                 disabled={busy !== null}
                 onClick={() => picker.current?.click()}
@@ -349,6 +357,7 @@ export function ProfileDetailsPanel() {
               </Button>
               {characters.length ? (
                 <Button
+                  data-sx-feature="settings_profile_details_choose_your_face"
                   variant="secondary"
                   disabled={busy !== null}
                   onClick={() => setChoosing(true)}
@@ -359,6 +368,7 @@ export function ProfileDetailsPanel() {
               ) : null}
               {details.ownPhoto ? (
                 <Button
+                  data-sx-feature="settings_profile_details_remove"
                   variant="ghost"
                   disabled={busy !== null}
                   onClick={() => void removePhoto()}
@@ -369,6 +379,7 @@ export function ProfileDetailsPanel() {
               ) : null}
             </span>
             <input
+              data-sx-feature="settings_profile_details_choose_a_photo"
               ref={picker}
               className={styles.picker}
               type="file"
@@ -442,6 +453,7 @@ export function ProfileDetailsPanel() {
                 Sign-in & security lists each and adds another. */}
             <li>
               <button
+                data-sx-feature="settings_profile_details_google_logins"
                 type="button"
                 className={styles.row}
                 onClick={() => openSettings("security")}
@@ -464,6 +476,7 @@ export function ProfileDetailsPanel() {
             </li>
             <li>
               <button
+                data-sx-feature="settings_profile_details_edit_name_and_phone"
                 type="button"
                 className={styles.row}
                 onClick={() => setContact(true)}
@@ -502,6 +515,7 @@ export function ProfileDetailsPanel() {
             error={problems.handle}
           >
             <input
+              data-sx-feature="settings_profile_details_for_example_priya_s"
               name="handle"
               value={draft.handle}
               maxLength={31}
@@ -518,6 +532,7 @@ export function ProfileDetailsPanel() {
             error={problems.title}
           >
             <input
+              data-sx-feature="settings_profile_details_title"
               name="title"
               value={draft.title}
               maxLength={DETAIL_MAX}
@@ -531,6 +546,7 @@ export function ProfileDetailsPanel() {
             error={problems.team}
           >
             <input
+              data-sx-feature="settings_profile_details_team"
               name="team"
               value={draft.team}
               maxLength={DETAIL_MAX}
@@ -554,7 +570,11 @@ export function ProfileCompletionCard() {
       title="Your profile"
       sub={`${completion.done} of ${completion.total}`}
       tools={
-        <Button variant="secondary" onClick={() => openSettings("profile")}>
+        <Button
+          data-sx-feature="settings_profile_details_finish_profile"
+          variant="secondary"
+          onClick={() => openSettings("profile")}
+        >
           Finish profile
         </Button>
       }

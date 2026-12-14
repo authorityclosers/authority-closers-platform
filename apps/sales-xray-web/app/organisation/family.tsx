@@ -143,6 +143,7 @@ export function PillSwitch<K extends string>({
     <div className={styles.switch} role="group" aria-label={label}>
       {options.map((option) => (
         <button
+          data-sx-feature="org_family_activate"
           key={option.key}
           type="button"
           aria-pressed={option.key === value}

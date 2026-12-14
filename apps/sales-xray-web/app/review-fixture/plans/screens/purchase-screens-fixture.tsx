@@ -101,6 +101,7 @@ export function PurchaseScreensFixture() {
         Development fixture · fictional account, payment and documents · no
         money is taken.{" "}
         <button
+          data-sx-feature="review_plans_screens_purchase_billing"
           type="button"
           className={styles.copy}
           onClick={() => setBilling(!billing)}

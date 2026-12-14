@@ -23,6 +23,7 @@ export function ProspectLibraryFixture() {
     <>
       <div role="group" aria-label="Fictional prospect access states">
         <button
+          data-sx-feature="review_prospects_library_preview_list"
           type="button"
           className={styles.filterBtn}
           onClick={() => {
@@ -33,6 +34,7 @@ export function ProspectLibraryFixture() {
           Preview list
         </button>
         <button
+          data-sx-feature="review_prospects_library_preview_profile"
           type="button"
           className={styles.filterBtn}
           onClick={() => {
@@ -43,6 +45,7 @@ export function ProspectLibraryFixture() {
           Preview profile
         </button>
         <button
+          data-sx-feature="review_prospects_library_signed_out"
           type="button"
           className={styles.filterBtn}
           onClick={() => {
@@ -53,6 +56,7 @@ export function ProspectLibraryFixture() {
           Signed out
         </button>
         <button
+          data-sx-feature="review_prospects_library_checking_access"
           type="button"
           className={styles.filterBtn}
           onClick={() => setMode("loading")}
@@ -60,6 +64,7 @@ export function ProspectLibraryFixture() {
           Checking access
         </button>
         <button
+          data-sx-feature="review_prospects_library_workspace_unavailable"
           type="button"
           className={styles.filterBtn}
           onClick={() => setMode("unavailable")}

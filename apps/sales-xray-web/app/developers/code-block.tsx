@@ -4,6 +4,7 @@
  * A code sample on /developers with a Copy button, and a set of samples in
  * tabs (curl, JavaScript, …) when there is more than one way to say it.
  */
+import { controlChoiceValue } from "../ui/kit";
 import { useEffect, useId, useState } from "react";
 import { Check, Copy } from "lucide-react";
 
@@ -18,6 +19,7 @@ function CopyCode({ text, label }: { text: string; label: string }) {
   }, [copied]);
   return (
     <button
+      data-sx-feature="developers_code_block_copied"
       type="button"
       className={styles.copy}
       aria-label={copied ? `${label}: copied` : label}
@@ -68,6 +70,12 @@ export function CodeTabs({
         <div className={styles.tabs} role="tablist" aria-label={label}>
           {samples.map((item) => (
             <button
+              data-sx-feature="developers_code_block_chosen"
+              data-sx-value={controlChoiceValue(
+                ["curl", "python", "javascript", "typescript", "node", "fetch"],
+                item.key,
+              )}
+              data-sx-kind="change"
               key={item.key}
               type="button"
               role="tab"

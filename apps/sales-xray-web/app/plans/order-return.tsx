@@ -218,7 +218,11 @@ function OrderReturnState({
           If you just paid, your bank&apos;s confirmation may still be on its
           way. Your plan page shows the result as soon as it arrives.
         </p>
-        <Link className={styles.primary} href={plansHref}>
+        <Link
+          data-sx-feature="plans_order_return_go_to_plans"
+          className={styles.primary}
+          href={plansHref}
+        >
           Go to plans
         </Link>
       </>
@@ -248,6 +252,7 @@ function OrderReturnState({
             "Please try again in a moment. No money moves because of this page."}
         </p>
         <button
+          data-sx-feature="plans_order_return_check_again"
           type="button"
           className={styles.ghost}
           onClick={() => void check()}
@@ -324,14 +329,26 @@ function OrderReturnState({
             </div>
           </dl>
           <div className={styles.resultActions}>
-            <Link className={styles.pay} href="/new-analysis">
+            <Link
+              data-sx-feature="plans_order_return_analyse_a_call"
+              className={styles.pay}
+              href="/new-analysis"
+            >
               Analyse a call
             </Link>
             <div className={styles.resultLinks}>
-              <Link className={styles.ghost} href={plansHref}>
+              <Link
+                data-sx-feature="plans_order_return_see_your_plan"
+                className={styles.ghost}
+                href={plansHref}
+              >
                 See your plan
               </Link>
-              <Link className={styles.ghost} href={billingHref}>
+              <Link
+                data-sx-feature="plans_order_return_link_open"
+                className={styles.ghost}
+                href={billingHref}
+              >
                 Billing &amp; receipts
               </Link>
             </div>
@@ -366,7 +383,11 @@ function OrderReturnState({
             We have not confirmed payment for this order. If your bank shows a
             debit, check its status before starting another payment.
           </p>
-          <Link className={styles.primary} href={plansHref}>
+          <Link
+            data-sx-feature="plans_order_return_back_to_plans"
+            className={styles.primary}
+            href={plansHref}
+          >
             Back to plans
           </Link>
         </>
@@ -381,7 +402,11 @@ function OrderReturnState({
             will look at it. Nothing is lost: we will add your minutes or return
             the money, and email you either way.
           </p>
-          <Link className={styles.ghost} href={plansHref}>
+          <Link
+            data-sx-feature="plans_order_return_back_to_plans"
+            className={styles.ghost}
+            href={plansHref}
+          >
             Back to plans
           </Link>
         </>
@@ -411,6 +436,7 @@ function OrderReturnState({
           </dl>
           {state.waited ? (
             <button
+              data-sx-feature="plans_order_return_check"
               type="button"
               className={styles.ghost}
               onClick={() => void check()}
@@ -445,7 +471,11 @@ function OrderReturnState({
           ) : (
             <>
               <h2>Sign in to see this order</h2>
-              <Link className={styles.primary} href="/login">
+              <Link
+                data-sx-feature="plans_order_return_sign_in"
+                className={styles.primary}
+                href="/login"
+              >
                 Sign in
               </Link>
             </>

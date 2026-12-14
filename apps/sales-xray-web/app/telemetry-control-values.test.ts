@@ -1,0 +1,139 @@
+// @vitest-environment node
+import { globSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { expect, it } from "vitest";
+
+const root = fileURLToPath(new URL("../../../", import.meta.url));
+const picker = "apps/sales-xray-web/app/ui/picker.tsx";
+const kit = "packages/typescript/ui/src/kit/kit.tsx";
+const code = /^[a-z][a-z0-9_]{0,47}$/;
+const contract = JSON.parse(
+  readFileSync(
+    join(
+      root,
+      "packages/python/ac_platform/telemetry/lake_contracts/analytics_events.json",
+    ),
+    "utf8",
+  ),
+) as { columns: { feature_value: { enum: string[] } } };
+const accepted = new Set(contract.columns.feature_value.enum);
+
+function codes(node: ts.Node | undefined, file: string): string[] | null {
+  if (!node) return null;
+  if (ts.isStringLiteralLike(node)) return [node.text];
+  if (ts.isIdentifier(node) && node.text === "undefined") return [];
+  if (ts.isJsxExpression(node)) return codes(node.expression, file);
+  if (ts.isAsExpression(node) || ts.isParenthesizedExpression(node))
+    return codes(node.expression, file);
+  if (ts.isConditionalExpression(node))
+    return combine([codes(node.whenTrue, file), codes(node.whenFalse, file)]);
+  if (ts.isArrayLiteralExpression(node))
+    return combine(
+      node.elements.map((item) =>
+        ts.isStringLiteralLike(item) ? [item.text] : null,
+      ),
+    );
+  if (ts.isObjectLiteralExpression(node)) {
+    return combine(
+      node.properties.map((item) =>
+        ts.isPropertyAssignment(item) &&
+        (ts.isIdentifier(item.name) ||
+          ts.isStringLiteralLike(item.name) ||
+          ts.isNumericLiteral(item.name)) &&
+        ts.isStringLiteralLike(item.initializer)
+          ? [item.initializer.text]
+          : null,
+      ),
+    );
+  }
+  if (
+    ts.isCallExpression(node) &&
+    node.expression.getText() === "controlChoiceValue"
+  )
+    return codes(node.arguments[0], file);
+  // These two primitives look up codes in the declared telemetryValues prop,
+  // which this test checks at the JSX call sites as well.
+  if (
+    (file === picker || file === kit) &&
+    ts.isIdentifier(node) &&
+    node.text === "telemetryValues"
+  )
+    return [];
+  return null;
+}
+
+function combine(items: (string[] | null)[]): string[] | null {
+  return items.some((item) => item === null)
+    ? null
+    : items.flatMap((item) => item ?? []);
+}
+
+it("limits named control values to declared code enums accepted by intake", () => {
+  const violations: string[] = [];
+  const files = [
+    ...globSync("apps/sales-xray-web/app/**/*.tsx", { cwd: root }),
+    ...globSync("apps/sales-xray-web/app/**/*.ts", { cwd: root }),
+    kit,
+  ];
+  expect(accepted.size).toBeGreaterThan(0);
+  expect([...accepted].every((value) => code.test(value))).toBe(true);
+
+  for (const file of files) {
+    if (/\.(test|spec)\./.test(file)) continue;
+    const source = ts.createSourceFile(
+      file,
+      readFileSync(join(root, file), "utf8"),
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    function check(node: ts.Node, value: ts.Node | undefined) {
+      const allowed = codes(value, file);
+      if (allowed?.every((item) => code.test(item) && accepted.has(item)))
+        return;
+      const { line } = source.getLineAndCharacterOfPosition(
+        node.getStart(source),
+      );
+      violations.push(`${file}:${line + 1}: ${node.getText(source)}`);
+    }
+    function visit(node: ts.Node) {
+      if (
+        (ts.isJsxAttribute(node) || ts.isPropertyAssignment(node)) &&
+        [
+          '"data-sx-value"',
+          "'data-sx-value'",
+          "data-sx-value",
+          "telemetryValues",
+        ].includes(node.name.getText(source))
+      )
+        check(node, node.initializer);
+      if (ts.isCallExpression(node)) {
+        if (
+          node.expression.getText(source) === "trackControlChange" &&
+          node.arguments[2]
+        )
+          check(node, node.arguments[2]);
+        if (
+          ts.isPropertyAccessExpression(node.expression) &&
+          node.expression.name.text === "setAttribute" &&
+          node.arguments[0] &&
+          ts.isStringLiteralLike(node.arguments[0]) &&
+          node.arguments[0].text === "data-sx-value"
+        )
+          check(node, node.arguments[1]);
+      }
+      if (
+        ts.isBinaryExpression(node) &&
+        ts.isPropertyAccessExpression(node.left) &&
+        node.left.name.text === "sxValue" &&
+        ts.isPropertyAccessExpression(node.left.expression) &&
+        node.left.expression.name.text === "dataset"
+      )
+        check(node, node.right);
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+  }
+  expect(violations).toEqual([]);
+});

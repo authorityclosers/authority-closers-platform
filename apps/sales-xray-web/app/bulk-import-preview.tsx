@@ -77,6 +77,7 @@ export function BulkImportPreview({
           hint="Audio or video recordings · 100 MB per file"
         >
           <input
+            data-sx-feature="bulk_import_preview_main_file_choose"
             type="file"
             multiple
             {...{ webkitdirectory: "", directory: "" }}
@@ -102,6 +103,7 @@ export function BulkImportPreview({
                   : "Reading folder"}
               </span>
               <Button
+                data-sx-feature="bulk_import_preview_main_cancel"
                 onClick={() => {
                   task.current?.abort();
                   task.current = null;

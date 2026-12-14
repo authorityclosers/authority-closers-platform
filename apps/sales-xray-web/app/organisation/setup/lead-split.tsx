@@ -325,6 +325,7 @@ function ShareRow({
       </span>
       <label className={styles.percent}>
         <input
+          data-sx-feature="org_setup_lead_split_option_0"
           type="text"
           inputMode="numeric"
           aria-label={`${part.name}'s share in percent`}
@@ -347,7 +348,12 @@ export function LeadSplitCard({ split }: { split: LeadSplitState }) {
       <section className={styles.card}>
         <h3 className={styles.title}>Who gets new leads</h3>
         <p className={styles.sub}>The split didn&apos;t load.</p>
-        <button type="button" className={styles.retry} onClick={split.retry}>
+        <button
+          data-sx-feature="org_setup_lead_split_try_again"
+          type="button"
+          className={styles.retry}
+          onClick={split.retry}
+        >
           Try again
         </button>
       </section>
@@ -413,6 +419,7 @@ export function LeadSplitCard({ split }: { split: LeadSplitState }) {
           </ul>
           {restingCount ? (
             <button
+              data-sx-feature="org_setup_lead_split_show_all"
               type="button"
               className={styles.more}
               aria-expanded={showAll}
