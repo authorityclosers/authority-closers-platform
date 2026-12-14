@@ -1,18 +1,18 @@
 # Sales X-Ray named controls
 
-Use `data-sx-feature="<screen>_<area>_<control>"` on the element a person operates. Reuse a name for repeated instances of the same action, such as opening a chat row or choosing a filter, across responsive layouts. Keep names already used by dashboards. The name and each optional `data-sx-value` are lowercase code tokens matching `^[a-z][a-z0-9_]{0,47}$`.
+Use `data-sx-feature="<screen>_<area>_<control>"` on the element a person operates. Reuse a name for repeated instances of the same action, such as opening a chat row or choosing a filter, across responsive layouts. Keep names already used by dashboards. Feature names and transmitted value codes match `^[a-z][a-z0-9_]{0,47}$`.
 
 ## Attribute API
 
-| Attribute         | Where to use it                                                                                                                                                                                                          |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `data-sx-feature` | On the button, link, input, form, dialog, sheet, menu or custom control. Shared Picker, Segmented, QueryTabs and Sheet accept the same prop.                                                                             |
-| `data-sx-value`   | On an enum choice. For a native select, put it on each eligible option. The select's own attribute is the fallback. Use an explicit code table where options come from an API.                                           |
-| `telemetryValues` | Give Picker, Segmented or QueryTabs a literal list of permitted keys or a literal map from option keys to telemetry codes. An unmatched key produces an event without a value.                                           |
-| `data-sx-kind`    | Use `change` or `toggle` for custom choices, `more` on a Show more control and `submit` on a named submit button. Use `managed` when the control reports its change directly from a shared keyboard and pointer handler. |
-| `data-sx-search`  | On a named search input. An optional numeric `data-sx-results` supplies the current query's result count once available.                                                                                                 |
-| `data-sx-clears`  | On an explicit clear button. Set it to the search input's feature name so it can report the clear and cancel pending search telemetry.                                                                                   |
-| `data-sx-overlay` | On a custom sheet or popup. Native dialogs and elements with dialog, alertdialog or menu roles are detected automatically when named.                                                                                    |
+| Attribute         | Where to use it                                                                                                                                                                                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-sx-feature` | On the button, link, input, form, dialog, sheet, menu or custom control. Shared Picker, Segmented, QueryTabs and Sheet accept the same prop.                                                                                                                         |
+| `data-sx-value`   | On an enum choice. For a native select, put it on each eligible option. The select’s own attribute is the fallback. Picker options expose their keys in the DOM, lowercased with characters outside `[a-z0-9_]` replaced by underscores and capped at 48 characters. |
+| `telemetryValues` | Give Picker, Segmented or QueryTabs a literal list of permitted keys or a literal map from option keys to telemetry codes. Picker uses this list or map for its managed change event. An unmatched key produces an event without a value.                            |
+| `data-sx-kind`    | Use `change` or `toggle` for custom choices, `more` on a Show more control and `submit` on a named submit button. Use `managed` when the control reports its change directly from a shared keyboard and pointer handler.                                             |
+| `data-sx-search`  | On a named search input. An optional numeric `data-sx-results` supplies the current query's result count once available.                                                                                                                                             |
+| `data-sx-clears`  | On an explicit clear button. Set it to the search input's feature name so it can report the clear and cancel pending search telemetry.                                                                                                                               |
+| `data-sx-overlay` | On a custom sheet or popup. Native dialogs and elements with dialog, alertdialog or menu roles are detected automatically when named.                                                                                                                                |
 
 `sx.tap` continues to capture the role and viewport zone. `sx.feature_used` carries the control name and the event kind. Its other fields depend on the interaction.
 

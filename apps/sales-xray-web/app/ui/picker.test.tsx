@@ -3,6 +3,7 @@ import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { telemetry } from "../telemetry";
 import { Picker } from "./picker";
 import { SHEET_PHONE_QUERY } from "./sheet";
 
@@ -365,4 +366,56 @@ it("marks a row with nothing in it, and still picks it", async () => {
   ]);
   await act(async () => rows[2].click());
   expect(onChange).toHaveBeenCalledWith("won");
+});
+
+it("normalizes option keys in the DOM and sends only approved choice values", async () => {
+  const active = vi.spyOn(telemetry, "active").mockReturnValue(true);
+  const track = vi.spyOn(telemetry, "track");
+  const first = "Mixed.Case-id / 42";
+  const long = "A".repeat(60);
+  try {
+    await act(async () =>
+      root.render(
+        <Picker
+          title="Choices"
+          data-sx-feature="example_picker"
+          telemetryValues={{ [first]: "approved" }}
+          value={null}
+          options={[
+            { key: first, label: "First" },
+            { key: long, label: "Second" },
+          ]}
+          all={{ label: "All" }}
+          onChange={vi.fn()}
+        />,
+      ),
+    );
+    await act(async () => button().click());
+    expect(options().map((row) => row.getAttribute("data-sx-value"))).toEqual([
+      "",
+      "mixed_case_id___42",
+      "a".repeat(48),
+    ]);
+    await act(async () => options()[1].click());
+    await act(async () => button().click());
+    await act(async () => options()[2].click());
+    expect(track.mock.calls).toEqual([
+      [
+        "sx.feature_used",
+        {
+          feature: "example_picker",
+          screen: "home",
+          kind: "change",
+          value: "approved",
+        },
+      ],
+      [
+        "sx.feature_used",
+        { feature: "example_picker", screen: "home", kind: "change" },
+      ],
+    ]);
+  } finally {
+    active.mockRestore();
+    track.mockRestore();
+  }
 });

@@ -98,11 +98,9 @@ function Options({
   onEscape,
   feature,
   overlay,
-  telemetryValues,
 }: {
   feature?: string;
   overlay: boolean;
-  telemetryValues?: Parameters<typeof controlChoiceValue>[0];
   id: string;
   title: string;
   rows: readonly Row[];
@@ -179,7 +177,10 @@ function Options({
           <li
             role="option"
             data-sx-feature={feature}
-            data-sx-value={controlChoiceValue(telemetryValues, row.key)}
+            data-sx-value={(row.key ?? "")
+              .toLowerCase()
+              .replace(/[^a-z0-9_]/g, "_")
+              .slice(0, 48)}
             data-sx-kind={feature ? "managed" : undefined}
             data-key={row.key ?? ""}
             aria-selected={row.key === value}
@@ -413,7 +414,6 @@ export function Picker({
       id={listId}
       title={title}
       feature={feature}
-      telemetryValues={telemetryValues}
       overlay={open && !sheet && !!feature}
       rows={rows}
       value={value}

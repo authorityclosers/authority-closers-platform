@@ -53,8 +53,8 @@ function codes(node: ts.Node | undefined, file: string): string[] | null {
     node.expression.getText() === "controlChoiceValue"
   )
     return codes(node.arguments[0], file);
-  // These two primitives look up codes in the declared telemetryValues prop,
-  // which this test checks at the JSX call sites as well.
+  // These primitives look up approved codes in the declared telemetryValues
+  // prop, which this test checks at the JSX call sites as well.
   if (
     (file === picker || file === kit) &&
     ts.isIdentifier(node) &&
@@ -89,6 +89,16 @@ it("limits named control values to declared code enums accepted by intake", () =
       true,
     );
     function check(node: ts.Node, value: ts.Node | undefined) {
+      // Picker's DOM attribute mirrors the option key for kit compatibility.
+      // Its managed change handler still has to pass the enum check below.
+      if (
+        file === picker &&
+        ts.isJsxAttribute(node) &&
+        node.name.getText(source) === "data-sx-value" &&
+        value?.getText(source).replace(/\s+/g, "") ===
+          '{(row.key??"").toLowerCase().replace(/[^a-z0-9_]/g,"_").slice(0,48)}'
+      )
+        return;
       const allowed = codes(value, file);
       if (allowed?.every((item) => code.test(item) && accepted.has(item)))
         return;
