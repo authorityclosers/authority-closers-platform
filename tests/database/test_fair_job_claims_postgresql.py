@@ -253,9 +253,12 @@ def test_single_lane_claims_with_live_orphan_and_forgets_turns_on_restart(
             next_turn = await restarted.claim()
             assert next_turn is not None and next_turn.job_id == other
             async with sessions() as database:
-                assert await database.scalar(
-                    select(Job.leased_until > func.now()).where(Job.id == orphan.job_id)
-                ) is True
+                assert (
+                    await database.scalar(
+                        select(Job.leased_until > func.now()).where(Job.id == orphan.job_id)
+                    )
+                    is True
+                )
                 assert await database.scalar(select(ProviderLaneState.recent_tenants)) == [
                     str(bulk_org.tenant_id)
                 ]
@@ -537,7 +540,9 @@ def test_each_claim_retires_at_most_eight_expired_provider_leases(
             )
             async with sessions.begin() as database:
                 await database.execute(
-                    update(Job).where(Job.id.in_(bulk[:10])).values(
+                    update(Job)
+                    .where(Job.id.in_(bulk[:10]))
+                    .values(
                         status=JobStatus.LEASED.value,
                         lease_token=uuid4(),
                         leased_until=func.now() - timedelta(seconds=1),

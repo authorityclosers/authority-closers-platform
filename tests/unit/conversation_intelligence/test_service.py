@@ -159,6 +159,7 @@ async def test_shutdown_disposes_engine_and_stops_new_work(
     monkeypatch.setattr(service, "configure_provider_lanes", configure_lanes)
     monkeypatch.setattr(service, "PrivateLocalRecordingStorage", lambda *args: object())
     monkeypatch.setattr(service, "HostedConversationWorker", lambda *args, **kwargs: MustNotRun())
+
     def compose_reporting(*args: Any, org_lane_cap: int | None, **kwargs: Any) -> SimpleNamespace:
         assert org_lane_cap == expected_admission
         return SimpleNamespace(
