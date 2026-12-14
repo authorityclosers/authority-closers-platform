@@ -1778,7 +1778,8 @@ export function AcquisitionStudio({
     if (!submission || !scoringRunId || !waitingFor || review.requested) return;
     const abort = new AbortController();
     const bound = submission;
-    const [every, most] = waitingFor === "scores" ? [45_000, 20] : [15_000, 12];
+    // Keep re-reading until the 18-skill read lands, up to 15 minutes (owner, 14 Dec).
+    const [every, most] = waitingFor === "scores" ? [45_000, 20] : [20_000, 45];
     let tries = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = async () => {

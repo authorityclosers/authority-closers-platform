@@ -99,6 +99,42 @@ export type Scoring = {
 /** Scores usually land this long after the report (2-minute runner + review). */
 export const SCORING_MINUTES = 3;
 
+/** Past this, a read that has not landed is called not rated (owner, 14 Dec 2026). */
+export const RATING_GIVE_UP_MINUTES = 20;
+
+/**
+ * The top of a Brain 4.0 organisation's report while the call has no score yet: no
+ * "–/100" ring, no "taking longer than usual" (owner, 14 Dec 2026: "Fix the phone
+ * report after meeting"). Timed from the report, as the server tells it today.
+ */
+export function ratingNote(
+  scoring: Scoring | undefined,
+  now = Date.now(),
+): { title: string; body: string } {
+  if (scoring?.status === "scoring") {
+    const created = scoring.reportCreatedAt
+      ? Date.parse(scoring.reportCreatedAt)
+      : NaN;
+    const elapsed = Number.isNaN(created) ? 0 : (now - created) / 60_000;
+    if (elapsed < 10) {
+      const left = Math.max(1, Math.ceil(SCORING_MINUTES - elapsed));
+      return {
+        title: "Rating…",
+        body: `Rating this call’s 18 sales skills, about ${left} min. The score shows here by itself.`,
+      };
+    }
+    if (elapsed < RATING_GIVE_UP_MINUTES)
+      return {
+        title: "Still rating…",
+        body: "Still rating this call’s 18 sales skills. Check back in a few minutes.",
+      };
+  }
+  return {
+    title: "Not rated",
+    body: "This call’s 18 sales skills are not rated yet. Its numbers and notes below are ready.",
+  };
+}
+
 /** What to say while a call has no scores: "Scoring…" for a new call. */
 export function scoringNote(
   scoring: Scoring | undefined,
@@ -118,8 +154,8 @@ export function scoringNote(
       };
     }
     return {
-      title: "Scoring…",
-      body: "Scoring is taking longer than usual. The scores appear here as soon as they’re ready.",
+      title: "Still scoring…",
+      body: "Still scoring this call. Check back in a few minutes.",
       pending: true,
     };
   }
