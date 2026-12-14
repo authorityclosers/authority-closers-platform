@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import re
-from collections.abc import Callable
-from datetime import timedelta
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import Engine, func, select, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from ac_platform.audit.models import AuditEvent
@@ -24,6 +25,7 @@ from ac_platform.conversation_intelligence.entitlements import (
     BudgetAccount,
     MinuteAccount,
     MinuteGrant,
+    Reservation,
     grant_minutes,
 )
 from ac_platform.conversation_intelligence.failure_detail import (
@@ -32,6 +34,7 @@ from ac_platform.conversation_intelligence.failure_detail import (
     canonical_failure_detail,
 )
 from ac_platform.conversation_intelligence.inference import (
+    INFERENCE_JOB,
     ConversationInference,
     binding_for,
     verified_checkpoint,
@@ -58,19 +61,17 @@ from ac_platform.conversation_intelligence.storage import (
     provider_retry_blob_id,
 )
 from ac_platform.outbox.models import Job
-from ac_platform.outbox.repository import RetryPolicy
+from ac_platform.outbox.repository import JobRepository, RetryPolicy
+from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_failure_observation_postgresql import seed_measured_fixture
 from tests.database.test_conversation_inference_postgresql import _provider_quote
-from tests.database.test_conversation_postgresql import run
+from tests.database.test_conversation_postgresql import ROOT, run
 from tests.database.test_conversation_reporting_guards_postgresql import _queued_c5
 from tests.database.test_conversation_reporting_pipeline_postgresql import (
     ReportingBroker,
     completed_checkpoint,
     enqueue,
     text_quote,
-)
-from tests.database.test_conversation_worker_postgresql import (
-    _postgres_harness,
 )
 from tests.database.test_conversation_worker_postgresql import _prepare as prepare_local
 from tests.unit.conversation_intelligence.test_alignment import _signal
@@ -82,8 +83,8 @@ CATCH_ALL = "conversation_provider_result_validation_failed"
 
 
 @pytest.fixture
-def postgres_harness() -> Any:
-    yield from _postgres_harness.__wrapped__()
+def postgres_harness() -> Iterator[Engine]:
+    yield from conversation_harness(ROOT)
 
 
 class TamperingBroker(ReportingBroker):
@@ -101,8 +102,10 @@ class TamperingBroker(ReportingBroker):
         self.facts = facts
         self.coaching = coaching
 
-    async def execute(self, reservation: Any, payload: bytes) -> ProviderResult:
-        result = await super().execute(reservation, payload)
+    async def execute(
+        self, reservation: Reservation, payload: bytes, *, split_audio: bool = False
+    ) -> ProviderResult:
+        result = await super().execute(reservation, payload, split_audio=split_audio)
         if reservation.quote.provider_id != "groq":
             return result
         user = json.loads(payload)["messages"][1]["content"]
@@ -249,11 +252,13 @@ def test_c2_failure_stores_its_stage_without_a_validator_revision(
     run(exercise())
 
 
+@pytest.mark.parametrize("org_lane_cap", [None, 1])
 def test_gemini_c2_precheck_exception_keeps_returned_answer_and_allows_retry(
     postgres_harness: Any,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
+    org_lane_cap: int | None,
 ) -> None:
     plan_transcription = ConversationInference.plan_transcription
 
@@ -267,7 +272,10 @@ def test_gemini_c2_precheck_exception_keeps_returned_answer_and_allows_retry(
     response_sha256 = hashlib.sha256(raw).hexdigest()
 
     class TokenLimitBroker:
-        async def execute(self, reservation: Any, payload: bytes) -> ProviderResult:
+        async def execute(
+            self, reservation: Reservation, payload: bytes, *, split_audio: bool = False
+        ) -> ProviderResult:
+            assert not split_audio
             return ProviderResult(
                 "gemini",
                 reservation.quote.provider_model,
@@ -283,7 +291,9 @@ def test_gemini_c2_precheck_exception_keeps_returned_answer_and_allows_retry(
         prepared = await prepare_local(postgres_harness, tmp_path)
         engine = create_async_engine(postgres_harness.url)
         sessions = async_sessionmaker(engine, expire_on_commit=False)
-        worker = ConversationInferenceWorker(sessions, prepared.storage, TokenLimitBroker())
+        worker = ConversationInferenceWorker(
+            sessions, prepared.storage, TokenLimitBroker(), org_lane_cap=org_lane_cap
+        )
         validate = worker._validate
         validation_calls = 0
 
@@ -353,7 +363,7 @@ def test_gemini_c2_precheck_exception_keeps_returned_answer_and_allows_retry(
     assert SENTINEL not in caplog.text
 
 
-@pytest.mark.parametrize("mode", ["success", "exhaust", "transient", "cap", "orphan"])
+@pytest.mark.parametrize("mode", ["success", "exhaust", "transient", "cap", "orphan", "lane_cap"])
 def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
     postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
 ) -> None:
@@ -365,13 +375,14 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
 
     monkeypatch.setattr(ConversationInference, "plan_transcription", plan_gemini)
     monkeypatch.setattr(RetryPolicy, "delay_for_attempt", lambda *a, **k: timedelta(0))
-    capped = mode in {"cap", "orphan"}
-    succeeds = mode in {"success", "transient"}
-    expected_sends = 1 if capped else 2 if mode == "transient" else 3
+    quote_limited = mode in {"cap", "orphan"}
+    lane_capped = mode == "lane_cap"
+    succeeds = mode in {"success", "transient", "lane_cap"}
+    expected_sends = 1 if quote_limited else 2 if mode in {"transient", "lane_cap"} else 3
     duration_ms = 12 * 60_000
     charged_audio_ms = duration_ms + gemini_audio.OVERLAP_MS
-    sent = []
-    budget_revisions = []
+    sent: list[tuple[Reservation, bool]] = []
+    budget_revisions: list[int] = []
     answer = {"segments": [{"speaker": "A", "start": "00:00", "end": "00:01", "text": "Hello"}]}
 
     async def exercise() -> None:
@@ -380,10 +391,13 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
         sessions = async_sessionmaker(engine, expire_on_commit=False)
 
         class GeminiBroker:
-            async def execute(self, reservation: Any, payload: bytes, *, split_audio=False):
+            async def execute(
+                self, reservation: Reservation, payload: bytes, *, split_audio: bool = False
+            ) -> ProviderResult:
                 sent.append((reservation, split_audio))
                 async with sessions() as db:
                     budget = await db.get(ConversationBudgetAccount, prepared.scope_id)
+                    assert budget is not None
                     snapshot = BudgetAccount.from_dict(budget.snapshot)
                     held = [r for r in snapshot.reservations if r.quote.provider_id == "gemini"]
                     assert held == [reservation]
@@ -435,6 +449,7 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
                 minutes = await db.get(
                     ConversationMinuteAccount, (prepared.state.tenant_id, prepared.state.person_id)
                 )
+                assert minutes is not None
                 minutes.snapshot = grant_minutes(
                     MinuteAccount.from_dict(minutes.snapshot),
                     MinuteGrant(
@@ -458,25 +473,91 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
                 provider_model=gemini_audio.MODEL,
                 recipe_revision=gemini_audio.RECIPE,
                 operation=gemini_audio.OPERATION,
-                max_cost_paise=600 if capped else 1500,
+                max_cost_paise=600 if quote_limited else 1500,
             )
             view = await enqueue(sessions, prepared, quote_id, quote, None, "detail-gemini-asr")
             run_id = UUID(view["id"])
-            worker = ConversationInferenceWorker(sessions, prepared.storage, GeminiBroker())
+            broker = GeminiBroker()
+            worker = ConversationInferenceWorker(
+                sessions, prepared.storage, broker, org_lane_cap=1 if lane_capped else None
+            )
             assert await worker.run_once()
             first = await _job_for(sessions, view)
             assert (first.status, first.attempt_count, first.max_attempts) == ("retry_wait", 1, 3)
             assert first.delivery_ambiguous_at is None
-            assert first.provider_receipt["usage"]["promptTokenCount"] == 30
+            first_receipt = first.provider_receipt
+            assert first_receipt is not None
+            assert first_receipt["usage"]["promptTokenCount"] == 30
             rejected_blob = provider_retry_blob_id(run_id, 1)
-            assert first.provider_receipt["raw_blob_id"] == str(rejected_blob)
+            assert first_receipt["raw_blob_id"] == str(rejected_blob)
+            assert first.failure_detail is not None
             assert first.failure_detail["code"] == gemini_audio.ANSWER_TOO_LONG
 
-            if mode == "transient":
+            if lane_capped:
+                peer = ConversationInferenceWorker(
+                    sessions, prepared.storage, broker, org_lane_cap=1
+                )
+                lock_for_dispatch = JobRepository.lock_for_dispatch
+                competing_jobs: list[UUID] = []
+
+                async def check_retry_handoff(
+                    repository: JobRepository,
+                    job: Job | UUID,
+                    lease_token: UUID,
+                    *,
+                    recovery_generation: int,
+                    provider_idempotency_key: str,
+                ) -> Job:
+                    if job == first.id and len(sent) == 1:
+                        # The retry marker has committed and the effect has yet to lock the row.
+                        async with sessions.begin() as db:
+                            await db.execute(
+                                update(Job)
+                                .where(Job.id == first.id)
+                                .values(updated_at=func.now() - timedelta(minutes=3))
+                            )
+                            waiting = await JobRepository(db).enqueue(
+                                kind=INFERENCE_JOB,
+                                dedupe_key=f"wait-behind-gemini-retry:{first.id}",
+                                payload={},
+                                tenant_id=prepared.state.tenant_id,
+                                external_side_effect=True,
+                            )
+                            assert waiting.status == "queued"
+                            competing_jobs.append(waiting.id)
+
+                        assert await asyncio.wait_for(peer.claim(), timeout=5) is None
+                        inflight = await _job_for(sessions, view)
+                        assert inflight.status == "leased" and inflight.lease_token == lease_token
+                        assert inflight.leased_until is not None
+                        assert inflight.leased_until > datetime.now(UTC)
+                        assert inflight.dispatch_started_at is not None
+                        assert first.dispatch_started_at is not None
+                        assert inflight.dispatch_started_at > first.dispatch_started_at
+                        assert inflight.provider_idempotency_key == provider_idempotency_key
+                        assert inflight.provider_receipt is None
+                        assert inflight.provider_receipt_digest is None
+                        assert inflight.receipt_recorded_at is None
+                        assert inflight.failure_detail is None
+
+                    return await lock_for_dispatch(
+                        repository,
+                        job,
+                        lease_token,
+                        recovery_generation=recovery_generation,
+                        provider_idempotency_key=provider_idempotency_key,
+                    )
+
+                with monkeypatch.context() as patch:
+                    patch.setattr(JobRepository, "lock_for_dispatch", check_retry_handoff)
+                    assert await worker.run_once()
+                next_work = await peer.claim()
+                assert next_work is not None and [next_work.job_id] == competing_jobs
+            elif mode == "transient":
                 original_payload = worker._payload
                 with monkeypatch.context() as patch:
 
-                    def admission_failure(_scope):
+                    def admission_failure(_scope: Scope) -> bytes:
                         raise OSError("synthetic transient read error")
 
                     patch.setattr(worker, "_payload", admission_failure)
@@ -485,7 +566,7 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
                 assert len(sent) == 1
             else:
                 assert await worker.run_once()
-            if not capped:
+            if not quote_limited and not lane_capped:
                 second = await _job_for(sessions, view)
                 assert (second.status, second.attempt_count) == ("retry_wait", 2)
                 assert await worker.run_once()
@@ -494,9 +575,12 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
             assert final.id == first.id
             assert (final.status, final.attempt_count) == (
                 "succeeded" if succeeds else "dead_letter",
-                2 if capped else 3,
+                2 if quote_limited or lane_capped else 3,
             )
-            assert final.provider_receipt["raw_blob_id"] == str(rejected_blob if capped else run_id)
+            assert final.provider_receipt is not None
+            assert final.provider_receipt["raw_blob_id"] == str(
+                rejected_blob if quote_limited else run_id
+            )
             assert final.provider_receipt["usage"]["promptTokenCount"] == 30 * expected_sends
             assert final.provider_receipt["usage"]["candidatesTokenCount"] == 60 * expected_sends
             assert final.provider_receipt["usage"][gemini_audio.REQUEST_AUDIO_MS] == (
@@ -509,11 +593,15 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
             async with sessions() as db:
                 task = await db.get(ConversationInferenceTask, run_id)
                 recording = await db.get(ConversationRecording, prepared.recording_id)
+                assert task is not None and recording is not None
                 assert task.state == ("completed" if succeeds else "uncertain")
                 if succeeds:
+                    assert task.checkpoint_id is not None
                     checkpoint = await db.get(ConversationCheckpoint, task.checkpoint_id)
+                    assert checkpoint is not None
                     verified_checkpoint(checkpoint, binding_for(recording))
                     transcript = checkpoint.payload
+                    assert isinstance(transcript, dict)
                     assert transcript["duration_ms"] == duration_ms
                     assert transcript["provider_part_count"] == 2
                     assert speaker_auto.joined_from_parts(transcript)
@@ -545,6 +633,7 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
                     ConversationMinuteAccount, (prepared.state.tenant_id, prepared.state.person_id)
                 )
                 budget = await db.get(ConversationBudgetAccount, prepared.scope_id)
+                assert minutes is not None and budget is not None
                 budget_snapshot = BudgetAccount.from_dict(budget.snapshot)
                 saved = [r for r in budget_snapshot.reservations if r.quote.provider_id == "gemini"]
                 minute_reservations = [
@@ -556,8 +645,10 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
                 assert saved[0].state == "settled"
                 assert saved[0].committed_seconds == (quote.entitlement_seconds if succeeds else 0)
                 # The existing Gemini list price is 30 paise/minute, rounded once.
-                assert saved[0].settlement.actual_paise == 375 * expected_sends
-                assert saved[0].committed_paise == saved[0].settlement.actual_paise
+                settlement = saved[0].settlement
+                assert settlement is not None
+                assert settlement.actual_paise == 375 * expected_sends
+                assert saved[0].committed_paise == settlement.actual_paise
 
                 events = (
                     await db.scalars(
@@ -576,9 +667,7 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
                     for event in events
                 )
                 if events:
-                    assert any(
-                        event.payload["prior_receipt"] == first.provider_receipt for event in events
-                    )
+                    assert any(event.payload["prior_receipt"] == first_receipt for event in events)
 
             key = ObjectKey(
                 prepared.state.tenant_id,
@@ -587,11 +676,9 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
                 ObjectKind.PROVIDER_RESPONSE,
             )
             assert b"".join(
-                prepared.storage.iter_bytes(
-                    key, expected_sha256=first.provider_receipt["response_sha256"]
-                )
+                prepared.storage.iter_bytes(key, expected_sha256=first_receipt["response_sha256"])
             )
-            if capped:
+            if quote_limited:
                 # Simulate a retained blob from a claim whose count was restored backward.
                 orphan_blob = ObjectKey(
                     key.tenant_id,
@@ -616,6 +703,7 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
                         )
                     )
                     task = await db.get(ConversationInferenceTask, run_id)
+                    assert task is not None
                     task.job_id = uuid4()
                     await db.flush()
                     await db.execute(

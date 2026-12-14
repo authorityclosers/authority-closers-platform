@@ -10,12 +10,13 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import null, or_, select
+from sqlalchemy import func, null, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ac_platform.audit.models import AuditEvent
@@ -78,6 +79,13 @@ from ac_platform.conversation_intelligence.provider_failure_observation import (
     ProviderFailureObservation,
 )
 from ac_platform.conversation_intelligence.provider_hold_settlement import settle_on_receipt
+from ac_platform.conversation_intelligence.provider_lanes import (
+    lock_provider_lanes,
+    provider_tenant_has_capacity,
+    provider_turns,
+    release_paused_provider_lease,
+    retire_idle_provider_leases,
+)
 from ac_platform.conversation_intelligence.provider_retry import assess_provider_retry
 from ac_platform.conversation_intelligence.providers import MAX_AUDIO_BYTES, ProviderResult
 from ac_platform.conversation_intelligence.reporting_pipeline import StagePlan
@@ -103,6 +111,7 @@ from ac_platform.conversation_intelligence.worker_account_gate import (
     require_person_profile,
     require_recording_owner_profile,
 )
+from ac_platform.outbox.errors import LeaseLostError
 from ac_platform.outbox.models import Job
 from ac_platform.outbox.repository import JobRepository, RecoveryStateRepository
 from ac_platform.outbox.tenant_turns import TenantTurns
@@ -361,11 +370,12 @@ class ConversationInferenceWorker:
         broker: InferenceBroker,
         *,
         authority: ConversationAuthority | None = None,
+        org_lane_cap: int | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.sessions, self.storage, self.broker, self.clock = sessions, storage, broker, clock
         self.authority = authority
-        # Shared by every provider consumer: organisations take turns.
+        self.org_lane_cap = org_lane_cap
         self.tenant_turns = TenantTurns()
 
     async def _require_customer_profile(
@@ -384,6 +394,7 @@ class ConversationInferenceWorker:
 
     async def claim(self) -> Work | None:
         async with self.sessions() as db, db.begin():
+            lanes = await lock_provider_lanes(db) if self.org_lane_cap is not None else None
             if (
                 self.authority is not None
                 and (
@@ -396,8 +407,21 @@ class ConversationInferenceWorker:
             ):
                 return None
             recovery = await RecoveryStateRepository(db).require_ready(lock=True, shared_lock=True)
+            turns = self.tenant_turns
+            admission = None
+            expiry_scope = None
+            if lanes is not None and self.org_lane_cap is not None:
+                turns = provider_turns(lanes)
+                expiry_scope = await retire_idle_provider_leases(db, generation=recovery.generation)
+                admission = provider_tenant_has_capacity(
+                    self.org_lane_cap, generation=recovery.generation
+                )
             jobs = await JobRepository(db).claim(
-                kinds=(INFERENCE_JOB,), limit=1, lease_for=_LEASE, turns=self.tenant_turns
+                kinds=(INFERENCE_JOB,),
+                lease_for=_LEASE,
+                turns=turns,
+                admission=admission,
+                expiry_scope=expiry_scope,
             )
             await self._recover_terminal_job(db, recovery.generation)
             if not jobs:
@@ -405,6 +429,8 @@ class ConversationInferenceWorker:
             job = jobs[0]
             if job.lease_token is None:
                 raise ConversationConflict("The provider job has no lease.")
+            if lanes is not None:
+                lanes.recent_tenants = [str(tenant) for tenant in turns.ranks()]
             return Work(job.id, job.lease_token, recovery.generation, job.kind)
 
     async def _recover_terminal_job(self, db: AsyncSession, generation: int) -> None:
@@ -512,6 +538,12 @@ class ConversationInferenceWorker:
             or job.recovery_generation != work.recovery_generation
         ):
             raise ConversationConflict("The provider job was fenced.")
+        # Check the clock after taking the row lock. A competing claim may
+        # already have used this slot if the previously visible lease expired.
+        if self.org_lane_cap is not None and not await db.scalar(
+            select(Job.leased_until > func.clock_timestamp()).where(Job.id == job.id)
+        ):
+            raise LeaseLostError("worker lease has expired")
         await JobRepository(db).renew(job, work.lease_token, lease_for=_LEASE)
         return job
 
@@ -922,6 +954,14 @@ class ConversationInferenceWorker:
                 now=self.clock(),
             )
 
+    async def _mark_provider_slot_active(self, db: AsyncSession, job: Job) -> None:
+        # The caller holds the job lock. Start the idle window at the handoff,
+        # which can be minutes after the enclosing transaction began.
+        if self.org_lane_cap is not None:
+            await db.execute(
+                update(Job).where(Job.id == job.id).values(updated_at=func.clock_timestamp())
+            )
+
     async def _gemini_retry_usage(
         self, db: AsyncSession, job: Job, *, duration_ms: int, model: str
     ) -> dict[str, int]:
@@ -962,6 +1002,20 @@ class ConversationInferenceWorker:
             )
         )
         return job is not None and provider_result_was_rejected(job)
+
+    def _precheck_gemini_token_limit(
+        self, scope: Scope, result: ProviderResult
+    ) -> InferenceTaskError | None:
+        if scope.task.stage == "C2" and gemini_audio.result_hit_token_limit(result):
+            try:
+                self._validate(scope, result)
+            except InferenceTaskError as error:
+                if error.args == (gemini_audio.ANSWER_TOO_LONG,):
+                    return error
+            except Exception as error:
+                # Defer to normal validation once the provider response is durable.
+                _LOGGER.warning("gemini_audio_token_limit_precheck_failed %s", type(error).__name__)
+        return None
 
     async def _dispatch(self, work: Work) -> None:
         # Both media erasure and inference hold this fence BEFORE locking DB rows.
@@ -1092,12 +1146,16 @@ class ConversationInferenceWorker:
                 reservation = transition.reservation
                 attempts_remaining = job.attempt_count < job.max_attempts
                 attempt_count = job.attempt_count
+                await self._mark_provider_slot_active(db, job)
 
             # Keep the durable effect fence across the provider call, receipt
             # commit and raw response write. Close the dispatch transaction
             # before the receipt commit so its separate transaction cannot
             # wait on the dispatch row lock. Validation must never be able to
             # roll that evidence back.
+            capped = self.org_lane_cap is not None
+            broker_error: InferenceBrokerError | None = None
+            token_limit_error = None
             try:
                 async with self.sessions() as db, db.begin():
                     job = await JobRepository(db).lock_for_dispatch(
@@ -1106,38 +1164,48 @@ class ConversationInferenceWorker:
                         recovery_generation=work.recovery_generation,
                         provider_idempotency_key=key,
                     )
-                    with provider_call():
-                        if self.authority is None:
-                            scope = await self._scope(
-                                db, job, allow_started_effect=True, during_effect=True
-                            )
-                        else:
-                            # Only the pause check is waived for this committed effect;
-                            # all other authority is rechecked under the current lease.
-                            with already_started_effect(
-                                environment=self.authority.environment,
-                                operations_tenant_id=self.authority.operations_tenant_id,
-                            ):
-                                scope = await self._scope(
-                                    db, job, allow_started_effect=True, during_effect=True
+                    # Rebuilding a reporting plan can write checkpoints. Roll
+                    # that work back on failure while keeping the outer job lock
+                    # for the capped worker's slot timestamp.
+                    phase = db.begin_nested() if capped else nullcontext()
+                    try:
+                        async with phase:
+                            authority = self.authority
+                            effect = (
+                                nullcontext()
+                                if authority is None
+                                else already_started_effect(
+                                    environment=authority.environment,
+                                    operations_tenant_id=authority.operations_tenant_id,
                                 )
-                        # The last admission before the call still checks customer
-                        # identity (read, not locked: see below).
-                        await self._require_customer_profile(db, scope, lock=False)
-                    # Held across the call: the storage fence, the job, the recording and its
-                    # permission (shared), a processing lease, the task and the run. Deleting
-                    # or restoring the recording, withdrawing consent, revoking the lease and
-                    # erasing media wait for it. The caller's person and session are not
-                    # locked: holding them froze every request of that person for the call
-                    # (demo P1, 26 Oct 2026: 28 s). A sign-out or suspension meanwhile is
-                    # caught when the next transaction re-admits with the canonical locks.
-                    async with asyncio.timeout(_EFFECT_SECONDS):
-                        if split_audio:
-                            result = await self.broker.execute(
-                                reservation, payload, split_audio=True
                             )
-                        else:
-                            result = await self.broker.execute(reservation, payload)
+                            with provider_call():
+                                # The committed dispatch waives the pause check.
+                                with effect:
+                                    scope = await self._scope(
+                                        db, job, allow_started_effect=True, during_effect=True
+                                    )
+                                await self._require_customer_profile(db, scope, lock=False)
+                            # The storage fence and recording, permission, processing lease,
+                            # task and run locks remain held throughout the provider call.
+                            # Person and session reads are unlocked. The next transaction
+                            # re-admits with the canonical locks to catch sign-out or suspension.
+                            async with asyncio.timeout(_EFFECT_SECONDS):
+                                if split_audio:
+                                    result = await self.broker.execute(
+                                        reservation, payload, split_audio=True
+                                    )
+                                else:
+                                    result = await self.broker.execute(reservation, payload)
+                            if capped:
+                                token_limit_error = self._precheck_gemini_token_limit(scope, result)
+                    except InferenceBrokerError as error:
+                        if not capped:
+                            raise
+                        broker_error = error
+                    await self._mark_provider_slot_active(db, job)
+                if broker_error is not None:
+                    raise broker_error
             except InferenceBrokerError as error:
                 # Exit the dispatch transaction before committing independent evidence.
                 # Keep the storage fence until the append finishes, just as for success.
@@ -1153,18 +1221,8 @@ class ConversationInferenceWorker:
             # returned, the receipt still fences any redispatch and preserves
             # the request/response hashes and provider request id for typed
             # reconciliation.
-            token_limit_error = None
-            if scope.task.stage == "C2" and gemini_audio.result_hit_token_limit(result):
-                try:
-                    self._validate(scope, result)
-                except InferenceTaskError as error:
-                    if error.args == (gemini_audio.ANSWER_TOO_LONG,):
-                        token_limit_error = error
-                except Exception as error:
-                    # Defer to normal validation once the provider response is durable.
-                    _LOGGER.warning(
-                        "gemini_audio_token_limit_precheck_failed %s", type(error).__name__
-                    )
+            if not capped:
+                token_limit_error = self._precheck_gemini_token_limit(scope, result)
             raw_blob_id = scope.task.run_id
             if attempts_remaining and token_limit_error is not None:
                 raw_blob_id = provider_retry_blob_id(scope.task.run_id, attempt_count)
@@ -1187,10 +1245,9 @@ class ConversationInferenceWorker:
                 retry_usage=retry_usage,
                 token_limit_error=token_limit_error,
             )
-            if raw_blob_id == scope.task.run_id:
-                await fenced.run(self._save_raw, scope, result)
-            else:
-                await fenced.run(self._save_raw, scope, result, blob_id=raw_blob_id)
+            raw_blob_kwargs = {} if raw_blob_id == scope.task.run_id else {"blob_id": raw_blob_id}
+            if not capped:
+                await fenced.run(self._save_raw, scope, result, **raw_blob_kwargs)
 
             async with self.sessions() as db, db.begin():
                 job = await JobRepository(db).lock_for_dispatch(
@@ -1199,6 +1256,8 @@ class ConversationInferenceWorker:
                     recovery_generation=work.recovery_generation,
                     provider_idempotency_key=key,
                 )
+                if capped:
+                    await fenced.run(self._save_raw, scope, result, **raw_blob_kwargs)
                 if self.authority is None:
                     scope = await self._scope(db, job, allow_started_effect=True)
                 else:
@@ -1290,6 +1349,7 @@ class ConversationInferenceWorker:
                 from ac_platform.conversation_intelligence.stage_handoff import make_plans_due
 
                 await make_plans_due(db, scope.recording)
+                await self._mark_provider_slot_active(db, job)
 
             # A crash here only loses acknowledgement, never the saved provider result.
             async with self.sessions() as db, db.begin():
@@ -1442,9 +1502,14 @@ class ConversationInferenceWorker:
         try:
             await self._dispatch(work)
         except ConversationExecutionPaused:
-            # A pause racing claim rolls back before a dispatch marker. Keep
-            # every source/checkpoint/reservation intact; normal lease recovery
-            # can reclaim this job after resume. Do not call failure/refund code.
+            if self.org_lane_cap is not None:
+                async with self.sessions() as db, db.begin():
+                    await release_paused_provider_lease(
+                        db,
+                        job_id=work.job_id,
+                        lease_token=work.lease_token,
+                        generation=work.recovery_generation,
+                    )
             return True
         except AccountProfileRequired as error:
             held = False

@@ -9,20 +9,22 @@ the webhook, the API and the first-reply job.
 
 import asyncio
 import importlib.util
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, cast
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import outreach
-from ac_platform.lead_desk.models import Lead, LeadWhatsAppNumber
-from ac_platform.lead_desk.store import DeskError, LeadDesk
-from ac_platform.lead_desk.whatsapp import cloud, inbox, not_leads
+from ac_platform.lead_desk.models import Lead, LeadWhatsAppMessage, LeadWhatsAppNumber
+from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
+from ac_platform.lead_desk.whatsapp import cloud, dispatch, inbox, not_leads
 from ac_platform.lead_desk.whatsapp.http import NotLeadsCommand
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -318,4 +320,54 @@ def test_the_seed_script_reads_a_file_prints_last_4_and_needs_a_snapshot(
                 snapshot=None,
                 apply=True,
             )
+        )
+
+
+@pytest.mark.parametrize("case", ["closed", "paused", "manual"])
+async def test_team_reply_checks_the_window_and_dispatch_before_sending(
+    monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    row = number()
+    viewer = Viewer(uuid4(), TENANT, "member", "Seller")
+    connection = AsyncMock(spec=AsyncSession)
+    desk = LeadDesk(connection, viewer, now=NOW)
+    connection.get.side_effect = [row, None]
+    stored = LeadWhatsAppMessage(status="queued")
+    connection.scalar.return_value = stored
+    last_inbound = AsyncMock(return_value=NOW - timedelta(hours=24 if case == "closed" else 1))
+    monkeypatch.setattr(inbox, "last_inbound_for_number", last_inbound)
+    guard = AsyncMock(
+        side_effect=cloud.WhatsAppError("Sends are paused.") if case == "paused" else None
+    )
+    monkeypatch.setattr(dispatch, "guard", guard)
+    monkeypatch.setattr(inbox, "token", lambda cfg, row: "fake")
+    api = AsyncMock(spec=cloud.Cloud)
+    api.send_text.return_value = "wamid.test"
+
+    async def reply() -> LeadWhatsAppMessage:
+        return await inbox.send_team_reply(
+            desk,
+            cast(cloud.WhatsAppConfig, None),
+            api,
+            row.id,
+            PARTNER,
+            command_id=uuid4(),
+            body="  Hello team  ",
+        )
+
+    if case == "manual":
+        assert await reply() is stored
+        api.send_text.assert_awaited_once_with("10001", "fake", to=PARTNER, body="Hello team")
+        assert stored.status == "sent" and stored.wamid == "wamid.test"
+    else:
+        with pytest.raises(DeskError, match="24 hours" if case == "closed" else "paused"):
+            await reply()
+        api.send_text.assert_not_called()
+    last_inbound.assert_awaited_once_with(desk, row.id, PARTNER, team_only=True)
+    if case == "closed":
+        guard.assert_not_called()
+        connection.scalar.assert_not_called()
+    else:
+        guard.assert_awaited_once_with(
+            connection, tenant_id=TENANT, number_id=row.id, to=PARTNER, automatic=False
         )

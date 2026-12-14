@@ -6,10 +6,11 @@ that claims per-organisation work keeps one ``TenantTurns`` and passes it to the
 claim: the organisation served least recently goes first, and each
 organisation's own queue keeps its order.
 
-This is a scheduling preference only. It lives in the worker process (shared by
-all of that worker's consumers), grants or blocks nothing, holds no customer
-content and starts empty after a restart: every organisation then ties and the
-queue order decides until each has been served once.
+This is a scheduling preference shared by a worker's consumers. By default it
+starts empty after a restart, so organisations tie and queue order decides
+until each has been served once. When the provider organisation cap is active,
+claims restore and save the turn order in the shared lane state so providers
+across worker processes take the same turns.
 """
 
 from __future__ import annotations

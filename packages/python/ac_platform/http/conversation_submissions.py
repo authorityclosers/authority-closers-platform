@@ -84,6 +84,7 @@ from ac_platform.conversation_intelligence.processing_plan import (
     PlanAcceptance,
     parse_report_language_preference,
 )
+from ac_platform.conversation_intelligence.provider_lanes import QueueProgress
 from ac_platform.conversation_intelligence.qualitative_pack import ReportLanguage
 from ac_platform.conversation_intelligence.report_export import report_docx_bytes
 from ac_platform.conversation_intelligence.report_saves import set_report_saved
@@ -125,6 +126,13 @@ from ac_platform.http.conversation_playback import _PrivateAudioResponse, byte_r
 from ac_platform.http.sales_xray_profile import require_sales_xray_write_profile
 from ac_platform.kernel.authz import ActorContext
 from ac_platform.kernel.errors import DomainError
+
+
+class _SubmissionProgressResponse(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    queue: QueueProgress | None
+
 
 _PRIVATE = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
 _TOKEN = re.compile(r"[A-Za-z0-9_-]{43}\Z")
@@ -596,7 +604,7 @@ def install_submission_http(
 
         async def read(current: _Owner) -> tuple[dict[str, Any], SubmissionLabel]:
             progress = await AcquisitionReports(current.ownership).progress(
-                submission_id, **current.arguments, allow_organisation_read=True
+                submission_id, **current.arguments, allow_organisation_read=True, include_queue=True
             )
             label = await read_submission_label(
                 current.ownership, submission_id, **current.arguments, allow_organisation_read=True
@@ -976,7 +984,9 @@ def install_submission_http(
             capacity.release()
         raise fail(500, "The upload did not finish. Try again.")
 
-    @router.get("/submissions/{submission_id}")
+    @router.get(
+        "/submissions/{submission_id}", responses={200: {"model": _SubmissionProgressResponse}}
+    )
     async def progress(
         submission_id: UUID,
         request: Request,
