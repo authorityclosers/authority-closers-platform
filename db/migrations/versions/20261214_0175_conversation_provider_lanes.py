@@ -60,8 +60,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    with op.get_context().autocommit_block():
-        for index in (_DURATION_INDEX, _QUEUE_INDEX):
-            op.drop_index(index, table_name="jobs", postgresql_concurrently=True, if_exists=True)
+    # Keep the write fence until the schema changes commit together.
     op.execute("SET LOCAL lock_timeout = '5s'")
+    op.execute(sa.text("LOCK TABLE conversation_provider_lane_state IN ACCESS EXCLUSIVE MODE"))
+    lane_state = sa.table("conversation_provider_lane_state")
+    if op.get_bind().scalar(sa.select(sa.exists().select_from(lane_state))):
+        raise RuntimeError("Provider lane state history requires forward recovery.")
+    for index in (_DURATION_INDEX, _QUEUE_INDEX):
+        op.drop_index(index, table_name="jobs", if_exists=True)
     op.drop_table("conversation_provider_lane_state")
