@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol, cast
@@ -976,34 +977,34 @@ class ConversationInferenceWorker:
                         recovery_generation=work.recovery_generation,
                         provider_idempotency_key=key,
                     )
-                    with provider_call():
-                        if self.authority is None:
-                            scope = await self._scope(
-                                db, job, allow_started_effect=True, during_effect=True
-                            )
-                        else:
-                            # Only the pause check is waived for this committed effect;
-                            # all other authority is rechecked under the current lease.
-                            with already_started_effect(
-                                environment=self.authority.environment,
-                                operations_tenant_id=self.authority.operations_tenant_id,
-                            ):
-                                scope = await self._scope(
-                                    db, job, allow_started_effect=True, during_effect=True
-                                )
-                        # The last admission before the call still checks customer
-                        # identity (read, not locked: see below).
-                        await self._require_customer_profile(db, scope, lock=False)
-                    # Held across the call: the storage fence, the job, the recording and its
-                    # permission (shared), a processing lease, the task and the run. Deleting
-                    # or restoring the recording, withdrawing consent, revoking the lease and
-                    # erasing media wait for it. The caller's person and session are not
-                    # locked: holding them froze every request of that person for the call
-                    # (demo P1, 26 Oct 2026: 28 s). A sign-out or suspension meanwhile is
-                    # caught when the next transaction re-admits with the canonical locks.
+                    # Rebuilding a reporting plan can write checkpoints. Roll
+                    # that work back on failure while keeping the outer job lock
+                    # for the capped worker's slot timestamp.
+                    phase = db.begin_nested() if self.org_lane_cap is not None else nullcontext()
                     try:
-                        async with asyncio.timeout(_EFFECT_SECONDS):
-                            result = await self.broker.execute(reservation, payload)
+                        async with phase:
+                            authority = self.authority
+                            effect = (
+                                nullcontext()
+                                if authority is None
+                                else already_started_effect(
+                                    environment=authority.environment,
+                                    operations_tenant_id=authority.operations_tenant_id,
+                                )
+                            )
+                            with provider_call():
+                                # The committed dispatch waives the pause check.
+                                with effect:
+                                    scope = await self._scope(
+                                        db, job, allow_started_effect=True, during_effect=True
+                                    )
+                                await self._require_customer_profile(db, scope, lock=False)
+                            # The storage fence and recording, permission, processing lease,
+                            # task and run locks remain held throughout the provider call.
+                            # Person and session reads are unlocked. The next transaction
+                            # re-admits with the canonical locks to catch sign-out or suspension.
+                            async with asyncio.timeout(_EFFECT_SECONDS):
+                                result = await self.broker.execute(reservation, payload)
                     except InferenceBrokerError as error:
                         if self.org_lane_cap is None:
                             raise

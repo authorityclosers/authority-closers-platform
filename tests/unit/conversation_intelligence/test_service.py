@@ -88,18 +88,21 @@ def test_prepare_initializes_and_rechecks_owned_roots_without_reading_credential
 
 @pytest.mark.parametrize("failure", [False, True])
 @pytest.mark.parametrize(
-    ("lanes", "cap", "expected_admission"), [(1, 1, None), (6, 6, None), (6, 8, None), (6, 4, 4)]
+    ("lanes", "cap", "expected_admission"),
+    [(1, None, None), (6, None, None), (6, 6, None), (6, 8, None), (6, 4, 4)],
 )
 async def test_shutdown_disposes_engine_and_stops_new_work(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     failure: bool,
     lanes: int,
-    cap: int,
+    cap: int | None,
     expected_admission: int | None,
 ) -> None:
     value = manifest(tmp_path)
-    value.update(provider_consumers=lanes, max_lanes_per_org=cap)
+    value["provider_consumers"] = lanes
+    if cap is not None:
+        value["max_lanes_per_org"] = cap
     config = load_service_config(*write_config(tmp_path, value))
     stop = asyncio.Event()
     calls: list[str] = []
@@ -124,7 +127,7 @@ async def test_shutdown_disposes_engine_and_stops_new_work(
         database: object, *, provider_consumers: int, max_lanes_per_org: int
     ) -> None:
         assert isinstance(database, Sessions)
-        assert (provider_consumers, max_lanes_per_org) == (lanes, cap)
+        assert (provider_consumers, max_lanes_per_org) == (lanes, cap if cap is not None else lanes)
         calls.append("configured lanes")
 
     def create_engine(*args: Any, **kwargs: Any) -> Engine:

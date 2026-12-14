@@ -434,9 +434,9 @@ def test_uncommitted_renewal_cannot_free_an_org_slot(
     run(scenario())
 
 
-@pytest.mark.parametrize(("dispatched", "expired"), [(False, False), (True, False), (True, True)])
-def test_idle_lease_keeps_slot_while_locked_and_is_recovered_after_worker_dies(
-    postgres_harness: Engine, tmp_path: Path, dispatched: bool, expired: bool
+@pytest.mark.parametrize("phase", ["before_dispatch", "in_flight", "expired", "with_receipt"])
+def test_idle_recovery_respects_dispatch_evidence(
+    postgres_harness: Engine, tmp_path: Path, phase: str
 ) -> None:
     async def scenario() -> None:
         engine, bulk_org, other_org, generation = await _two_orgs(postgres_harness)
@@ -458,24 +458,46 @@ def test_idle_lease_keeps_slot_while_locked_and_is_recovered_after_worker_dies(
             async with sessions.begin() as database:
                 stale_time = func.now() - timedelta(minutes=3)
                 lease = update(Job).where(Job.id == bulk[0]).values(updated_at=stale_time)
-                if dispatched:
+                if phase != "before_dispatch":
                     lease = lease.values(
                         dispatch_started_at=stale_time,
                         provider_idempotency_key="synthetic-effect",
                     )
-                if expired:
+                if phase == "with_receipt":
+                    lease = lease.values(
+                        provider_receipt={"synthetic": True},
+                        provider_receipt_digest="0" * 64,
+                        receipt_recorded_at=stale_time,
+                    )
+                if phase == "expired":
                     lease = lease.values(leased_until=func.now() - timedelta(seconds=1))
                 await database.execute(lease)
-            async with sessions.begin() as dispatch:
-                # The provider phase holds the job lock while it is live.
-                await dispatch.execute(select(Job.id).where(Job.id == bulk[0]).with_for_update())
-                assert await asyncio.wait_for(worker.claim(), timeout=2) is None
 
-            # A lost process drops the job lock, allowing recovery whether
-            # the durable lease has expired or only the idle window has passed.
-            successor = await worker.claim()
+            peer = _provider_worker(sessions, tmp_path, cap=4)
+            async with sessions() as dispatch:
+                # The provider phase holds the job lock and a renewal can be
+                # uncommitted. Roll back that phase to simulate losing the worker.
+                await dispatch.execute(
+                    update(Job).where(Job.id == bulk[0]).values(updated_at=func.now())
+                )
+                assert await asyncio.wait_for(peer.claim(), timeout=2) is None
+                await dispatch.rollback()
+
+            if phase == "in_flight":
+                assert await peer.claim() is None
+                async with sessions() as database:
+                    job = await database.get(Job, bulk[0])
+                    first = claimed[0]
+                    assert first is not None and job is not None
+                    assert job.status == JobStatus.LEASED.value
+                    assert job.lease_token == first.lease_token
+                    assert job.leased_until is not None and job.leased_until > datetime.now(UTC)
+                    assert job.delivery_ambiguous_at is None
+                return
+
+            successor = await peer.claim()
             assert successor is not None
-            if dispatched:
+            if phase == "expired":
                 assert successor.job_id == bulk[4]
                 async with sessions() as database:
                     dead = await database.get(Job, bulk[0])
@@ -486,6 +508,11 @@ def test_idle_lease_keeps_slot_while_locked_and_is_recovered_after_worker_dies(
                 assert successor.job_id == bulk[0]
                 first = claimed[0]
                 assert first is not None and successor.lease_token != first.lease_token
+                if phase == "with_receipt":
+                    async with sessions() as database:
+                        resumed = await database.get(Job, bulk[0])
+                        assert resumed is not None
+                        assert resumed.provider_receipt == {"synthetic": True}
         finally:
             await engine.dispose()
 

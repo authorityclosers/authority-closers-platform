@@ -7,6 +7,7 @@ binding. Reading retained evidence cannot renew processing or dispatch a provide
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Sequence
 from datetime import datetime
@@ -66,6 +67,8 @@ from ac_platform.conversation_intelligence.submission_progress import (
 from ac_platform.conversation_intelligence.worker_account_gate import is_account_profile_hold
 from ac_platform.kernel.authz import ActorContext
 from ac_platform.outbox.models import Job
+
+_LOGGER = logging.getLogger(__name__)
 
 # ``Job.last_error`` is deliberately a bounded storage field, not a public
 # diagnostic channel.  Progress may expose only the stable, content-free codes
@@ -805,9 +808,15 @@ class AcquisitionReports:
                 ]
                 queued = next((item for item in current if item.task.state == "queued"), None)
                 if queued is not None and all(item.task.state != "running" for item in current):
-                    stage_progress["queue"] = await read_provider_queue(
-                        self.database, job_id=queued.job.id, tenant_id=scope.tenant_id
-                    )
+                    try:
+                        # A failed statement must leave the submission transaction usable.
+                        async with self.database.begin_nested():
+                            stage_progress["queue"] = await read_provider_queue(
+                                self.database, job_id=queued.job.id, tenant_id=scope.tenant_id
+                            )
+                    except Exception as error:
+                        stage_progress["queue"] = None
+                        _LOGGER.warning("Provider queue unavailable (%s)", type(error).__name__)
         return {
             **stage_progress,
             "partial_results": partial,

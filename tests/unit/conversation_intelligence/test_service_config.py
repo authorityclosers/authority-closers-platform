@@ -183,13 +183,11 @@ def test_provider_consumers_default_to_one_and_stay_bounded(tmp_path: Path) -> N
             load_service_config(*write_config(tmp_path, value))
 
 
-@pytest.mark.parametrize(("lanes", "expected_cap"), [(1, 1), (2, 2), (3, 2), (6, 4), (8, 6)])
-def test_org_lane_cap_defaults_to_two_thirds_rounded_up(
-    tmp_path: Path, lanes: int, expected_cap: int
-) -> None:
+@pytest.mark.parametrize("lanes", range(1, 9))
+def test_omitted_org_lane_cap_matches_provider_consumers(tmp_path: Path, lanes: int) -> None:
     value = manifest(tmp_path)
     value["provider_consumers"] = lanes
-    assert load_service_config(*write_config(tmp_path, value)).max_lanes_per_org == expected_cap
+    assert load_service_config(*write_config(tmp_path, value)).max_lanes_per_org == lanes
 
 
 def test_org_lane_cap_can_be_overridden_and_is_bounded(tmp_path: Path) -> None:
