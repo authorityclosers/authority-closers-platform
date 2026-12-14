@@ -153,7 +153,14 @@ async def run_service(
     )
     try:
         sessions = async_sessionmaker(engine, expire_on_commit=False)
-        reporting = compose_hosted_reporting(config, sessions, launchers=launchers)
+        org_lane_cap = (
+            config.max_lanes_per_org
+            if config.max_lanes_per_org < config.provider_consumers
+            else None
+        )
+        reporting = compose_hosted_reporting(
+            config, sessions, launchers=launchers, org_lane_cap=org_lane_cap
+        )
         if reporting is None:
             raise ValueError("worker_reporting_configuration_required")
         async with sessions.begin() as database:

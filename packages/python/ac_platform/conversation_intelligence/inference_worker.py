@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ac_platform.audit.models import AuditEvent
@@ -75,6 +75,8 @@ from ac_platform.conversation_intelligence.provider_lanes import (
     lock_provider_lanes,
     provider_tenant_has_capacity,
     provider_turns,
+    release_paused_provider_lease,
+    retire_idle_provider_leases,
 )
 from ac_platform.conversation_intelligence.provider_retry import assess_provider_retry
 from ac_platform.conversation_intelligence.providers import MAX_AUDIO_BYTES, ProviderResult
@@ -99,6 +101,7 @@ from ac_platform.conversation_intelligence.worker_account_gate import (
 from ac_platform.outbox.errors import LeaseLostError
 from ac_platform.outbox.models import Job
 from ac_platform.outbox.repository import JobRepository, RecoveryStateRepository
+from ac_platform.outbox.tenant_turns import TenantTurns
 
 if TYPE_CHECKING:
     from ac_platform.conversation_intelligence.authority import ConversationAuthority
@@ -320,10 +323,13 @@ class ConversationInferenceWorker:
         broker: InferenceBroker,
         *,
         authority: ConversationAuthority | None = None,
+        org_lane_cap: int | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.sessions, self.storage, self.broker, self.clock = sessions, storage, broker, clock
         self.authority = authority
+        self.org_lane_cap = org_lane_cap
+        self.tenant_turns = TenantTurns()
 
     async def _require_customer_profile(
         self, db: AsyncSession, scope: Scope, *, lock: bool = True
@@ -341,7 +347,7 @@ class ConversationInferenceWorker:
 
     async def claim(self) -> Work | None:
         async with self.sessions() as db, db.begin():
-            lanes = await lock_provider_lanes(db)
+            lanes = await lock_provider_lanes(db) if self.org_lane_cap is not None else None
             if (
                 self.authority is not None
                 and (
@@ -354,12 +360,23 @@ class ConversationInferenceWorker:
             ):
                 return None
             recovery = await RecoveryStateRepository(db).require_ready(lock=True, shared_lock=True)
-            turns = provider_turns(lanes)
+            turns = self.tenant_turns
+            admission = None
+            expiry_scope = None
+            if lanes is not None and self.org_lane_cap is not None:
+                turns = provider_turns(lanes)
+                expiry_scope = await retire_idle_provider_leases(
+                    db, generation=recovery.generation
+                )
+                admission = provider_tenant_has_capacity(
+                    self.org_lane_cap, generation=recovery.generation
+                )
             jobs = await JobRepository(db).claim(
                 kinds=(INFERENCE_JOB,),
                 lease_for=_LEASE,
                 turns=turns,
-                admission=provider_tenant_has_capacity(lanes.max_lanes_per_org),
+                admission=admission,
+                expiry_scope=expiry_scope,
             )
             await self._recover_terminal_job(db, recovery.generation)
             if not jobs:
@@ -367,7 +384,8 @@ class ConversationInferenceWorker:
             job = jobs[0]
             if job.lease_token is None:
                 raise ConversationConflict("The provider job has no lease.")
-            lanes.recent_tenants = [str(tenant) for tenant in turns.ranks()]
+            if lanes is not None:
+                lanes.recent_tenants = [str(tenant) for tenant in turns.ranks()]
             return Work(job.id, job.lease_token, recovery.generation, job.kind)
 
     async def _recover_terminal_job(self, db: AsyncSession, generation: int) -> None:
@@ -872,6 +890,14 @@ class ConversationInferenceWorker:
                 now=self.clock(),
             )
 
+    async def _mark_provider_slot_active(self, db: AsyncSession, job: Job) -> None:
+        # The caller holds the job lock. Start the idle window at the handoff,
+        # which can be minutes after the enclosing transaction began.
+        if self.org_lane_cap is not None:
+            await db.execute(
+                update(Job).where(Job.id == job.id).values(updated_at=func.clock_timestamp())
+            )
+
     async def _dispatch(self, work: Work) -> None:
         # Both media erasure and inference hold this fence BEFORE locking DB rows.
         async with _FencedExecutor(self.storage.root, exclusive=False) as fenced:
@@ -934,12 +960,14 @@ class ConversationInferenceWorker:
                 )
                 scope.task.state = scope.run.state = "running"
                 reservation = transition.reservation
+                await self._mark_provider_slot_active(db, job)
 
             # Keep the durable effect fence across the provider call, receipt
             # commit and raw response write. Close the dispatch transaction
             # before the receipt commit so its separate transaction cannot
             # wait on the dispatch row lock. Validation must never be able to
             # roll that evidence back.
+            broker_error: InferenceBrokerError | None = None
             try:
                 async with self.sessions() as db, db.begin():
                     job = await JobRepository(db).lock_for_dispatch(
@@ -973,8 +1001,16 @@ class ConversationInferenceWorker:
                     # locked: holding them froze every request of that person for the call
                     # (demo P1, 26 Oct 2026: 28 s). A sign-out or suspension meanwhile is
                     # caught when the next transaction re-admits with the canonical locks.
-                    async with asyncio.timeout(_EFFECT_SECONDS):
-                        result = await self.broker.execute(reservation, payload)
+                    try:
+                        async with asyncio.timeout(_EFFECT_SECONDS):
+                            result = await self.broker.execute(reservation, payload)
+                    except InferenceBrokerError as error:
+                        if self.org_lane_cap is None:
+                            raise
+                        broker_error = error
+                    await self._mark_provider_slot_active(db, job)
+                if broker_error is not None:
+                    raise broker_error
             except InferenceBrokerError as error:
                 # Exit the dispatch transaction before committing independent evidence.
                 # Keep the storage fence until the append finishes, just as for success.
@@ -997,7 +1033,8 @@ class ConversationInferenceWorker:
                 run_id=scope.task.run_id,
                 stage=scope.task.stage,
             )
-            await fenced.run(self._save_raw, scope, result)
+            if self.org_lane_cap is None:
+                await fenced.run(self._save_raw, scope, result)
 
             async with self.sessions() as db, db.begin():
                 job = await JobRepository(db).lock_for_dispatch(
@@ -1006,6 +1043,8 @@ class ConversationInferenceWorker:
                     recovery_generation=work.recovery_generation,
                     provider_idempotency_key=key,
                 )
+                if self.org_lane_cap is not None:
+                    await fenced.run(self._save_raw, scope, result)
                 if self.authority is None:
                     scope = await self._scope(db, job, allow_started_effect=True)
                 else:
@@ -1094,6 +1133,7 @@ class ConversationInferenceWorker:
                 from ac_platform.conversation_intelligence.stage_handoff import make_plans_due
 
                 await make_plans_due(db, scope.recording)
+                await self._mark_provider_slot_active(db, job)
 
             # A crash here only loses acknowledgement, never the saved provider result.
             async with self.sessions() as db, db.begin():
@@ -1199,9 +1239,14 @@ class ConversationInferenceWorker:
         try:
             await self._dispatch(work)
         except ConversationExecutionPaused:
-            # A pause racing claim rolls back before a dispatch marker. Keep
-            # every source/checkpoint/reservation intact; normal lease recovery
-            # can reclaim this job after resume. Do not call failure/refund code.
+            if self.org_lane_cap is not None:
+                async with self.sessions() as db, db.begin():
+                    await release_paused_provider_lease(
+                        db,
+                        job_id=work.job_id,
+                        lease_token=work.lease_token,
+                        generation=work.recovery_generation,
+                    )
             return True
         except AccountProfileRequired as error:
             held = False

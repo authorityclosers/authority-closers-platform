@@ -1417,6 +1417,7 @@ class JobRepository:
         kinds: Iterable[str] | None = None,
         turns: TenantTurns | None = None,
         admission: ColumnElement[bool] | None = None,
+        expiry_scope: ColumnElement[bool] | None = None,
     ) -> list[Job]:
         """Claim eligible jobs and increment their durable attempt counters.
 
@@ -1424,7 +1425,9 @@ class JobRepository:
         recovery tooling. Every worker must provide its exact allowlist.
         ``turns`` makes the claim round-robin by organisation and records
         each claimed job's organisation. ``admission`` can constrain the
-        claim query to jobs with available scheduler capacity.
+        claim query to jobs with available scheduler capacity. A scheduler
+        with bounded lease cleanup can also scope the expiry sweeps to the
+        leases it has locked.
         """
 
         _lease_seconds(lease_for)
@@ -1436,10 +1439,13 @@ class JobRepository:
             lock=True,
             shared_lock=True,
         )
-        await self._session.execute(build_job_expired_dispatch_quarantine_statement())
-        await self._session.execute(
-            build_job_exhausted_statement(recovery_generation=recovery_state.generation)
-        )
+        quarantine = build_job_expired_dispatch_quarantine_statement()
+        exhausted = build_job_exhausted_statement(recovery_generation=recovery_state.generation)
+        if expiry_scope is not None:
+            quarantine = quarantine.where(expiry_scope)
+            exhausted = exhausted.where(expiry_scope)
+        await self._session.execute(quarantine)
+        await self._session.execute(exhausted)
         rows = list(
             (
                 await self._session.scalars(

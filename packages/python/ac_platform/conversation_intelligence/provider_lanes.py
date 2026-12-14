@@ -2,32 +2,38 @@
 
 from __future__ import annotations
 
+from asyncio import Lock
 from collections import Counter, OrderedDict, defaultdict, deque
-from datetime import UTC
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from datetime import UTC, timedelta
 from heapq import heapify, heappop, heappush
 from math import ceil
+from time import monotonic
 from typing import Literal, TypedDict
 from uuid import UUID
+from weakref import WeakKeyDictionary
 
 from sqlalchemy import (
     ColumnElement,
     DateTime,
-    Integer,
     and_,
+    case,
     extract,
     func,
     literal_column,
     or_,
     select,
     true,
+    update,
 )
 from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from ac_platform.conversation_intelligence.inference import INFERENCE_JOB
 from ac_platform.conversation_intelligence.provider_lane_models import ProviderLaneState
-from ac_platform.outbox.models import Job, OperationsRecoveryState, RecoveryStatus
-from ac_platform.outbox.repository import job_available_for_claim
+from ac_platform.outbox.models import Job, JobStatus, OperationsRecoveryState, RecoveryStatus
+from ac_platform.outbox.repository import RecoveryStateRepository, job_available_for_claim
 from ac_platform.outbox.tenant_turns import MAX_TENANT_TURNS, TenantTurns
 
 # Fixed SQL literals let PostgreSQL use the partial indexes even with generic plans.
@@ -39,6 +45,11 @@ _ACTIVE = and_(
         [literal_column(f"'{status}'") for status in ("queued", "retry_wait", "leased")]
     ),
 )
+
+_IDLE_LEASE_WINDOW = timedelta(minutes=2)
+_IDLE_LEASE_LIMIT = 8
+_SNAPSHOT_TTL = 5
+_MAX_ETA_SECONDS = 1800
 
 
 class QueueProgress(TypedDict):
@@ -70,6 +81,8 @@ async def configure_provider_lanes(
     state = await lock_provider_lanes(database)
     state.provider_consumers = provider_consumers
     state.max_lanes_per_org = max_lanes_per_org
+    if max_lanes_per_org >= provider_consumers:
+        state.recent_tenants = []
 
 
 def provider_turns(state: ProviderLaneState) -> TenantTurns:
@@ -79,39 +92,107 @@ def provider_turns(state: ProviderLaneState) -> TenantTurns:
     return turns
 
 
-def provider_tenant_has_capacity(cap: int) -> ColumnElement[bool]:
-    # A visible expiry can race with an uncommitted lease renewal. Keep an
-    # expired row in the count if another transaction still owns its row lock.
-    # Lock the other expired rows through claim commit so a renewal can't
-    # revive such a row after a fresh job has taken its slot. This predicate
-    # runs after the repository's expiry sweep, with SKIP LOCKED on both scans.
-    expired = (
-        select(Job.id)
-        .where(_LEASED, Job.leased_until <= func.now())
-        .with_for_update(skip_locked=True)
-        .cte("uncontended_expired_provider_leases")
+def _org_leases(generation: int) -> ColumnElement[bool]:
+    return and_(
+        _LEASED,
+        Job.tenant_id.is_not(None),
+        or_(Job.external_side_effect.is_(False), Job.recovery_generation == generation),
     )
+
+
+async def retire_idle_provider_leases(
+    database: AsyncSession, *, generation: int
+) -> ColumnElement[bool]:
+    """Free a bounded set of slots under the claim lock.
+
+    An idle lease still has its durable token. Take the job lock before
+    retiring it so a live dispatch or renewal always keeps its slot. Clear
+    safe leases so skipped rows can be picked up on later claims. Return the
+    scope for the ordinary expiry sweep so it only touches these provider
+    leases and cannot wait on a provider lease we skipped.
+    """
+    stale = (
+        select(Job.id)
+        .where(
+            _org_leases(generation),
+            or_(Job.leased_until <= func.now(), Job.updated_at <= func.now() - _IDLE_LEASE_WINDOW),
+        )
+        .order_by(Job.updated_at, Job.id)
+        .limit(_IDLE_LEASE_LIMIT)
+        .with_for_update(skip_locked=True)
+        .cte("idle_provider_leases")
+    )
+    safe_to_requeue = or_(
+        Job.external_side_effect.is_(False),
+        Job.dispatch_started_at.is_(None),
+        Job.provider_receipt.is_not(None),
+    )
+    retired = (
+        await database.scalars(
+            update(Job)
+            .where(Job.id.in_(select(stale.c.id)))
+            .values(
+                status=case((safe_to_requeue, JobStatus.QUEUED.value), else_=Job.status),
+                lease_token=case((safe_to_requeue, None), else_=Job.lease_token),
+                leased_until=case((safe_to_requeue, None), else_=func.now()),
+                updated_at=func.now(),
+            )
+            .returning(Job.id)
+        )
+    ).all()
+    return or_(~_org_leases(generation), Job.id.in_(retired))
+
+
+def provider_tenant_has_capacity(cap: int, *, generation: int) -> ColumnElement[bool]:
+    # Any leased row left by the bounded sweep still owns its slot. In
+    # particular, a visible expiry under an uncommitted renewal can be stale.
     capped = (
         select(Job.tenant_id)
-        .where(
-            _LEASED,
-            Job.tenant_id.is_not(None),
-            or_(Job.leased_until > func.now(), Job.id.not_in(select(expired.c.id))),
-        )
+        .where(_org_leases(generation))
         .group_by(Job.tenant_id)
         .having(func.count() >= cap)
     )
     return or_(Job.tenant_id.is_(None), Job.tenant_id.not_in(capped))
 
 
-def _jobs_ahead(
+async def release_paused_provider_lease(
+    database: AsyncSession, *, job_id: UUID, lease_token: UUID, generation: int
+) -> None:
+    recovery = await RecoveryStateRepository(database).get(lock=True, shared_lock=True)
+    if (
+        recovery is None
+        or recovery.status != RecoveryStatus.READY.value
+        or recovery.generation != generation
+    ):
+        return
+    await database.execute(
+        update(Job)
+        .where(
+            _LEASED,
+            Job.id == job_id,
+            Job.lease_token == lease_token,
+            Job.recovery_generation == generation,
+            Job.leased_until > func.clock_timestamp(),
+            Job.dispatch_started_at.is_(None),
+            Job.attempt_count > 0,
+        )
+        .values(
+            status=JobStatus.QUEUED.value,
+            lease_token=None,
+            leased_until=None,
+            attempt_count=Job.attempt_count - 1,
+            updated_at=func.now(),
+        )
+    )
+
+
+def _claim_order(
     pending: list[UUID | None],
-    target: int,
     recent_tenants: list[str],
     active: Counter[UUID | None],
     lanes: int,
     cap: int,
-) -> int:
+) -> Iterator[int]:
     """Replay claims in fair order, releasing occupied slots between batches.
 
     Future completion order is unknown. A batch starts in the currently free
@@ -129,8 +210,11 @@ def _jobs_ahead(
     blocked: set[UUID] = set()
     free = max(0, lanes - active.total())
     occupancy = active.copy()
-    ahead = 0
-    while candidates or blocked:
+    while queued:
+        if len(queued) == 1:
+            # Capacity can delay the final organisation but its FIFO order is fixed.
+            yield from next(iter(queued.values()))
+            return
         if free == 0 or not candidates:
             free = lanes
             occupancy.clear()
@@ -144,10 +228,8 @@ def _jobs_ahead(
         if tenant is not None and occupancy[tenant] >= cap:
             blocked.add(tenant)
             continue
-        if position == target:
-            return ahead
+        yield position
 
-        ahead += 1
         free -= 1
         occupancy[tenant] += 1
         queued[tenant].popleft()
@@ -161,15 +243,59 @@ def _jobs_ahead(
                     heappush(candidates, (0, queued[evicted][0]))
         if queued[tenant]:
             heappush(candidates, (turns.get(tenant, 0), queued[tenant][0]))
-    raise ValueError("Provider queue snapshot is missing its target.")
+        else:
+            del queued[tenant]
 
 
-async def read_provider_queue(
-    database: AsyncSession, *, job_id: UUID, tenant_id: UUID
-) -> QueueProgress | None:
-    """Read only scheduling metadata for an already authorised provider job."""
-    as_of = func.statement_timestamp(type_=DateTime(timezone=True))
-    generation = (
+@dataclass
+class _QueueSnapshot:
+    jobs: dict[UUID, int]
+    tenants: list[UUID | None]
+    active: Counter[UUID | None]
+    lanes: int
+    cap: int
+    median: float | None
+    as_of: str
+    order: Iterator[tuple[int, int]]
+    ranks: dict[int, int] = field(default_factory=dict)
+
+    def for_job(self, job_id: UUID, tenant_id: UUID) -> QueueProgress | None:
+        position = self.jobs.get(job_id)
+        if position is None or self.tenants[position] != tenant_id:
+            return None
+        if position not in self.ranks:
+            for ahead, index in self.order:
+                self.ranks[index] = ahead
+                if index == position:
+                    break
+        ahead = self.ranks[position]
+        reason: Literal["lanes_busy", "org_cap"] | None = None
+        if self.cap < self.lanes and self.active[tenant_id] >= self.cap:
+            reason = "org_cap"
+        elif self.active.total() >= self.lanes:
+            reason = "lanes_busy"
+        # The rank is exact and computed once per snapshot. ETA requires no
+        # additional replay, even for jobs past the reporting horizon.
+        eta = (
+            None
+            if self.median is None
+            else min(_MAX_ETA_SECONDS, ceil((ahead // self.lanes + 1) * self.median))
+        )
+        return {"ahead": ahead, "eta_seconds": eta, "reason": reason, "as_of": self.as_of}
+
+
+@dataclass
+class _SnapshotCache:
+    lock: Lock = field(default_factory=Lock)
+    expires: float = 0
+    snapshot: _QueueSnapshot | None = None
+
+
+_queue_cache: WeakKeyDictionary[AsyncEngine, _SnapshotCache] = WeakKeyDictionary()
+
+
+def _recovery_generation() -> ColumnElement[int]:
+    return (
         select(OperationsRecoveryState.generation)
         .where(
             OperationsRecoveryState.id == 1,
@@ -177,26 +303,23 @@ async def read_provider_queue(
         )
         .scalar_subquery()
     )
-    claimable = and_(_ACTIVE, job_available_for_claim(as_of=as_of, recovery_generation=generation))
-    target = (
-        select(Job.id)
-        .where(Job.id == job_id, Job.tenant_id == tenant_id, claimable, generation.is_not(None))
-        .cte("target_provider_job")
-    )
+
+
+async def _read_queue_snapshot(database: AsyncSession) -> _QueueSnapshot:
+    as_of = func.statement_timestamp(type_=DateTime(timezone=True))
+    generation = _recovery_generation()
     order = (Job.available_at, Job.created_at, Job.id)
     waiting = (
         select(
+            func.array_agg(aggregate_order_by(Job.id, *order)).label("jobs"),
             func.array_agg(aggregate_order_by(Job.tenant_id, *order)).label("tenants"),
-            func.array_position(
-                func.array_agg(aggregate_order_by(Job.id == target.c.id, *order)),
-                true(),
-                type_=Integer(),
-            ).label("target_position"),
         )
-        .select_from(Job)
-        .join(target, true())
-        .where(claimable)
-        .subquery()
+        .where(
+            _ACTIVE,
+            generation.is_not(None),
+            job_available_for_claim(as_of=as_of, recovery_generation=generation),
+        )
+        .subquery("provider_queue_waiting")
     )
     occupied = (
         select(Job.tenant_id, func.count().label("lanes"))
@@ -230,34 +353,74 @@ async def read_provider_queue(
                 ProviderLaneState.provider_consumers,
                 ProviderLaneState.max_lanes_per_org,
                 ProviderLaneState.recent_tenants,
+                waiting.c.jobs,
                 waiting.c.tenants,
-                waiting.c.target_position,
                 counts.c.tenants,
                 counts.c.lanes,
                 timing.c.samples,
                 timing.c.median,
                 as_of,
             )
-            .select_from(target)
+            .select_from(waiting)
             .outerjoin(ProviderLaneState, ProviderLaneState.id == 1)
-            .join(waiting, true())
             .join(counts, true())
             .join(timing, true())
         )
-    ).one_or_none()
-    if row is None:
-        return None
-
-    lanes, cap, recent, pending, position, tenants, leases, samples, median, timestamp = row
+    ).one()
+    lanes, cap, recent, jobs, pending, tenants, leases, samples, median, timestamp = row
     lanes, cap = lanes or 1, cap or 1
     active = Counter(dict(zip(tenants or (), leases or (), strict=True)))
-    ahead = _jobs_ahead(pending, position - 1, recent or [], active, lanes, cap)
-    free = max(0, lanes - active.total())
-    reason: Literal["lanes_busy", "org_cap"] | None = None
-    if active[tenant_id] >= cap:
-        reason = "org_cap"
-    elif free == 0:
-        reason = "lanes_busy"
-    eta = None if samples < 5 else min(1800, ceil(ceil(ahead / (free or lanes)) * median))
-    timestamp = timestamp.astimezone(UTC)
-    return {"ahead": ahead, "eta_seconds": eta, "reason": reason, "as_of": timestamp.isoformat()}
+    cap_active = cap < lanes
+    pending = pending or []
+    schedule = _claim_order(
+        pending,
+        (recent or []) if cap_active else [],
+        active,
+        lanes,
+        cap if cap_active else lanes,
+    )
+    return _QueueSnapshot(
+        jobs={job_id: index for index, job_id in enumerate(jobs or ())},
+        tenants=pending,
+        active=active,
+        lanes=lanes,
+        cap=cap,
+        median=median if samples >= 5 else None,
+        as_of=timestamp.astimezone(UTC).isoformat(),
+        order=enumerate(schedule),
+    )
+
+
+async def read_provider_queue(
+    database: AsyncSession, *, job_id: UUID, tenant_id: UUID
+) -> QueueProgress | None:
+    """Validate the target live, then project it from the shared polling snapshot."""
+    as_of = func.statement_timestamp(type_=DateTime(timezone=True))
+    generation = _recovery_generation()
+    target = await database.scalar(
+        select(Job.id).where(
+            Job.id == job_id,
+            Job.tenant_id == tenant_id,
+            _ACTIVE,
+            generation.is_not(None),
+            job_available_for_claim(as_of=as_of, recovery_generation=generation),
+        )
+    )
+    if target is None:
+        return None
+
+    engine = database.bind
+    if not isinstance(engine, AsyncEngine):
+        return (await _read_queue_snapshot(database)).for_job(job_id, tenant_id)
+    cache = _queue_cache.get(engine)
+    if cache is None:
+        cache = _queue_cache[engine] = _SnapshotCache()
+    if cache.snapshot is not None and monotonic() < cache.expires:
+        return cache.snapshot.for_job(job_id, tenant_id)
+    async with cache.lock:
+        now = monotonic()
+        if cache.snapshot is None or now >= cache.expires:
+            cache.snapshot = await _read_queue_snapshot(database)
+            cache.expires = now + _SNAPSHOT_TTL
+        snapshot = cache.snapshot
+    return snapshot.for_job(job_id, tenant_id)

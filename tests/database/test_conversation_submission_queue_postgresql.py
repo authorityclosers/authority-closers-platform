@@ -7,8 +7,10 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import httpx
+import pytest
 from sqlalchemy import Engine, delete, event, update
 
+from ac_platform.conversation_intelligence import provider_lanes
 from ac_platform.conversation_intelligence.broker_router import FixedProviderRouter, ProviderRoute
 from ac_platform.conversation_intelligence.inference import INFERENCE_JOB
 from ac_platform.conversation_intelligence.inference_worker import ConversationInferenceWorker
@@ -30,8 +32,12 @@ from tests.database.test_conversation_worker_postgresql import _reconcile, _wav_
 
 
 async def _assert_submission_queue(
-    setup: SimpleNamespace, client: httpx.AsyncClient, path: str
+    setup: SimpleNamespace, client: httpx.AsyncClient, path: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    ticks = 0.0
+    timestamps: list[str] = []
+    monkeypatch.setattr(provider_lanes, "monotonic", lambda: ticks)
+
     async def queue() -> dict[str, Any]:
         response = await client.get(path)
         assert response.status_code == 200, response.text
@@ -39,6 +45,7 @@ async def _assert_submission_queue(
         assert isinstance(value, dict)
         assert set(value) == {"ahead", "eta_seconds", "reason", "as_of"}
         assert datetime.fromisoformat(value["as_of"]).tzinfo is not None
+        timestamps.append(value["as_of"])
         return {key: item for key, item in value.items() if key != "as_of"}
 
     assert await queue() == {"ahead": 0, "eta_seconds": None, "reason": None}
@@ -88,9 +95,13 @@ async def _assert_submission_queue(
     async with setup.sessions.begin() as database:
         await configure_provider_lanes(database, provider_consumers=6, max_lanes_per_org=4)
         database.add_all([foreign_waiter, *leased, *historical[:4]])
+    assert await queue() == {"ahead": 0, "eta_seconds": None, "reason": None}
+    assert timestamps[-1] == timestamps[0]
+    ticks += 5
     assert await queue() == {"ahead": 1, "eta_seconds": None, "reason": "lanes_busy"}
     async with setup.sessions.begin() as database:
         database.add(historical[4])
+    ticks += 5
     assert await queue() == {"ahead": 1, "eta_seconds": 60, "reason": "lanes_busy"}
 
     async with setup.sessions.begin() as database:
@@ -107,12 +118,16 @@ async def _assert_submission_queue(
     statements: list[str] = []
 
     def capture(_connection: Any, _cursor: Any, sql: str, *args: Any) -> None:
-        if "target_provider_job" in sql:
+        if "provider_queue_waiting" in sql:
             statements.append(sql)
 
+    ticks += 5
     event.listen(setup.engine.sync_engine, "before_cursor_execute", capture)
     try:
         assert await queue() == {"ahead": 1, "eta_seconds": 60, "reason": "org_cap"}
+        ticks += 4
+        assert await queue() == {"ahead": 1, "eta_seconds": 60, "reason": "org_cap"}
+        assert timestamps[-1] == timestamps[-2]
     finally:
         event.remove(setup.engine.sync_engine, "before_cursor_execute", capture)
     assert len(statements) == 1
@@ -136,11 +151,13 @@ async def _assert_submission_queue(
     ]
     async with setup.sessions.begin() as database:
         database.add_all(older_same_org)
-    assert await queue() == {"ahead": 3, "eta_seconds": 120, "reason": "org_cap"}
+    ticks += 5
+    assert await queue() == {"ahead": 3, "eta_seconds": 60, "reason": "org_cap"}
 
     recent = [sample(index, 3600 if index >= 14 else 100) for index in range(5, 25)]
     async with setup.sessions.begin() as database:
         database.add_all(recent)
+    ticks += 5
     assert await queue() == {"ahead": 3, "eta_seconds": 1800, "reason": "org_cap"}
 
     # Remove the synthetic scheduling rows before the real work resumes.
@@ -151,7 +168,9 @@ async def _assert_submission_queue(
         await database.execute(delete(Job).where(Job.id.in_(fixture_ids)))
 
 
-def test_submission_queue_reasons_eta_and_privacy(postgres_harness: Engine, tmp_path: Path) -> None:
+def test_submission_queue_reasons_eta_and_privacy(
+    postgres_harness: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     async def exercise() -> None:
         setup = await _setup(postgres_harness, tmp_path, gemini=True)
         try:
@@ -186,7 +205,7 @@ def test_submission_queue_reasons_eta_and_privacy(postgres_harness: Engine, tmp_
                     headers={"Origin": ORIGIN, "Idempotency-Key": "queue-plan-accept"},
                 )
                 assert accepted.status_code == 202, accepted.text
-                await _assert_submission_queue(setup, client, path)
+                await _assert_submission_queue(setup, client, path, monkeypatch)
 
                 broker = ReportingBroker(_wav_one_second_48k())
                 router = FixedProviderRouter(
@@ -197,7 +216,8 @@ def test_submission_queue_reasons_eta_and_privacy(postgres_harness: Engine, tmp_
                     authority=setup.authority,
                 )
                 worker = ConversationInferenceWorker(
-                    setup.sessions, setup.runtime.storage, router, authority=setup.authority
+                    setup.sessions, setup.runtime.storage, router,
+                    authority=setup.authority, org_lane_cap=4,
                 )
                 work = await worker.claim()
                 assert work is not None

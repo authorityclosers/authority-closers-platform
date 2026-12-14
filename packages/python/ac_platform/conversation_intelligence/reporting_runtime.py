@@ -71,6 +71,7 @@ def compose_hosted_reporting(
     *,
     launchers: Mapping[str, InfisicalLauncher | HubLauncher],
     python_executable: str | Path = sys.executable,
+    org_lane_cap: int | None = None,
 ) -> HostedReportingRuntime | None:
     """Bind exact approval credential references to separate provider children.
 
@@ -147,7 +148,7 @@ def compose_hosted_reporting(
         authority=authority,
         storage=intake.storage,
         inference=ConversationInferenceWorker(
-            sessions, intake.storage, router, authority=authority
+            sessions, intake.storage, router, authority=authority, org_lane_cap=org_lane_cap
         ),
         plans=ProcessingPlanScheduler(sessions, authority, intake.storage),
         # Never erases a recording because its deadline passed (owner, 20 Nov 2026).

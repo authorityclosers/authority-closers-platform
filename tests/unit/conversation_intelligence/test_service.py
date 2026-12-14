@@ -87,10 +87,20 @@ def test_prepare_initializes_and_rechecks_owned_roots_without_reading_credential
 
 
 @pytest.mark.parametrize("failure", [False, True])
+@pytest.mark.parametrize(
+    ("lanes", "cap", "expected_admission"), [(1, 1, None), (6, 6, None), (6, 8, None), (6, 4, 4)]
+)
 async def test_shutdown_disposes_engine_and_stops_new_work(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: bool,
+    lanes: int,
+    cap: int,
+    expected_admission: int | None,
 ) -> None:
-    config = load_service_config(*write_config(tmp_path, manifest(tmp_path)))
+    value = manifest(tmp_path)
+    value.update(provider_consumers=lanes, max_lanes_per_org=cap)
+    config = load_service_config(*write_config(tmp_path, value))
     stop = asyncio.Event()
     calls: list[str] = []
     engine_options: dict[str, Any] = {}
@@ -114,7 +124,7 @@ async def test_shutdown_disposes_engine_and_stops_new_work(
         database: object, *, provider_consumers: int, max_lanes_per_org: int
     ) -> None:
         assert isinstance(database, Sessions)
-        assert (provider_consumers, max_lanes_per_org) == (1, 1)
+        assert (provider_consumers, max_lanes_per_org) == (lanes, cap)
         calls.append("configured lanes")
 
     def create_engine(*args: Any, **kwargs: Any) -> Engine:
@@ -146,13 +156,13 @@ async def test_shutdown_disposes_engine_and_stops_new_work(
     monkeypatch.setattr(service, "configure_provider_lanes", configure_lanes)
     monkeypatch.setattr(service, "PrivateLocalRecordingStorage", lambda *args: object())
     monkeypatch.setattr(service, "HostedConversationWorker", lambda *args, **kwargs: MustNotRun())
-    monkeypatch.setattr(
-        service,
-        "compose_hosted_reporting",
-        lambda *args, **kwargs: SimpleNamespace(
+    def compose_reporting(*args: Any, org_lane_cap: int | None, **kwargs: Any) -> SimpleNamespace:
+        assert org_lane_cap == expected_admission
+        return SimpleNamespace(
             storage=object(), retention=Retention(), plans=MustNotRun(), inference=MustNotRun()
-        ),
-    )
+        )
+
+    monkeypatch.setattr(service, "compose_hosted_reporting", compose_reporting)
     if failure:
         with pytest.raises(RuntimeError, match="synthetic-worker-failure"):
             await service.run_service(config, stop)
@@ -163,7 +173,7 @@ async def test_shutdown_disposes_engine_and_stops_new_work(
     assert calls == ["configured lanes", "retention", "disposed"]
     assert engine_options["hide_parameters"] is True
     assert engine_options["echo"] is False
-    assert engine_options["pool_size"] == 2 and engine_options["max_overflow"] == 0
+    assert engine_options["pool_size"] == lanes + 1 and engine_options["max_overflow"] == 0
 
 
 @pytest.mark.asyncio

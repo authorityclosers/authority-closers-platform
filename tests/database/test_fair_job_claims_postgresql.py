@@ -27,14 +27,16 @@ from sqlalchemy.ext.asyncio import (
 
 from ac_platform.audit.service import AuditRepository
 from ac_platform.conversation_intelligence.application import LOCAL_JOB
+from ac_platform.conversation_intelligence.execution_control import ConversationExecutionPaused
 from ac_platform.conversation_intelligence.inference import INFERENCE_JOB
 from ac_platform.conversation_intelligence.inference_worker import ConversationInferenceWorker
+from ac_platform.conversation_intelligence.provider_lane_models import ProviderLaneState
 from ac_platform.conversation_intelligence.provider_lanes import (
     configure_provider_lanes,
     read_provider_queue,
 )
 from ac_platform.conversation_intelligence.storage import PrivateLocalRecordingStorage
-from ac_platform.conversation_intelligence.worker import OfflineConversationWorker
+from ac_platform.conversation_intelligence.worker import OfflineConversationWorker, Work
 from ac_platform.outbox.models import Job, JobStatus
 from ac_platform.outbox.repository import JobRepository, RecoveryStateRepository
 from tests.database.conversation_harness import conversation_harness
@@ -132,11 +134,11 @@ def _local_worker(
 
 
 def _provider_worker(
-    sessions: async_sessionmaker[AsyncSession], root: Path
+    sessions: async_sessionmaker[AsyncSession], root: Path, *, cap: int | None = None
 ) -> ConversationInferenceWorker:
     broker: Any = object()  # claims never reach the broker; nothing is dispatched
     return ConversationInferenceWorker(
-        sessions, PrivateLocalRecordingStorage(root / "provider-objects"), broker
+        sessions, PrivateLocalRecordingStorage(root / "provider-objects"), broker, org_lane_cap=cap
     )
 
 
@@ -218,6 +220,100 @@ def test_single_lane_preserves_tenant_turns_and_fifo(
     run(scenario())
 
 
+def test_single_lane_claims_with_live_orphan_and_forgets_turns_on_restart(
+    postgres_harness: Engine, tmp_path: Path
+) -> None:
+    async def scenario() -> None:
+        engine, bulk_org, other_org, generation = await _two_orgs(postgres_harness)
+        try:
+            sessions = async_sessionmaker(engine, expire_on_commit=False)
+            bulk, (other,) = await _queue(
+                sessions,
+                kind=INFERENCE_JOB,
+                generation=generation,
+                bulk_tenant=bulk_org.tenant_id,
+                single_tenant=other_org.tenant_id,
+                bulk_count=3,
+            )
+            async with sessions.begin() as database:
+                await configure_provider_lanes(database, provider_consumers=1, max_lanes_per_org=1)
+                # A stale persisted turn must have no effect on an inactive cap.
+                await database.execute(
+                    update(ProviderLaneState).values(recent_tenants=[str(bulk_org.tenant_id)])
+                )
+            worker = _provider_worker(sessions, tmp_path)
+            orphan = await worker.claim()
+            assert orphan is not None and orphan.job_id == bulk[0]
+
+            # A restart forgets the turn and claims the next FIFO job even
+            # while the previous worker's durable lease is still unexpired.
+            restarted = _provider_worker(sessions, tmp_path)
+            successor = await restarted.claim()
+            assert successor is not None and successor.job_id == bulk[1]
+            next_turn = await restarted.claim()
+            assert next_turn is not None and next_turn.job_id == other
+            async with sessions() as database:
+                assert await database.scalar(
+                    select(Job.leased_until > func.now()).where(Job.id == orphan.job_id)
+                ) is True
+                assert await database.scalar(select(ProviderLaneState.recent_tenants)) == [
+                    str(bulk_org.tenant_id)
+                ]
+        finally:
+            await engine.dispose()
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("cap", [None, 4])
+def test_pause_racing_claim_requeues_only_with_active_cap(
+    postgres_harness: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cap: int | None
+) -> None:
+    async def scenario() -> None:
+        engine, bulk_org, other_org, generation = await _two_orgs(postgres_harness)
+        try:
+            sessions = async_sessionmaker(engine, expire_on_commit=False)
+            (job_id,), _ = await _queue(
+                sessions,
+                kind=INFERENCE_JOB,
+                generation=generation,
+                bulk_tenant=bulk_org.tenant_id,
+                single_tenant=other_org.tenant_id,
+                bulk_count=1,
+                single_count=0,
+            )
+            worker = _provider_worker(sessions, tmp_path, cap=cap)
+            seen: list[Work] = []
+
+            async def pause_after_claim(work: Work) -> None:
+                seen.append(work)
+                raise ConversationExecutionPaused
+
+            monkeypatch.setattr(worker, "_dispatch", pause_after_claim)
+            assert await worker.run_once()
+            async with sessions() as database:
+                job = await database.get(Job, job_id)
+                assert job is not None
+                assert job.dispatch_started_at is None
+                if cap is None:
+                    assert job.status == JobStatus.LEASED.value
+                    assert job.lease_token == seen[0].lease_token
+                    assert job.attempt_count == 1
+                else:
+                    assert job.status == JobStatus.QUEUED.value
+                    assert job.lease_token is None
+                    assert job.leased_until is None
+                    assert job.attempt_count == 0
+            if cap is not None:
+                resumed = await worker.claim()
+                assert resumed is not None and resumed.job_id == job_id
+                assert resumed.lease_token != seen[0].lease_token
+        finally:
+            await engine.dispose()
+
+    run(scenario())
+
+
 @pytest.mark.parametrize("separate_workers", [False, True])
 def test_six_lanes_cap_one_org_and_release_on_expiry(
     postgres_harness: Engine, tmp_path: Path, separate_workers: bool
@@ -238,10 +334,10 @@ def test_six_lanes_cap_one_org_and_release_on_expiry(
                 bulk_count=8,
                 single_count=2,
             )
-            worker = _provider_worker(sessions, tmp_path)
+            worker = _provider_worker(sessions, tmp_path, cap=4)
             peer = (
                 _provider_worker(
-                    async_sessionmaker(second_engine, expire_on_commit=False), tmp_path
+                    async_sessionmaker(second_engine, expire_on_commit=False), tmp_path, cap=4
                 )
                 if separate_workers
                 else worker
@@ -313,7 +409,7 @@ def test_uncommitted_renewal_cannot_free_an_org_slot(
                 bulk_count=2,
                 single_count=0,
             )
-            worker = _provider_worker(sessions, tmp_path)
+            worker = _provider_worker(sessions, tmp_path, cap=1)
             work = await worker.claim()
             assert work is not None
             async with sessions.begin() as database:
@@ -332,6 +428,110 @@ def test_uncommitted_renewal_cannot_free_an_org_slot(
                 )
                 assert await asyncio.wait_for(worker.claim(), timeout=2) is None
             assert await worker.claim() is None
+        finally:
+            await engine.dispose()
+
+    run(scenario())
+
+
+@pytest.mark.parametrize(("dispatched", "expired"), [(False, False), (True, False), (True, True)])
+def test_idle_lease_keeps_slot_while_locked_and_is_recovered_after_worker_dies(
+    postgres_harness: Engine, tmp_path: Path, dispatched: bool, expired: bool
+) -> None:
+    async def scenario() -> None:
+        engine, bulk_org, other_org, generation = await _two_orgs(postgres_harness)
+        try:
+            sessions = async_sessionmaker(engine, expire_on_commit=False)
+            bulk, _ = await _queue(
+                sessions,
+                kind=INFERENCE_JOB,
+                generation=generation,
+                bulk_tenant=bulk_org.tenant_id,
+                single_tenant=other_org.tenant_id,
+                bulk_count=5,
+                single_count=0,
+            )
+            worker = _provider_worker(sessions, tmp_path, cap=4)
+            claimed = [await worker.claim() for _ in range(4)]
+            assert [work.job_id for work in claimed if work is not None] == bulk[:4]
+            assert await worker.claim() is None
+            async with sessions.begin() as database:
+                stale_time = func.now() - timedelta(minutes=3)
+                lease = update(Job).where(Job.id == bulk[0]).values(updated_at=stale_time)
+                if dispatched:
+                    lease = lease.values(
+                        dispatch_started_at=stale_time,
+                        provider_idempotency_key="synthetic-effect",
+                    )
+                if expired:
+                    lease = lease.values(leased_until=func.now() - timedelta(seconds=1))
+                await database.execute(lease)
+            async with sessions.begin() as dispatch:
+                # The provider phase holds the job lock while it is live.
+                await dispatch.execute(select(Job.id).where(Job.id == bulk[0]).with_for_update())
+                assert await asyncio.wait_for(worker.claim(), timeout=2) is None
+
+            # A lost process drops the job lock, allowing recovery whether
+            # the durable lease has expired or only the idle window has passed.
+            successor = await worker.claim()
+            assert successor is not None
+            if dispatched:
+                assert successor.job_id == bulk[4]
+                async with sessions() as database:
+                    dead = await database.get(Job, bulk[0])
+                    assert dead is not None and dead.status == JobStatus.DEAD_LETTER.value
+                    assert dead.delivery_ambiguous_at is not None
+                    assert dead.provider_idempotency_key == "synthetic-effect"
+            else:
+                assert successor.job_id == bulk[0]
+                first = claimed[0]
+                assert first is not None and successor.lease_token != first.lease_token
+        finally:
+            await engine.dispose()
+
+    run(scenario())
+
+
+def test_each_claim_retires_at_most_eight_expired_provider_leases(
+    postgres_harness: Engine, tmp_path: Path
+) -> None:
+    async def scenario() -> None:
+        engine, bulk_org, other_org, generation = await _two_orgs(postgres_harness)
+        try:
+            sessions = async_sessionmaker(engine, expire_on_commit=False)
+            bulk, _ = await _queue(
+                sessions,
+                kind=INFERENCE_JOB,
+                generation=generation,
+                bulk_tenant=bulk_org.tenant_id,
+                single_tenant=other_org.tenant_id,
+                bulk_count=11,
+                single_count=0,
+            )
+            async with sessions.begin() as database:
+                await database.execute(
+                    update(Job).where(Job.id.in_(bulk[:10])).values(
+                        status=JobStatus.LEASED.value,
+                        lease_token=uuid4(),
+                        leased_until=func.now() - timedelta(seconds=1),
+                        updated_at=Job.created_at,
+                        attempt_count=1,
+                    )
+                )
+            worker = _provider_worker(sessions, tmp_path, cap=4)
+            first = await worker.claim()
+            assert first is not None and first.job_id == bulk[0]
+            async with sessions() as database:
+                expired = await database.scalar(
+                    select(func.count()).select_from(Job).where(Job.leased_until <= func.now())
+                )
+                assert expired == 2
+            second = await worker.claim()
+            assert second is not None and second.job_id == bulk[1]
+            async with sessions() as database:
+                assert not await database.scalar(
+                    select(func.count()).select_from(Job).where(Job.leased_until <= func.now())
+                )
         finally:
             await engine.dispose()
 
