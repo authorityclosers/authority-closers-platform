@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import parse_qs, urlparse
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -129,6 +129,10 @@ class FakeCloud:
 
     async def delete_template(self, waba_id: str, token: str, *, name: str) -> None:
         FakeCloud.templates_at_meta = [t for t in FakeCloud.templates_at_meta if t["name"] != name]
+
+
+def _fake_api(cfg: cloud.WhatsAppConfig) -> cloud.Cloud:
+    return cast(cloud.Cloud, FakeCloud(cfg))
 
 
 WELCOME = {
@@ -470,7 +474,7 @@ def test_whatsapp_conversations_from_connect_to_sla(
             sent_before = len(FakeCloud.sent)
             async with setup.sessions() as db, db.begin():
                 assert (
-                    await inbox.first_replies(db, cfg, FakeCloud(cfg), now=datetime.now(UTC)) == 1
+                    await inbox.first_replies(db, cfg, _fake_api(cfg), now=datetime.now(UTC)) == 1
                 )
             assert FakeCloud.sent[sent_before:] == [
                 {
@@ -482,7 +486,7 @@ def test_whatsapp_conversations_from_connect_to_sla(
             ]
             async with setup.sessions() as db, db.begin():
                 assert (
-                    await inbox.first_replies(db, cfg, FakeCloud(cfg), now=datetime.now(UTC)) == 0
+                    await inbox.first_replies(db, cfg, _fake_api(cfg), now=datetime.now(UTC)) == 0
                 )
 
             # A message at night gets the after-hours reply, once.
@@ -524,7 +528,7 @@ def test_whatsapp_conversations_from_connect_to_sla(
             for expected in (1, 0):
                 async with setup.sessions() as db, db.begin():
                     assert (
-                        await inbox.out_of_hours_replies(db, cfg, FakeCloud(cfg), now=night)
+                        await inbox.out_of_hours_replies(db, cfg, _fake_api(cfg), now=night)
                         == expected
                     )
             assert FakeCloud.sent[-1] == {"to": CALLER, "text": "Thanks! We'll reply when we open."}
@@ -579,10 +583,10 @@ def test_whatsapp_conversations_from_connect_to_sla(
             assert all(b.tokens == ["fcm-token-1"] for b in breaches)
             # Managers on a screen see the same two, the longest late first.
             async with setup.sessions() as db:
-                late = await sla.late_now(db, tenant, now=later)
-            assert {item.lead_name for item in late} == {"Kiran Rao", "Meera Shah"}
-            assert all(item.minutes_late >= 1 for item in late)
-            assert all(item.owner_person_id == setup.state.person_id for item in late)
+                late_leads = await sla.late_now(db, tenant, now=later)
+            assert {item.lead_name for item in late_leads} == {"Kiran Rao", "Meera Shah"}
+            assert all(item.minutes_late >= 1 for item in late_leads)
+            assert all(item.owner_person_id == setup.state.person_id for item in late_leads)
             async with setup.sessions() as db, db.begin():
                 assert await sla.find_breaches(db, now=later + timedelta(minutes=1)) == []
             async with httpx.AsyncClient(
@@ -829,7 +833,7 @@ def test_every_new_lead_gets_the_first_reply_once_a_manager_confirms_people_agre
                 )
             async with setup.sessions() as db, db.begin():
                 assert (
-                    await inbox.first_replies(db, cfg, FakeCloud(cfg), now=datetime.now(UTC)) == 2
+                    await inbox.first_replies(db, cfg, _fake_api(cfg), now=datetime.now(UTC)) == 2
                 )
             assert sorted(item["to"] for item in FakeCloud.sent) == [
                 "919811100022",
@@ -837,7 +841,7 @@ def test_every_new_lead_gets_the_first_reply_once_a_manager_confirms_people_agre
             ]
             async with setup.sessions() as db, db.begin():
                 assert (
-                    await inbox.first_replies(db, cfg, FakeCloud(cfg), now=datetime.now(UTC)) == 0
+                    await inbox.first_replies(db, cfg, _fake_api(cfg), now=datetime.now(UTC)) == 0
                 )
         finally:
             await setup.engine.dispose()
@@ -1022,7 +1026,7 @@ def test_team_members_and_the_not_leads_list_never_become_leads(
                 for index, sender in enumerate((member, partner, old, former, stranger)):
                     body, headers = _signed(
                         _inbound(
-                            f"wamid.NL{index}", "Hello", now + timedelta(seconds=index), sender
+                            f"wamid.NL{index}", "Hello", now - timedelta(seconds=10 - index), sender
                         )
                     )
                     got = await client.post(
@@ -1043,6 +1047,152 @@ def test_team_members_and_the_not_leads_list_never_become_leads(
                 assert threads["Old Lead"]["leadId"] == str(existing_id)
                 chats = (await client.get(f"{BASE}/chats")).json()["threads"]
                 assert sorted(t["notLead"] for t in chats if t["notLead"]) == ["list", "team"]
+
+                # Teammates and partners have separate threads per connected number.
+                partner_chat = f"{BASE}/whatsapp/chats/{number_id}/{partner}"
+                member_chat = f"{BASE}/whatsapp/chats/{number_id}/{member}"
+                assert (await client.get(partner_chat)).json()["messages"][0]["text"] == "Hello"
+                assert (
+                    await client.get(f"{BASE}/whatsapp/chats/{number_id}/{old}")
+                ).status_code == 404
+                another_number = uuid4()
+                async with setup.sessions() as db, db.begin():
+                    await db.execute(
+                        update(Membership)
+                        .where(Membership.person_id == setup.state.person_id)
+                        .values(role="member")
+                    )
+                    row = await db.get(LeadWhatsAppNumber, UUID(number_id))
+                    assert row is not None
+                    row.config = {
+                        **row.config,
+                        "dispatch_policy": {"mode": "MANUAL_ONLY", "paused": True},
+                    }
+                    db.add(
+                        LeadWhatsAppNumber(
+                            id=another_number,
+                            tenant_id=tenant,
+                            waba_id=WABA_ID,
+                            phone_number_id="10002",
+                            display_number="+91 80000 00001",
+                            status="active",
+                            config={},
+                            token=cloud.seal(
+                                cfg, "fake-business-token", phone_number_id="10002", what="token"
+                            ),
+                            connected_by_person_id=setup.state.person_id,
+                            created_at=now,
+                            updated_at=now,
+                        )
+                    )
+                    await db.flush()
+                    db.add(
+                        LeadWhatsAppMessage(
+                            id=uuid4(),
+                            tenant_id=tenant,
+                            number_id=another_number,
+                            wa_id=member,
+                            direction="in",
+                            kind="text",
+                            body="Hi from the other number",
+                            status="received",
+                            meta_time=now,
+                            created_at=now,
+                        )
+                    )
+                    old_time = now - timedelta(hours=25)
+                    await db.execute(
+                        update(LeadWhatsAppMessage)
+                        .where(
+                            LeadWhatsAppMessage.wa_id == member,
+                            LeadWhatsAppMessage.number_id == UUID(number_id),
+                        )
+                        .values(meta_time=old_time, created_at=old_time)
+                    )
+
+                chats = (await client.get(f"{BASE}/chats")).json()["threads"]
+                team_rows = [item for item in chats if item.get("waId")]
+                assert {
+                    (item["accountId"], item["waId"], item["windowOpen"]) for item in team_rows
+                } == {
+                    (number_id, member, False),
+                    (number_id, partner, True),
+                    (str(another_number), member, True),
+                }
+                assert len({item["key"] for item in team_rows}) == 3
+                older = await client.get(member_chat)
+                assert older.json()["windowOpen"] is False
+                assert [msg["text"] for msg in older.json()["messages"]] == ["Hello"]
+
+                reply = {"commandId": str(uuid4()), "text": "Hi, how can I help?"}
+                closed = await client.post(member_chat, json=reply, headers=WRITE)
+                assert (
+                    closed.status_code == 409
+                    and "needs an approved template" in closed.json()["detail"]
+                )
+                assert (await client.post(partner_chat, json=reply)).status_code == 403
+                assert (
+                    await client.post(
+                        f"{BASE}/whatsapp/chats/{another_number}/{partner}",
+                        json=reply,
+                        headers=WRITE,
+                    )
+                ).status_code == 404
+
+                with monkeypatch.context() as policy:
+                    policy.setenv("AC_WHATSAPP_DISPATCH_POLICY_ON", "1")
+                    policy.setenv("AC_WHATSAPP_STOP_FILE", str(tmp_path / "not-stopped"))
+                    paused = await client.post(partner_chat, json=reply, headers=WRITE)
+                    assert (
+                        paused.status_code == 409 and "Sends are paused" in paused.json()["detail"]
+                    )
+                    assert not FakeCloud.sent
+                    assert len((await client.get(partner_chat)).json()["messages"]) == 1
+
+                    async with setup.sessions() as db, db.begin():
+                        row = await db.get(LeadWhatsAppNumber, UUID(number_id))
+                        assert row is not None
+                        row.config = {
+                            **row.config,
+                            "dispatch_policy": {"mode": "MANUAL_ONLY", "paused": False},
+                        }
+
+                    sent = await client.post(partner_chat, json=reply, headers=WRITE)
+                    assert sent.status_code == 200, sent.text
+                    thread = sent.json()
+                    assert thread["windowOpen"] and not thread["templates"]
+                    assert [(m["direction"], m["text"]) for m in thread["messages"]] == [
+                        ("in", "Hello"),
+                        ("out", reply["text"]),
+                    ]
+                    message = thread["messages"][-1]
+                    assert message["status"] == "sent" and message["by"]
+                    assert (
+                        await client.post(partner_chat, json=reply, headers=WRITE)
+                    ).status_code == 200
+                    assert FakeCloud.sent == [{"to": partner, "text": reply["text"]}]
+
+                async with setup.sessions() as db:
+                    saved_reply = await db.get(LeadWhatsAppMessage, UUID(message["id"]))
+                    assert saved_reply is not None
+                    assert saved_reply.lead_id is None
+                    assert saved_reply.sent_by_person_id == setup.state.person_id
+
+                for status in ("delivered", "read"):
+                    content, headers = _signed(_status("wamid.OUT1", status, datetime.now(UTC)))
+                    acknowledged = await client.post(
+                        f"{BASE}/whatsapp/webhook", content=content, headers=headers
+                    )
+                    assert acknowledged.status_code == 200
+                    assert (await client.get(partner_chat)).json()["messages"][-1][
+                        "status"
+                    ] == status
+                async with setup.sessions() as db, db.begin():
+                    await db.execute(
+                        update(Membership)
+                        .where(Membership.person_id == setup.state.person_id)
+                        .values(role="admin")
+                    )
 
             async with setup.sessions() as db:
                 kept = {
@@ -1084,9 +1234,9 @@ def test_team_members_and_the_not_leads_list_never_become_leads(
                 )
             async with setup.sessions() as db, db.begin():
                 assert (
-                    await inbox.first_replies(db, cfg, FakeCloud(cfg), now=datetime.now(UTC)) == 1
+                    await inbox.first_replies(db, cfg, _fake_api(cfg), now=datetime.now(UTC)) == 1
                 )
-            assert [item["to"] for item in FakeCloud.sent] == ["919811100099"]
+            assert [item["to"] for item in FakeCloud.sent] == [partner, "919811100099"]
         finally:
             await setup.engine.dispose()
 

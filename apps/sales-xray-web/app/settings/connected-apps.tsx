@@ -674,7 +674,11 @@ function TestForm({
             value={values.to ?? ""}
             onChange={(event) => set("to", event.target.value)}
           />
-          <small>Meta&rsquo;s hello_world message goes to this number.</small>
+          <small>
+            If this phone messaged the connected number in the last 24 hours, it
+            gets a short test message. Otherwise WhatsApp needs an approved
+            message template.
+          </small>
         </label>
       ) : null}
       {offer.needs.includes("message") ? (

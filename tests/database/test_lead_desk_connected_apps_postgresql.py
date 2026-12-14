@@ -13,7 +13,7 @@ Members can't see or run any of it.
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -30,11 +30,12 @@ from ac_platform.lead_desk.models import (
     LeadSource,
     LeadWhatsAppMessage,
     LeadWhatsAppNumber,
+    LeadWhatsAppTemplate,
 )
 from ac_platform.lead_desk.social import graph
 from ac_platform.lead_desk.store import LeadDesk, Viewer
 from ac_platform.lead_desk.whatsapp import cloud
-from ac_platform.tenancy.models import Membership
+from ac_platform.tenancy.models import Membership, Tenant
 from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_conversation_submission_http_postgresql import ORIGIN, _setup
@@ -370,7 +371,9 @@ def test_connected_apps_health_and_real_tests(
                 no_template = await http.post(
                     f"{BASE}/whatsapp/test", json={"to": "+91 98765 43210"}, headers=WRITE
                 )
-                assert no_template.status_code == 409  # no hello_world, no chat in 24 h
+                assert no_template.status_code == 409
+                assert no_template.json()["detail"] == connected_apps.WA_TEST_NEEDS_TEMPLATE
+                assert not FakeCloud.sent
                 async with setup.sessions() as db, db.begin():
                     number = await db.scalar(select(LeadWhatsAppNumber))
                     assert number is not None
@@ -395,7 +398,9 @@ def test_connected_apps_health_and_real_tests(
                 )
                 assert sent.status_code == 200, sent.text
                 assert sent.json()["status"] == "waiting"
-                assert FakeCloud.sent == [{"to": "919876543210", "text": connected_apps.TEST_TEXT}]
+                assert FakeCloud.sent == [
+                    {"to": "919876543210", "text": connected_apps.WA_TEST_TEXT}
+                ]
                 wa_test = sent.json()["testId"]
                 async with setup.sessions() as db, db.begin():
                     await db.execute(
@@ -407,6 +412,22 @@ def test_connected_apps_health_and_real_tests(
                 assert delivered["status"] == "passed" and delivered["words"].startswith(
                     "Delivered."
                 )
+                async with setup.sessions() as db, db.begin():
+                    await db.execute(
+                        update(LeadWhatsAppMessage)
+                        .where(LeadWhatsAppMessage.id == wa_test.removeprefix("wa-"))
+                        .values(
+                            status="failed",
+                            status_at=datetime.now(UTC),
+                            error_code="131026",
+                            error_title="Meta's technical delivery error",
+                        )
+                    )
+                failure = (await http.get(f"{BASE}/tests/{wa_test}")).json()
+                assert failure["words"] == "This number can't get WhatsApp messages."
+                health = (await http.get(f"{BASE}/health")).json()
+                wa_health = next(card for card in health["apps"] if card["app"] == "whatsapp")
+                assert wa_health["lastError"]["words"] == failure["words"]
                 assert (
                     await http.post(f"{BASE}/whatsapp/test", json={"to": "12"}, headers=WRITE)
                 ).status_code == 422
@@ -473,6 +494,197 @@ def test_connected_apps_health_and_real_tests(
                 assert (await http.get(f"{BASE}/health")).status_code == 403
                 async with setup.sessions() as db:
                     assert await db.scalar(select(Lead.id).where(Lead.source_ref == TEST_LEAD))
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_whatsapp_tests_respect_the_sending_number_templates_and_guard(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name, value in WHATSAPP_ENV.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("AC_WHATSAPP_DISPATCH_POLICY_ON", "1")
+    monkeypatch.setenv("AC_WHATSAPP_STOP_FILE", str(tmp_path / "not-stopped"))
+    monkeypatch.setattr(cloud, "Cloud", FakeCloud)
+    FakeCloud.sent = []
+    cfg = cloud.config()
+    assert cfg is not None
+    recipient, unknown = "919010000011", "919010000022"
+    sending, other = uuid4(), uuid4()
+    accounts = {sending: "55500001", other: "55500002"}
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            await _organisation(setup)
+            settings = setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()})
+            install_connected_apps_http(
+                setup.app, RouteContext(settings, setup.require_actor, setup.sessions)
+            )
+            tenant, actor = setup.state.tenant_id, setup.state.person_id
+            now = datetime.now(UTC)
+
+            def template(
+                number_id: UUID,
+                name: str,
+                words: str,
+                *,
+                language: str = "en",
+                status: str = "APPROVED",
+                category: str = "UTILITY",
+            ) -> LeadWhatsAppTemplate:
+                return LeadWhatsAppTemplate(
+                    id=uuid4(),
+                    tenant_id=tenant,
+                    number_id=number_id,
+                    waba_id=accounts[number_id],
+                    name=name,
+                    language=language,
+                    category=category,
+                    status=status,
+                    components=[{"type": "BODY", "text": words}],
+                    synced_at=now,
+                    created_at=now,
+                    updated_at=now,
+                )
+
+            async with setup.sessions() as db, db.begin():
+                for number_id, phone_id in ((sending, "10001"), (other, "10002")):
+                    db.add(
+                        LeadWhatsAppNumber(
+                            id=number_id,
+                            tenant_id=tenant,
+                            waba_id=accounts[number_id],
+                            phone_number_id=phone_id,
+                            display_number="+91 80000 00000",
+                            status="active",
+                            config={"dispatch_policy": {"mode": "MANUAL_ONLY", "paused": False}},
+                            token=cloud.seal(
+                                cfg, "fake-business-token", phone_number_id=phone_id, what="token"
+                            ),
+                            connected_by_person_id=actor,
+                            created_at=now,
+                            updated_at=now,
+                        )
+                    )
+                await db.flush()
+                desk = LeadDesk(db, Viewer(actor, tenant, "admin", "Admin"))
+                lead, _ = await desk.ingest(
+                    {"name": "Ravi Fictional", "phone": f"+{recipient}"},
+                    source="manual",
+                    source_ref="test-recipient",
+                    actor=actor,
+                )
+                assert lead is not None
+                db.add_all(
+                    [
+                        template(sending, "hello_world", "Hello World", language="en_US"),
+                        template(sending, "marketing", "New offer", category="MARKETING"),
+                        template(sending, "pending", "Still under review", status="PENDING"),
+                        template(sending, "receipt", "Order {{1}} with an unknown reference."),
+                        template(other, "other_account", "This belongs to the other account."),
+                        LeadWhatsAppMessage(
+                            id=uuid4(),
+                            tenant_id=tenant,
+                            number_id=other,
+                            wa_id=recipient,
+                            lead_id=lead.id,
+                            direction="in",
+                            kind="text",
+                            body="Hi from another chat",
+                            status="received",
+                            meta_time=now,
+                            created_at=now,
+                        ),
+                        LeadWhatsAppMessage(
+                            id=uuid4(),
+                            tenant_id=tenant,
+                            number_id=sending,
+                            wa_id=recipient,
+                            lead_id=lead.id,
+                            direction="in",
+                            kind="text",
+                            body="Delivered late",
+                            status="received",
+                            meta_time=now - timedelta(hours=25),
+                            created_at=now,
+                        ),
+                    ]
+                )
+                business = await db.get(Tenant, tenant)
+                assert business is not None
+                business.name = "Fictional Studio"
+
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as http:
+                http.cookies.set(setup.settings.session_cookie_name, setup.token)
+
+                async def send(to: str = recipient, number_id: UUID = sending) -> httpx.Response:
+                    return await http.post(
+                        f"{BASE}/whatsapp/test",
+                        json={"to": f"+{to}", "numberId": str(number_id)},
+                        headers=WRITE,
+                    )
+
+                absent = await send()
+                assert absent.status_code == 409
+                assert absent.json()["detail"] == connected_apps.WA_TEST_NEEDS_TEMPLATE
+                assert FakeCloud.sent == []
+
+                async with setup.sessions() as db, db.begin():
+                    db.add_all(
+                        [
+                            template(sending, "a_notification", "We've received your request."),
+                            template(sending, "later_notification", "A later utility template."),
+                            template(
+                                sending, "lead_welcome", "Hola {{1}}, de {{2}}.", language="es"
+                            ),
+                        ]
+                    )
+                picked = await send()
+                assert picked.status_code == 200 and picked.json()["status"] == "waiting"
+                assert FakeCloud.sent[-1] == {
+                    "to": recipient,
+                    "template": "lead_welcome",
+                    "language": "es",
+                    "values": ["Ravi", "Fictional Studio"],
+                }
+                assert (await send(unknown)).status_code == 200
+                assert FakeCloud.sent[-1]["values"] == ["there", "Fictional Studio"]
+
+                async with setup.sessions() as db, db.begin():
+                    welcome = await db.scalar(
+                        select(LeadWhatsAppTemplate).where(
+                            LeadWhatsAppTemplate.number_id == sending,
+                            LeadWhatsAppTemplate.name == "lead_welcome",
+                        )
+                    )
+                    assert welcome is not None
+                    welcome.status = "PENDING"
+                assert (await send()).status_code == 200
+                assert FakeCloud.sent[-1] == {
+                    "to": recipient,
+                    "template": "a_notification",
+                    "language": "en",
+                    "values": [],
+                }
+
+                within = await send(number_id=other)
+                assert within.status_code == 200
+                assert FakeCloud.sent[-1] == {"to": recipient, "text": connected_apps.WA_TEST_TEXT}
+                assert len(FakeCloud.sent) == 4
+
+                async with setup.sessions() as db, db.begin():
+                    number = await db.get(LeadWhatsAppNumber, sending)
+                    assert number is not None
+                    number.config = {"dispatch_policy": {"mode": "MANUAL_ONLY", "paused": True}}
+                paused = await send()
+                assert paused.json()["status"] == "failed"
+                assert "Sends are paused" in paused.json()["words"]
+                assert len(FakeCloud.sent) == 4
         finally:
             await setup.engine.dispose()
 

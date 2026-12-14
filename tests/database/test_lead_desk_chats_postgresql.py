@@ -411,13 +411,32 @@ def test_attachments_stream_from_meta_and_stay_there(
                 body=None,
                 media={"id": MEDIA_ID, "mime_type": "image/jpeg"},
             )
+            team_photo = _wa(
+                rows,
+                tenant,
+                now,
+                kind="image",
+                body=None,
+                media={"id": MEDIA_ID, "mime_type": "image/jpeg"},
+            )
+            team_photo.lead_id, team_photo.wa_id = None, "919000000002"
+            outbound_only = _wa(
+                rows,
+                tenant,
+                now,
+                direction="out",
+                kind="image",
+                body=None,
+                media={"id": MEDIA_ID, "mime_type": "image/jpeg"},
+            )
+            outbound_only.lead_id, outbound_only.wa_id = None, "919000000003"
             words = _wa(rows, tenant, now - timedelta(minutes=2))
             file = _social(rows, tenant, now - timedelta(minutes=1), mid="m.file", kind="file")
             voice = _social(rows, tenant, now, mid="m.voice", kind="audio")
             elsewhere = _social(rows, tenant, now, mid="m.elsewhere", kind="file")
             gone = _social(rows, tenant, now, mid="m.gone", kind="image")
             async with setup.sessions() as db, db.begin():
-                db.add_all([photo, words, file, voice, elsewhere, gone])
+                db.add_all([photo, team_photo, outbound_only, words, file, voice, elsewhere, gone])
 
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
@@ -433,6 +452,11 @@ def test_attachments_stream_from_meta_and_stay_there(
                 assert shown.headers["x-content-type-options"] == "nosniff"
                 assert "sandbox" in shown.headers["content-security-policy"]
                 assert "fbsbx" not in shown.text and "number-token" not in str(shown.headers)
+
+                team_file = await client.get(f"{BASE}/media/whatsapp/{team_photo.id}")
+                assert team_file.status_code == 200 and team_file.content == PHOTO
+                no_chat = await client.get(f"{BASE}/media/whatsapp/{outbound_only.id}")
+                assert no_chat.status_code == 404
 
                 # An HTML file is never shown as a page: it downloads as plain bytes.
                 download = await client.get(f"{BASE}/media/messenger/{file.id}")

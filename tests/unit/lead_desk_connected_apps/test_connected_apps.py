@@ -8,12 +8,12 @@ from uuid import uuid4
 import pytest
 
 from ac_platform.lead_desk import connected_apps as apps
+from ac_platform.lead_desk.models import LeadSocialAccount, LeadWhatsAppTemplate
 
 
 def message(status: str, **more: Any) -> Any:
-    return SimpleNamespace(
-        id=uuid4(), status=status, status_at=datetime.now(UTC), error_title=None, **more
-    )
+    fields = {"error_title": None, "wamid": None, "error_code": None, **more}
+    return SimpleNamespace(id=uuid4(), status=status, status_at=datetime.now(UTC), **fields)
 
 
 def test_a_whatsapp_test_passes_at_delivered_and_says_why_it_failed() -> None:
@@ -29,7 +29,57 @@ def test_a_whatsapp_test_passes_at_delivered_and_says_why_it_failed() -> None:
     read = apps.whatsapp_view(message("read"))
     assert read.status == "passed" and [s.state for s in read.steps] == ["done"] * 3
     failed = apps.whatsapp_view(message("failed"))
-    assert failed.status == "failed" and failed.words == "WhatsApp didn't send it: refused."
+    assert failed.status == "failed" and failed.words == "WhatsApp couldn't send the message."
+    failure = apps.whatsapp_view(
+        message("failed", wamid="wamid.test", error_code="131047", error_title="Meta raw error")
+    )
+    assert (
+        failure.words == "More than 24 hours since their last message: send an approved template."
+    )
+    paused = apps.whatsapp_view(message("failed", error_title="Sends are paused for this number."))
+    assert paused.words == "Sends are paused for this number."
+
+
+@pytest.mark.parametrize(
+    ("name", "category", "body", "extra", "parts"),
+    [
+        ("hello_world", "UTILITY", "Hello World", [], None),
+        ("offer", "MARKETING", "Hi!", [], None),
+        ("ready", "UTILITY", "We received your message.", [], 0),
+        ("unknown", "UTILITY", "Hi {{1}}", [], None),
+        ("lead_welcome", "UTILITY", "Hi {{1}} from {{2}}!", [], 2),
+        ("lead_welcome", "UTILITY", "Hi {{1}}!", [], 1),
+        ("lead_welcome", "UTILITY", "Hi {{name}}!", [], None),
+        ("lead_welcome", "UTILITY", "Hi {{1}} from {{2}} on {{3}}!", [], None),
+        ("ready", "UTILITY", "Hi!", [{"type": "HEADER", "format": "IMAGE"}], None),
+        (
+            "ready",
+            "UTILITY",
+            "Hi!",
+            [{"type": "HEADER", "format": "TEXT", "text": "Hi {{1}}"}],
+            None,
+        ),
+        (
+            "ready",
+            "UTILITY",
+            "Hi!",
+            [
+                {
+                    "type": "BUTTONS",
+                    "buttons": [{"type": "URL", "url": "https://test.invalid/{{1}}"}],
+                }
+            ],
+            None,
+        ),
+    ],
+)
+def test_only_sendable_utility_templates_are_used(
+    name: str, category: str, body: str, extra: list[dict[str, Any]], parts: int | None
+) -> None:
+    template = LeadWhatsAppTemplate(
+        name=name, category=category, components=[{"type": "BODY", "text": body}, *extra]
+    )
+    assert apps._wa_test_template_parts(template) == parts
 
 
 def test_test_ids_are_strict() -> None:
@@ -212,7 +262,7 @@ def test_the_last_comment_says_what_became_of_it() -> None:
         values = {"error_title": None, "error_code": None, "meta_time": None, **more}
         return SimpleNamespace(reply_state=state, created_at=at, **values)
 
-    page = SimpleNamespace(config={})
+    page = LeadSocialAccount(config={})
     assert apps._comment_step(None, page, "messenger").words == "None yet."
     done = apps._comment_step(comment("replied"), page, "messenger")
     assert (done.state, done.words) == ("done", "Answered with a private message.")
@@ -235,7 +285,7 @@ def test_the_last_comment_says_what_became_of_it() -> None:
     )
     # A newer comment written as the Page itself shows instead, with how to test.
     later = (at + timedelta(minutes=1)).isoformat()
-    page_itself = SimpleNamespace(
+    page_itself = LeadSocialAccount(
         config={inbox.SKIP_KEY: {"at": later, "channel": "messenger", "why": "from_page"}}
     )
     shown = apps._comment_step(comment("replied"), page_itself, "messenger")
