@@ -49,7 +49,7 @@ def test_openai_returned_receipt_distinguishes_requested_and_reported_model(repo
         input_sha256="a" * 64,
     )
     receipt = _provider_returned_receipt(
-        result, idempotency_key="synthetic-key", run_id=uuid4(), stage="C5"
+        result, idempotency_key="synthetic-key", raw_blob_id=uuid4(), stage="C5"
     )
     assert receipt["model"] == "gpt-6-luna"
     assert receipt["reported_model"] == (

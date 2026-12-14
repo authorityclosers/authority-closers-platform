@@ -7,6 +7,7 @@ import hashlib
 import json
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 import httpx
@@ -261,7 +262,10 @@ def test_speech_mp3_is_mono_speech_mp3(tmp_path) -> None:
 
 def test_long_calls_are_planned_as_overlapping_parts() -> None:
     minute = 60_000
-    assert gemini_audio.plan_parts(15 * minute) == [(0, 15 * minute)]
+    assert gemini_audio.plan_parts(10 * minute - 1) == [(0, 10 * minute - 1)]
+    assert gemini_audio.plan_parts(10 * minute) == [(0, 10 * minute)]
+    assert gemini_audio.plan_parts(10 * minute + 1) == [(0, 315_000), (285_000, 315_001)]
+    assert gemini_audio.plan_parts(11 * minute + 30_000) == [(0, 630_000), (600_000, 90_000)]
     assert gemini_audio.plan_parts(25 * minute) == [
         (0, 10 * minute + 30_000),
         (10 * minute, 10 * minute + 30_000),
@@ -433,6 +437,7 @@ def test_long_audio_goes_as_parts_at_once_and_one_receipt(monkeypatch) -> None:
         result, duration_ms=22 * 60_000, source_sha256=g.quote.source.source_sha256
     )
     assert transcript["revision"] == result.response_sha256
+    assert transcript["provider_part_count"] == 3
     speakers = [s["speaker_id"] for s in transcript["segments"]]
     # The second part joins the first on its overlap (one voice matched, the other the one
     # left); the third part's overlap has nothing the second part heard, so its voice stays
@@ -456,18 +461,255 @@ def test_a_failed_part_fails_the_whole_transcription(monkeypatch) -> None:
         gemini_audio, "cut", lambda speech, offset, length: f"part-{offset}".encode()
     )
 
+    seen = []
+
     def handler(request):
         body = json.loads(request.read())
         piece = base64.b64decode(body["contents"][0]["parts"][0]["inline_data"]["data"])
-        if piece == b"part-600000":
+        seen.append(piece)
+        if piece != b"part-0":
             return httpx.Response(200, json=_response(finish="MAX_TOKENS"))
         return httpx.Response(200, json=_response())
 
     result = client(handler).transcribe(_grant(), AUDIO)
+    assert sorted(seen) == [b"part-0", b"part-600000", b"part-600000", b"part-885000"]
+    assert result.usage["promptTokenCount"] == 4 * 640
     with pytest.raises(ProviderError, match="gemini_audio_answer_too_long"):
         gemini_audio.gemini_audio_transcript(
             result, duration_ms=20 * 60_000, source_sha256=result.input_sha256
         )
+
+
+def test_max_tokens_retries_single_in_parts_and_splits_only_the_failed_part(monkeypatch) -> None:
+    speech = b"x" * (9 * 60 * gemini_audio.BYTES_PER_SECOND)
+    monkeypatch.setattr(gemini_audio, "speech_mp3", lambda _: speech)
+    monkeypatch.setattr(
+        gemini_audio, "cut", lambda _, offset, length: f"{offset}:{length}".encode()
+    )
+    seen = []
+    admissions = []
+    grant = _grant()
+    answers = {
+        b"0:157500": _turns(
+            ("A", "00:05", "00:08", "opening words"),
+            ("A", "02:10", "02:12", "first shared words"),
+            ("A", "02:25", "02:27", "second shared words"),
+        ),
+        b"127500:157500": _turns(
+            ("B", "00:17.5", "00:19.5", "second shared words"),
+            ("B", "00:02.5", "00:04.5", "first shared words"),
+            ("B", "02:17.5", "02:19.5", "third shared words"),
+        ),
+        b"255000:285000": _turns(
+            ("C", "00:10", "00:12", "third shared words"),
+            ("C", "00:25", "00:28", "closing words"),
+        ),
+    }
+
+    def handler(request):
+        body = json.loads(request.read())
+        piece = base64.b64decode(body["contents"][0]["parts"][0]["inline_data"]["data"])
+        if piece == speech:
+            piece = b"single"
+        seen.append(piece)
+        if piece in {b"single", b"0:285000"}:
+            # Gemini can reach its budget before it emits any text.
+            return httpx.Response(
+                200, json={**_response(), "candidates": [{"finishReason": "MAX_TOKENS"}]}
+            )
+        return httpx.Response(200, json=_response(answers[piece]))
+
+    result = client(handler, authorize=admissions.append).transcribe(grant, AUDIO)
+    assert admissions == [grant]
+    assert seen[0] == b"single"
+    assert sorted(seen[1:]) == sorted([b"0:285000", *answers])
+    assert [part["offset_ms"] for part in result.data["parts"]] == [0, 127_500, 255_000]
+    assert len(result.data["discarded"]) == 2
+    assert result.usage["promptTokenCount"] == 5 * 640
+    assert result.usage["candidatesTokenCount"] == 5 * 90
+    transcript = gemini_audio.gemini_audio_transcript(
+        result, duration_ms=9 * 60_000, source_sha256=result.input_sha256
+    )
+    assert transcript["provider_part_count"] == 3
+    assert [(s["start_ms"], s["text"], s["speaker_id"]) for s in transcript["segments"]] == [
+        (5_000, "opening words", "speaker_0"),
+        (130_000, "first shared words", "speaker_0"),
+        (145_000, "second shared words", "speaker_0"),
+        (265_000, "third shared words", "speaker_0"),
+        (280_000, "closing words", "speaker_0"),
+    ]
+
+
+def test_max_tokens_does_not_subdivide_past_the_part_cap(monkeypatch) -> None:
+    monkeypatch.setattr(gemini_audio, "MAX_PARTS", 2)
+    monkeypatch.setattr(gemini_audio, "speech_mp3", lambda _: SPEECH)
+    monkeypatch.setattr(gemini_audio, "speech_ms", lambda _: 11 * 60_000)
+    monkeypatch.setattr(gemini_audio, "cut", lambda _, offset, length: SPEECH)
+
+    result = client(lambda _: httpx.Response(200, json=_response(finish="MAX_TOKENS"))).transcribe(
+        _grant(), AUDIO
+    )
+    assert len(result.data["parts"]) == 2
+    assert result.usage["promptTokenCount"] == 2 * 640
+    assert gemini_audio.result_hit_token_limit(result)
+
+
+@pytest.mark.parametrize(("ceiling", "timeouts"), [(225, [170]), (500, [170, 150, 150])])
+def test_gemini_audio_recovery_requires_time_and_gets_a_fresh_wave(monkeypatch, ceiling, timeouts):
+    monkeypatch.setattr(gemini_audio, "speech_mp3", lambda _, **kwargs: SPEECH)
+    monkeypatch.setattr(gemini_audio, "speech_ms", lambda _: 9 * 60_000)
+    monkeypatch.setattr(gemini_audio, "cut", lambda _, offset, length, **kw: b"part")
+    clock = [0.0]
+    read_timeouts = []
+
+    def handler(request):
+        read_timeouts.append(request.extensions["timeout"]["read"])
+        if len(read_timeouts) == 1:
+            clock[0] = 155
+            return httpx.Response(200, json=_response(finish="MAX_TOKENS"))
+        return httpx.Response(200, json=_response())
+
+    adapter = client(handler)
+    monkeypatch.setattr(adapter, "_monotonic", lambda: clock[0])
+    result = adapter.transcribe(_grant(), AUDIO, broker_deadline=ceiling)
+    assert read_timeouts == timeouts
+    assert gemini_audio.result_hit_token_limit(result) is (len(timeouts) == 1)
+
+
+@pytest.mark.parametrize("failure", ["timeout", "http_503"])
+@pytest.mark.parametrize("failed_wave", [2, 3])
+def test_failed_gemini_recovery_preserves_token_limit_and_returned_usage(
+    monkeypatch, failure, failed_wave
+):
+    monkeypatch.setattr(gemini_audio, "speech_mp3", lambda _: SPEECH)
+    monkeypatch.setattr(gemini_audio, "speech_ms", lambda _: 9 * 60_000)
+    monkeypatch.setattr(
+        gemini_audio, "cut", lambda _, offset, length: f"{offset}:{length}".encode()
+    )
+
+    def handler(request):
+        body = json.loads(request.read())
+        piece = base64.b64decode(body["contents"][0]["parts"][0]["inline_data"]["data"])
+        failed_piece = b"0:285000" if failed_wave == 2 else b"0:157500"
+        if piece == failed_piece:
+            if failure == "timeout":
+                raise httpx.ReadTimeout("synthetic timeout")
+            return httpx.Response(503, json={})
+        truncated = piece == SPEECH or (failed_wave == 3 and piece == b"0:285000")
+        return httpx.Response(200, json=_response(finish="MAX_TOKENS" if truncated else "STOP"))
+
+    result = client(handler).transcribe(_grant(), AUDIO)
+    assert result.usage["promptTokenCount"] == (2 if failed_wave == 2 else 4) * 640
+    assert result.usage["candidatesTokenCount"] == (2 if failed_wave == 2 else 4) * 90
+    assert gemini_audio.result_hit_token_limit(result)
+    with pytest.raises(ProviderError, match=gemini_audio.ANSWER_TOO_LONG):
+        gemini_audio.gemini_audio_transcript(
+            result, duration_ms=9 * 60_000, source_sha256=result.input_sha256
+        )
+
+
+def test_gemini_retry_starts_with_smaller_requests(monkeypatch):
+    monkeypatch.setattr(gemini_audio, "speech_mp3", lambda _: SPEECH)
+    monkeypatch.setattr(gemini_audio, "speech_ms", lambda _: 9 * 60_000)
+    monkeypatch.setattr(
+        gemini_audio, "cut", lambda _, offset, length: f"{offset}:{length}".encode()
+    )
+    sent = []
+
+    def handler(request):
+        body = json.loads(request.read())
+        sent.append(base64.b64decode(body["contents"][0]["parts"][0]["inline_data"]["data"]))
+        return httpx.Response(200, json=_response())
+
+    result = client(handler).transcribe(_grant(), AUDIO, split_audio=True)
+    assert sorted(sent) == [b"0:285000", b"255000:285000"]
+    assert len(result.data["parts"]) == 2
+
+
+@pytest.mark.parametrize(("minutes", "parts"), [(85, 9), (140, 14)])
+def test_entire_long_audio_wave_has_concurrent_requests(monkeypatch, minutes, parts):
+    clock = [0.0]
+
+    def transcode(_, *, timeout):
+        assert timeout == gemini_audio.TRANSCODE_SECONDS
+        clock[0] += 210
+        return SPEECH
+
+    def cut(_, offset, length, *, timeout):
+        assert timeout >= 150
+        clock[0] += 1
+        return b"part"
+
+    monkeypatch.setattr(gemini_audio, "speech_mp3", transcode)
+    monkeypatch.setattr(gemini_audio, "speech_ms", lambda _: minutes * 60_000)
+    monkeypatch.setattr(gemini_audio, "cut", cut)
+    simultaneous_requests = threading.Barrier(parts)
+
+    def handler(request):
+        assert 149 < request.extensions["timeout"]["read"] <= 150
+        simultaneous_requests.wait(timeout=3)
+        return httpx.Response(200, json=_response())
+
+    adapter = client(handler)
+    monkeypatch.setattr(adapter, "_monotonic", lambda: clock[0])
+    result = adapter.transcribe(_grant(), AUDIO, broker_deadline=790)
+    assert len(result.data["parts"]) == parts
+    assert result.usage["promptTokenCount"] == parts * 640
+
+
+def test_audio_http_phases_use_remaining_parent_time(monkeypatch):
+    monkeypatch.setattr(gemini_audio, "speech_mp3", lambda _, **kwargs: SPEECH)
+    clock = [0.0]
+
+    def handler(request):
+        timeouts = request.extensions["timeout"]
+        trace = request.extensions["trace"]
+        clock[0] = 15
+        tls_options = {"timeout": 15}
+        trace("connection.start_tls.started", tls_options)
+        assert tls_options["timeout"] == timeouts["connect"] == 10
+        clock[0] = 21
+        trace("http11.send_request_body.started", {})
+        assert timeouts["write"] == 4
+        clock[0] = 23
+        trace("http11.receive_response_headers.started", {})
+        assert timeouts["read"] == 2
+        return httpx.Response(200, json=_response())
+
+    adapter = client(handler)
+    monkeypatch.setattr(adapter, "_monotonic", lambda: clock[0])
+    assert adapter.transcribe(_grant(), AUDIO, broker_deadline=25).data == _response()
+
+
+def test_legacy_multipart_answers_reproduce_their_original_checkpoint_shape() -> None:
+    result, source = _result(
+        {
+            "schema": gemini_audio.LEGACY_PARTS_SCHEMA,
+            "parts": [
+                {"offset_ms": 0, "response": _response(FIRST)},
+                {"offset_ms": 600_000, "response": _response(SECOND)},
+            ],
+        }
+    )
+    transcript = gemini_audio.gemini_audio_transcript(
+        result, duration_ms=20 * 60_000, source_sha256=source
+    )
+    assert "provider_part_count" not in transcript
+    assert transcript["segments"][-1]["start_ms"] > 600_000
+
+
+def test_audio_above_nine_minutes_still_uses_one_request_on_success(monkeypatch) -> None:
+    monkeypatch.setattr(gemini_audio, "speech_mp3", lambda _: SPEECH)
+    monkeypatch.setattr(gemini_audio, "speech_ms", lambda _: 10 * 60_000 - 1)
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(200, json=_response())
+
+    result = client(handler).transcribe(_grant(), AUDIO)
+    assert len(calls) == 1
+    assert result.data == _response()
 
 
 def test_a_flex_route_asks_flex_and_falls_back_once_to_standard(monkeypatch) -> None:

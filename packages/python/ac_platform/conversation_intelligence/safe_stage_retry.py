@@ -11,8 +11,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.audit.models import AuditEvent
+from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.application import ConversationConflict, utc
 from ac_platform.conversation_intelligence.checkpoints import content_hash
+from ac_platform.conversation_intelligence.failure_detail import PROVIDER_RESULT_VALIDATION_FAILED
 from ac_platform.conversation_intelligence.models import (
     ConversationInferenceTask,
     ConversationRecording,
@@ -26,6 +28,24 @@ if TYPE_CHECKING:
     from ac_platform.conversation_intelligence.inference import ServicePlan
 
 MAX_SOURCE_STAGE_ATTEMPTS = 3
+
+
+def provider_result_was_rejected(job: Job) -> bool:
+    """A returned Gemini transcription that exceeded the output token limit."""
+    receipt = job.provider_receipt
+    return (
+        isinstance(receipt, dict)
+        and receipt.get("schema") == "ac.sales-xray.provider-receipt/1"
+        and receipt.get("validation_state") == "provider_returned"
+        and receipt.get("provider") == "gemini"
+        and job.dispatch_started_at is not None
+        and job.provider_idempotency_key is not None
+        and receipt.get("idempotency_key") == job.provider_idempotency_key
+        and isinstance(job.failure_detail, dict)
+        and job.failure_detail.get("stage") == "C2"
+        and job.failure_detail.get("failure_code") == PROVIDER_RESULT_VALIDATION_FAILED
+        and job.failure_detail.get("code") == gemini_audio.ANSWER_TOO_LONG
+    )
 
 
 def predecessor_id(checkpoint: dict[str, Any]) -> UUID | None:
@@ -65,7 +85,7 @@ async def require_retry_predecessor(
     *,
     now: datetime,
 ) -> ConversationInferenceTask:
-    """Prove terminal ownership, transport evidence and a finite source lineage."""
+    """Prove terminal ownership, provider outcome and a finite source lineage."""
     first: ConversationInferenceTask | None = None
     seen: set[UUID] = set()
     current: UUID | None = run_id
@@ -95,11 +115,13 @@ async def require_retry_predecessor(
             or not job.external_side_effect
             or job.kind != "conversation.infer_provider.v1"
             or job.payload.get("run_id") != str(task.run_id)
-            or job.provider_receipt is not None
         ):
             raise ConversationConflict("The previous analysis still needs reconciliation.")
-        reconciled = False
-        if job.dispatch_started_at is not None:
+        rejected = job.provider_receipt is not None and provider_result_was_rejected(job)
+        if job.provider_receipt is not None and not rejected:
+            raise ConversationConflict("The previous analysis still needs reconciliation.")
+        reconciled = rejected
+        if job.dispatch_started_at is not None and not reconciled:
             from ac_platform.conversation_intelligence.provider_reconciliation import (
                 has_reconciled_c2_outcome,
             )

@@ -693,6 +693,7 @@ def build_job_failure_statement(
     retry_delay: timedelta = timedelta(0),
     last_error: str | None = None,
     ambiguous: bool = False,
+    preserve_dispatch: bool = False,
     dialect: str = "postgresql",
 ) -> Any:
     """Build a fenced failure acknowledgement with bounded retry scheduling."""
@@ -709,7 +710,7 @@ def build_job_failure_statement(
         values["last_error"] = last_error
     if ambiguous:
         values["delivery_ambiguous_at"] = func.now()
-    if not dead_letter and not ambiguous:
+    if not dead_letter and not ambiguous and not preserve_dispatch:
         # A provider returned an explicit retryable failure, so no external
         # effect is unresolved. Reset this attempt's pre-effect marker before
         # scheduling the automatic retry; crash-ambiguous paths never do this.
@@ -2083,6 +2084,7 @@ class JobRepository:
         now: datetime | None = None,
         permanent: bool = False,
         ambiguous: bool = False,
+        preserve_dispatch: bool = False,
     ) -> Job:
         row = await self._get_job(job)
         current_time = _as_utc(now or utc_now())
@@ -2104,6 +2106,7 @@ class JobRepository:
                 retry_delay=retry_delay,
                 last_error=sanitized_error,
                 ambiguous=ambiguous,
+                preserve_dispatch=preserve_dispatch,
                 dialect=_dialect_name(self._session) or "postgresql",
             )
         )
@@ -2128,7 +2131,7 @@ class JobRepository:
             row.available_at = current_time + retry_delay
         if ambiguous:
             row.delivery_ambiguous_at = current_time
-        if not dead_letter and not ambiguous:
+        if not dead_letter and not ambiguous and not preserve_dispatch:
             row.provider_idempotency_key = None
             row.dispatch_started_at = None
         row.updated_at = current_time

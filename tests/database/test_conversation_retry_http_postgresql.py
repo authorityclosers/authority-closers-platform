@@ -1,5 +1,6 @@
 """Real owner HTTP retry, journal, workers and races on disposable PostgreSQL."""
 
+import hashlib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -9,12 +10,18 @@ import httpx
 import pytest
 from sqlalchemy import literal, select
 
+from ac_platform.audit.models import AuditEvent
+from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.acquisition_models import (
     ConversationAcquisitionUsage,
     ConversationReportMinuteEvent,
 )
 from ac_platform.conversation_intelligence.acquisition_usage import acquisition_seconds
-from ac_platform.conversation_intelligence.checkpoints import build_checkpoint, content_hash
+from ac_platform.conversation_intelligence.checkpoints import (
+    build_checkpoint,
+    canonical,
+    content_hash,
+)
 from ac_platform.conversation_intelligence.inference import binding_for, verified_checkpoint
 from ac_platform.conversation_intelligence.inference_worker import ConversationInferenceWorker
 from ac_platform.conversation_intelligence.models import (
@@ -26,6 +33,7 @@ from ac_platform.conversation_intelligence.models import (
     ConversationRun,
 )
 from ac_platform.conversation_intelligence.processing_plan import ProcessingPlanScheduler
+from ac_platform.conversation_intelligence.providers import ProviderResult
 from ac_platform.outbox.models import Job
 from ac_platform.outbox.repository import RetryPolicy
 from tests.database.test_conversation_failure_observation_postgresql import (
@@ -55,16 +63,50 @@ def postgres_harness() -> Any:
     yield from _postgres_harness.__wrapped__()
 
 
-@pytest.mark.parametrize("cap", [1, 2])
+@pytest.mark.parametrize(
+    ("cap", "failure"),
+    [(1, "refusal"), (2, "refusal"), (2, "before_dispatch"), (2, "after_receipt")],
+)
 def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
-    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cap: int
+    postgres_harness: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    cap: int,
+    failure: str,
 ) -> None:
     import asyncio
 
+    invalid_answer = failure != "refusal"
+    expected_failed_calls = 3 if failure == "after_receipt" else 1
     monkeypatch.setattr(RetryPolicy, "delay_for_attempt", lambda *a, **k: timedelta(microseconds=1))
 
+    class TokenLimitBroker(ReportingBroker):
+        async def execute(self, reservation, payload, *, split_audio=False):
+            assert split_audio is (self.calls > 0)
+            self.calls += 1
+            data = {"candidates": [{"finishReason": "MAX_TOKENS"}]}
+            raw = canonical(data)
+            return ProviderResult(
+                "gemini",
+                reservation.quote.provider_model,
+                "synthetic-request",
+                hashlib.sha256(raw).hexdigest(),
+                raw,
+                data,
+                {"promptTokenCount": 30},
+                hashlib.sha256(payload).hexdigest(),
+            )
+
     async def exercise() -> None:
-        setup = await _setup(postgres_harness, tmp_path, gemini=True, c2_max_requests=cap)
+        setup = await _setup(
+            postgres_harness,
+            tmp_path,
+            gemini=True,
+            c2_max_requests=cap,
+            asr_provider="gemini" if invalid_answer else "elevenlabs",
+            funded=invalid_answer,
+            asr_cost_paise=10,
+        )
         # Keep the real byte/hash/receipt validation boundary; native decoding
         # returns an explicitly fictional one-second receipt in this fixture.
         setup.native.validate_source = ValidationFixtureRuntime().validate_source
@@ -75,7 +117,6 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                 _sign_in(setup, client)
                 path, submission = await _upload_for_read_test(setup, client)
                 await _reconcile(setup.sessions, setup.state)
-                import hashlib
                 from types import SimpleNamespace
 
                 progress = await client.get(path)
@@ -93,7 +134,7 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                 first_response = await client.post(
                     path + "/plan/quote", headers={"Origin": ORIGIN, "Idempotency-Key": "original"}
                 )
-                assert first_response.status_code == 201
+                assert first_response.status_code == 201, first_response.text
                 first = first_response.json()
 
                 async def accept(plan, key):
@@ -127,11 +168,45 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                 }
                 # Existing clients keep the original bounded task rows.
                 assert queued_body["stages"] == [{"stage": "C2", "state": "queued"}]
-                refusal = RefusalBroker(retry_after=0)
+                failed_broker = (
+                    TokenLimitBroker(_wav_one_second_48k())
+                    if invalid_answer
+                    else RefusalBroker(retry_after=0)
+                )
                 worker = ConversationInferenceWorker(
-                    setup.sessions, setup.runtime.storage, refusal, authority=setup.authority
+                    setup.sessions, setup.runtime.storage, failed_broker, authority=setup.authority
                 )
                 assert await worker.run_once()
+                if invalid_answer:
+
+                    async def expire(claim, expected_attempt):
+                        async with setup.sessions() as db, db.begin():
+                            leased = await db.get(Job, claim.job_id)
+                            assert leased.attempt_count == expected_attempt
+                            leased.leased_until = datetime.now(UTC) - timedelta(seconds=1)
+
+                    if failure == "before_dispatch":
+                        for expected_attempt in (2, 3):
+                            claim = await worker.claim()
+                            assert claim is not None
+                            await expire(claim, expected_attempt)
+                    else:
+                        assert await worker.run_once()
+                        claim = await worker.claim()
+                        assert claim is not None
+
+                        def crash_after_receipt(*args, **kwargs):
+                            raise RuntimeError("synthetic provider worker crash")
+
+                        with monkeypatch.context() as patch:
+                            patch.setattr(worker, "_save_raw", crash_after_receipt)
+                            with pytest.raises(
+                                RuntimeError, match="synthetic provider worker crash"
+                            ):
+                                await worker._dispatch(claim)
+                        await expire(claim, 3)
+                    assert not await worker.run_once()
+                    assert failed_broker.calls == expected_failed_calls
                 scheduler = ProcessingPlanScheduler(setup.sessions, setup.authority)
                 await _make_due(setup, UUID(first["id"]))
                 assert await scheduler.step()
@@ -149,6 +224,26 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                     original_job = await db.get(Job, original.job_id)
                     original_intent = original.intent
                     dispatch = original_job.dispatch_started_at
+                    if invalid_answer:
+                        assert (
+                            original_job.provider_receipt["validation_state"] == "provider_returned"
+                        )
+                        assert original_job.failure_detail["failure_code"] == (
+                            "conversation_provider_result_validation_failed"
+                        )
+                        assert original_job.failure_detail["code"] == gemini_audio.ANSWER_TOO_LONG
+                        assert original_job.status == "dead_letter"
+                        assert original_job.delivery_ambiguous_at is None
+                        recovery = await db.scalar(
+                            select(AuditEvent).where(
+                                AuditEvent.action == "conversation.provider_job_recovery_required",
+                                AuditEvent.resource_id == str(original_job.id),
+                            )
+                        )
+                        original_run = await db.get(ConversationRun, original.run_id)
+                        assert recovery.occurred_at == original_run.completed_at
+                    else:
+                        assert original_job.provider_receipt is None
                     assert (
                         await acquisition_seconds(
                             db, tenant_id=usage.tenant_id, person_id=usage.person_id
@@ -200,7 +295,7 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                             )
                         )
                         assert len(plans) == 1
-                    assert refusal.calls == 1
+                    assert failed_broker.calls == 1
                     return
                 # Two tabs retry the same key. Both recover the same durable
                 # plan; no extra source reservation, task or provider send.
@@ -234,6 +329,7 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                     live = (await client.get(path)).json()
                     observed_stages.add(live["current_stage"])
                     assert live["has_report"] == (live["terminal_state"] == "done")
+                assert broker.split_audio_calls == int(invalid_answer)
                 assert {"C4", "C5", "C6"} <= observed_stages
                 progress = (await client.get(path)).json()
                 assert (progress["run_state"], progress["minute_state"]) == ("done", "delivered")
@@ -275,8 +371,10 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                     retained = await db.get(ConversationInferenceTask, original.run_id)
                     job = await db.get(Job, original.job_id)
                     assert retained.intent == original_intent and retained.state == "uncertain"
-                    assert job.dispatch_started_at == dispatch and job.attempt_count == 1
-                assert broker.calls == 3 and refusal.calls == 1
+                    assert job.dispatch_started_at == dispatch
+                    assert job.attempt_count == (3 if invalid_answer else 1)
+                    assert job.provider_receipt == original_job.provider_receipt
+                assert broker.calls == 3 and failed_broker.calls == expected_failed_calls
 
                 # Fictional, never-dispatched history rows push the real
                 # selected runs/checkpoints outside both recent windows. The
@@ -388,7 +486,7 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                 assert len(archived.json()["stages"]) == 128
                 assert archived.json()["stage_progress"] == progress["stage_progress"]
                 assert archived.json()["terminal_state"] == "done"
-                assert broker.calls == 3 and refusal.calls == 1
+                assert broker.calls == 3 and failed_broker.calls == expected_failed_calls
         finally:
             await setup.engine.dispose()
 

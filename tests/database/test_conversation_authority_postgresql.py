@@ -23,6 +23,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from ac_platform.application.settings import Settings
+from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.activation_contract import (
     AcquisitionProviderPolicy,
     AcquisitionStagePolicy,
@@ -147,6 +148,14 @@ def _provider(
     )
 
 
+def _asr_route(provider: str) -> tuple[str, str]:
+    if provider == "gemini":
+        return gemini_audio.MODEL, gemini_audio.URL.format(model=gemini_audio.MODEL)
+    if provider == "deepgram":
+        return "nova-3", "https://api.deepgram.com/v1/listen"
+    return "scribe_v2", "https://api.elevenlabs.io/v1/speech-to-text"
+
+
 def _registry_config(
     revision: str,
     *,
@@ -156,12 +165,7 @@ def _registry_config(
     asr_provider: str = "elevenlabs",
     asr_cost_paise: int = 50_000,
 ) -> RegistryConfig:
-    asr_model = "nova-3" if asr_provider == "deepgram" else "scribe_v2"
-    asr_endpoint = (
-        "https://api.deepgram.com/v1/listen"
-        if asr_provider == "deepgram"
-        else "https://api.elevenlabs.io/v1/speech-to-text"
-    )
+    asr_model, asr_endpoint = _asr_route(asr_provider)
     asr_recipe = TRANSCRIPT_RECIPE_BY_ROUTE[(asr_provider, asr_model)]
     text_model = "gemini-3.8-flash" if text_provider == "gemini" else "openai/gpt-oss-120b"
     text_endpoint = (
@@ -289,7 +293,7 @@ def _bundle(
 ) -> HostedApprovalBundle:
     bundle_expires = expires_at_epoch or now_epoch + 3_600
     stage_expires = min(bundle_expires, now_epoch + 1_800)
-    asr_model = "nova-3" if asr_provider == "deepgram" else "scribe_v2"
+    asr_model, _ = _asr_route(asr_provider)
     asr_recipe = TRANSCRIPT_RECIPE_BY_ROUTE[(asr_provider, asr_model)]
     profile_sha256 = hashlib.sha256(canonical(load_report_profile())).hexdigest()
     return HostedApprovalBundle(

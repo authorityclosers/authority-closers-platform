@@ -76,9 +76,12 @@ async def _provider_quote(
     quote_source_sha256: str | None = None,
     provider_id: str = "elevenlabs",
     provider_model: str = "scribe_v2",
+    recipe_revision: str = TRANSCRIPT_RECIPE,
+    operation: str = "transcribe_scribe_v2",
     permission_fingerprint: str | None = None,
     expires_in_seconds: int = 3600,
     entitlement_seconds: int = 1,
+    max_cost_paise: int = 0,
 ) -> tuple[UUID, Quote]:
     now = datetime.now(UTC)
     quoted_source_sha256 = quote_source_sha256 or source_sha256
@@ -89,8 +92,8 @@ async def _provider_quote(
         budget_scope_id=str(scope_id),
         provider_id=provider_id,
         provider_model=provider_model,
-        recipe_revision=TRANSCRIPT_RECIPE,
-        operation="transcribe_scribe_v2",
+        recipe_revision=recipe_revision,
+        operation=operation,
         input_sha256=source_sha256,
         privacy_revision="synthetic-provider-privacy-v1",
         permission_ref=str(state.permission_id),
@@ -99,7 +102,7 @@ async def _provider_quote(
         professional_gate_ref="synthetic-provider-gate",
         pricing_ref="synthetic-zero-price",
         entitlement_seconds=entitlement_seconds,
-        max_cost_paise=0,
+        max_cost_paise=max_cost_paise,
         created_at_epoch=int(now.timestamp()) - 1,
         expires_at_epoch=int(now.timestamp()) + expires_in_seconds,
     )
