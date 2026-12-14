@@ -4,7 +4,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "20261214_0176"
-down_revision = "20261212_0174"
+down_revision = "20261214_0175"
 branch_labels = None
 depends_on = None
 
@@ -78,11 +78,11 @@ def downgrade() -> None:
     if op.get_bind().scalar(
         sa.select(sa.exists().select_from(jobs).where(jobs.c.recording_id.is_not(None)))
     ):
-        raise RuntimeError("Brain 4.0 jobs require forward recovery.")
+        raise RuntimeError("Brain 4.0 jobs history requires forward recovery.")
     if op.get_bind().scalar(
         sa.select(sa.exists().select_from(reviews).where(reviews.c.retained_report_id.is_not(None)))
     ):
-        raise RuntimeError("Brain 4.0 reads of recovered reports require forward recovery.")
+        raise RuntimeError("Brain 4.0 retained-report history requires forward recovery.")
     op.drop_index("ix_brain4_job_due", table_name="conversation_brain4_jobs")
     op.drop_table("conversation_brain4_jobs")
     op.drop_column("conversation_recordings", "brain4_auto_eligible")
