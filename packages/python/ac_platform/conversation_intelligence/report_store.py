@@ -616,10 +616,13 @@ class ConversationReports:
             "transcript_revision": revision,
         }
         block = await brain4_shadow.latest(self.database, binding)
+        progress = await brain4_queue.rating_progress(
+            self.database, binding, has_read=block is not None
+        )
         if block is None:
-            return {**view, "brain4_status": await brain4_queue.status(self.database, binding)}
+            return {**view, **progress}
         summary = await self._withheld(recording, revision, {"brain4": brain4.report_view(block)})
-        return {**view, **summary, "brain4_status": "saved"}
+        return {**view, **summary, **progress}
 
     async def render_report(
         self, run: dict[str, Any], recording: ConversationRecording

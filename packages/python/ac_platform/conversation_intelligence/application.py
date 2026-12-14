@@ -408,6 +408,7 @@ class ConversationApplication:
             generation=1,
             state="awaiting_upload",
             created_at=now,
+            brain4_auto_eligible=True,
         )
         self.database.add(recording)
         await self.database.flush()

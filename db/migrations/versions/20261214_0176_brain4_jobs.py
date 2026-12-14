@@ -3,7 +3,7 @@
 import sqlalchemy as sa
 from alembic import op
 
-revision = "20261214_0175"
+revision = "20261214_0176"
 down_revision = "20261212_0174"
 branch_labels = None
 depends_on = None
@@ -11,6 +11,11 @@ depends_on = None
 
 def upgrade() -> None:
     op.execute("SET LOCAL lock_timeout = '5s'")
+    # Existing recordings and recordings inserted by the pre-release API stay manual.
+    op.add_column(
+        "conversation_recordings",
+        sa.Column("brain4_auto_eligible", sa.Boolean(), nullable=True),
+    )
     # Widen the existing provenance binding so independently recovered reports
     # can use the same attempt and spend ledger. Existing rows keep their draft.
     op.add_column("conversation_brain4_reviews", sa.Column("retained_report_id", sa.Uuid()))
@@ -36,6 +41,7 @@ def upgrade() -> None:
         sa.Column("trigger", sa.String(16), nullable=False),
         sa.Column("state", sa.String(16), nullable=False),
         sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("queued_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("next_attempt_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("attempt_id", sa.Uuid(), nullable=True),
         sa.Column("reason", sa.String(64), nullable=True),
@@ -79,6 +85,7 @@ def downgrade() -> None:
         raise RuntimeError("Brain 4.0 reads of recovered reports require forward recovery.")
     op.drop_index("ix_brain4_job_due", table_name="conversation_brain4_jobs")
     op.drop_table("conversation_brain4_jobs")
+    op.drop_column("conversation_recordings", "brain4_auto_eligible")
     op.drop_constraint(
         op.f("ck_conversation_brain4_reviews_brain4_review_one_report"),
         "conversation_brain4_reviews",

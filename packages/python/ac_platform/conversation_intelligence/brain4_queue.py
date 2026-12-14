@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-from typing import Any
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal, TypedDict
 from uuid import UUID
 
-from sqlalchemy import select, text
+from sqlalchemy import Connection, select, text
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
 from ac_platform.conversation_intelligence.brain4_models import ConversationBrain4Job as Job
+from ac_platform.conversation_intelligence.models import ConversationRecording
 
 MAX_ATTEMPTS = 4
 STALE = timedelta(minutes=15)
@@ -75,6 +78,13 @@ _DUE = text("""
 def enqueue(
     connection: Any, recording_id: UUID, revision: str, now: datetime, *, trigger: str = "auto"
 ) -> bool:
+    if trigger == "auto" and not connection.scalar(
+        select(ConversationRecording.brain4_auto_eligible).where(
+            ConversationRecording.id == recording_id
+        )
+    ):
+        return False
+
     result = connection.execute(
         insert(Job)
         .values(
@@ -82,6 +92,7 @@ def enqueue(
             transcript_revision=revision,
             trigger=trigger,
             state="queued",
+            queued_at=now,
             next_attempt_at=now + INITIAL_DELAY,
         )
         .on_conflict_do_nothing()
@@ -102,7 +113,7 @@ def due(connection: Any, now: datetime, limit: int) -> list[tuple[UUID, str]]:
     return [tuple(row) for row in connection.execute(_DUE, {"now": now, "limit": limit})]
 
 
-def locked_job(session: Any, key: tuple[UUID, str]) -> Job | None:
+def locked_job(session: Session, key: tuple[UUID, str]) -> Job | None:
     return session.scalar(
         select(Job)
         .where(Job.recording_id == key[0], Job.transcript_revision == key[1])
@@ -150,9 +161,11 @@ def segments(connection: Any, report: dict[str, Any]) -> list[dict[str, Any]]:
     return list(saved) if isinstance(saved, list) else []
 
 
-def missing_count(connection: Any, since: datetime) -> int:
+def missing_count(connection: Connection, since: datetime) -> int:
     # Keep dry-run usable against the pre-queue schema.
-    return connection.execute(text("SELECT count(*) " + _MISSING), {"since": since}).scalar_one()
+    return int(
+        connection.execute(text("SELECT count(*) " + _MISSING), {"since": since}).scalar_one()
+    )
 
 
 def missing_batch(connection: Any, since: datetime, size: int) -> list[tuple[UUID, str]]:
@@ -169,16 +182,38 @@ def missing_batch(connection: Any, since: datetime, size: int) -> list[tuple[UUI
     return [tuple(row) for row in connection.execute(text(query), {"since": since, "size": size})]
 
 
-async def status(database: Any, envelope: dict[str, Any]) -> str:
+class RatingProgress(TypedDict):
+    brain4_status: Literal["rating", "still_rating", "delayed", "not_rated", "saved"]
+    brain4_started_at: str | None
+
+
+async def rating_progress(
+    database: AsyncSession,
+    envelope: dict[str, Any],
+    *,
+    has_read: bool,
+    now: datetime | None = None,
+) -> RatingProgress:
+    """Project the current read and its original queue time for this transcript revision."""
     try:
         key = (UUID(str(envelope["recording_id"])), str(envelope["transcript_revision"]))
     except (KeyError, ValueError):
-        return "queued"
-    job = await database.get(Job, key)
-    if job is None:
-        return "queued"
-    if job.state == "closed":
-        return "unavailable"
-    if job.state == "retrying" or job.attempts > 1:
-        return "retrying"
-    return "queued"
+        job = None
+    else:
+        job = await database.get(Job, key)
+
+    progress: RatingProgress = {
+        "brain4_status": "saved" if has_read else "not_rated",
+        "brain4_started_at": job.queued_at.astimezone(UTC).isoformat() if job is not None else None,
+    }
+    if has_read or job is None or job.state in {"closed", "saved"} or job.next_attempt_at is None:
+        return progress
+
+    elapsed = (now or datetime.now(UTC)) - job.queued_at
+    if elapsed >= timedelta(minutes=20):
+        progress["brain4_status"] = "delayed"
+    elif elapsed >= timedelta(minutes=10):
+        progress["brain4_status"] = "still_rating"
+    else:
+        progress["brain4_status"] = "rating"
+    return progress

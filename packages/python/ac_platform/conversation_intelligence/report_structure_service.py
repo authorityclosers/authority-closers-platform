@@ -9,13 +9,12 @@ from ac_platform.conversation_intelligence.application import (
     ConversationConflict,
     ConversationNotFound,
 )
-from ac_platform.conversation_intelligence.brain4_queue import status as brain4_status
+from ac_platform.conversation_intelligence.brain4_queue import rating_progress
 from ac_platform.conversation_intelligence.guest_ownership import GuestOwnership
 from ac_platform.conversation_intelligence.pointer_review import (
     latest_review,
     merge_into_structure,
     project_structure,
-    review_status,
 )
 from ac_platform.conversation_intelligence.prospect_call_outcome_store import CallOutcomeStore
 from ac_platform.conversation_intelligence.prospect_store import ProspectStore
@@ -87,11 +86,15 @@ async def enrich_report_structure(
         return result
     review = await latest_review(database, envelope)
     block = (review or {}).get("brain4")
-    structure["brain4_status"] = (
-        "saved" if isinstance(block, dict) else await brain4_status(database, envelope)
-    )
+    progress = await rating_progress(database, envelope, has_read=isinstance(block, dict))
+    structure.update(progress)
+    if progress["brain4_status"] != "saved":
+        # The shipped phone report reads timing from pointer_review while there is no score.
+        structure["pointer_review"] = {
+            "status": "not_scored" if progress["brain4_status"] == "not_rated" else "scoring",
+            "report_created_at": progress["brain4_started_at"],
+        }
     if review is None:
-        structure["pointer_review"] = await review_status(database, envelope)
         return result
     # The envelope arrived privacy-projected; the AI review overlay adds call
     # words after that, so the canonical projection runs again at read time with

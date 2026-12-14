@@ -33,7 +33,11 @@ from ac_platform.conversation_intelligence.brain4_models import (
     ConversationBrain4Job,
     ConversationBrain4Review,
 )
-from ac_platform.conversation_intelligence.models import ConversationPermission
+from ac_platform.conversation_intelligence.models import (
+    ConversationPermission,
+    ConversationRecording,
+    ConversationReportDraft,
+)
 from ac_platform.conversation_intelligence.pointer_review import (
     erase_pointer_reviews_for_recording,
     latest_review,
@@ -83,10 +87,13 @@ def test_migration_is_additive_and_passes_the_schema_gate_rules() -> None:
     item = classify_source(path.read_text(), str(path))
     check_operations([item], set())
     assert item.verdict == "additive"
-    queue_module = migration("20261214_0175_brain4_jobs.py")
+    queue_module = migration("20261214_0176_brain4_jobs.py")
     queue_path = Path(queue_module.__file__)
     queue_migration = classify_source(queue_path.read_text(), str(queue_path))
-    check_operations([queue_migration], {("public", "conversation_brain4_reviews")})
+    check_operations(
+        [queue_migration],
+        {("public", "conversation_brain4_reviews"), ("public", "conversation_recordings")},
+    )
     assert queue_migration.verdict != "destructive"
 
 
@@ -98,7 +105,7 @@ def test_empty_migration_downgrades_reupgrades_and_matches_the_models(
         assert "conversation_brain4_reviews" in inspect(connection).get_table_names()
         context = MigrationContext.configure(connection, opts={"target_metadata": model_metadata()})
         with Operations.context(context):
-            queue_module = migration("20261214_0175_brain4_jobs.py")
+            queue_module = migration("20261214_0176_brain4_jobs.py")
             queue_module.downgrade()
             module.downgrade()
             assert "conversation_brain4_reviews" not in inspect(connection).get_table_names()
@@ -154,6 +161,11 @@ def test_a_shadow_read_is_admitted_saved_counted_shown_and_erased(
             async with sessions() as session:
                 job = await session.get(ConversationBrain4Job, key)
                 assert job is not None and job.state == "queued" and job.trigger == "auto"
+                queued_at = job.queued_at
+                for minutes, status in [(0, "rating"), (10, "still_rating"), (20, "delayed")]:
+                    assert await brain4_queue.rating_progress(
+                        session, report, has_read=False, now=queued_at + timedelta(minutes=minutes)
+                    ) == {"brain4_status": status, "brain4_started_at": queued_at.isoformat()}
             blocked = await brain4_shadow.run(
                 sessions, environment="development", call_provider=provider, now=now
             )
@@ -210,6 +222,10 @@ def test_a_shadow_read_is_admitted_saved_counted_shown_and_erased(
             async with sessions() as session:
                 shown = await latest_review(session, envelope)
                 assert shown is not None and shown["brain4"]["version"] == brain4.VERSION
+                assert await brain4_queue.rating_progress(session, envelope, has_read=True) == {
+                    "brain4_status": "saved",
+                    "brain4_started_at": queued_at.isoformat(),
+                }
             again = await brain4_shadow.run(
                 sessions, environment="development", call_provider=provider, now=now
             )
@@ -322,7 +338,9 @@ def test_failures_retry_with_backoff_then_park_and_log(
                 job = await session.get(ConversationBrain4Job, key)
                 assert job is not None and job.next_attempt_at is None
                 assert job.attempts == brain4_queue.MAX_ATTEMPTS
-                assert await brain4_queue.status(session, report) == "retrying"
+                progress = await brain4_queue.rating_progress(session, report, has_read=False)
+                assert progress["brain4_status"] == "not_rated"
+                assert progress["brain4_started_at"] == job.queued_at.isoformat()
                 assert await brain4_shadow.latest(session, report) is None
             assert (await dispatch(now + timedelta(days=2)))["skipped"] == "not_due"
         finally:
@@ -360,7 +378,11 @@ def test_ambiguous_transport_remains_visible_without_resubmitting(
                 == []
             )
             async with sessions() as session:
-                assert await brain4_queue.status(session, report) == "retrying"
+                job = await session.get(ConversationBrain4Job, key)
+                assert job is not None
+                progress = await brain4_queue.rating_progress(session, report, has_read=False)
+                assert progress["brain4_status"] == "not_rated"
+                assert progress["brain4_started_at"] == job.queued_at.isoformat()
                 assert (
                     await session.scalar(select(func.count()).select_from(ConversationBrain4Review))
                     == 1
@@ -437,8 +459,32 @@ def test_backfill_dry_run_is_read_only_then_apply_enqueues_once(
             report = await _report(sessions, report_fixture)
             key = (report["recording_id"], report["transcript_revision"])
             async with sessions() as session, session.begin():
-                # Model a historical report created before automatic scheduling.
+                # Model a recording registered before the rollout whose report is regenerated.
                 await session.execute(delete(ConversationBrain4Job))
+                await session.execute(
+                    update(ConversationRecording)
+                    .where(ConversationRecording.id == key[0])
+                    .values(brain4_auto_eligible=None)
+                )
+                draft = await session.get(ConversationReportDraft, report["draft_id"])
+                assert draft is not None
+                await brain4_queue.schedule(session, draft)
+                assert await session.get(ConversationBrain4Job, key) is None
+                assert await brain4_queue.rating_progress(session, report, has_read=False) == {
+                    "brain4_status": "not_rated",
+                    "brain4_started_at": None,
+                }
+
+            def unexpected_provider(_body: dict[str, Any]) -> Any:
+                pytest.fail("A historical report dispatched an automatic read")
+
+            reads = await brain4_shadow.run(
+                sessions,
+                environment="production",
+                call_provider=unexpected_provider,
+                now=datetime.now(UTC) + brain4_queue.INITIAL_DELAY,
+            )
+            assert reads == []
             estimate = brain4_backfill.estimate
 
             def check_read_only(connection: Any, **options: Any) -> dict[str, Any]:
@@ -462,6 +508,7 @@ def test_backfill_dry_run_is_read_only_then_apply_enqueues_once(
             denied = await brain4_shadow.run(
                 sessions,
                 environment="production",
+                call_provider=unexpected_provider,
                 now=datetime.now(UTC) + brain4_queue.INITIAL_DELAY,
             )
             assert denied[0]["stopped"] == "ai_spend_backfill_cap"

@@ -14,6 +14,8 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import Session
 
 from ac_platform.conversation_intelligence import brain4
 from ac_platform.conversation_intelligence import brain4_queue as queue
@@ -217,7 +219,7 @@ def _reuse_one_pass(
 
 
 def _claim(
-    session: Any,
+    session: Session,
     key: tuple[UUID, str],
     *,
     environment: str,
@@ -236,7 +238,8 @@ def _claim(
         admission_refusal,
         build_prompt,
     )
-    from ac_platform.provider_hub.workers import Failure, admit
+    from ac_platform.provider_hub.adapters import Failure
+    from ac_platform.provider_hub.workers import admit
 
     connection = session.connection()
     report = queue.latest_draft(connection, key[0])
@@ -260,15 +263,16 @@ def _claim(
     if job.state == "running":
         # A dead worker may have reached the provider. Without a response, a second
         # dispatch could charge twice. Keep the incident visible for reconciliation.
-        _finish(
-            connection,
-            report,
-            job.attempt_id,
-            review=None,
-            reason="dispatch_unknown",
-            usage=None,
-            now=now,
-        )
+        if job.attempt_id is not None:
+            _finish(
+                connection,
+                report,
+                job.attempt_id,
+                review=None,
+                reason="dispatch_unknown",
+                usage=None,
+                now=now,
+            )
         _defer(job, "dispatch_unknown", None)
         return {**line, "ops": "brain4_dispatch_unknown"}, None
     if refusal is not None:
@@ -363,7 +367,7 @@ def _claim(
 
 
 async def read_one(
-    sessions: Any,
+    sessions: async_sessionmaker[AsyncSession],
     key: tuple[UUID, str],
     *,
     environment: str,
@@ -398,7 +402,7 @@ async def read_one(
     if request is None:
         return line
     usage = review = None
-    reason = "dispatch_unknown"
+    reason: str | None = "dispatch_unknown"
     try:
         body = request["body"]
         response = (
@@ -425,7 +429,7 @@ async def read_one(
 
     finished_at = now or datetime.now(UTC)
 
-    def finish(session: Any) -> dict[str, Any]:
+    def finish(session: Session) -> dict[str, Any]:
         # Lock the call before its job, as in claim. Retries reuse the response.
         outcome = _finish(
             session.connection(),
@@ -440,6 +444,7 @@ async def read_one(
         if job is None or job.attempt_id != request["attempt"] or job.state != "running":
             return {**line, "outcome": outcome}
         if outcome == "saved":
+            assert review is not None
             job.state, job.next_attempt_at, job.reason = "saved", None, None
             return {**line, "outcome": outcome, "rated": review["rated"]}
         ambiguous = outcome in AMBIGUOUS or outcome == "dispatch_unknown"
@@ -465,7 +470,7 @@ async def read_one(
 
 
 async def run(
-    sessions: Any,
+    sessions: async_sessionmaker[AsyncSession],
     *,
     environment: str,
     call_provider: Any = None,

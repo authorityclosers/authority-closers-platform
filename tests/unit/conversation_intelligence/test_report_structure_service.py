@@ -151,7 +151,12 @@ async def test_existing_report_http_route_serves_extension_with_private_headers_
     )
 
     monkeypatch.setattr(service, "latest_review", AsyncMock(return_value=None))
-    monkeypatch.setattr(service, "brain4_status", AsyncMock(return_value="queued"))
+    started_at = "2026-12-14T18:00:00+00:00"
+    monkeypatch.setattr(
+        service,
+        "rating_progress",
+        AsyncMock(return_value={"brain4_status": "rating", "brain4_started_at": started_at}),
+    )
     envelope, _, submission_id, _, *_ = setup
     database = _Database()
     actor = ActorContext(PERSON_ID, SESSION_ID, PUBLIC_TENANT)
@@ -200,5 +205,8 @@ async def test_existing_report_http_route_serves_extension_with_private_headers_
     assert len(structure["pointers"]) == 27
     assert structure["overview"]["call_statistics"]["duration_ms"] == 20000
     assert structure["final_call_outcome"]["outcome"] == "Won"
+    assert structure["brain4_status"] == "rating"
+    assert structure["brain4_started_at"] == started_at
+    assert structure["pointer_review"] == {"status": "scoring", "report_created_at": started_at}
     assert read.await_args.kwargs["actor"] == actor
     assert read.await_args.kwargs["allow_organisation_read"] is True
