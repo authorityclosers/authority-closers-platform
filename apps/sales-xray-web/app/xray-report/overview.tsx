@@ -616,11 +616,11 @@ export function OverviewScore({
     rubric === "brain4_beta" && view.brain4 && !view.illustrative
       ? view.brain4
       : null;
-  // A Brain 4.0 organisation's call with no score yet (owner, 14 Dec 2026): the
-  // top says it is rating the 18 skills, never a "–/100" ring.
+  // Every call gets its 18-skill read (owner, 14 Dec 2026): until it lands the
+  // top says so, never a "–/100" ring or the 27 pointers' "Scoring…".
   const rating =
-    rubric === "brain4_beta" && !coach && !score && !view.illustrative
-      ? ratingNote(view.scoring)
+    rubric === "brain4_beta" && !coach && !view.illustrative
+      ? ratingNote(view.brain4Status, view.scoring, view.brain4StartedAt)
       : null;
   const { strength, improvement } = coach
     ? brain4Highlights(coach)
@@ -878,7 +878,7 @@ const AREA: Record<string, string> = {
 };
 
 /** The AI coaching score: each area's plain mean of its rated skills (1-5); no total. */
-/** The top while the 18-skill read is on its way, or did not come. */
+/** The top while the 18-skill read is on its way, or could not be made. */
 function CoachPending({ note }: { note: { title: string; body: string } }) {
   return (
     <div
