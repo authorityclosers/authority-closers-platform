@@ -32,17 +32,22 @@ LEAD_CONNECTOR_SETTINGS = {
 def test_compose_forwards_lead_connector_settings_only_to_api(profile: str) -> None:
     default_services = _render_compose(profile, enabled_profiles=("release",))["services"]
     assert isinstance(default_services, dict)
+    dispatch_policy = "AC_WHATSAPP_DISPATCH_POLICY_ON"
+    assert default_services["api"]["environment"][dispatch_policy] == "1"
     for name in LEAD_CONNECTOR_SETTINGS:
         assert default_services["api"]["environment"][name] == ""
 
     services = _render_compose(
         profile,
-        environment_overrides=LEAD_CONNECTOR_SETTINGS,
+        environment_overrides={**LEAD_CONNECTOR_SETTINGS, dispatch_policy: "0"},
         enabled_profiles=("release",),
     )["services"]
     assert isinstance(services, dict)
     api_environment = services["api"]["environment"]
+    assert api_environment[dispatch_policy] == "1"
     for name, value in LEAD_CONNECTOR_SETTINGS.items():
         assert api_environment[name] == value
     for service_name in ("worker", "migrate"):
-        assert not set(LEAD_CONNECTOR_SETTINGS) & set(services[service_name]["environment"])
+        environment = services[service_name]["environment"]
+        assert dispatch_policy not in environment
+        assert not set(LEAD_CONNECTOR_SETTINGS) & set(environment)
