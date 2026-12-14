@@ -37,7 +37,10 @@ from ac_platform.conversation_intelligence.inference import (
     verified_checkpoint,
 )
 from ac_platform.conversation_intelligence.inference_tasks import InferenceTaskError
-from ac_platform.conversation_intelligence.inference_worker import ConversationInferenceWorker
+from ac_platform.conversation_intelligence.inference_worker import (
+    ConversationInferenceWorker,
+    Scope,
+)
 from ac_platform.conversation_intelligence.models import (
     ConversationBudgetAccount,
     ConversationCheckpoint,
@@ -244,6 +247,110 @@ def test_c2_failure_stores_its_stage_without_a_validator_revision(
             await engine.dispose()
 
     run(exercise())
+
+
+def test_gemini_c2_precheck_exception_keeps_returned_answer_and_allows_retry(
+    postgres_harness: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    plan_transcription = ConversationInference.plan_transcription
+
+    async def plan_gemini(self: Any, recording: Any, **kwargs: Any) -> Any:
+        kwargs.setdefault("route", ("gemini", gemini_audio.MODEL))
+        return await plan_transcription(self, recording, **kwargs)
+
+    monkeypatch.setattr(ConversationInference, "plan_transcription", plan_gemini)
+    data = {"candidates": [{"finishReason": "MAX_TOKENS"}]}
+    raw = canonical(data)
+    response_sha256 = hashlib.sha256(raw).hexdigest()
+
+    class TokenLimitBroker:
+        async def execute(self, reservation: Any, payload: bytes) -> ProviderResult:
+            return ProviderResult(
+                "gemini",
+                reservation.quote.provider_model,
+                "synthetic-request",
+                response_sha256,
+                raw,
+                data,
+                {"promptTokenCount": 30},
+                hashlib.sha256(payload).hexdigest(),
+            )
+
+    async def exercise() -> None:
+        prepared = await prepare_local(postgres_harness, tmp_path)
+        engine = create_async_engine(postgres_harness.url)
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        worker = ConversationInferenceWorker(sessions, prepared.storage, TokenLimitBroker())
+        validate = worker._validate
+        validation_calls = 0
+
+        def fail_precheck_once(scope: Scope, result: ProviderResult) -> Any:
+            nonlocal validation_calls
+            validation_calls += 1
+            if validation_calls == 1:
+                raise RuntimeError(SENTINEL)
+            return validate(scope, result)
+
+        monkeypatch.setattr(worker, "_validate", fail_precheck_once)
+        try:
+            source = hashlib.sha256(prepared.data).hexdigest()
+            await seed_measured_fixture(
+                sessions, prepared, signal_payload=_signal(source_sha256=source)
+            )
+            quote_id, quote = await _provider_quote(
+                sessions,
+                prepared.state,
+                prepared.recording_id,
+                prepared.scope_id,
+                source,
+                provider_id="gemini",
+                provider_model=gemini_audio.MODEL,
+                recipe_revision=gemini_audio.RECIPE,
+                operation=gemini_audio.OPERATION,
+                max_cost_paise=10,
+            )
+            view = await enqueue(
+                sessions, prepared, quote_id, quote, None, "detail-gemini-precheck"
+            )
+            assert await worker.run_once()
+            job = await _job_for(sessions, view)
+            receipt = job.provider_receipt
+            assert receipt is not None
+            assert receipt["validation_state"] == "provider_returned"
+            assert receipt["response_sha256"] == response_sha256
+
+            run_id = UUID(view["id"])
+            assert receipt["raw_blob_id"] == str(run_id)
+            key = ObjectKey(
+                prepared.state.tenant_id,
+                prepared.recording_id,
+                run_id,
+                ObjectKind.PROVIDER_RESPONSE,
+            )
+            assert (
+                b"".join(prepared.storage.iter_bytes(key, expected_sha256=response_sha256)) == raw
+            )
+            assert validation_calls == 2
+            assert job.last_error == CATCH_ALL
+            assert _assert_detail(job, stage="C2")["code"] == gemini_audio.ANSWER_TOO_LONG
+            assert job.delivery_ambiguous_at is None
+
+            async with sessions() as db:
+                recording = await db.get(ConversationRecording, prepared.recording_id)
+                assert recording is not None
+                predecessor = await require_retry_predecessor(
+                    db, recording, run_id, now=worker.clock()
+                )
+                assert predecessor.run_id == run_id
+        finally:
+            await engine.dispose()
+
+    run(exercise())
+    assert "gemini_audio_token_limit_precheck_failed RuntimeError" in caplog.messages
+    assert SENTINEL not in caplog.text
 
 
 @pytest.mark.parametrize("mode", ["success", "exhaust", "transient", "cap", "orphan"])

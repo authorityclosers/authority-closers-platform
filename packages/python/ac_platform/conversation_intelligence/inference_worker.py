@@ -8,6 +8,7 @@ No HTTP 200 is treated as a settled invoice or as human quality approval.
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -108,6 +109,8 @@ from ac_platform.outbox.tenant_turns import TenantTurns
 
 if TYPE_CHECKING:
     from ac_platform.conversation_intelligence.authority import ConversationAuthority
+
+_LOGGER = logging.getLogger(__name__)
 
 _LEASE = timedelta(minutes=15)
 # The broker's own limit (a Flex call with its standard fallback) plus a margin.
@@ -1157,6 +1160,11 @@ class ConversationInferenceWorker:
                 except InferenceTaskError as error:
                     if error.args == (gemini_audio.ANSWER_TOO_LONG,):
                         token_limit_error = error
+                except Exception as error:
+                    # Defer to normal validation once the provider response is durable.
+                    _LOGGER.warning(
+                        "gemini_audio_token_limit_precheck_failed %s", type(error).__name__
+                    )
             raw_blob_id = scope.task.run_id
             if attempts_remaining and token_limit_error is not None:
                 raw_blob_id = provider_retry_blob_id(scope.task.run_id, attempt_count)
