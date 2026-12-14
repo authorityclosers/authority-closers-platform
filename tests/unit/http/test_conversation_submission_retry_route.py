@@ -1,19 +1,23 @@
 """A progress deadlock retry retains the selected workspace and read authority."""
 
+from collections.abc import AsyncIterator
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import AsyncMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ac_platform.conversation_intelligence.acquisition_reports import AcquisitionReports
 from ac_platform.conversation_intelligence.submission_labels import SubmissionLabel
 from ac_platform.http.auth import AuthenticatedTransaction
-from ac_platform.http.conversation_submissions import install_submission_http
+from ac_platform.http.conversation_submissions import Factory, install_submission_http
 from ac_platform.kernel.authz import ActorContext
 from tests.unit.http.test_conversation_learner_acquisition import (
     ORGANISATION_TENANT,
@@ -30,20 +34,32 @@ from tests.unit.http.test_conversation_learner_acquisition import (
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("tenant_id", [ORGANISATION_TENANT, PUBLIC_TENANT])
-async def test_progress_deadlock_retry_keeps_original_owner(tmp_path, monkeypatch, tenant_id):
+async def test_progress_deadlock_retry_keeps_original_owner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tenant_id: UUID
+) -> None:
     database, retry_database = _Database(), _Database()
-    database.rollback = AsyncMock()
+    rollback = AsyncMock()
+    monkeypatch.setattr(database, "rollback", rollback, raising=False)
     actor = ActorContext(PERSON_ID, SESSION_ID, tenant_id)
     submission_id = uuid4()
 
-    async def require_actor(request):
-        yield AuthenticatedTransaction(
-            database, SimpleNamespace(), SimpleNamespace(actor=actor), "fictional-session"
+    async def require_actor(request: Request) -> AsyncIterator[AuthenticatedTransaction]:
+        yield cast(
+            AuthenticatedTransaction,
+            SimpleNamespace(
+                database=database, resolved=SimpleNamespace(actor=actor), token=str(uuid4())
+            ),
         )
 
-    reads = []
+    reads: list[tuple[UUID, object, dict[str, Any]]] = []
 
-    async def progress(self, requested_id, **arguments):
+    class FictionalDeadlock(Exception):
+        sqlstate = "40P01"
+
+    async def progress(
+        self: AcquisitionReports, requested_id: UUID, **arguments: Any
+    ) -> dict[str, Any]:
+        assert arguments.pop("include_queue") is True
         reads.append((self.ownership.tenant_id, self.database, arguments))
         assert requested_id == submission_id
         assert self.ownership.tenant_id == actor.tenant_id
@@ -54,10 +70,8 @@ async def test_progress_deadlock_retry_keeps_original_owner(tmp_path, monkeypatc
             "allow_organisation_read": True,
         }
         if len(reads) == 1:
-            error = Exception("fictional deadlock")
-            error.sqlstate = "40P01"
-            raise DBAPIError(None, None, error)
-        return {"submission_id": str(requested_id), "failure_code": None}
+            raise DBAPIError(None, None, FictionalDeadlock())
+        return {"submission_id": str(requested_id), "failure_code": None, "queue": None}
 
     monkeypatch.setattr(AcquisitionReports, "progress", progress)
     label = AsyncMock(return_value=SubmissionLabel("Fictional organisation call", 1))
@@ -73,9 +87,9 @@ async def test_progress_deadlock_retry_keeps_original_owner(tmp_path, monkeypatc
     install_submission_http(
         app,
         settings=_settings(),
-        sessions=lambda: _SessionScope(retry_database),
+        sessions=cast(async_sessionmaker[AsyncSession], lambda: _SessionScope(retry_database)),
         require_actor=require_actor,
-        factory=_Service,
+        factory=cast(Factory, _Service),
         runtime=intake,
         preflight=runtime.preflight,
     )
@@ -87,11 +101,12 @@ async def test_progress_deadlock_retry_keeps_original_owner(tmp_path, monkeypatc
     assert response.json() == {
         "submission_id": str(submission_id),
         "failure_code": None,
+        "queue": None,
         "display_name": "Fictional organisation call",
         "display_name_revision": 1,
     }
     assert [read[1] for read in reads] == [database, retry_database]
-    database.rollback.assert_awaited_once_with()
+    rollback.assert_awaited_once_with()
     label.assert_awaited_once()
     assert label.call_args.args[0].tenant_id == tenant_id
     assert label.call_args.args[0].database is retry_database

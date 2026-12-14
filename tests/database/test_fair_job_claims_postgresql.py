@@ -2,14 +2,14 @@
 
 Organisation A bulk-imports 50 calls before organisation B uploads one. Claims
 were first-in-first-out across all organisations, so B's call waited behind all
-50. Each conversation worker now keeps one TenantTurns: B's job is claimed within
-the first two claims, A keeps its own order, and provider consumers sharing the
-worker never claim the same job.
+50. The claims keep A's FIFO order and give B the next turn. Provider leases
+cap A's concurrency across independent workers and database connections.
 """
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -17,27 +17,36 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import insert, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy import Engine, func, insert, select, update
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 from ac_platform.audit.service import AuditRepository
 from ac_platform.conversation_intelligence.application import LOCAL_JOB
 from ac_platform.conversation_intelligence.inference import INFERENCE_JOB
 from ac_platform.conversation_intelligence.inference_worker import ConversationInferenceWorker
+from ac_platform.conversation_intelligence.provider_lanes import (
+    configure_provider_lanes,
+    read_provider_queue,
+)
 from ac_platform.conversation_intelligence.storage import PrivateLocalRecordingStorage
 from ac_platform.conversation_intelligence.worker import OfflineConversationWorker
 from ac_platform.outbox.models import Job, JobStatus
 from ac_platform.outbox.repository import JobRepository, RecoveryStateRepository
-from tests.database.test_conversation_postgresql import ActorFixture, run, seed
-from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
+from tests.database.conversation_harness import conversation_harness
+from tests.database.test_conversation_postgresql import ROOT, ActorFixture, run, seed
 
 BULK = 50
 
 
 @pytest.fixture
-def postgres_harness() -> Any:
+def postgres_harness() -> Iterator[Engine]:
     # Each test owns its queue: jobs left by another test would compete.
-    yield from _postgres_harness.__wrapped__()
+    yield from conversation_harness(ROOT)
 
 
 async def _ready(sessions: async_sessionmaker[AsyncSession], state: ActorFixture) -> int:
@@ -62,16 +71,21 @@ async def _queue(
     generation: int,
     bulk_tenant: UUID,
     single_tenant: UUID,
-) -> tuple[list[UUID], UUID]:
-    """A's 50 jobs, then B's one, each a second newer than the one before."""
+    bulk_count: int = BULK,
+    single_count: int = 1,
+) -> tuple[list[UUID], list[UUID]]:
+    """A's jobs, then B's, each a second newer than the one before."""
 
     external = kind == INFERENCE_JOB
-    bulk = [uuid4() for _ in range(BULK)]
-    single = uuid4()
+    bulk = [uuid4() for _ in range(bulk_count)]
+    singles = [uuid4() for _ in range(single_count)]
     start = datetime.now(UTC) - timedelta(hours=1)
     rows = []
     for index, (job_id, tenant_id) in enumerate(
-        [*((job_id, bulk_tenant) for job_id in bulk), (single, single_tenant)]
+        [
+            *((job_id, bulk_tenant) for job_id in bulk),
+            *((job_id, single_tenant) for job_id in singles),
+        ]
     ):
         created = start + timedelta(seconds=index)
         rows.append(
@@ -92,11 +106,13 @@ async def _queue(
             }
         )
     async with sessions() as database, database.begin():
-        await database.execute(insert(Job.__table__), rows)
-    return bulk, single
+        await database.execute(insert(Job), rows)
+    return bulk, singles
 
 
-async def _two_orgs(postgres_harness: Any) -> tuple[Any, ActorFixture, ActorFixture, int]:
+async def _two_orgs(
+    postgres_harness: Engine,
+) -> tuple[AsyncEngine, ActorFixture, ActorFixture, int]:
     engine = create_async_engine(postgres_harness.url, pool_size=4, max_overflow=0)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     bulk_org, single_org = await seed(engine), await seed(engine)
@@ -104,7 +120,9 @@ async def _two_orgs(postgres_harness: Any) -> tuple[Any, ActorFixture, ActorFixt
     return engine, bulk_org, single_org, generation
 
 
-def _local_worker(sessions: async_sessionmaker[AsyncSession], root: Path) -> Any:
+def _local_worker(
+    sessions: async_sessionmaker[AsyncSession], root: Path
+) -> OfflineConversationWorker:
     return OfflineConversationWorker(
         sessions,
         storage=PrivateLocalRecordingStorage(root / "conversation-objects"),
@@ -113,7 +131,9 @@ def _local_worker(sessions: async_sessionmaker[AsyncSession], root: Path) -> Any
     )
 
 
-def _provider_worker(sessions: async_sessionmaker[AsyncSession], root: Path) -> Any:
+def _provider_worker(
+    sessions: async_sessionmaker[AsyncSession], root: Path
+) -> ConversationInferenceWorker:
     broker: Any = object()  # claims never reach the broker; nothing is dispatched
     return ConversationInferenceWorker(
         sessions, PrivateLocalRecordingStorage(root / "provider-objects"), broker
@@ -121,13 +141,13 @@ def _provider_worker(sessions: async_sessionmaker[AsyncSession], root: Path) -> 
 
 
 def test_local_claims_take_turns_across_organisations(
-    postgres_harness: Any, tmp_path: Path
+    postgres_harness: Engine, tmp_path: Path
 ) -> None:
     async def scenario() -> None:
         engine, bulk_org, single_org, generation = await _two_orgs(postgres_harness)
         try:
             sessions = async_sessionmaker(engine, expire_on_commit=False)
-            bulk, single = await _queue(
+            bulk, (single,) = await _queue(
                 sessions,
                 kind=LOCAL_JOB,
                 generation=generation,
@@ -135,7 +155,8 @@ def test_local_claims_take_turns_across_organisations(
                 single_tenant=single_org.tenant_id,
             )
             worker = _local_worker(sessions, tmp_path)
-            claimed = [(await worker.claim()).job_id for _ in range(4)]
+            local_work = [await worker.claim() for _ in range(4)]
+            claimed = [work.job_id for work in local_work if work is not None]
 
             assert single in claimed[:2]
             # A keeps its own queue order around B's turn.
@@ -146,14 +167,14 @@ def test_local_claims_take_turns_across_organisations(
     run(scenario())
 
 
-def test_provider_claims_take_turns_across_organisations(
-    postgres_harness: Any, tmp_path: Path
+def test_single_lane_preserves_tenant_turns_and_fifo(
+    postgres_harness: Engine, tmp_path: Path
 ) -> None:
     async def scenario() -> None:
         engine, bulk_org, single_org, generation = await _two_orgs(postgres_harness)
         try:
             sessions = async_sessionmaker(engine, expire_on_commit=False)
-            bulk, single = await _queue(
+            bulk, (single,) = await _queue(
                 sessions,
                 kind=INFERENCE_JOB,
                 generation=generation,
@@ -170,46 +191,147 @@ def test_provider_claims_take_turns_across_organisations(
                 await transaction.rollback()
             assert fifo == bulk[:2]
 
+            # One consumer finishes its claim before asking for another lane.
             worker = _provider_worker(sessions, tmp_path)
-            claimed = [(await worker.claim()).job_id for _ in range(4)]
-
-            assert single in claimed[:2]
-            assert [job_id for job_id in claimed if job_id != single] == bulk[:3]
-            async with sessions() as database:
-                rows = (await database.scalars(select(Job).where(Job.id.in_(claimed)))).all()
-            assert {row.status for row in rows} == {JobStatus.LEASED.value}
-            assert {row.attempt_count for row in rows} == {1}
+            claimed = []
+            for _ in range(4):
+                work = await worker.claim()
+                assert work is not None
+                claimed.append(work.job_id)
+                async with sessions() as database, database.begin():
+                    repo = JobRepository(database)
+                    key = f"synthetic:{work.job_id}"
+                    await repo.record_dispatch_started(
+                        work.job_id,
+                        work.lease_token,
+                        provider_idempotency_key=key,
+                        recovery_generation=work.recovery_generation,
+                    )
+                    await repo.record_receipt(
+                        work.job_id, work.lease_token, {"idempotency_key": key}
+                    )
+                    await repo.complete(work.job_id, work.lease_token)
+            assert claimed == [bulk[0], single, *bulk[1:3]]
         finally:
             await engine.dispose()
 
     run(scenario())
 
 
-def test_parallel_provider_consumers_share_turns_without_double_claims(
-    postgres_harness: Any, tmp_path: Path
+@pytest.mark.parametrize("separate_workers", [False, True])
+def test_six_lanes_cap_one_org_and_release_on_expiry(
+    postgres_harness: Engine, tmp_path: Path, separate_workers: bool
 ) -> None:
     async def scenario() -> None:
-        engine, bulk_org, single_org, generation = await _two_orgs(postgres_harness)
+        engine, bulk_org, other_org, generation = await _two_orgs(postgres_harness)
+        second_engine = create_async_engine(postgres_harness.url)
         try:
             sessions = async_sessionmaker(engine, expire_on_commit=False)
-            bulk, single = await _queue(
+            async with sessions.begin() as database:
+                await configure_provider_lanes(database, provider_consumers=6, max_lanes_per_org=4)
+            bulk, others = await _queue(
                 sessions,
                 kind=INFERENCE_JOB,
                 generation=generation,
                 bulk_tenant=bulk_org.tenant_id,
-                single_tenant=single_org.tenant_id,
+                single_tenant=other_org.tenant_id,
+                bulk_count=8,
+                single_count=2,
             )
-            # provider_consumers=3: three consumers share one worker and claim at once.
             worker = _provider_worker(sessions, tmp_path)
-            together = await asyncio.gather(*(worker.claim() for _ in range(3)))
-            claimed = [work.job_id for work in together]
-            claimed.append((await worker.claim()).job_id)
+            peer = (
+                _provider_worker(
+                    async_sessionmaker(second_engine, expire_on_commit=False), tmp_path
+                )
+                if separate_workers
+                else worker
+            )
+            # Even with A's older backlog, the second available lane claims B.
+            first = await worker.claim()
+            assert first is not None and first.job_id == bulk[0]
+            async with sessions() as database:
+                # The next B job jumps A's older queue because A just took a turn.
+                for job_id, tenant, ahead in [
+                    (others[0], other_org.tenant_id, 0),
+                    (bulk[1], bulk_org.tenant_id, 1),
+                ]:
+                    snapshot = await read_provider_queue(database, job_id=job_id, tenant_id=tenant)
+                    assert snapshot is not None and snapshot["ahead"] == ahead
+            second = await peer.claim()
+            assert second is not None and second.job_id == others[0]
 
-            assert len(set(claimed)) == 4
-            # A race can hand A's next job out before a turn is recorded; B
-            # still goes no later than the first claim after the race.
-            assert single in claimed
-            assert set(claimed) - {single} == set(bulk[:3])
+            concurrent = await asyncio.gather(
+                worker.claim(), peer.claim(), worker.claim(), peer.claim()
+            )
+            claimed = [first, second, *(work for work in concurrent if work is not None)]
+            assert len(claimed) == 6
+            assert {work.job_id for work in claimed} == {*bulk[:4], *others}
+            assert all(work is None for work in await asyncio.gather(worker.claim(), peer.claim()))
+
+            # Let A's second lease expire. Its slot goes to the next FIFO job
+            # (in this case the eligible expired job), once, under a fresh token.
+            expired = next(work for work in claimed if work.job_id == bulk[1])
+            async with sessions.begin() as database:
+                await database.execute(
+                    update(Job)
+                    .where(Job.id == expired.job_id)
+                    .values(leased_until=func.now() - timedelta(seconds=1))
+                )
+            again = await asyncio.gather(worker.claim(), peer.claim())
+            reclaimed = [work for work in again if work is not None]
+            assert len(reclaimed) == 1
+            assert reclaimed[0].job_id == expired.job_id
+            assert reclaimed[0].lease_token != expired.lease_token
+            async with sessions() as database:
+                rows = await database.execute(
+                    select(Job.tenant_id, func.count())
+                    .where(Job.kind == INFERENCE_JOB, Job.leased_until > func.now())
+                    .group_by(Job.tenant_id)
+                )
+                by_org = {tenant: count for tenant, count in rows}
+                assert by_org == {bulk_org.tenant_id: 4, other_org.tenant_id: 2}
+        finally:
+            await second_engine.dispose()
+            await engine.dispose()
+
+    run(scenario())
+
+
+def test_uncommitted_renewal_cannot_free_an_org_slot(
+    postgres_harness: Engine, tmp_path: Path
+) -> None:
+    async def scenario() -> None:
+        engine, bulk_org, other_org, generation = await _two_orgs(postgres_harness)
+        try:
+            sessions = async_sessionmaker(engine, expire_on_commit=False)
+            await _queue(
+                sessions,
+                kind=INFERENCE_JOB,
+                generation=generation,
+                bulk_tenant=bulk_org.tenant_id,
+                single_tenant=other_org.tenant_id,
+                bulk_count=2,
+                single_count=0,
+            )
+            worker = _provider_worker(sessions, tmp_path)
+            work = await worker.claim()
+            assert work is not None
+            async with sessions.begin() as database:
+                await database.execute(
+                    update(Job)
+                    .where(Job.id == work.job_id)
+                    .values(leased_until=func.now() - timedelta(seconds=1))
+                )
+            async with sessions.begin() as renewing:
+                # Another connection sees expiry, while this transaction's
+                # renewal is already written and still holds the job row lock.
+                await renewing.execute(
+                    update(Job)
+                    .where(Job.id == work.job_id)
+                    .values(leased_until=func.now() + timedelta(minutes=5))
+                )
+                assert await asyncio.wait_for(worker.claim(), timeout=2) is None
+            assert await worker.claim() is None
         finally:
             await engine.dispose()
 

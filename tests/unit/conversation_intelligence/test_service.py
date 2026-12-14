@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -13,6 +14,7 @@ from typing import Any
 import pytest
 
 from ac_platform.conversation_intelligence import service
+from ac_platform.conversation_intelligence.runner import ConversationWorkerRunnerSummary
 from ac_platform.conversation_intelligence.service_config import (
     WorkerServiceConfig,
     load_service_config,
@@ -53,7 +55,7 @@ def test_check_only_never_reads_credentials_or_starts_worker(
         pytest.fail("check-only command started execution or read a credential")
 
     monkeypatch.setattr(service, "load_database_url", unexpected)
-    monkeypatch.setattr(service.asyncio, "run", unexpected)
+    monkeypatch.setattr(asyncio, "run", unexpected)
     assert service.main(["--config", str(path), "--sha256", digest, "--check"]) == 0
     assert capsys.readouterr().out == "worker_config_valid\n"
 
@@ -67,15 +69,15 @@ def test_prepare_initializes_and_rechecks_owned_roots_without_reading_credential
     marker.write_text(value["release_id"])
     marker.chmod(0o444)
     monkeypatch.setattr(service, "_INSTALLED_RELEASE", marker)
-    monkeypatch.setattr(service.sys, "platform", "linux")
+    monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(service, "validate_service_environment", lambda env: None)
-    monkeypatch.setattr(service.os, "umask", lambda mask: None)
+    monkeypatch.setattr(os, "umask", lambda mask: None)
 
     def unexpected(*args: Any, **kwargs: Any) -> Any:
         pytest.fail("storage preparation started execution or read a credential")
 
     monkeypatch.setattr(service, "load_database_url", unexpected)
-    monkeypatch.setattr(service.asyncio, "run", unexpected)
+    monkeypatch.setattr(asyncio, "run", unexpected)
     command = ["--config", str(path), "--sha256", digest, "--prepare-storage"]
     assert service.main(command) == 0
     assert service.main(command) == 0
@@ -103,6 +105,18 @@ async def test_shutdown_disposes_engine_and_stops_new_work(
     async def listener(_url: str) -> AsyncIterator[tuple[asyncio.Event, asyncio.Event]]:
         yield asyncio.Event(), asyncio.Event()
 
+    class Sessions:
+        @asynccontextmanager
+        async def begin(self) -> AsyncIterator[object]:
+            yield self
+
+    async def configure_lanes(
+        database: object, *, provider_consumers: int, max_lanes_per_org: int
+    ) -> None:
+        assert isinstance(database, Sessions)
+        assert (provider_consumers, max_lanes_per_org) == (1, 1)
+        calls.append("configured lanes")
+
     def create_engine(*args: Any, **kwargs: Any) -> Engine:
         engine_options.update(kwargs)
         return engine
@@ -128,7 +142,8 @@ async def test_shutdown_disposes_engine_and_stops_new_work(
     monkeypatch.setattr(service, "load_database_url", lambda path: "synthetic-dsn")
     monkeypatch.setattr(service, "create_async_engine", create_engine)
     monkeypatch.setattr(service, "committed_work_listener", listener)
-    monkeypatch.setattr(service, "async_sessionmaker", lambda *args, **kwargs: object())
+    monkeypatch.setattr(service, "async_sessionmaker", lambda *args, **kwargs: Sessions())
+    monkeypatch.setattr(service, "configure_provider_lanes", configure_lanes)
     monkeypatch.setattr(service, "PrivateLocalRecordingStorage", lambda *args: object())
     monkeypatch.setattr(service, "HostedConversationWorker", lambda *args, **kwargs: MustNotRun())
     monkeypatch.setattr(
@@ -145,7 +160,7 @@ async def test_shutdown_disposes_engine_and_stops_new_work(
         result = await service.run_service(config, stop)
         assert result.retention_work == 1
         assert result.offline_work == result.plan_work == result.inference_work == 0
-    assert calls == ["retention", "disposed"]
+    assert calls == ["configured lanes", "retention", "disposed"]
     assert engine_options["hide_parameters"] is True
     assert engine_options["echo"] is False
     assert engine_options["pool_size"] == 2 and engine_options["max_overflow"] == 0
@@ -184,7 +199,7 @@ async def test_bootstrap_waits_idle_without_database_queue_or_provider_access(
     assert validated == [config]
     stop.set()
 
-    assert await task == service.ConversationWorkerRunnerSummary()
+    assert await task == ConversationWorkerRunnerSummary()
 
 
 def test_cli_failure_outputs_no_exception_payload(

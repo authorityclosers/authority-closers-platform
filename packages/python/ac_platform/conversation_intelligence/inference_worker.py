@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ac_platform.audit.models import AuditEvent
@@ -71,6 +71,11 @@ from ac_platform.conversation_intelligence.provider_failure_observation import (
     ProviderFailureObservation,
 )
 from ac_platform.conversation_intelligence.provider_hold_settlement import settle_on_receipt
+from ac_platform.conversation_intelligence.provider_lanes import (
+    lock_provider_lanes,
+    provider_tenant_has_capacity,
+    provider_turns,
+)
 from ac_platform.conversation_intelligence.provider_retry import assess_provider_retry
 from ac_platform.conversation_intelligence.providers import MAX_AUDIO_BYTES, ProviderResult
 from ac_platform.conversation_intelligence.reporting_pipeline import StagePlan
@@ -91,9 +96,9 @@ from ac_platform.conversation_intelligence.worker_account_gate import (
     require_person_profile,
     require_recording_owner_profile,
 )
+from ac_platform.outbox.errors import LeaseLostError
 from ac_platform.outbox.models import Job
 from ac_platform.outbox.repository import JobRepository, RecoveryStateRepository
-from ac_platform.outbox.tenant_turns import TenantTurns
 
 if TYPE_CHECKING:
     from ac_platform.conversation_intelligence.authority import ConversationAuthority
@@ -319,8 +324,6 @@ class ConversationInferenceWorker:
     ) -> None:
         self.sessions, self.storage, self.broker, self.clock = sessions, storage, broker, clock
         self.authority = authority
-        # Shared by every provider consumer: organisations take turns.
-        self.tenant_turns = TenantTurns()
 
     async def _require_customer_profile(
         self, db: AsyncSession, scope: Scope, *, lock: bool = True
@@ -338,6 +341,7 @@ class ConversationInferenceWorker:
 
     async def claim(self) -> Work | None:
         async with self.sessions() as db, db.begin():
+            lanes = await lock_provider_lanes(db)
             if (
                 self.authority is not None
                 and (
@@ -350,8 +354,12 @@ class ConversationInferenceWorker:
             ):
                 return None
             recovery = await RecoveryStateRepository(db).require_ready(lock=True, shared_lock=True)
+            turns = provider_turns(lanes)
             jobs = await JobRepository(db).claim(
-                kinds=(INFERENCE_JOB,), limit=1, lease_for=_LEASE, turns=self.tenant_turns
+                kinds=(INFERENCE_JOB,),
+                lease_for=_LEASE,
+                turns=turns,
+                admission=provider_tenant_has_capacity(lanes.max_lanes_per_org),
             )
             await self._recover_terminal_job(db, recovery.generation)
             if not jobs:
@@ -359,6 +367,7 @@ class ConversationInferenceWorker:
             job = jobs[0]
             if job.lease_token is None:
                 raise ConversationConflict("The provider job has no lease.")
+            lanes.recent_tenants = [str(tenant) for tenant in turns.ranks()]
             return Work(job.id, job.lease_token, recovery.generation, job.kind)
 
     async def _recover_terminal_job(self, db: AsyncSession, generation: int) -> None:
@@ -458,6 +467,12 @@ class ConversationInferenceWorker:
             or job.recovery_generation != work.recovery_generation
         ):
             raise ConversationConflict("The provider job was fenced.")
+        # Check the clock after taking the row lock. A competing claim may
+        # already have used this slot if the previously visible lease expired.
+        if not await db.scalar(
+            select(Job.leased_until > func.clock_timestamp()).where(Job.id == job.id)
+        ):
+            raise LeaseLostError("worker lease has expired")
         await JobRepository(db).renew(job, work.lease_token, lease_for=_LEASE)
         return job
 

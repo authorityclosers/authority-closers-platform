@@ -596,7 +596,7 @@ def install_submission_http(
 
         async def read(current: _Owner) -> tuple[dict[str, Any], SubmissionLabel]:
             progress = await AcquisitionReports(current.ownership).progress(
-                submission_id, **current.arguments, allow_organisation_read=True
+                submission_id, **current.arguments, allow_organisation_read=True, include_queue=True
             )
             label = await read_submission_label(
                 current.ownership, submission_id, **current.arguments, allow_organisation_read=True

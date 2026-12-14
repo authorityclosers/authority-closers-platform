@@ -11,7 +11,7 @@ from types import MappingProxyType
 from typing import Any, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import Select, and_, exists, func, literal, or_, select, text, update
+from sqlalchemy import ColumnElement, Select, and_, exists, func, literal, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
@@ -319,6 +319,33 @@ def canonical_receipt_digest(receipt: Mapping[str, Any]) -> str:
     return hashlib.sha256(canonical).hexdigest()
 
 
+def job_available_for_claim(
+    *, as_of: ColumnElement[datetime], recovery_generation: ColumnElement[int] | int
+) -> ColumnElement[bool]:
+    """Check database-clock availability, safe lease recovery and remaining attempts."""
+    queued = Job.status.in_((JobStatus.QUEUED.value, JobStatus.RETRY_WAIT.value))
+    eligible_queued = and_(queued, Job.available_at <= as_of)
+    expired_lease = and_(
+        Job.status == JobStatus.LEASED.value,
+        Job.leased_until.is_not(None),
+        Job.leased_until <= as_of,
+    )
+    reclaim_is_safe = or_(
+        Job.external_side_effect.is_(False),
+        Job.dispatch_started_at.is_(None),
+        Job.provider_receipt.is_not(None),
+    )
+    generation_is_current = or_(
+        Job.external_side_effect.is_(False),
+        Job.recovery_generation == recovery_generation,
+    )
+    return and_(
+        or_(eligible_queued, and_(expired_lease, reclaim_is_safe)),
+        generation_is_current,
+        Job.attempt_count < Job.max_attempts,
+    )
+
+
 def build_job_claim_statement(
     *,
     now: datetime,
@@ -326,6 +353,7 @@ def build_job_claim_statement(
     limit: int = 1,
     kinds: Iterable[str] | None = None,
     tenant_ranks: Mapping[UUID, int] | None = None,
+    admission: ColumnElement[bool] | None = None,
 ) -> Select[tuple[Job]]:
     """Build the row-locking claim query.
 
@@ -342,22 +370,6 @@ def build_job_claim_statement(
         raise ValueError("limit must be between 1 and 500")
     normalized_kinds = _normalize_job_kinds(kinds)
     del now
-    queued = Job.status.in_((JobStatus.QUEUED.value, JobStatus.RETRY_WAIT.value))
-    eligible_queued = and_(queued, Job.available_at <= func.now())
-    expired_lease = and_(
-        Job.status == JobStatus.LEASED.value,
-        Job.leased_until.is_not(None),
-        Job.leased_until <= func.now(),
-    )
-    reclaim_is_safe = or_(
-        Job.external_side_effect.is_(False),
-        Job.dispatch_started_at.is_(None),
-        Job.provider_receipt.is_not(None),
-    )
-    generation_is_current = or_(
-        Job.external_side_effect.is_(False),
-        Job.recovery_generation == recovery_generation,
-    )
     recovery_is_ready = exists(
         select(OperationsRecoveryState.id).where(
             OperationsRecoveryState.id == 1,
@@ -366,11 +378,11 @@ def build_job_claim_statement(
         )
     )
     predicates = [
-        or_(eligible_queued, and_(expired_lease, reclaim_is_safe)),
-        generation_is_current,
+        job_available_for_claim(as_of=func.now(), recovery_generation=recovery_generation),
         recovery_is_ready,
-        Job.attempt_count < Job.max_attempts,
     ]
+    if admission is not None:
+        predicates.append(admission)
     if normalized_kinds is not None:
         predicates.append(Job.kind.in_(normalized_kinds))
     order: list[Any] = [Job.available_at.asc(), Job.created_at.asc(), Job.id.asc()]
@@ -1404,13 +1416,15 @@ class JobRepository:
         limit: int = 1,
         kinds: Iterable[str] | None = None,
         turns: TenantTurns | None = None,
+        admission: ColumnElement[bool] | None = None,
     ) -> list[Job]:
         """Claim eligible jobs and increment their durable attempt counters.
 
         ``kinds=None`` preserves the explicit whole-table behavior used by
         recovery tooling. Every worker must provide its exact allowlist.
         ``turns`` makes the claim round-robin by organisation and records
-        each claimed job's organisation; pass the worker's one shared instance.
+        each claimed job's organisation. ``admission`` can constrain the
+        claim query to jobs with available scheduler capacity.
         """
 
         _lease_seconds(lease_for)
@@ -1435,6 +1449,7 @@ class JobRepository:
                         limit=limit,
                         kinds=normalized_kinds,
                         tenant_ranks=turns.ranks() if turns is not None else None,
+                        admission=admission,
                     )
                 )
             ).all()

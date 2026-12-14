@@ -200,6 +200,21 @@ def _iso(value: datetime | None) -> str | None:
     return None if value is None else value.astimezone(UTC).isoformat()
 
 
+def selected_stage_executions(
+    plan: ConversationProcessingPlan | None,
+    executions: list[StageExecution],
+    *,
+    local_retry: bool,
+) -> list[StageExecution]:
+    if local_retry or (plan is not None and plan.state == "quoted"):
+        return []
+    if plan is not None and isinstance(plan.progress.get("stage_run_ids"), list):
+        ids = {value for value in plan.progress["stage_run_ids"] if isinstance(value, str)}
+        return [item for item in executions if str(item.task.run_id) in ids]
+    # Plans written before this additive field retain their source-scoped rows.
+    return executions
+
+
 def project_stage_progress(
     *,
     plan: ConversationProcessingPlan | None,
@@ -213,13 +228,7 @@ def project_stage_progress(
     local_retry: bool = False,
 ) -> dict[str, Any]:
     by_id = {checkpoint.id: checkpoint for checkpoint in checkpoints}
-    selected = executions
-    if local_retry or (plan is not None and plan.state == "quoted"):
-        selected = []
-    elif plan is not None and isinstance(plan.progress.get("stage_run_ids"), list):
-        ids = {value for value in plan.progress["stage_run_ids"] if isinstance(value, str)}
-        selected = [item for item in executions if str(item.task.run_id) in ids]
-    # Plans written before this additive field retain their source-scoped rows.
+    selected = selected_stage_executions(plan, executions, local_retry=local_retry)
     rows: dict[str, dict[str, Any]] = {
         stage: {"stage": stage, "state": "waiting", "started_at": None, "finished_at": None}
         for stage in STAGES

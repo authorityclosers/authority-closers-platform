@@ -44,6 +44,7 @@ from ac_platform.conversation_intelligence.models import (
     ConversationRun,
 )
 from ac_platform.conversation_intelligence.processing_actor import ProcessingActor
+from ac_platform.conversation_intelligence.provider_lanes import read_provider_queue
 from ac_platform.conversation_intelligence.report_access import (
     ReportAccess,
     ReportSourceBinding,
@@ -60,6 +61,7 @@ from ac_platform.conversation_intelligence.submission_progress import (
     project_stage_progress,
     read_selected_executions,
     read_stage_checkpoints,
+    selected_stage_executions,
 )
 from ac_platform.conversation_intelligence.worker_account_gate import is_account_profile_hold
 from ac_platform.kernel.authz import ActorContext
@@ -592,6 +594,7 @@ class AcquisitionReports:
         actor: ActorContext | None = None,
         shared_identity_locks: bool = False,
         allow_organisation_read: bool = False,
+        include_queue: bool = False,
     ) -> dict[str, Any]:
         scope, recording = await self.recording(
             submission_id,
@@ -791,6 +794,20 @@ class AcquisitionReports:
         )
         if partial["transcript"] is not None:
             partial = await self._withheld(recording, partial["transcript"]["revision"], partial)
+        if include_queue:
+            stage_progress["queue"] = None
+            if stage_progress["terminal_state"] is None:
+                selected = selected_stage_executions(
+                    plan, timeline_executions, local_retry=local_retry
+                )
+                current = [
+                    item for item in selected if item.task.stage == stage_progress["current_stage"]
+                ]
+                queued = next((item for item in current if item.task.state == "queued"), None)
+                if queued is not None and all(item.task.state != "running" for item in current):
+                    stage_progress["queue"] = await read_provider_queue(
+                        self.database, job_id=queued.job.id, tenant_id=scope.tenant_id
+                    )
         return {
             **stage_progress,
             "partial_results": partial,
