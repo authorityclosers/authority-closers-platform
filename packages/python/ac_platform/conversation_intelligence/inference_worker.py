@@ -14,11 +14,12 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import or_, select
+from sqlalchemy import null, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import AuditRepository
+from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.application import (
     ConversationApplication,
     ConversationConflict,
@@ -42,7 +43,10 @@ from ac_platform.conversation_intelligence.execution_control import (
     lock_execution_control,
     require_execution_enabled,
 )
-from ac_platform.conversation_intelligence.failure_detail import build_failure_detail
+from ac_platform.conversation_intelligence.failure_detail import (
+    PROVIDER_RESULT_VALIDATION_FAILED,
+    build_failure_detail,
+)
 from ac_platform.conversation_intelligence.inference import (
     INFERENCE_JOB,
     ConversationInference,
@@ -83,6 +87,7 @@ from ac_platform.conversation_intelligence.storage import (
     PrivateLocalRecordingStorage,
     StorageError,
     StorageKey,
+    provider_retry_blob_id,
 )
 from ac_platform.conversation_intelligence.worker import Work, _drain, _FencedExecutor
 from ac_platform.conversation_intelligence.worker_account_gate import (
@@ -175,6 +180,23 @@ def _is_provisional_receipt(value: Any) -> bool:
     return isinstance(value, Mapping) and value.get("validation_state") == "provider_returned"
 
 
+def _gemini_audio_retry_pending(job: Job, detail: dict[str, Any] | None) -> bool:
+    receipt = job.provider_receipt
+    return (
+        isinstance(receipt, dict)
+        and _is_provisional_receipt(receipt)
+        and job.dispatch_started_at is not None
+        and job.provider_idempotency_key == job.dedupe_key == receipt.get("idempotency_key")
+        and job.delivery_ambiguous_at is None
+        and receipt.get("provider") == "gemini"
+        and receipt.get("model") in gemini_audio.MODELS
+        and detail is not None
+        and detail.get("stage") == "C2"
+        and detail.get("failure_code") == PROVIDER_RESULT_VALIDATION_FAILED
+        and detail.get("code") == gemini_audio.ANSWER_TOO_LONG
+    )
+
+
 def _response_model_receipt(result: ProviderResult) -> dict[str, Any]:
     if result.provider != "openai":
         return {}
@@ -192,7 +214,7 @@ def _provider_returned_receipt(
     result: ProviderResult,
     *,
     idempotency_key: str,
-    run_id: UUID,
+    raw_blob_id: UUID,
     stage: str,
 ) -> dict[str, Any]:
     """Build bounded evidence before strict response validation can fail."""
@@ -208,7 +230,7 @@ def _provider_returned_receipt(
         "provider_request_id": _safe_receipt_request_id(result.request_id),
         "checkpoint_id": None,
         "checkpoint_manifest_sha256": None,
-        "raw_blob_id": str(run_id),
+        "raw_blob_id": str(raw_blob_id),
         "usage": _safe_receipt_usage(result.usage),
         "cost_state": "reconciliation_required",
         "actual_cost_paise": None,
@@ -271,7 +293,7 @@ def provider_failure_code(error: BaseException) -> str:
             code = error.args[0]
             if code in _VALIDATION_FAILURES:
                 return f"conversation_{code}"
-        return "conversation_provider_result_validation_failed"
+        return PROVIDER_RESULT_VALIDATION_FAILED
     if isinstance(error, TimeoutError):
         return "conversation_provider_execution_timeout"
     if isinstance(error, StorageError):
@@ -648,12 +670,14 @@ class ConversationInferenceWorker:
             raise StorageError("provider_audio_size_mismatch")
         return audio
 
-    def _save_raw(self, scope: Scope, result: ProviderResult) -> None:
+    def _save_raw(
+        self, scope: Scope, result: ProviderResult, *, blob_id: UUID | None = None
+    ) -> None:
         self.storage.put(
             ObjectKey(
                 scope.task.tenant_id,
                 scope.recording.id,
-                scope.task.run_id,
+                blob_id or scope.task.run_id,
                 ObjectKind.PROVIDER_RESPONSE,
             ),
             (
@@ -670,7 +694,7 @@ class ConversationInferenceWorker:
         *,
         result: ProviderResult,
         idempotency_key: str,
-        run_id: UUID,
+        raw_blob_id: UUID,
         stage: str,
     ) -> None:
         """Commit provider metadata before response validation can roll back."""
@@ -678,7 +702,7 @@ class ConversationInferenceWorker:
         receipt = _provider_returned_receipt(
             result,
             idempotency_key=idempotency_key,
-            run_id=run_id,
+            raw_blob_id=raw_blob_id,
             stage=stage,
         )
         async with self.sessions() as db, db.begin():
@@ -862,14 +886,15 @@ class ConversationInferenceWorker:
         async with _FencedExecutor(self.storage.root, exclusive=False) as fenced:
             async with self.sessions() as db, db.begin():
                 job = await self._locked_job(db, work)
-                if job.provider_receipt is not None:
+                retry = _gemini_audio_retry_pending(job, job.failure_detail)
+                if job.provider_receipt is not None and not retry:
                     if _is_provisional_receipt(job.provider_receipt):
                         raise ConversationConflict("provider receipt validation is pending")
                     # A validated receipt means the checkpoint and run were
                     # committed together; only acknowledgement may be left.
                     await JobRepository(db).complete(job, work.lease_token)
                     return
-                if job.dispatch_started_at is not None:
+                if job.dispatch_started_at is not None and not retry:
                     raise ConversationConflict("A previous provider dispatch needs reconciliation.")
                 scope = await self._scope(db, job)
                 if scope.task.stage == "C2":
@@ -878,13 +903,19 @@ class ConversationInferenceWorker:
                 service = ConversationInference(ConversationApplication(db, clock=self.clock))
                 minutes, budget = await service.accounts(scope.recording, scope.quoted)
                 before = MinuteAccount.from_dict(minutes.snapshot)
+                budget_before = BudgetAccount.from_dict(budget.snapshot)
                 reservation = next(
                     (r for r in before.reservations if r.reservation_id == str(scope.task.run_id)),
                     None,
                 )
-                if reservation is None or reservation.state != "reserved":
-                    raise ConversationConflict("The provider budget is already dispatched or held.")
                 key = job.dedupe_key
+                if reservation is None or (
+                    (not retry and reservation.state != "reserved")
+                    or (retry and (reservation.state, reservation.attempt_id) != ("in_flight", key))
+                ):
+                    raise ConversationConflict("The provider budget is already dispatched or held.")
+                if retry and (before.has_overrun or budget_before.has_overrun):
+                    raise ConversationConflict("Unresolved overrun holds further execution.")
                 if self.authority is not None:
                     # This short fence serializes the last pause check with the
                     # durable dispatch marker. A marker committed before pause
@@ -904,21 +935,50 @@ class ConversationInferenceWorker:
                 dispatch_now = self.clock()
                 transition = mark_dispatched(
                     before,
-                    BudgetAccount.from_dict(budget.snapshot),
+                    budget_before,
                     str(scope.task.run_id),
                     key,
                     int(dispatch_now.timestamp()),
                 )
                 save_accounts(minutes, budget, transition)
-                await JobRepository(db).record_dispatch_started(
-                    job,
-                    work.lease_token,
-                    provider_idempotency_key=key,
-                    recovery_generation=work.recovery_generation,
-                    now=dispatch_now,
-                )
+                if retry:
+                    assert job.dispatch_started_at is not None
+                    # This lease already holds the row and recovery fences. Archive the
+                    # rejected answer before opening a new effect under the same reservation.
+                    await AuditRepository(db).append(
+                        tenant_id=scope.task.tenant_id,
+                        actor_person_id=None,
+                        actor_type="system",
+                        action="conversation.gemini_audio_validation_retry",
+                        resource_type="job",
+                        resource_id=job.id,
+                        payload={
+                            "claim_count": job.attempt_count,
+                            "recovery_generation": job.recovery_generation,
+                            "prior_dispatch_started_at": job.dispatch_started_at.isoformat(),
+                            "prior_receipt": job.provider_receipt,
+                            "prior_receipt_digest": job.provider_receipt_digest,
+                            "failure_detail": job.failure_detail,
+                        },
+                        now=dispatch_now,
+                    )
+                    job.dispatch_started_at = dispatch_now
+                    job.provider_receipt = cast(Any, null())
+                    job.provider_receipt_digest = None
+                    job.receipt_recorded_at = None
+                    job.failure_detail = cast(Any, null())
+                else:
+                    await JobRepository(db).record_dispatch_started(
+                        job,
+                        work.lease_token,
+                        provider_idempotency_key=key,
+                        recovery_generation=work.recovery_generation,
+                        now=dispatch_now,
+                    )
                 scope.task.state = scope.run.state = "running"
                 reservation = transition.reservation
+                attempts_remaining = job.attempt_count < job.max_attempts
+                attempt_count = job.attempt_count
 
             # Keep the durable effect fence across the provider call, receipt
             # commit and raw response write. Close the dispatch transaction
@@ -975,14 +1035,24 @@ class ConversationInferenceWorker:
             # returned, the receipt still fences any redispatch and preserves
             # the request/response hashes and provider request id for typed
             # reconciliation.
+            raw_blob_id = scope.task.run_id
+            if (
+                attempts_remaining
+                and scope.task.stage == "C2"
+                and gemini_audio.result_hit_token_limit(result)
+            ):
+                raw_blob_id = provider_retry_blob_id(scope.task.run_id, attempt_count)
             await self._record_provider_returned_receipt(
                 work,
                 result=result,
                 idempotency_key=key,
-                run_id=scope.task.run_id,
+                raw_blob_id=raw_blob_id,
                 stage=scope.task.stage,
             )
-            await fenced.run(self._save_raw, scope, result)
+            if raw_blob_id == scope.task.run_id:
+                await fenced.run(self._save_raw, scope, result)
+            else:
+                await fenced.run(self._save_raw, scope, result, blob_id=raw_blob_id)
 
             async with self.sessions() as db, db.begin():
                 job = await JobRepository(db).lock_for_dispatch(
@@ -1109,9 +1179,29 @@ class ConversationInferenceWorker:
                 .with_for_update()
                 .execution_options(populate_existing=True)
             )
-            stage: str | None = None
+            detail = build_failure_detail(
+                error, stage=None if task is None else task.stage, failure_code=failure_code
+            )
+            prior_detail = job.failure_detail
+            if prior_detail is not None and _gemini_audio_retry_pending(job, prior_detail):
+                # Admission failed before the next send. Preserve the known rejected
+                # outcome so an owner can obtain a new quote through Try again.
+                detail = prior_detail
+                failure_code = PROVIDER_RESULT_VALIDATION_FAILED
+            elif (
+                isinstance(error, InferenceTaskError)
+                and error.args == (gemini_audio.ANSWER_TOO_LONG,)
+                and _gemini_audio_retry_pending(job, detail)
+                and job.attempt_count < job.max_attempts
+                and task is not None
+                and task.state == "running"
+            ):
+                failed = await JobRepository(db).fail(
+                    job, work.lease_token, failure_code, preserve_dispatch=True
+                )
+                failed.failure_detail = detail
+                return
             if task is not None:
-                stage = task.stage
                 run = await db.get(ConversationRun, task.run_id)
                 recording = await db.get(ConversationRecording, task.recording_id)
                 quoted = await db.get(ConversationQuote, task.quote_id)
@@ -1160,9 +1250,7 @@ class ConversationInferenceWorker:
             )
             # Same transaction as the failure record: stage, inner code, rule
             # site and field paths, never the call content (AUT-484).
-            failed.failure_detail = build_failure_detail(
-                error, stage=stage, failure_code=failure_code
-            )
+            failed.failure_detail = detail
             if (
                 failure_code == "conversation_report_dimension_prospect_evidence_required"
                 and isinstance(error, InferenceTaskError)

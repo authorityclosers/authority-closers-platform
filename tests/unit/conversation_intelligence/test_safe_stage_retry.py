@@ -56,6 +56,8 @@ def fixture():
             kind="conversation.infer_provider.v1",
             payload={"run_id": str(run_id)},
             provider_receipt=None,
+            provider_idempotency_key=None,
+            failure_detail=None,
             dispatch_started_at=None,
         )
         tasks[run_id], jobs[job_id] = task, job
@@ -118,6 +120,38 @@ def test_retries_require_reconciled_job_without_a_returned_receipt(field, value)
     setattr(jobs[task.job_id], field, value)
     with pytest.raises(ConversationConflict, match="reconciliation"):
         run(require_retry_predecessor(db, recording, task.run_id, now=datetime.now(UTC)))
+
+
+@pytest.mark.parametrize(
+    ("validation_state", "failure_code", "allowed"),
+    [
+        ("provider_returned", "conversation_provider_result_validation_failed", True),
+        ("provider_returned", "conversation_provider_storage_failed", False),
+        ("validated", "conversation_provider_result_validation_failed", False),
+    ],
+)
+def test_owner_retry_accepts_only_a_receipt_with_local_validation_failure(
+    validation_state, failure_code, allowed
+):
+    recording, db, add, jobs = fixture()
+    previous = add()
+    task = add(previous)
+    job = jobs[previous.job_id]
+    job.dispatch_started_at = datetime.now(UTC)
+    job.provider_idempotency_key = "fictional-dispatch"
+    job.provider_receipt = {
+        "schema": "ac.sales-xray.provider-receipt/1",
+        "validation_state": validation_state,
+        "idempotency_key": job.provider_idempotency_key,
+    }
+    job.failure_detail = {"failure_code": failure_code}
+    retry = require_retry_predecessor(db, recording, task.run_id, now=datetime.now(UTC))
+    if allowed:
+        assert run(retry) is task
+        db.scalar.assert_not_awaited()
+    else:
+        with pytest.raises(ConversationConflict, match="reconciliation"):
+            run(retry)
 
 
 @pytest.mark.parametrize("change", ["stage", "input"])

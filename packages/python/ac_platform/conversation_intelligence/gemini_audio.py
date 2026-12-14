@@ -9,7 +9,7 @@ Pure helpers; the bounded transport (``providers.BoundedProviders``) does the ne
 
 - ``speech_mp3``: the source as mono 16 kHz 32 kbps MP3 (bounded ffmpeg, no shell), the
   shape the research measured; it also keeps an hour of speech under the inline limit;
-- ``plan_parts`` / ``cut``: a call longer than 15 minutes goes as 10-minute parts heard 30
+- ``plan_parts`` / ``cut``: a call longer than 10 minutes goes as overlapping parts heard 30
   seconds into each other, sent at once (the broker allows 180 seconds for the whole call);
 - ``request_body``: the research's prompt and strict schema (speaker, start, end, text),
   or the compact format (cost research v2.3, 21 Oct 2026): one ``[MM:SS] S1: words``
@@ -69,13 +69,15 @@ MS_PER_WORD: Final = 400  # when a segment comes back without a usable end
 # Real calls write 500-1,330 output tokens a minute (dev trial, 21 Oct 2026); a request
 # answers up to 60,000 (Flash-Lite's own limit is 65,536), so long calls go in parts.
 MAX_OUTPUT_TOKENS: Final = 60_000
-SINGLE_MAX_MS: Final = 15 * 60_000
+SINGLE_MAX_MS: Final = 10 * 60_000
 PART_MS: Final = 10 * 60_000
 OVERLAP_MS: Final = 30_000
 MAX_PARTS: Final = 14
+ANSWER_TOO_LONG: Final = "gemini_audio_answer_too_long"
 BYTES_PER_SECOND: Final = 4_000  # 32 kbps
 PARALLEL: Final = 8
-PARTS_SCHEMA: Final = "ac.sales-xray.gemini-audio-parts/1"
+LEGACY_PARTS_SCHEMA: Final = "ac.sales-xray.gemini-audio-parts/1"
+PARTS_SCHEMA: Final = "ac.sales-xray.gemini-audio-parts/2"
 # base64 grows a third; a request stays under Gemini's 20 MB inline limit.
 INLINE_AUDIO_BYTES: Final = 14 * 1024 * 1024
 # Inside the broker's hard 180-second limit for the whole provider call.
@@ -174,12 +176,11 @@ def speech_mp3(source: bytes, *, ffmpeg: str | None = None) -> bytes:
 
 
 def plan_parts(total_ms: int) -> list[tuple[int, int]]:
-    """(offset_ms, length_ms) of each request. A call up to 15 minutes is one request;
-    a longer one is 10-minute parts, each heard 30 seconds into the next, so every part
-    answers well inside the broker's 180-second limit and the output cap, and they run
-    at once."""
+    """(offset_ms, length_ms) for one request or overlapping 10-minute parts."""
     if total_ms <= SINGLE_MAX_MS:
         return [(0, total_ms)]
+    if total_ms <= PART_MS + OVERLAP_MS:
+        return split_part(0, total_ms)
     parts: list[tuple[int, int]] = []
     offset = 0
     while offset < total_ms:
@@ -190,6 +191,15 @@ def plan_parts(total_ms: int) -> list[tuple[int, int]]:
     if len(parts) > MAX_PARTS:
         raise GeminiAudioError("gemini_audio_too_long")
     return parts
+
+
+def split_part(offset: int, length: int) -> list[tuple[int, int]]:
+    """Bisect one interval with up to 30 seconds heard by both children."""
+    if length < 2:
+        return [(offset, length)]
+    overlap = min(OVERLAP_MS, length // 3)
+    midpoint = (length - overlap) // 2
+    return [(offset, midpoint + overlap), (offset + midpoint, length - midpoint)]
 
 
 def speech_ms(speech: bytes) -> int:
@@ -311,12 +321,38 @@ def compact_answer(text: str) -> dict[str, Any]:
     return {"segments": rows}
 
 
+def hit_token_limit(response: Mapping[str, Any]) -> bool:
+    candidates = response.get("candidates")
+    return (
+        isinstance(candidates, list)
+        and bool(candidates)
+        and isinstance(candidates[0], Mapping)
+        and candidates[0].get("finishReason") == "MAX_TOKENS"
+    )
+
+
+def result_hit_token_limit(result: ProviderResult) -> bool:
+    if result.provider != "gemini" or result.model not in MODELS:
+        return False
+    data = result.data
+    if data.get("schema") not in (LEGACY_PARTS_SCHEMA, PARTS_SCHEMA):
+        return hit_token_limit(data)
+    parts = data.get("parts")
+    return isinstance(parts, list) and any(
+        isinstance(part, Mapping)
+        and isinstance(part.get("response"), Mapping)
+        and hit_token_limit(part["response"])
+        for part in parts
+    )
+
+
 def answer_of(response: Mapping[str, Any]) -> dict[str, Any]:
     """The answer inside a generateContent response (thoughts left out): the JSON object
     the schema asked for, or compact lines read as the same segments."""
+    if hit_token_limit(response):
+        raise GeminiAudioError(ANSWER_TOO_LONG)
     try:
         candidate = response["candidates"][0]
-        finish = candidate.get("finishReason")
         text = "".join(
             part.get("text", "")
             for part in candidate["content"]["parts"]
@@ -324,8 +360,6 @@ def answer_of(response: Mapping[str, Any]) -> dict[str, Any]:
         )
     except (KeyError, IndexError, TypeError, AttributeError):
         raise GeminiAudioError("gemini_audio_response_invalid") from None
-    if finish == "MAX_TOKENS":
-        raise GeminiAudioError("gemini_audio_answer_too_long")
     if not text.lstrip().startswith("{"):
         return compact_answer(text)
     try:
@@ -410,7 +444,9 @@ def _speaker_map(
     return mapping, contested
 
 
-def stitched_rows(parts: list[tuple[int, Mapping[str, Any]]]) -> list[dict[str, Any]]:
+def stitched_rows(
+    parts: list[tuple[int, Mapping[str, Any]]], *, overlaps: list[int] | None = None
+) -> list[dict[str, Any]]:
     """Every part's turns on the call's own clock, each overlap cut at its middle, with one
     speaker identity across parts where the overlap shows it (``speaker`` keys, not yet
     numbered).
@@ -426,12 +462,13 @@ def stitched_rows(parts: list[tuple[int, Mapping[str, Any]]]) -> list[dict[str, 
     previous: list[dict[str, Any]] = []
     voices: list[str] = []
     for index, (offset, answer) in enumerate(parts):
+        overlap = OVERLAP_MS if overlaps is None else overlaps[index]
         current = _rows(answer, offset_ms=offset)
         if index == 0:
             for row in current:
                 row["speaker"] = f"0:{row['label']}"
         else:
-            window = (offset, offset + OVERLAP_MS)
+            window = (offset, offset + overlap)
             mapping, contested = _speaker_map(previous, current, window)
             if contested:
                 mapping = {}
@@ -448,7 +485,7 @@ def stitched_rows(parts: list[tuple[int, Mapping[str, Any]]]) -> list[dict[str, 
         # This part's voices, for the one left over at the next part's overlap.
         voices = list(dict.fromkeys(row["speaker"] for row in current))
         if index:
-            cut = offset + OVERLAP_MS // 2
+            cut = offset + overlap // 2
             rows = [row for row in rows if row["start_ms"] < cut]
             current = [row for row in current if row["start_ms"] >= cut]
         rows.extend(current)
@@ -518,17 +555,28 @@ def gemini_audio_transcript(
         or duration_ms <= 0
     ):
         raise ProviderError("gemini_audio_transcript_invalid")
+    if result_hit_token_limit(result):
+        raise ProviderError(ANSWER_TOO_LONG)
+    schema = result.data.get("schema")
+    part_count: int | None = None
     try:
-        if result.data.get("schema") == PARTS_SCHEMA:
+        if schema in (LEGACY_PARTS_SCHEMA, PARTS_SCHEMA):
             parts = result.data.get("parts")
-            if not isinstance(parts, list) or not 1 < len(parts) <= MAX_PARTS:
+            if (
+                not isinstance(parts, list)
+                or not 1 < len(parts) <= MAX_PARTS
+                or not all(isinstance(part, Mapping) for part in parts)
+            ):
+                raise GeminiAudioError("gemini_audio_parts_invalid")
+            part_count = len(parts)
+            overlaps = [part.get("overlap_ms", OVERLAP_MS) for part in parts]
+            if any(
+                type(overlap) is not int or not 0 <= overlap <= OVERLAP_MS for overlap in overlaps
+            ):
                 raise GeminiAudioError("gemini_audio_parts_invalid")
             rows = stitched_rows(
-                [
-                    (int(part["offset_ms"]), answer_of(part["response"]))
-                    for part in parts
-                    if isinstance(part, Mapping)
-                ]
+                [(int(part["offset_ms"]), answer_of(part["response"])) for part in parts],
+                overlaps=overlaps,
             )
             segments, overlap = normalized_segments(duration_ms=duration_ms, rows=rows)
         else:
@@ -544,6 +592,7 @@ def gemini_audio_transcript(
         "timebase_id": TIMEBASE,
         "alignment_to_audioatlas": "unverified",
         "speaker_identity": "unverified_provider_labels",
+        **({"provider_part_count": part_count} if schema == PARTS_SCHEMA else {}),
         "overlap_observed": overlap,
         "segments": segments,
     }

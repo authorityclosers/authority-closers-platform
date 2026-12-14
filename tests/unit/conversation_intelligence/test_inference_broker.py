@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.checkpoints import SourceBinding, canonical
 from ac_platform.conversation_intelligence.entitlements import (
     ExecutionPermission,
@@ -127,12 +128,38 @@ class FakeRunner:
     def __init__(self, response_factory):
         self.response_factory = response_factory
         self.calls: list[tuple[tuple[str, ...], bytes, dict[str, str]]] = []
+        self.timeouts: list[float] = []
 
     async def run(self, argv, request, *, environment, timeout_seconds, max_output_bytes):
-        del timeout_seconds, max_output_bytes
+        del max_output_bytes
         self.calls.append((tuple(argv), request, dict(environment)))
+        self.timeouts.append(timeout_seconds)
         header, payload = _decode_frame(request, maximum_payload=32 * 1024 * 1024)
         return self.response_factory(header, payload)
+
+
+@pytest.mark.parametrize(("configured_timeout", "expected"), [(800, 180), (120, 120)])
+async def test_standard_gemini_audio_clamps_the_whole_broker_call(configured_timeout, expected):
+    audio = b"synthetic audio"
+    reservation = _reservation(audio)
+    quote = replace(
+        reservation.quote,
+        provider_model=gemini_audio.MODEL,
+        recipe_revision=gemini_audio.RECIPE,
+        operation=gemini_audio.OPERATION,
+    )
+    reservation = replace(
+        reservation,
+        quote=quote,
+        permission=replace(reservation.permission, quote_fingerprint=quote.fingerprint),
+    )
+    runner = FakeRunner(lambda _, payload: _response(reservation, payload, b"{}"))
+    await ProcessInferenceBroker(
+        python_executable=sys.executable,
+        limits=BrokerLimits(timeout_seconds=configured_timeout),
+        runner=runner,
+    ).execute(reservation, audio)
+    assert runner.timeouts == [expected]
 
 
 @pytest.mark.asyncio

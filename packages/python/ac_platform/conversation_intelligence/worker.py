@@ -74,6 +74,7 @@ from ac_platform.conversation_intelligence.storage import (
     PrivateLocalRecordingStorage,
     StorageError,
     StorageKey,
+    provider_retry_blob_id,
 )
 from ac_platform.conversation_intelligence.worker_account_gate import (
     AccountProfileRequired,
@@ -1080,8 +1081,10 @@ class OfflineConversationWorker:
                     )
                 ).all()
                 inference_tasks = (
-                    await db.scalars(
-                        select(ConversationInferenceTask).where(
+                    await db.execute(
+                        select(ConversationInferenceTask, Job.attempt_count)
+                        .join(Job, Job.id == ConversationInferenceTask.job_id)
+                        .where(
                             ConversationInferenceTask.recording_id == recording.id,
                             ConversationInferenceTask.tenant_id == recording.tenant_id,
                             ConversationInferenceTask.person_id == recording.person_id,
@@ -1111,7 +1114,18 @@ class OfflineConversationWorker:
                             task.run_id,
                             ObjectKind.PROVIDER_RESPONSE,
                         )
-                        for task in inference_tasks
+                        for task, _ in inference_tasks
+                    ),
+                    *(
+                        ObjectKey(
+                            recording.tenant_id,
+                            recording.id,
+                            provider_retry_blob_id(task.run_id, attempt),
+                            ObjectKind.PROVIDER_RESPONSE,
+                        )
+                        for task, attempt_count in inference_tasks
+                        if task.stage == "C2"
+                        for attempt in range(1, attempt_count + 1)
                     ),
                 )
                 receipt = await fenced.run(

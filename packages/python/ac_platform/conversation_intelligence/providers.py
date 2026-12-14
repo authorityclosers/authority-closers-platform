@@ -1,6 +1,6 @@
 """Bounded provider transports. Only the separate broker injects credentials.
 
-No environment reads, retries, redirects, purchases or content/error logging.
+No environment reads, redirects, purchases or content/error logging.
 The caller supplies a freshly authorized, durable in-flight reservation.
 """
 
@@ -388,40 +388,94 @@ class BoundedProviders:
         raise ProviderError("provider_model_not_supported")
 
     def _gemini_audio(self, reservation: Reservation, model: str, audio: bytes) -> ProviderResult:
-        """C2 on Gemini audio: the admitted source as speech MP3. Up to 15 minutes it is one
-        request (inline when it fits, else through the Files API, removed at once); longer
-        calls go as overlapping 10-minute parts sent at once, their responses kept together
-        as one receipt (``gemini_audio.PARTS_SCHEMA``)."""
+        """Transcribe one admitted source with bounded subdivision and one receipt."""
+        seconds = gemini_audio.DEADLINE_SECONDS
+        if gemini_tiers.is_flex(model):
+            seconds += gemini_tiers.FLEX_WINDOW_SECONDS
+        deadline = self._monotonic() + seconds
         try:
             speech = gemini_audio.speech_mp3(audio)
             plan = gemini_audio.plan_parts(gemini_audio.speech_ms(speech))
-            pieces = (
-                [(0, speech)]
-                if len(plan) == 1
-                else [(offset, gemini_audio.cut(speech, offset, length)) for offset, length in plan]
-            )
         except gemini_audio.GeminiAudioError as error:
             raise ProviderError(str(error)) from None
-        if len(pieces) == 1:
-            return self._gemini_request(reservation, model, speech)
+
+        def send(intervals: list[tuple[int, int]]) -> list[ProviderResult]:
+            try:
+                pieces = [gemini_audio.cut(speech, offset, length) for offset, length in intervals]
+            except gemini_audio.GeminiAudioError as error:
+                raise ProviderError(str(error)) from None
+            return list(pool.map(request, pieces))
+
+        def request(piece: bytes) -> ProviderResult:
+            return self._gemini_request(reservation, model, piece, deadline=deadline)
+
+        discarded: list[tuple[int, ProviderResult]] = []
         with ThreadPoolExecutor(
-            max_workers=min(gemini_audio.PARALLEL, len(pieces)), thread_name_prefix="c2-gemini"
+            max_workers=gemini_audio.PARALLEL, thread_name_prefix="c2-gemini"
         ) as pool:
-            results = list(
-                pool.map(lambda piece: self._gemini_request(reservation, model, piece[1]), pieces)
-            )
+            if len(plan) == 1:
+                single = request(speech)
+                split = gemini_audio.split_part(*plan[0])
+                if (
+                    not gemini_audio.hit_token_limit(single.data)
+                    or len(split) == 1
+                    or self._monotonic() >= deadline - 1
+                ):
+                    return single
+                discarded.append((0, single))
+                plan = split
+            results = send(plan)
+            subdivisions = [
+                gemini_audio.split_part(*part)
+                if gemini_audio.hit_token_limit(result.data)
+                else [part]
+                for part, result in zip(plan, results, strict=True)
+            ]
+            children = [part for split in subdivisions if len(split) > 1 for part in split]
+            if (
+                children
+                and len(plan) + len(children) // 2 <= gemini_audio.MAX_PARTS
+                and self._monotonic() < deadline - 1
+            ):
+                replacements = iter(send(children))
+                final_plan: list[tuple[int, int]] = []
+                final_results: list[ProviderResult] = []
+                for split, result in zip(subdivisions, results, strict=True):
+                    final_plan.extend(split)
+                    if len(split) == 1:
+                        final_results.append(result)
+                    else:
+                        discarded.append((split[0][0], result))
+                        final_results.extend(next(replacements) for _ in split)
+                plan, results = final_plan, final_results
+
+        parts: list[dict[str, Any]] = []
+        preceding_end = gemini_audio.OVERLAP_MS
+        for (offset, length), result in zip(plan, results, strict=True):
+            part = {"offset_ms": offset, "response": result.data}
+            overlap = max(0, preceding_end - offset)
+            if overlap != gemini_audio.OVERLAP_MS:
+                part["overlap_ms"] = overlap
+            parts.append(part)
+            preceding_end = offset + length
         data = {
             "schema": gemini_audio.PARTS_SCHEMA,
-            "parts": [
-                {"offset_ms": offset, "response": result.data}
-                for (offset, _), result in zip(pieces, results, strict=True)
-            ],
+            "parts": parts,
         }
+        if discarded:
+            data["discarded"] = [
+                {
+                    "offset_ms": offset,
+                    "response_sha256": result.response_sha256,
+                    "usage": result.usage,
+                }
+                for offset, result in discarded
+            ]
         raw = canonical(data)
         if len(raw) > MAX_JSON_BYTES:
             raise ProviderError("provider_response_too_large")
         usage: dict[str, int] = {}
-        for result in results:
+        for result in [*results, *(result for _, result in discarded)]:
             for key, value in result.usage.items():
                 usage[key] = usage.get(key, 0) + value
         return ProviderResult(
@@ -436,12 +490,14 @@ class BoundedProviders:
         )
 
     def _gemini_request(
-        self, reservation: Reservation, model: str, speech: bytes
+        self, reservation: Reservation, model: str, speech: bytes, *, deadline: float
     ) -> ProviderResult:
         """One generateContent request for one piece of speech MP3."""
         key = self._credentials.get("gemini", "")
         uploaded: str | None = None
         try:
+            if self._monotonic() >= deadline - 1:
+                raise ProviderError("provider_execution_deadline")
             if len(speech) <= gemini_audio.INLINE_AUDIO_BYTES:
                 part = gemini_audio.audio_part(speech)
             else:
@@ -456,6 +512,7 @@ class BoundedProviders:
                     part, fmt=gemini_audio.format_of(reservation.quote.recipe_revision)
                 ),
                 deadline_seconds=gemini_audio.DEADLINE_SECONDS,
+                deadline=deadline,
             )
         finally:
             if uploaded is not None:
@@ -470,10 +527,20 @@ class BoundedProviders:
         body: dict[str, Any],
         *,
         deadline_seconds: int,
+        deadline: float | None = None,
     ) -> ProviderResult:
         """A Gemini request; on a Flex route (gemini_tiers) it asks for Flex first and,
         after a busy, lost or too-slow answer, once more on standard. The receipt says
         Flex was asked and whether it fell back (billed at standard)."""
+
+        def remaining(maximum: int) -> int:
+            if deadline is None:
+                return maximum
+            seconds = min(maximum, int(deadline - self._monotonic()))
+            if seconds <= 0:
+                raise ProviderError("provider_execution_deadline")
+            return seconds
+
         if not gemini_tiers.is_flex(model):
             return self._post(
                 "gemini",
@@ -483,7 +550,7 @@ class BoundedProviders:
                 headers=headers,
                 json_body=body,
                 input_sha256=reservation.quote.input_sha256,
-                deadline_seconds=deadline_seconds,
+                deadline_seconds=remaining(deadline_seconds),
             )
         try:
             result = self._post(
@@ -494,7 +561,7 @@ class BoundedProviders:
                 headers=headers,
                 json_body={**body, "service_tier": "flex"},
                 input_sha256=reservation.quote.input_sha256,
-                deadline_seconds=gemini_tiers.FLEX_WINDOW_SECONDS,
+                deadline_seconds=remaining(gemini_tiers.FLEX_WINDOW_SECONDS),
             )
             return replace(result, usage={**result.usage, gemini_tiers.FLEX_USAGE: 1})
         except ProviderError as error:
@@ -508,7 +575,7 @@ class BoundedProviders:
             headers=headers,
             json_body=body,
             input_sha256=reservation.quote.input_sha256,
-            deadline_seconds=min(deadline_seconds, MAX_STREAM_SECONDS),
+            deadline_seconds=remaining(min(deadline_seconds, MAX_STREAM_SECONDS)),
         )
         return replace(
             result,

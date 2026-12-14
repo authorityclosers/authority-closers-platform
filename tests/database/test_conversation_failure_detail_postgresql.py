@@ -6,27 +6,43 @@ import hashlib
 import json
 import re
 from collections.abc import Callable
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from ac_platform.audit.models import AuditEvent
 from ac_platform.conversation_intelligence import failure_detail as failure_detail_module
+from ac_platform.conversation_intelligence import gemini_audio
+from ac_platform.conversation_intelligence.application import ConversationApplication
 from ac_platform.conversation_intelligence.checkpoints import canonical
+from ac_platform.conversation_intelligence.entitlements import MinuteAccount
 from ac_platform.conversation_intelligence.failure_detail import (
     FAILURE_DETAIL_MAX_BYTES,
     FAILURE_DETAIL_SCHEMA,
     canonical_failure_detail,
 )
+from ac_platform.conversation_intelligence.inference import ConversationInference
 from ac_platform.conversation_intelligence.inference_tasks import InferenceTaskError
 from ac_platform.conversation_intelligence.inference_worker import ConversationInferenceWorker
-from ac_platform.conversation_intelligence.models import ConversationInferenceTask
+from ac_platform.conversation_intelligence.models import (
+    ConversationInferenceTask,
+    ConversationMinuteAccount,
+)
 from ac_platform.conversation_intelligence.providers import ProviderResult
 from ac_platform.conversation_intelligence.reporting_pipeline import StageRequest
 from ac_platform.conversation_intelligence.reports import REPORT_VALIDATOR_REVISION
+from ac_platform.conversation_intelligence.storage import (
+    ObjectKey,
+    ObjectKind,
+    provider_retry_blob_id,
+)
 from ac_platform.outbox.models import Job
+from ac_platform.outbox.repository import RetryPolicy
 from tests.database.test_conversation_inference_postgresql import _provider_quote
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_conversation_reporting_guards_postgresql import _queued_c5
@@ -209,6 +225,147 @@ def test_c2_failure_stores_its_stage_without_a_validator_revision(
         try:
             job = await _job_for(sessions, asr)
             _assert_detail(job, stage="C2")
+        finally:
+            await engine.dispose()
+
+    run(exercise())
+
+
+@pytest.mark.parametrize("exhaust", [False, True])
+def test_gemini_c2_exhausted_subdivision_retries_the_same_job_with_one_reservation(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exhaust: bool
+) -> None:
+    plan_transcription = ConversationInference.plan_transcription
+
+    async def plan_gemini(self: Any, recording: Any, **kwargs: Any) -> Any:
+        kwargs.setdefault("route", ("gemini", gemini_audio.MODEL))
+        return await plan_transcription(self, recording, **kwargs)
+
+    monkeypatch.setattr(ConversationInference, "plan_transcription", plan_gemini)
+    monkeypatch.setattr(RetryPolicy, "delay_for_attempt", lambda *a, **k: timedelta(0))
+    reservations = []
+
+    class GeminiBroker:
+        async def execute(self, reservation: Any, payload: bytes) -> ProviderResult:
+            reservations.append(reservation)
+            finish = "MAX_TOKENS" if exhaust or len(reservations) == 1 else "STOP"
+            answer = {
+                "segments": [{"speaker": "A", "start": "00:00", "end": "00:01", "text": "Hello"}]
+            }
+            data = {
+                "candidates": [
+                    {"finishReason": finish, "content": {"parts": [{"text": json.dumps(answer)}]}}
+                ],
+            }
+            raw = canonical(data)
+            return ProviderResult(
+                "gemini",
+                gemini_audio.MODEL,
+                "synthetic-request",
+                hashlib.sha256(raw).hexdigest(),
+                raw,
+                data,
+                {"promptTokenCount": 30},
+                hashlib.sha256(payload).hexdigest(),
+            )
+
+    async def exercise() -> None:
+        prepared = await prepare_local(postgres_harness, tmp_path)
+        assert await prepared.worker.run_once()
+        engine = create_async_engine(postgres_harness.url)
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            quote_id, quote = await _provider_quote(
+                sessions,
+                prepared.state,
+                prepared.recording_id,
+                prepared.scope_id,
+                hashlib.sha256(prepared.data).hexdigest(),
+                provider_id="gemini",
+                provider_model=gemini_audio.MODEL,
+                recipe_revision=gemini_audio.RECIPE,
+                operation=gemini_audio.OPERATION,
+                max_cost_paise=10,
+            )
+            view = await enqueue(sessions, prepared, quote_id, quote, None, "detail-gemini-asr")
+            run_id = UUID(view["id"])
+            broker = GeminiBroker()
+            worker = ConversationInferenceWorker(sessions, prepared.storage, broker)
+            assert await worker.run_once()
+            first = await _job_for(sessions, view)
+            assert (first.status, first.attempt_count, first.max_attempts) == ("retry_wait", 1, 3)
+            assert first.delivery_ambiguous_at is None
+            assert first.provider_receipt["usage"] == {"promptTokenCount": 30}
+            rejected_blob = provider_retry_blob_id(run_id, 1)
+            assert first.provider_receipt["raw_blob_id"] == str(rejected_blob)
+            assert first.failure_detail["code"] == gemini_audio.ANSWER_TOO_LONG
+
+            assert await worker.run_once()
+            if exhaust:
+                second = await _job_for(sessions, view)
+                assert (second.status, second.attempt_count) == ("retry_wait", 2)
+                assert await worker.run_once()
+            assert not await worker.run_once()
+            final = await _job_for(sessions, view)
+            assert final.id == first.id
+            assert (final.status, final.attempt_count) == (
+                ("dead_letter", 3) if exhaust else ("succeeded", 2)
+            )
+            assert final.provider_receipt["raw_blob_id"] == str(run_id)
+            assert len(reservations) == final.attempt_count
+            assert all(r == reservations[0] for r in reservations)
+
+            async with sessions() as db:
+                task = await db.get(ConversationInferenceTask, run_id)
+                assert task.state == ("uncertain" if exhaust else "completed")
+                assert (task.checkpoint_id is None) is exhaust
+                minutes = await db.scalar(
+                    select(ConversationMinuteAccount).where(
+                        ConversationMinuteAccount.tenant_id == prepared.state.tenant_id,
+                        ConversationMinuteAccount.person_id == prepared.state.person_id,
+                    )
+                )
+                saved = [
+                    r
+                    for r in MinuteAccount.from_dict(minutes.snapshot).reservations
+                    if r.reservation_id == str(run_id)
+                ]
+                assert len(saved) == 1 and saved[0].state == ("uncertain" if exhaust else "settled")
+                events = (
+                    await db.scalars(
+                        select(AuditEvent).where(
+                            AuditEvent.action == "conversation.gemini_audio_validation_retry",
+                            AuditEvent.resource_id == str(first.id),
+                        )
+                    )
+                ).all()
+                assert len(events) == final.attempt_count - 1
+                assert all(
+                    event.payload["prior_receipt"]["usage"] == {"promptTokenCount": 30}
+                    for event in events
+                )
+                assert any(
+                    event.payload["prior_receipt"] == first.provider_receipt for event in events
+                )
+            key = ObjectKey(
+                prepared.state.tenant_id,
+                prepared.recording_id,
+                rejected_blob,
+                ObjectKind.PROVIDER_RESPONSE,
+            )
+            assert b"".join(
+                prepared.storage.iter_bytes(
+                    key, expected_sha256=first.provider_receipt["response_sha256"]
+                )
+            )
+            async with sessions() as db, db.begin():
+                await ConversationApplication(db).request_deletion(
+                    prepared.state.actor, prepared.recording_id, key="erase-gemini-retry-raw"
+                )
+            assert await prepared.worker.run_once()
+            assert not prepared.storage.list_recording(
+                prepared.state.tenant_id, prepared.recording_id
+            )
         finally:
             await engine.dispose()
 

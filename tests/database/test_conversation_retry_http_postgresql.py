@@ -55,9 +55,13 @@ def postgres_harness() -> Any:
     yield from _postgres_harness.__wrapped__()
 
 
-@pytest.mark.parametrize("cap", [1, 2])
+@pytest.mark.parametrize(("cap", "invalid_answer"), [(1, False), (2, False), (2, True)])
 def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
-    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cap: int
+    postgres_harness: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    cap: int,
+    invalid_answer: bool,
 ) -> None:
     import asyncio
 
@@ -127,9 +131,13 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                 }
                 # Existing clients keep the original bounded task rows.
                 assert queued_body["stages"] == [{"stage": "C2", "state": "queued"}]
-                refusal = RefusalBroker(retry_after=0)
+                failed_broker = (
+                    ReportingBroker(_wav_one_second_48k(), elevenlabs_malformed=True)
+                    if invalid_answer
+                    else RefusalBroker(retry_after=0)
+                )
                 worker = ConversationInferenceWorker(
-                    setup.sessions, setup.runtime.storage, refusal, authority=setup.authority
+                    setup.sessions, setup.runtime.storage, failed_broker, authority=setup.authority
                 )
                 assert await worker.run_once()
                 scheduler = ProcessingPlanScheduler(setup.sessions, setup.authority)
@@ -149,6 +157,15 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                     original_job = await db.get(Job, original.job_id)
                     original_intent = original.intent
                     dispatch = original_job.dispatch_started_at
+                    if invalid_answer:
+                        assert (
+                            original_job.provider_receipt["validation_state"] == "provider_returned"
+                        )
+                        assert original_job.failure_detail["failure_code"] == (
+                            "conversation_provider_result_validation_failed"
+                        )
+                    else:
+                        assert original_job.provider_receipt is None
                     assert (
                         await acquisition_seconds(
                             db, tenant_id=usage.tenant_id, person_id=usage.person_id
@@ -200,7 +217,7 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                             )
                         )
                         assert len(plans) == 1
-                    assert refusal.calls == 1
+                    assert failed_broker.calls == 1
                     return
                 # Two tabs retry the same key. Both recover the same durable
                 # plan; no extra source reservation, task or provider send.
@@ -276,7 +293,8 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                     job = await db.get(Job, original.job_id)
                     assert retained.intent == original_intent and retained.state == "uncertain"
                     assert job.dispatch_started_at == dispatch and job.attempt_count == 1
-                assert broker.calls == 3 and refusal.calls == 1
+                    assert job.provider_receipt == original_job.provider_receipt
+                assert broker.calls == 3 and failed_broker.calls == 1
 
                 # Fictional, never-dispatched history rows push the real
                 # selected runs/checkpoints outside both recent windows. The
@@ -388,7 +406,7 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                 assert len(archived.json()["stages"]) == 128
                 assert archived.json()["stage_progress"] == progress["stage_progress"]
                 assert archived.json()["terminal_state"] == "done"
-                assert broker.calls == 3 and refusal.calls == 1
+                assert broker.calls == 3 and failed_broker.calls == 1
         finally:
             await setup.engine.dispose()
 

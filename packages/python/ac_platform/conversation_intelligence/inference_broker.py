@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, cast
 
+from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.checkpoints import canonical
 from ac_platform.conversation_intelligence.entitlements import Reservation
 from ac_platform.conversation_intelligence.provider_failure_observation import (
@@ -36,6 +37,7 @@ from ac_platform.conversation_intelligence.provider_failure_observation import (
 from ac_platform.conversation_intelligence.providers import (
     MAX_AUDIO_BYTES,
     MAX_JSON_BYTES,
+    MAX_STREAM_SECONDS,
     BoundedProviders,
     ProviderError,
     ProviderResult,
@@ -1063,6 +1065,13 @@ class ProcessInferenceBroker:
         request = _encode_frame(header, payload)
         runner = self._runner
         environment = self._environment()
+        timeout_seconds = self._limits.timeout_seconds
+        if (
+            provider_id == "gemini"
+            and reservation.quote.operation == gemini_audio.OPERATION
+            and reservation.quote.provider_model == gemini_audio.MODEL
+        ):
+            timeout_seconds = min(timeout_seconds, MAX_STREAM_SECONDS)
         try:
             if self._credential_loader is not None:
                 name = _CREDENTIAL_ENV.get(provider_id)
@@ -1086,7 +1095,7 @@ class ProcessInferenceBroker:
                     self._argv(provider_id),
                     request,
                     environment=environment,
-                    timeout_seconds=self._limits.timeout_seconds,
+                    timeout_seconds=timeout_seconds,
                     max_output_bytes=min(
                         MAX_OUTPUT_FRAME_BYTES,
                         4 + MAX_HEADER_BYTES + self._limits.max_raw_response_bytes,
@@ -1098,7 +1107,7 @@ class ProcessInferenceBroker:
                     self._argv(provider_id),
                     request,
                     environment=environment,
-                    timeout_seconds=self._limits.timeout_seconds,
+                    timeout_seconds=timeout_seconds,
                     max_output_bytes=4 + MAX_HEADER_BYTES + self._limits.max_raw_response_bytes,
                 )
             else:
@@ -1107,7 +1116,7 @@ class ProcessInferenceBroker:
                     self._argv(provider_id),
                     request,
                     environment=environment,
-                    timeout_seconds=self._limits.timeout_seconds,
+                    timeout_seconds=timeout_seconds,
                     max_output_bytes=4 + MAX_HEADER_BYTES + self._limits.max_raw_response_bytes,
                 )
         except asyncio.CancelledError:
