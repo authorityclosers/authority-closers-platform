@@ -230,6 +230,8 @@ def test_connected_apps_health_and_real_tests(
                 assert leads["lastEvent"]["kind"] == "lead" and leads["nextPullAt"]
                 assert leads["tests"][0]["needs"] == ["pageId", "formId"]
                 assert found["whatsapp"]["state"] == "ready"
+                assert found["whatsapp"]["blockers"] == []
+                assert found["whatsapp"]["connect"] is None
                 assert "first reply" in found["whatsapp"]["connections"][0]["detail"]
                 assert found["messenger"]["lastEvent"]["kind"] == "message"
                 assert found["messenger"]["webhook"]["lastDeliveryAt"]

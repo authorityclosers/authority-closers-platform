@@ -709,7 +709,7 @@ PAUSED_WORDS: Final[str] = (
     "Meta has paused messages from this Page for now. Check the Page in Meta Business Suite."
 )
 REVIEW_WORDS: Final[str] = (
-    "Until Meta approves Sales Xray's app, it can only message people with a role on the app."
+    "Meta restricted messaging for this Page. Check its messaging access in Meta Business Suite."
 )
 OTHER_APP_WORDS: Final[str] = (
     "Another app has this conversation right now. Hand it back to Sales Xray in Meta"

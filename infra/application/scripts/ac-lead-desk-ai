@@ -117,6 +117,30 @@ raise SystemExit(1 if left else 0)
 PY
 }
 
+# Use the container ID so a replacement cannot look like a missing module.
+worker_id() {
+  local info
+  info=$(docker inspect --format '{{.Id}} {{.State.Status}}' "$1" 2>/dev/null) || return 1
+  [[ $info == *" running" ]] || return 1
+  printf '%s\n' "${info% running}"
+}
+
+# Exit 42 only when Python can confirm the runner module is absent.
+probe_runner() {
+  docker exec "$1" python -c '
+import importlib.util
+import sys
+module = sys.argv[1]
+try:
+    spec = importlib.util.find_spec(module)
+except ModuleNotFoundError as error:
+    if error.name and (module == error.name or module.startswith(error.name + ".")):
+        sys.exit(42)
+    raise
+sys.exit(42 if spec is None else 0)
+' "$module" 2>/dev/null
+}
+
 # Sourced (by the tests): the functions only.
 if [[ ${BASH_SOURCE[0]} != "$0" ]]; then
   return 0
@@ -153,13 +177,24 @@ case "$env_name" in
     ;;
   staging | production)
     container=ac-application-$env_name-sales-xray-worker-1
-    if ! docker exec "$container" python -c "import $module" 2>/dev/null; then
-      echo "AI replies runner is not in this release yet"
-      sleep 300
+    worker=$(worker_id "$container") || worker=
+    probe=1
+    if [[ -n $worker ]]; then
+      probe=0
+      probe_runner "$worker" || probe=$?
+    fi
+    if [[ $probe != 0 ]]; then
+      if [[ $probe == 42 && $(worker_id "$container") == "$worker" ]]; then
+        echo "AI replies runner is not in this release yet"
+        sleep 300
+      else
+        echo "AI replies worker is temporarily unavailable"
+        sleep 15
+      fi
       exit 0
     fi
-    stop_container_runner "$container"
-    docker exec "$container" python -m "$module" \
+    stop_container_runner "$worker"
+    docker exec "$worker" python -m "$module" \
       --service-config /run/ac-sales-xray/service.json \
       --database-url-file /run/ac-sales-xray/database-url \
       "${common[@]}" | forward_alerts "$env_name"

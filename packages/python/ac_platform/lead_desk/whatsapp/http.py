@@ -408,6 +408,7 @@ class ThreadView(BaseModel):
     # ("list"). Read as optional by older pages.
     not_lead: Literal["team", "list"] | None = Field(default=None, alias="notLead")
     wa_id: str | None = Field(default=None, alias="waId")
+    binned: bool = False
     key: str | None = None
 
 
@@ -1224,6 +1225,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                     owner_name=thread.owner_name,
                     not_lead=thread.not_lead,
                     wa_id=thread.wa_id if thread.team_chat else None,
+                    binned=thread.binned,
                     key=(
                         f"whatsapp:{thread.number_id}:{_person_key(desk.tenant_id, thread.wa_id)}"
                         if thread.team_chat
@@ -1277,7 +1279,8 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
 
             rows: list[ChatThreadView] = [
                 ChatThreadView(
-                    key=f"whatsapp:{thread.number_id}:{_person_key(desk.tenant_id, thread.wa_id)}",
+                    key=f"whatsapp:{thread.number_id}:"
+                    f"{_person_key(desk.tenant_id, thread.lead_id or thread.wa_id)}",
                     channel="whatsapp",
                     lead_id=thread.lead_id,
                     lead_name=thread.lead_name,
@@ -1296,6 +1299,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                     owner_name=thread.owner_name,
                     not_lead=thread.not_lead,
                     wa_id=thread.wa_id if thread.team_chat else None,
+                    binned=thread.binned,
                     unread=None
                     if thread.team_chat
                     else unread_for("whatsapp", thread.number_id, thread.lead_id),
@@ -1322,6 +1326,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                     window_closes_at=thread.window_closes_at,
                     owner_id=thread.owner_id,
                     owner_name=thread.owner_name,
+                    binned=thread.binned,
                     unread=unread_for(thread.channel, thread.account_id, thread.lead_id),
                 )
                 for thread in await social_inbox.inbox(desk)

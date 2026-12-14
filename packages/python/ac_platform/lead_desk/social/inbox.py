@@ -641,6 +641,8 @@ async def send(
             return existing
         raise DeskError(409, "That request was already used.")
     lead = await desk._lead(lead_id, lock=True) if auto else await _lead(desk, lead_id)
+    if not auto and lead.binned_at is not None:
+        raise DeskError(409, "This lead is in the Bin. Restore it to reply.")
     text_value = body.strip()
     if not text_value:
         raise DeskError(422, "Write a message.")
@@ -848,6 +850,7 @@ class InboxThread:
     window_closes_at: datetime | None = None
     owner_id: UUID | None = None
     owner_name: str | None = None
+    binned: bool = False
 
 
 _THREADS = """
@@ -940,6 +943,7 @@ async def inbox(desk: LeadDesk, *, days: int = 30) -> list[InboxThread]:
                 window_closes_at=heard + graph.WINDOW if open_ and heard else None,
                 owner_id=owner,
                 owner_name=owners.get(owner) if owner else None,
+                binned=lead is not None and lead.binned_at is not None,
             )
         )
     out.sort(key=lambda thread: (not thread.waiting, -thread.last_at.timestamp()))

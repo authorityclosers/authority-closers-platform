@@ -340,7 +340,7 @@ def _card(app: AppHealth) -> AppHealth:
         update={
             "group": GROUPS[app.app],
             "connect": Link(method="GET", path=f"{connect}{RETURN_QUERY}{app.app}")
-            if connect and app.configured
+            if connect and app.configured and (app.app != "whatsapp" or MESSAGING_APPROVED)
             else None,
             "page": PAGES.get(app.app),
             "can_test": bool(app.tests),
@@ -376,9 +376,11 @@ def _source_problem(source: LeadSource) -> Problem | None:
 # tools: last_reviewed_is_approved, completed 1793592824): any business connects its Pages.
 META_REVIEW: Final[tuple[Literal["pending", "approved"], date]] = ("approved", date(2026, 11, 2))
 # WhatsApp, Messenger and Instagram run on the "Sales Xray Messaging" Meta app, which
-# Meta hasn't approved yet (25 Oct 2026): only people with a role on it can connect, and
-# only their messages arrive. Set True when Meta approves it.
+# The app is published. Embedded Signup still needs assisted setup for WhatsApp.
 MESSAGING_APPROVED: Final[bool] = False
+WHATSAPP_SETUP: Final[str] = (
+    "To connect your own WhatsApp number, message us and we'll set it up with you."
+)
 # Where a Website form source is added: the way in for ad leads while Meta reviews.
 SOURCES_PAGE: Final[str] = "/leads?tab=sources"
 
@@ -431,20 +433,6 @@ def messaging_blockers(channel: App, *, pages: int, accounts: int) -> list[Block
     """What keeps WhatsApp, Messenger or Instagram from working for every customer yet.
     ``pages`` is the connected Pages, ``accounts`` those with this channel."""
     found: list[Blocker] = []
-    if not MESSAGING_APPROVED:
-        found.append(
-            Blocker(
-                short="Meta approval pending: our testers only for now",
-                reason=(
-                    "Meta hasn't approved Sales X-Ray for messages yet. Until it does, only"
-                    " people on our Meta app can connect, and only their messages come in."
-                ),
-                fix=(
-                    "To try it now, ask us to add you to our Meta app. Your customers'"
-                    " messages come in once Meta approves."
-                ),
-            )
-        )
     if channel == "instagram" and pages and not accounts:
         found.append(
             Blocker(
@@ -601,7 +589,9 @@ async def _whatsapp(db: AsyncSession, tenant_id: UUID) -> AppHealth:
         else None
     )
     words = (
-        NOT_SET_UP
+        WHATSAPP_SETUP
+        if not rows and not MESSAGING_APPROVED
+        else NOT_SET_UP
         if not configured
         else "Message leads on WhatsApp and answer their replies in Chats."
         if not rows
@@ -621,7 +611,6 @@ async def _whatsapp(db: AsyncSession, tenant_id: UUID) -> AppHealth:
         tests=[TestOffer(kind="send_test", label="Send a test message", needs=["to"])]
         if rows
         else [],
-        blockers=messaging_blockers("whatsapp", pages=0, accounts=len(rows)) if configured else [],
     )
 
 

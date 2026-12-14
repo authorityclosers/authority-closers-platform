@@ -445,11 +445,12 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
         row = await find(echo.phone_number_id)
         if row is None:
             continue
-        lead = await db.scalar(
-            select(Lead).where(
-                Lead.tenant_id == row.tenant_id, Lead.phone == cloud.e164(echo.wa_id)
+        phone = cloud.e164(echo.wa_id)
+        lead = None
+        if not await not_leads.listed(db, row.tenant_id, phone):
+            lead = await db.scalar(
+                select(Lead).where(Lead.tenant_id == row.tenant_id, Lead.phone == phone)
             )
-        )
         inserted = await db.execute(
             insert(LeadWhatsAppMessage)
             .values(
@@ -534,16 +535,13 @@ async def lead_for(
     """The lead this person is, or a new lead shared out by the organisation's rules, or
     None for a team member or a number on the Not leads list (``not_leads.py``)."""
     phone = cloud.e164(message.wa_id)
+    skip = await not_leads.skip_for(db, row.tenant_id, phone)
+    if skip is not None and skip.why == "list":
+        return None, False
     lead = await db.scalar(select(Lead).where(Lead.tenant_id == row.tenant_id, Lead.phone == phone))
     if lead is not None:
-        # Someone who already is a lead stays that lead, even if their number is a member's
-        # or on the Not leads list: the filter below only stops NEW leads, and never
-        # touches, moves or removes an existing one.
         return lead, False
-    if await not_leads.skip_for(db, row.tenant_id, phone) is not None:
-        # Not a lead: the message is still kept (``receive`` stores it with no lead, the
-        # inbox marks the thread), but nothing a new lead sets off happens: no allocation,
-        # push, first reply or Meta conversion event.
+    if skip is not None:
         return None, False
     desk = LeadDesk(
         db,
@@ -600,12 +598,14 @@ async def _auto_lead(desk: LeadDesk, lead_id: UUID) -> Lead:
     return lead
 
 
-def _chat_filter(lead: Lead) -> Any:
+async def lead_chat_filter(db: AsyncSession, lead: Lead) -> ColumnElement[bool]:
     wa = cloud.wa_id(lead.phone)
-    by_wa = LeadWhatsAppMessage.wa_id == wa if wa else LeadWhatsAppMessage.id.is_(None)
+    linked = LeadWhatsAppMessage.lead_id == lead.id
+    if wa and not await not_leads.listed(db, lead.tenant_id, cloud.e164(wa)):
+        linked = or_(linked, LeadWhatsAppMessage.wa_id == wa)
     return and_(
         LeadWhatsAppMessage.tenant_id == lead.tenant_id,
-        or_(LeadWhatsAppMessage.lead_id == lead.id, by_wa),
+        linked,
         LeadWhatsAppMessage.erased_at.is_(None),
     )
 
@@ -633,7 +633,7 @@ async def opt_in_state(
     wrote = await db.scalar(
         select(func.count())
         .select_from(LeadWhatsAppMessage)
-        .where(_chat_filter(lead), LeadWhatsAppMessage.direction == "in")
+        .where(await lead_chat_filter(db, lead), LeadWhatsAppMessage.direction == "in")
     )
     if wrote:
         return True, "They messaged you on WhatsApp"
@@ -686,7 +686,7 @@ async def conversation(desk: LeadDesk, lead_id: UUID) -> Conversation:
         (
             await desk.db.scalars(
                 select(LeadWhatsAppMessage)
-                .where(_chat_filter(lead))
+                .where(await lead_chat_filter(desk.db, lead))
                 .order_by(LeadWhatsAppMessage.created_at.desc())
                 .limit(CONVERSATION_LIMIT)
             )
@@ -747,9 +747,11 @@ async def last_inbound_for_number(
         func.max(func.coalesce(LeadWhatsAppMessage.meta_time, LeadWhatsAppMessage.created_at))
     ).where(_number_chat(desk, number_id, wa), LeadWhatsAppMessage.direction == "in")
     if team_only:
-        # Once a contact is a lead, their chat uses the lead's normal access and send rules.
-        lead = select(Lead.id).where(Lead.tenant_id == desk.tenant_id, Lead.phone == cloud.e164(wa))
-        query = query.where(LeadWhatsAppMessage.lead_id.is_(None), ~lead.exists())
+        query = query.where(LeadWhatsAppMessage.lead_id.is_(None))
+        phone = cloud.e164(wa)
+        if not await not_leads.listed(desk.db, desk.tenant_id, phone):
+            lead = select(Lead.id).where(Lead.tenant_id == desk.tenant_id, Lead.phone == phone)
+            query = query.where(~lead.exists())
     heard: datetime | None = await desk.db.scalar(query)
     return heard
 
@@ -931,6 +933,8 @@ async def send(
     # any of the workspace's leads, whoever's desk it is on: the "system" sender is no
     # manager, so the desk's own lookup would see only the connector's leads.
     lead = await _auto_lead(desk, lead_id) if auto else await _lead(desk, lead_id)
+    if not auto and lead.binned_at is not None:
+        raise DeskError(409, "This lead is in the Bin. Restore it to reply.")
     wa = cloud.wa_id(lead.phone)
     if wa is None:
         raise DeskError(422, "Add a phone number with its country code to WhatsApp this lead.")
@@ -1173,7 +1177,7 @@ async def _last_inbound(db: AsyncSession, lead: Lead) -> datetime | None:
     at: datetime | None = await db.scalar(
         select(
             func.max(func.coalesce(LeadWhatsAppMessage.meta_time, LeadWhatsAppMessage.created_at))
-        ).where(_chat_filter(lead), LeadWhatsAppMessage.direction == "in")
+        ).where(await lead_chat_filter(db, lead), LeadWhatsAppMessage.direction == "in")
     )
     return at
 
@@ -1205,29 +1209,30 @@ class Thread:
     # ("list"): kept, never a lead (not_leads.py).
     not_lead: not_leads.Why | None = None
     team_chat: bool = False
+    binned: bool = False
 
 
 _THREADS = """
-    SELECT DISTINCT ON (m.wa_id, m.number_id)
+    SELECT DISTINCT ON (m.wa_id, m.number_id, m.lead_id)
            m.lead_id, m.wa_id, m.number_id, m.body, m.kind, m.direction, m.status,
            COALESCE(m.meta_time, m.created_at) AS at
     FROM lead_desk_whatsapp_messages m
     WHERE m.tenant_id = :tenant AND m.erased_at IS NULL AND m.created_at >= :since
-    ORDER BY m.wa_id, m.number_id, COALESCE(m.meta_time, m.created_at) DESC, m.id DESC
+    ORDER BY m.wa_id, m.number_id, m.lead_id, COALESCE(m.meta_time, m.created_at) DESC, m.id DESC
 """
 
 # The reply clock: their first message after our last one, per conversation.
 _WAITING_SINCE = """
-    SELECT i.wa_id, i.number_id, MIN(COALESCE(i.meta_time, i.created_at)) AS at
+    SELECT i.wa_id, i.number_id, i.lead_id, MIN(COALESCE(i.meta_time, i.created_at)) AS at
     FROM lead_desk_whatsapp_messages i
     WHERE i.tenant_id = :tenant AND i.direction = 'in' AND i.erased_at IS NULL
       AND i.created_at >= :since
       AND COALESCE(i.meta_time, i.created_at) > COALESCE(
         (SELECT MAX(COALESCE(o.meta_time, o.created_at)) FROM lead_desk_whatsapp_messages o
          WHERE o.tenant_id = i.tenant_id AND o.wa_id = i.wa_id AND o.number_id = i.number_id
-           AND o.direction = 'out'),
+           AND o.lead_id IS NOT DISTINCT FROM i.lead_id AND o.direction = 'out'),
         '-infinity'::timestamptz)
-    GROUP BY i.wa_id, i.number_id
+    GROUP BY i.wa_id, i.number_id, i.lead_id
 """
 
 
@@ -1236,7 +1241,7 @@ async def inbox(desk: LeadDesk, *, days: int = 30) -> list[Thread]:
     params = {"tenant": desk.tenant_id, "since": desk.now - timedelta(days=days)}
     rows = (await desk.db.execute(text(_THREADS), params)).all()
     since_in = {
-        (row.wa_id, row.number_id): row.at
+        (row.wa_id, row.number_id, row.lead_id): row.at
         for row in (await desk.db.execute(text(_WAITING_SINCE), params)).all()
     }
     places = {
@@ -1261,6 +1266,7 @@ async def inbox(desk: LeadDesk, *, days: int = 30) -> list[Thread]:
     leads = {lead.id: lead for lead in found_leads}
     lead_phones = {lead.phone for lead in found_leads}
     inbound: dict[str, datetime] = {}
+    lead_inbound: dict[UUID, datetime] = {}
     team_inbound: dict[tuple[UUID, str], datetime] = {}
     at = func.coalesce(LeadWhatsAppMessage.meta_time, LeadWhatsAppMessage.created_at)
     for message in (
@@ -1268,25 +1274,29 @@ async def inbox(desk: LeadDesk, *, days: int = 30) -> list[Thread]:
             select(
                 LeadWhatsAppMessage.wa_id,
                 LeadWhatsAppMessage.number_id,
+                LeadWhatsAppMessage.lead_id,
                 func.max(at).label("at"),
-                func.max(at)
-                .filter(
-                    LeadWhatsAppMessage.lead_id.is_(None),
-                    LeadWhatsAppMessage.erased_at.is_(None),
-                )
-                .label("team_at"),
             )
             .where(
                 LeadWhatsAppMessage.tenant_id == desk.tenant_id,
                 LeadWhatsAppMessage.direction == "in",
+                LeadWhatsAppMessage.erased_at.is_(None),
             )
-            .group_by(LeadWhatsAppMessage.wa_id, LeadWhatsAppMessage.number_id)
+            .group_by(
+                LeadWhatsAppMessage.wa_id,
+                LeadWhatsAppMessage.number_id,
+                LeadWhatsAppMessage.lead_id,
+            )
         )
     ).all():
         # Lead chat windows use the same contact-wide clock as before.
         inbound[message.wa_id] = max(inbound.get(message.wa_id, message.at), message.at)
-        if message.team_at is not None:
-            team_inbound[(message.number_id, message.wa_id)] = message.team_at
+        if message.lead_id is None:
+            team_inbound[(message.number_id, message.wa_id)] = message.at
+        else:
+            lead_inbound[message.lead_id] = max(
+                lead_inbound.get(message.lead_id, message.at), message.at
+            )
     owners = await owner_names(desk.db, (lead.owner_person_id for lead in found_leads))
     marks = (
         await not_leads.ignored(desk.db, desk.tenant_id)
@@ -1298,15 +1308,21 @@ async def inbox(desk: LeadDesk, *, days: int = 30) -> list[Thread]:
         lead = leads.get(row.lead_id) if row.lead_id else None
         phone = cloud.e164(row.wa_id)
         team_heard = team_inbound.get((row.number_id, row.wa_id))
-        team_chat = row.lead_id is None and phone not in lead_phones and team_heard is not None
+        excluded = marks.get(phone)
+        listed = excluded is not None and excluded.why == "list"
+        mark = excluded if row.lead_id is None else None
+        if row.lead_id is None and phone in lead_phones and not listed:
+            continue
+        team_chat = row.lead_id is None and team_heard is not None
         if (
             not desk.viewer.can_manage
             and not team_chat
             and (lead is None or lead.owner_person_id != desk.viewer.person_id)
         ):
             continue
-        mark = marks.get(phone) if lead is None else None
         heard = team_heard if team_chat else inbound.get(row.wa_id)
+        if listed and row.lead_id is not None:
+            heard = lead_inbound.get(row.lead_id)
         open_ = cloud.window_open(heard, desk.now)
         owner = lead.owner_person_id if lead else None
         number = places.get(row.number_id)
@@ -1326,7 +1342,7 @@ async def inbox(desk: LeadDesk, *, days: int = 30) -> list[Thread]:
                 place=f"WhatsApp · {number}" if number else None,
                 last_kind=row.kind,
                 last_status=row.status,
-                waiting_since=since_in.get((row.wa_id, row.number_id))
+                waiting_since=since_in.get((row.wa_id, row.number_id, row.lead_id))
                 if row.direction == "in"
                 else None,
                 window_closes_at=heard + cloud.WINDOW if open_ and heard else None,
@@ -1334,6 +1350,7 @@ async def inbox(desk: LeadDesk, *, days: int = 30) -> list[Thread]:
                 owner_name=owners.get(owner) if owner else None,
                 not_lead=mark.why if mark else None,
                 team_chat=team_chat,
+                binned=lead is not None and lead.binned_at is not None,
             )
         )
     out.sort(key=lambda thread: (not thread.waiting, -thread.last_at.timestamp()))
