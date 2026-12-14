@@ -124,6 +124,13 @@ DEFAULT_RATE_LIMIT_RULES = (
         refill_seconds=600,
     ),
     RateLimitRule(
+        name="oauth-native-diagnostic",
+        method="POST",
+        path=re.compile(r"^/v1/auth/native/diagnostic$"),
+        capacity=30,
+        refill_seconds=600,
+    ),
+    RateLimitRule(
         name="oauth-callback",
         method="GET",
         path=re.compile(r"^/v1/auth/(?:google|facebook|apple|pulse)/callback$"),

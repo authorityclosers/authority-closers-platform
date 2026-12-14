@@ -25,9 +25,9 @@ import {
   takeSignInResult,
   connectOutcome,
   connectProvider,
+  finishNativeSignIn,
   parseNativeSignInStart,
   startNativeSignIn,
-  submitNativeSignIn,
 } from "./account-auth-client";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -539,25 +539,38 @@ describe("the phone's own sign-in", () => {
     vi.unstubAllGlobals();
   });
 
-  it("finishes with a hidden same-origin form post of state and token", () => {
-    const posted: HTMLFormElement[] = [];
-    const submit = vi
-      .spyOn(HTMLFormElement.prototype, "submit")
-      .mockImplementation(function (this: HTMLFormElement) {
-        posted.push(this);
-      });
-    submitNativeSignIn("facebook", "c".repeat(43), "EAAG-token");
-    expect(posted).toHaveLength(1);
-    expect(posted[0].method.toLowerCase()).toBe("post");
-    expect(posted[0].hidden).toBe(true);
-    expect(new URL(posted[0].action).pathname).toBe(
-      "/v1/auth/facebook/native/finish",
+  it("posts state and token to finish and only accepts a same-origin completion for this flow", async () => {
+    const flow = "eaed7960-d4d0-4675-bd34-5b6a7d9c598d";
+    const completion = `/auth/complete?flow=${flow}&auth_result=success`;
+    const fetcher =
+      vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
+    fetcher.mockResolvedValueOnce(
+      Response.json({ completion_url: completion }),
     );
-    expect(Object.fromEntries(new FormData(posted[0]))).toEqual({
+    fetcher.mockResolvedValueOnce(
+      Response.json({ completion_url: `https://other.example${completion}` }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const finish = () =>
+      finishNativeSignIn(
+        "facebook",
+        "c".repeat(43),
+        "EAAG-token",
+        flow,
+        new AbortController().signal,
+      );
+    expect(await finish()).toBe("success");
+    const [url, init] = fetcher.mock.calls[0];
+    expect(url).toBe("/v1/auth/facebook/native/finish");
+    expect(init).toMatchObject({
+      method: "POST",
+      credentials: "same-origin",
+      redirect: "error",
+    });
+    expect(Object.fromEntries(init.body as URLSearchParams)).toEqual({
       state: "c".repeat(43),
       token: "EAAG-token",
     });
-    posted[0].remove();
-    submit.mockRestore();
+    expect(await finish()).toBe("failed");
   });
 });

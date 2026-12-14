@@ -90,11 +90,18 @@ export type NativeStatus = {
 };
 
 export type NativeSignInProvider = "google" | "facebook";
+export type NativeSignInError =
+  | "cancelled"
+  | "no_account"
+  | "unavailable"
+  | "no_phone_app"
+  | "failed"
+  | "timeout";
 
 /** What the phone's own sign-in gave back: a token for the server, or why not. */
 export type NativeSignInOutcome =
   | { token: string }
-  | { error: "cancelled" | "no_account" | "unavailable" | "failed" };
+  | { error: NativeSignInError };
 
 type Channel = {
   postMessage: (data: string) => void;
@@ -176,7 +183,13 @@ function ask<T>(
         reject(error);
       },
     });
-    target.postMessage(JSON.stringify({ id, method, args }));
+    try {
+      target.postMessage(JSON.stringify({ id, method, args }));
+    } catch (error) {
+      clearTimeout(timer);
+      waiting.delete(id);
+      reject(error);
+    }
   });
 }
 
@@ -366,7 +379,7 @@ export async function setPhoneTheme(
 /**
  * Signs in with the phone's own Google account sheet or the Facebook app. The
  * values come from POST /v1/auth/{provider}/native/start; the token goes back to
- * the server once, by the page's form post. Picking an account can take a while.
+ * the server once. The deadline also drops the waiter for a sheet that never answers.
  */
 export async function signInOnPhone(request: {
   provider: NativeSignInProvider;
@@ -379,15 +392,20 @@ export async function signInOnPhone(request: {
     const raw = await ask<Record<string, unknown>>(
       "nativeSignIn",
       request,
-      5 * 60_000,
+      45_000,
     );
     const token = typeof raw?.token === "string" ? raw.token : "";
     return token ? { token } : { error: "failed" };
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
-    if (code === "cancelled" || code === "no_account") return { error: code };
-    if (code === "unavailable" || code === "no_phone_app")
-      return { error: "unavailable" };
+    if (code === "phone_timeout") return { error: "timeout" };
+    if (
+      code === "cancelled" ||
+      code === "no_account" ||
+      code === "unavailable" ||
+      code === "no_phone_app"
+    )
+      return { error: code };
     return { error: "failed" };
   }
 }

@@ -1,4 +1,8 @@
-import { noteSignIn } from "./telemetry";
+import type {
+  NativeSignInError,
+  NativeSignInProvider,
+} from "./leads/native-phone";
+import { appVersion, noteSignIn } from "./telemetry";
 
 export type EmailCodeConfig = {
   enabled: boolean;
@@ -341,10 +345,10 @@ export function parseNativeSignInStart(
 
 /**
  * Starts the phone's own sign-in: the same transaction as the browser start, by
- * fetch. Null when this environment can't (the page then uses the phone's browser).
+ * fetch. Null when the server could not prepare a native sign-in.
  */
 export async function startNativeSignIn(
-  provider: "google" | "facebook",
+  provider: NativeSignInProvider,
   body: {
     consent_version: string;
     return_path: string;
@@ -379,30 +383,53 @@ export async function startNativeSignIn(
 }
 
 /**
- * Hands the phone's token to the server as a plain same-origin form post. The
- * server answers like the provider callback: on to /auth/complete.
+ * Send the phone's token to the same-origin callback and read its flow-bound result.
  */
-export function submitNativeSignIn(
-  provider: "google" | "facebook",
+export async function finishNativeSignIn(
+  provider: NativeSignInProvider,
   state: string,
   token: string,
+  flow: string,
+  signal: AbortSignal,
+): Promise<AuthCompletionResult> {
+  const response = await fetch(`/v1/auth/${provider}/native/finish`, {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    redirect: "error",
+    signal,
+    headers: { accept: "application/json" },
+    body: new URLSearchParams({ state, token }),
+  });
+  if (!response.ok) return "failed";
+  const url = object(await response.json()).completion_url;
+  return typeof url === "string"
+    ? (parseAuthCompletionUrl(url, window.location.origin, flow) ?? "failed")
+    : "failed";
+}
+
+export function reportNativeSignIn(
+  provider: NativeSignInProvider,
+  stage: "start" | "sheet" | "finish",
+  code: NativeSignInError,
 ) {
-  const form = document.createElement("form");
-  form.method = "POST";
-  form.action = `/v1/auth/${provider}/native/finish`;
-  form.hidden = true;
-  for (const [name, value] of [
-    ["state", state],
-    ["token", token],
-  ]) {
-    const input = document.createElement("input");
-    input.type = "hidden";
-    input.name = name;
-    input.value = value;
-    form.append(input);
-  }
-  document.body.append(form);
-  form.submit();
+  const version = appVersion(navigator.userAgent) ?? "";
+  void fetch("/v1/auth/native/diagnostic", {
+    method: "POST",
+    credentials: "omit",
+    cache: "no-store",
+    redirect: "error",
+    keepalive: true,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      provider,
+      stage,
+      code,
+      app_version: /^[0-9]{1,5}(?:\.[0-9]{1,5}){1,3}$/.test(version)
+        ? version
+        : "unknown",
+    }),
+  }).catch(() => {});
 }
 
 export async function passwordLogin(

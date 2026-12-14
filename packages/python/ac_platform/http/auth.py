@@ -16,6 +16,7 @@ from typing import Annotated, Literal, Protocol, cast
 from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import UUID
 
+import structlog
 from fastapi import (
     APIRouter,
     Depends,
@@ -172,6 +173,7 @@ from ac_platform.tenancy.models import (
 from ac_platform.tenancy.roles import can, read_only_refusal
 
 _LOGGER = logging.getLogger(__name__)
+_NATIVE_SIGN_IN_LOG = structlog.get_logger(__name__)
 
 SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
 SESSION_COOKIE_VALUE_PATTERN = re.compile(r"[A-Za-z0-9_-]{43,512}\Z")
@@ -587,6 +589,17 @@ class NativeSignInStartRequest(BaseModel):
     consent: bool = False
     age_attested: bool = False
     consent_version: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class NativeSignInDiagnosticRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    provider: Literal["google", "facebook"]
+    stage: Literal["start", "sheet", "finish"]
+    code: Literal["cancelled", "no_account", "unavailable", "no_phone_app", "failed", "timeout"]
+    app_version: str = Field(
+        max_length=23, pattern=r"^(?:[0-9]{1,5}(?:\.[0-9]{1,5}){1,3}|unknown)$"
+    )
 
 
 class CrossAppHandoffStartRequest(BaseModel):
@@ -3230,6 +3243,23 @@ def install_identity_http(
             app_challenge=app_challenge,
         )
 
+    @router.post("/auth/native/diagnostic", status_code=status.HTTP_204_NO_CONTENT)
+    async def sales_xray_native_sign_in_diagnostic(
+        request: Request, body: NativeSignInDiagnosticRequest
+    ) -> Response:
+        _require_surface_host(request, settings, "sales_xray")
+        require_safe_origin(request, settings)
+        _NATIVE_SIGN_IN_LOG.info(
+            "native_sign_in_diagnostic",
+            provider=body.provider,
+            stage=body.stage,
+            code=body.code,
+            app_version=body.app_version,
+        )
+        return Response(
+            status_code=status.HTTP_204_NO_CONTENT, headers={"cache-control": "no-store"}
+        )
+
     @router.post("/auth/{provider_name}/native/start", name="sales_xray_native_sign_in_start")
     async def sales_xray_native_sign_in_start(
         request: Request,
@@ -3278,7 +3308,7 @@ def install_identity_http(
         if not fields or not set(fields) <= {"state", "token"}:
             # Malformed: the same failed answer as a malformed callback.
             fields = {"state": [], "token": []}
-        return await _finish_provider_sign_in(
+        response = await _finish_provider_sign_in(
             provider_name,
             request,
             state_values=fields.get("state", []),
@@ -3286,6 +3316,21 @@ def install_identity_http(
             error_values=[],
             native=True,
         )
+        if request.headers.get("accept") == "application/json" and isinstance(
+            response, RedirectResponse
+        ):
+            # Fetch callers read the same bounded result as form callers. Keep all
+            # cookie changes and the callback's background task on the response.
+            result = JSONResponse(
+                {"completion_url": response.headers["location"]}, background=response.background
+            )
+            result.raw_headers.extend(
+                (key, value)
+                for key, value in response.raw_headers
+                if key not in {b"location", b"content-length", b"content-type"}
+            )
+            return result
+        return response
 
     async def _start_provider_sign_in(
         provider_name: str,

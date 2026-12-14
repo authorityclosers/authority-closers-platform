@@ -244,6 +244,7 @@ describe("the phone's own sign-in (Google sheet, Facebook app)", () => {
     ["cancelled", "cancelled"],
     ["no_account", "no_account"],
     ["unavailable", "unavailable"],
+    ["no_phone_app", "no_phone_app"],
     ["something_else", "failed"],
   ])("maps the app's %s to %s", async (error, expected) => {
     signInPhone({ ok: false, error });
@@ -252,9 +253,9 @@ describe("the phone's own sign-in (Google sheet, Facebook app)", () => {
     ).toEqual({ error: expected });
   });
 
-  it("is unavailable in a browser", async () => {
+  it("reports when the phone bridge is absent", async () => {
     expect(await signInOnPhone({ provider: "google", nonce: "n" })).toEqual({
-      error: "unavailable",
+      error: "no_phone_app",
     });
   });
 });
