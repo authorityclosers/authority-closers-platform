@@ -241,6 +241,11 @@ leads connector's version). Each environment has its own app and values; never
 copy a production value into staging or dev. On dev and staging the webhook path
 needs a Cloudflare Access bypass, like the Meta leads webhook.
 
+Compose sets `AC_WHATSAPP_DISPATCH_POLICY_ON` to `1` for the API in every profile.
+A connected number starts paused until a workspace admin saves a mode that allows
+sends. The emergency stop file still takes precedence. The policy flag is a fixed
+Compose setting and requires no Infisical entry.
+
 Messenger and Instagram conversations (Settings → Integrations → Messenger &
 Instagram) use the same app: its App ID, App Secret and verify token above, plus
 `AC_MESSAGING_LOGIN_CONFIG_ID`, that app's Facebook Login for Business
