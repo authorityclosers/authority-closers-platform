@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Protocol
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 MAX_OBJECT_BYTES = 128 * 1024 * 1024
 CHUNK_BYTES = 1024 * 1024
@@ -49,6 +49,11 @@ class ObjectKind(StrEnum):
     TRANSCRIPT = "transcript"
     REPORT = "report"
     PROVIDER_RESPONSE = "provider-response"
+
+
+def provider_retry_blob_id(run_id: UUID, attempt_count: int) -> UUID:
+    """Stable storage key for a rejected response within a provider job."""
+    return uuid5(run_id, f"provider-validation-attempt:{attempt_count}")
 
 
 @dataclass(frozen=True, slots=True)

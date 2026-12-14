@@ -1,7 +1,9 @@
 import { act } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { HomeHello } from "../dashboard/home-hello";
 import { WorkspaceAccessProvider } from "../workspace-access";
 import { invalidateShellProfile, useShellProfile } from "./profile-store";
 
@@ -50,6 +52,50 @@ const settle = () =>
   act(async () => {
     for (let i = 0; i < 6; i++) await Promise.resolve();
   });
+
+it("hydrates Home's greeting after the shell has already read the profile", async () => {
+  const greeting = (
+    <WorkspaceAccessProvider
+      value={{
+        status: "ready",
+        authenticated: true,
+        context: { personId: "p", sessionId: "s", tenantId: "one" },
+        retry: () => {},
+      }}
+    >
+      <HomeHello />
+    </WorkspaceAccessProvider>
+  );
+  const page = document.createElement("div");
+  page.innerHTML = renderToString(greeting);
+  const serverGreeting = page.querySelector("[data-home-hello]");
+  expect(serverGreeting?.textContent?.trim()).toBe("");
+
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ ...profile, photo_url: null }));
+  vi.stubGlobal("fetch", fetcher);
+  const shell = createRoot(host);
+  let home: Root | undefined;
+  try {
+    await act(async () => shell.render(frame("one")));
+    expect(shown("frame")).toBe("Morgan Lee");
+
+    const onRecoverableError = vi.fn();
+    await act(async () => {
+      home = hydrateRoot(page, greeting, { onRecoverableError });
+    });
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(page.querySelector("[data-home-hello]")).toBe(serverGreeting);
+    expect(serverGreeting?.textContent).toContain(", Morgan");
+    expect(fetcher).toHaveBeenCalledOnce();
+  } finally {
+    await act(async () => {
+      home?.unmount();
+      shell.unmount();
+    });
+  }
+});
 
 // Owner bugs #17 and #50 (29 Oct 2026): a workspace switch lands in place, so
 // the frame keeps your own face and name while the new workspace's profile is

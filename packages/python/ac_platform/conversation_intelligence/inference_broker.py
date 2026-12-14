@@ -22,12 +22,14 @@ import os
 import re
 import struct
 import sys
+import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, cast
 
+from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.checkpoints import canonical
 from ac_platform.conversation_intelligence.entitlements import Reservation
 from ac_platform.conversation_intelligence.provider_failure_observation import (
@@ -1051,7 +1053,9 @@ class ProcessInferenceBroker:
             environment.update(self._infisical.child_environment())
         return environment
 
-    async def execute(self, reservation: Reservation, payload: bytes) -> ProviderResult:
+    async def execute(
+        self, reservation: Reservation, payload: bytes, *, split_audio: bool = False
+    ) -> ProviderResult:
         """Execute one exact request; callers settle/reconcile separately."""
 
         if not isinstance(reservation, Reservation):
@@ -1060,9 +1064,14 @@ class ProcessInferenceBroker:
             raise InferenceBrokerError("broker_input_too_large")
         header = _request_header(reservation, payload)
         provider_id = reservation.quote.provider_id
-        request = _encode_frame(header, payload)
         runner = self._runner
         environment = self._environment()
+        timeout_seconds = self._limits.timeout_seconds
+        gemini_audio_request = provider_id == "gemini" and (
+            reservation.quote.operation == gemini_audio.OPERATION
+        )
+        if type(split_audio) is not bool or (split_audio and not gemini_audio_request):
+            raise InferenceBrokerError("broker_request_invalid")
         try:
             if self._credential_loader is not None:
                 name = _CREDENTIAL_ENV.get(provider_id)
@@ -1081,12 +1090,21 @@ class ProcessInferenceBroker:
                     raise InferenceBrokerError("broker_hub_connection_unavailable") from None
                 environment[name] = credential
                 del credential
+            if gemini_audio_request:
+                # The child shares the host monotonic clock. Startup and Infisical
+                # time come out of this ceiling, with room to return the receipt.
+                margin = min(gemini_audio.BROKER_MARGIN_SECONDS, timeout_seconds / 10)
+                header["audio_deadline_ns"] = time.monotonic_ns() + int(
+                    (timeout_seconds - margin) * 1_000_000_000
+                )
+                header["split_audio"] = split_audio
+            request = _encode_frame(header, payload)
             if runner is None:
                 output = await _run_subprocess(
                     self._argv(provider_id),
                     request,
                     environment=environment,
-                    timeout_seconds=self._limits.timeout_seconds,
+                    timeout_seconds=timeout_seconds,
                     max_output_bytes=min(
                         MAX_OUTPUT_FRAME_BYTES,
                         4 + MAX_HEADER_BYTES + self._limits.max_raw_response_bytes,
@@ -1098,7 +1116,7 @@ class ProcessInferenceBroker:
                     self._argv(provider_id),
                     request,
                     environment=environment,
-                    timeout_seconds=self._limits.timeout_seconds,
+                    timeout_seconds=timeout_seconds,
                     max_output_bytes=4 + MAX_HEADER_BYTES + self._limits.max_raw_response_bytes,
                 )
             else:
@@ -1107,7 +1125,7 @@ class ProcessInferenceBroker:
                     self._argv(provider_id),
                     request,
                     environment=environment,
-                    timeout_seconds=self._limits.timeout_seconds,
+                    timeout_seconds=timeout_seconds,
                     max_output_bytes=4 + MAX_HEADER_BYTES + self._limits.max_raw_response_bytes,
                 )
         except asyncio.CancelledError:
@@ -1179,6 +1197,18 @@ def _child_execute(frame: bytes) -> bytes:
             "payload_len",
             "reservation",
         }
+        gemini_audio_request = header.get("operation") == gemini_audio.OPERATION
+        audio_options: dict[str, Any] = {}
+        if gemini_audio_request and ("audio_deadline_ns" in header or "split_audio" in header):
+            request_fields.update(("audio_deadline_ns", "split_audio"))
+            deadline_ns = header.get("audio_deadline_ns")
+            split_audio = header.get("split_audio")
+            if type(deadline_ns) is not int or type(split_audio) is not bool:
+                raise InferenceBrokerError("broker_request_invalid")
+            audio_options = {
+                "broker_deadline": deadline_ns / 1_000_000_000,
+                "split_audio": split_audio,
+            }
         if (
             set(header) != request_fields
             or header.get("schema") != BROKER_SCHEMA
@@ -1233,7 +1263,7 @@ def _child_execute(frame: bytes) -> bytes:
 
         adapter = BoundedProviders(credentials={provider: credential}, authorize=authorize)
         result = (
-            adapter.transcribe(reservation, payload)
+            adapter.transcribe(reservation, payload, **audio_options)
             if operation
             in {"transcribe_scribe_v2", "transcribe_deepgram_nova3", "transcribe_gemini_audio"}
             else adapter.generate(reservation, cast(dict[str, Any], body))

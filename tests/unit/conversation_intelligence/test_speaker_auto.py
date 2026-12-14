@@ -185,9 +185,12 @@ def test_which_transcripts_were_heard_in_parts() -> None:
     minute = 60_000
     gemini = "gemini-audio-mmss-v1"
     assert speaker_auto.joined_from_parts(_long_call(duration_ms=30 * minute, timebase_id=gemini))
-    # One request covers up to 15 minutes.
+    # Older checkpoints without an explicit part count keep their original cutoff.
     assert not speaker_auto.joined_from_parts(
         _long_call(duration_ms=15 * minute, timebase_id=gemini)
+    )
+    assert speaker_auto.joined_from_parts(
+        {**_long_call(duration_ms=9 * minute, timebase_id=gemini), "provider_part_count": 2}
     )
     # Scribe hears the whole call at once.
     assert not speaker_auto.joined_from_parts(
