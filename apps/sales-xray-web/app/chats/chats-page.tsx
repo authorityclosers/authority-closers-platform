@@ -259,6 +259,7 @@ export function ChatsRoute() {
         leadName: openThread?.leadName ?? (ready ? "" : undefined),
         place: openThread?.place,
         waId: openThread?.waId,
+        binned: openThread?.binned,
       }
     : null;
   const leadId = shownThread?.leadId ?? null;

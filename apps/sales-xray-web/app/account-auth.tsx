@@ -26,12 +26,14 @@ import {
 } from "react";
 import { BrandMark } from "./shell/brand-lockup";
 import { ThemeToggle } from "./shell/theme-toggle";
+import { IN_APP_ATTRIBUTE, looksLikeApp } from "./in-app";
 import { useIPhoneApp } from "./in-app-client";
 import {
   ACCOUNT_CLOSED,
   ACCOUNT_CLOSED_MESSAGE,
   FACEBOOK_NOT_READY,
   emailCodeRequest,
+  finishNativeSignIn,
   isAuthCompleteMessage,
   maskedEmail,
   parseAuthenticatedAccount,
@@ -47,8 +49,8 @@ import {
   forgetSignInResult,
   readSignInResult,
   rememberRedirectSignIn,
+  reportNativeSignIn,
   startNativeSignIn,
-  submitNativeSignIn,
   type AuthCompletionResult,
   type EmailCodeConfig,
   type SignInProvider,
@@ -83,6 +85,8 @@ const PREVIEW_CONFIG: EmailCodeConfig = {
 // The order the sign-in screen offers them in (owner, 19 Oct 2026); Pulse,
 // Estate Autopilots' work app, follows once it is set up here (25 Oct 2026).
 const PROVIDERS = ["google", "apple", "facebook", "pulse"] as const;
+const GOOGLE_SHEET_NOT_OPENED =
+  "Google sign-in didn't open on this phone. Try again, or use an email code.";
 // Decorative "x-ray" of a conversation: a scan passes over a two-speaker
 // waveform and the kinds of moment Sales Xray looks for light up. It shows no
 // data; heights are a fixed pattern so server and client render the same.
@@ -895,13 +899,16 @@ export function AccountAuth({
       return;
     const label = providerLabel(provider);
     rememberSignIn(provider);
-    // The phone app signs in with Google and Facebook by itself (owner, 23 Oct
-    // 2026: never a jump to Chrome). Older apps: only Google has the app's own
-    // sign-in window; Apple and Facebook go through this page, which the app
-    // opens in the phone's browser.
-    const native = (nativeProviders.current as string[]).includes(provider)
-      ? (provider as NativeSignInProvider)
-      : null;
+    // Google stays native even if the bridge hasn't answered its status check.
+    const native =
+      provider === "google" &&
+      (iPhoneApp ||
+        document.documentElement.hasAttribute(IN_APP_ATTRIBUTE) ||
+        looksLikeApp(navigator.userAgent, window))
+        ? provider
+        : provider === "facebook" && nativeProviders.current.includes(provider)
+          ? provider
+          : null;
     const appBrowser = !native && provider !== "google" && inPhoneApp();
     // Open a blank same-origin popup synchronously. Fresh policy is checked
     // before navigating it to Google, while the File stays in this document.
@@ -965,6 +972,22 @@ export function AccountAuth({
           );
           return;
         }
+        if (native) {
+          try {
+            await signInHere(
+              native,
+              current.consent_version,
+              flow,
+              request.signal,
+            );
+          } finally {
+            if (!request.signal.aborted) {
+              inFlight.current = false;
+              setPending(false);
+            }
+          }
+          return;
+        }
         const parameters = new URLSearchParams({
           action: "authenticate",
           surface: "sales_xray",
@@ -977,16 +1000,6 @@ export function AccountAuth({
         if (child) {
           child.location.assign(start);
           return;
-        }
-        if (native) {
-          const signedIn = await signInHere(
-            native,
-            current.consent_version,
-            flow,
-            request.signal,
-          );
-          // Otherwise this environment or app can't: the phone's browser, as before.
-          if (signedIn !== "fallback") return;
         }
         if (appBrowser && !(await phoneStatus())?.signIn) {
           inFlight.current = false;
@@ -1015,69 +1028,103 @@ export function AccountAuth({
       });
   }
 
-  /**
-   * Facebook with no sign-in of its own on this phone yet (the server isn't set
-   * up for it, or the Facebook SDK can't start): a calm line, never Chrome
-   * (owner via the orchestrator, 24 Oct 2026). Google still uses the browser.
-   */
-  function nativeUnavailable(
-    provider: NativeSignInProvider,
-  ): "stopped" | "fallback" {
-    if (provider !== "facebook") return "fallback";
-    inFlight.current = false;
-    setPending(false);
-    setError(FACEBOOK_NOT_READY);
-    return "stopped";
-  }
-
   /** The phone's own sign-in: Android's Google sheet or the Facebook app. */
   async function signInHere(
     provider: NativeSignInProvider,
     consentVersion: string,
     flow: string,
     signal: AbortSignal,
-  ): Promise<"finishing" | "stopped" | "fallback"> {
-    const label = providerLabel(provider);
-    const started = await startNativeSignIn(
-      provider,
-      {
-        consent_version: consentVersion,
-        return_path: `/auth/complete?flow=${flow}`,
-      },
-      signal,
-    );
-    if (signal.aborted) return "stopped";
-    if (!started) return nativeUnavailable(provider);
-    const outcome = await signInOnPhone({
-      provider,
-      nonce: started.nonce,
-      ...(started.clientId ? { clientId: started.clientId } : {}),
-      ...(started.appId ? { appId: started.appId } : {}),
-      ...(started.clientToken ? { clientToken: started.clientToken } : {}),
-    });
-    if (signal.aborted) return "stopped";
-    if ("token" in outcome) {
-      rememberRedirectSignIn(
-        flow,
+  ) {
+    const attempts = provider === "google" ? 2 : 1;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const started = await startNativeSignIn(
         provider,
-        window.location.pathname + window.location.search,
+        {
+          consent_version: consentVersion,
+          return_path: `/auth/complete?flow=${flow}`,
+        },
+        signal,
       );
-      setRedirecting(provider);
-      submitNativeSignIn(provider, started.state, outcome.token);
-      return "finishing";
+      if (signal.aborted) return;
+      if (!started) {
+        reportNativeSignIn(provider, "start", "unavailable");
+        if (provider === "google") continue;
+        setError(FACEBOOK_NOT_READY);
+        return;
+      }
+      const outcome = await signInOnPhone({
+        provider,
+        nonce: started.nonce,
+        ...(started.clientId ? { clientId: started.clientId } : {}),
+        ...(started.appId ? { appId: started.appId } : {}),
+        ...(started.clientToken ? { clientToken: started.clientToken } : {}),
+      });
+      if (signal.aborted) return;
+      if ("token" in outcome) {
+        await finishSignInHere(
+          provider,
+          started.state,
+          outcome.token,
+          flow,
+          signal,
+        );
+        return;
+      }
+      reportNativeSignIn(provider, "sheet", outcome.error);
+      if (outcome.error === "cancelled") return;
+      if (outcome.error === "no_account") {
+        setError(
+          "Add a Google account to this phone in its Settings, or use an email code.",
+        );
+        return;
+      }
+      if (provider === "google") {
+        if (outcome.error === "timeout") break;
+        continue;
+      }
+      setError(
+        outcome.error === "unavailable" || outcome.error === "no_phone_app"
+          ? FACEBOOK_NOT_READY
+          : "Facebook sign-in didn’t finish. Try again or use an email code.",
+      );
+      return;
     }
-    if (outcome.error === "unavailable") return nativeUnavailable(provider);
-    inFlight.current = false;
-    setPending(false);
-    if (outcome.error === "no_account")
-      setError(
-        "Add a Google account to this phone in its Settings, or use an email code.",
-      );
-    else if (outcome.error !== "cancelled")
-      setError(
-        `${label} sign-in didn’t finish. Try again or use an email code.`,
-      );
-    return "stopped";
+    setError(GOOGLE_SHEET_NOT_OPENED);
+  }
+
+  async function finishSignInHere(
+    provider: NativeSignInProvider,
+    state: string,
+    token: string,
+    flow: string,
+    signal: AbortSignal,
+  ) {
+    let result: AuthCompletionResult;
+    try {
+      result = await finishNativeSignIn(provider, state, token, flow, signal);
+      if (result === "success") {
+        await readGoogleCompletion(flow, signal);
+        await readCanonicalSession(signal);
+      }
+    } catch {
+      result = "failed";
+    }
+    if (signal.aborted) return;
+    if (result === "success") {
+      noteSignIn(provider);
+      complete();
+      return;
+    }
+    reportNativeSignIn(
+      provider,
+      "finish",
+      result === "unavailable" ? result : "failed",
+    );
+    if (result === "review_terms") {
+      setConsent(false);
+      setLoadAttempt((attempt) => attempt + 1);
+    }
+    setError(signInProblem(result, provider));
   }
 
   const seconds = Math.max(0, Math.ceil((retryAt - now) / 1000));
@@ -1618,7 +1665,21 @@ export function AccountAuth({
                 role={error ? "alert" : undefined}
                 className={styles.error}
               >
-                {error}
+                {error === GOOGLE_SHEET_NOT_OPENED ? (
+                  <span>
+                    {error}
+                    <button
+                      type="button"
+                      className={`${styles.resend} ${styles.nativeRetry}`}
+                      disabled={pending}
+                      onClick={() => startProvider("google")}
+                    >
+                      Try again
+                    </button>
+                  </span>
+                ) : (
+                  error
+                )}
                 {error ? (
                   <button
                     type="button"

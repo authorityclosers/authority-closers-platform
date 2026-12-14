@@ -221,6 +221,7 @@ const GIVES: Record<AppKey, string> = {
 export function cardWords(app: AppHealth): string {
   if (app.state === "problem" && app.lastError) return app.lastError.words;
   if (app.state === "ready" || app.state === "problem") return app.words;
+  if (app.app === "whatsapp" && !app.connect && app.words) return app.words;
   // The status says "Not switched on"; the line says why and what to do when
   // the app says so, or else what it does.
   if (app.state === "not_set_up")

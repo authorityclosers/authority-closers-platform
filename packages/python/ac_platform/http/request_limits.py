@@ -10,6 +10,7 @@ from starlette.types import Message, Receive, Scope, Send
 from ac_platform.http.request_context import REQUEST_ID_PATTERN
 
 MAX_REQUEST_BODY_BYTES = 1 * 1024 * 1024
+MAX_NATIVE_SIGN_IN_DIAGNOSTIC_BYTES = 256
 MAX_TELEMETRY_BODY_BYTES = 64 * 1024
 MAX_MEDIA_CAPTION_BYTES = 25 * 1024 * 1024
 MAX_MEDIA_WEBHOOK_BYTES = 512 * 1024
@@ -52,6 +53,8 @@ _API_RECORDING_BYTES_PATH = re.compile(rf"/v1/api/recordings/{_UUID}/source")
 
 def request_body_limit(scope: Scope) -> int:
     path = scope.get("path", "")
+    if path == "/v1/auth/native/diagnostic":
+        return MAX_NATIVE_SIGN_IN_DIAGNOSTIC_BYTES
     if path == "/v1/admin/conversation/providers":
         return 64 * 1024
     if _CONVERSATION_DRAFT_IMPORT_PATH.fullmatch(path):

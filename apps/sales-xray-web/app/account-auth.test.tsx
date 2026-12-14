@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountAuth } from "./account-auth";
 import { FACEBOOK_NOT_READY } from "./account-auth-client";
 import { AUTH_COMPLETE_MESSAGE } from "./account-auth-client";
+import { IN_APP_ATTRIBUTE } from "./in-app";
 import { ThemeProvider } from "./lightbox/theme-provider";
 
 (
@@ -1255,21 +1256,24 @@ it("keeps a full-page sign-in result through React's double effect run in develo
 });
 
 describe("inside the Sales X-Ray phone app", () => {
+  afterEach(() => document.documentElement.removeAttribute(IN_APP_ATTRIBUTE));
+
   type PhoneMessage = {
     id: string;
     method: string;
     args: Record<string, unknown>;
   };
+  type PhoneReply = { ok: boolean; result?: unknown; error?: string };
 
   function phoneApp(
-    signIn: (args: Record<string, unknown>) => {
-      ok: boolean;
-      result?: unknown;
-      error?: string;
-    },
+    signIn: (args: Record<string, unknown>) => PhoneReply | undefined,
   ) {
     const listeners: ((event: { data: unknown }) => void)[] = [];
     const asked: PhoneMessage[] = [];
+    const reply = (id: string, answer: PhoneReply) =>
+      listeners.forEach((listener) =>
+        listener({ data: JSON.stringify({ id, ...answer }) }),
+      );
     vi.stubGlobal("SXPhone", {
       addEventListener: (
         _: string,
@@ -1285,33 +1289,50 @@ describe("inside the Sales X-Ray phone app", () => {
                 result: { signIn: true, nativeSignIn: ["google", "facebook"] },
               }
             : signIn(message.args);
-        queueMicrotask(() =>
-          listeners.forEach((listener) =>
-            listener({ data: JSON.stringify({ id: message.id, ...answer }) }),
-          ),
-        );
+        if (answer) queueMicrotask(() => reply(message.id, answer));
       },
     });
-    return asked;
+    return { asked, reply };
   }
 
   const STATE = "s".repeat(43);
+  const GOOGLE_SHEET_NOT_OPENED =
+    "Google sign-in didn't open on this phone. Try again, or use an email code.";
 
-  function server(start: Response | (() => Response)) {
+  function server(start: Response | (() => Response), result = "success") {
+    let returnPath = "";
     const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
       if (url.includes("/config"))
         return Response.json({ ...config, facebook_enabled: true });
-      if (url.includes("/native/start"))
+      if (url.endsWith("/native/start")) {
+        returnPath = JSON.parse(String(init?.body)).return_path;
         return typeof start === "function" ? start() : start.clone();
+      }
+      if (url.endsWith("/native/finish"))
+        return Response.json({
+          completion_url: `${returnPath}&auth_result=${result}`,
+        });
+      if (url === "/v1/auth/google/completion")
+        return Response.json({ matched: true });
+      if (url === "/v1/me/workspaces") return Response.json(session);
+      if (url === "/v1/auth/native/diagnostic")
+        return new Response(null, { status: 204 });
       throw new Error(`Unexpected ${url} ${init?.method}`);
     });
     vi.stubGlobal("fetch", fetcher);
     return fetcher;
   }
 
+  function diagnostics(fetcher: ReturnType<typeof server>) {
+    return fetcher.mock.calls
+      .filter(([url]) => url === "/v1/auth/native/diagnostic")
+      .map(([, init]) => JSON.parse(String(init?.body)));
+  }
+
   async function signIn(provider: "Google" | "Facebook") {
+    const onAuthenticated = vi.fn();
     await act(async () =>
-      root.render(<AccountAuth onAuthenticated={vi.fn()} />),
+      root.render(<AccountAuth onAuthenticated={onAuthenticated} />),
     );
     await flush();
     await act(async () =>
@@ -1319,6 +1340,7 @@ describe("inside the Sales X-Ray phone app", () => {
     );
     await click(`Continue with ${provider}`);
     await flush();
+    return onAuthenticated;
   }
 
   it("signs in with the phone's own Google sheet and posts its token, never a browser", async () => {
@@ -1329,7 +1351,7 @@ describe("inside the Sales X-Ray phone app", () => {
         client_id: "web-client-id",
       }),
     );
-    const asked = phoneApp(() => ({
+    const { asked } = phoneApp(() => ({
       ok: true,
       result: { token: "id.token.value" },
     }));
@@ -1338,15 +1360,7 @@ describe("inside the Sales X-Ray phone app", () => {
     const navigate = vi
       .spyOn(window.location, "assign")
       .mockImplementation(() => {});
-    const posted: HTMLFormElement[] = [];
-    vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(function (
-      this: HTMLFormElement,
-    ) {
-      posted.push(this);
-    });
-    window.history.replaceState(null, "", "/login?next=/leads");
-
-    await signIn("Google");
+    const onAuthenticated = await signIn("Google");
 
     expect(open).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
@@ -1371,26 +1385,24 @@ describe("inside the Sales X-Ray phone app", () => {
       nonce: "nonce-1",
       clientId: "web-client-id",
     });
-    expect(posted).toHaveLength(1);
-    expect(posted[0].method.toLowerCase()).toBe("post");
-    expect(new URL(posted[0].action).pathname).toBe(
-      "/v1/auth/google/native/finish",
+    const finish = fetcher.mock.calls.find(
+      ([called]) => called === "/v1/auth/google/native/finish",
     );
-    expect(Object.fromEntries(new FormData(posted[0]))).toEqual({
+    expect(finish?.[1]?.method).toBe("POST");
+    expect(Object.fromEntries(finish?.[1]?.body as URLSearchParams)).toEqual({
       state: STATE,
       token: "id.token.value",
     });
-    expect(
-      JSON.parse(window.sessionStorage.getItem("sx.signIn.redirect")!),
-    ).toMatchObject({
-      flow,
-      provider: "google",
-      returnTo: "/login?next=/leads",
-    });
+    expect(fetcher).toHaveBeenCalledWith(
+      "/v1/auth/google/completion",
+      expect.objectContaining({ body: JSON.stringify({ flow_id: flow }) }),
+    );
+    expect(onAuthenticated).toHaveBeenCalledOnce();
+    expect(diagnostics(fetcher)).toEqual([]);
   });
 
   it("starts the Facebook SDK with this environment's app id and client token", async () => {
-    server(
+    const fetcher = server(
       Response.json({
         state: STATE,
         nonce: "nonce-2",
@@ -1398,18 +1410,11 @@ describe("inside the Sales X-Ray phone app", () => {
         client_token: "client-token",
       }),
     );
-    const asked = phoneApp(() => ({
+    const { asked } = phoneApp(() => ({
       ok: true,
       result: { token: "EAAG-token" },
     }));
-    const posted: HTMLFormElement[] = [];
-    vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(function (
-      this: HTMLFormElement,
-    ) {
-      posted.push(this);
-    });
-
-    await signIn("Facebook");
+    const onAuthenticated = await signIn("Facebook");
 
     expect(
       asked.find((message) => message.method === "nativeSignIn")?.args,
@@ -1419,21 +1424,35 @@ describe("inside the Sales X-Ray phone app", () => {
       appId: "1514054053884522",
       clientToken: "client-token",
     });
-    expect(new URL(posted[0].action).pathname).toBe(
+    expect(fetcher).toHaveBeenCalledWith(
       "/v1/auth/facebook/native/finish",
+      expect.anything(),
     );
+    expect(onAuthenticated).toHaveBeenCalledOnce();
   });
 
   it("a closed sheet just lets the person choose again, with no message", async () => {
-    server(Response.json({ state: STATE, nonce: "n", client_id: "c" }));
-    phoneApp(() => ({ ok: false, error: "cancelled" }));
-    const submit = vi
-      .spyOn(HTMLFormElement.prototype, "submit")
-      .mockImplementation(() => {});
+    const fetcher = server(
+      Response.json({ state: STATE, nonce: "n", client_id: "c" }),
+    );
+    const { asked } = phoneApp(() => ({ ok: false, error: "cancelled" }));
 
     await signIn("Google");
 
-    expect(submit).not.toHaveBeenCalled();
+    expect(
+      asked.filter(({ method }) => method === "nativeSignIn"),
+    ).toHaveLength(1);
+    expect(
+      fetcher.mock.calls.some(([url]) => url.endsWith("/native/finish")),
+    ).toBe(false);
+    expect(diagnostics(fetcher)).toEqual([
+      {
+        provider: "google",
+        stage: "sheet",
+        code: "cancelled",
+        app_version: "unknown",
+      },
+    ]);
     expect(host.querySelector('[role="alert"]')?.textContent ?? "").toBe("");
     const google = Array.from(host.querySelectorAll("button")).find((button) =>
       button.textContent?.includes("Continue with Google"),
@@ -1442,19 +1461,34 @@ describe("inside the Sales X-Ray phone app", () => {
   });
 
   it("says what to do when the phone has no Google account", async () => {
-    server(Response.json({ state: STATE, nonce: "n", client_id: "c" }));
-    phoneApp(() => ({ ok: false, error: "no_account" }));
-    vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(() => {});
+    const fetcher = server(
+      Response.json({ state: STATE, nonce: "n", client_id: "c" }),
+    );
+    const { asked } = phoneApp(() => ({ ok: false, error: "no_account" }));
 
     await signIn("Google");
 
     expect(host.textContent).toContain("Add a Google account to this phone");
+    expect(
+      asked.filter(({ method }) => method === "nativeSignIn"),
+    ).toHaveLength(1);
+    expect(diagnostics(fetcher)).toEqual([
+      {
+        provider: "google",
+        stage: "sheet",
+        code: "no_account",
+        app_version: "unknown",
+      },
+    ]);
   });
 
   // Owner via the orchestrator, 24 Oct 2026: Facebook never jumps to Chrome.
   it("says Facebook isn't ready on this phone, and never opens the browser, when the server can't start it", async () => {
     server(() => new Response(null, { status: 503 }));
-    const asked = phoneApp(() => ({ ok: true, result: { token: "unused" } }));
+    const { asked } = phoneApp(() => ({
+      ok: true,
+      result: { token: "unused" },
+    }));
     const navigate = vi
       .spyOn(window.location, "assign")
       .mockImplementation(() => {});
@@ -1495,21 +1529,233 @@ describe("inside the Sales X-Ray phone app", () => {
     expect(host.textContent).toContain(FACEBOOK_NOT_READY);
   });
 
-  it("uses the phone's browser as before where this environment can't sign in on the phone", async () => {
-    server(() => new Response(null, { status: 503 }));
-    const asked = phoneApp(() => ({ ok: true, result: { token: "unused" } }));
+  it.each(["unavailable", "no_phone_app", "failed"])(
+    "retries a %s Google sheet once with a fresh start, then offers Try again",
+    async (error) => {
+      let attempt = 0;
+      const fetcher = server(() => {
+        const id = String(++attempt);
+        return Response.json({
+          state: id.repeat(43),
+          nonce: `nonce-${id}`,
+          client_id: "c",
+        });
+      });
+      const { asked } = phoneApp(({ nonce }) =>
+        nonce === "nonce-3"
+          ? { ok: true, result: { token: "native-token" } }
+          : { ok: false, error },
+      );
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+        "Android SalesXrayApp/1.0.194",
+      );
+      const open = vi.fn();
+      vi.stubGlobal("open", open);
+      const navigate = vi
+        .spyOn(window.location, "assign")
+        .mockImplementation(() => {});
+
+      const onAuthenticated = await signIn("Google");
+
+      expect(
+        asked
+          .filter(({ method }) => method === "nativeSignIn")
+          .map(({ args }) => args.nonce),
+      ).toEqual(["nonce-1", "nonce-2"]);
+      expect(open).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+        GOOGLE_SHEET_NOT_OPENED,
+      );
+      expect(diagnostics(fetcher)).toEqual(
+        Array.from({ length: 2 }, () => ({
+          provider: "google",
+          stage: "sheet",
+          code: error,
+          app_version: "1.0.194",
+        })),
+      );
+      expect(fetcher).toHaveBeenCalledWith(
+        "/v1/auth/native/diagnostic",
+        expect.objectContaining({ credentials: "omit" }),
+      );
+
+      await click("Try again");
+      await flush();
+      const finish = fetcher.mock.calls.find(([url]) =>
+        url.endsWith("/native/finish"),
+      );
+      expect(Object.fromEntries(finish?.[1]?.body as URLSearchParams)).toEqual({
+        state: "3".repeat(43),
+        token: "native-token",
+      });
+      expect(onAuthenticated).toHaveBeenCalledOnce();
+      expect(navigate).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["app user agent", "app page marker"])(
+    "keeps Google native when only the %s is present",
+    async (source) => {
+      if (source === "app user agent") {
+        vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+          "Android SalesXrayApp/1.0.194",
+        );
+      } else {
+        document.documentElement.setAttribute(IN_APP_ATTRIBUTE, "");
+      }
+      const fetcher = server(
+        Response.json({ state: STATE, nonce: "n", client_id: "c" }),
+      );
+      const navigate = vi
+        .spyOn(window.location, "assign")
+        .mockImplementation(() => {});
+      const open = vi.fn();
+      vi.stubGlobal("open", open);
+
+      await signIn("Google");
+
+      expect(open).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+      expect(host.textContent).toContain(GOOGLE_SHEET_NOT_OPENED);
+      expect(diagnostics(fetcher)).toEqual(
+        Array.from({ length: 2 }, () => ({
+          provider: "google",
+          stage: "sheet",
+          code: "no_phone_app",
+          app_version: source === "app user agent" ? "1.0.194" : "unknown",
+        })),
+      );
+    },
+  );
+
+  it("finishes automatically when the second Google sheet succeeds", async () => {
+    let attempts = 0;
+    const fetcher = server(() => {
+      const id = String(++attempts);
+      return Response.json({ state: id.repeat(43), nonce: id, client_id: "c" });
+    });
+    phoneApp(({ nonce }) =>
+      nonce === "1"
+        ? { ok: false, error: "unavailable" }
+        : { ok: true, result: { token: "second-token" } },
+    );
+    const navigate = vi
+      .spyOn(window.location, "assign")
+      .mockImplementation(() => {});
+
+    const onAuthenticated = await signIn("Google");
+    await flush();
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(attempts).toBe(2);
+    expect(onAuthenticated).toHaveBeenCalledOnce();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    const finish = fetcher.mock.calls.find(([url]) =>
+      url.endsWith("/native/finish"),
+    );
+    expect(Object.fromEntries(finish?.[1]?.body as URLSearchParams)).toEqual({
+      state: "2".repeat(43),
+      token: "second-token",
+    });
+    expect(diagnostics(fetcher)).toEqual([
+      {
+        provider: "google",
+        stage: "sheet",
+        code: "unavailable",
+        app_version: "unknown",
+      },
+    ]);
+  });
+
+  it("reports failed native starts and stops without a browser", async () => {
+    const fetcher = server(new Response(null, { status: 503 }));
+    const { asked } = phoneApp(() => undefined);
     const navigate = vi
       .spyOn(window.location, "assign")
       .mockImplementation(() => {});
 
     await signIn("Google");
 
-    expect(asked.some((message) => message.method === "nativeSignIn")).toBe(
-      false,
+    expect(navigate).not.toHaveBeenCalled();
+    expect(asked.some(({ method }) => method === "nativeSignIn")).toBe(false);
+    expect(host.textContent).toContain(GOOGLE_SHEET_NOT_OPENED);
+    expect(diagnostics(fetcher)).toEqual(
+      Array.from({ length: 2 }, () => ({
+        provider: "google",
+        stage: "start",
+        code: "unavailable",
+        app_version: "unknown",
+      })),
     );
-    expect(new URL(navigate.mock.calls[0][0] as string).pathname).toBe(
-      "/v1/auth/google/start",
+  });
+
+  it("releases a stuck Google sheet at 45 seconds and ignores a late token", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const fetcher = server(
+        Response.json({ state: STATE, nonce: "n", client_id: "c" }),
+      );
+      const { asked, reply } = phoneApp(() => undefined);
+      const navigate = vi
+        .spyOn(window.location, "assign")
+        .mockImplementation(() => {});
+      const onAuthenticated = await signIn("Google");
+      const google = host.querySelector<HTMLButtonElement>(
+        'button[data-provider="google"]',
+      )!;
+      const sheet = asked.find(({ method }) => method === "nativeSignIn")!;
+
+      await act(async () => vi.advanceTimersByTimeAsync(44_999));
+      expect(google.disabled).toBe(true);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(google.disabled).toBe(false);
+      expect(host.textContent).toContain(GOOGLE_SHEET_NOT_OPENED);
+      expect(diagnostics(fetcher)).toEqual([
+        {
+          provider: "google",
+          stage: "sheet",
+          code: "timeout",
+          app_version: "unknown",
+        },
+      ]);
+      expect(
+        asked.filter(({ method }) => method === "nativeSignIn"),
+      ).toHaveLength(1);
+
+      reply(sheet.id, { ok: true, result: { token: "late-token" } });
+      await flush();
+      expect(navigate).not.toHaveBeenCalled();
+      expect(onAuthenticated).not.toHaveBeenCalled();
+      expect(
+        fetcher.mock.calls.some(([url]) => url.endsWith("/native/finish")),
+      ).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reports rejected native finishes without sending token, state or flow in diagnostics", async () => {
+    const fetcher = server(
+      Response.json({ state: STATE, nonce: "n", client_id: "c" }),
+      "unavailable",
     );
+    phoneApp(() => ({ ok: true, result: { token: "id.token.value" } }));
+
+    const onAuthenticated = await signIn("Google");
+
+    expect(onAuthenticated).not.toHaveBeenCalled();
+    expect(host.textContent).toContain(
+      "Google sign-in is unavailable right now",
+    );
+    expect(diagnostics(fetcher)).toEqual([
+      {
+        provider: "google",
+        stage: "finish",
+        code: "unavailable",
+        app_version: "unknown",
+      },
+    ]);
   });
 });
 

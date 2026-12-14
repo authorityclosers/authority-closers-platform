@@ -3,6 +3,8 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "infra/application/scripts/ac-lead-desk-ai"
 SERVICE = ROOT / "infra/application/systemd/ac-lead-desk-ai@.service"
@@ -34,8 +36,8 @@ def test_service_restarts_and_picks_up_releases() -> None:
 
 def test_the_runner_left_inside_the_worker_is_stopped_before_a_new_one() -> None:
     text = SCRIPT.read_text()
-    start = text.index('    docker exec "$container" python -m "$module"')
-    assert text.rindex('stop_container_runner "$container"', 0, start) < start
+    start = text.index('    docker exec "$worker" python -m "$module"')
+    assert text.rindex('stop_container_runner "$worker"', 0, start) < start
     assert "ac_platform.lead_desk.ai_replies.cli" in text
     result = subprocess.run(  # noqa: S603
         ["bash", str(SCRIPT), "stop", "development-live"],  # noqa: S607
@@ -92,3 +94,54 @@ def test_a_reached_cap_tells_the_owner_once_per_period(tmp_path: Path) -> None:
         "Automatic replies wait and suggestions pause; nothing is lost. "
         "Admin -> AI replies -> Raise and resume.",
     ]
+
+
+@pytest.mark.parametrize(
+    ("state", "probe", "expected"),
+    [
+        ("absent", 42, "15"),
+        ("restarting", 42, "15"),
+        ("running", 1, "15"),
+        ("running", 42, "300"),
+        ("replaced", 42, "15"),
+    ],
+)
+def test_runner_waits_for_the_worker_but_backs_off_for_a_missing_module(
+    tmp_path: Path, state: str, probe: int, expected: str
+) -> None:
+    docker = tmp_path / "docker"
+    docker.write_text("""#!/bin/bash
+case "$1" in
+  inspect)
+    case "$WORKER_STATE" in
+      absent) exit 1 ;;
+      replaced)
+        if [[ -f "$LEAD_DESK_AI_STATE/probed" ]]; then echo "worker2 running"
+        else echo "worker1 running"; fi ;;
+      *) echo "worker1 $WORKER_STATE" ;;
+    esac ;;
+  exec)
+    [[ "$2" == worker1 && "$3" == python && "$4" == -c ]] || exit 99
+    touch "$LEAD_DESK_AI_STATE/probed"
+    exit "$PROBE" ;;
+  *) exit 98 ;;
+esac
+""")
+    sleep = tmp_path / "sleep"
+    sleep.write_text('#!/bin/bash\nprintf "sleep %s\\n" "$1"\n')
+    for script in (docker, sleep):
+        script.chmod(0o755)
+    result = subprocess.run(  # noqa: S603
+        ["bash", str(SCRIPT), "staging"],  # noqa: S607
+        env={
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "LEAD_DESK_AI_STATE": str(tmp_path / "state"),
+            "WORKER_STATE": state,
+            "PROBE": str(probe),
+        },
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
+    )
+    assert result.stdout.splitlines()[-1] == f"sleep {expected}"

@@ -359,7 +359,7 @@ export function ThreadView({
     ChatThread,
     "key" | "channel" | "leadId" | "accountId" | "waId"
   > &
-    Partial<Pick<ChatThread, "leadName" | "place">>;
+    Partial<Pick<ChatThread, "leadName" | "place" | "binned">>;
   /** The lead's panel is open beside the chat. */
   leadShown?: boolean;
   /** Show or hide the lead (a sheet on phones). */
@@ -530,6 +530,9 @@ export function ThreadView({
             {waId ? TEAM_CHAT_LABEL : (detail?.place ?? thread.place ?? " ")}
           </small>
         </span>
+        {thread.binned ? (
+          <span className={styles.channelTag}>In the Bin</span>
+        ) : null}
         {leadId ? (
           <button
             type="button"

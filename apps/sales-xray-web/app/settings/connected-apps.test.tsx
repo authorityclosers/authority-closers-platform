@@ -673,7 +673,9 @@ it("keeps only whole reasons, and links a fix only to this app's own pages", () 
   ]);
 });
 
-it("says in the sheet why messages don't work for everyone yet, and what to do", async () => {
+it("shows the WhatsApp assisted setup line when self-serve is unavailable", async () => {
+  const words =
+    "To connect your own WhatsApp number, message us and we'll set it up with you.";
   routes["GET /v1/lead-desk/integrations/health"] = () =>
     Response.json({
       ...HEALTH,
@@ -684,29 +686,18 @@ it("says in the sheet why messages don't work for everyone yet, and what to do",
           connections: [],
           lastError: null,
           tests: [],
-          blockers: [
-            {
-              short: "Meta approval pending: our testers only for now",
-              reason:
-                "Meta hasn't approved Sales Xray for messages yet. Until it does, only people on our Meta app can connect.",
-              fix: "To try it now, ask us to add you to our Meta app.",
-              page: null,
-              action: null,
-            },
-          ],
+          connect: null,
+          words,
         },
       ],
     });
   await act(async () => root.render(<ConnectedApps />));
   await flush();
   const whatsapp = card("whatsapp");
-  expect(whatsapp.textContent).toContain(
-    "Meta approval pending: our testers only for now",
-  );
-  // The card keeps one quiet line; the reason and the fix are in the sheet.
-  expect(whatsapp.textContent).not.toContain("ask us to add you");
-  await act(async () => button(whatsapp, "Connect")!.click());
-  expect(seen.trips).toEqual(["/v1/lead-desk/whatsapp/start"]);
+  expect(whatsapp.textContent).toContain(words);
+  expect(button(whatsapp, "Connect")).toBeFalsy();
+  await act(async () => whatsapp.click());
+  expect(host.querySelector("dialog")?.textContent).toContain(words);
 });
 
 it("lists each reason with its fix in the manage sheet", async () => {
