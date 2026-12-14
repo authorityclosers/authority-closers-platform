@@ -2331,3 +2331,120 @@
   min-height: 44px;
   padding: 0 4px;
 }
+
+/* Call report top (Dipak, 14 Dec 2026: "to the Ask Dipak level"). The AI
+   coaching score's three areas as tiles, each mean as a ring out of 5 in its
+   band's colour. Phones keep the frozen list (owner, 10 Dec) until he says. */
+.coachWide {
+  display: none;
+}
+@media (min-width: 761px) {
+  .coachPhone {
+    display: none;
+  }
+  .coachWide {
+    display: grid;
+    gap: 14px;
+  }
+}
+.coachHead {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+}
+.coachHead .eyebrow {
+  font-family: var(--lx-font-display);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--xr-text);
+  text-transform: none;
+}
+.coachCount {
+  color: var(--xr-text-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+}
+.coachAreas {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.coachArea {
+  align-items: center;
+  background: color-mix(in oklab, var(--tone-mark) 7%, var(--lx-elevated));
+  border: 1px solid color-mix(in oklab, var(--tone-mark) 16%, transparent);
+  border-radius: 16px;
+  display: flex;
+  gap: 14px;
+  min-width: 0;
+  padding: 14px 16px;
+}
+.areaRing {
+  display: grid;
+  flex: none;
+  height: 76px;
+  place-items: center;
+  position: relative;
+  width: 76px;
+}
+.areaRing svg {
+  height: 100%;
+  inset: 0;
+  position: absolute;
+  transform: rotate(-90deg);
+  width: 100%;
+}
+.areaRing circle {
+  fill: none;
+  stroke-width: 8;
+}
+.areaValue {
+  align-items: baseline;
+  color: var(--xr-text);
+  display: inline-flex;
+  font-family: var(--lx-font-display);
+  font-size: var(--sx-text-xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  gap: 1px;
+  letter-spacing: -0.02em;
+  position: relative;
+}
+.areaValue small {
+  color: var(--xr-text-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+}
+.coachAreaText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.coachAreaName {
+  color: var(--xr-text);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+.coachAreaSub {
+  color: var(--xr-text-2);
+  font-size: var(--sx-text-sm);
+}
+.coachFoot {
+  color: var(--xr-text-2);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-20);
+  margin: 0;
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .coachAreas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

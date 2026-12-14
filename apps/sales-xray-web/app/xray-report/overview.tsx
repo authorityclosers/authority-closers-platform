@@ -28,7 +28,7 @@ import type { Line } from "../report-story-model";
 import { PlayChip, type Select } from "../report-visuals/visuals";
 import { Picker } from "../ui/picker";
 import { AiNotes, type NoteSuggestion, type TalkLine } from "./ai-notes";
-import { brain4Highlights, type Brain4View } from "./brain4";
+import { brain4Band, brain4Highlights, type Brain4View } from "./brain4";
 import { MoneyBag, TargetArrow } from "./icons";
 import {
   scoreBand,
@@ -868,34 +868,113 @@ const AREA: Record<string, string> = {
 /** The AI coaching score: each area's plain mean of its rated skills (1-5); no total. */
 function CoachScore({ view }: { view: Brain4View }) {
   return (
-    <div
-      className={`${styles.score} ${styles.neutral}`}
-      data-xray-coach-score=""
-    >
-      <span className={styles.eyebrow}>AI Coaching Score</span>
-      {view.rated ? (
-        <ul className={styles.bullets}>
-          {view.categories.map((category) => (
-            <li key={category.id}>
-              <strong>
-                {category.score !== null
-                  ? `${category.score.toFixed(1)} / 5`
-                  : "–"}
-              </strong>{" "}
-              {AREA[category.id] ?? category.label}
-              <span className={styles.muted}>
-                {" "}
-                · {category.rated} of {category.of} skills rated
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <p className={styles.body}>
-        {view.rated
-          ? `Rated by AI on the coaching lead's Brain 4.0 rubric: ${view.rated} of 18 skills.`
-          : "This call was too short, or had too little conversation, to rate the 18 skills."}
-      </p>
-    </div>
+    <>
+      {/* Phone: the frozen phone report (owner, 10 Dec) keeps its list. */}
+      <div
+        className={`${styles.score} ${styles.neutral} ${styles.coachPhone}`}
+        data-xray-coach-score=""
+      >
+        <span className={styles.eyebrow}>AI Coaching Score</span>
+        {view.rated ? (
+          <ul className={styles.bullets}>
+            {view.categories.map((category) => (
+              <li key={category.id}>
+                <strong>
+                  {category.score !== null
+                    ? `${category.score.toFixed(1)} / 5`
+                    : "–"}
+                </strong>{" "}
+                {AREA[category.id] ?? category.label}
+                <span className={styles.muted}>
+                  {" "}
+                  · {category.rated} of {category.of} skills rated
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <p className={styles.body}>
+          {view.rated
+            ? `Rated by AI on the coaching lead's Brain 4.0 rubric: ${view.rated} of 18 skills.`
+            : "This call was too short, or had too little conversation, to rate the 18 skills."}
+        </p>
+      </div>
+      {/* Wider screens (Dipak, 14 Dec: the report's top to the Ask Dipak
+          level): each area as its own tile, its mean as a ring out of 5 in its
+          band's colour, the same words and numbers as before. */}
+      <div className={styles.coachWide} data-xray-coach-areas="">
+        <div className={styles.coachHead}>
+          <span className={styles.eyebrow}>AI Coaching Score</span>
+          <span className={styles.coachCount}>
+            {view.rated
+              ? `${view.rated} of 18 skills rated`
+              : "Not enough conversation to rate"}
+          </span>
+        </div>
+        {view.rated ? (
+          <ul className={styles.coachAreas}>
+            {view.categories.map((category) => {
+              const band =
+                category.score !== null
+                  ? brain4Band(Math.round(category.score))
+                  : null;
+              const tone = band ? AREA_TONE[band] : styles.neutral;
+              return (
+                <li key={category.id} className={`${styles.coachArea} ${tone}`}>
+                  <AreaRing value={category.score} />
+                  <span className={styles.coachAreaText}>
+                    <span className={styles.coachAreaName}>
+                      {AREA[category.id] ?? category.label}
+                    </span>
+                    <span className={styles.coachAreaSub}>
+                      {category.rated} of {category.of} skills rated
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+        <p className={styles.coachFoot}>
+          {view.rated
+            ? "Each area is the plain average of its rated skills, rated by AI on the coaching lead's Brain 4.0 rubric."
+            : "This call was too short, or had too little conversation, to rate the 18 skills."}
+        </p>
+      </div>
+    </>
+  );
+}
+
+const AREA_TONE = {
+  excellent: styles.green,
+  good: styles.green,
+  average: styles.amber,
+  needs_improvement: styles.red,
+} as const;
+
+/** One area's mean (1-5) as a small ring; a dash when nothing was rated. */
+function AreaRing({ value }: { value: number | null }) {
+  const radius = 42;
+  const length = 2 * Math.PI * radius;
+  const share = value === null ? 0 : Math.min(5, Math.max(0, value)) / 5;
+  return (
+    <span className={styles.areaRing} aria-hidden="true">
+      <svg viewBox="0 0 100 100">
+        <circle className={styles.ringTrack} cx="50" cy="50" r={radius} />
+        {share > 0 ? (
+          <circle
+            className={styles.ringArc}
+            cx="50"
+            cy="50"
+            r={radius}
+            strokeDasharray={`${share * length} ${length}`}
+          />
+        ) : null}
+      </svg>
+      <span className={styles.areaValue}>
+        {value === null ? "–" : value.toFixed(1)}
+        <small>/5</small>
+      </span>
+    </span>
   );
 }
