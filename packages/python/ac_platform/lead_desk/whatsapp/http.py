@@ -22,11 +22,11 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID, uuid5
 
 import structlog
-from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
+from fastapi import APIRouter, FastAPI, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -40,7 +40,11 @@ from ac_platform.lead_desk import sla
 from ac_platform.lead_desk.chats import reads as chat_reads
 from ac_platform.lead_desk.connectors import app_return, meta
 from ac_platform.lead_desk.connectors.app_return import AppComplete, AppCompleted
-from ac_platform.lead_desk.models import LeadWhatsAppNumber, LeadWhatsAppTemplate
+from ac_platform.lead_desk.models import (
+    LeadWhatsAppMessage,
+    LeadWhatsAppNumber,
+    LeadWhatsAppTemplate,
+)
 from ac_platform.lead_desk.social import inbox as social_inbox
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.lead_desk.whatsapp import campaigns as wa_campaigns
@@ -332,6 +336,14 @@ class SendCommand(_Command):
     media_id: UUID | None = Field(default=None, alias="mediaId")
 
 
+WhatsAppAddress = Annotated[str, Path(pattern=cloud.WA_ID.pattern)]
+
+
+class TeamReplyCommand(_Command):
+    command_id: UUID = Field(alias="commandId")
+    text: str = Field(min_length=1, max_length=4096)
+
+
 class BulkWhatsAppCommand(_Command):
     """One approved template to many leads (owners and admins). `confirm` is the count the
     preview showed: a send never goes to more people than the person agreed to."""
@@ -395,6 +407,8 @@ class ThreadView(BaseModel):
     # No lead, on purpose: a team member ("team") or a number on the Not leads list
     # ("list"). Read as optional by older pages.
     not_lead: Literal["team", "list"] | None = Field(default=None, alias="notLead")
+    wa_id: str | None = Field(default=None, alias="waId")
+    key: str | None = None
 
 
 class ChatThreadView(ThreadView):
@@ -402,8 +416,8 @@ class ChatThreadView(ThreadView):
 
     key: str  # the channel, the account and a hash of the person's id: stable, opaque
     channel: Literal["whatsapp", "messenger", "instagram"]
-    # Their messages this person hasn't read yet, on any device (read marks, 0113).
-    unread: int = 0
+    # Lead read marks follow the person across devices. Team chats use local seen marks.
+    unread: int | None = 0
 
 
 class ChatsSla(BaseModel):
@@ -966,9 +980,30 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             await desk.db.flush()
             return await status_view(desk)
 
+    async def message_views(
+        desk: LeadDesk, messages: list[LeadWhatsAppMessage], *, plain_failure: bool = False
+    ) -> list[MessageView]:
+        names = await desk._names(m.sent_by_person_id for m in messages)
+        return [
+            MessageView(
+                id=m.id,
+                direction="in" if m.direction == "in" else "out",
+                kind=m.kind,
+                text=m.body,
+                template=m.template_name,
+                status=m.status,
+                error=cloud.delivery_failure(m.error_code)
+                if plain_failure and m.status == "failed" and m.wamid
+                else m.error_title,
+                auto=m.auto,
+                at=m.meta_time or m.created_at,
+                by=names.get(m.sent_by_person_id) if m.sent_by_person_id else None,
+            )
+            for m in messages
+        ]
+
     async def conversation_view(desk: LeadDesk, lead_id: UUID) -> ConversationView:
         chat = await inbox.conversation(desk, lead_id)
-        names = await desk._names(m.sent_by_person_id for m in chat.messages)
         templates: list[TemplateView] = []
         for row in chat.numbers[:1]:
             templates = [template_view(t) for t in await inbox.approved_templates(desk.db, row)]
@@ -977,27 +1012,65 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             configured=cloud.config() is not None,
             connected=bool(chat.numbers),
             numbers=[number_view(row, manager=desk.viewer.can_manage) for row in chat.numbers],
-            messages=[
-                MessageView(
-                    id=m.id,
-                    direction="in" if m.direction == "in" else "out",
-                    kind=m.kind,
-                    text=m.body,
-                    template=m.template_name,
-                    status=m.status,
-                    error=m.error_title,
-                    auto=m.auto,
-                    at=m.meta_time or m.created_at,
-                    by=names.get(m.sent_by_person_id) if m.sent_by_person_id else None,
-                )
-                for m in chat.messages
-            ],
+            messages=await message_views(desk, chat.messages),
             window_open=open_now,
             window_closes_at=cloud.window_closes(chat.last_inbound) if open_now else None,
             opted_in=chat.opted_in,
             opt_in_how=chat.opt_in_how,
             templates=templates,
         )
+
+    async def team_conversation_view(
+        desk: LeadDesk, number_id: UUID, wa_id: str
+    ) -> ConversationView:
+        chat = await inbox.team_conversation(desk, number_id, wa_id)
+        open_now = cloud.window_open(chat.last_inbound, desk.now)
+        return ConversationView(
+            configured=cloud.config() is not None,
+            connected=chat.number.status == "active",
+            numbers=[number_view(chat.number, manager=False)],
+            messages=await message_views(desk, chat.messages, plain_failure=True),
+            window_open=open_now,
+            window_closes_at=cloud.window_closes(chat.last_inbound) if open_now else None,
+            opted_in=False,
+            templates=[],
+        )
+
+    @router.get(
+        "/whatsapp/chats/{number_id}/{wa_id}",
+        response_model=ConversationView,
+        response_model_by_alias=True,
+    )
+    async def team_whatsapp(
+        number_id: UUID, wa_id: WhatsAppAddress, request: Request, response: Response
+    ) -> ConversationView:
+        async with desk_for(request, response) as desk:
+            return await team_conversation_view(desk, number_id, wa_id)
+
+    @router.post(
+        "/whatsapp/chats/{number_id}/{wa_id}",
+        response_model=ConversationView,
+        response_model_by_alias=True,
+    )
+    async def team_whatsapp_send(
+        number_id: UUID,
+        wa_id: WhatsAppAddress,
+        command: TeamReplyCommand,
+        request: Request,
+        response: Response,
+    ) -> ConversationView:
+        async with desk_for(request, response, write=True) as desk:
+            cfg = whatsapp_config()
+            await inbox.send_team_reply(
+                desk,
+                cfg,
+                cloud.Cloud(cfg),
+                number_id,
+                wa_id,
+                command_id=command.command_id,
+                body=command.text,
+            )
+            return await team_conversation_view(desk, number_id, wa_id)
 
     @router.get(
         "/leads/{lead_id}/whatsapp", response_model=ConversationView, response_model_by_alias=True
@@ -1150,6 +1223,12 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                     owner_id=thread.owner_id,
                     owner_name=thread.owner_name,
                     not_lead=thread.not_lead,
+                    wa_id=thread.wa_id if thread.team_chat else None,
+                    key=(
+                        f"whatsapp:{thread.number_id}:{_person_key(desk.tenant_id, thread.wa_id)}"
+                        if thread.team_chat
+                        else None
+                    ),
                 )
                 for thread in await inbox.inbox(desk)
             ]
@@ -1216,7 +1295,10 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                     owner_id=thread.owner_id,
                     owner_name=thread.owner_name,
                     not_lead=thread.not_lead,
-                    unread=unread_for("whatsapp", thread.number_id, thread.lead_id),
+                    wa_id=thread.wa_id if thread.team_chat else None,
+                    unread=None
+                    if thread.team_chat
+                    else unread_for("whatsapp", thread.number_id, thread.lead_id),
                 )
                 for thread in await inbox.inbox(desk)
             ]

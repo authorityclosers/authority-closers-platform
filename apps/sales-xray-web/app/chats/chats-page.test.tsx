@@ -273,3 +273,81 @@ it("says plainly why a closed chat can't be answered", async () => {
   expect(chat.textContent).toContain("more than 24 hours old");
   expect(chat.querySelector("textarea")).toBeNull();
 });
+
+
+it.each([true, false])("opens a Team & partners chat (reply window open: %s)", async (windowOpen) => {
+  const waId = "919010000022";
+  const key = `whatsapp:${ACCOUNT}:ab00112233445566`;
+  const chatPath = `/v1/lead-desk/whatsapp/chats/${ACCOUNT}/${waId}`;
+  const original = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/v1/lead-desk/chats"))
+        return json({
+          threads: [{
+            key, waId, channel: "whatsapp", leadId: null, leadName: "Office partner",
+            accountId: ACCOUNT, lastAt: minutesAgo(4), lastText: "Are you open?",
+            waiting: true, windowOpen, unread: null,
+          }],
+        });
+      if (url !== chatPath) return original(input, init);
+      const method = init?.method ?? "GET";
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ url, method, body });
+      return json({
+        configured: true,
+        connected: true,
+        numbers: [{ id: ACCOUNT, displayNumber: "+91 80000 00000" }],
+        messages: [
+          { id: "old", direction: "out", kind: "text", text: "We are open tomorrow.",
+            status: "read", at: minutesAgo(1500) },
+          { id: "latest", direction: "in", kind: "text", text: "Are you open?",
+            status: "received", at: minutesAgo(4) },
+          ...(method === "POST" ? [{
+            id: "reply", direction: "out", kind: "text", text: body.text,
+            status: "sent", at: minutesAgo(0), by: "Neha",
+          }] : []),
+        ],
+        windowOpen,
+        optedIn: false,
+        templates: [],
+      });
+    }),
+  );
+
+  await act(async () => root.render(<ChatsRoute />));
+  await settle();
+  const row = host.querySelector<HTMLButtonElement>("ul[aria-label='Chats'] button")!;
+  expect(row.disabled).toBe(false);
+  expect(row.textContent).toContain("Team & partners");
+  expect(row.textContent).not.toContain("Lead removed");
+  await act(async () => row.click());
+  await settle();
+  expect(window.location.hash).toBe(`#chat=${key}`);
+  const chat = host.querySelector("section[aria-label='Chat with Office partner']")!;
+  expect(chat.textContent).toContain("Team & partners");
+  expect(chat.textContent).toContain("We are open tomorrow.");
+  expect(chat.textContent).toContain("Are you open?");
+  expect(chat.querySelector("header button[aria-pressed]")).toBeNull();
+
+  const box = chat.querySelector<HTMLTextAreaElement>('textarea[aria-label="Write a reply"]');
+  if (!windowOpen) {
+    expect(box).toBeNull();
+    expect(chat.textContent).toContain("WhatsApp needs an approved template");
+    return;
+  }
+  expect(box).not.toBeNull();
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    setter.call(box, "Yes, until six.");
+    box!.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => chat.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click());
+  await settle();
+  expect(calls.find((call) => call.url === chatPath && call.method === "POST")?.body)
+    .toMatchObject({ commandId: expect.any(String), text: "Yes, until six." });
+  expect(chat.textContent).toContain("Yes, until six.");
+  expect(box?.value).toBe("");
+});

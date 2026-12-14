@@ -45,7 +45,9 @@ import {
   dayGroups,
   hasMedia,
   readThread,
+  sendTeamReply,
   sendText,
+  TEAM_CHAT_LABEL,
   type ChatChannel,
   type ChatDetail,
   type ChatMessage,
@@ -195,8 +197,7 @@ type Delivery = {
  * itself failed, after taking the bubble back.
  */
 async function deliver(
-  leadId: string,
-  detail: ChatDetail,
+  send: (text: string) => Promise<ChatDetail | null>,
   words: string,
   { onSent, onPending }: Delivery,
 ): Promise<ChatDetail | null> {
@@ -209,7 +210,7 @@ async function deliver(
     at: new Date().toISOString(),
   });
   try {
-    const next = await sendText(leadId, detail, words);
+    const next = await send(words);
     onSent(next);
     askFeedback("chats_used");
     return next;
@@ -231,20 +232,42 @@ function notSent(reason: unknown) {
   });
 }
 
+function LeadDraft({
+  detail,
+  leadId,
+  onDraft,
+}: {
+  detail: ChatDetail;
+  leadId: string;
+  onDraft: (text: string) => void;
+}) {
+  const ai = useLeadAiState(leadId);
+  return (
+    <AiChip
+      ai={ai}
+      leadId={leadId}
+      channel={detail.channel}
+      accountId={detail.accountId}
+      onDraft={onDraft}
+    />
+  );
+}
+
 function Composer({
   detail,
   leadId,
+  sendReply,
   onSent,
   onPending,
 }: {
   detail: ChatDetail;
-  leadId: string;
+  leadId: string | null;
+  sendReply: (text: string) => Promise<ChatDetail | null>;
   onSent: (next: ChatDetail | null) => void;
   onPending: (message: ChatMessage | null) => void;
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const ai = useLeadAiState(leadId);
   const state = composerState(detail);
   const send = async () => {
     const words = text.trim();
@@ -252,7 +275,7 @@ function Composer({
     setBusy(true);
     setText("");
     try {
-      const next = await deliver(leadId, detail, words, { onSent, onPending });
+      const next = await deliver(sendReply, words, { onSent, onPending });
       const last = next?.messages[next.messages.length - 1];
       if (last?.direction === "out" && last.status === "failed") setText(words);
     } catch (reason) {
@@ -281,21 +304,15 @@ function Composer({
           {state.line}
         </p>
       ) : null}
-      {detail.channel === "whatsapp" && !detail.windowOpen ? (
+      {leadId && detail.channel === "whatsapp" && !detail.windowOpen ? (
         detail.optedIn ? (
           <TemplateComposer detail={detail} leadId={leadId} onSent={onSent} />
         ) : (
           <OptInBox leadId={leadId} onSaved={onSent} />
         )
       ) : null}
-      {state.canWrite ? (
-        <AiChip
-          ai={ai}
-          leadId={leadId}
-          channel={detail.channel}
-          accountId={detail.accountId}
-          onDraft={setText}
-        />
+      {leadId && state.canWrite ? (
+        <LeadDraft detail={detail} leadId={leadId} onDraft={setText} />
       ) : null}
       {state.canWrite ? (
         <div className={styles.composeBox}>
@@ -338,7 +355,7 @@ export function ThreadView({
   onChanged,
   onSeen,
 }: {
-  thread: Pick<ChatThread, "key" | "channel" | "leadId" | "accountId"> &
+  thread: Pick<ChatThread, "key" | "channel" | "leadId" | "accountId" | "waId"> &
     Partial<Pick<ChatThread, "leadName" | "place">>;
   /** The lead's panel is open beside the chat. */
   leadShown?: boolean;
@@ -355,7 +372,8 @@ export function ThreadView({
   const [pending, setPending] = useState<ChatMessage | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  const { channel, leadId, accountId } = thread;
+  const { channel, leadId, accountId, waId } = thread;
+  const findingTeamChat = !leadId && !waId && thread.leadName === undefined;
 
   const [round, setRound] = useState(0);
   const again = () => setRound((value) => value + 1);
@@ -366,10 +384,11 @@ export function ThreadView({
   const readAt = useRef(0);
 
   useEffect(() => {
+    if (findingTeamChat) return;
     const controller = new AbortController();
     const started = epoch.current;
     readAt.current = Date.now();
-    readThread({ channel, leadId, accountId }, controller.signal)
+    readThread({ channel, leadId, accountId, waId }, controller.signal)
       .then((next) => {
         if (started !== epoch.current) return;
         setDetail(next);
@@ -384,7 +403,7 @@ export function ThreadView({
         );
       });
     return () => controller.abort();
-  }, [channel, leadId, accountId, round]);
+  }, [channel, leadId, accountId, waId, findingTeamChat, round]);
 
   // New messages while it is open: every 10 s in view, none while hidden, and
   // once on coming back (at most every 5 s).
@@ -468,9 +487,15 @@ export function ThreadView({
       onChanged();
     },
   };
+  const sendReply =
+    detail && (leadId || waId)
+      ? (words: string) =>
+          leadId ? sendText(leadId, detail, words) : sendTeamReply(thread, words)
+      : null;
   const retry = (words: string) => {
-    if (!detail || !leadId || pending) return;
-    deliver(leadId, detail, words, delivery).catch(notSent);
+    if (!detail || !sendReply || pending) return;
+    if (waId && !composerState(detail).canWrite) return;
+    deliver(sendReply, words, delivery).catch(notSent);
   };
   // Undefined while the list loads; empty when the chat is older than it.
   const name = thread.leadName;
@@ -496,7 +521,9 @@ export function ThreadView({
           ) : (
             <strong>{name || "This chat"}</strong>
           )}
-          <small>{detail?.place ?? thread.place ?? " "}</small>
+          <small>
+            {waId ? TEAM_CHAT_LABEL : detail?.place ?? thread.place ?? " "}
+          </small>
         </span>
         {leadId ? (
           <button
@@ -537,7 +564,8 @@ export function ThreadView({
                         item.message.status === "failed" &&
                         item.message.kind === "text" &&
                         item.message.text &&
-                        !item.message.auto
+                        !item.message.auto &&
+                        (!waId || composerState(detail).canWrite)
                           ? () => retry(item.message.text ?? "")
                           : undefined
                       }
@@ -558,10 +586,11 @@ export function ThreadView({
           <MessagesSkeleton />
         )}
       </div>
-      {detail && leadId ? (
+      {detail && sendReply ? (
         <Composer
           detail={detail}
           leadId={leadId}
+          sendReply={sendReply}
           onPending={delivery.onPending}
           onSent={delivery.onSent}
         />

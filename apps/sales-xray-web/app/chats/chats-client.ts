@@ -26,6 +26,7 @@ import {
 import { displayName, displayNameOf } from "../display-name";
 
 export const CHATS_PATH = "/chats";
+export const TEAM_CHAT_LABEL = "Team & partners";
 
 export type ChatChannel = "whatsapp" | "messenger" | "instagram";
 
@@ -49,6 +50,7 @@ export type ChatThread = {
   waiting: boolean;
   windowOpen: boolean;
   accountId?: string | null;
+  waId?: string | null;
   place?: string | null;
   lastKind?: string | null;
   lastDirection?: "in" | "out" | null;
@@ -74,7 +76,9 @@ export type Sla = { on: boolean; minutes: number };
 type Extra = Partial<
   Pick<
     ChatThread,
+    | "key"
     | "accountId"
+    | "waId"
     | "place"
     | "lastKind"
     | "lastDirection"
@@ -125,9 +129,22 @@ function toThread(
   channel: ChatChannel,
   index: number,
 ): ChatThread {
+  const waId =
+    channel === "whatsapp" &&
+    !row.leadId &&
+    row.accountId &&
+    typeof row.waId === "string" &&
+    /^[0-9]{6,20}$/.test(row.waId) &&
+    typeof row.key === "string" &&
+    row.key.startsWith(`whatsapp:${row.accountId}:`)
+      ? row.waId
+      : null;
   return {
-    key: threadKey(channel, row.leadId ?? null, row.accountId, String(index)),
+    key:
+      (waId && row.key) ||
+      threadKey(channel, row.leadId ?? null, row.accountId, String(index)),
     channel,
+    ...(waId ? { waId } : {}),
     leadId: row.leadId ?? null,
     // No name yet: say so, not just the app's name (owner, 22 Oct 2026).
     leadName: row.leadName
@@ -292,6 +309,7 @@ export type ChatDetail = {
   windowClosesAt: string | null;
   /** Meta's Human Agent tag: a person may still answer within 7 days. */
   humanAgent: boolean;
+  teamChat?: { connected: boolean };
   /** WhatsApp only: the approved templates and the person's opt-in. */
   templates: WaTemplate[];
   optedIn: boolean;
@@ -371,12 +389,45 @@ function fromWhatsApp(chat: WaConversation): ChatDetail {
   };
 }
 
-/** One lead's conversation on one channel, oldest message first. */
+type ThreadAddress = Pick<ChatThread, "channel" | "leadId" | "accountId" | "waId">;
+
+function teamThreadPath(thread: ThreadAddress): string | null {
+  const { channel, leadId, accountId, waId } = thread;
+  if (channel !== "whatsapp" || leadId || !accountId || !waId) return null;
+  return `/whatsapp/chats/${encodeURIComponent(accountId)}/${encodeURIComponent(waId)}`;
+}
+
+function fromTeamWhatsApp(chat: WaConversation): ChatDetail {
+  return {
+    ...fromWhatsApp(chat),
+    teamChat: { connected: chat.connected && chat.configured },
+  };
+}
+
+export async function sendTeamReply(
+  thread: ThreadAddress,
+  text: string,
+): Promise<ChatDetail | null> {
+  const path = teamThreadPath(thread);
+  if (!path) return null;
+  const chat = await waCall<WaConversation>(path, {
+    method: "POST",
+    body: JSON.stringify({ commandId: crypto.randomUUID(), text }),
+  });
+  return fromTeamWhatsApp(chat);
+}
+
+/** One conversation on one channel, oldest message first. */
 export async function readThread(
-  thread: Pick<ChatThread, "channel" | "leadId" | "accountId">,
+  thread: ThreadAddress,
   signal?: AbortSignal,
 ): Promise<ChatDetail | null> {
-  if (!thread.leadId) return null;
+  if (!thread.leadId) {
+    const path = teamThreadPath(thread);
+    if (!path) return null;
+    const chat = await waCall<WaConversation>(path, { signal });
+    return Array.isArray(chat?.messages) ? fromTeamWhatsApp(chat) : null;
+  }
   const lead = encodeURIComponent(thread.leadId);
   if (thread.channel === "whatsapp") {
     const chat = await waCall<WaConversation>(`/leads/${lead}/whatsapp`, {
@@ -452,6 +503,24 @@ export function composerState(
   detail: ChatDetail,
   now: Date = new Date(),
 ): { canWrite: boolean; line: string; tone: "neutral" | "warn" } {
+  if (detail.teamChat && !detail.teamChat.connected) {
+    return {
+      canWrite: false,
+      line: "Connect this WhatsApp number again to reply.",
+      tone: "warn",
+    };
+  }
+  if (
+    detail.teamChat &&
+    (!detail.windowOpen ||
+      (detail.windowClosesAt && new Date(detail.windowClosesAt) <= now))
+  ) {
+    return {
+      canWrite: false,
+      line: "Their last message was more than 24 hours ago. WhatsApp needs an approved template until they write again.",
+      tone: "warn",
+    };
+  }
   if (detail.windowOpen) {
     const closes = detail.windowClosesAt
       ? new Date(detail.windowClosesAt).getTime() - now.getTime()

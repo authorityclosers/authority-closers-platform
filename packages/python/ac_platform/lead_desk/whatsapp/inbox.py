@@ -25,9 +25,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
-from sqlalchemy import and_, func, or_, select, text, update
+from sqlalchemy import ColumnElement, and_, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -721,6 +721,150 @@ async def record_opt_in(
     await desk.db.flush()
 
 
+# ----- team & partners ----------------------------------------------------------------------
+
+
+TEAM_CHAT_MISSING: Final[str] = "That Team & partners chat isn't here."
+TEAM_WINDOW_CLOSED: Final[str] = (
+    "Their last message was more than 24 hours ago. WhatsApp needs an approved template "
+    "until they write again."
+)
+
+
+def _number_chat(desk: LeadDesk, number_id: UUID, wa: str) -> ColumnElement[bool]:
+    return and_(
+        LeadWhatsAppMessage.tenant_id == desk.tenant_id,
+        LeadWhatsAppMessage.number_id == number_id,
+        LeadWhatsAppMessage.wa_id == wa,
+        LeadWhatsAppMessage.erased_at.is_(None),
+    )
+
+
+async def last_inbound_for_number(
+    desk: LeadDesk, number_id: UUID, wa: str, *, team_only: bool = False
+) -> datetime | None:
+    query = select(
+        func.max(func.coalesce(LeadWhatsAppMessage.meta_time, LeadWhatsAppMessage.created_at))
+    ).where(_number_chat(desk, number_id, wa), LeadWhatsAppMessage.direction == "in")
+    if team_only:
+        # Once a contact is a lead, their chat uses the lead's normal access and send rules.
+        lead = select(Lead.id).where(Lead.tenant_id == desk.tenant_id, Lead.phone == cloud.e164(wa))
+        query = query.where(LeadWhatsAppMessage.lead_id.is_(None), ~lead.exists())
+    heard: datetime | None = await desk.db.scalar(query)
+    return heard
+
+
+@dataclass(frozen=True, slots=True)
+class TeamConversation:
+    number: LeadWhatsAppNumber
+    messages: list[LeadWhatsAppMessage]
+    last_inbound: datetime
+
+
+async def team_conversation(desk: LeadDesk, number_id: UUID, wa: str) -> TeamConversation:
+    row = await desk.db.get(LeadWhatsAppNumber, number_id)
+    if row is None or row.tenant_id != desk.tenant_id:
+        raise DeskError(404, TEAM_CHAT_MISSING)
+    heard = await last_inbound_for_number(desk, number_id, wa, team_only=True)
+    if heard is None:
+        raise DeskError(404, TEAM_CHAT_MISSING)
+    messages = list(
+        await desk.db.scalars(
+            select(LeadWhatsAppMessage)
+            .where(_number_chat(desk, number_id, wa), LeadWhatsAppMessage.lead_id.is_(None))
+            .order_by(
+                func.coalesce(LeadWhatsAppMessage.meta_time, LeadWhatsAppMessage.created_at),
+                LeadWhatsAppMessage.created_at,
+                LeadWhatsAppMessage.id,
+            )
+        )
+    )
+    return TeamConversation(row, messages, heard)
+
+
+async def send_team_reply(
+    desk: LeadDesk,
+    cfg: cloud.WhatsAppConfig,
+    api: cloud.Cloud,
+    number_id: UUID,
+    wa: str,
+    *,
+    command_id: UUID,
+    body: str,
+) -> LeadWhatsAppMessage:
+    words = body.strip()
+    if not words or len(words) > 4096:
+        raise DeskError(422, "Write a reply of up to 4,096 characters.")
+    row = await number(desk.db, desk.tenant_id, number_id)
+    heard = await last_inbound_for_number(desk, number_id, wa, team_only=True)
+    if heard is None:
+        raise DeskError(404, TEAM_CHAT_MISSING)
+
+    # Reserve a message id per actor and command. A concurrent repeat reads the
+    # first transaction's result without calling Meta again.
+    message_id = uuid5(desk.tenant_id, f"whatsapp-team-reply:{desk.viewer.person_id}:{command_id}")
+
+    def same_reply(message: LeadWhatsAppMessage) -> bool:
+        return (
+            message.tenant_id == desk.tenant_id
+            and message.number_id == number_id
+            and message.wa_id == wa
+            and message.lead_id is None
+            and message.direction == "out"
+            and message.kind == "text"
+            and message.sent_by_person_id == desk.viewer.person_id
+            and message.erased_at is None
+            and message.body == words
+        )
+
+    saved = await desk.db.get(LeadWhatsAppMessage, message_id)
+    if saved is not None:
+        if same_reply(saved):
+            return saved
+        raise DeskError(409, "That reply could not be saved. Try again.")
+    if not cloud.window_open(heard, desk.now):
+        raise DeskError(409, TEAM_WINDOW_CLOSED)
+    message = await desk.db.scalar(
+        insert(LeadWhatsAppMessage)
+        .values(
+            id=message_id,
+            tenant_id=desk.tenant_id,
+            number_id=number_id,
+            wa_id=wa,
+            direction="out",
+            kind="text",
+            body=words,
+            status="queued",
+            sent_by_person_id=desk.viewer.person_id,
+            created_at=desk.now,
+        )
+        .on_conflict_do_nothing(index_elements=[LeadWhatsAppMessage.id])
+        .returning(LeadWhatsAppMessage)
+    )
+    if message is None:
+        saved = await desk.db.get(LeadWhatsAppMessage, message_id)
+        if saved is not None and same_reply(saved):
+            return saved
+        raise DeskError(409, "That reply could not be saved. Try again.")
+    try:
+        # Reserve before the final policy check. The request rolls back if the guard blocks.
+        await dispatch.guard(
+            desk.db, tenant_id=desk.tenant_id, number_id=number_id, to=wa, automatic=False
+        )
+    except cloud.WhatsAppError as error:
+        raise DeskError(409, str(error)) from None
+    try:
+        message.wamid = await api.send_text(row.phone_number_id, token(cfg, row), to=wa, body=words)
+        message.status = "sent"
+    except cloud.WhatsAppError as error:
+        message.status = "failed"
+        message.error_code = str(error.code) if error.code is not None else "refused"
+        message.error_title = str(error)[:200]
+    message.status_at = desk.now
+    await desk.db.flush()
+    return message
+
+
 # ----- sending ------------------------------------------------------------------------------
 
 
@@ -1060,6 +1204,7 @@ class Thread:
     # A thread with no lead from a team member ("team") or a number on the Not leads list
     # ("list"): kept, never a lead (not_leads.py).
     not_lead: not_leads.Why | None = None
+    team_chat: bool = False
 
 
 _THREADS = """
@@ -1102,50 +1247,66 @@ async def inbox(desk: LeadDesk, *, days: int = 30) -> list[Thread]:
             )
         ).all()
     }
-    leads = {
-        lead.id: lead
-        for lead in (
-            await desk.db.scalars(
-                select(Lead).where(
-                    Lead.tenant_id == desk.tenant_id,
+    found_leads = (
+        await desk.db.scalars(
+            select(Lead).where(
+                Lead.tenant_id == desk.tenant_id,
+                or_(
                     Lead.id.in_([row.lead_id for row in rows if row.lead_id]),
-                )
+                    Lead.phone.in_([cloud.e164(row.wa_id) for row in rows if not row.lead_id]),
+                ),
             )
-        ).all()
-    }
-    inbound = {
-        row.wa_id: row.at
-        for row in (
-            await desk.db.execute(
-                select(
-                    LeadWhatsAppMessage.wa_id,
-                    func.max(
-                        func.coalesce(LeadWhatsAppMessage.meta_time, LeadWhatsAppMessage.created_at)
-                    ).label("at"),
+        )
+    ).all()
+    leads = {lead.id: lead for lead in found_leads}
+    lead_phones = {lead.phone for lead in found_leads}
+    inbound: dict[str, datetime] = {}
+    team_inbound: dict[tuple[UUID, str], datetime] = {}
+    at = func.coalesce(LeadWhatsAppMessage.meta_time, LeadWhatsAppMessage.created_at)
+    for message in (
+        await desk.db.execute(
+            select(
+                LeadWhatsAppMessage.wa_id,
+                LeadWhatsAppMessage.number_id,
+                func.max(at).label("at"),
+                func.max(at)
+                .filter(
+                    LeadWhatsAppMessage.lead_id.is_(None),
+                    LeadWhatsAppMessage.erased_at.is_(None),
                 )
-                .where(
-                    LeadWhatsAppMessage.tenant_id == desk.tenant_id,
-                    LeadWhatsAppMessage.direction == "in",
-                )
-                .group_by(LeadWhatsAppMessage.wa_id)
+                .label("team_at"),
             )
-        ).all()
-    }
-    owners = await owner_names(desk.db, (lead.owner_person_id for lead in leads.values()))
-    marks: dict[str, not_leads.Skip] = (
+            .where(
+                LeadWhatsAppMessage.tenant_id == desk.tenant_id,
+                LeadWhatsAppMessage.direction == "in",
+            )
+            .group_by(LeadWhatsAppMessage.wa_id, LeadWhatsAppMessage.number_id)
+        )
+    ).all():
+        # Lead chat windows use the same contact-wide clock as before.
+        inbound[message.wa_id] = max(inbound.get(message.wa_id, message.at), message.at)
+        if message.team_at is not None:
+            team_inbound[(message.number_id, message.wa_id)] = message.team_at
+    owners = await owner_names(desk.db, (lead.owner_person_id for lead in found_leads))
+    marks = (
         await not_leads.ignored(desk.db, desk.tenant_id)
-        if desk.viewer.can_manage and any(row.lead_id not in leads for row in rows)
+        if any(row.lead_id not in leads for row in rows)
         else {}
     )
     out: list[Thread] = []
     for row in rows:
         lead = leads.get(row.lead_id) if row.lead_id else None
-        if not desk.viewer.can_manage and (
-            lead is None or lead.owner_person_id != desk.viewer.person_id
+        phone = cloud.e164(row.wa_id)
+        team_heard = team_inbound.get((row.number_id, row.wa_id))
+        team_chat = row.lead_id is None and phone not in lead_phones and team_heard is not None
+        if (
+            not desk.viewer.can_manage
+            and not team_chat
+            and (lead is None or lead.owner_person_id != desk.viewer.person_id)
         ):
             continue
-        mark = marks.get(cloud.e164(row.wa_id)) if lead is None else None
-        heard = inbound.get(row.wa_id)
+        mark = marks.get(phone) if lead is None else None
+        heard = team_heard if team_chat else inbound.get(row.wa_id)
         open_ = cloud.window_open(heard, desk.now)
         owner = lead.owner_person_id if lead else None
         number = places.get(row.number_id)
@@ -1172,6 +1333,7 @@ async def inbox(desk: LeadDesk, *, days: int = 30) -> list[Thread]:
                 owner_id=owner,
                 owner_name=owners.get(owner) if owner else None,
                 not_lead=mark.why if mark else None,
+                team_chat=team_chat,
             )
         )
     out.sort(key=lambda thread: (not thread.waiting, -thread.last_at.timestamp()))

@@ -10,8 +10,8 @@ own: the newest thing that arrived for this workspace is its last delivery.
 The tests are real:
 - lead ads: Meta makes a test lead on one of the Page's forms, and Sales Xray waits for
   it to reach Leads (up to a minute);
-- WhatsApp: Meta's hello_world template (or, when they wrote in the last 24 hours, a
-  short text) to a number the person gives, followed through sent, delivered and read;
+- WhatsApp: a short text during the 24-hour reply window or an approved utility
+  template, followed through sent, delivered and read;
 - Messenger and Instagram: Meta is asked whether the Page sends its events to Sales
   Xray; only with an explicit confirm, a short test message goes into the latest
   conversation (inside Meta's 24-hour window);
@@ -53,6 +53,7 @@ from ac_platform.lead_desk.models import (
     LeadSocialMessage,
     LeadSource,
     LeadWhatsAppMessage,
+    LeadWhatsAppTemplate,
 )
 from ac_platform.lead_desk.social import graph
 from ac_platform.lead_desk.social import inbox as social_inbox
@@ -65,7 +66,7 @@ from ac_platform.lead_desk.store import (
     phone_devices,
     phone_health,
 )
-from ac_platform.lead_desk.whatsapp import cloud
+from ac_platform.lead_desk.whatsapp import cloud, dispatch
 from ac_platform.lead_desk.whatsapp import inbox as wa_inbox
 
 App = Literal[
@@ -146,6 +147,11 @@ GIVES: Final[dict[str, str]] = {
 PAGES: Final[dict[App, str]] = {"lead_stages": "/leads?tab=stages"}
 LEAD_WAIT: Final[timedelta] = timedelta(seconds=60)
 TEST_TEXT: Final[str] = "Test message from Sales X-Ray. No reply needed."
+WA_TEST_TEXT: Final[str] = "Test from Sales X-Ray ✅ Your WhatsApp is connected."
+WA_TEST_NEEDS_TEMPLATE: Final[str] = (
+    "Your welcome message is still with Meta for approval (usually minutes to hours). "
+    "Meanwhile send 'Hi' from your phone to this number, then press Test again."
+)
 CLEAR_LABEL: Final[str] = "Clear the form's earlier test lead"
 ASK_LABEL: Final[str] = "Ask Meta for a test lead"
 WAIT_LABEL: Final[str] = "Wait for it in Leads"
@@ -527,6 +533,12 @@ async def _meta_leads(db: AsyncSession, tenant_id: UUID) -> AppHealth:
     )
 
 
+def _wa_failure_words(message: LeadWhatsAppMessage) -> str:
+    if message.wamid:
+        return cloud.delivery_failure(message.error_code)
+    return message.error_title or "WhatsApp couldn't send the message."
+
+
 async def _whatsapp(db: AsyncSession, tenant_id: UUID) -> AppHealth:
     configured = cloud.config() is not None
     rows = await wa_inbox.numbers(db, tenant_id)
@@ -583,7 +595,7 @@ async def _whatsapp(db: AsyncSession, tenant_id: UUID) -> AppHealth:
     problem = (
         Problem(
             at=failed.status_at or failed.created_at,
-            words=f"A message didn't go: {failed.error_title or 'WhatsApp refused it'}.",
+            words=_wa_failure_words(failed),
         )
         if failed is not None and (last is None or failed.created_at >= last - timedelta(days=1))
         else None
@@ -1165,10 +1177,44 @@ async def lead_status(desk: LeadDesk, test_id: str) -> TestResult:
     )
 
 
+def _wa_test_template_parts(template: LeadWhatsAppTemplate) -> int | None:
+    """A test can fill only lead_welcome's positional body parameters."""
+    if template.category != "UTILITY" or template.name == "hello_world":
+        return None
+    body_parts = 0
+    static_buttons = {"URL", "PHONE_NUMBER", "QUICK_REPLY"}
+    for component in template.components:
+        if not isinstance(component, Mapping):
+            return None
+        kind = str(component.get("type") or "").upper()
+        if kind == "HEADER" and str(component.get("format") or "").upper() != "TEXT":
+            return None
+        if kind == "BUTTONS":
+            for button in component.get("buttons") or []:
+                if (
+                    not isinstance(button, Mapping)
+                    or str(button.get("type") or "").upper() not in static_buttons
+                    or "{{" in str(button.get("url") or "")
+                ):
+                    return None
+        if kind not in {"HEADER", "BODY", "FOOTER", "BUTTONS"}:
+            return None
+        words = str(component.get("text") or "")
+        if "{{" not in words:
+            continue
+        if kind != "BODY" or template.name != "lead_welcome":
+            return None
+        slots = set(re.findall(r"\{\{([^{}]+)\}\}", words))
+        if slots not in ({"1"}, {"1", "2"}):
+            return None
+        body_parts = len(slots)
+    return body_parts
+
+
 async def test_whatsapp(
     desk: LeadDesk, to: str, number_id: UUID | None, *, api: Any = None
 ) -> TestResult:
-    """hello_world (or a short text inside 24 hours) to the number the person gave."""
+    """Send a test from the selected number using its reply window or utility template."""
     cfg = _require(cloud.config())
     wa = cloud.wa_id(to)
     if wa is None:
@@ -1177,38 +1223,38 @@ async def test_whatsapp(
     row = next((r for r in rows if number_id is None or r.id == number_id), None)
     if row is None:
         raise DeskError(404, "That WhatsApp number isn't connected here.")
-    last_in = await desk.db.scalar(
-        select(func.max(LeadWhatsAppMessage.created_at)).where(
-            LeadWhatsAppMessage.tenant_id == desk.tenant_id,
-            LeadWhatsAppMessage.wa_id == wa,
-            LeadWhatsAppMessage.direction == "in",
-        )
-    )
+    last_in = await wa_inbox.last_inbound_for_number(desk, row.id, wa)
     template = None
+    parts = 0
     if not cloud.window_open(last_in, desk.now):
         approved = await wa_inbox.approved_templates(desk.db, row)
-        template = next(
-            (t for t in approved if t.name == "hello_world" and t.language == "en_US"),
-            next((t for t in approved if t.name == "hello_world"), None),
-        )
+        for candidate in sorted(approved, key=lambda item: item.name != "lead_welcome"):
+            needed = _wa_test_template_parts(candidate)
+            if needed is not None:
+                template, parts = candidate, needed
+                break
         if template is None:
-            raise DeskError(
-                409,
-                "Meta's hello_world template isn't approved on this number. Ask the test"
-                " phone to send a message first, then try again within 24 hours.",
-            )
+            raise DeskError(409, WA_TEST_NEEDS_TEMPLATE)
     lead = await desk.db.scalar(
-        select(Lead.id).where(Lead.tenant_id == desk.tenant_id, Lead.phone == f"+{wa}").limit(1)
+        select(Lead).where(Lead.tenant_id == desk.tenant_id, Lead.phone == f"+{wa}").limit(1)
+    )
+    values: list[str] = []
+    if parts:
+        values.append(wa_inbox.first_name(lead.name) if lead else "there")
+    if parts == 2:
+        values.append(await wa_inbox.business_name(desk.db, row))
+    body = (
+        cloud.fill(cloud.template_text(template.components), values) if template else WA_TEST_TEXT
     )
     message = LeadWhatsAppMessage(
         id=uuid4(),
         tenant_id=desk.tenant_id,
         number_id=row.id,
-        lead_id=lead,
+        lead_id=lead.id if lead else None,
         wa_id=wa,
         direction="out",
         kind="template" if template else "text",
-        body=template.name if template else TEST_TEXT,
+        body=body,
         template_name=template.name if template else None,
         template_language=template.language if template else None,
         status="queued",
@@ -1218,15 +1264,13 @@ async def test_whatsapp(
     )
     desk.db.add(message)
     client = api or cloud.Cloud(cfg)
-    from ac_platform.lead_desk.whatsapp import dispatch
-
     try:
         await dispatch.guard(
             desk.db, tenant_id=desk.tenant_id, number_id=row.id, to=wa, automatic=False
         )
         if template is None:
             message.wamid = await client.send_text(
-                row.phone_number_id, wa_inbox.token(cfg, row), to=wa, body=TEST_TEXT
+                row.phone_number_id, wa_inbox.token(cfg, row), to=wa, body=WA_TEST_TEXT
             )
         else:
             message.wamid = await client.send_template(
@@ -1235,7 +1279,7 @@ async def test_whatsapp(
                 to=wa,
                 name=template.name,
                 language=template.language,
-                values=[],
+                values=values,
             )
         message.status, message.status_at = "sent", desk.now
     except cloud.WhatsAppError as error:
@@ -1264,7 +1308,7 @@ def whatsapp_view(message: LeadWhatsAppMessage) -> TestResult:
             test_id=test_id,
             app="whatsapp",
             status="failed",
-            words=f"WhatsApp didn't send it: {message.error_title or 'refused'}.",
+            words=_wa_failure_words(message),
             steps=steps[:1],
         )
     if reached >= 1:

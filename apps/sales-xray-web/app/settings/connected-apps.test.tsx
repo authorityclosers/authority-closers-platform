@@ -354,6 +354,8 @@ it("asks for what a test needs in a sheet, then sends exactly that", async () =>
   );
   const sheet = host.querySelector("dialog")!;
   expect(sheet.textContent).toContain("Send a test message · WhatsApp");
+  expect(sheet.textContent).toContain("last 24 hours");
+  expect(sheet.textContent).not.toContain("hello_world");
   const input = sheet.querySelector<HTMLInputElement>('input[type="tel"]')!;
   await act(async () => {
     const setter = Object.getOwnPropertyDescriptor(
@@ -374,6 +376,26 @@ it("asks for what a test needs in a sheet, then sends exactly that", async () =>
   expect(sheet.querySelector('[data-status="passed"]')?.textContent).toContain(
     "Delivered.",
   );
+});
+
+it("shows what to do when a WhatsApp test has no approved template", async () => {
+  const detail = "Your welcome message is still with Meta for approval (usually minutes to hours). Meanwhile send 'Hi' from your phone to this number, then press Test again.";
+  routes["POST /v1/lead-desk/integrations/whatsapp/test"] = () =>
+    Response.json({ detail }, { status: 409 });
+  await act(async () => root.render(<ConnectedApps />));
+  await flush();
+  await act(async () => button(card("whatsapp"), "Send a test message")!.click());
+  const sheet = host.querySelector("dialog")!;
+  const input = sheet.querySelector<HTMLInputElement>('input[type="tel"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      input, "+91 90000 11111",
+    );
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => button(sheet, "Send a test message")!.click());
+  await flush();
+  expect(sheet.querySelector('[data-status="failed"]')?.textContent).toContain(detail);
 });
 
 it("tries AI replies with a sample message and shows the draft it would send", async () => {
