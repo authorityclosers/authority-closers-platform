@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { dayLabel, listTime, NO_FILTER, type ChatThread } from "./chats-client";
-import { FIRST_ROWS, ThreadList } from "./thread-list";
+import { FIRST_ROWS, ThreadFilters, ThreadList } from "./thread-list";
 
 vi.mock("next/link", () => ({
   default: ({
@@ -114,3 +114,52 @@ it("tells times the same way with its formats made once", () => {
     }),
   );
 });
+
+
+it.each([360, 390, 768, 1440])(
+  "anchors Whose chats below its trigger and inside a %i px viewport",
+  async (width) => {
+    const menuWidth = 168;
+    const anchorLeft = width - 120;
+    vi.stubGlobal("innerWidth", width);
+    vi.stubGlobal("innerHeight", 800);
+    const measureWidth = vi
+      .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+      .mockReturnValue(menuWidth);
+    try {
+      await act(async () =>
+        root.render(
+          <div style={{ overflow: "hidden" }}>
+            <ThreadFilters
+              filter={NO_FILTER}
+              onChange={vi.fn()}
+              showScopes
+              counts={{ waiting: 1 }}
+              channels={["whatsapp"]}
+            />
+          </div>,
+        ),
+      );
+      const trigger = host.querySelector<HTMLButtonElement>(
+        'button[aria-haspopup="listbox"]',
+      )!;
+      vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(anchorLeft, 100, 88, 44),
+      );
+      await act(async () => trigger.click());
+
+      const menu = host.querySelector<HTMLElement>(
+        '[role="listbox"][aria-label="Whose chats"]',
+      )!.parentElement!;
+      expect(menu.getAttribute("popover")).toBe("manual");
+      expect(menu.style.top).toBe("150px");
+      const left = Number.parseFloat(menu.style.left);
+      expect(left).toBeLessThan(anchorLeft);
+      expect(left).toBeGreaterThanOrEqual(8);
+      expect(left + menuWidth).toBe(width - 8);
+    } finally {
+      measureWidth.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  },
+);

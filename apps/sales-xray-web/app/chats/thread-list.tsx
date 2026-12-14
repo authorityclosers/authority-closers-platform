@@ -122,6 +122,7 @@ export function ThreadFilters({
           <label className={styles.pickChip}>
             <UserRound size={13} aria-hidden="true" />
             <Picker
+              mode="cell"
               title="Whose chats"
               ariaLabel="Whose chats"
               value={filter.scope}
