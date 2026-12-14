@@ -389,7 +389,7 @@ it("waits for the Brain 4.0 read (the 18 skills) after the pointer scores land",
   expect(brain4Pending(null)).toBe(false);
 });
 
-it("follows the server's word on the 18-skill read (BRAIN4ALL, 14 Dec 2026)", () => {
+it("follows the server's word on the 18-skill read (BRAIN4MERGE, 15 Dec 2026)", () => {
   const read = (status: unknown) =>
     readStructure(
       { ...structure(), brain4_status: status },
@@ -397,56 +397,51 @@ it("follows the server's word on the 18-skill read (BRAIN4ALL, 14 Dec 2026)", ()
       null,
       null,
     )!.brain4Status;
-  expect(read("queued")).toBe("queued");
-  expect(read("retrying")).toBe("retrying");
-  expect(read("unavailable")).toBe("unavailable");
-  expect(read("saved")).toBe("saved");
-  expect(read("nonsense")).toBeNull();
+  for (const status of ["rating", "still_rating", "delayed", "not_rated"])
+    expect(read(status)).toBe(status);
+  expect(read("queued")).toBeNull();
   expect(read(undefined)).toBeNull();
   expect(
     readStructure(
-      { ...structure(), brain4_started_at: "2026-12-14T10:05:00+00:00" },
+      { ...structure(), brain4_started_at: "2026-12-14T10:05:00Z" },
       transcript,
       null,
       null,
     )!.brain4StartedAt,
-  ).toBe("2026-12-14T10:05:00+00:00");
-  // Queued or retrying: keep re-reading, even before any pointer review.
-  expect(brain4Pending({ ...structure(), brain4_status: "queued" })).toBe(true);
-  expect(brain4Pending({ ...structure(), brain4_status: "retrying" })).toBe(
-    true,
-  );
-  // Closed without a read, or saved: stop.
+  ).toBe("2026-12-14T10:05:00Z");
+  // Until the server says "not_rated", the read may still land: keep re-reading.
+  for (const status of ["rating", "still_rating", "delayed"])
+    expect(brain4Pending({ ...structure(), brain4_status: status })).toBe(true);
   expect(
     brain4Pending({
       ...structure(),
       review_status: "ai_draft_not_dipak_reviewed",
-      brain4_status: "unavailable",
+      brain4_status: "not_rated",
     }),
   ).toBe(false);
-  expect(brain4Pending({ ...structure(), brain4_status: "saved" })).toBe(false);
 });
 
 it("words the top while the 18-skill read is on its way", () => {
   const created = "2026-12-14T10:00:00+00:00";
   const at = (minutes: number) => Date.parse(created) + minutes * 60_000;
   const scoring = { status: "scoring" as const, reportCreatedAt: created };
-  const soon = ratingNote("queued", scoring, null, at(1));
+  // The server's word.
+  const soon = ratingNote("rating", scoring, created, at(1));
   expect(soon).toMatchObject({ title: "Rating…", pending: true });
   expect(soon.body).toContain("18 sales skills, about 2 min");
-  expect(ratingNote("queued", null).body).toContain("usually a few minutes");
-  const late = ratingNote("queued", scoring, null, at(12));
+  expect(ratingNote("rating", null).body).toContain("usually a few minutes");
+  const late = ratingNote("still_rating", scoring, created, at(12));
   expect(late).toMatchObject({ title: "Still rating…", pending: true });
-  expect(ratingNote("retrying", null).title).toBe("Still rating…");
-  // Retries spent (2 + 4 + 8 min): stop promising, from the queue's start time.
-  const queued = "2026-12-14T10:05:00+00:00";
-  const delayed = ratingNote("retrying", scoring, queued, at(26));
+  const delayed = ratingNote("delayed", scoring, created, at(26));
   expect(delayed).toMatchObject({ title: "Delayed", pending: false });
-  expect(ratingNote("retrying", scoring, queued, at(20)).title).toBe(
-    "Still rating…",
-  );
-  const closed = ratingNote("unavailable", scoring, null, at(1));
+  const closed = ratingNote("not_rated", scoring, null, at(1));
   expect(closed).toMatchObject({ title: "Not rated", pending: false });
+  // An older server: the page times it, and an old call is not rated, never "Delayed".
+  expect(ratingNote(null, scoring, null, at(12)).title).toBe("Still rating…");
+  expect(ratingNote(null, scoring, null, at(90))).toMatchObject({
+    title: "Not rated",
+    pending: false,
+  });
   for (const note of [soon, late, delayed, closed]) {
     expect(note.body).not.toContain("27");
     expect(note.body).not.toContain("/100");

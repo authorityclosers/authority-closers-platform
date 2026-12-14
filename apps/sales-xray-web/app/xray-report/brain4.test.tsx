@@ -233,14 +233,14 @@ describe("the Brain 4.0 section", () => {
 
   it("says when a call has no AI coaching score yet", async () => {
     await act(async () =>
-      root.render(<Brain4Pending note={ratingNote("queued", null)} />),
+      root.render(<Brain4Pending note={ratingNote("rating", null)} />),
     );
     expect(host.textContent).toContain("Rating this call’s 18 sales skills");
     expect(host.textContent).not.toContain("Beta");
     await act(async () =>
-      root.render(<Brain4Pending note={ratingNote("unavailable", null)} />),
+      root.render(<Brain4Pending note={ratingNote("not_rated", null)} />),
     );
-    expect(host.textContent).toContain("could not be rated");
+    expect(host.textContent).toContain("are not rated");
   });
 
   it("gives the Overview its strength and improvement from the 18 skills", () => {

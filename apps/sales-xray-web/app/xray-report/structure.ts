@@ -349,18 +349,18 @@ export function brain4Pending(structure: unknown): boolean {
     scoringPending(structure)
   )
     return false;
-  // BRAIN4ALL (14 Dec 2026): the server says where the read is; a queued or
-  // retrying read lands by itself, so the page keeps waiting for it.
+  // BRAIN4MERGE (15 Dec 2026): the server says where the read is; until it says
+  // "not_rated" the read may still land, so the page keeps waiting for it.
   const status = brain4StatusFrom(structure.brain4_status);
-  if (status) return status === "queued" || status === "retrying";
+  if (status) return status !== "not_rated";
   return structure.review_status === "ai_draft_not_dipak_reviewed";
 }
 
 function brain4StatusFrom(value: unknown): Brain4Status | null {
-  return value === "saved" ||
-    value === "queued" ||
-    value === "retrying" ||
-    value === "unavailable"
+  return value === "rating" ||
+    value === "still_rating" ||
+    value === "delayed" ||
+    value === "not_rated"
     ? value
     : null;
 }
