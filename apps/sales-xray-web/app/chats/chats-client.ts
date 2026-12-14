@@ -389,7 +389,10 @@ function fromWhatsApp(chat: WaConversation): ChatDetail {
   };
 }
 
-type ThreadAddress = Pick<ChatThread, "channel" | "leadId" | "accountId" | "waId">;
+type ThreadAddress = Pick<
+  ChatThread,
+  "channel" | "leadId" | "accountId" | "waId"
+>;
 
 function teamThreadPath(thread: ThreadAddress): string | null {
   const { channel, leadId, accountId, waId } = thread;

@@ -115,7 +115,6 @@ it("tells times the same way with its formats made once", () => {
   );
 });
 
-
 it.each([360, 390, 768, 1440])(
   "anchors Whose chats below its trigger and inside a %i px viewport",
   async (width) => {

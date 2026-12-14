@@ -355,7 +355,10 @@ export function ThreadView({
   onChanged,
   onSeen,
 }: {
-  thread: Pick<ChatThread, "key" | "channel" | "leadId" | "accountId" | "waId"> &
+  thread: Pick<
+    ChatThread,
+    "key" | "channel" | "leadId" | "accountId" | "waId"
+  > &
     Partial<Pick<ChatThread, "leadName" | "place">>;
   /** The lead's panel is open beside the chat. */
   leadShown?: boolean;
@@ -490,7 +493,9 @@ export function ThreadView({
   const sendReply =
     detail && (leadId || waId)
       ? (words: string) =>
-          leadId ? sendText(leadId, detail, words) : sendTeamReply(thread, words)
+          leadId
+            ? sendText(leadId, detail, words)
+            : sendTeamReply(thread, words)
       : null;
   const retry = (words: string) => {
     if (!detail || !sendReply || pending) return;
@@ -522,7 +527,7 @@ export function ThreadView({
             <strong>{name || "This chat"}</strong>
           )}
           <small>
-            {waId ? TEAM_CHAT_LABEL : detail?.place ?? thread.place ?? " "}
+            {waId ? TEAM_CHAT_LABEL : (detail?.place ?? thread.place ?? " ")}
           </small>
         </span>
         {leadId ? (
