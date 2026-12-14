@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import importlib.util
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
+from typing import cast
 from uuid import uuid4
 
 import pytest
 import sqlalchemy as sa
-from sqlalchemy import Engine, create_engine, delete, event, inspect, update
+from sqlalchemy import CursorResult, Engine, create_engine, delete, event, inspect, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 
@@ -45,6 +47,11 @@ from ac_platform.outbox.repository import (
 )
 from ac_platform.providers.models import ProviderInbox, ProviderInboxStatus
 from ac_platform.tenancy.models import Tenant
+
+# PostgreSQL provider indexes were added after the original operations migration.
+LATER_OPERATIONS_INDEXES = {
+    "jobs": {"ix_jobs_conversation_provider_queue", "ix_jobs_conversation_provider_durations"}
+}
 
 
 def _migration_path() -> Path:
@@ -84,7 +91,7 @@ def _operations_metadata() -> dict[str, sa.Table]:
 
 
 @pytest.fixture()
-def database() -> tuple[Engine, DbSession]:
+def database() -> Iterator[tuple[Engine, DbSession]]:
     engine = create_engine("sqlite:///:memory:")
 
     @event.listens_for(engine, "connect")
@@ -129,7 +136,9 @@ def test_operations_migration_is_forward_only_and_pinned_to_0005() -> None:
         migration.downgrade()
 
 
-def test_operations_migration_builds_every_durable_table_with_model_parity() -> None:
+def test_operations_migration_builds_every_durable_table_with_model_parity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     engine = create_engine("sqlite:///:memory:")
     migration = _migration_module()
     expected_tables = {
@@ -145,7 +154,7 @@ def test_operations_migration_builds_every_durable_table_with_model_parity() -> 
         from alembic.operations import Operations
 
         with engine.begin() as connection:
-            migration.op = Operations(MigrationContext.configure(connection))
+            monkeypatch.setattr(migration, "op", Operations(MigrationContext.configure(connection)))
             migration.upgrade()
         inspector = inspect(engine)
         assert expected_tables.issubset(inspector.get_table_names())
@@ -165,9 +174,11 @@ def test_operations_migration_builds_every_durable_table_with_model_parity() -> 
                 if isinstance(constraint, sa.CheckConstraint)
             }
             assert migrated_checks == model_checks
-            assert {index["name"] for index in inspector.get_indexes(table_name)} == {
-                index.name for index in models[table_name].indexes
-            }
+            migrated_indexes = {index["name"] for index in inspector.get_indexes(table_name)}
+            model_indexes = {index.name for index in models[table_name].indexes}
+            assert migrated_indexes == model_indexes - LATER_OPERATIONS_INDEXES.get(
+                table_name, set()
+            )
 
         with engine.connect() as connection:
             initial = (
@@ -340,7 +351,7 @@ def test_audit_event_is_append_only_and_raw_tamper_is_detectable(
 
     with engine.begin() as connection:
         connection.execute(
-            update(AuditEvent.__table__)
+            update(cast(sa.Table, AuditEvent.__table__))
             .where(AuditEvent.id == event_id)
             .values(payload={"approved": False})
         )
@@ -412,7 +423,9 @@ def test_audit_checkpoint_detects_raw_tail_truncation(
         # SQLite enforces the newly canonical event-id foreign key, while this
         # test intentionally simulates storage-level tail truncation.
         connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
-        connection.execute(delete(AuditEvent.__table__).where(AuditEvent.id == event_id))
+        connection.execute(
+            delete(cast(sa.Table, AuditEvent.__table__)).where(AuditEvent.id == event_id)
+        )
         connection.exec_driver_sql("PRAGMA foreign_keys=ON")
     session.expire_all()
     report = verify_audit_chain_sync(session, tenant_id)
@@ -640,7 +653,7 @@ def test_sqlite_executes_db_timed_job_fences_and_global_generation_guard(
             dialect="sqlite",
         ).execution_options(synchronize_session=False)
     )
-    assert renewed.rowcount == 1
+    assert isinstance(renewed, CursorResult) and renewed.rowcount == 1
     session.commit()
 
     state.status = RecoveryStatus.HELD.value
@@ -657,7 +670,7 @@ def test_sqlite_executes_db_timed_job_fences_and_global_generation_guard(
             dialect="sqlite",
         ).execution_options(synchronize_session=False)
     )
-    assert fenced.rowcount == 0
+    assert isinstance(fenced, CursorResult) and fenced.rowcount == 0
 
     state.status = RecoveryStatus.READY.value
     state.reconciled_at = datetime.now(UTC)
@@ -673,7 +686,7 @@ def test_sqlite_executes_db_timed_job_fences_and_global_generation_guard(
             provider_idempotency_key=provider_key,
         ).execution_options(synchronize_session=False)
     )
-    assert dispatched.rowcount == 1
+    assert isinstance(dispatched, CursorResult) and dispatched.rowcount == 1
     ambiguous = session.execute(
         build_job_ambiguity_statement(
             job_id=job.id,
@@ -683,7 +696,7 @@ def test_sqlite_executes_db_timed_job_fences_and_global_generation_guard(
             error="provider timeout",
         ).execution_options(synchronize_session=False)
     )
-    assert ambiguous.rowcount == 1
+    assert isinstance(ambiguous, CursorResult) and ambiguous.rowcount == 1
     session.commit()
     session.refresh(job)
     assert job.delivery_ambiguous_at is not None
@@ -697,13 +710,13 @@ def test_sqlite_executes_db_timed_job_fences_and_global_generation_guard(
             receipt_digest=canonical_receipt_digest(receipt),
         ).execution_options(synchronize_session=False)
     )
-    assert recorded.rowcount == 1
+    assert isinstance(recorded, CursorResult) and recorded.rowcount == 1
     acknowledged = session.execute(
         build_job_acknowledge_statement(job_id=job.id, lease_token=token).execution_options(
             synchronize_session=False
         )
     )
-    assert acknowledged.rowcount == 1
+    assert isinstance(acknowledged, CursorResult) and acknowledged.rowcount == 1
     session.commit()
     session.refresh(job)
     assert job.status == JobStatus.SUCCEEDED.value
@@ -718,7 +731,7 @@ def test_sqlite_executes_db_timed_job_fences_and_global_generation_guard(
             error="stale worker must not overwrite success",
         ).execution_options(synchronize_session=False)
     )
-    assert stale_ambiguity.rowcount == 0
+    assert isinstance(stale_ambiguity, CursorResult) and stale_ambiguity.rowcount == 0
 
 
 def test_expired_effect_claim_quarantines_unknown_delivery_and_reclaims_only_safe_jobs(
@@ -801,7 +814,7 @@ def test_expired_effect_claim_quarantines_unknown_delivery_and_reclaims_only_saf
             synchronize_session=False
         )
     )
-    assert quarantined.rowcount == 1
+    assert isinstance(quarantined, CursorResult) and quarantined.rowcount == 1
     session.commit()
     session.refresh(unresolved)
     assert unresolved.status == JobStatus.DEAD_LETTER.value
@@ -835,7 +848,7 @@ def test_expired_effect_claim_quarantines_unknown_delivery_and_reclaims_only_saf
             dialect="sqlite",
         ).execution_options(synchronize_session=False)
     )
-    assert fenced_take.rowcount == 0
+    assert isinstance(fenced_take, CursorResult) and fenced_take.rowcount == 0
     for row in claimable:
         taken = session.execute(
             build_job_take_statement(
@@ -846,4 +859,4 @@ def test_expired_effect_claim_quarantines_unknown_delivery_and_reclaims_only_saf
                 dialect="sqlite",
             ).execution_options(synchronize_session=False)
         )
-        assert taken.rowcount == 1
+        assert isinstance(taken, CursorResult) and taken.rowcount == 1

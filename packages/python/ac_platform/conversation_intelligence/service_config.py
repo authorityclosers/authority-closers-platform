@@ -109,6 +109,10 @@ class WorkerServiceConfig(StrictConfig):
     # Provider stages waiting on their providers at once (launch capacity,
     # 23 Oct 2026). Each one holds a DB connection and one provider child.
     provider_consumers: Annotated[int, Field(ge=1, le=8)] = 1
+    # Only an explicit limit below the worker count activates admission.
+    max_lanes_per_org: Annotated[int, Field(ge=1, le=8)] = Field(
+        default_factory=lambda data: data["provider_consumers"]
+    )
 
     @field_validator("operations_tenant_id", mode="before")
     @classmethod

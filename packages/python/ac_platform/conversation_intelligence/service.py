@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from ac_platform.conversation_intelligence.hosted_runtime import PinnedApprovalLoader
 from ac_platform.conversation_intelligence.inference_broker import InfisicalLauncher
+from ac_platform.conversation_intelligence.provider_lanes import configure_provider_lanes
 from ac_platform.conversation_intelligence.reporting_runtime import (
     compose_hosted_reporting,
     validate_bootstrap_approval,
@@ -152,9 +153,22 @@ async def run_service(
     )
     try:
         sessions = async_sessionmaker(engine, expire_on_commit=False)
-        reporting = compose_hosted_reporting(config, sessions, launchers=launchers)
+        org_lane_cap = (
+            config.max_lanes_per_org
+            if config.max_lanes_per_org < config.provider_consumers
+            else None
+        )
+        reporting = compose_hosted_reporting(
+            config, sessions, launchers=launchers, org_lane_cap=org_lane_cap
+        )
         if reporting is None:
             raise ValueError("worker_reporting_configuration_required")
+        async with sessions.begin() as database:
+            await configure_provider_lanes(
+                database,
+                provider_consumers=config.provider_consumers,
+                max_lanes_per_org=config.max_lanes_per_org,
+            )
         offline = HostedConversationWorker(
             sessions,
             storage=reporting.storage,

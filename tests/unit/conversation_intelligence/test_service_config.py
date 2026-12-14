@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from ac_platform.conversation_intelligence.service_config import (
+    ProviderLauncherConfig,
     load_database_url,
     load_service_config,
     verify_installed_release,
@@ -115,7 +116,9 @@ def test_configuration_check_reads_no_credential_or_dotenv(
     config = load_service_config(path, digest)
     assert config.environment == "staging"
     assert not Path(config.database_url_file).exists()
-    assert not Path(config.providers[0].token_file_ref).exists()
+    first = config.providers[0]
+    assert isinstance(first, ProviderLauncherConfig)
+    assert not Path(first.token_file_ref).exists()
     marker = tmp_path / "release"
     marker.write_text(config.release_id + "\n")
     marker.chmod(0o444)
@@ -180,6 +183,23 @@ def test_provider_consumers_default_to_one_and_stay_bounded(tmp_path: Path) -> N
             load_service_config(*write_config(tmp_path, value))
 
 
+@pytest.mark.parametrize("lanes", range(1, 9))
+def test_omitted_org_lane_cap_matches_provider_consumers(tmp_path: Path, lanes: int) -> None:
+    value = manifest(tmp_path)
+    value["provider_consumers"] = lanes
+    assert load_service_config(*write_config(tmp_path, value)).max_lanes_per_org == lanes
+
+
+def test_org_lane_cap_can_be_overridden_and_is_bounded(tmp_path: Path) -> None:
+    value = manifest(tmp_path)
+    value.update(provider_consumers=6, max_lanes_per_org=2)
+    assert load_service_config(*write_config(tmp_path, value)).max_lanes_per_org == 2
+    for invalid in (0, 9, "4", 4.0, True, None):
+        value["max_lanes_per_org"] = invalid
+        with pytest.raises(ValueError, match="^worker_config_invalid$"):
+            load_service_config(*write_config(tmp_path, value))
+
+
 @pytest.mark.parametrize("field", ["sales_xray_storage_root", "sales_xray_scratch_root"])
 def test_rejects_credentials_inside_audio_storage(tmp_path: Path, field: str) -> None:
     value = manifest(tmp_path)
@@ -240,7 +260,9 @@ def test_five_provider_launcher_manifest_accepts_scoped_openai_reference(tmp_pat
         "gemini",
         "openai",
     ]
-    assert config.providers[-1].secret_path_ref.endswith("/openai")
+    last = config.providers[-1]
+    assert isinstance(last, ProviderLauncherConfig)
+    assert last.secret_path_ref.endswith("/openai")
 
     from ac_platform.conversation_intelligence.service import configured_launchers
 
