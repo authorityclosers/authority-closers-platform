@@ -71,6 +71,7 @@ if TYPE_CHECKING:
     from ac_platform.conversation_intelligence.authority import ConversationAuthority
 
 INFERENCE_JOB = "conversation.infer_provider.v1"
+INFERENCE_JOB_MAX_ATTEMPTS = 3
 TRANSCRIPT_RECIPE = "scribe-v2-native-normalized-v1"
 DEEPGRAM_TRANSCRIPT_RECIPE = "deepgram-nova-3-multilingual-v1"
 GEMINI_AUDIO_TRANSCRIPT_RECIPE = gemini_audio.RECIPE
@@ -645,7 +646,7 @@ class ConversationInference:
             external_side_effect=True,
             # Additional claims can acknowledge an already durable receipt;
             # the worker never repeats a recorded provider dispatch.
-            max_attempts=3,
+            max_attempts=INFERENCE_JOB_MAX_ATTEMPTS,
         )
         self.database.add(
             ConversationRun(

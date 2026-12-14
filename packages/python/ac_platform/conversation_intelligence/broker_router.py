@@ -54,7 +54,9 @@ _SENSITIVE = re.compile(
 class InferenceBroker(Protocol):
     """Structural protocol implemented by ``ProcessInferenceBroker`` and tests."""
 
-    async def execute(self, reservation: Reservation, payload: bytes) -> ProviderResult: ...
+    async def execute(
+        self, reservation: Reservation, payload: bytes, *, split_audio: bool = False
+    ) -> ProviderResult: ...
 
 
 class ProviderRouterError(InferenceBrokerError):
@@ -429,7 +431,9 @@ class FixedProviderRouter:
         if route.credential_ref != approval.credential_ref:
             raise ProviderRouterError("broker_router_credential_mismatch")
 
-    async def execute(self, reservation: Reservation, payload: bytes) -> ProviderResult:
+    async def execute(
+        self, reservation: Reservation, payload: bytes, *, split_audio: bool = False
+    ) -> ProviderResult:
         """Authorize and dispatch exactly once to the matching child broker."""
 
         if not isinstance(reservation, Reservation):
@@ -447,7 +451,10 @@ class FixedProviderRouter:
         except (AttributeError, TypeError, ValueError):
             raise ProviderRouterError("broker_router_authorization_mismatch") from None
         try:
-            result = await route.broker.execute(reservation, payload)
+            if split_audio:
+                result = await route.broker.execute(reservation, payload, split_audio=True)
+            else:
+                result = await route.broker.execute(reservation, payload)
         except asyncio.CancelledError:
             raise
         except InferenceBrokerError:

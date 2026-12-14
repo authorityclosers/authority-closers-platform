@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.checkpoints import SourceBinding, canonical
 from ac_platform.conversation_intelligence.entitlements import (
     ExecutionPermission,
@@ -127,12 +128,79 @@ class FakeRunner:
     def __init__(self, response_factory):
         self.response_factory = response_factory
         self.calls: list[tuple[tuple[str, ...], bytes, dict[str, str]]] = []
+        self.timeouts: list[float] = []
 
     async def run(self, argv, request, *, environment, timeout_seconds, max_output_bytes):
-        del timeout_seconds, max_output_bytes
+        del max_output_bytes
         self.calls.append((tuple(argv), request, dict(environment)))
+        self.timeouts.append(timeout_seconds)
         header, payload = _decode_frame(request, maximum_payload=32 * 1024 * 1024)
         return self.response_factory(header, payload)
+
+
+@pytest.mark.parametrize("configured_timeout", [120, 800])
+async def test_gemini_audio_keeps_parent_ceiling_and_passes_earlier_child_deadline(
+    configured_timeout, monkeypatch
+):
+    audio = b"synthetic audio"
+    reservation = _reservation(audio)
+    quote = replace(
+        reservation.quote,
+        provider_model=gemini_audio.MODEL,
+        recipe_revision=gemini_audio.RECIPE,
+        operation=gemini_audio.OPERATION,
+    )
+    reservation = replace(
+        reservation,
+        quote=quote,
+        permission=replace(reservation.permission, quote_fingerprint=quote.fingerprint),
+    )
+    monkeypatch.setattr(
+        "ac_platform.conversation_intelligence.inference_broker.time.monotonic_ns",
+        lambda: 50_000_000_000,
+    )
+    deadline = 50 + configured_timeout - 10
+    observed = []
+
+    class FakeProviders:
+        def __init__(self, *, credentials, authorize):
+            assert credentials == {"gemini": "synthetic-child-key"}
+            self.authorize = authorize
+
+        def transcribe(self, current, payload, *, broker_deadline, split_audio):
+            self.authorize(current)
+            assert current == reservation and payload == audio
+            observed.append((broker_deadline, split_audio))
+            return ProviderResult(
+                "gemini",
+                gemini_audio.MODEL,
+                "synthetic-audio",
+                hashlib.sha256(b"{}").hexdigest(),
+                b"{}",
+                {},
+                {},
+                reservation.quote.input_sha256,
+            )
+
+    def response(header, payload):
+        assert header["split_audio"] is True
+        assert header["audio_deadline_ns"] == deadline * 1_000_000_000
+        with monkeypatch.context() as child_scope:
+            child_scope.setattr(os, "environ", {"GEMINI_API_KEY": "synthetic-child-key"})
+            child_scope.setattr(
+                "ac_platform.conversation_intelligence.inference_broker.BoundedProviders",
+                FakeProviders,
+            )
+            return _child_execute(_encode_frame(header, payload))
+
+    runner = FakeRunner(response)
+    await ProcessInferenceBroker(
+        python_executable=sys.executable,
+        limits=BrokerLimits(timeout_seconds=configured_timeout),
+        runner=runner,
+    ).execute(reservation, audio, split_audio=True)
+    assert runner.timeouts == [configured_timeout]
+    assert observed == [(deadline, True)]
 
 
 @pytest.mark.asyncio

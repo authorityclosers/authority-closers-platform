@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import type { Transcript } from "../report-contract";
-import { scoringNote } from "./model";
+import { ratingNote, scoringNote } from "./model";
 import { brain4Pending, readStructure, scoringPending } from "./structure";
 
 const transcript = {
@@ -353,7 +353,10 @@ it("says a new call is being scored, and keeps the old words for calls before sc
   expect(soon.body).toContain("about 2 min");
   expect(soon.body).not.toContain("before pointer scores existed");
   const late = scoringNote(scoring("scoring", created), now + 30 * 60_000);
-  expect(late.body).toContain("taking longer");
+  expect(late.title).toBe("Still scoring…");
+  expect(late.body).toBe(
+    "Still scoring this call. Check back in a few minutes.",
+  );
   expect(scoringNote(scoring("before_scores", created)).body).toContain(
     "before pointer scores existed",
   );
@@ -384,4 +387,26 @@ it("waits for the Brain 4.0 read (the 18 skills) after the pointer scores land",
   expect(brain4Pending(structure())).toBe(false);
   expect(brain4Pending({ ...scored, version: "other" })).toBe(false);
   expect(brain4Pending(null)).toBe(false);
+});
+
+it("words a Brain 4.0 organisation's top while the call has no score", () => {
+  const created = "2026-12-14T10:00:00+00:00";
+  const at = (minutes: number) => Date.parse(created) + minutes * 60_000;
+  const scoring = { status: "scoring" as const, reportCreatedAt: created };
+  const soon = ratingNote(scoring, at(1));
+  expect(soon.title).toBe("Rating…");
+  expect(soon.body).toContain("18 sales skills, about 2 min");
+  const late = ratingNote(scoring, at(12));
+  expect(late.title).toBe("Still rating…");
+  const old = ratingNote(scoring, at(25));
+  expect(old.title).toBe("Not rated");
+  expect(
+    ratingNote({ status: "not_scored", reportCreatedAt: null }).title,
+  ).toBe("Not rated");
+  expect(ratingNote(null).title).toBe("Not rated");
+  for (const note of [soon, late, old]) {
+    expect(note.body).not.toContain("27");
+    expect(note.body).not.toContain("/100");
+    expect(note.body).not.toContain("taking longer");
+  }
 });

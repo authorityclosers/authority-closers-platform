@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   readAccountProfile,
   type AccountProfileRecord,
@@ -17,6 +17,8 @@ let pending: Promise<AccountProfileRecord> | null = null;
 // name in the frame while the new workspace's read is on its way (owner bugs
 // #17 and #50: no blank circle before, during or after a switch).
 let face: { personId: string; profile: AccountProfileRecord } | null = null;
+// Each consumer's own profile read already schedules its updates.
+const subscribeToNothing = () => () => undefined;
 
 /** Forget the read, for another workspace's or account's to come. */
 function forgetRead() {
@@ -73,6 +75,16 @@ export function useShellProfile(
     : "document";
   const signedIn = authenticated && (!access || access.authenticated === true);
   const signedOut = access ? access.authenticated === false : !authenticated;
+  // The shell can finish its read before a streamed page hydrates. That page
+  // must start with the server's empty face, then it can use the cached one.
+  const keptFace = useSyncExternalStore(
+    subscribeToNothing,
+    () =>
+      signedIn && keepFace && personId && face?.personId === personId
+        ? face.profile
+        : null,
+    () => null,
+  );
   const [value, setValue] = useState<{
     key: string;
     profile: AccountProfileRecord;
@@ -123,7 +135,5 @@ export function useShellProfile(
   ]);
   if (!signedIn) return null;
   if (value?.key === key) return value.profile;
-  return keepFace && personId && face?.personId === personId
-    ? face.profile
-    : null;
+  return keptFace;
 }

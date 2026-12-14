@@ -1593,14 +1593,14 @@ it("re-reads a scored report until its Brain 4.0 read (the 18 skills) is in, the
   reportBody = withStructure(scored);
   await mount();
   const opened = reads();
-  // Scores in, the 18-skill read not yet: one quiet re-read every 15 s.
-  await wait(15_000);
+  // Scores in, the 18-skill read not yet: one quiet re-read every 20 s.
+  await wait(20_000);
   expect(reads()).toBe(opened + 1);
   reportBody = withStructure({
     ...scored,
     brain4: { status: "beta", version: "brain4-review/1", dimensions: [] },
   });
-  await wait(15_000);
+  await wait(20_000);
   expect(reads()).toBe(opened + 2);
   // The read is in: no more re-reads.
   await wait(120_000);

@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.acquisition_reports import AcquisitionReports
 from ac_platform.conversation_intelligence.application import (
     ConversationApplication,
@@ -63,9 +64,13 @@ class ReportingBroker(FakeBroker):
     ) -> None:
         super().__init__(data, mode="malformed" if elevenlabs_malformed else "success")
         self.routes: list[str] = []
+        self.split_audio_calls = 0
         self.deepgram_tail_ms = deepgram_tail_ms
 
-    async def execute(self, reservation: Any, payload: bytes) -> ProviderResult:
+    async def execute(
+        self, reservation: Any, payload: bytes, *, split_audio: bool = False
+    ) -> ProviderResult:
+        self.split_audio_calls += int(split_audio)
         self.routes.append(reservation.quote.provider_id)
         if reservation.quote.provider_id == "elevenlabs":
             return await super().execute(reservation, payload)
@@ -109,6 +114,28 @@ class ReportingBroker(FakeBroker):
                 data=data,
                 usage={},
                 input_sha256=reservation.quote.input_sha256,
+            )
+        if reservation.quote.operation == gemini_audio.OPERATION:
+            answer = {
+                "segments": [
+                    {"speaker": "A", "start": "00:00", "end": "00:01", "text": "Hello buyer"}
+                ]
+            }
+            envelope = {
+                "candidates": [
+                    {"finishReason": "STOP", "content": {"parts": [{"text": json.dumps(answer)}]}}
+                ]
+            }
+            raw = canonical(envelope)
+            return ProviderResult(
+                provider,
+                reservation.quote.provider_model,
+                f"synthetic-gemini-audio-{self.calls}",
+                hashlib.sha256(raw).hexdigest(),
+                raw,
+                envelope,
+                {"promptTokenCount": 30},
+                reservation.quote.input_sha256,
             )
         body = json.loads(payload)
         user = (
