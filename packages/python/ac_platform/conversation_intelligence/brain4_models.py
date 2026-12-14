@@ -54,6 +54,15 @@ class ConversationBrain4Review(Base):
             ["conversation_report_drafts.id"],
             name="fk_brain4_review_report_draft",
         ),
+        ForeignKeyConstraint(
+            ["retained_report_id"],
+            ["conversation_retained_c5_versions.id"],
+            name="fk_brain4_review_retained_report",
+        ),
+        CheckConstraint(
+            "(report_draft_id IS NULL) <> (retained_report_id IS NULL)",
+            name="brain4_review_one_report",
+        ),
         Index("ix_brain4_review_read", "recording_id", "run_id", "created_at"),
         Index("ix_brain4_review_recent", "state", "created_at"),
     )
@@ -62,7 +71,8 @@ class ConversationBrain4Review(Base):
     tenant_id: Mapped[UUID] = mapped_column(Uuid)
     recording_id: Mapped[UUID] = mapped_column(Uuid)
     run_id: Mapped[UUID] = mapped_column(Uuid)
-    report_draft_id: Mapped[UUID] = mapped_column(Uuid)
+    report_draft_id: Mapped[UUID | None] = mapped_column(Uuid)
+    retained_report_id: Mapped[UUID | None] = mapped_column(Uuid)
     source_sha256: Mapped[str] = mapped_column(String(64))
     transcript_revision: Mapped[str] = mapped_column(String(128))
     version: Mapped[str] = mapped_column(String(32))
@@ -81,3 +91,33 @@ class ConversationBrain4Review(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ConversationBrain4Job(Base):
+    """One durable read intent per recording and transcript revision."""
+
+    __tablename__ = "conversation_brain4_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('queued', 'running', 'retrying', 'saved', 'closed')",
+            name="brain4_job_state",
+        ),
+        CheckConstraint("trigger IN ('auto', 'backfill')", name="brain4_job_trigger"),
+        CheckConstraint("attempts >= 0", name="brain4_job_attempts"),
+        ForeignKeyConstraint(
+            ["recording_id"], ["conversation_recordings.id"], name="fk_brain4_job_recording"
+        ),
+        ForeignKeyConstraint(
+            ["attempt_id"], ["conversation_brain4_reviews.id"], name="fk_brain4_job_attempt"
+        ),
+        Index("ix_brain4_job_due", "state", "next_attempt_at"),
+    )
+
+    recording_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    transcript_revision: Mapped[str] = mapped_column(String(128), primary_key=True)
+    trigger: Mapped[str] = mapped_column(String(16))
+    state: Mapped[str] = mapped_column(String(16))
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempt_id: Mapped[UUID | None] = mapped_column(Uuid)
+    reason: Mapped[str | None] = mapped_column(String(64))

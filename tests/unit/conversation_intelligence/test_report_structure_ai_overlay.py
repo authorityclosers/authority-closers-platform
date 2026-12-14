@@ -39,6 +39,7 @@ def overlay(monkeypatch):
     monkeypatch.setattr(service, "latest_review", latest)
     monkeypatch.setattr(service, "withheld_plan_for", plan)
     monkeypatch.setattr(service, "review_status", SCORING)
+    monkeypatch.setattr(service, "brain4_status", AsyncMock(return_value="retrying"))
     ownership = SimpleNamespace(database=object())
     return envelope, ownership, submission_id, actor, latest, plan, transcript
 
@@ -62,7 +63,9 @@ async def test_permitted_account_read_overlays_the_ai_draft_after_current_marks(
     envelope, ownership, *_, latest, plan, _ = overlay
     result = await read(overlay)
     structure = result["report"]["content"]["structure"]
-    assert structure["overview"]["score_status"] == "ai_draft"
+    assert structure["overview"]["score"] is None
+    assert structure["brain4_status"] == "retrying"
+    assert first_pointer(result)["score"] is None
     assert structure["review_status"] == "ai_draft_not_dipak_reviewed"
     assert len(structure["pointers"]) == 27
     assert first_pointer(result)["what_happened"] == PIVOT

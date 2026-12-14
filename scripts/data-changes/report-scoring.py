@@ -1,40 +1,8 @@
 #!/usr/bin/env python3
-"""Choose a workspace's Report scoring from the CLI (owner-approved data change).
+"""Inspect effective Report scoring through the former workspace scoring command.
 
-Orchestrator, 21 Oct 2026: turn Brain 4.0 beta on in Report settings for our own
-company's workspace only. This does what Admin -> Report settings does, nothing
-reimplemented: a version with the workspace's current settings and ``report.scoring``
-changed (``ReportSettingsAdmin.create_version``; an identical earlier version is reused),
-then that version chosen for the workspace alone (``ReportSettingsAdmin.choose``, scope
-organisation). Both leave their own events and receipts; the run adds an audit event
-``report_settings.scoring_chosen`` with the approval (approver, issue, this script).
-Owner-approved data change (AGENTS.md): dry run by default, before and after printed, one
-transaction, idempotent (a workspace already on that scoring changes nothing).
-
-The workspace is our own company's (Admin's "company" kind: a registered organisation
-verified for an email domain of the operations staff), never chosen by name. Exactly one
-must exist unless ``--tenant-id`` names one of them.
-
-``--every-workspace`` (owner, 22 Oct 2026: "the new brain live on production" for every
-analysed call) chooses the same kind of version for everyone (Report settings' general
-scope) instead, and lists each workspace's resulting scoring; a workspace with its own
-organisation or industry choice keeps it and is listed under ``not_on_target``.
-
-Who acts: the AC control account named by ``--control-email``, through its newest current
-Admin session in the operations workspace, as an Admin request would. The script never
-reads or prints a session token. No current session: refused (sign in to Admin once).
-
-Run inside the deployed API container:
-
-    docker exec -i ac-application-production-api-1 python - \\
-      --environment production --allow-production \\
-      --control-email <control account> --scoring brain4_beta \\
-      --approver "Suyash Kulkarni (owner, relayed)" --issue <reference> \\
-      --reason "<the approval, in the approver's words>" [--apply] \\
-      < scripts/data-changes/report-scoring.py
-
-On production: take a database snapshot before ``--apply``, show the owner the dry run.
-``--scoring classic`` turns it back off the same way.
+Brain 4.0 is now effective for every workspace. The old command-line arguments
+remain accepted for existing operator tooling, and this command only reads.
 """
 
 from __future__ import annotations
@@ -50,19 +18,11 @@ from uuid import UUID
 
 from sqlalchemy import select
 
-DATA_CHANGE = "scripts/data-changes/report-scoring.py"
-OPERATOR = "claude-laptop:report-scoring"
-CHOSEN = "report_settings.scoring_chosen"
-SCORINGS = ("classic", "brain4_beta")
-LABELS = {"classic": "Classic scoring", "brain4_beta": "Brain 4.0 AI coaching score"}
+SCORING = "brain4_beta"
 
 
 class Refused(RuntimeError):
     """A stable, content-free reason the change was not made."""
-
-
-class _DryRun(Exception):
-    """Unwinds the transaction after a dry run."""
 
 
 @dataclass(frozen=True)
@@ -95,8 +55,8 @@ def _parser() -> argparse.ArgumentParser:
 
 def check(command: Command) -> Command:
     """The command, or why it can't run (before anything is read)."""
-    if command.scoring not in SCORINGS:
-        raise Refused("scoring_must_be_classic_or_brain4_beta")
+    if command.scoring != SCORING:
+        raise Refused("scoring_must_be_brain4_beta")
     reason = " ".join(command.reason.split())
     if not 1 <= len(reason) <= 300:
         raise Refused("reason_must_be_1_to_300_characters")
@@ -181,21 +141,15 @@ async def execute(
     personal_tenant_id: UUID | None = None,
     clock: Callable[[], datetime] | None = None,
 ) -> dict[str, Any]:
-    """One change in the caller's transaction (the caller commits only with --apply)."""
-    from ac_platform.audit.service import AuditRepository
+    """Report the effective setting in the caller's transaction."""
     from ac_platform.conversation_intelligence.application import ConversationApplication
-    from ac_platform.conversation_intelligence.report_settings_admin import (
-        ChoiceIntent,
-        ReportSettingsAdmin,
-        VersionIntent,
-    )
+    from ac_platform.conversation_intelligence.report_settings_admin import ReportSettingsAdmin
 
     command = check(command)
     actor = await _actor(database, command, operations_tenant_id)
     if command.every_workspace:
         return await _everyone(
             database,
-            command,
             actor,
             operations_tenant_id=operations_tenant_id,
             personal_tenant_id=personal_tenant_id,
@@ -221,94 +175,20 @@ async def execute(
             "scoring": scoring_before,
         },
     }
-    if scoring_before == command.scoring:
-        return {**result, "after": result["before"], "status": "no_op"}
-    versions = await admin.store.versions()
-    _, base = versions[before["version"]["number"]]
-    wanted = base.model_copy(
-        update={"report": base.report.model_copy(update={"scoring": command.scoring})}
-    )
-    number = next(
-        (
-            n
-            for n, (_, settings) in sorted(versions.items())
-            if settings.digest() == wanted.digest()
-        ),
-        None,
-    )
-    created = number is None
-    key = f"data-change:report-scoring:{command.issue}:{tenant}:{command.scoring}"
-    if number is None:
-        version = await admin.create_version(
-            actor,
-            VersionIntent(
-                label=LABELS[command.scoring],
-                note=command.reason[:500],
-                base_number=before["version"]["number"],
-                settings=wanted,
-            ),
-            key=f"{key}:version"[:128],
-        )
-        number = int(version["number"])
-    current = await admin.store.latest("organisation", tenant_id=tenant)
-    await admin.choose(
-        actor,
-        ChoiceIntent(
-            scope="organisation",
-            tenant_id=tenant,
-            version_number=number,
-            expected_version_number=None if current is None else current.version_number,
-            reason=command.reason[:300],
-        ),
-        key=f"{key}:choice"[:128],
-    )
-    after = await admin.store.effective(tenant)
-    result["after"] = {
-        "version": after["version"]["number"],
-        "source": after["source"],
-        "scoring": after["settings"]["report"]["scoring"],
-        "version_created": created,
-    }
-    if not command.apply:
-        return {**result, "status": "dry_run"}
-    await AuditRepository(database).append_for_actor(
-        actor,
-        action=CHOSEN,
-        resource_type="conversation_report_settings_version",
-        resource_id=str(number),
-        payload={
-            "tenant_id": str(tenant),
-            "before": result["before"],
-            "after": result["after"],
-            "reason": command.reason,
-            "approval": {
-                "approver": command.approver,
-                "issue": command.issue,
-                "data_change": DATA_CHANGE,
-                "operator": OPERATOR,
-            },
-        },
-    )
-    return {**result, "status": "applied"}
+    return {**result, "after": result["before"], "status": "no_op"}
 
 
 async def _everyone(
     database: Any,
-    command: Command,
     actor: Any,
     *,
     operations_tenant_id: UUID,
     personal_tenant_id: UUID | None,
     now: Callable[[], datetime],
 ) -> dict[str, Any]:
-    """The general scope: one version for every workspace without its own choice."""
-    from ac_platform.audit.service import AuditRepository
+    """List the effective setting for every active workspace."""
     from ac_platform.conversation_intelligence.application import ConversationApplication
-    from ac_platform.conversation_intelligence.report_settings_admin import (
-        ChoiceIntent,
-        ReportSettingsAdmin,
-        VersionIntent,
-    )
+    from ac_platform.conversation_intelligence.report_settings_admin import ReportSettingsAdmin
     from ac_platform.organisations.workspace_kinds import classify_workspaces, ordered
 
     kinds = await classify_workspaces(
@@ -329,125 +209,50 @@ async def _everyone(
     )
     await admin.admit(actor)
 
-    async def states() -> list[dict[str, Any]]:
-        rows = []
-        for w in served:
-            effective = await admin.store.effective(w.tenant_id)
-            rows.append(
-                {
-                    "tenant_id": str(w.tenant_id),
-                    "name": w.name,
-                    "kind": w.kind,
-                    "version": effective["version"]["number"],
-                    "source": effective["source"],
-                    "scoring": effective["settings"]["report"]["scoring"],
-                }
-            )
-        return rows
+    rows = []
+    for workspace in served:
+        effective = await admin.store.effective(workspace.tenant_id)
+        rows.append(
+            {
+                "tenant_id": str(workspace.tenant_id),
+                "name": workspace.name,
+                "kind": workspace.kind,
+                "version": effective["version"]["number"],
+                "source": effective["source"],
+                "scoring": effective["settings"]["report"]["scoring"],
+            }
+        )
 
-    versions = await admin.store.versions()
     general = await admin.store.latest("general")
     current = None if general is None else general.version_number
-    base_number = current if current in versions else 1
-    _, base = versions[base_number]
-    result: dict[str, Any] = {
+    setting = {"version": current, "scoring": SCORING}
+    return {
         "scope": "general",
-        "before": {"version": current, "scoring": base.report.scoring},
+        "before": setting,
+        "after": setting,
+        "workspaces": rows,
+        "not_on_target": [],
+        "status": "no_op",
     }
-    if base.report.scoring == command.scoring:
-        rows = await states()
-        return {
-            **result,
-            "after": result["before"],
-            "workspaces": rows,
-            "not_on_target": [r for r in rows if r["scoring"] != command.scoring],
-            "status": "no_op",
-        }
-    wanted = base.model_copy(
-        update={"report": base.report.model_copy(update={"scoring": command.scoring})}
-    )
-    number = next(
-        (
-            n
-            for n, (_, settings) in sorted(versions.items())
-            if settings.digest() == wanted.digest()
-        ),
-        None,
-    )
-    created = number is None
-    key = f"data-change:report-scoring:{command.issue}:general:{command.scoring}"
-    if number is None:
-        version = await admin.create_version(
-            actor,
-            VersionIntent(
-                label=LABELS[command.scoring],
-                note=command.reason[:500],
-                base_number=base_number,
-                settings=wanted,
-            ),
-            key=f"{key}:version"[:128],
-        )
-        number = int(version["number"])
-    await admin.choose(
-        actor,
-        ChoiceIntent(
-            scope="general",
-            version_number=number,
-            expected_version_number=current,
-            reason=command.reason[:300],
-        ),
-        key=f"{key}:choice"[:128],
-    )
-    rows = await states()
-    missed = [r for r in rows if r["scoring"] != command.scoring]
-    result["after"] = {"version": number, "scoring": command.scoring, "version_created": created}
-    result["workspaces"] = rows
-    result["not_on_target"] = missed
-    if not command.apply:
-        return {**result, "status": "dry_run"}
-    await AuditRepository(database).append_for_actor(
-        actor,
-        action=CHOSEN,
-        resource_type="conversation_report_settings_version",
-        resource_id=str(number),
-        payload={
-            "scope": "general",
-            "before": result["before"],
-            "after": result["after"],
-            "workspaces": len(rows),
-            "not_on_target": [r["tenant_id"] for r in missed],
-            "reason": command.reason,
-            "approval": {
-                "approver": command.approver,
-                "issue": command.issue,
-                "data_change": DATA_CHANGE,
-                "operator": OPERATOR,
-            },
-        },
-    )
-    return {**result, "status": "applied"}
 
 
 async def _run(command: Command, settings: Any) -> dict[str, Any]:
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     engine = create_async_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
-    result: dict[str, Any] = {}
     try:
-        async with async_sessionmaker(engine, expire_on_commit=False, autoflush=False)() as db:
+        async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+            transaction = await db.begin()
             try:
-                async with db.begin():
-                    result = await execute(
-                        db,
-                        command,
-                        operations_tenant_id=settings.operations_tenant_id,
-                        personal_tenant_id=settings.public_learner_tenant_id,
-                    )
-                    if not command.apply or result["status"] != "applied":
-                        raise _DryRun
-            except _DryRun:
-                pass
-        return result
+                return await execute(
+                    db,
+                    command,
+                    operations_tenant_id=settings.operations_tenant_id,
+                    personal_tenant_id=settings.public_learner_tenant_id,
+                )
+            finally:
+                # Admin admission takes identity locks. This command has no writes.
+                await transaction.rollback()
     finally:
         await engine.dispose()
 

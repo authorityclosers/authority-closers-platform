@@ -336,13 +336,24 @@ def _call_gemini(
                     timeout=httpx.Timeout(seconds, connect=20.0),
                 ),
             )
+        except (httpx.ConnectTimeout, httpx.PoolTimeout):
+            reason = "connect_error" if feature == "brain4_shadow" else "timeout"
+            raise _ProviderFailure(reason) from None
+        except httpx.ConnectError:
+            reason = "connect_error" if feature == "brain4_shadow" else "transport_error"
+            raise _ProviderFailure(reason) from None
         except httpx.TimeoutException:
             raise _ProviderFailure("timeout") from None
         except httpx.HTTPError:
             raise _ProviderFailure("transport_error") from None
 
-    response = None
-    if flex:
+    if feature == "brain4_shadow":
+        # Keep one submission per durable attempt. A timeout can mean Gemini received it.
+        payload = {**body, "service_tier": "flex"} if flex else body
+        response = post(payload, float(gemini_tiers.FLEX_WINDOW_SECONDS) if flex else 240.0)
+    else:
+        response = None
+    if flex and feature != "brain4_shadow":
         try:
             response = post(
                 {**body, "service_tier": "flex"}, float(gemini_tiers.FLEX_WINDOW_SECONDS)
@@ -659,6 +670,16 @@ async def _inner_async(
                         if spend_environment is not None
                         else set()
                     )
+                if automatic and arguments.apply and spend_environment is not None:
+                    await _brain4_shadow(
+                        sessions,
+                        spend_environment,
+                        call_provider=call_provider,
+                        flex=bool(getattr(arguments, "flex", False)),
+                        storage_root=getattr(arguments, "storage_root", None),
+                        test_sources=test_sources,
+                        skipped_tenants=skipped_tenants,
+                    )
                 found = len(reports)
                 reports = [r for r in reports if r["source_sha256"] not in test_sources]
                 print(json.dumps({"reports": len(reports), "apply": arguments.apply}))
@@ -711,22 +732,6 @@ async def _inner_async(
                     )
                     if line.get("skipped") == "daily_cap":
                         break
-                # Brain 4.0's shadow reads only in a pass that reviewed nothing, so they
-                # never hold up a new call's review.
-                if (
-                    automatic
-                    and arguments.apply
-                    and spend_environment is not None
-                    and not dispatched
-                ):
-                    await _brain4_shadow(
-                        sessions,
-                        spend_environment,
-                        call_provider=call_provider,
-                        flex=bool(getattr(arguments, "flex", False)),
-                        test_sources=test_sources,
-                        skipped_tenants=skipped_tenants,
-                    )
             finally:
                 if arguments.apply:
                     await admission.release_run_lock(lock)
@@ -736,13 +741,12 @@ async def _inner_async(
 
 
 async def _brain4_shadow(sessions: Any, environment: str, **options: Any) -> None:
-    """Brain 4.0's shadow reads (brain4_shadow): a beta beside this job, behind its own
-    spend guard feature (₹0 until raised). Its failures never fail the pointer review."""
+    """Process the durable Brain 4.0 queue behind its existing spend guard."""
     from ac_platform.conversation_intelligence import brain4_shadow
 
     try:
         lines = await brain4_shadow.run(sessions, environment=environment, **options)
-    except Exception as error:  # noqa: BLE001 - a beta must not stop the review job
+    except Exception as error:  # noqa: BLE001 - isolate the two review workers
         lines = [{"brain4_shadow": "error", "type": type(error).__name__}]
     for line in lines:
         print(json.dumps(line))

@@ -453,6 +453,11 @@ def pointer_dimensions() -> dict[str, list[tuple[str, str]]]:
     return found
 
 
+def report_view(block: Mapping[str, Any]) -> dict[str, Any]:
+    """The calibrated coaching read with its category scores."""
+    return {**calibrate(block), "rollup": rollup(block)}
+
+
 __all__ = [
     "APPLICABILITY",
     "CALL_TYPES",

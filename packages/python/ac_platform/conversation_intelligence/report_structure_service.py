@@ -9,6 +9,7 @@ from ac_platform.conversation_intelligence.application import (
     ConversationConflict,
     ConversationNotFound,
 )
+from ac_platform.conversation_intelligence.brain4_queue import status as brain4_status
 from ac_platform.conversation_intelligence.guest_ownership import GuestOwnership
 from ac_platform.conversation_intelligence.pointer_review import (
     latest_review,
@@ -79,14 +80,17 @@ async def enrich_report_structure(
     except (ConversationNotFound, ConversationConflict):
         outcome = None
     structure["final_call_outcome"] = project_final_outcome(outcome)
-    # Owner decision 16 Oct (rulebook 693645b0): a saved AI pointer review for
-    # exactly this run, source and transcript overlays its scores as an AI draft.
+    # Keep call observations and evidence from the pointer review. The report's
+    # score is the Brain 4.0 block of the same source and transcript revision.
     database = getattr(ownership, "database", None)
     if database is None:
         return result
     review = await latest_review(database, envelope)
+    block = (review or {}).get("brain4")
+    structure["brain4_status"] = (
+        "saved" if isinstance(block, dict) else await brain4_status(database, envelope)
+    )
     if review is None:
-        # Owner 18 Oct: the Analysis tab says "Scoring…" for a new call.
         structure["pointer_review"] = await review_status(database, envelope)
         return result
     # The envelope arrived privacy-projected; the AI review overlay adds call
@@ -100,6 +104,6 @@ async def enrich_report_structure(
     plan = await withheld_plan_for(
         database, recording_id=recording_id, served_revisions=(revision,)
     )
-    merged = merge_into_structure(structure, review)
+    merged = merge_into_structure(structure, review, include_pointer_scores=False)
     result["report"]["content"]["structure"] = project_structure(merged, plan)
     return result

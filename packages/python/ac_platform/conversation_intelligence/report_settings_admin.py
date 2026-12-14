@@ -27,6 +27,7 @@ from ac_platform.conversation_intelligence.provider_admin import ConversationPro
 from ac_platform.conversation_intelligence.report_settings import (
     INDUSTRY_PROFILES,
     PARAMETERS,
+    REPORT_SCORING,
     SCHEMA,
     VERSION_1,
     VERSION_1_CREATED_AT,
@@ -196,12 +197,14 @@ class ReportSettingsStore:
         row, settings = versions.get(number, (None, VERSION_1))
         if number not in versions:  # never happens: versions are never deleted
             number, source = 1, "built_in"
+        effective = settings.model_dump(mode="json")
+        effective["report"]["scoring"] = REPORT_SCORING
         return {
             "schema": SCHEMA,
             "version": {"number": number, "label": _version_view(row, settings)["label"]},
             "source": source,
             "industry_code": industry,
-            "settings": settings.model_dump(mode="json"),
+            "settings": effective,
         }
 
 

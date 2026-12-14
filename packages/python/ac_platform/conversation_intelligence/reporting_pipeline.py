@@ -20,6 +20,7 @@ from sqlalchemy import select, text
 
 from ac_platform.conversation_intelligence import reports
 from ac_platform.conversation_intelligence.application import ConversationConflict, utc
+from ac_platform.conversation_intelligence.brain4_queue import schedule as schedule_brain4
 from ac_platform.conversation_intelligence.call_metrics import stored_summary
 from ac_platform.conversation_intelligence.call_metrics_models import ConversationCallMetrics
 from ac_platform.conversation_intelligence.checkpoints import (
@@ -931,6 +932,7 @@ class ReportingPipeline:
         )
         self.database.add(draft)
         await self.database.flush()
+        await schedule_brain4(self.database, draft)
         await self.service.application._receipt(
             actor_from_row(task),
             f"provider-draft:{run.id}",

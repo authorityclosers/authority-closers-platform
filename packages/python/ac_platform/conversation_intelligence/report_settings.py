@@ -46,10 +46,9 @@ INDUSTRY_PROFILES: dict[str, str] = {
 Complexity = Literal["simple", "standard", "expert"]
 ReportStyle = Literal["guided", "compact", "scorecard"]
 CoachingTone = Literal["supportive", "direct"]
-# Classic: the 27 pointers' AI scores. "brain4_beta" (the stored name; shown as the AI
-# coaching score since the owner's 22 Oct decision): the coaching lead's 18 dimensions
-# replace them on calls that have a Brain 4.0 read (brain4.py). Never called official.
+# Keep classic readable for immutable settings history.
 Scoring = Literal["classic", "brain4_beta"]
+REPORT_SCORING: Scoring = "brain4_beta"
 
 # The Report's 27 pointers in the order the app shows them (xray-report/model.ts).
 POINTER_IDS: tuple[str, ...] = (
@@ -106,7 +105,7 @@ class ReportSurface(_Strict):
     pointers: tuple[str, ...] = POINTER_IDS
     max_pointers: int = Field(default=27, ge=3, le=27)
     show_scores: bool = True
-    scoring: Scoring = "classic"
+    scoring: Scoring = REPORT_SCORING
     show_evidence: bool = True
     show_how_to_improve: bool = True
 
@@ -168,7 +167,7 @@ class ReportSettings(_Strict):
         ).hexdigest()
 
 
-VERSION_1 = ReportSettings()
+VERSION_1 = ReportSettings(report=ReportSurface(scoring="classic"))
 
 
 def settings_from_document(document: Mapping[str, Any]) -> ReportSettings:
@@ -177,6 +176,9 @@ def settings_from_document(document: Mapping[str, Any]) -> ReportSettings:
     if document.get("schema") != SCHEMA:
         raise ValueError("unknown_report_settings_schema")
     body = {key: value for key, value in document.items() if key != "schema"}
+    report = body.get("report", {})
+    if isinstance(report, Mapping):
+        body["report"] = {"scoring": "classic", **report}
     return ReportSettings.model_validate(body, strict=False)
 
 
@@ -287,17 +289,6 @@ PARAMETERS: tuple[Parameter, ...] = (
         signals=READ,
     ),
     Parameter("report.show_scores", "report", "Scores", "AI scores out of 100.", "toggle"),
-    Parameter(
-        "report.scoring",
-        "report",
-        "Scoring rubric",
-        "Classic: the 27 pointers. Brain 4.0: the coaching lead's 18 skills, rated 1-5 by AI"
-        " (the AI coaching score), replace the 27 pointers on calls that have a Brain 4.0"
-        " read.",
-        "choice",
-        choices=(("classic", "Classic"), ("brain4_beta", "Brain 4.0 AI coaching score")),
-        signals=("sx.pillar_read", "gold.agreement"),
-    ),
     Parameter(
         "report.show_evidence",
         "report",
@@ -430,7 +421,7 @@ PARAMETERS: tuple[Parameter, ...] = (
 
 
 def flatten(settings: ReportSettings) -> dict[str, Any]:
-    """Dotted keys to values, matching ``PARAMETERS`` keys."""
+    """Dotted keys to values for comparing immutable settings versions."""
 
     flat: dict[str, Any] = {}
 
@@ -452,7 +443,7 @@ def changes(base: ReportSettings, settings: ReportSettings) -> list[dict[str, An
     return [
         {"key": key, "from": before.get(key), "to": value}
         for key, value in after.items()
-        if before.get(key) != value
+        if key != "report.scoring" and before.get(key) != value
     ]
 
 

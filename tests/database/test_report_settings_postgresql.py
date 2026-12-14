@@ -135,6 +135,7 @@ def test_versions_choices_rollback_and_the_apps_version(
             # Nothing chosen: everyone sees version 1.
             assert (await effective(wise))["version"]["number"] == 1
             assert (await effective(wise))["source"] == "built_in"
+            assert (await effective(wise))["settings"]["report"]["scoring"] == "brain4_beta"
 
             async with sessions() as database, database.begin():
                 with pytest.raises(ConversationDenied):
@@ -194,6 +195,8 @@ def test_versions_choices_rollback_and_the_apps_version(
             )
             assert (await effective(wise))["version"]["number"] == 1
             assert (await effective(wise))["source"] == "organisation"
+            for tenant in (wise, other, operations):
+                assert (await effective(tenant))["settings"]["report"]["scoring"] == "brain4_beta"
             # A stale screen can't overwrite a newer choice.
             with pytest.raises(ConversationConflict):
                 await choose(
@@ -239,6 +242,9 @@ def test_versions_choices_rollback_and_the_apps_version(
             )
 
             async with sessions() as database:
+                stored = await ReportSettingsStore(database).versions()
+                assert stored[2][1].report.scoring == "classic"
+                assert stored[3][1].report.scoring == "classic"
                 versions = await database.scalar(
                     select(func.count()).select_from(ReportSettingsVersion)
                 )

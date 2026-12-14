@@ -686,12 +686,14 @@ def payload_sha256(payload: dict[str, Any]) -> str:
     ).hexdigest()
 
 
-def merge_into_structure(structure: dict[str, Any], review: dict[str, Any]) -> dict[str, Any]:
+def merge_into_structure(
+    structure: dict[str, Any], review: dict[str, Any], *, include_pointer_scores: bool = True
+) -> dict[str, Any]:
     """Overlay one saved review on the report-structure/1 projection."""
     merged = deepcopy(structure)
     overall = review.get("overall") or {}
     overview = merged.setdefault("overview", {})
-    if overall.get("score") is not None:
+    if include_pointer_scores and overall.get("score") is not None:
         overview["score"] = overall["score"]
         overview["score_label"] = overall.get("label")
         overview["score_line"] = overall.get("line")
@@ -709,12 +711,12 @@ def merge_into_structure(structure: dict[str, Any], review: dict[str, Any]) -> d
         item = by_id.get(pointer.get("id"))
         if item is None:
             continue
-        pointer["status"] = item["status"]
-        pointer["status_reason"] = None
-        pointer["score"] = item["score"]
-        # Assessed by the AI review, scored or not: an AI draft either way.
-        pointer["score_status"] = "ai_draft"
-        pointer["rating"] = BAND_LABEL.get(item["status"])
+        if include_pointer_scores:
+            pointer["status"] = item["status"]
+            pointer["status_reason"] = None
+            pointer["score"] = item["score"]
+            pointer["score_status"] = "ai_draft"
+            pointer["rating"] = BAND_LABEL.get(item["status"])
         pointer["coverage"] = "ai_pointer_review"
         pointer["what_happened"] = item["what_happened"]
         pointer["why_it_matters"] = item["why_it_matters"]
@@ -782,7 +784,7 @@ def merge_into_structure(structure: dict[str, Any], review: dict[str, Any]) -> d
         # calibration and category roll-up, shown only as a beta (AC-SVAL gates).
         from ac_platform.conversation_intelligence import brain4
 
-        merged["brain4"] = {**brain4.calibrate(block), "rollup": brain4.rollup(block)}
+        merged["brain4"] = brain4.report_view(block)
     merged["review_status"] = "ai_draft_not_dipak_reviewed"
     return merged
 
@@ -835,17 +837,20 @@ async def latest_review(database: Any, envelope: dict[str, Any]) -> dict[str, An
         .order_by(ConversationPointerReview.created_at.desc())
         .limit(1)
     )
-    if row is None or row.payload is None or payload_sha256(row.payload) != row.payload_sha256:
-        return None
-    review = dict(row.payload)
-    if "brain4" not in review:
-        # Brain 4.0 (beta): a shadow read of this exact report, when one was saved.
+    review = (
+        dict(row.payload)
+        if row is not None
+        and row.payload is not None
+        and payload_sha256(row.payload) == row.payload_sha256
+        else {}
+    )
+    if not isinstance(review.get("brain4"), dict):
         from ac_platform.conversation_intelligence.brain4_shadow import latest as brain4_latest
 
         shadow = await brain4_latest(database, envelope)
         if shadow is not None:
             review["brain4"] = shadow
-    return review
+    return review or None
 
 
 # Automatic scoring began on 16 Oct 2026 (rulebook 693645b0). The timer runner
@@ -976,21 +981,21 @@ def erase_reviews_of_erased_calls(connection: Any, *, apply: bool) -> dict[str, 
 
 
 _ADMISSION = """
-    SELECT d.erased_at IS NULL AS draft_live, d.run_id AS draft_run,
+    SELECT d.erased_at IS NULL AND d.payload IS NOT NULL AS draft_live, d.run_id AS draft_run,
            d.source_sha256 AS draft_source,
            d.payload ->> 'transcript_revision' AS draft_revision,
            c.source_sha256 AS call_source,
-           (SELECT n.id FROM conversation_report_drafts n
-            WHERE n.recording_id = c.id AND n.erased_at IS NULL
-            ORDER BY n.created_at DESC LIMIT 1) AS latest_draft,
+           (SELECT n.id FROM {report_table} n
+            WHERE n.recording_id = c.id AND n.erased_at IS NULL AND n.payload IS NOT NULL
+            ORDER BY n.created_at DESC, n.id DESC LIMIT 1) AS latest_draft,
            p.revoked_at IS NULL AND p.provider = 'local' AND p.source_sha256 = c.source_sha256
              AND p.expires_at > :now AND p.retention_until > :now
              AND length(p.permission_reference) > 0 AND length(p.retention_reference) > 0
-             AS permitted,
+             {retained_binding} AS permitted,
            t.status = 'active' AND person.status = 'active'
              AND coalesce(m.status = 'active' AND m.ended_at IS NULL, false) AS active
     FROM conversation_recordings c
-    JOIN conversation_report_drafts d ON d.id = :draft AND d.recording_id = c.id
+    JOIN {report_table} d ON d.id = :draft AND d.recording_id = c.id
     JOIN conversation_permissions p ON p.id = c.permission_id
     JOIN tenants t ON t.id = c.tenant_id
     JOIN persons person ON person.id = c.person_id
@@ -998,6 +1003,18 @@ _ADMISSION = """
     WHERE c.id = :recording
     FOR SHARE OF d, p
 """
+
+
+# Only these two known report sources can be admitted. A recovered report has
+# its own generation and permission binding in addition to the recording's.
+_DRAFT_ADMISSION = _ADMISSION.format(report_table="conversation_report_drafts", retained_binding="")
+_RECOVERED_ADMISSION = _ADMISSION.format(
+    report_table="conversation_retained_c5_versions",
+    retained_binding="""
+        AND d.permission_id = p.id AND d.retention_until > :now
+        AND d.generation = c.generation AND d.source_revision = c.source_revision
+    """,
+)
 
 
 def admission_refusal(connection: Any, report: dict[str, Any], now: datetime) -> str | None:
@@ -1025,7 +1042,7 @@ def admission_refusal(connection: Any, report: dict[str, Any], now: datetime) ->
     if call.state in {"deleting", "deleted"} or not call.live:
         return "call_erased"
     row = connection.execute(
-        text(_ADMISSION),
+        text(_RECOVERED_ADMISSION if report.get("recovered") else _DRAFT_ADMISSION),
         {"recording": report["recording_id"], "draft": report["draft_id"], "now": now},
     ).first()
     if row is None:

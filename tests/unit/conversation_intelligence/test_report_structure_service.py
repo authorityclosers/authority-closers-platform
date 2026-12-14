@@ -150,6 +150,8 @@ async def test_existing_report_http_route_serves_extension_with_private_headers_
         _settings,
     )
 
+    monkeypatch.setattr(service, "latest_review", AsyncMock(return_value=None))
+    monkeypatch.setattr(service, "brain4_status", AsyncMock(return_value="queued"))
     envelope, _, submission_id, _, *_ = setup
     database = _Database()
     actor = ActorContext(PERSON_ID, SESSION_ID, PUBLIC_TENANT)
