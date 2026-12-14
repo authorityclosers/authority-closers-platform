@@ -282,6 +282,31 @@ def before(text: str | None, settings: Settings, *, window_open: bool) -> Before
     return Before(True)
 
 
+def greeting_reply(text: str, *, names: Sequence[str]) -> str | None:
+    """Welcome greetings without committing to facts or asking the model."""
+    match = re.fullmatch(
+        r"(hi|hii|hello|hey|namaste)(?:[\s,]+(.+?))?[!.\s]*",
+        text.strip(),
+        re.IGNORECASE,
+    )
+    if match is None:
+        return None
+    name = match.group(2)
+    if name:
+        known = {
+            word.casefold()
+            for value in names
+            if (words := value.split())
+            for word in (words[0], " ".join(words))
+        }
+        parts = name.split()
+        proper_name = len(parts) <= 3 and all(part.isalpha() and part.istitle() for part in parts)
+        if name.casefold() not in known and not proper_name:
+            return None
+    opening = "Namaste!" if match.group(1).casefold() == "namaste" else "Hi!"
+    return f"{opening} Thanks for reaching out. How can we help?"
+
+
 @dataclass(frozen=True, slots=True)
 class After:
     ok: bool

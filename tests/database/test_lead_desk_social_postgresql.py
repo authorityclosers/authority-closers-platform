@@ -413,6 +413,22 @@ def test_messenger_and_instagram_conversations_and_comment_replies(
                 )
                 assert too_late.status_code == 409 and "7 days" in too_late.json()["detail"]
 
+                async with setup.sessions() as db, db.begin():
+                    chat_lead = await db.scalar(select(Lead).where(Lead.id == lead_id))
+                    assert chat_lead is not None
+                    chat_lead.binned_at = datetime.now(UTC)
+                binned = await client.post(
+                    f"{BASE}/leads/{lead_id}/social",
+                    json={**late, "commandId": str(uuid4())},
+                    headers=WRITE,
+                )
+                assert binned.status_code == 409
+                assert binned.json()["detail"] == "This lead is in the Bin. Restore it to reply."
+                async with setup.sessions() as db, db.begin():
+                    chat_lead = await db.scalar(select(Lead).where(Lead.id == lead_id))
+                    assert chat_lead is not None
+                    chat_lead.binned_at = None
+
                 # ----- Instagram: its own lead, under the Instagram account -----
                 assert (await deliver(_dm("instagram", IG, IGSID, "ig.in1", "price?")))[
                     "leads"

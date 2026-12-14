@@ -238,6 +238,9 @@ function ThreadRow({
                   ? "Lead removed"
                   : CHANNEL_LABEL[thread.channel]}
             </span>
+            {thread.binned ? (
+              <span className={styles.channelTag}>In the Bin</span>
+            ) : null}
             {showOwner && !thread.waId ? (
               <span
                 className={styles.owner}

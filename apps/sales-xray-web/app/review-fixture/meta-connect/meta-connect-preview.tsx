@@ -40,15 +40,6 @@ const AD_LEADS_WAIT = {
   page: "/leads?tab=sources",
   action: "Add a Website form",
 };
-const MESSAGES_WAIT = {
-  short: "Meta approval pending: our testers only for now",
-  reason:
-    "Meta hasn't approved Sales Xray for messages yet. Until it does, only people on our Meta app can connect, and only their messages come in.",
-  fix: "To try it now, ask us to add you to our Meta app. Your customers' messages come in once Meta approves.",
-  page: null,
-  action: null,
-};
-
 const at = (minutes: number) =>
   new Date(Date.now() + minutes * MINUTE).toISOString();
 
@@ -144,11 +135,10 @@ function health(state: State) {
         app: "whatsapp",
         name: "WhatsApp",
         state: "not_connected",
-        words: "Not connected.",
+        words:
+          "To connect your own WhatsApp number, message us and we'll set it up with you.",
         configured: true,
-        connect: { method: "GET", path: "/v1/lead-desk/whatsapp/start" },
         tests: [],
-        blockers: [MESSAGES_WAIT],
       },
       {
         app: "phone_calls",

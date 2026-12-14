@@ -2,9 +2,8 @@
 
 A team member (their profile phone) or a number on the workspace's Not leads list is not
 filed as a new lead: their message is kept with no lead, so no first reply, allocation or
-push follows. Anyone else is filed as before, and a person who already is a lead stays
-that lead (the filter only stops NEW leads). The PostgreSQL test runs the same through
-the webhook, the API and the first-reply job.
+push follows. The explicit list applies even to a phone already linked to a lead.
+The PostgreSQL test covers the webhook, the API and the first-reply job.
 """
 
 import asyncio
@@ -138,19 +137,12 @@ def test_anyone_else_is_still_filed_as_a_new_lead(filed: list[dict[str, Any]]) -
     assert filed[0]["source_label"] == "WhatsApp · +91 80000 00000"
 
 
-def test_an_existing_lead_with_a_listed_number_is_untouched(
-    filed: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+def test_the_explicit_list_takes_priority_over_an_existing_lead(
+    filed: list[dict[str, Any]],
 ) -> None:
     existing = Lead(id=uuid4(), tenant_id=TENANT, phone=f"+{PARTNER}", name="Old lead")
-    looked: list[str] = []
-
-    async def skip_for(db: Any, tenant_id: Any, phone: str) -> None:
-        looked.append(phone)
-
-    monkeypatch.setattr(not_leads, "skip_for", skip_for)
-    assert lead_for(FakeDb({f"+{PARTNER}": existing}), PARTNER) == (existing, False)
-    # Found first: the list is never asked and nothing new is filed.
-    assert looked == [] and filed == []
+    assert lead_for(FakeDb({f"+{PARTNER}": existing}), PARTNER) == (None, False)
+    assert filed == []
 
 
 def test_a_skipped_sender_keeps_the_message_with_no_lead_and_no_first_reply(
@@ -226,7 +218,7 @@ def test_the_saved_list_reads_back_safely() -> None:
     assert not_leads.entries(bare) == [{"number": "+919811100022", "label": None}]
 
 
-def test_a_member_number_wins_over_the_same_number_on_the_list(
+def test_an_explicit_list_entry_wins_over_a_member_number(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def config(db: Any, tenant_id: Any) -> dict[str, Any]:
@@ -247,7 +239,7 @@ def test_a_member_number_wins_over_the_same_number_on_the_list(
     monkeypatch.setattr(not_leads, "team_phones", team)
     found = asyncio.run(not_leads.ignored(None, TENANT))  # type: ignore[arg-type]
     assert found == {
-        f"+{MEMBER}": not_leads.Skip("team", "Asha"),
+        f"+{MEMBER}": not_leads.Skip("list", "Listed"),
         f"+{PARTNER}": not_leads.Skip("list", "Partner"),
     }
     assert asyncio.run(not_leads.skip_for(None, TENANT, f"+{STRANGER}")) is None  # type: ignore[arg-type]

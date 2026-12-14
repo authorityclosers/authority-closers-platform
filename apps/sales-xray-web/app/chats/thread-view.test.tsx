@@ -289,6 +289,79 @@ it("puts the AI's suggested reply in the box to edit before sending", async () =
   ).toBe(false);
 });
 
+it.each([
+  ["price", "Price question — best you answer this one."],
+  ["off_topic", "Not a sales question — AI left this one for you."],
+  ["not_text", "Not a text message — AI left this one for you."],
+  ["unknown", "AI left this one for you."],
+  [null, "The AI is slow right now — try again in a minute."],
+])(
+  "keeps a queued AI draft visible and explains %s",
+  async (reason, expected) => {
+    ai = {
+      mode: "suggest",
+      channels: ["messenger"],
+      ready: true,
+      available: true,
+      handoffs: [],
+    };
+    const fetchOriginal = globalThis.fetch;
+    let polls = 0;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input);
+      const queued = {
+        replyId: "r1",
+        status: "queued",
+        handoff: false,
+        words: "",
+      };
+      if (path.endsWith("/ai-draft")) return Promise.resolve(json(queued));
+      if (path.endsWith("/ai-draft/r1")) {
+        polls += 1;
+        const handoff = reason && polls >= 13;
+        return Promise.resolve(
+          json(
+            handoff
+              ? {
+                  status: "handoff",
+                  handoff: true,
+                  reason,
+                  words: "Generic provider text",
+                }
+              : queued,
+          ),
+        );
+      }
+      return fetchOriginal(input, init);
+    });
+
+    vi.useFakeTimers();
+    try {
+      await act(async () => root.render(view("messenger")));
+      await settle();
+      const chip = [...host.querySelectorAll("button")].find(
+        (button) => button.textContent === "Suggest a reply",
+      )!;
+      await act(async () => chip.click());
+      await act(async () => vi.advanceTimersByTimeAsync(65_000));
+      expect(host.textContent).toContain("Still working…");
+      expect(chip.disabled).toBe(true);
+      await act(async () =>
+        vi.advanceTimersByTimeAsync(reason ? 60_000 : 174_000),
+      );
+      if (!reason) {
+        expect(chip.disabled).toBe(true);
+        await act(async () => vi.advanceTimersByTimeAsync(1000));
+      }
+      expect(host.textContent).toContain(expected);
+      expect(chip.disabled).toBe(false);
+      expect(polls).toBeLessThan(36);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
 it("shows photos, voice notes and files through Sales X-Ray, never Meta's link", async () => {
   socialMessages = [
     ...socialMessages,

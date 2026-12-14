@@ -45,6 +45,7 @@ from ac_platform.lead_desk.models import (
 from ac_platform.lead_desk.social import graph as social_graph
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
 from ac_platform.lead_desk.whatsapp import cloud
+from ac_platform.lead_desk.whatsapp import inbox as whatsapp_inbox
 
 log = logging.getLogger(__name__)
 
@@ -123,12 +124,8 @@ async def prepare(
         settings=settings,
     )
     if channel == "whatsapp":
-        wa = cloud.wa_id(lead.phone)
         wa_query = select(LeadWhatsAppMessage).where(
-            LeadWhatsAppMessage.tenant_id == lead.tenant_id,
-            LeadWhatsAppMessage.erased_at.is_(None),
-            (LeadWhatsAppMessage.lead_id == lead.id)
-            | (LeadWhatsAppMessage.wa_id == wa if wa else LeadWhatsAppMessage.id.is_(None)),
+            await whatsapp_inbox.lead_chat_filter(db, lead)
         )
         rows: Sequence[Any] = (
             await db.scalars(wa_query.order_by(LeadWhatsAppMessage.created_at.desc()).limit(20))
@@ -193,6 +190,11 @@ async def think(model: Model, ready: Prepared) -> Outcome:
     settled = decide(ready)
     if settled is not None:
         return settled
+    welcome = rules.greeting_reply(
+        ready.last_in_text or "", names=(ready.lead_name, ready.settings.business_name)
+    )
+    if welcome:
+        return Outcome("drafted", draft=welcome)
     system, user = prompt.build(
         ready.settings,
         channel=ready.channel,

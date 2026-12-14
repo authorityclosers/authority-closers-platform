@@ -15,9 +15,8 @@ team/partner and linked to no lead, so nothing is lost. With no lead there is no
 allocation, no push, no automatic first reply, no after-hours reply and no Meta
 conversion event.
 
-The filter only stops NEW leads: a person who already is a lead stays that lead, and
-their messages keep going on its conversation (``inbox.lead_for`` checks for the lead
-first). Adding a number to the list never changes, moves or removes a lead.
+The explicit list also applies when the phone belongs to an existing lead. New
+messages go to Team & partners and the lead keeps its linked history.
 
 Numbers are compared the way the inbox files them: ``+`` and WhatsApp's digits
 (``cloud.e164(wa_id)``). A number typed on the list, or a member's profile phone, is
@@ -159,15 +158,18 @@ async def team_phones(db: AsyncSession, tenant_id: UUID, country: str) -> dict[s
 
 
 async def ignored(db: AsyncSession, tenant_id: UUID) -> dict[str, Skip]:
-    """Every number of this workspace that is never filed as a new lead; a member's own
-    number wins over the same number on the list."""
+    """Numbers excluded by the workspace. An explicit list entry takes precedence."""
     config = await _config(db, tenant_id)
     out: dict[str, Skip] = {
         str(item["number"]): Skip("list", item.get("label")) for item in entries(config)
     }
     for number, name in (await team_phones(db, tenant_id, country_of(config))).items():
-        out[number] = Skip("team", name)
+        out.setdefault(number, Skip("team", name))
     return out
+
+
+async def listed(db: AsyncSession, tenant_id: UUID, phone: str) -> bool:
+    return any(item["number"] == phone for item in entries(await _config(db, tenant_id)))
 
 
 async def skip_for(db: AsyncSession, tenant_id: UUID, phone: str) -> Skip | None:

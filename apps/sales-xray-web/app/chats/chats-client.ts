@@ -59,6 +59,7 @@ export type ChatThread = {
   waitingSince?: string | null;
   ownerId?: string | null;
   ownerName?: string | null;
+  binned?: boolean;
   /** Their messages since this person last opened the chat (server read marks). */
   unread?: number | null;
 };
@@ -86,6 +87,7 @@ type Extra = Partial<
     | "waitingSince"
     | "ownerId"
     | "ownerName"
+    | "binned"
     | "unread"
   >
 >;
@@ -162,6 +164,7 @@ function toThread(
     waitingSince: row.waitingSince ?? null,
     ownerId: row.ownerId ?? null,
     ownerName: displayNameOf(row.ownerName ?? null),
+    ...(row.binned ? { binned: true } : {}),
     unread: typeof row.unread === "number" ? row.unread : null,
   };
 }
