@@ -11431,3 +11431,61 @@ fieldset.form {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+
+/* A card's source, time and owner are never cut (Dipak's Xiaomi at large
+   text, 16 Dec 2026: "Meta…", "M", "· V…"). On a phone the row keeps one
+   line and each part stays whole: the source and the time come first; the
+   owner's face and name follow as two pieces, and a piece with no room left
+   moves to a second line that is never shown. So at large text the name
+   gives way and the face stays (the name stays for screen readers); where it
+   all fits, as at normal text, nothing changes. */
+@media (max-width: 599.98px) {
+  .leadFace[data-compact] .leadSub .leadMeta,
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] .leadMeta {
+    flex-wrap: wrap;
+    row-gap: 64px;
+    max-height: 1.75em;
+    overflow: clip;
+  }
+
+  .leadFace[data-compact] .leadSub .leadMeta > .leadPart,
+  .leadFace[data-compact] .leadSub .leadMeta > .leadSourcePart,
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] .leadMeta > .leadPart,
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSourcePart {
+    flex: none;
+    min-width: 0;
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .leadFace[data-compact] .leadSub .leadMeta > .leadOwnerWord,
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadOwnerWord {
+    display: contents;
+  }
+
+  .leadFace[data-compact] .leadMeta > .leadOwnerWord > .leadSep {
+    display: none;
+  }
+
+  .leadFace[data-compact] .leadMeta > .leadOwnerWord > .ownerFace {
+    order: 2;
+    flex: none;
+    margin-left: auto;
+  }
+
+  .leadFace[data-compact] .leadMeta > .leadOwnerWord > .ownerName {
+    order: 2;
+    flex: none;
+    margin-left: -8px;
+    white-space: nowrap;
+  }
+}

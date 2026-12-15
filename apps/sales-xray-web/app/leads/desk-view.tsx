@@ -458,7 +458,11 @@ export function LeadLine({
                   size={16}
                 />
               </span>
-              {row.owner_name.trim().split(/\s+/)[0]}
+              {/* The name steps aside for the face when large text leaves
+                  no room (leads.module.css, lead-card container). */}
+              <span className={styles.ownerName}>
+                {row.owner_name.trim().split(/\s+/)[0]}
+              </span>
             </span>
           </>
         ) : null}
