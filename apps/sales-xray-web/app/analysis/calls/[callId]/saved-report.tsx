@@ -12,6 +12,7 @@ import {
   type ScopedSavedReport,
 } from "../../../report-preload";
 import { useWorkspaceAccess } from "../../../workspace-access";
+import { ReportGhost } from "../../../shell/report-ghost";
 import styles from "./saved-report.module.css";
 
 type Details = typeof AcquisitionStudio;
@@ -119,37 +120,18 @@ export function SavedReportPage({ callId }: { callId: string }) {
       loading={!context}
     >
       <div className={styles.opening} data-report-opening="">
-        <section
-          className={styles.summary}
-          aria-label="Call summary"
-          aria-busy={!seed}
-        >
-          <h2>Call summary</h2>
+        {/* Opens in the report's own shape (UX review, 16 Dec 2026); the
+            verified summary, once read, sits in it where it is useful. */}
+        <ReportGhost>
           {seed ? (
-            <p data-report-summary-preview="">
-              {seed.value.result.report.summary}
-            </p>
-          ) : (
-            <div
-              className={styles.lines}
-              aria-label="Loading call summary"
-              role="status"
-            >
-              <i />
-              <i />
-              <i />
-            </div>
-          )}
-        </section>
-        <div
-          className={styles.details}
-          role="status"
-          aria-label="Loading report details"
-        >
-          <i />
-          <i />
-          <i />
-        </div>
+            <section className={styles.summary} aria-label="Call summary">
+              <h2>Call summary</h2>
+              <p data-report-summary-preview="">
+                {seed.value.result.report.summary}
+              </p>
+            </section>
+          ) : null}
+        </ReportGhost>
       </div>
     </AcquisitionShell>
   );

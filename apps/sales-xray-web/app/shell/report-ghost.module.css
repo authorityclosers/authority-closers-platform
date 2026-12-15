@@ -1,0 +1,264 @@
+/* A report while it opens (report-ghost.tsx): the report's own shapes, one
+   light sweep shared by every ghost (fixed background, so it crosses the
+   whole screen at once), a quiet line only when opening runs long. */
+.ghost {
+  position: relative;
+  --ghost: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  --ghost-lit: color-mix(in oklab, var(--sx-ink) 3%, transparent);
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  width: 100%;
+  max-width: 960px;
+  box-sizing: border-box;
+  margin-inline: auto;
+  padding: 16px;
+  animation: ghost-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ghost i {
+  display: block;
+  border-radius: 8px;
+  background:
+    linear-gradient(
+        100deg,
+        transparent 40%,
+        var(--ghost-lit) 50%,
+        transparent 60%
+      )
+      fixed,
+    var(--ghost);
+  background-size:
+    200vw 100%,
+    auto;
+  animation: ghost-sweep 1.5s linear infinite;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.title {
+  width: min(60%, 220px);
+  height: 30px;
+}
+
+.pen {
+  width: 20px;
+  height: 20px;
+}
+
+.push {
+  flex: 1;
+}
+
+.square {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.round {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.chips {
+  display: flex;
+  gap: 8px;
+}
+
+.chips i {
+  height: 30px;
+  border-radius: 999px;
+}
+
+.chips i:first-child {
+  width: 72px;
+}
+
+.chips i:last-child {
+  width: min(56%, 190px);
+}
+
+.modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 5px;
+  border-radius: 999px;
+  background: var(--ghost);
+}
+
+.modes i {
+  height: 38px;
+  border-radius: 999px;
+  background: transparent;
+  animation: none;
+}
+
+.modes i[data-on] {
+  background: var(--sx-surface);
+  box-shadow: var(--sx-shadow-1);
+}
+
+.card {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--sx-tile-radius, 20px);
+  background: var(--sx-surface);
+  box-shadow: var(--sx-shadow-1);
+}
+
+.heading {
+  width: 42%;
+  height: 18px;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tiles i {
+  height: 76px;
+  border-radius: 14px;
+}
+
+.row {
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: start;
+}
+
+.icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+
+.lines {
+  display: grid;
+  gap: 8px;
+}
+
+.lines i {
+  height: 12px;
+}
+
+.lines i:first-child {
+  width: 46%;
+  height: 16px;
+}
+
+.lines i:nth-child(2) {
+  width: 92%;
+}
+
+.lines i:last-child {
+  width: 64%;
+}
+
+/* Opening runs long: one quiet line with a small moving wave, never a
+   spinner over the page. */
+.slow {
+  /* Floats over the outline, under the tabs, so its arrival moves nothing. */
+  position: absolute;
+  z-index: 1;
+  top: 172px;
+  left: 50%;
+  translate: -50% 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--sx-surface);
+  box-shadow: var(--sx-shadow-1);
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  animation: ghost-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+}
+
+.wave i {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--sx-accent);
+  animation: wave 900ms ease-in-out infinite;
+  transform-origin: center;
+}
+
+.wave i:nth-child(2) {
+  animation-delay: 120ms;
+}
+
+.wave i:nth-child(3) {
+  animation-delay: 240ms;
+}
+
+.wave i:nth-child(4) {
+  animation-delay: 360ms;
+}
+
+@keyframes ghost-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ghost-sweep {
+  from {
+    background-position:
+      100vw 0,
+      0 0;
+  }
+  to {
+    background-position:
+      -100vw 0,
+      0 0;
+  }
+}
+
+@keyframes wave {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ghost,
+  .ghost i,
+  .slow,
+  .wave i {
+    animation: none;
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
