@@ -710,43 +710,6 @@ function LibraryBody({
   );
 }
 
-/** The ring's arc: `part` of `whole`, a full ring when there is nothing yet. */
-function Ring({
-  part,
-  whole,
-  value,
-  label,
-}: {
-  part: number;
-  whole: number;
-  value: ReactNode;
-  label: string;
-}) {
-  const radius = 42;
-  const length = 2 * Math.PI * radius;
-  const share = whole > 0 ? Math.min(1, Math.max(0, part / whole)) : 0;
-  return (
-    <span className={styles.ring} aria-hidden="true">
-      <svg viewBox="0 0 100 100">
-        <circle className={styles.ringTrack} cx="50" cy="50" r={radius} />
-        {share > 0 ? (
-          <circle
-            className={styles.ringArc}
-            cx="50"
-            cy="50"
-            r={radius}
-            strokeDasharray={`${share * length} ${length}`}
-          />
-        ) : null}
-      </svg>
-      <span className={styles.ringText}>
-        <b>{value}</b>
-        <small>{label}</small>
-      </span>
-    </span>
-  );
-}
-
 /** The one hero: calls waiting on you, else the reports ready. */
 function CallsHero({
   load,

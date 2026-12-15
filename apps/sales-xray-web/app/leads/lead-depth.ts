@@ -111,6 +111,8 @@ export function useHeadTilt(
   useEffect(() => {
     if (!on) return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    // The head this effect tilts; cleanup resets that same node.
+    const node = head.current;
     let lastY = window.scrollY;
     let lastT = performance.now();
     let target = 0;
@@ -149,7 +151,7 @@ export function useHeadTilt(
     return () => {
       window.removeEventListener("scroll", onScroll);
       if (frame) window.cancelAnimationFrame(frame);
-      head.current?.style.removeProperty("--head-tilt");
+      node?.style.removeProperty("--head-tilt");
     };
   }, [head, on]);
 }
