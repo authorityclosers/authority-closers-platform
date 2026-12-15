@@ -191,8 +191,6 @@ import {
   type RoundNumbers,
 } from "./call-round";
 import { SideSelector } from "../ui/side-selector";
-import { ChatsTabIcon } from "../chats/chats-badge";
-import { ScreenLink } from "../shell/screen-link";
 import { stageName, stageTone } from "./journey/stage-look";
 import { ViewTools } from "./view-switch";
 import { PipelinePicker } from "./pipeline-picker";
@@ -2418,17 +2416,8 @@ export function LeadsRoute({
                             </button>
                           </>
                         )}
-                        <ScreenLink
-                          className={styles.sideChats}
-                          href="/chats"
-                          aria-label="Chats"
-                          data-sx-feature="leads_chats_open"
-                        >
-                          <ChatsTabIcon
-                            size={20}
-                            live={!!numbers && process.env.NODE_ENV !== "test"}
-                          />
-                        </ScreenLink>
+                        {/* Chats is the app bar's on Leads, in the bell's
+                            place (owner, 16 Dec 2026). */}
                       </div>
                     ) : null
                   }

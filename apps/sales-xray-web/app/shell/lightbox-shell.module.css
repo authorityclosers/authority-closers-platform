@@ -3378,11 +3378,21 @@ span.homeName {
   }
 }
 
-/* Leads draws Chats at the end of its Inbound / Cold switch; the bar's own
-   then steps aside (owner, live bench, 12 Dec 2026). */
+/* On Leads, Chats takes the bell's place in the bar, with its unread mark,
+   and the row's own Chats goes (owner, 16 Dec 2026: "Chats replaces the bell
+   on Leads; remove the old Chats icon"). The bell stays on every other
+   page. */
 @media (max-width: 599.98px) {
-  body:has([data-leads-chats-here]) [data-bar-chats] {
+  body:has([data-leads-chats-here])
+    .mobileBar
+    .barActions
+    > [aria-label="Notifications"] {
     display: none;
+  }
+
+  /* In the bell's own place: the last button in the bar. */
+  body:has([data-leads-chats-here]) .mobileBar .barActions > [data-bar-chats] {
+    order: 10;
   }
 }
 
