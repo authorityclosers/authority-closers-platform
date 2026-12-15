@@ -12,6 +12,7 @@ import io
 import secrets
 import zipfile
 from dataclasses import replace
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -167,9 +168,13 @@ def test_cookie_authenticated_saved_report_history_transcript_and_private_playba
                 assert imported.headers["cache-control"] == "private, no-store"
                 report = await client.get(report_path, headers=cookie(token))
                 assert report.status_code == 200
-                assert report.json() == imported.json()
-                assert report.json()["report"]["source_sha256"] == prepared.state.source_sha256
-                assert report.json()["report"]["review_status"] == "draft_not_dipak_adjudicated"
+                stored = report.json()
+                assert stored.pop("brain4_status") == "rating"
+                started_at = datetime.fromisoformat(stored.pop("brain4_started_at"))
+                assert started_at.utcoffset() == timedelta(0)
+                assert stored == imported.json()
+                assert stored["report"]["source_sha256"] == prepared.state.source_sha256
+                assert stored["report"]["review_status"] == "draft_not_dipak_adjudicated"
                 docx = await client.get(docx_path, headers=cookie(token))
                 assert docx.status_code == 200, docx.text
                 assert (
