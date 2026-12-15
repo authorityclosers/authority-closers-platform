@@ -3399,12 +3399,15 @@ span.homeName {
     position: fixed;
     z-index: 31;
     right: max(16px, env(safe-area-inset-right, 0px));
+    /* It sits down in the bottom bar's right corner, where the bar's curve
+       dips, so it covers less of the page: Home's "New leads to call" kept
+       its arrow hidden under it (UX review, 16 Dec 2026). */
     bottom: calc(
       max(
           var(--lx-bottom-nav-h) + env(safe-area-inset-bottom, 0px),
           var(--sx-corner-h, 0px)
-        ) +
-        12px
+        ) -
+        10px
     );
     display: grid;
     width: 56px;
@@ -4491,5 +4494,71 @@ body:has([data-lead-head]) .barAdd[data-float] {
   .bottomNav,
   .shell .bottomNav {
     padding-inline: clamp(4px, 6vw, 72px);
+  }
+}
+
+/* A report on a phone (UX review, 16 Dec 2026): Back to Calls leads the
+   bar, then the workspace's mark (its menu shows and switches the
+   workspace; Home keeps the full name and switcher), then add, search and
+   the bell. A little more room on top keeps the bell's 99+ off the screen's
+   edge. Report pages only: every other bar keeps its own look. */
+.reportBack {
+  display: none;
+}
+
+@media (max-width: 899.98px) {
+  .mobileBar[data-report-bar] {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 10px);
+  }
+
+  .mobileBar[data-report-bar] .homeLead {
+    gap: 6px;
+  }
+
+  .mobileBar[data-report-bar] .homeTitles {
+    display: none;
+  }
+
+  .mobileBar[data-report-bar] .reportBack {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    min-height: 44px;
+    padding: 0 14px 0 8px;
+    border-radius: var(--sx-radius-pill);
+    background: var(--sx-surface);
+    box-shadow:
+      0 1px 2px color-mix(in oklab, var(--lx-ink) 10%, transparent),
+      0 0 0 1px color-mix(in oklab, var(--lx-ink) 6%, transparent);
+    color: var(--lx-ink);
+    font-size: var(--sx-text-sm);
+    font-weight: 650;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform var(--sx-dur-base) var(--sx-spring);
+  }
+
+  .mobileBar[data-report-bar] .reportBack:active {
+    transform: scale(0.96);
+  }
+
+  .mobileBar[data-report-bar] .reportBack:focus-visible {
+    outline: 2px solid var(--lx-teal);
+    outline-offset: 2px;
+  }
+
+  /* The mark stays a full 44 px target, drawn a size smaller beside Back. */
+  .mobileBar[data-report-bar] .homeMark {
+    width: 44px;
+    height: 44px;
+    margin-left: 0;
+  }
+
+  .mobileBar[data-report-bar] .homeMark > span,
+  .mobileBar[data-report-bar] .homeMark > span[data-size],
+  .mobileBar[data-report-bar] .homeMark[data-pending]::before {
+    width: 36px;
+    height: 36px;
   }
 }

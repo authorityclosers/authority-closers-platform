@@ -154,6 +154,20 @@ const STAGE_ICONS: [RegExp, LucideIcon][] = [
   [/follow|next/i, CalendarClock],
 ];
 
+/** Each stage once, first reach first; `again` when the call came back to it. */
+export function stageOnce(
+  names: readonly string[],
+): { name: string; again: boolean }[] {
+  const seen = new Map<string, { name: string; again: boolean }>();
+  for (const name of names) {
+    const key = name.trim().toLowerCase();
+    const first = seen.get(key);
+    if (first) first.again = true;
+    else seen.set(key, { name, again: false });
+  }
+  return [...seen.values()];
+}
+
 export function stageIcon(name: string): LucideIcon {
   return STAGE_ICONS.find(([test]) => test.test(name))?.[1] ?? Check;
 }
@@ -273,7 +287,11 @@ export function FinalOutcome({
     record?.lost_reason && kind === "lost"
       ? { text: record.lost_reason, sources: [] }
       : outcome.detail;
-  const stages = outcome.stages;
+  // Each stage once, in the order the call first reached it: a call that
+  // went back to a stage (scope again after an objection) showed it twice,
+  // both "Completed", which read as a duplicate (UX review, 16 Dec 2026,
+  // Zoya Chavan's call). The call map keeps every return in time.
+  const stages = stageOnce(outcome.stages);
   const Icon = scenario?.icon ?? Info;
   const EndIcon = scenario?.endIcon ?? Info;
   const quiet = [
@@ -397,7 +415,7 @@ export function FinalOutcome({
               } as CSSProperties
             }
           >
-            {stages.map((stage, index) => (
+            {stages.map(({ name: stage, again }, index) => (
               <li
                 key={`${index}-${stage}`}
                 className={styles.step}
@@ -407,7 +425,9 @@ export function FinalOutcome({
                   <StageMark name={stage} />
                 </span>
                 <span className={styles.stepName}>{stage}</span>
-                <span className={styles.stepState}>Completed</span>
+                <span className={styles.stepState}>
+                  {again ? "Completed · revisited" : "Completed"}
+                </span>
               </li>
             ))}
             {scenario && kind ? (
@@ -488,7 +508,10 @@ export function FinalOutcome({
             </div>
           </section>
         ) : null}
-        <section className={`${styles.card} ${styles.listCard}`}>
+        <section
+          className={`${styles.card} ${styles.listCard}`}
+          data-next-steps=""
+        >
           <span className={`${styles.disc} ${styles.purple}`}>
             <CalendarDays />
           </span>

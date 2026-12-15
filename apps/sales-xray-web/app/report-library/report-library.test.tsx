@@ -459,7 +459,7 @@ describe("Call rows", () => {
     expect(count()).toBeUndefined();
     await type("ROHIT");
     expect(cards()).toEqual([id(1)]);
-    expect(count()).toBe("1 of 6 reports");
+    expect(count()).toBe("1 of 6 calls");
     await type("pricing");
     expect(cards()).toEqual([id(3)]);
     await type("");
@@ -514,9 +514,9 @@ describe("Filters: lead type", () => {
     await open();
     await openFilters();
     expect(sheet()).not.toBeNull();
-    expect(host.textContent).toContain("Filter reports");
+    expect(host.textContent).toContain("Filter calls");
     expect(leadTypeButton()?.textContent).toContain("All lead types");
-    expect(applyButton()?.textContent).toBe("Show all reports");
+    expect(applyButton()?.textContent).toBe("Show all calls");
   });
 
   for (const [label, expected] of [
@@ -529,14 +529,12 @@ describe("Filters: lead type", () => {
       await open();
       await openFilters();
       await chooseLeadType(label);
-      expect(applyButton()?.textContent).toBe(
-        `Show ${expected.length} reports`,
-      );
+      expect(applyButton()?.textContent).toBe(`Show ${expected.length} calls`);
       await click(applyButton());
       await flush();
       expect(sheet()).toBeNull();
       expect(cards()).toEqual(expected.map(id));
-      expect(count()).toBe(`${expected.length} of 6 reports · Filtered`);
+      expect(count()).toBe(`${expected.length} of 6 calls · Filtered`);
       expect(
         $('button[aria-label^="Filters"]')?.getAttribute("aria-label"),
       ).toBe("Filters, 1 active filter");
@@ -576,7 +574,7 @@ describe("Filters: date range", () => {
       "2026-11-10",
       "2026-11-11",
     ]);
-    expect(applyButton()?.textContent).toBe("Show 3 reports");
+    expect(applyButton()?.textContent).toBe("Show 3 calls");
     await click(applyButton());
     await flush();
     // 5 Nov 12:35 IST and 12 Nov 18:10 IST are the edges, both shown.
@@ -638,7 +636,7 @@ describe("Filters: chips, reset, empty state", () => {
   it("reads filters from the address, so Back from a report keeps them", async () => {
     await filtered();
     expect(cards()).toEqual([id(4), id(6)]);
-    expect(count()).toBe("2 of 6 reports · Filtered");
+    expect(count()).toBe("2 of 6 calls · Filtered");
     // A card remembers its list for the way back.
     host.addEventListener("click", (event) => event.preventDefault(), {
       once: true,
@@ -678,7 +676,7 @@ describe("Filters: chips, reset, empty state", () => {
     await click(byText("button", "Reset all"));
     expect(leadTypeButton()?.textContent).toContain("All lead types");
     expect(all("[data-edge]")).toHaveLength(0);
-    expect(applyButton()?.textContent).toBe("Show all reports");
+    expect(applyButton()?.textContent).toBe("Show all calls");
     // Closed with ×: the applied filters stay.
     await click($('button[aria-label="Close"]'));
     await flush();

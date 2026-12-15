@@ -226,18 +226,18 @@ describe("search (section 7)", () => {
 
 describe("counts and labels (sections 11 and 15)", () => {
   it("counts what is shown out of every report", () => {
-    expect(countLine(10, 10, NO_FILTERS)).toBe("10 of 10 reports");
+    expect(countLine(10, 10, NO_FILTERS)).toBe("10 of 10 calls");
     expect(countLine(3, 10, { ...NO_FILTERS, leadType: "manual" })).toBe(
-      "3 of 10 reports · Filtered",
+      "3 of 10 calls · Filtered",
     );
-    expect(countLine(1, 1, NO_FILTERS)).toBe("1 of 1 report");
+    expect(countLine(1, 1, NO_FILTERS)).toBe("1 of 1 call");
   });
 
   it("says how many reports the sheet's button will show", () => {
-    expect(showButtonLabel(10, 10)).toBe("Show all reports");
-    expect(showButtonLabel(5, 10)).toBe("Show 5 reports");
-    expect(showButtonLabel(1, 10)).toBe("Show 1 report");
-    expect(showButtonLabel(0, 10)).toBe("Show 0 reports");
+    expect(showButtonLabel(10, 10)).toBe("Show all calls");
+    expect(showButtonLabel(5, 10)).toBe("Show 5 calls");
+    expect(showButtonLabel(1, 10)).toBe("Show 1 call");
+    expect(showButtonLabel(0, 10)).toBe("Show 0 calls");
   });
 
   it("keeps a card's summary to whole sentences, about two lines", () => {

@@ -5985,8 +5985,12 @@ export function LeadCard({
           stay two sections ("don vegallyaac gossttii"). */}
       <section className={page.card} aria-labelledby={historyId}>
         <div className={page.cardHead}>
+          {/* It holds the lead's arrival and moves as well as its calls,
+              so "Not called yet" never sits under a name that promises only
+              calls (UX review, 16 Dec 2026). Still its own section before
+              the Timeline (owner, 17 Nov 2026). */}
           <h3 id={historyId} className={page.cardTitle}>
-            Call history
+            Calls &amp; activity
           </h3>
           {tries ? <span className={page.cardMeta}>{tries}</span> : null}
         </div>

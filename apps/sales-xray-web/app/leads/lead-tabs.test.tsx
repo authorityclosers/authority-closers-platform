@@ -117,7 +117,8 @@ async function show(outcome: ReactNode = null) {
 
 const historyCard = () =>
   [...host.querySelectorAll<HTMLElement>("section[aria-labelledby]")].find(
-    (section) => section.querySelector("h3")?.textContent === "Call history",
+    (section) =>
+      section.querySelector("h3")?.textContent === "Calls & activity",
   )!;
 const noteCard = () =>
   [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) =>
