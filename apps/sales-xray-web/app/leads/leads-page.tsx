@@ -31,6 +31,7 @@ import {
   NotebookPen,
   PhoneCall,
   Plus,
+  X,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -2144,6 +2145,17 @@ export function LeadsRoute({
     : viewCounts?.key === viewCountsKey
       ? (viewCounts.value[workView] ?? null)
       : null;
+  // The tab's own count and name, for "3 of 39 To Call" beside a stage chip.
+  const tabTotal =
+    viewCounts?.key === viewCountsKey
+      ? (viewCounts.value[workView] ?? null)
+      : null;
+  const tabWords =
+    workView === "to_call"
+      ? "To Call"
+      : workView === "follow_ups"
+        ? "Follow-ups"
+        : "leads";
   // The lead the Call band opens, in words: "Rahul Joshi · New Lead" (Leads
   // part 04). All Leads calls the side's To Call, which this list isn't.
   const upNext =
@@ -2574,6 +2586,32 @@ export function LeadsRoute({
                   onChange={(next) => applyFilters({ ...next, q: query })}
                   onClear={clearFilters}
                 />
+              ) : null}
+              {/* A stage picked elsewhere (Home's "New leads") narrows the
+                  list while the tab keeps its own count: the chip says which
+                  stage, the line how many of the tab's leads it leaves, and
+                  × takes only the stage away (UX review, 16 Dec 2026: "To
+                  Call 39" over 3 rows). */}
+              {stageView && pickedStage ? (
+                <div className={styles.stagePicked} data-stage-picked="">
+                  <button
+                    type="button"
+                    className={styles.activeFilter}
+                    aria-label={`Remove stage filter ${stageName(pickedStage, side)}`}
+                    onClick={() => pickWork({ step: null })}
+                  >
+                    <span>{stageName(pickedStage, side)}</span>
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                  {matching !== null && tabTotal !== null ? (
+                    <span
+                      className={styles.stagePickedCount}
+                      aria-live="polite"
+                    >
+                      {matching} of {tabTotal} {tabWords}
+                    </span>
+                  ) : null}
+                </div>
               ) : null}
             </>
           )}

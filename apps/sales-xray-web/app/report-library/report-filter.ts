@@ -170,14 +170,17 @@ export function countLine(
   total: number,
   filters: ReportQuery,
 ): string {
-  const noun = total === 1 ? "report" : "reports";
+  // The list holds calls, some still being analysed, while the hero counts
+  // finished reports: "0 of 227 calls" under "215 reports" (UX review,
+  // 16 Dec 2026: both said "reports" with different totals).
+  const noun = total === 1 ? "call" : "calls";
   return `${shown} of ${total} ${noun}${activeFilterCount(filters) ? " · Filtered" : ""}`;
 }
 
-/** The sheet's main button (section 11): "Show all reports", "Show 2 reports". */
+/** The sheet's main button (section 11): "Show all calls", "Show 2 calls". */
 export function showButtonLabel(shown: number, total: number): string {
-  if (shown === total && total > 0) return "Show all reports";
-  return `Show ${shown} ${shown === 1 ? "report" : "reports"}`;
+  if (shown === total && total > 0) return "Show all calls";
+  return `Show ${shown} ${shown === 1 ? "call" : "calls"}`;
 }
 
 const MONTHS = [

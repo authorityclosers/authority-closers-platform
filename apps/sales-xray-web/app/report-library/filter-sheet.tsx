@@ -62,7 +62,7 @@ export function FilterSheet({
     if (open) setRound((value) => value + 1);
   }
   return (
-    <Sheet open={open} onClose={onClose} title="Filter reports" wide="center">
+    <Sheet open={open} onClose={onClose} title="Filter calls" wide="center">
       {round > 0 ? (
         <FilterBody
           key={round}
@@ -170,7 +170,9 @@ function FilterBody({
 
         <div className={styles.dateHead}>
           <span className={styles.fieldLabel} id={rangeId}>
-            Report date range
+            {/* The day each call was added, as the list groups them (UX
+                review, 16 Dec 2026: "Report date range" over "Show 0 calls"). */}
+            Date added
           </span>
           <CalendarDays size={18} aria-hidden="true" />
         </div>

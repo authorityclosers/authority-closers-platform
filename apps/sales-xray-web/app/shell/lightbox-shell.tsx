@@ -6,6 +6,7 @@ import {
   Bell,
   Building2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Contact,
   GraduationCap,
@@ -363,6 +364,9 @@ const shortcutLabel = () =>
     ? "⌘K"
     : "Ctrl K";
 
+/** The Calls list, where a report's back link returns. */
+const CALLS_HREF = "/analysis/calls";
+
 function LightboxShellFrame({
   children,
   authenticated,
@@ -538,6 +542,17 @@ function LightboxShellFrame({
   const visibleHero = heroStage ?? (welcome ? "welcome" : undefined);
   const heading = compactBusy ? null : pageHeading(visibleHero, previewHero);
   const pathname = usePathname();
+  // The page before this one, so a report's back link can return to the
+  // Calls list as it was (its search, filters and place) instead of a fresh
+  // copy; a report opened from a link or a notification has none.
+  const pathTrail = useRef<{ before: string | null; now: string | null }>({
+    before: null,
+    now: null,
+  });
+  useEffect(() => {
+    if (pathTrail.current.now === pathname) return;
+    pathTrail.current = { before: pathTrail.current.now, now: pathname };
+  }, [pathname]);
   // Moving between places animates the page area; the places one tap away
   // are made ready while the app is quiet (owner, 20 Oct).
   const pageRef = useRef<HTMLElement | null>(null);
@@ -1580,6 +1595,17 @@ function LightboxShellFrame({
       shownPath ?? "",
     );
   const addFloats = phoneTab !== "ask" && !readingReport && !immersive;
+  // A report on a phone: Back to Calls leads the bar, the workspace's mark
+  // stays for context (its menu switches workspace), add, search and the bell
+  // keep their places, and the "Report" row goes so the report's own title
+  // comes first (UX review, 16 Dec 2026: no way back in the app, the 99+
+  // touched the top edge, and the name squeezed beside Back was unreadable).
+  const reportBar = homeBar && readingReport;
+  const backToCalls = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (pathTrail.current.before !== CALLS_HREF) return;
+    event.preventDefault();
+    window.history.back();
+  };
   const addButton = (
     <button
       data-sx-feature="shell_lightbox_add_a_lead_a"
@@ -2145,10 +2171,34 @@ function LightboxShellFrame({
           className={styles.mobileBar}
           data-pull-bar=""
           data-home={homeBar ? "" : undefined}
+          data-report-bar={reportBar ? "" : undefined}
         >
           {/* r17: the lens, then where you are: workspace over page title. */}
           {homeBar ? (
             <div className={styles.homeLead}>
+              {/* A report: Back leads the bar, then the workspace's mark for
+                  context; switching lives on Home and in the mark's menu, so
+                  the two-line name steps aside here (UX review, 16 Dec 2026). */}
+              {/* Back is a plain link, not ScreenLink: ScreenLink swaps the
+                  page for Calls' outline on finger-down, so a link drawn in
+                  the page lost its click (UX review, 16 Dec 2026: Calls
+                  flashed, then the report came back). */}
+              {reportBar ? (
+                <Link
+                  className={styles.reportBack}
+                  href={CALLS_HREF}
+                  onClick={backToCalls}
+                  aria-label="Back to Calls"
+                  data-sx-feature="report_back_to_calls"
+                >
+                  <ChevronLeft
+                    size={20}
+                    strokeWidth={2.25}
+                    aria-hidden="true"
+                  />
+                  <span>Calls</span>
+                </Link>
+              ) : null}
               {/* The organisation's mark opens the account sheet (Log
                   out, Settings), as the face does on other pages. */}
               <button
@@ -2358,7 +2408,7 @@ function LightboxShellFrame({
         {/* A phone page's own row under the bar (Leads part 02): its title, and
             on Leads, Chats. It scrolls away with the page; the bar keeps its
             height. */}
-        {pageRow ? (
+        {pageRow && !reportBar ? (
           <div className={styles.pageRow}>
             {/* The phone's page name, as its bar showed it; the page's one h1
                 stays the top bar's. */}

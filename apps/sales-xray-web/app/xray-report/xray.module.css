@@ -2275,6 +2275,25 @@
   .scoreCard .statSub {
     display: none;
   }
+  /* The three values on one line whatever their labels do: "Talk share"
+     fits one line, "Questions asked" and "Longest turn" wrap to two, so the
+     tiles (already one height) keep each label at the top and the value at
+     the bottom (UX review, 16 Dec 2026: 49:51 sat above 5:2 and 00:19). */
+  .scoreCard .stat {
+    align-items: stretch;
+  }
+  .scoreCard .statText {
+    flex: 1 1 auto;
+    grid-template-rows: 1fr auto;
+    row-gap: 6px;
+  }
+  .scoreCard .statLabel {
+    align-self: start;
+    line-height: var(--sx-leading-16);
+  }
+  .scoreCard .statValue {
+    align-self: end;
+  }
 }
 /* The report's lower parts in the same family (judge round, 21 Nov 2026):
    Home's tile radius, dark ink icons in soft tiles (the outcome's own card
@@ -2915,4 +2934,39 @@
 /* An odd card out takes the whole row. */
 .grid2 > :last-child:nth-child(odd) {
   grid-column: 1 / -1;
+}
+
+/* Next Steps on a phone (UX review, 16 Dec 2026: the suggestion sat in the
+   text column after the calendar, so its left inset was far wider than its
+   right and its words wrapped short; the date left "time" alone on a line).
+   The calendar and the title share the top row; the steps and the
+   suggestion take the card's full width, the suggestion with equal insets. */
+@media (max-width: 600px) {
+  .listCard[data-next-steps] {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+  }
+  .listCard[data-next-steps] > .blockText {
+    display: contents;
+  }
+  .listCard[data-next-steps] > .blockText > :not(.cardTitle) {
+    grid-column: 1 / -1;
+  }
+  .listCard[data-next-steps] .stepText {
+    text-wrap: pretty;
+  }
+  .listCard[data-next-steps] .suggested {
+    gap: 12px;
+    margin-top: 0;
+    padding: 12px 14px;
+  }
+  .listCard[data-next-steps] .suggested > svg:first-child {
+    height: 22px;
+    width: 22px;
+  }
+  .listCard[data-next-steps] .suggestedText {
+    text-wrap: pretty;
+  }
 }

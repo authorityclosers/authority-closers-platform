@@ -11409,3 +11409,25 @@ fieldset.form {
     scale: 0.2;
   }
 }
+
+/* A stage picked elsewhere (Home's "New leads"): its chip and how many of the
+   tab's leads it leaves, under the tabs (UX review, 16 Dec 2026). */
+.stagePicked {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin: 8px 0 2px;
+}
+
+.stagePicked .activeFilter {
+  flex: none;
+}
+
+.stagePickedCount {
+  min-width: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
