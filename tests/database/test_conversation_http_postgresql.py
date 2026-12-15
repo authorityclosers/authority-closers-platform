@@ -14,7 +14,7 @@ import zipfile
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -44,7 +44,7 @@ from tests.database.test_conversation_reports_postgresql import _build_fixture
 
 @pytest.fixture(scope="module")
 def postgres_harness() -> Any:
-    yield from _postgres_harness.__wrapped__()
+    yield from cast(Any, _postgres_harness).__wrapped__()
 
 
 def test_cookie_authenticated_saved_report_history_transcript_and_private_playback(

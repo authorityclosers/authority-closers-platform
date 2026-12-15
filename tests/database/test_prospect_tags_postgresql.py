@@ -3,12 +3,15 @@
 import asyncio
 import json
 import subprocess
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, TypedDict, cast
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
@@ -40,7 +43,13 @@ from tests.database.test_prospect_library_postgresql import snapshot
 from tests.database.test_prospect_profile_edit_postgresql import PREFIX, client_for, private
 from tests.database.test_prospect_store_postgresql import direct_call, store
 
-BODY = {"tags": ["QA label", "Follow up"], "expected_revision": 1}
+
+class TagsRequest(TypedDict):
+    tags: list[str]
+    expected_revision: int
+
+
+BODY: TagsRequest = {"tags": ["QA label", "Follow up"], "expected_revision": 1}
 
 
 @pytest.fixture
@@ -71,7 +80,7 @@ async def create(setup: Any, client: Any) -> str:
         f"{PREFIX}/calls/{call}/create", json={"display_name": "Mehta Example"}
     )
     assert response.status_code == 201
-    return response.json()["membership"]["prospect_id"]
+    return cast(str, response.json()["membership"]["prospect_id"])
 
 
 def test_tags_persistence_noop_shared_races_audit_rollback_and_queries(
@@ -119,7 +128,7 @@ def test_tags_persistence_noop_shared_races_audit_rollback_and_queries(
                 private(await client.patch(write, json={"tags": [], "expected_revision": 2}), 200)
                 cleared = await state(setup, identifier)
                 assert cleared[0:2] == ([], 3) and len(cleared[5]) == len(initial[5]) + 2
-                races = await asyncio.gather(
+                races: Sequence[httpx.Response] = await asyncio.gather(
                     *[
                         client.patch(write, json={"tags": [tag], "expected_revision": 3})
                         for tag in ["First", "Second"]
@@ -180,17 +189,16 @@ def test_tags_persistence_noop_shared_races_audit_rollback_and_queries(
                                         updated_at=setup.clock[0],
                                     )
                                 )
-                    for kind, request in [
-                        (
-                            "write",
-                            lambda size=size, revision=revision: client.patch(
-                                write,
-                                json={"tags": [f"Size {size}"], "expected_revision": revision},
-                            ),
+                    requests: dict[str, Callable[[], Awaitable[httpx.Response]]] = {
+                        "write": partial(
+                            client.patch,
+                            write,
+                            json={"tags": [f"Size {size}"], "expected_revision": revision},
                         ),
-                        ("list", lambda: client.get(PREFIX)),
-                        ("detail", lambda: client.get(path)),
-                    ]:
+                        "list": partial(client.get, PREFIX),
+                        "detail": partial(client.get, path),
+                    }
+                    for kind, request in requests.items():
                         statements.clear()
                         response = await request()
                         measurements[kind].append(len(statements))
@@ -281,23 +289,21 @@ def test_rejected_tags_and_read_only_authority_preserve_state(
                 identifier = await create(setup, client)
                 path = f"{PREFIX}/{identifier}/tags"
                 before = await state(setup, identifier)
-                invalid = [
-                    {**BODY, "tags": value}
-                    for value in [
-                        None,
-                        "QA",
-                        1,
-                        {},
-                        [None],
-                        [False],
-                        [1],
-                        [""],
-                        [" \t"],
-                        ["x" * 41],
-                        [str(i) for i in range(11)],
-                        ["QA", " QA "],
-                    ]
+                invalid_tags: list[object] = [
+                    None,
+                    "QA",
+                    1,
+                    {},
+                    [None],
+                    [False],
+                    [1],
+                    [""],
+                    [" \t"],
+                    ["x" * 41],
+                    [str(i) for i in range(11)],
+                    ["QA", " QA "],
                 ]
+                invalid = [{**BODY, "tags": value} for value in invalid_tags]
                 invalid += [
                     {**BODY, "expected_revision": value} for value in [None, True, "1", 0, -1, 1.5]
                 ]
