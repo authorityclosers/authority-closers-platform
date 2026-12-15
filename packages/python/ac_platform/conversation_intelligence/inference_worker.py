@@ -1017,6 +1017,22 @@ class ConversationInferenceWorker:
                 _LOGGER.warning("gemini_audio_token_limit_precheck_failed %s", type(error).__name__)
         return None
 
+    async def _execute_broker(
+        self, work: Work, reservation: Reservation, payload: bytes, *, split_audio: bool
+    ) -> ProviderResult:
+        try:
+            async with asyncio.timeout(_EFFECT_SECONDS):
+                if split_audio:
+                    return await self.broker.execute(reservation, payload, split_audio=True)
+                return await self.broker.execute(reservation, payload)
+        except InferenceBrokerError as error:
+            _LOGGER.warning(
+                "conversation_inference_broker_failed code=%s job_id=%s",
+                error.code,
+                work.job_id,
+            )
+            raise
+
     async def _dispatch(self, work: Work) -> None:
         # Both media erasure and inference hold this fence BEFORE locking DB rows.
         async with _FencedExecutor(self.storage.root, exclusive=False) as fenced:
@@ -1190,13 +1206,9 @@ class ConversationInferenceWorker:
                             # task and run locks remain held throughout the provider call.
                             # Person and session reads are unlocked. The next transaction
                             # re-admits with the canonical locks to catch sign-out or suspension.
-                            async with asyncio.timeout(_EFFECT_SECONDS):
-                                if split_audio:
-                                    result = await self.broker.execute(
-                                        reservation, payload, split_audio=True
-                                    )
-                                else:
-                                    result = await self.broker.execute(reservation, payload)
+                            result = await self._execute_broker(
+                                work, reservation, payload, split_audio=split_audio
+                            )
                             if capped:
                                 token_limit_error = self._precheck_gemini_token_limit(scope, result)
                     except InferenceBrokerError as error:

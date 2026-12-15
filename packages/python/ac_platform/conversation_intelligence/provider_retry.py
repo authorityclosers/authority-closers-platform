@@ -1,6 +1,6 @@
 """Bounded transport retry assessment, separate from dispatch and money authority.
 
-A complete empty refusal can be eligible for another attempt without proving
+An observed refusal can be eligible for another attempt without proving
 that the provider did no work or charged nothing. Worker claim limits are only
 an additional ceiling; they never grant another external attempt.
 """
@@ -12,8 +12,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
+from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.entitlements import Reservation
 from ac_platform.conversation_intelligence.provider_failure_observation import (
+    RETRYABLE_HTTP_STATUSES,
     ProviderFailureObservation,
 )
 from ac_platform.outbox.repository import RetryPolicy
@@ -25,7 +27,6 @@ RetryState = Literal[
     "claim_limit_exhausted",
     "authorization_window_exhausted",
 ]
-_RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 _EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 
 
@@ -84,14 +85,22 @@ def assess_provider_retry(
         or observed_at.timestamp() < quote.created_at_epoch
     ):
         raise ValueError("provider retry observation binding mismatch")
+    # Gemini audio returns structured error bodies with its HTTP refusals.
+    # The complete response records the status without recording the body text.
+    gemini_audio_error = (
+        observation.provider == "gemini"
+        and observation.model in gemini_audio.MODELS
+        and observation.operation == gemini_audio.OPERATION
+    )
+    empty_body = observation.response_body_observed_bytes == 0
     if (
         not observation.response_body_complete
-        or observation.response_body_observed_bytes != 0
-        or observation.response_body_sha256 != _EMPTY_SHA256
+        or (empty_body and observation.response_body_sha256 != _EMPTY_SHA256)
+        or (not empty_body and not gemini_audio_error)
     ):
         return ProviderRetryAssessment("reconciliation_required")
     if (
-        observation.http_status not in _RETRY_STATUSES
+        observation.http_status not in RETRYABLE_HTTP_STATUSES
         or observation.diagnostic_category is not None
     ):
         return ProviderRetryAssessment("non_retryable")
