@@ -69,6 +69,7 @@ export function InsightsPage({
       <>
         {!seesTeam ? (
           <Empty
+            data-sx-feature="org_insights_back_to_organisation_open"
             icon={Lock}
             title="Only owners and managers can see Insights"
             text={`Your own calls and coaching stay in ${CALLS_PAGE_NAME} and Coaching.`}

@@ -48,6 +48,7 @@ export function GuidePage({
     >
       <div className={styles.root}>
         <PageHeader
+          data-sx-feature="coaching_guide_back"
           title={GUIDE.title}
           context={shown ? [questionCount(shown.questions.size)] : undefined}
           back={{ href: "/coaching", label: GUIDE.back }}
@@ -58,6 +59,7 @@ export function GuidePage({
           ) : (
             <Panel title={GUIDE.title}>
               <Empty
+                data-sx-feature="coaching_guide_empty_open"
                 icon={FileSearch}
                 title={
                   access.authenticated === false
@@ -80,6 +82,7 @@ export function GuidePage({
         ) : (
           <Panel title={GUIDE.title}>
             <Empty
+              data-sx-feature="coaching_guide_waiting_open"
               icon={GraduationCap}
               title={GUIDE.waiting}
               text={GUIDE.waitingText}

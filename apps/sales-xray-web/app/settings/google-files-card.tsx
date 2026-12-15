@@ -210,6 +210,7 @@ export function GoogleFilesCard() {
       <div className={styles.actions}>
         {!files.configured ? null : !files.connected ? (
           <a
+            data-sx-feature="settings_google_files_card_connect"
             href={GOOGLE_FILES_CONNECT}
             className={styles.linkButton}
             data-variant="tinted"
@@ -223,6 +224,7 @@ export function GoogleFilesCard() {
           <>
             {copy?.on && copy.url ? (
               <a
+                data-sx-feature="settings_google_files_card_open_the_sheet"
                 href={copy.url}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -236,6 +238,7 @@ export function GoogleFilesCard() {
             ) : null}
             {files.folder_url ? (
               <a
+                data-sx-feature="settings_google_files_card_drive_folder"
                 href={files.folder_url}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -250,6 +253,7 @@ export function GoogleFilesCard() {
             {leaving ? (
               <>
                 <Button
+                  data-sx-feature="settings_google_files_card_disconnect_google"
                   variant="secondary"
                   disabled={busy}
                   onClick={() =>
@@ -262,6 +266,7 @@ export function GoogleFilesCard() {
                   Disconnect Google
                 </Button>
                 <Button
+                  data-sx-feature="settings_google_files_card_keep_it"
                   variant="ghost"
                   disabled={busy}
                   onClick={() => setLeaving(false)}
@@ -271,6 +276,7 @@ export function GoogleFilesCard() {
               </>
             ) : (
               <Button
+                data-sx-feature="settings_google_files_card_disconnect"
                 variant="ghost"
                 disabled={busy}
                 onClick={() => setLeaving(true)}

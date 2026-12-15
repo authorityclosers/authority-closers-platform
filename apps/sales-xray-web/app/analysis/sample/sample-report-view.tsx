@@ -366,7 +366,12 @@ export function SampleBanner() {
         <strong>Sample report.</strong> A fictional call, so you can see what
         Sales X-Ray finds in yours.
       </span>
-      <Link href="/leads#add=lead">Add your first lead</Link>
+      <Link
+        data-sx-feature="analysis_sample_report_add_your_first_lead"
+        href="/leads#add=lead"
+      >
+        Add your first lead
+      </Link>
     </>
   );
 }

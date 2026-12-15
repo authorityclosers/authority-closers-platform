@@ -152,6 +152,7 @@ export function PersonView({ id }: { id: string }) {
       <div className={styles.page}>
         {access?.authenticated === false ? (
           <Empty
+            data-sx-feature="org_people_person_sign_in_open"
             icon={UserRound}
             title="Sign in to see this person"
             action={
@@ -167,6 +168,7 @@ export function PersonView({ id }: { id: string }) {
           <PersonSkeleton />
         ) : !inOrganisation ? (
           <Empty
+            data-sx-feature="org_people_person_open_organisation_open"
             icon={Building2}
             title="People belong to an organisation"
             text="Switch to your organisation to see its people."
@@ -174,6 +176,7 @@ export function PersonView({ id }: { id: string }) {
           />
         ) : teammateHidden ? (
           <Empty
+            data-sx-feature="org_people_person_back_to_organisation_open"
             icon={UserRound}
             title="Only owners and managers can see a teammate's page"
             text="You see your own calls and reports, not a teammate's."
@@ -262,6 +265,7 @@ function PersonPage({
   if (members.status === "ready" && !member)
     return (
       <Empty
+        data-sx-feature="org_people_person_see_everyone_open"
         icon={UserRound}
         title="This person isn't in the organisation"
         text="They may have left, or the link is for another organisation."
@@ -329,6 +333,7 @@ function PersonPage({
   return (
     <>
       <Link
+        data-sx-feature="org_people_person_back_to_team"
         href="/settings/team"
         className={styles.backLink}
         aria-label="Back to Team"
@@ -357,7 +362,11 @@ function PersonPage({
           }
           actions={
             sees && callsHref && member.status === "active" ? (
-              <Link className={family.primary} href={callsHref}>
+              <Link
+                data-sx-feature="org_people_person_link_open"
+                className={family.primary}
+                href={callsHref}
+              >
                 <Phone size={17} aria-hidden="true" />
                 {isYou ? "See my calls" : `See ${firstName}'s calls`}
               </Link>
@@ -483,6 +492,7 @@ function PersonPage({
                     </span>
                     {canChangeRole ? (
                       <button
+                        data-sx-feature="org_people_person_change_role"
                         type="button"
                         className={family.outline}
                         disabled={busy}
@@ -510,7 +520,10 @@ function PersonPage({
               />
               {activity.status === "ready" ? (
                 <details className={styles.reports}>
-                  <summary className={styles.reportToggle}>
+                  <summary
+                    data-sx-feature="org_people_person_report_toggle"
+                    className={styles.reportToggle}
+                  >
                     <span>
                       Reports and coaching
                       <small>
@@ -530,6 +543,7 @@ function PersonPage({
                 <p className={`${styles.quietLine} ${styles.retryLine}`}>
                   Reports are unavailable.{" "}
                   <button
+                    data-sx-feature="org_people_person_try_again"
                     type="button"
                     className={styles.retryChip}
                     onClick={retryActivity}
@@ -550,6 +564,7 @@ function PersonPage({
       ) : null}
       {member && manageable ? (
         <button
+          data-sx-feature="org_people_person_request"
           type="button"
           className={family.dangerText}
           disabled={busy}

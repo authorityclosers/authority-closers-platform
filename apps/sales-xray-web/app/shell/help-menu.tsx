@@ -21,7 +21,11 @@ export function HelpMenu() {
       data-help-menu
       onKeyDown={closeOnEscape}
     >
-      <summary className={styles.trigger} aria-label="Help">
+      <summary
+        data-sx-feature="shell_help_menu_help"
+        className={styles.trigger}
+        aria-label="Help"
+      >
         <span aria-hidden="true">?</span>
       </summary>
       <div className={styles.popover}>
@@ -34,9 +38,22 @@ export function HelpMenu() {
           <li>Open saved calls to revisit completed reports.</li>
         </ul>
         <nav className={styles.links} aria-label="Legal and support">
-          <a href="https://app.authorityclosers.com/privacy">Privacy</a>
-          <a href="https://app.authorityclosers.com/terms">Terms</a>
-          <a href="mailto:admin@authorityclosers.com?subject=Sales%20Xray%20help">
+          <a
+            data-sx-feature="shell_help_menu_privacy"
+            href="https://app.authorityclosers.com/privacy"
+          >
+            Privacy
+          </a>
+          <a
+            data-sx-feature="shell_help_menu_terms"
+            href="https://app.authorityclosers.com/terms"
+          >
+            Terms
+          </a>
+          <a
+            data-sx-feature="shell_help_menu_email_the_ac_team"
+            href="mailto:admin@authorityclosers.com?subject=Sales%20Xray%20help"
+          >
             Email the AC team
           </a>
         </nav>

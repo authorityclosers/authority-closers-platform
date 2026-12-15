@@ -27,6 +27,7 @@ function OutcomeControl() {
       <p className={styles.gap} role="status">
         {OUTCOME_RECORD.readFailed}{" "}
         <button
+          data-sx-feature="report_big_picture_reload"
           type="button"
           className={styles.more}
           onClick={() => void reload().catch(() => {})}

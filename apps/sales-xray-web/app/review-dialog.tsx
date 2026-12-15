@@ -141,6 +141,7 @@ export function ReviewDialog({
 
   const body = (
     <dialog
+      data-sx-feature="review_main_backdrop_dialog"
       ref={modal}
       className={styles.backdrop}
       data-review-backdrop={open ? "open" : undefined}
@@ -173,6 +174,7 @@ export function ReviewDialog({
               <p id={`${prefix}-position`}>{eyebrow}</p>
             </div>
             <button
+              data-sx-feature="review_main_close"
               ref={closeButton}
               className={styles.close}
               type="button"
@@ -187,6 +189,7 @@ export function ReviewDialog({
           </div>
           <footer className={styles.footer}>
             <button
+              data-sx-feature="review_main_previous"
               className={styles.secondaryAction}
               type="button"
               data-review-previous
@@ -196,6 +199,7 @@ export function ReviewDialog({
               <ArrowLeft size={18} aria-hidden="true" /> {previousLabel}
             </button>
             <button
+              data-sx-feature="review_main_next"
               className={styles.primaryAction}
               type="button"
               data-review-next

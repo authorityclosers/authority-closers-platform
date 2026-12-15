@@ -22,11 +22,12 @@ const phone = vi.hoisted(() => ({
   }),
 }));
 vi.mock("./leads/native-phone", () => ({
+  buzz: vi.fn(),
   drainPhoneTelemetry: phone.drain,
   tellPhoneTelemetry: phone.tell,
 }));
 
-import { screenChanged, telemetry, timeAction } from "./telemetry";
+import { safePayload, screenChanged, telemetry, timeAction } from "./telemetry";
 import {
   actionOf,
   apiTiming,
@@ -45,6 +46,8 @@ import {
   TelemetryAuto,
   zoneOf,
 } from "./telemetry-auto";
+import { SwipeRow } from "./dashboard/home-swipe";
+import { watchCarouselSwipe } from "./telemetry-controls";
 import { wholeCard } from "./ui/whole-card";
 
 (
@@ -828,8 +831,8 @@ it("counts a click on a whole card once, and its rage taps as the card's", async
     { target: "card", zone: "r1c1", screen: "leads" },
   ]);
   expect(tracked(track, "sx.feature_used")).toEqual([
-    { feature: "sign_in_manage", screen: "leads" },
-    { feature: "sign_in_manage", screen: "leads" },
+    { feature: "sign_in_manage", screen: "leads", kind: "tap" },
+    { feature: "sign_in_manage", screen: "leads", kind: "tap" },
   ]);
   expect(tracked(track, "sx.tap_issue")).toEqual([]);
   // A third quick click on the same spot is a rage tap on the card itself.
@@ -839,4 +842,353 @@ it("counts a click on a whole card once, and its rage taps as the card's", async
   ]);
   await act(async () => root.unmount());
   await act(async () => card.unmount());
+});
+
+it("tracks named clicks and unnamed interaction coverage without DOM text", async () => {
+  const track = vi.spyOn(telemetry, "track");
+  html(`
+    <button data-sx-feature="chats_filter_owner" data-sx-value="mine">
+      <span id="owner">Private seller</span>
+    </button>
+    <button id="more" data-sx-feature="chats_list_show_more" data-sx-kind="more">
+      More
+    </button>
+    <a id="unnamed" href="/chats#private-data" aria-label="Private lead">Open</a>
+    <p id="text">Plain text</p>
+  `);
+  const root = await mount();
+  for (const id of ["owner", "more", "unnamed", "text"]) {
+    host
+      .querySelector(`#${id}`)!
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, clientX: 10, clientY: 10 }),
+      );
+  }
+  expect(tracked(track, "sx.feature_used")).toEqual([
+    {
+      feature: "chats_filter_owner",
+      value: "mine",
+      screen: "leads",
+      kind: "tap",
+    },
+    { feature: "chats_list_show_more", screen: "leads", kind: "more" },
+    {
+      feature: "unnamed",
+      screen: "leads",
+      kind: "tap",
+      target: "link",
+      zone: "r1c1",
+    },
+  ]);
+  expect(tracked(track, "sx.tap")).toHaveLength(4);
+  await act(async () => root.unmount());
+});
+
+it("emits native and custom selection changes, toggles and real form submits", async () => {
+  const track = vi.spyOn(telemetry, "track");
+  html(`
+    <select id="sort" data-sx-feature="chats_list_sort">
+      <option value="private value" data-sx-value="newest">Private text</option>
+      <option value="another private value">More private text</option>
+    </select>
+    <label data-sx-feature="chats_filter_waiting">
+      <input id="toggle" type="checkbox" value="private value">Waiting
+    </label>
+    <input id="radio" type="radio" checked data-sx-feature="home_scope_select" data-sx-value="team">
+    <button id="chip" role="tab" aria-selected="false" data-sx-feature="home_scope_tabs" data-sx-value="team">Team</button>
+    <button id="switch" role="switch" aria-checked="true" data-sx-feature="home_option_switch">On</button>
+    <form id="form">
+      <button type="submit" data-sx-kind="submit" data-sx-feature="askdipak_send">Send</button>
+    </form>
+  `);
+  const root = await mount();
+  const select = host.querySelector<HTMLSelectElement>("#sort")!;
+  select.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  select.selectedIndex = 1;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  const checkbox = host.querySelector<HTMLInputElement>("#toggle")!;
+  for (const checked of [true, false]) {
+    checkbox.checked = checked;
+    checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  host
+    .querySelector("#radio")!
+    .dispatchEvent(new Event("change", { bubbles: true }));
+  for (const selector of ["#chip", "#switch"]) {
+    host
+      .querySelector(selector)!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  }
+  host.querySelector("#form")!.dispatchEvent(
+    new SubmitEvent("submit", {
+      bubbles: true,
+      submitter: host.querySelector<HTMLButtonElement>("#form button")!,
+    }),
+  );
+  expect(tracked(track, "sx.feature_used")).toEqual([
+    {
+      feature: "chats_list_sort",
+      screen: "leads",
+      kind: "change",
+      value: "newest",
+    },
+    { feature: "chats_list_sort", screen: "leads", kind: "change" },
+    {
+      feature: "chats_filter_waiting",
+      screen: "leads",
+      kind: "toggle",
+      value: "on",
+    },
+    {
+      feature: "chats_filter_waiting",
+      screen: "leads",
+      kind: "toggle",
+      value: "off",
+    },
+    {
+      feature: "home_scope_select",
+      screen: "leads",
+      kind: "change",
+      value: "team",
+    },
+    {
+      feature: "home_scope_tabs",
+      screen: "leads",
+      kind: "change",
+      value: "team",
+    },
+    {
+      feature: "home_option_switch",
+      screen: "leads",
+      kind: "toggle",
+      value: "off",
+    },
+    { feature: "askdipak_send", screen: "leads", kind: "submit" },
+  ]);
+  await act(async () => root.unmount());
+});
+
+it("records named overlay open and close on native close, hiding and removal", async () => {
+  const track = vi.spyOn(telemetry, "track");
+  html('<dialog data-sx-feature="chats_thread_sheet"></dialog>');
+  const root = await mount();
+  const dialog = host.querySelector("dialog")!;
+  const menu = document.createElement("div");
+  menu.setAttribute("role", "menu");
+  menu.setAttribute("data-sx-feature", "chats_thread_menu");
+  await act(async () => {
+    dialog.setAttribute("open", "");
+    host.append(menu);
+  });
+  await act(async () => {
+    dialog.removeAttribute("open");
+    menu.hidden = true;
+  });
+  await act(async () => {
+    menu.hidden = false;
+  });
+  await act(async () => {
+    menu.remove();
+  });
+  expect(tracked(track, "sx.feature_used")).toEqual([
+    { feature: "chats_thread_sheet", screen: "leads", kind: "open" },
+    { feature: "chats_thread_menu", screen: "leads", kind: "open" },
+    { feature: "chats_thread_sheet", screen: "leads", kind: "close" },
+    { feature: "chats_thread_menu", screen: "leads", kind: "close" },
+    { feature: "chats_thread_menu", screen: "leads", kind: "open" },
+    { feature: "chats_thread_menu", screen: "leads", kind: "close" },
+  ]);
+  await act(async () => root.unmount());
+});
+
+it("debounces each named search and emits only length and result buckets", async () => {
+  const track = vi.spyOn(telemetry, "track");
+  html(`
+    <input id="a" type="search" data-sx-feature="chats_filter_search" data-sx-search="">
+    <input id="b" type="search" data-sx-feature="chats_owner_search" data-sx-search="">
+    <button id="clear" data-sx-feature="chats_filter_search_clear" data-sx-clears="chats_filter_search">Clear</button>
+  `);
+  const root = await mount();
+  const a = host.querySelector<HTMLInputElement>("#a")!;
+  const b = host.querySelector<HTMLInputElement>("#b")!;
+  function input(field: HTMLInputElement, text: string, count?: number) {
+    field.value = text;
+    if (count !== undefined)
+      field.setAttribute("data-sx-results", String(count));
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  }
+  input(a, "Fi", 0);
+  input(b, "Test", 4);
+  vi.advanceTimersByTime(1_000);
+  input(a, "Fictional Person +910000000000", 1);
+  vi.advanceTimersByTime(499);
+  expect(tracked(track, "sx.feature_used")).toEqual([]);
+  vi.advanceTimersByTime(1);
+  a.setAttribute("data-sx-results", "25");
+  vi.advanceTimersByTime(1_000);
+  const found = tracked(track, "sx.feature_used");
+  expect(found).toEqual([
+    {
+      feature: "chats_owner_search",
+      screen: "leads",
+      kind: "searched",
+      query_len: "3-5",
+      results: "1-5",
+    },
+    {
+      feature: "chats_filter_search",
+      screen: "leads",
+      kind: "searched",
+      query_len: "6+",
+      results: "21+",
+    },
+  ]);
+  expect(found.every((event) => safePayload(event))).toBe(true);
+  expect(JSON.stringify(found)).not.toMatch(
+    /Fictional|Person|910000000000|Test/,
+  );
+  expect(safePayload({ value: "21+" })).toBe(false);
+
+  input(b, "", 0);
+  input(a, "pending", 10);
+  host
+    .querySelector("#clear")!
+    .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  a.value = "";
+  vi.advanceTimersByTime(1_500);
+  expect(
+    tracked(track, "sx.feature_used")
+      .filter((event) => event.kind !== "tap")
+      .slice(2),
+  ).toEqual([
+    { feature: "chats_owner_search", screen: "leads", kind: "search_cleared" },
+    { feature: "chats_filter_search", screen: "leads", kind: "search_cleared" },
+  ]);
+  await act(async () => root.unmount());
+});
+
+it("reports only committed Home swipes and long presses from the row handlers", async () => {
+  const track = vi.spyOn(telemetry, "track");
+  window.history.replaceState({}, "", "/dashboard");
+  const done = vi.fn();
+  const later = vi.fn();
+  const root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <ul>
+        <SwipeRow className="" done="Done" onDone={done} onLater={later}>
+          Task
+        </SwipeRow>
+      </ul>,
+    ),
+  );
+  const row = host.querySelector("li")!;
+  const pointer = (type: string, x: number) =>
+    row.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        pointerId: 4,
+        pointerType: "touch",
+        isPrimary: true,
+        clientX: x,
+        clientY: 30,
+      }),
+    );
+  pointer("pointerdown", 100);
+  pointer("pointermove", 138);
+  pointer("pointercancel", 138);
+  pointer("pointerdown", 100);
+  pointer("pointermove", 250);
+  pointer("pointerup", 250);
+  pointer("pointerdown", 200);
+  pointer("pointermove", 40);
+  pointer("pointerup", 40);
+  pointer("pointerdown", 100);
+  vi.advanceTimersByTime(1_000);
+  expect(done).toHaveBeenCalledTimes(1);
+  expect(later).toHaveBeenCalledTimes(2);
+  expect(tracked(track, "sx.feature_used")).toEqual([
+    {
+      feature: "home_task_row_gesture",
+      screen: "dashboard",
+      kind: "swipe",
+      value: "right",
+      action: "complete",
+    },
+    {
+      feature: "home_task_row_gesture",
+      screen: "dashboard",
+      kind: "swipe",
+      value: "left",
+      action: "snooze",
+    },
+    {
+      feature: "home_task_row_gesture",
+      screen: "dashboard",
+      kind: "long_press",
+    },
+  ]);
+  await act(async () => root.unmount());
+});
+
+it("records a settled carousel page change after a horizontal finger movement", () => {
+  const track = vi.spyOn(telemetry, "track");
+  let page = 0;
+  const stop = watchCarouselSwipe(host, "home_metrics_page_swipe", () => page);
+  function touch(type: string, x: number, y: number) {
+    const point = { clientX: x, clientY: y };
+    host.dispatchEvent(
+      Object.assign(new Event(type), {
+        touches: [point],
+        changedTouches: [point],
+      }),
+    );
+  }
+  page = 1;
+  host.dispatchEvent(new Event("scrollend")); // A programmatic scroll.
+  touch("touchstart", 100, 100);
+  touch("touchend", 102, 160); // A vertical scroll.
+  host.dispatchEvent(new Event("scrollend"));
+  touch("touchstart", 100, 100);
+  touch("touchend", 30, 100);
+  page = 2;
+  host.dispatchEvent(new Event("scrollend"));
+  expect(tracked(track, "sx.feature_used")).toEqual([
+    {
+      feature: "home_metrics_page_swipe",
+      screen: "leads",
+      kind: "swipe",
+      value: "left",
+      action: "next",
+    },
+  ]);
+  stop();
+});
+
+it("warns in development with structural metadata only", async () => {
+  const track = vi.spyOn(telemetry, "track");
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  vi.stubEnv("NODE_ENV", "development");
+  html(
+    '<button id="private" title="Private lead" aria-label="Private number">Private words</button>',
+  );
+  const root = await mount();
+  try {
+    host
+      .querySelector("#private")!
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, clientX: 10, clientY: 10 }),
+      );
+    expect(warn).toHaveBeenCalledExactlyOnceWith("Unnamed Sales Xray control", {
+      element: "button",
+      target: "button",
+      zone: "r1c1",
+      screen: "leads",
+    });
+    expect(tracked(track, "sx.feature_used")).toHaveLength(1);
+  } finally {
+    vi.unstubAllEnvs();
+    await act(async () => root.unmount());
+  }
 });

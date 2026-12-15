@@ -53,6 +53,7 @@ export function DevCard({
         </h2>
         {info ? (
           <button
+            data-sx-feature="settings_dev_card_open"
             type="button"
             className={styles.infoButton}
             aria-expanded={open}
@@ -97,7 +98,10 @@ export function DevFold({
       data-tone={tone}
       open={open}
     >
-      <summary className={styles.head}>
+      <summary
+        data-sx-feature="settings_dev_card_expand"
+        className={styles.head}
+      >
         <span className={styles.tile} aria-hidden="true">
           {icon}
         </span>
@@ -125,6 +129,7 @@ export function InfoFold({
   return (
     <div className={styles.fold}>
       <button
+        data-sx-feature="settings_dev_card_open"
         type="button"
         className={styles.foldButton}
         aria-expanded={open}

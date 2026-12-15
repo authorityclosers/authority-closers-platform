@@ -9,6 +9,7 @@
  * today lower down. The phone and Classic keep SellerBlocks.
  */
 
+import { controlChoiceValue } from "../ui/kit";
 import { ArrowRight, ListChecks } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -73,7 +74,11 @@ function NextUp({ lead }: { lead: LeadRow | null }) {
   return (
     <p className={styles.nextUp} data-late={lead.overdue ? "" : undefined}>
       <span className={styles.nextLabel}>Next up</span>
-      <Link className={styles.nextName} href={leadHref(lead.lead_id)}>
+      <Link
+        data-sx-feature="home_me_desk_next_name"
+        className={styles.nextName}
+        href={leadHref(lead.lead_id)}
+      >
         {name}
       </Link>
       <span className={styles.nextWhy}>
@@ -81,7 +86,11 @@ function NextUp({ lead }: { lead: LeadRow | null }) {
         {lead.next_action_at ? ` · ${clock(lead.next_action_at)}` : ""}
       </span>
       {lead.overdue ? <span className={styles.tagLate}>Overdue</span> : null}
-      <Link className={styles.nextOpen} href={leadHref(lead.lead_id)}>
+      <Link
+        data-sx-feature="home_me_desk_open_lead"
+        className={styles.nextOpen}
+        href={leadHref(lead.lead_id)}
+      >
         Open lead
         <ArrowRight size={14} aria-hidden="true" />
       </Link>
@@ -98,7 +107,11 @@ function Row({ row }: { row: InboxRow }) {
         <span className={styles.rowIcon} data-kind="task" aria-hidden="true">
           <ListChecks size={16} />
         </span>
-        <Link className={styles.rowMain} href={href}>
+        <Link
+          data-sx-feature="home_task_open"
+          className={styles.rowMain}
+          href={href}
+        >
           <b>{task.title}</b>
           <small>
             {task.lead_name ? displayName(task.lead_name) : "Personal task"}
@@ -107,7 +120,11 @@ function Row({ row }: { row: InboxRow }) {
         <span className={row.late ? styles.tagLate : styles.tagTime}>
           {row.late ? `Late · ${clock(row.at)}` : clock(row.at)}
         </span>
-        <Link className={styles.rowGo} href={href}>
+        <Link
+          data-sx-feature="home_me_desk_open"
+          className={styles.rowGo}
+          href={href}
+        >
           Open
         </Link>
       </li>
@@ -121,7 +138,11 @@ function Row({ row }: { row: InboxRow }) {
       <span className={styles.rowIcon} data-kind="lead" aria-hidden="true">
         {initials(name)}
       </span>
-      <Link className={styles.rowMain} href={leadHref(lead.lead_id)}>
+      <Link
+        data-sx-feature="home_lead_open"
+        className={styles.rowMain}
+        href={leadHref(lead.lead_id)}
+      >
         <b>{name}</b>
         <small>
           {first ? "First call" : lead.why}
@@ -133,7 +154,11 @@ function Row({ row }: { row: InboxRow }) {
       <span className={row.late ? styles.tagLate : styles.tagTime}>
         {row.late ? "Overdue" : first ? "New" : clock(row.at) || "Due"}
       </span>
-      <Link className={styles.rowGo} href={leadHref(lead.lead_id)}>
+      <Link
+        data-sx-feature="home_me_desk_open"
+        className={styles.rowGo}
+        href={leadHref(lead.lead_id)}
+      >
         Open
       </Link>
     </li>
@@ -258,6 +283,12 @@ function WorkInbox({
         <div role="tablist" aria-label="Work inbox">
           {TABS.map((one) => (
             <button
+              data-sx-feature="home_inbox_tab_select"
+              data-sx-value={controlChoiceValue(
+                ["priority", "first", "follow", "tasks"],
+                one.key,
+              )}
+              data-sx-kind="change"
               key={one.key}
               type="button"
               role="tab"
@@ -290,7 +321,11 @@ function WorkInbox({
             <h3>{current.title}</h3>
             <p>{current.note}</p>
           </div>
-          <Link className={styles.fullList} href={full[tab]}>
+          <Link
+            data-sx-feature="home_me_desk_open_full_list"
+            className={styles.fullList}
+            href={full[tab]}
+          >
             Open full list
             <ArrowRight size={14} aria-hidden="true" />
           </Link>
@@ -333,7 +368,11 @@ function TodaysPlan({ rows, waiting }: { rows: InboxRow[]; waiting: boolean }) {
           <h3 id="me-plan-title">Today&apos;s plan</h3>
           <p>Follow-ups and tasks, by time</p>
         </div>
-        <Link className={styles.fullList} href="/leads?tab=tasks">
+        <Link
+          data-sx-feature="home_me_desk_full_plan"
+          className={styles.fullList}
+          href="/leads?tab=tasks"
+        >
           Full plan
           <ArrowRight size={14} aria-hidden="true" />
         </Link>
@@ -379,11 +418,19 @@ function TodaysPlan({ rows, waiting }: { rows: InboxRow[]; waiting: boolean }) {
                   ) : null}
                 </time>
                 <span className={styles.stepDot} aria-hidden="true" />
-                <Link className={styles.rowMain} href={href}>
+                <Link
+                  data-sx-feature="home_plan_card_open"
+                  className={styles.rowMain}
+                  href={href}
+                >
                   <b>{title}</b>
                   <small>{sub}</small>
                 </Link>
-                <Link className={styles.rowGo} href={href}>
+                <Link
+                  data-sx-feature="home_me_desk_open"
+                  className={styles.rowGo}
+                  href={href}
+                >
                   Open
                 </Link>
               </li>

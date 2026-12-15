@@ -183,6 +183,8 @@ export function SalesSkills({
             const active = index === current;
             return (
               <button
+                data-sx-feature="sales_skills_main_choose"
+                data-sx-kind="change"
                 key={dimension.dimension_id}
                 type="button"
                 role="tab"
@@ -236,6 +238,7 @@ export function SalesSkills({
                 <div className={styles.whereBar}>
                   {clips.map((evidence) => (
                     <button
+                      data-sx-feature="sales_skills_main_activate"
                       key={`${evidence.segment_id}-${evidence.start_ms}`}
                       type="button"
                       style={
@@ -289,6 +292,7 @@ export function SalesSkills({
           )}
           <footer className={styles.pager}>
             <button
+              data-sx-feature="sales_skills_main_previous_skill"
               type="button"
               onClick={() => choose(current - 1)}
               aria-label="Previous skill"
@@ -300,6 +304,7 @@ export function SalesSkills({
               {current + 1} of {dimensions.length}
             </span>
             <button
+              data-sx-feature="sales_skills_main_next_skill"
               type="button"
               onClick={() => choose(current + 1)}
               aria-label="Next skill"

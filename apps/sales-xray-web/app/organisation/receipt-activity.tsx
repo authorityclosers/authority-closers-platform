@@ -131,6 +131,7 @@ export function ReceiptActivitySection({
             <b>Calls analysed could not be loaded</b>
             <p>The rest of this page is up to date.</p>
             <button
+              data-sx-feature="org_receipt_activity_try_again"
               type="button"
               className={styles.secondary}
               onClick={() => {

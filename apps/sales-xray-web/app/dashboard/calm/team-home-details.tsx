@@ -94,7 +94,10 @@ export function ReportRows({
         const description = call.summary?.fixFirst ?? call.summary?.assessment;
         return (
           <li key={call.id}>
-            <Link href={reportUrl(call)}>
+            <Link
+              data-sx-feature="home_team_details_link_open"
+              href={reportUrl(call)}
+            >
               <span className={styles.reportGlyph}>
                 <FileText size={17} aria-hidden="true" />
               </span>
@@ -158,7 +161,7 @@ export function TeamToday({
   const seconds = effort.inbound.talk_seconds + effort.cold.talk_seconds;
   return (
     <details className={styles.teamToday}>
-      <summary>
+      <summary data-sx-feature="home_team_details_team_today">
         <span className={styles.todayLabel}>Team today</span>
         <span className={styles.roster}>
           {working.slice(0, 4).map((person, index) => (
@@ -217,7 +220,7 @@ export function TeamToday({
             </li>
           ))}
       </ul>
-      <Link href="/growth">
+      <Link data-sx-feature="home_team_details_time_on_calls" href="/growth">
         <UsersRound size={14} aria-hidden="true" /> Time on calls
         {seconds > 0 ? ` · ${Math.floor(seconds / 60)} min` : ""}
       </Link>
@@ -228,7 +231,11 @@ export function TeamToday({
 export function PlanMinutes() {
   const { value } = useHomeRead("calm-home:minutes", readAllowance);
   return (
-    <Link className={styles.planMinutes} href="/settings/plan">
+    <Link
+      data-sx-feature="home_team_details_plan_open"
+      className={styles.planMinutes}
+      href="/settings/plan"
+    >
       <CreditCard size={15} aria-hidden="true" />
       <span>
         {value && (
@@ -253,7 +260,7 @@ export function RecentReports({
   const recent = calls.slice(0, 3);
   return (
     <details className={styles.recents}>
-      <summary>
+      <summary data-sx-feature="home_team_details_recents">
         <Clock3 size={15} aria-hidden="true" /> Recents{" "}
         <span>{recent.length}</span>
         <ChevronRight size={14} aria-hidden="true" />
@@ -261,7 +268,12 @@ export function RecentReports({
       <ul aria-label="Recent call reports">
         {recent.map((call) => (
           <li key={call.id}>
-            <Link href={reportUrl(call)}>{displayName(reportName(call))}</Link>
+            <Link
+              data-sx-feature="home_team_details_link_open"
+              href={reportUrl(call)}
+            >
+              {displayName(reportName(call))}
+            </Link>
           </li>
         ))}
       </ul>
@@ -292,6 +304,7 @@ export function CallActivityCard({ team }: { team: boolean }) {
       <header>
         <h2>{team ? "Team call activity" : "Your call activity"}</h2>
         <Link
+          data-sx-feature="home_team_details_team_call_trends"
           href={team ? "/growth" : READY}
           aria-label={team ? "Team call trends" : "Call reports"}
         >

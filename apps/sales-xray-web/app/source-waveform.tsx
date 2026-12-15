@@ -165,6 +165,7 @@ export function ClipListenButton({
   const playing = useClipPlaying(startMs, endMs);
   return (
     <button
+      data-sx-feature="source_waveform_clip_listen_button_click"
       {...data}
       className={className}
       type="button"

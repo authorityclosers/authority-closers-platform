@@ -239,11 +239,12 @@ export function ProspectReportFacts({
               )}
               {known?.evidence && (
                 <details className={styles.evidence}>
-                  <summary>
+                  <summary data-sx-feature="prospect_report_facts_expand">
                     Source · {formatClock(known.evidence.start_ms)}
                   </summary>
                   <blockquote>{known.evidence.quote}</blockquote>
                   <Link
+                    data-sx-feature="prospect_report_facts_open_source_call"
                     href={`/analysis/calls/${known.evidence.submission_id}?section=transcript`}
                   >
                     Open source call
@@ -255,6 +256,7 @@ export function ProspectReportFacts({
         })}
       </dl>
       <Link
+        data-sx-feature="prospect_report_facts_open_prospect_s"
         className={styles.profileLink}
         href={`/prospects/${prospect.prospect_id}`}
       >

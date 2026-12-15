@@ -16,6 +16,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import Link from "next/link";
+import { controlChoiceValue } from "./ui/kit";
 import {
   useEffect,
   useRef,
@@ -1192,6 +1193,7 @@ export function AccountAuth({
         {selectedFile ? (
           onCancel ? (
             <button
+              data-sx-feature="signin_account_auth_back_to_your_call"
               type="button"
               className={styles.brand}
               aria-label="Back to your call"
@@ -1205,7 +1207,12 @@ export function AccountAuth({
             </div>
           )
         ) : (
-          <Link className={styles.brand} href="/" aria-label="Sales Xray home">
+          <Link
+            data-sx-feature="signin_account_auth_sales_xray_home"
+            className={styles.brand}
+            href="/"
+            aria-label="Sales Xray home"
+          >
             {brandContent}
           </Link>
         )}
@@ -1237,6 +1244,7 @@ export function AccountAuth({
         <div className={styles.formBar}>
           {selectedFile && onCancel ? (
             <button
+              data-sx-feature="signin_account_auth_back_to_your_call"
               type="button"
               className={styles.returnLink}
               onClick={() => onCancel(selectedFile)}
@@ -1245,14 +1253,22 @@ export function AccountAuth({
             </button>
           ) : !selectedFile ? (
             <>
-              <Link className={`${styles.returnLink} sx-web-only`} href="/">
+              <Link
+                data-sx-feature="signin_account_auth_back_to_home"
+                className={`${styles.returnLink} sx-web-only`}
+                href="/"
+              >
                 <ArrowLeft size={16} aria-hidden="true" /> Back to Home
               </Link>
               {/* The phone app has no browser back and no tab bar here: without
                   this, Sign in was a dead end and "Analyse a call without an
                   account" on Home could not be reached (device test, iPhone
                   app, 25 Nov 2026). */}
-              <Link className={`${styles.returnLink} sx-app-only`} href="/">
+              <Link
+                data-sx-feature="signin_account_auth_back"
+                className={`${styles.returnLink} sx-app-only`}
+                href="/"
+              >
                 <ArrowLeft size={16} aria-hidden="true" /> Back
               </Link>
             </>
@@ -1289,6 +1305,7 @@ export function AccountAuth({
                   <span>Email code sign-in isn’t available right now.</span>
                   <div className={styles.noticeActions}>
                     <button
+                      data-sx-feature="signin_account_auth_use_my_existing_password"
                       type="button"
                       className={styles.noticePrimary}
                       disabled={preview || !interactive}
@@ -1301,6 +1318,7 @@ export function AccountAuth({
                       <ArrowRight size={16} aria-hidden="true" />
                     </button>
                     <button
+                      data-sx-feature="signin_account_auth_check_code_sign_in"
                       type="button"
                       className={styles.textButton}
                       disabled={preview}
@@ -1326,6 +1344,7 @@ export function AccountAuth({
                     data-nudge={consentNudge && !consent ? "true" : undefined}
                   >
                     <input
+                      data-sx-feature="signin_account_auth_consent"
                       ref={consentRef}
                       type="checkbox"
                       form="account-email-form"
@@ -1350,6 +1369,7 @@ export function AccountAuth({
                       I confirm that I am 18 or older and accept the current
                       Authority Closers{" "}
                       <a
+                        data-sx-feature="signin_account_auth_terms"
                         href="https://app.authorityclosers.com/terms"
                         target="_blank"
                         rel="noreferrer"
@@ -1358,6 +1378,7 @@ export function AccountAuth({
                       </a>{" "}
                       and{" "}
                       <a
+                        data-sx-feature="signin_account_auth_privacy_notice"
                         href="https://app.authorityclosers.com/privacy"
                         target="_blank"
                         rel="noreferrer"
@@ -1388,6 +1409,11 @@ export function AccountAuth({
                         const Mark = PROVIDER_MARKS[provider];
                         return (
                           <button
+                            data-sx-feature="signin_provider_continue"
+                            data-sx-value={controlChoiceValue(
+                              ["google", "apple", "facebook", "pulse"],
+                              provider,
+                            )}
                             key={provider}
                             type="button"
                             className={styles.google}
@@ -1426,6 +1452,7 @@ export function AccountAuth({
                         <div className={styles.inputWrap}>
                           <Mail size={18} aria-hidden="true" />
                           <input
+                            data-sx-feature="signin_email_address"
                             id="account-email"
                             name="email"
                             type="email"
@@ -1446,6 +1473,8 @@ export function AccountAuth({
                           account works.
                         </p>
                         <button
+                          data-sx-feature="signin_email_send_code"
+                          data-sx-kind="submit"
                           type="submit"
                           className={styles.primary}
                           disabled={preview || !available || pending}
@@ -1476,11 +1505,19 @@ export function AccountAuth({
                         Finish sign-in in the{" "}
                         {providerLabel(popupProvider.current)} window.
                       </p>
-                      <button type="button" onClick={checkGoogleWindow}>
+                      <button
+                        data-sx-feature="signin_account_auth_i_finished_sign_in"
+                        type="button"
+                        onClick={checkGoogleWindow}
+                      >
                         I finished {providerLabel(popupProvider.current)}{" "}
                         sign-in
                       </button>
-                      <button type="button" onClick={cancelGoogle}>
+                      <button
+                        data-sx-feature="signin_account_auth_cancel"
+                        type="button"
+                        onClick={cancelGoogle}
+                      >
                         Cancel
                       </button>
                     </div>
@@ -1490,6 +1527,7 @@ export function AccountAuth({
                 <>
                   <form className={styles.form} onSubmit={submitPassword}>
                     <button
+                      data-sx-feature="signin_account_auth_other_sign_in_options"
                       type="button"
                       className={styles.textButton}
                       disabled={pending}
@@ -1507,6 +1545,7 @@ export function AccountAuth({
                     <div className={styles.inputWrap}>
                       <Mail size={18} aria-hidden="true" />
                       <input
+                        data-sx-feature="signin_account_auth_account_password_email"
                         id="account-password-email"
                         type="email"
                         autoComplete="username"
@@ -1520,6 +1559,7 @@ export function AccountAuth({
                     <label htmlFor="account-password">Password</label>
                     <div className={styles.inputWrap}>
                       <input
+                        data-sx-feature="signin_account_auth_account_password"
                         id="account-password"
                         ref={passwordRef}
                         type={showPassword ? "text" : "password"}
@@ -1528,6 +1568,7 @@ export function AccountAuth({
                         disabled={pending}
                       />
                       <button
+                        data-sx-feature="signin_account_auth_show_password"
                         type="button"
                         className={styles.reveal}
                         aria-label={
@@ -1545,6 +1586,8 @@ export function AccountAuth({
                       </button>
                     </div>
                     <button
+                      data-sx-feature="signin_account_auth_sign_in"
+                      data-sx-kind="submit"
                       type="submit"
                       className={styles.primary}
                       disabled={pending || preview}
@@ -1560,7 +1603,10 @@ export function AccountAuth({
                   {!selectedFile && (
                     <div className={styles.passwordLinks}>
                       {learnerLinks.forgotPasswordHref ? (
-                        <a href={learnerLinks.forgotPasswordHref}>
+                        <a
+                          data-sx-feature="signin_account_auth_forgot_your_password"
+                          href={learnerLinks.forgotPasswordHref}
+                        >
                           Forgot your password?
                         </a>
                       ) : (
@@ -1570,7 +1616,10 @@ export function AccountAuth({
                         </p>
                       )}
                       {learnerLinks.registerHref ? (
-                        <a href={learnerLinks.registerHref}>
+                        <a
+                          data-sx-feature="signin_account_auth_create_a_learner_account"
+                          href={learnerLinks.registerHref}
+                        >
                           Create a learner account
                         </a>
                       ) : (
@@ -1585,6 +1634,7 @@ export function AccountAuth({
               ) : (
                 <form className={styles.form} onSubmit={verify}>
                   <button
+                    data-sx-feature="signin_account_auth_change_email"
                     type="button"
                     className={styles.textButton}
                     disabled={pending || preview}
@@ -1599,6 +1649,7 @@ export function AccountAuth({
                   </button>
                   <label htmlFor="account-code">Sign-in code</label>
                   <input
+                    data-sx-feature="signin_account_auth_code"
                     ref={codeRef}
                     id="account-code"
                     className={styles.code}
@@ -1623,6 +1674,8 @@ export function AccountAuth({
                       : "You can paste the complete code from your email."}
                   </p>
                   <button
+                    data-sx-feature="signin_code_verify"
+                    data-sx-kind="submit"
                     type="submit"
                     className={styles.primary}
                     disabled={pending || expired || preview}
@@ -1641,6 +1694,7 @@ export function AccountAuth({
                   </button>
                   {sessionCheckNeeded && (
                     <button
+                      data-sx-feature="signin_account_auth_check_sign_in_status"
                       type="button"
                       className={styles.resend}
                       disabled={pending || preview}
@@ -1650,6 +1704,7 @@ export function AccountAuth({
                     </button>
                   )}
                   <button
+                    data-sx-feature="signin_account_auth_send_code"
                     type="button"
                     className={styles.resend}
                     disabled={pending || seconds > 0 || preview}
@@ -1669,6 +1724,7 @@ export function AccountAuth({
                   <span>
                     {error}
                     <button
+                      data-sx-feature="signin_account_auth_try_again"
                       type="button"
                       className={`${styles.resend} ${styles.nativeRetry}`}
                       disabled={pending}
@@ -1682,6 +1738,7 @@ export function AccountAuth({
                 )}
                 {error ? (
                   <button
+                    data-sx-feature="signin_account_auth_dismiss"
                     type="button"
                     className={styles.errorClose}
                     aria-label="Dismiss"
@@ -1716,6 +1773,7 @@ export function AccountAuth({
           <div className={styles.cardFoot}>
             {displayedStep === "email" && !unavailable && (
               <button
+                data-sx-feature="signin_account_auth_use_my_existing_password"
                 type="button"
                 className={styles.password}
                 disabled={pending || preview || !interactive}

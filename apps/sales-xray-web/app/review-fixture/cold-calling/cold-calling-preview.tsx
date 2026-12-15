@@ -122,6 +122,7 @@ function Card() {
         {OBJECTIONS.map(([said, reply], index) => (
           <div key={said} className={styles.objection}>
             <button
+              data-sx-feature="review_cold_calling_open"
               type="button"
               aria-expanded={open === index}
               onClick={() => setOpen(open === index ? null : index)}
@@ -133,7 +134,11 @@ function Card() {
         ))}
       </section>
       <div className={styles.callBar}>
-        <button type="button" className={styles.call}>
+        <button
+          data-sx-feature="review_cold_calling_call_priya"
+          type="button"
+          className={styles.call}
+        >
           <PhoneCall size={18} aria-hidden="true" />
           Call Priya
         </button>
@@ -159,7 +164,11 @@ function Outcome() {
       <ul className={styles.outcomes} aria-label="Outcome">
         {OUTCOMES.map((item) => (
           <li key={item.label}>
-            <button type="button" data-tone={item.tone}>
+            <button
+              data-sx-feature="review_cold_calling_activate"
+              type="button"
+              data-tone={item.tone}
+            >
               <span aria-hidden="true">{item.icon}</span>
               <strong>{item.label}</strong>
               <small>{item.next}</small>

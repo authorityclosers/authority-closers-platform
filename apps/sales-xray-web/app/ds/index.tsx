@@ -31,7 +31,7 @@ type LinkLike = ComponentType<
   >
 >;
 const Plain: LinkLike = ({ href, children, ...rest }) => (
-  <a href={href} {...rest}>
+  <a data-sx-feature="review_design__link_open" href={href} {...rest}>
     {children}
   </a>
 );
@@ -88,6 +88,7 @@ export function Button({
   );
   return href ? (
     <Anchor
+      data-sx-feature="review_design_button_anchor"
       href={href}
       className={cls}
       data-variant={variant}
@@ -98,6 +99,7 @@ export function Button({
     </Anchor>
   ) : (
     <button
+      data-sx-feature="review_design_button_activate"
       type="button"
       className={cls}
       data-variant={variant}
@@ -124,6 +126,7 @@ export function IconButton({
   Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children">) {
   return href ? (
     <Anchor
+      data-sx-feature="review_design_icon_button_anchor"
       href={href}
       className={css.btn}
       data-variant={variant}
@@ -137,6 +140,7 @@ export function IconButton({
     </Anchor>
   ) : (
     <button
+      data-sx-feature="review_design_icon_button_activate"
       type="button"
       className={css.btn}
       data-variant={variant}
@@ -216,6 +220,7 @@ export function Card({
   const aria = label ?? (typeof title === "string" ? title : undefined);
   return href ? (
     <Anchor
+      data-sx-feature="review_design_card_anchor"
       href={href}
       className={cls}
       data-interactive=""
@@ -285,6 +290,7 @@ export function Tabs({
     );
     return t.href ? (
       <Anchor
+        data-sx-feature="review_design_tabs_tab"
         key={t.key}
         href={t.href}
         className={css.tab}
@@ -294,6 +300,8 @@ export function Tabs({
       </Anchor>
     ) : (
       <button
+        data-sx-feature="review_design_tabs_tab"
+        data-sx-kind="change"
         key={t.key}
         type="button"
         className={css.tab}
@@ -412,11 +420,20 @@ export function ListRow({
   return (
     <li>
       {href ? (
-        <Anchor href={href} className={css.row}>
+        <Anchor
+          data-sx-feature="review_design_list_row_anchor"
+          href={href}
+          className={css.row}
+        >
           {body}
         </Anchor>
       ) : onClick ? (
-        <button type="button" className={css.row} onClick={onClick}>
+        <button
+          data-sx-feature="review_design_list_row_click"
+          type="button"
+          className={css.row}
+          onClick={onClick}
+        >
           {body}
         </button>
       ) : (

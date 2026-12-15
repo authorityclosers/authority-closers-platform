@@ -188,6 +188,7 @@ export function ProspectsListView() {
           <div className={informationStyles.cornerError} role="alert">
             <span>{visibleError}</span>
             <button
+              data-sx-feature="prospects_list_try_again"
               type="button"
               className={styles.retryBtn}
               onClick={handleRetry}
@@ -218,6 +219,9 @@ export function ProspectsListView() {
                 aria-hidden="true"
               />
               <input
+                data-sx-feature="prospects_list_search"
+                data-sx-search=""
+                data-sx-results={current && !visibleError ? total : undefined}
                 type="search"
                 className={styles.searchInput}
                 placeholder="Search prospects by name..."
@@ -234,6 +238,9 @@ export function ProspectsListView() {
                 aria-label="Stage filters"
               >
                 <button
+                  data-sx-feature="prospects_filter_all_stages"
+                  data-sx-kind="change"
+                  data-sx-value="all"
                   type="button"
                   className={`${styles.filterBtn}${stageFilter === null ? ` ${styles.filterBtnActive}` : ""}`}
                   onClick={() => setStageFilter(null)}
@@ -242,6 +249,11 @@ export function ProspectsListView() {
                   All
                 </button>
                 <button
+                  data-sx-feature="prospects_filter_missing_stage"
+                  data-sx-kind="toggle"
+                  data-sx-value={
+                    stageFilter === "__missing__" ? "all" : "missing"
+                  }
                   type="button"
                   className={`${styles.filterBtn}${stageFilter === "__missing__" ? ` ${styles.filterBtnActive}` : ""}`}
                   onClick={() =>
@@ -279,7 +291,11 @@ export function ProspectsListView() {
                   : "Save one from any call report."}
               </p>
               {searchQuery || stageFilter !== null ? null : (
-                <Link className={styles.emptyAction} href="/analysis/calls">
+                <Link
+                  data-sx-feature="prospects_list_open_my_calls"
+                  className={styles.emptyAction}
+                  href="/analysis/calls"
+                >
                   Open my calls
                 </Link>
               )}
@@ -294,6 +310,7 @@ export function ProspectsListView() {
                 const row = prospectRow(prospect);
                 return (
                   <Link
+                    data-sx-feature="prospects_list_detected"
                     key={prospect.prospect_id}
                     href={`/prospects/${prospect.prospect_id}`}
                     className={styles.prospectRow}
@@ -353,6 +370,8 @@ export function ProspectsListView() {
           {current && !visibleError && !showLoading && nextOffset !== null ? (
             <div className={styles.loadMoreContainer}>
               <button
+                data-sx-feature="prospects_list_handle_load_more"
+                data-sx-kind="more"
                 type="button"
                 className={styles.loadMoreBtn}
                 onClick={handleLoadMore}

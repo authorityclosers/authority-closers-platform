@@ -35,6 +35,7 @@ import { useReportWebVitals } from "next/web-vitals";
 import { useEffect, useRef } from "react";
 
 import { drainPhoneTelemetry, tellPhoneTelemetry } from "./leads/native-phone";
+import { trackControlClick, watchNamedControls } from "./telemetry-controls";
 import { afterFirstPaint } from "./shell/after-first-paint";
 import { isPassedCardClick } from "./ui/whole-card";
 import {
@@ -132,6 +133,12 @@ export function targetOf(target: Element): TapTarget {
   if (target.closest("button, [role='button']")) return "button";
   if (target.closest("a[href], [role='link']")) return "link";
   if (target.closest("input, select, textarea")) return "input";
+  if (
+    target.closest(
+      'summary, [role="switch"], [role="checkbox"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="radio"], [role="option"]',
+    )
+  )
+    return "button";
   if (target.closest("[data-lead-row], [data-call-row], li, tr")) return "row";
   if (target.closest("svg")) return "icon";
   if (target.closest("img, picture")) return "image";
@@ -791,6 +798,7 @@ function listenAll(page: Page, cleanups: Array<() => void>) {
   );
 
   watchVisibility(page, cleanups);
+  cleanups.push(watchNamedControls(here));
 
   // The phone app: once the server has answered for someone signed in (the
   // session arrives a moment after the first paint), and on every return.
@@ -1081,11 +1089,7 @@ function listenAll(page: Page, cleanups: Array<() => void>) {
     );
     if (zone && !passed)
       track("sx.tap", { target: targetOf(target), zone, screen: here() });
-    const feature = target
-      .closest("[data-sx-feature]")
-      ?.getAttribute("data-sx-feature");
-    if (feature && /^[a-z][a-z0-9_]{0,47}$/.test(feature))
-      track("sx.feature_used", { feature, screen: here() });
+    trackControlClick(target, targetOf(target), zone, here());
     if (passed) return;
     const at = performance.now();
     taps = [

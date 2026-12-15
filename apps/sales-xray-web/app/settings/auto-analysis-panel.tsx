@@ -50,6 +50,7 @@ export function AutoAnalysisPanel() {
     <Panel title="Calls">
       {view.state === "on" ? (
         <StateSwitch
+          data-sx-feature="settings_analysis_auto_toggle"
           icon={<Sparkles size={18} />}
           label={title}
           meaning={view.notice?.text ?? ""}
@@ -91,6 +92,7 @@ export function AutoAnalysisPanel() {
           {/* A switch like every other setting (v1.96): turning it on opens
               the sheet with the owner's words first. */}
           <button
+            data-sx-feature="settings_auto_analysis_asking"
             type="button"
             role="switch"
             aria-checked={false}

@@ -21,6 +21,7 @@ export function CompanyList({
           return (
             <div key={company.company_id} className={styles.prospectRow}>
               <button
+                data-sx-feature="prospects_company_list_company_open"
                 type="button"
                 className={styles.companyOpen}
                 disabled={!onOpen}

@@ -103,6 +103,7 @@ export function UploadCheck({
         <p role="alert">
           The upload check could not load. Check your connection.{" "}
           <button
+            data-sx-feature="upload_check_main_retry_check"
             type="button"
             className="text-button"
             onClick={() => {

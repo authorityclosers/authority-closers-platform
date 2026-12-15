@@ -166,12 +166,18 @@ export function GetAppSheet() {
 
   return (
     <Sheet
+      data-sx-feature="settings_testers_get_app_get_the_sales_x_sheet"
       open={email !== null}
       onClose={close}
       title="Get the Sales X-Ray app"
       description={COPY.sheetText}
       footer={
-        <button type="button" className={styles.link} onClick={close}>
+        <button
+          data-sx-feature="settings_testers_get_app_not_now"
+          type="button"
+          className={styles.link}
+          onClick={close}
+        >
           Not now
         </button>
       }

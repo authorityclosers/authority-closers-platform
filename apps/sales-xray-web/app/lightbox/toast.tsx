@@ -40,6 +40,7 @@ export function Toast({
           </div>
           {onDismiss ? (
             <button
+              data-sx-feature="shell_toast_dismiss"
               type="button"
               className={styles.dismiss}
               aria-label={`Dismiss: ${title}`}

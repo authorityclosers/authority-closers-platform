@@ -176,17 +176,30 @@ export function CallUploads() {
           </div>
         </div>
         {top.action && actionLabel[top.action] ? (
-          <Button variant="primary" disabled={busy} onClick={act}>
+          <Button
+            data-sx-feature="settings_call_uploads_act"
+            variant="primary"
+            disabled={busy}
+            onClick={act}
+          >
             {actionLabel[top.action]}
           </Button>
         ) : null}
         {top.action === "upload" ? (
-          <Link className={styles.primaryLink} href="/new-analysis">
+          <Link
+            data-sx-feature="settings_call_uploads_upload_a_call"
+            className={styles.primaryLink}
+            href="/new-analysis"
+          >
             Upload a call
           </Link>
         ) : null}
         {top.action === "open_app" ? (
-          <Link className={styles.primaryLink} href="/settings/devices">
+          <Link
+            data-sx-feature="settings_call_uploads_get_the_android_app"
+            className={styles.primaryLink}
+            href="/settings/devices"
+          >
             Get the Android app
           </Link>
         ) : null}
@@ -258,6 +271,7 @@ export function CallUploads() {
                 </span>
                 {canRetry(item) ? (
                   <Button
+                    data-sx-feature="settings_call_uploads_retry"
                     variant="ghost"
                     disabled={busy}
                     onClick={() =>
@@ -273,6 +287,7 @@ export function CallUploads() {
                   </Button>
                 ) : item.leadId ? (
                   <Link
+                    data-sx-feature="settings_call_uploads_open_lead"
                     className={styles.rowLink}
                     href={`/leads?lead=${encodeURIComponent(item.leadId)}`}
                   >
@@ -283,6 +298,7 @@ export function CallUploads() {
             ))}
           </ul>
           <Button
+            data-sx-feature="settings_call_uploads_try_all_again"
             variant="ghost"
             disabled={busy}
             onClick={() =>
@@ -339,6 +355,7 @@ export function CallUploads() {
               <small>{folderLine(status, setup)}</small>
             </span>
             <Button
+              data-sx-feature="settings_call_uploads_change"
               variant="ghost"
               disabled={busy}
               onClick={() => void pickRecordingsFolder().then(refresh)}
@@ -364,7 +381,11 @@ export function CallUploads() {
               }}
             />
           </div>
-          <Link className={styles.setting} href="/calls#old-calls">
+          <Link
+            data-sx-feature="settings_call_uploads_find_older_calls"
+            className={styles.setting}
+            href="/calls#old-calls"
+          >
             <span className={styles.rowText}>
               <strong>Find older calls</strong>
               <small>
@@ -375,6 +396,7 @@ export function CallUploads() {
           </Link>
           {status.on ? (
             <Button
+              data-sx-feature="settings_call_turn_uploads_off"
               variant="ghost"
               disabled={busy}
               onClick={() => {

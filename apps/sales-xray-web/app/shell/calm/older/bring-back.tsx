@@ -102,6 +102,7 @@ function CallerPicker({
   }, []);
   return (
     <Sheet
+      data-sx-feature="shell_calm_older_bring_who_should_call_sheet"
       open
       wide="center"
       title="Who should call?"
@@ -112,7 +113,11 @@ function CallerPicker({
       }
       onClose={onClose}
       footer={
-        <Button disabled={!choice || busy} onClick={() => onChoose(choice)}>
+        <Button
+          data-sx-feature="shell_older_seller_confirm"
+          disabled={!choice || busy}
+          onClick={() => onChoose(choice)}
+        >
           Bring back
         </Button>
       }
@@ -120,6 +125,7 @@ function CallerPicker({
       <label className={styles.picker}>
         Salesperson
         <select
+          data-sx-feature="shell_calm_older_bring_choice"
           value={choice}
           onChange={(event) => setChoice(event.target.value)}
           disabled={busy || !people?.length}
@@ -132,7 +138,11 @@ function CallerPicker({
                 : "Loading team…"}
           </option>
           {people?.map((person) => (
-            <option key={person.person_id} value={person.person_id}>
+            <option
+              key={person.person_id}
+              value={person.person_id}
+              data-sx-value="custom"
+            >
               {person.name}
             </option>
           ))}
@@ -164,6 +174,7 @@ export function OlderDetailLine({
       <span>Older · last touched {touchAge(lead.last_activity_at)}</span>
       {detail.can_edit && (!needsCaller(lead) || canChoose) ? (
         <button
+          data-sx-feature="shell_older_detail_restore"
           type="button"
           className={styles.subtle}
           disabled={action.busy}

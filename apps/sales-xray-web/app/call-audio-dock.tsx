@@ -120,6 +120,7 @@ export function CallAudioDock({
         }}
       />
       <button
+        data-sx-feature="report_audio_dock_toggle_play"
         type="button"
         className={styles.play}
         aria-label={playing ? "Pause recording" : "Play recording"}
@@ -149,6 +150,7 @@ export function CallAudioDock({
         </span>
         <span className={styles.playhead} aria-hidden="true" />
         <input
+          data-sx-feature="report_audio_dock_seek_recording"
           type="range"
           min={0}
           max={total || 1}
@@ -172,6 +174,7 @@ export function CallAudioDock({
         <span className={styles.total}>{clock(total)}</span>
       </span>
       <button
+        data-sx-feature="report_audio_speed_cycle"
         type="button"
         className={`${styles.tool} ${styles.speed}`}
         aria-label={`Playback speed ${rate} times`}
@@ -184,6 +187,7 @@ export function CallAudioDock({
         {rate}×
       </button>
       <button
+        data-sx-feature="report_audio_mute_toggle"
         type="button"
         className={`${styles.tool} ${styles.mute}`}
         aria-label={muted ? "Unmute recording" : "Mute recording"}
@@ -203,6 +207,7 @@ export function CallAudioDock({
       </button>
       {!embedded && (
         <button
+          data-sx-feature="report_audio_dock_hide_player"
           type="button"
           className={`${styles.tool} ${styles.hide}`}
           aria-label="Hide player"

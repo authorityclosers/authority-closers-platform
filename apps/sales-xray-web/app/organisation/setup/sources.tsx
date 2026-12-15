@@ -173,6 +173,7 @@ export function OrganisationSources() {
             <p>{summary}</p>
           </div>
           <button
+            data-sx-feature="org_setup_sources_refresh_facebook_pages"
             className={styles.iconButton}
             aria-label="Refresh Facebook Pages"
             title="Refresh"
@@ -197,6 +198,7 @@ export function OrganisationSources() {
           <div className={styles.chips}>
             {/* The family's one solid deep-green pill (v1.96). */}
             <a
+              data-sx-feature="org_setup_sources_connect_facebook"
               className={family.primary}
               href="/v1/lead-desk/meta/connect-sources"
               onClick={add}
@@ -207,7 +209,11 @@ export function OrganisationSources() {
           </div>
         ) : failed ? (
           <div className={styles.chips}>
-            <button className={styles.chip} onClick={() => void load()}>
+            <button
+              data-sx-feature="org_setup_sources_try_again"
+              className={styles.chip}
+              onClick={() => void load()}
+            >
               <RefreshCw size={16} aria-hidden="true" />
               Try again
             </button>
@@ -239,7 +245,7 @@ export function OrganisationSources() {
           className={styles.details}
           onToggle={(event) => setShowOther(event.currentTarget.open)}
         >
-          <summary>
+          <summary data-sx-feature="org_setup_sources_other_lead_sources">
             <span className={styles.moreTile} aria-hidden="true">
               <Inbox size={20} />
             </span>

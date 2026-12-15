@@ -167,6 +167,7 @@ function ChoicesCard({ value, onAsk }: { value: Choices; onAsk?: AskFn }) {
                   : undefined;
           return (
             <button
+              data-sx-feature="askdipak_answer_blocks_picked"
               key={index}
               type="button"
               className={css.choice}
@@ -227,6 +228,7 @@ function ScriptCard({ value }: { value: Script }) {
         </strong>
         {yours.length > 0 && (
           <button
+            data-sx-feature="askdipak_script_copy_all"
             type="button"
             className={css.blockTool}
             onClick={() =>
@@ -244,6 +246,7 @@ function ScriptCard({ value }: { value: Script }) {
           <span>{line.text}</span>
           {line.who === "you" && (
             <button
+              data-sx-feature="askdipak_script_copy_line"
               type="button"
               className={css.lineCopy}
               aria-label={copied === index ? "Copied" : "Copy this line"}
@@ -274,6 +277,7 @@ function StepsCard({ value }: { value: Steps }) {
         const ticked = done.has(index);
         return (
           <button
+            data-sx-feature="askdipak_answer_blocks_step"
             key={index}
             type="button"
             role="checkbox"
@@ -367,6 +371,7 @@ function ActionCard({ value }: { value: Action }) {
       {state === "asking" || state === "working" || state === "failed" ? (
         <span className={css.actionButtons}>
           <button
+            data-sx-feature="askdipak_answer_blocks_cancel"
             type="button"
             className={css.actionCancel}
             disabled={state === "working"}
@@ -378,6 +383,7 @@ function ActionCard({ value }: { value: Action }) {
             Cancel
           </button>
           <button
+            data-sx-feature="askdipak_answer_blocks_confirm"
             type="button"
             className={css.actionGo}
             disabled={state === "working"}

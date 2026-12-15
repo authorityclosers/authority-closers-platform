@@ -279,6 +279,7 @@ export function AnnotateCanvas({
           />
           {typing && textScreen ? (
             <textarea
+              data-sx-feature="feedback_bug_annotate_canvas_text_on_the_picture"
               // A label typed where it was tapped; Enter places it, Esc drops it.
               className={styles.typing}
               style={{

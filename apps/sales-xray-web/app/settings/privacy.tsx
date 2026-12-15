@@ -158,6 +158,7 @@ export function PrivacySettings() {
         ) : (
           <>
             <StateSwitch
+              data-sx-feature="settings_privacy_personal_usage"
               icon={<Activity size={18} />}
               label="Help improve Sales X-Ray"
               meaning="Records which screens and report sections you open, your taps and how fast the app responds for you. Never call content, lead names or numbers."
@@ -179,6 +180,7 @@ export function PrivacySettings() {
             />
             {value.workspace.can_change ? (
               <StateSwitch
+                data-sx-feature="settings_privacy_workspace_usage"
                 icon={<Building2 size={18} />}
                 label="Usage analytics for this workspace"
                 meaning="On for everyone in this workspace unless they turn it off for themselves."
@@ -209,12 +211,19 @@ export function PrivacySettings() {
         {/* The notice's own words, one tap away instead of a wall (owner,
             production reports 148 and 132, 3 Nov 2026). */}
         <details className={styles.hint}>
-          <summary>What is recorded and how long it is kept</summary>
+          <summary data-sx-feature="settings_privacy_what_is_recorded_and">
+            What is recorded and how long it is kept
+          </summary>
           {value.notice.paragraphs.map((paragraph) => (
             <p key={paragraph}>{paragraph}</p>
           ))}
           <p>
-            <Link href="/privacy">Read the privacy policy</Link>
+            <Link
+              data-sx-feature="settings_privacy_read_the_privacy_policy"
+              href="/privacy"
+            >
+              Read the privacy policy
+            </Link>
           </p>
         </details>
       </Panel>

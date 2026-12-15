@@ -1,5 +1,6 @@
 "use client";
 
+import { controlChoiceValue } from "./ui/kit";
 import {
   BIG_PICTURE,
   COMMON,
@@ -150,6 +151,12 @@ function OutcomeControls({ value, canEdit = false, onSave, onReload }: Props) {
             {(Object.keys(CALL_OUTCOME_LABELS) as CallOutcomeKind[]).map(
               (kind) => (
                 <button
+                  data-sx-feature="report_call_outcome_choose"
+                  data-sx-kind="change"
+                  data-sx-value={controlChoiceValue(
+                    ["won", "lost", "follow_up", "no_decision"],
+                    kind,
+                  )}
                   key={kind}
                   type="button"
                   disabled={disabled}
@@ -161,6 +168,7 @@ function OutcomeControls({ value, canEdit = false, onSave, onReload }: Props) {
               ),
             )}
             <button
+              data-sx-feature="report_call_outcome_show_value"
               type="button"
               disabled={disabled}
               onClick={() => {
@@ -176,6 +184,7 @@ function OutcomeControls({ value, canEdit = false, onSave, onReload }: Props) {
             <label htmlFor={`${id}-reason`}>
               {OUTCOME_RECORD.lostReason}
               <input
+                data-sx-feature="report_call_outcome_reason"
                 id={`${id}-reason`}
                 maxLength={1000}
                 value={reason}
@@ -188,6 +197,7 @@ function OutcomeControls({ value, canEdit = false, onSave, onReload }: Props) {
             <label htmlFor={`${id}-date`}>
               {OUTCOME_RECORD.followUpDate}
               <input
+                data-sx-feature="report_call_outcome_date"
                 id={`${id}-date`}
                 type="date"
                 value={date}
@@ -201,6 +211,7 @@ function OutcomeControls({ value, canEdit = false, onSave, onReload }: Props) {
               <label htmlFor={`${id}-amount`}>
                 {OUTCOME_RECORD.amount}
                 <input
+                  data-sx-feature="report_call_outcome_amount"
                   id={`${id}-amount`}
                   inputMode="decimal"
                   value={amount}
@@ -211,6 +222,7 @@ function OutcomeControls({ value, canEdit = false, onSave, onReload }: Props) {
               <label htmlFor={`${id}-currency`}>
                 {OUTCOME_RECORD.currency}
                 <input
+                  data-sx-feature="report_call_outcome_currency_example"
                   id={`${id}-currency`}
                   maxLength={3}
                   placeholder={OUTCOME_RECORD.currencyExample}
@@ -223,6 +235,7 @@ function OutcomeControls({ value, canEdit = false, onSave, onReload }: Props) {
           )}
           {(choice === "lost" || choice === "follow_up") && (
             <button
+              data-sx-feature="report_call_outcome_save"
               type="button"
               disabled={disabled}
               onClick={() => void save(choice)}
@@ -241,6 +254,7 @@ function OutcomeControls({ value, canEdit = false, onSave, onReload }: Props) {
               <span>{error}</span>
               {needsReload ? (
                 <button
+                  data-sx-feature="report_call_outcome_reload"
                   type="button"
                   disabled={reloading}
                   onClick={() => void reload()}
@@ -249,6 +263,7 @@ function OutcomeControls({ value, canEdit = false, onSave, onReload }: Props) {
                 </button>
               ) : choice ? (
                 <button
+                  data-sx-feature="report_call_outcome_save"
                   type="button"
                   disabled={saving}
                   onClick={() => void save(choice)}

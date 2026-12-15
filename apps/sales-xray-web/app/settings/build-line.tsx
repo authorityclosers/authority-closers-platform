@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { phoneStatus } from "../leads/native-phone";
+import { trackControlGesture } from "../telemetry-controls";
 import { notify } from "../notice-center";
 import { releaseLabel } from "../telemetry";
 import styles from "./build-line.module.css";
@@ -147,6 +148,7 @@ export function BuildLine() {
   useEffect(() => () => window.clearTimeout(hold.current), []);
   const line = buildLine(release, app, version);
   const copy = () => {
+    trackControlGesture("settings_build_copy", { kind: "long_press" });
     const done = navigator.clipboard?.writeText(line);
     if (!done) return failed();
     void done.then(() => setCopied(true), failed);

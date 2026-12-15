@@ -59,7 +59,11 @@ export function NewAnalysisFooter({
           <ShieldCheck size={15} aria-hidden="true" />
           {allowanceLabel}
           {moreMinutesHref ? (
-            <Link className={styles.moreMinutes} href={moreMinutesHref}>
+            <Link
+              data-sx-feature="analysis_hero_get_more_minutes"
+              className={styles.moreMinutes}
+              href={moreMinutesHref}
+            >
               Get more minutes
             </Link>
           ) : null}

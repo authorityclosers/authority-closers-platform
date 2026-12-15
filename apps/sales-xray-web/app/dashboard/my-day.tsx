@@ -59,6 +59,7 @@ export function DoNowRow({ item, now }: { item: MyDayItem; now: number }) {
   return (
     <li>
       <Link
+        data-sx-feature="home_my_day_late"
         className={home.row}
         href="/leads"
         onClick={() => handOverLead(item.lead_id)}
@@ -88,6 +89,7 @@ export function NextUp({
       {items.map((item) => (
         <li key={`${item.lead_id}-${item.at}`}>
           <Link
+            data-sx-feature="home_next_up_lead_open"
             className={home.row}
             href="/leads"
             onClick={() => handOverLead(item.lead_id)}
@@ -135,11 +137,17 @@ export function TeamPoolCard({
         </span>
       </div>
       {desk.me.can_manage && onShare ? (
-        <button type="button" className={styles.share} onClick={onShare}>
+        <button
+          data-sx-feature="home_my_day_share_out_leads"
+          type="button"
+          className={styles.share}
+          onClick={onShare}
+        >
           Share out leads
         </button>
       ) : (
         <Link
+          data-sx-feature="home_team_pool_open"
           className={home.more}
           href={
             desk.me.can_manage

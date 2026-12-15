@@ -1090,6 +1090,7 @@ function StandaloneStudioView({
               </p>
               {review.readOnly === false ? (
                 <button
+                  data-sx-feature="standalone_studio_main_sign_in"
                   type="button"
                   className="primary-button"
                   onClick={requestAccountSignIn}
@@ -1097,7 +1098,11 @@ function StandaloneStudioView({
                   Sign in <ArrowRight size={16} aria-hidden="true" />
                 </button>
               ) : (
-                <Link href="/login" className="primary-button">
+                <Link
+                  data-sx-feature="standalone_studio_main_sign_in"
+                  href="/login"
+                  className="primary-button"
+                >
                   Sign in <ArrowRight size={16} aria-hidden="true" />
                 </Link>
               )}
@@ -1126,6 +1131,7 @@ function StandaloneStudioView({
               <div style={{ display: "grid", gap: 10 }}>
                 {view.choices.workspaces.map((workspace) => (
                   <button
+                    data-sx-feature="standalone_studio_main_choose_workspace"
                     key={workspace.tenant_id}
                     type="button"
                     className="secondary-button"
@@ -1160,6 +1166,7 @@ function StandaloneStudioView({
                 Contact your administrator, then try again.
               </p>
               <button
+                data-sx-feature="standalone_studio_main_try_again"
                 type="button"
                 className="secondary-button"
                 onClick={retry}
@@ -1178,6 +1185,7 @@ function StandaloneStudioView({
                   : "Workspace access is unavailable right now."}
               </p>
               <button
+                data-sx-feature="standalone_studio_main_try_again"
                 type="button"
                 className="secondary-button"
                 onClick={retry}

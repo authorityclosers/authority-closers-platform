@@ -59,6 +59,7 @@ export function DayTiles({ counts }: { counts: DayCounts }) {
       {tiles.map((tile) => (
         <li key={tile.key}>
           <Link
+            data-sx-feature="home_day_board_tile"
             className={styles.tile}
             href={tile.href}
             // Home's tiles prefetch nothing on their own (see first-run.tsx).
@@ -120,6 +121,7 @@ export function MyStages() {
           {rows.map((row) => (
             <li key={row.key}>
               <Link
+                data-sx-feature="home_day_board_leads_open"
                 href={`/leads?tab=all&stage=${encodeURIComponent(row.key)}`}
                 prefetch={false}
               >

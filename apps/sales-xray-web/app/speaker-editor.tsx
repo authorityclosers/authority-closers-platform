@@ -1,5 +1,6 @@
 "use client";
 
+import { controlChoiceValue } from "./ui/kit";
 import { CircleUser, Headset, Search, Target, Users } from "lucide-react";
 import {
   useEffect,
@@ -208,6 +209,7 @@ export function SpeakerEditor({
 
   return (
     <div
+      data-sx-feature="speaker_editor_main_editor_dialog"
       ref={box}
       className={styles.editor}
       style={voiceStyle(voice)}
@@ -228,6 +230,7 @@ export function SpeakerEditor({
               Speaker name
             </label>
             <input
+              data-sx-feature="speaker_editor_main_name"
               id={`${id}-name`}
               ref={nameInput}
               className={styles.name}
@@ -249,6 +252,12 @@ export function SpeakerEditor({
         <div className={styles.roles} role="group" aria-label="Who is this?">
           {ROLES.map((option) => (
             <button
+              data-sx-feature="speaker_editor_main_pick_role"
+              data-sx-kind="change"
+              data-sx-value={controlChoiceValue(
+                ["you", "salesperson", "prospect", "other"],
+                option.key,
+              )}
               key={option.key}
               type="button"
               aria-pressed={role === option.key}
@@ -273,6 +282,9 @@ export function SpeakerEditor({
               <label className={styles.search}>
                 <Search size={13} aria-hidden="true" />
                 <input
+                  data-sx-feature="speaker_editor_main_search"
+                  data-sx-search=""
+                  data-sx-results={icons.length}
                   value={query}
                   placeholder="Search icons"
                   aria-label="Search icons"
@@ -284,6 +296,7 @@ export function SpeakerEditor({
             <div className={styles.grid} role="group" aria-label="Icon">
               {icons.map((item) => (
                 <button
+                  data-sx-feature="speaker_editor_main_activate"
                   key={item.key}
                   type="button"
                   title={item.label}
@@ -318,6 +331,8 @@ export function SpeakerEditor({
                   profile.name ||
                   `Other speaker ${index + 1}`}{" "}
                 <Picker
+                  data-sx-feature="speaker_editor_main_role"
+                  sxKeys={["you", "salesperson", "prospect", "other"]}
                   title="Role"
                   ariaLabel={`Role for ${profile.name || speakerId}`}
                   value={profile.role ?? null}
@@ -350,6 +365,7 @@ export function SpeakerEditor({
         )}
         <div className={styles.foot}>
           <button
+            data-sx-feature="speaker_editor_main_cancel"
             type="button"
             className={styles.cancel}
             onClick={onClose}
@@ -358,6 +374,8 @@ export function SpeakerEditor({
             Cancel
           </button>
           <button
+            data-sx-feature="speaker_editor_main_save"
+            data-sx-kind="submit"
             type="submit"
             className={styles.save}
             disabled={

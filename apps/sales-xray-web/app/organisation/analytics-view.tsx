@@ -84,6 +84,7 @@ function Pills<T extends string>({
     <div className={styles.pills} role="group" aria-label={label}>
       {items.map((item) => (
         <button
+          data-sx-feature="org_analytics_activate"
           key={item.key}
           type="button"
           className={styles.pill}
@@ -308,6 +309,7 @@ export function AnalyticsView({
           {chips ?? <span className={styles.period}>30 days</span>}
           {team && !initial && !empty ? (
             <Button
+              data-sx-feature="org_analytics_export_the_period_as"
               variant="ghost"
               onClick={() => download(data)}
               aria-label="Export the period as a CSV file"
@@ -321,6 +323,7 @@ export function AnalyticsView({
           opens the list behind it; a fixture has no feed. */}
       {opens("conversations") ? (
         <button
+          data-sx-feature="org_analytics_list"
           type="button"
           className={styles.hero}
           aria-label={`Conversations, ${heroValue}. See the list`}
@@ -362,6 +365,7 @@ export function AnalyticsView({
           );
           return opens(key) ? (
             <button
+              data-sx-feature="org_analytics_list"
               key={key}
               type="button"
               className={styles.stat}
@@ -413,7 +417,11 @@ export function AnalyticsView({
               Calls, messages, notes and stage moves appear as your team works
               leads.
             </p>
-            <Link className={styles.action} href="/leads">
+            <Link
+              data-sx-feature="org_analytics_open_leads"
+              className={styles.action}
+              href="/leads"
+            >
               Open leads
             </Link>
           </div>
@@ -488,6 +496,7 @@ export function AnalyticsView({
                 <li key={person.id ?? "unattributed"}>
                   {person.id && (team || person.id === personId) ? (
                     <Link
+                      data-sx-feature="org_analytics_organisation_open"
                       href={`/organisation/people/${encodeURIComponent(person.id)}`}
                       aria-label={`Open ${person.name}’s People page: ${coveredCount(value, data.currentComplete)} ${label}`}
                     >
@@ -502,7 +511,11 @@ export function AnalyticsView({
           </ul>
         )}
         {!empty && sorted.length > 7 ? (
-          <Button aria-expanded={all} onClick={() => setAll(!all)}>
+          <Button
+            data-sx-feature="org_analytics_all"
+            aria-expanded={all}
+            onClick={() => setAll(!all)}
+          >
             {all ? "Show fewer" : `Show all (${sorted.length})`}
           </Button>
         ) : null}
@@ -674,6 +687,7 @@ function ActivityList({
   const today = data.today;
   return (
     <Sheet
+      data-sx-feature="org_analytics_try_again_sheet"
       open={metric !== null}
       onClose={() => {
         round.current += 1;
@@ -690,7 +704,12 @@ function ActivityList({
         state === "failed" ? (
           <div className={styles.listEnd}>
             <p>The list didn’t load.</p>
-            <Button onClick={() => tap(true)}>Try again</Button>
+            <Button
+              data-sx-feature="org_analytics_activity_retry"
+              onClick={() => tap(true)}
+            >
+              Try again
+            </Button>
           </div>
         ) : (
           <div className={styles.listLoading} aria-busy="true">
@@ -712,6 +731,7 @@ function ActivityList({
                 return (
                   <li key={item.event_id}>
                     <Link
+                      data-sx-feature="org_analytics_leads_open"
                       href={`/leads#lead=${encodeURIComponent(item.lead_id)}`}
                     >
                       <span className={styles.listText}>
@@ -740,13 +760,24 @@ function ActivityList({
             </p>
           ) : null}
           {state === "more" ? (
-            <Button onClick={() => tap(false)}>Show more</Button>
+            <Button
+              data-sx-feature="org_analytics_show_more"
+              data-sx-kind="more"
+              onClick={() => tap(false)}
+            >
+              Show more
+            </Button>
           ) : state === "loading" ? (
             <Skeleton height={44} />
           ) : state === "failed" ? (
             <div className={styles.listEnd}>
               <p>More didn’t load.</p>
-              <Button onClick={() => tap(false)}>Try again</Button>
+              <Button
+                data-sx-feature="org_analytics_activity_more_retry"
+                onClick={() => tap(false)}
+              >
+                Try again
+              </Button>
             </div>
           ) : null}
         </>

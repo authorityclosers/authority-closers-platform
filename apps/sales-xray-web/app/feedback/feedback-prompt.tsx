@@ -262,6 +262,7 @@ export function FeedbackCard({
                 : QUESTION[ask.moment]}
             </p>
             <button
+              data-sx-feature="feedback_prompt_not_now"
               type="button"
               className={styles.close}
               aria-label="Not now"
@@ -283,6 +284,7 @@ export function FeedbackCard({
               >
                 {FACES.map(({ rating, label, Icon }) => (
                   <button
+                    data-sx-feature="feedback_prompt_face"
                     key={rating}
                     type="button"
                     className={styles.face}
@@ -304,6 +306,7 @@ export function FeedbackCard({
                 ))}
               </div>
               <button
+                data-sx-feature="feedback_prompt_answer"
                 type="button"
                 className={styles.never}
                 onClick={() => {
@@ -324,6 +327,7 @@ export function FeedbackCard({
               }}
             >
               <textarea
+                data-sx-feature="feedback_prompt_what_would_make_it"
                 aria-label="What would make it better? (optional)"
                 value={words}
                 rows={2}
@@ -333,6 +337,7 @@ export function FeedbackCard({
               />
               <div className={styles.actions}>
                 <button
+                  data-sx-feature="feedback_prompt_skip"
                   type="button"
                   className={styles.skip}
                   onClick={() => {
@@ -342,7 +347,12 @@ export function FeedbackCard({
                 >
                   Skip
                 </button>
-                <button type="submit" className={styles.send}>
+                <button
+                  data-sx-feature="feedback_prompt_send"
+                  data-sx-kind="submit"
+                  type="submit"
+                  className={styles.send}
+                >
                   Send
                 </button>
               </div>

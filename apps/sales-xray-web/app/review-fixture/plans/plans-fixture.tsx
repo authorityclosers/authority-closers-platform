@@ -55,6 +55,7 @@ function Banner() {
       Development fixture · fictional plans, orders and payment · nothing here
       can take money ·{" "}
       <button
+        data-sx-feature="review_plans_fixture_start_again"
         type="button"
         className={plansStyles.copy}
         onClick={() => {
@@ -67,6 +68,7 @@ function Banner() {
       </button>
       {" · "}
       <button
+        data-sx-feature="review_plans_fixture_manage_billing"
         type="button"
         className={plansStyles.copy}
         onClick={() => router.push("/review-fixture/plans?view=billing")}
@@ -185,6 +187,7 @@ export function PayPage({ orderId }: { orderId: string }) {
         ) : null}
         <div className={plansStyles.resultActions}>
           <button
+            data-sx-feature="review_plans_fixture_report"
             type="button"
             className={plansStyles.pay}
             disabled={busy || !orderId}
@@ -193,6 +196,7 @@ export function PayPage({ orderId }: { orderId: string }) {
             {amount ? `Pay ${amount} (test)` : "Pay (test)"}
           </button>
           <button
+            data-sx-feature="review_plans_fixture_simulate_a_failed_payment"
             type="button"
             className={plansStyles.ghost}
             disabled={busy || !orderId}

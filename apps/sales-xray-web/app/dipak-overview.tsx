@@ -120,7 +120,10 @@ function ReviewBlock({
         data-review-point={number}
         tabIndex={-1}
       >
-        <summary className={styles.blockHeading}>
+        <summary
+          data-sx-feature="dipak_overview_review_block_heading"
+          className={styles.blockHeading}
+        >
           {header}
           <span className={styles.expand} aria-hidden="true">
             +
@@ -180,6 +183,8 @@ function ImprovementDetailTabs({
       >
         {tabs.map(([id, label], index) => (
           <button
+            data-sx-feature="dipak_overview_improvement_detail_tabs_tab"
+            data-sx-kind="change"
             key={id}
             ref={(button) => {
               tabButtons.current[index] = button;
@@ -471,6 +476,7 @@ export function DipakOverview({
   function reviewLink(number: string, text: string) {
     return (
       <button
+        data-sx-feature="dipak_overview_review_link_open_review"
         className={styles.textAction}
         type="button"
         data-open-review={number}
@@ -588,7 +594,11 @@ export function DipakOverview({
           <p>Unlock remaining insights with a free account.</p>
         </div>
         {onUnlock && (
-          <button type="button" onClick={onUnlock}>
+          <button
+            data-sx-feature="dipak_overview_unlock_continue_free"
+            type="button"
+            onClick={onUnlock}
+          >
             Continue free <ArrowUpRight size={15} aria-hidden="true" />
           </button>
         )}
@@ -826,6 +836,7 @@ export function DipakOverview({
               {insightRailItems.map((item) => (
                 <li key={item.number}>
                   <button
+                    data-sx-feature="dipak_overview_main_activate"
                     type="button"
                     data-insight-number={item.number}
                     aria-controls={`${prefix}-chapter-panel-${item.chapter}`}
@@ -873,6 +884,7 @@ export function DipakOverview({
           >
             {activeChapter && !reading && (
               <button
+                data-sx-feature="dipak_overview_main_back_to_review_points"
                 className={styles.backToOverview}
                 type="button"
                 data-back-to-overview
@@ -1168,6 +1180,7 @@ export function DipakOverview({
                                   >
                                     {(playing) => (
                                       <button
+                                        data-sx-feature="dipak_overview_main_select_evidence"
                                         type="button"
                                         data-kind={kind}
                                         aria-pressed={playing}
@@ -1283,6 +1296,7 @@ export function DipakOverview({
                                         >
                                           {(playing) => (
                                             <button
+                                              data-sx-feature="dipak_overview_main_select_contextual_playback"
                                               className={styles.playWithContext}
                                               type="button"
                                               aria-pressed={playing}

@@ -26,6 +26,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { trackControlChange } from "../telemetry-controls";
+import { controlChoiceValue } from "./kit";
 import { Sheet } from "./sheet";
 import styles from "./command-bar.module.css";
 
@@ -234,7 +236,24 @@ export function CommandBar({
     setPickedId(results[at]?.id ?? null);
   };
 
-  const run = (command: Pick<Command, "run">) => {
+  const run = (command: Pick<Command, "run">, group?: string) => {
+    if (group) {
+      trackControlChange(
+        "shell_command_result_open",
+        "change",
+        controlChoiceValue(
+          {
+            Actions: "actions",
+            "Go to": "navigation",
+            Leads: "leads",
+            Calls: "calls",
+            Reports: "reports",
+            Settings: "settings",
+          },
+          group,
+        ),
+      );
+    }
     onClose();
     command.run();
   };
@@ -247,7 +266,7 @@ export function CommandBar({
       pick((shown + step + results.length) % results.length);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      run(results[shown]);
+      run(results[shown], results[shown].group);
     }
   };
 
@@ -262,6 +281,7 @@ export function CommandBar({
 
   return (
     <Sheet
+      data-sx-feature="shell_command_sheet"
       open={open}
       onClose={onClose}
       title="Search"
@@ -272,6 +292,9 @@ export function CommandBar({
       <div className={styles.field} data-sheet-no-drag="">
         <Search size={18} className={styles.fieldIcon} aria-hidden="true" />
         <input
+          data-sx-feature="shell_command_search"
+          data-sx-search=""
+          data-sx-results={searching ? undefined : results.length}
           ref={inputRef}
           type="search"
           className={styles.input}
@@ -294,6 +317,8 @@ export function CommandBar({
         />
         {text ? (
           <button
+            data-sx-feature="shell_command_search_clear"
+            data-sx-clears="shell_command_search"
             type="button"
             className={styles.clear}
             aria-label="Clear the search"
@@ -360,6 +385,8 @@ export function CommandBar({
                 {group.items.map(({ command, at }) => {
                   const option = (
                     <div
+                      data-sx-feature="shell_command_result_open"
+                      data-sx-kind="managed"
                       id={optionId(at)}
                       role="option"
                       aria-selected={at === shown}
@@ -370,7 +397,7 @@ export function CommandBar({
                       onPointerMove={() => {
                         if (at !== shown) pick(at);
                       }}
-                      onClick={() => run(command)}
+                      onClick={() => run(command, command.group)}
                     >
                       <span className={styles.icon} aria-hidden="true">
                         {command.icon}
@@ -402,6 +429,7 @@ export function CommandBar({
                     <div key={command.id} className={styles.withAside}>
                       {option}
                       <button
+                        data-sx-feature="shell_command_result_quick_action"
                         type="button"
                         className={styles.aside}
                         aria-label={command.aside.label}

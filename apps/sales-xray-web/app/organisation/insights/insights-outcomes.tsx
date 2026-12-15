@@ -32,7 +32,12 @@ export function Evidence({
   const words = basedOn(data);
   if (!words) return null;
   return (
-    <button type="button" className={styles.evidence} onClick={onCalls}>
+    <button
+      data-sx-feature="org_insights_outcomes_calls"
+      type="button"
+      className={styles.evidence}
+      onClick={onCalls}
+    >
       {words}
       <ChevronRight size={14} aria-hidden="true" />
     </button>
@@ -148,7 +153,11 @@ function EveryEnding({
             <ul>
               {group.rows.map((row) => (
                 <li key={row.key}>
-                  <button type="button" onClick={() => onCalls(row.key)}>
+                  <button
+                    data-sx-feature="org_insights_outcomes_calls"
+                    type="button"
+                    onClick={() => onCalls(row.key)}
+                  >
                     <i data-outcome={row.key} aria-hidden="true" />
                     <span className={styles.endingName}>{row.label}</span>
                     <b>{row.value === null ? "—" : count(row.value)}</b>
@@ -293,6 +302,7 @@ export function OutcomeStory({
           </h2>
           <div className={styles.ringBody}>
             <button
+              data-sx-feature="org_insights_outcomes_calls"
               className={styles.ring}
               type="button"
               onClick={() => onCalls()}
@@ -319,6 +329,7 @@ export function OutcomeStory({
             <div className={styles.key}>
               {OUTCOMES.slice(0, 3).map((row) => (
                 <button
+                  data-sx-feature="org_insights_outcomes_calls"
                   type="button"
                   key={row.key}
                   onClick={() => onCalls(row.key)}
@@ -401,6 +412,7 @@ export function OutcomeStory({
             Won is part of Next step. A lead can appear in several calls.
           </p>
           <Button
+            data-sx-feature="org_insights_outcomes_view_matching_calls"
             variant="primary"
             className={styles.matching}
             onClick={() => onCalls()}

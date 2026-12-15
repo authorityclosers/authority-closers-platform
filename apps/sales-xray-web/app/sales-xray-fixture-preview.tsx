@@ -61,6 +61,9 @@ function SelectedFilePreview({ label }: { label: string }) {
               aria-label="Number of preview files"
             >
               <button
+                data-sx-feature="sales_xray_fixture_preview_selected_option_1"
+                data-sx-kind="change"
+                data-sx-value="single"
                 type="button"
                 aria-pressed={mode === "single"}
                 onClick={() => setMode("single")}
@@ -68,13 +71,21 @@ function SelectedFilePreview({ label }: { label: string }) {
                 1 file
               </button>
               <button
+                data-sx-feature="sales_xray_fixture_preview_selected_option_3"
+                data-sx-kind="change"
+                data-sx-value="multiple"
                 type="button"
                 aria-pressed={mode === "multiple"}
                 onClick={() => setMode("multiple")}
               >
                 3 files
               </button>
-              <a href="/__review/">All states</a>
+              <a
+                data-sx-feature="sales_xray_fixture_preview_selected_all_states"
+                href="/__review/"
+              >
+                All states
+              </a>
             </div>
           </nav>
           <div className={styles.layout}>
@@ -163,7 +174,12 @@ export function SalesXrayFixturePreview({
         <section className="panel" role="status" aria-live="polite">
           <h1>Opening local test state</h1>
           <p>{message || "Checking local review availability…"}</p>
-          <a href="/__review/">Review controls</a>
+          <a
+            data-sx-feature="sales_xray_fixture_preview_main_review_controls"
+            href="/__review/"
+          >
+            Review controls
+          </a>
         </section>
       </AcquisitionShell>
     );
@@ -199,16 +215,31 @@ export function SalesXrayFixturePreview({
             </div>
             <div className={styles.reviewNavigationLinks}>
               {frame.navigation.previousUrl ? (
-                <a href={frame.navigation.previousUrl}>Previous state</a>
+                <a
+                  data-sx-feature="sales_xray_fixture_preview_main_previous_state"
+                  href={frame.navigation.previousUrl}
+                >
+                  Previous state
+                </a>
               ) : (
                 <span aria-disabled="true">Previous state</span>
               )}
               {frame.navigation.nextUrl ? (
-                <a href={frame.navigation.nextUrl}>Next state</a>
+                <a
+                  data-sx-feature="sales_xray_fixture_preview_main_next_state"
+                  href={frame.navigation.nextUrl}
+                >
+                  Next state
+                </a>
               ) : (
                 <span aria-disabled="true">Next state</span>
               )}
-              <a href="/__review/">All states</a>
+              <a
+                data-sx-feature="sales_xray_fixture_preview_main_all_states"
+                href="/__review/"
+              >
+                All states
+              </a>
             </div>
           </nav>
           <div className={styles.layout}>

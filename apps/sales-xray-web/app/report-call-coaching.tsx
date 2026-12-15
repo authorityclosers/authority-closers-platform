@@ -271,7 +271,11 @@ export function ReportCallCoaching(props: Props) {
         data-state="unavailable"
       >
         <p>{REPORT_COACHING.unavailable}</p>
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+        <button
+          data-sx-feature="report_call_coaching_attempt"
+          type="button"
+          onClick={() => setAttempt((n) => n + 1)}
+        >
           {REPORT_COACHING.retry}
         </button>
       </div>
@@ -393,6 +397,7 @@ function CanonicalCallCoaching({
         />
         <div className={styles.links}>
           <Link
+            data-sx-feature="report_call_coaching_open_full"
             prefetch={false}
             className={kitStyles.button}
             data-variant="primary"
@@ -402,6 +407,7 @@ function CanonicalCallCoaching({
           </Link>
           {look.acrossCalls ? (
             <Link
+              data-sx-feature="report_call_coaching_mine_across"
               prefetch={false}
               className={kitStyles.button}
               href={skill ? `/coaching?focus=${skill}` : "/coaching"}
@@ -441,6 +447,7 @@ function RetainedCallCoaching({
     <div className={styles.links}>
       {fullCall ? (
         <Link
+          data-sx-feature="report_call_coaching_open_full"
           prefetch={false}
           className={kitStyles.button}
           data-variant="primary"
@@ -451,6 +458,7 @@ function RetainedCallCoaching({
       ) : null}
       {look.acrossCalls ? (
         <Link
+          data-sx-feature="report_call_coaching_mine_across"
           prefetch={false}
           className={kitStyles.button}
           href={
@@ -477,6 +485,7 @@ function RetainedCallCoaching({
             <div className={coachingStyles.answers}>
               {REPORT_SKILLS.map(([id, label]) => (
                 <Link
+                  data-sx-feature="report_call_coaching_open"
                   key={id}
                   prefetch={false}
                   className={coachingStyles.answer}

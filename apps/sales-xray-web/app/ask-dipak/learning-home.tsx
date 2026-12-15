@@ -105,7 +105,12 @@ export function LearningHome({
         <h2>Hey! Dipak this side.</h2>
         <p lang="hi">आज किस चीज़ में मदद चाहिए?</p>
         <p className={css.hint}>AI mentor based on Dipak’s approved material</p>
-        <button type="button" className={css.readMore} onClick={onAbout}>
+        <button
+          data-sx-feature="askdipak_learning_home_read_more"
+          type="button"
+          className={css.readMore}
+          onClick={onAbout}
+        >
           Read more
         </button>
       </div>
@@ -126,6 +131,7 @@ export function LearningHome({
             {pinned.map((skill) => (
               <li key={skill.question_id}>
                 <button
+                  data-sx-feature="askdipak_learning_home_lesson_open"
                   type="button"
                   onClick={() => go({ kind: "lesson", id: skill.question_id })}
                 >
@@ -161,6 +167,7 @@ export function LearningHome({
           {CATEGORIES.map((category) => {
             return (
               <button
+                data-sx-feature="askdipak_learning_home_category_open"
                 key={category.id}
                 type="button"
                 className={`${css.mentorTopic} ${ad[toneOfCategory(category.id)]}`}
@@ -186,6 +193,7 @@ export function LearningHome({
         {challenge && (
           <div className={css.mentorChallenge}>
             <button
+              data-sx-feature="askdipak_learning_home_daily_2_minute_challenge"
               type="button"
               onClick={() => go({ kind: "lesson", id: "PB03" })}
             >
@@ -198,6 +206,7 @@ export function LearningHome({
               </span>
             </button>
             <button
+              data-sx-feature="askdipak_learning_home_dismiss_daily_challenge"
               type="button"
               className={css.mentorDismiss}
               aria-label="Dismiss daily challenge"
@@ -209,6 +218,7 @@ export function LearningHome({
         )}
         <div className={css.mentorActions}>
           <button
+            data-sx-feature="askdipak_learning_home_start_training"
             type="button"
             onClick={() => go({ kind: "lesson", id: "PG01" })}
           >
@@ -216,6 +226,7 @@ export function LearningHome({
             Start training
           </button>
           <button
+            data-sx-feature="askdipak_learning_home_start_roleplay"
             type="button"
             disabled={busy}
             onClick={() =>
@@ -225,7 +236,11 @@ export function LearningHome({
             <MessageCircle size={20} aria-hidden="true" />
             Start roleplay
           </button>
-          <button type="button" onClick={() => go({ kind: "missions" })}>
+          <button
+            data-sx-feature="askdipak_learning_home_missions_open"
+            type="button"
+            onClick={() => go({ kind: "missions" })}
+          >
             <Target size={20} aria-hidden="true" />
             <span className={css.mentorActionWords}>
               My missions
@@ -234,6 +249,7 @@ export function LearningHome({
           </button>
           {recent && (
             <button
+              data-sx-feature="askdipak_learning_home_continue_learning"
               type="button"
               disabled={busy}
               onClick={() => onResume(recent.id)}
@@ -242,30 +258,46 @@ export function LearningHome({
               Continue learning
             </button>
           )}
-          <button type="button" onClick={() => go({ kind: "saved" })}>
+          <button
+            data-sx-feature="askdipak_learning_home_saved_lessons"
+            type="button"
+            onClick={() => go({ kind: "saved" })}
+          >
             <Bookmark size={20} aria-hidden="true" />
             Saved lessons
           </button>
-          <button type="button" onClick={onSaved}>
+          <button
+            data-sx-feature="askdipak_learning_home_saved_answers"
+            type="button"
+            onClick={onSaved}
+          >
             <Bookmark size={20} aria-hidden="true" />
             Saved answers
           </button>
-          <a href="/growth">
+          <a data-sx-feature="askdipak_learning_home_my_growth" href="/growth">
             <ChartNoAxesColumn size={20} aria-hidden="true" />
             My growth
           </a>
-          <button type="button" onClick={() => go({ kind: "search" })}>
+          <button
+            data-sx-feature="askdipak_learning_home_search_lessons"
+            type="button"
+            onClick={() => go({ kind: "search" })}
+          >
             <Search size={20} aria-hidden="true" />
             Search lessons
           </button>
           {report && (
-            <a href={`/analysis/calls/${encodeURIComponent(report)}`}>
+            <a
+              data-sx-feature="askdipak_learning_home_from_your_last_call"
+              href={`/analysis/calls/${encodeURIComponent(report)}`}
+            >
               <MessageCircle size={20} aria-hidden="true" />
               From your last call
             </a>
           )}
         </div>
         <button
+          data-sx-feature="askdipak_learning_home_all_practice_formats"
           type="button"
           className={css.mentorMore}
           aria-expanded={formats}
@@ -278,6 +310,7 @@ export function LearningHome({
           <div className={css.practiceFormats} aria-label="Practice formats">
             {PRACTICE_FORMATS.map(([label, question]) => (
               <button
+                data-sx-feature="askdipak_learning_home_ask"
                 key={label}
                 type="button"
                 disabled={busy}
@@ -287,18 +320,24 @@ export function LearningHome({
               </button>
             ))}
             <button
+              data-sx-feature="askdipak_learning_home_lesson_open"
               type="button"
               onClick={() => go({ kind: "lesson", id: "PB03" })}
             >
               Listen and identify · lesson text
             </button>
             <button
+              data-sx-feature="askdipak_learning_home_scenario_and_three"
               type="button"
               onClick={() => go({ kind: "lesson", id: "PB03" })}
             >
               Scenario and three choices
             </button>
-            <button type="button" onClick={() => go({ kind: "missions" })}>
+            <button
+              data-sx-feature="askdipak_learning_home_real_call_challenge"
+              type="button"
+              onClick={() => go({ kind: "missions" })}
+            >
               Real-call challenge
             </button>
           </div>
@@ -341,6 +380,7 @@ export function LearningHome({
           ] as const
         ).map(({ Icon, title, hindi, ask }) => (
           <button
+            data-sx-feature="askdipak_learning_home_ask"
             key={title}
             type="button"
             disabled={busy}

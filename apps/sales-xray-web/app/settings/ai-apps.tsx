@@ -121,7 +121,9 @@ function PlanPanel() {
         <p className={styles.planNote}>
           {pays ? (
             <PurchaseGate fallback={ASK_OWNER}>
-              <a href="/plans">See plans</a>
+              <a data-sx-feature="settings_ai_apps_see_plans" href="/plans">
+                See plans
+              </a>
             </PurchaseGate>
           ) : (
             ASK_OWNER
@@ -152,6 +154,8 @@ function ConnectPanel() {
           />
         </div>
         <Segmented
+          data-sx-feature="settings_ai_apps_which_app"
+          telemetryValues={["chatgpt", "claude", "other"]}
           items={HOSTS}
           value={host}
           onChange={setHost}
@@ -278,6 +282,7 @@ export function AiAppsSection() {
               <small>Ask ChatGPT or Claude about your calls and leads.</small>
             </span>
             <button
+              data-sx-feature="settings_ai_apps_connect_an_ai_app"
               type="button"
               className={family.primary}
               onClick={() =>
@@ -318,6 +323,7 @@ export function AiAppsSection() {
                 ]}
                 end={
                   <Button
+                    data-sx-feature="settings_ai_app_disconnect_open"
                     variant="secondary"
                     className={styles.disconnect}
                     aria-label={`Disconnect ${app.name}`}
@@ -338,6 +344,7 @@ export function AiAppsSection() {
       <AiWritesPanel />
       <ConnectPanel />
       <Dialog
+        data-sx-feature="settings_ai_apps_dialog"
         open={leaving !== null}
         title={leaving ? `Disconnect ${leaving.name}?` : "Disconnect"}
         description="It stops reading your Sales X-Ray at once. You can connect it again later."
@@ -345,6 +352,7 @@ export function AiAppsSection() {
         actions={
           <>
             <Button
+              data-sx-feature="settings_ai_apps_keep_it"
               variant="secondary"
               onClick={() => setLeaving(null)}
               disabled={busy}
@@ -352,6 +360,7 @@ export function AiAppsSection() {
               Keep it
             </Button>
             <Button
+              data-sx-feature="settings_ai_app_disconnect_confirm"
               variant="primary"
               onClick={() => (leaving ? disconnect(leaving) : undefined)}
               disabled={busy}

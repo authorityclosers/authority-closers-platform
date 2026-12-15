@@ -31,6 +31,7 @@ import {
   CHANNELS,
   CHATS_PATH,
   isUnread,
+  filterThreads,
   NO_FILTER,
   sameThread,
   readSla,
@@ -215,6 +216,7 @@ export function ChatsRoute() {
       <AcquisitionShell authenticated active="chats">
         {error.status === 403 ? (
           <Empty
+            data-sx-feature="chats_route_set_up_an_organisation_open"
             icon={Building2}
             title="Chats work inside an organisation"
             text={
@@ -234,6 +236,7 @@ export function ChatsRoute() {
           />
         ) : (
           <Empty
+            data-sx-feature="chats_route_try_again_open"
             icon={MessagesSquare}
             title="Your chats didn't load"
             text={error.message}
@@ -304,6 +307,12 @@ export function ChatsRoute() {
                 showScopes={showScopes}
                 counts={{ waiting }}
                 channels={channels}
+                resultCount={
+                  filter.search.trim()
+                    ? filterThreads(threads, filter, me?.person_id ?? personId)
+                        .length
+                    : undefined
+                }
               />
               <ThreadList
                 threads={threads}

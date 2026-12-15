@@ -103,6 +103,7 @@ function MeasurementChart({
         </text>
       </svg>
       <input
+        data-sx-feature="recording_measurements_measurement_chart_cursor"
         type="range"
         min="0"
         max={points.length - 1}
@@ -137,6 +138,7 @@ function MeasurementContent({
         <label className={styles.select}>
           {copy.channel}
           <Picker
+            data-sx-feature="recording_measurements_measurement_channel"
             title={copy.channel}
             className={styles.channelPicker}
             value={String(channelIndex)}
@@ -178,6 +180,9 @@ function MeasurementContent({
         aria-label={copy.measurement}
       >
         <button
+          data-sx-feature="recording_measurements_kind_select"
+          data-sx-kind="change"
+          data-sx-value="dbfs"
           type="button"
           aria-pressed={kind === "dbfs"}
           onClick={() => setKind("dbfs")}
@@ -185,6 +190,9 @@ function MeasurementContent({
           {copy.soundLevel}
         </button>
         <button
+          data-sx-feature="recording_measurements_kind_select"
+          data-sx-kind="change"
+          data-sx-value="f0_hz"
           type="button"
           aria-pressed={kind === "f0_hz"}
           onClick={() => setKind("f0_hz")}
@@ -266,7 +274,7 @@ export function RecordingMeasurements({
       className={styles.panel}
       onToggle={(event) => setExpanded(event.currentTarget.open)}
     >
-      <summary>
+      <summary data-sx-feature="recording_measurements_main_expand">
         <AudioLines size={18} aria-hidden="true" />
         <span>
           {copy.title}
@@ -279,6 +287,7 @@ export function RecordingMeasurements({
           <div role="status">
             <p>{copy.error}</p>
             <button
+              data-sx-feature="recording_measurements_main_state"
               type="button"
               className="text-button"
               onClick={() => {

@@ -56,6 +56,7 @@ function CopyValue({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
+      data-sx-feature="apps_copy_value_copied"
       type="button"
       className={styles.copy}
       aria-label={`Copy ${label}`}
@@ -315,7 +316,11 @@ export function AppsView({ android }: { android: AndroidRelease }) {
   return (
     <main className={styles.page} data-apps-page="">
       <header className={styles.top}>
-        <Link className={styles.brand} href="/">
+        <Link
+          data-sx-feature="apps_main_sales_x_ray"
+          className={styles.brand}
+          href="/"
+        >
           Sales X-Ray
         </Link>
       </header>
@@ -356,6 +361,7 @@ export function AppsView({ android }: { android: AndroidRelease }) {
                 app from Play; the file stays for people without a Play invite. */}
             <div className={styles.get}>
               <a
+                data-sx-feature="apps_main_download"
                 className={`${styles.download} ${styles.play}`}
                 href={PLAY.url}
               >
@@ -367,13 +373,18 @@ export function AppsView({ android }: { android: AndroidRelease }) {
               <UnsentBeforeSwitch />
             </p>
             <details className={styles.fallback}>
-              <summary>{PLAY.file}</summary>
+              <summary data-sx-feature="apps_main_file">{PLAY.file}</summary>
               <p className={styles.small}>
                 {facts.length ? facts.join(" · ") : "Newest build"}
               </p>
               <>
                 <div className={styles.get}>
-                  <a className={styles.download} href={android.url} download>
+                  <a
+                    data-sx-feature="apps_main_download_for_android"
+                    className={styles.download}
+                    href={android.url}
+                    download
+                  >
                     <Download size={20} aria-hidden="true" />
                     Download for Android
                   </a>
@@ -395,7 +406,9 @@ export function AppsView({ android }: { android: AndroidRelease }) {
 
                 {android.sha256 ? (
                   <details className={styles.check}>
-                    <summary>Check the file (SHA-256)</summary>
+                    <summary data-sx-feature="apps_main_check_the_file_sha">
+                      Check the file (SHA-256)
+                    </summary>
                     <p>
                       <code>{android.sha256}</code>
                       <CopyValue value={android.sha256} label="SHA-256" />
@@ -458,7 +471,9 @@ export function AppsView({ android }: { android: AndroidRelease }) {
           ))}
         </ul>
         <details className={styles.check}>
-          <summary>Installing on Windows, when it&apos;s ready</summary>
+          <summary data-sx-feature="apps_main_expand">
+            Installing on Windows, when it&apos;s ready
+          </summary>
           <div className={styles.windowsHelp}>
             <SmartScreenPrompt />
             <p>
@@ -472,9 +487,15 @@ export function AppsView({ android }: { android: AndroidRelease }) {
       </section>
 
       <footer className={styles.footer}>
-        <Link href="/privacy">Privacy</Link>
-        <Link href="/terms">Terms</Link>
-        <Link href="/contact">Contact</Link>
+        <Link data-sx-feature="apps_main_privacy" href="/privacy">
+          Privacy
+        </Link>
+        <Link data-sx-feature="apps_main_terms" href="/terms">
+          Terms
+        </Link>
+        <Link data-sx-feature="apps_main_contact" href="/contact">
+          Contact
+        </Link>
       </footer>
     </main>
   );

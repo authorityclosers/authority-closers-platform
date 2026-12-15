@@ -283,6 +283,7 @@ export function SignInEmails({
           {row.removable && row.id ? (
             <div className={styles.rowControl}>
               <button
+                data-sx-feature="settings_signin_emails_remove"
                 type="button"
                 className={row.pending ? styles.secondary : styles.danger}
                 disabled={busy !== null}
@@ -315,6 +316,7 @@ export function SignInEmails({
         {atLimit || step.state !== "closed" ? null : (
           <div className={styles.rowControl}>
             <button
+              data-sx-feature="settings_signin_emails_add"
               type="button"
               className={`${styles.secondary} ${local.connect}`}
               disabled={busy !== null}
@@ -337,6 +339,7 @@ export function SignInEmails({
           <label>
             <span>Email address</span>
             <input
+              data-sx-feature="settings_signin_emails_email"
               type="email"
               inputMode="email"
               autoComplete="email"
@@ -353,6 +356,8 @@ export function SignInEmails({
           ) : null}
           <div className={styles.actions}>
             <button
+              data-sx-feature="settings_signin_emails_send_code"
+              data-sx-kind="submit"
               type="submit"
               className={styles.primary}
               disabled={busy !== null}
@@ -360,6 +365,7 @@ export function SignInEmails({
               {busy === "send" ? "Sending…" : "Send code"}
             </button>
             <button
+              data-sx-feature="settings_signin_emails_cancel"
               type="button"
               className={styles.secondary}
               onClick={() => {
@@ -381,6 +387,7 @@ export function SignInEmails({
           <label>
             <span>{`Code sent to ${step.email}`}</span>
             <input
+              data-sx-feature="settings_signin_emails_code"
               inputMode="numeric"
               autoComplete="one-time-code"
               pattern="[0-9]*"
@@ -402,6 +409,8 @@ export function SignInEmails({
           ) : null}
           <div className={styles.actions}>
             <button
+              data-sx-feature="settings_signin_emails_add_email"
+              data-sx-kind="submit"
               type="submit"
               className={styles.primary}
               disabled={busy !== null}
@@ -409,6 +418,7 @@ export function SignInEmails({
               {busy === "confirm" ? "Checking…" : "Add email"}
             </button>
             <button
+              data-sx-feature="settings_signin_emails_send_code"
               type="button"
               className={styles.secondary}
               disabled={busy !== null}

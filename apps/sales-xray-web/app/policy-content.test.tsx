@@ -173,7 +173,9 @@ for (const slug of policyRoutes) {
     const markup = renderToStaticMarkup(
       <PolicyPage slug={slug} pricingPlans={samplePlans} />,
     );
-    expect(markup).toMatchSnapshot();
+    expect(
+      markup.replace(/ data-sx-(?:feature|value|kind)="[^"]*"/g, ""),
+    ).toMatchSnapshot();
     expect(markup).toContain('href="/pricing"');
     expect(markup).toContain('href="/terms"');
     expect(markup).toContain('href="/privacy"');
@@ -297,8 +299,10 @@ it("explains how to delete data, including leads from Meta lead forms", () => {
   expect(page).toContain("If you own an organisation");
   expect(page).toContain("If you signed in with Facebook");
   expect(page).toContain("remove Sales Xray Sign-in");
-  expect(privacy).toContain('see <a href="/data-deletion">/data-deletion</a>');
-  expect(page).toContain('<a href="/privacy">/privacy</a>');
+  expect(privacy).toMatch(
+    /see <a [^>]*href="\/data-deletion"[^>]*>\/data-deletion<\/a>/,
+  );
+  expect(page).toMatch(/<a [^>]*href="\/privacy"[^>]*>\/privacy<\/a>/);
 });
 
 // Owner, 16 Oct 2026: "2 days deadline for this to be completed" (deletion

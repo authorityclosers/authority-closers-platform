@@ -393,6 +393,7 @@ export function ReportHeader({
               <span data-report-lead="">
                 <UserRound size={14} aria-hidden="true" />
                 <Link
+                  data-sx-feature="report_header_link_open"
                   className={pinned.lead}
                   href={leadLink(lead.leadId)}
                   aria-label={`Open lead ${displayName(lead.name)}`}
@@ -428,12 +429,17 @@ export function ReportHeader({
           {/* The lead's page opens from its name in the facts row: no second
               button for it (simplify pass, owner approved 2 Nov 2026). */}
           {!claimed && (
-            <Link className={styles.reportAction} href="/login">
+            <Link
+              data-sx-feature="report_header_sign_in_to_save"
+              className={styles.reportAction}
+              href="/login"
+            >
               Sign in to save
             </Link>
           )}
           {onOpenTranscript ? (
             <button
+              data-sx-feature="report_header_open_transcript_reader"
               type="button"
               className={`${styles.reportAction} ${pinned.action}`}
               onClick={onOpenTranscript}
@@ -457,6 +463,7 @@ export function ReportHeader({
             }}
           >
             <summary
+              data-sx-feature="report_header_more_report_actions"
               className={`${styles.reportAction} ${pinned.action}`}
               aria-label="More report actions"
               title="More report actions"
@@ -466,6 +473,7 @@ export function ReportHeader({
             <div className={styles.reportMenu}>
               {onOpenTranscript ? (
                 <button
+                  data-sx-feature="report_header_transcript"
                   type="button"
                   onClick={(event) => {
                     closeMenu(event);
@@ -478,6 +486,7 @@ export function ReportHeader({
               ) : null}
               {canRename ? (
                 <button
+                  data-sx-feature="report_header_rename_call"
                   type="button"
                   disabled={busy}
                   onClick={(event) => {
@@ -490,6 +499,7 @@ export function ReportHeader({
                 </button>
               ) : null}
               <button
+                data-sx-feature="report_header_download_report"
                 type="button"
                 disabled={busy || !canDownload}
                 onClick={(event) => {
@@ -502,6 +512,7 @@ export function ReportHeader({
                 <small className={pinned.fileType}>.docx</small>
               </button>
               <button
+                data-sx-feature="report_header_copied"
                 type="button"
                 onClick={async () => {
                   const url = new URL(window.location.href);
@@ -530,6 +541,7 @@ export function ReportHeader({
                 </p>
               )}
               <button
+                data-sx-feature="report_header_analyse_another_call"
                 type="button"
                 disabled={busy}
                 onClick={(event) => {
@@ -541,7 +553,7 @@ export function ReportHeader({
                 Analyse another call
               </button>
               <details className={styles.reportAbout}>
-                <summary>
+                <summary data-sx-feature="report_header_about_this_report">
                   <ShieldCheck size={16} aria-hidden="true" />
                   About this report
                 </summary>
@@ -556,7 +568,10 @@ export function ReportHeader({
                 </p>
                 <p>
                   Need the call removed?{" "}
-                  <a href="mailto:admin@authorityclosers.com?subject=Sales%20Xray%20deletion%20request">
+                  <a
+                    data-sx-feature="report_header_contact_the_ac_team"
+                    href="mailto:admin@authorityclosers.com?subject=Sales%20Xray%20deletion%20request"
+                  >
                     Contact the AC team.
                   </a>
                 </p>
@@ -568,6 +583,7 @@ export function ReportHeader({
                     aria-hidden="true"
                   />
                   <button
+                    data-sx-feature="report_header_delete_call"
                     type="button"
                     className={styles.reportMenuSupport}
                     data-tone="danger"

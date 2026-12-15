@@ -145,7 +145,10 @@ function Stages({
           const count = pipeline[kind] ?? 0;
           return (
             <li key={kind} data-kind={kind}>
-              <Link href={`/leads?tab=all&stage=${kind}${where}`}>
+              <Link
+                data-sx-feature="home_stuck_funnel_leads_open"
+                href={`/leads?tab=all&stage=${kind}${where}`}
+              >
                 <span className={styles.stageHead}>
                   <span>{word(kind)}</span>
                   <strong>{count}</strong>
@@ -167,6 +170,7 @@ function Stages({
       </ul>
       {insight ? (
         <Link
+          data-sx-feature="home_stuck_funnel_leads_open"
           className={styles.action}
           href={`/leads?tab=all&stage=${insight.kind}${where}`}
         >
@@ -208,11 +212,13 @@ export function StuckFunnel({
       </div>
       {several(pipes) && inPipeline ? (
         <Segmented
+          data-sx-feature="home_stuck_funnel_pipeline"
           label="Pipeline"
           value={inPipeline}
           onChange={setPicked}
           items={pipes.pipelines.map((item) => ({
             key: item.key,
+            telemetryValue: "custom",
             label: item.name,
           }))}
         />

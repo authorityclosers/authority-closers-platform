@@ -144,6 +144,9 @@ export function MarkupEditor({
     <div className={styles.markup}>
       <div className={styles.markupTools} role="toolbar" aria-label="Mark up">
         <button
+          data-sx-feature="feedback_bug_markup_draw"
+          data-sx-kind="change"
+          data-sx-value="draw"
           type="button"
           className={styles.chip}
           aria-pressed={tool === "draw"}
@@ -153,6 +156,9 @@ export function MarkupEditor({
           Draw
         </button>
         <button
+          data-sx-feature="feedback_bug_markup_blur"
+          data-sx-kind="change"
+          data-sx-value="blur"
           type="button"
           className={styles.chip}
           aria-pressed={tool === "blur"}
@@ -162,6 +168,7 @@ export function MarkupEditor({
           Blur
         </button>
         <button
+          data-sx-feature="feedback_bug_markup_undo"
           type="button"
           className={styles.chip}
           disabled={steps === 0}
@@ -244,8 +251,15 @@ export function MarkupEditor({
         />
       </div>
       <div className={styles.markupActions}>
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button variant="primary" disabled={!ready} onClick={finish}>
+        <Button data-sx-feature="feedback_bug_markup_cancel" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button
+          data-sx-feature="feedback_bug_markup_use_this_picture"
+          variant="primary"
+          disabled={!ready}
+          onClick={finish}
+        >
           Use this picture
         </Button>
       </div>

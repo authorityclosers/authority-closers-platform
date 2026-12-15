@@ -114,6 +114,7 @@ function Tools({ view, open }: { view: AskView; open: Open }) {
   return (
     <div className={styles.deskTools}>
       <button
+        data-sx-feature="askdipak_ask_dipak_search_tool"
         type="button"
         className={styles.tool}
         aria-label={COPY.searchTool}
@@ -122,6 +123,7 @@ function Tools({ view, open }: { view: AskView; open: Open }) {
         <AskIcon name="search" size={22} />
       </button>
       <button
+        data-sx-feature="askdipak_ask_dipak_saved_tool"
         type="button"
         className={styles.tool}
         aria-label={COPY.savedTool}
@@ -335,6 +337,9 @@ function SearchScreen({
       <label className={styles.searchField} htmlFor={field}>
         <AskIcon name="search" size={21} />
         <input
+          data-sx-feature="askdipak_lessons_search"
+          data-sx-search=""
+          data-sx-results={results.length}
           ref={inputRef}
           id={field}
           type="search"
@@ -469,6 +474,9 @@ function SavedScreen({
       >
         {(["progress", "saved"] as const).map((key) => (
           <button
+            data-sx-feature="askdipak_ask_dipak_pane"
+            data-sx-kind="change"
+            data-sx-value={key === "progress" ? "progress" : "saved"}
             key={key}
             type="button"
             role="tab"
@@ -509,6 +517,7 @@ function SavedScreen({
               <strong>Couldn&rsquo;t open your saved lessons</strong>
               Check your connection, then try again.
               <button
+                data-sx-feature="askdipak_ask_dipak_try_again"
                 type="button"
                 className={`${styles.smallBtn} ${styles.primary}`}
                 onClick={() => void loadProgress()}
@@ -615,7 +624,7 @@ export function AskDipakView({
             {/* The full lesson library, one row in the menu like ChatGPT's
                 Library (owner, 12 Dec 2026). */}
             <details className={chatCss.library}>
-              <summary>
+              <summary data-sx-feature="askdipak_ask_dipak_lesson_library">
                 <LibraryBig size={20} aria-hidden="true" />
                 Lesson library
                 <ChevronDown size={18} aria-hidden="true" />

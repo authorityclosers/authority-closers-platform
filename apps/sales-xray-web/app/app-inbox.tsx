@@ -225,6 +225,7 @@ export function AppInbox({
               </small>
             </span>
             <button
+              data-sx-feature="shell_inbox_app_add"
               type="button"
               className={styles.add}
               disabled={disabled || busy !== null}
@@ -233,6 +234,7 @@ export function AppInbox({
               {busy === upload.id ? "Loading…" : "Add"}
             </button>
             <button
+              data-sx-feature="shell_inbox_app_discard"
               type="button"
               className={styles.discard}
               aria-label={`Discard ${upload.title ?? upload.fileName}`}

@@ -164,6 +164,7 @@ export function PlanOverview({
   const heroButton =
     low && topUp ? (
       <button
+        data-sx-feature="settings_plan_overview_add_minutes"
         type="button"
         className={family.primary}
         disabled={busy}
@@ -172,7 +173,11 @@ export function PlanOverview({
         Add minutes
       </button>
     ) : purchasesAllowed ? (
-      <Link className={family.primary} href="/plans">
+      <Link
+        data-sx-feature="settings_plan_overview_plans_open"
+        className={family.primary}
+        href="/plans"
+      >
         {current ? "Change plan" : "Choose a plan"}
       </Link>
     ) : null;
@@ -257,6 +262,7 @@ export function PlanOverview({
       <div className={styles.rows}>
         {used.length ? (
           <button
+            data-sx-feature="settings_plan_overview_minutes_by_person"
             type="button"
             className={`${family.card} ${family.row} ${styles.rowCard}`}
             onClick={() => setOpen("people")}
@@ -302,6 +308,7 @@ export function PlanOverview({
               <span />
             ) : (
               <button
+                data-sx-feature="settings_plan_overview_add"
                 type="button"
                 className={family.outline}
                 disabled={busy}
@@ -317,6 +324,7 @@ export function PlanOverview({
 
         {documents && purchasesAllowed ? (
           <button
+            data-sx-feature="settings_plan_overview_invoices"
             type="button"
             className={`${family.card} ${family.row} ${styles.rowCard}`}
             onClick={() => setOpen("invoices")}
@@ -343,6 +351,7 @@ export function PlanOverview({
 
         {seesSeats ? (
           <button
+            data-sx-feature="settings_plan_overview_seats"
             type="button"
             className={`${family.card} ${family.row} ${styles.rowCard}`}
             onClick={() => setOpen("seats")}
@@ -390,6 +399,7 @@ export function PlanOverview({
             </p>
             <div className={family.heroActions}>
               <button
+                data-sx-feature="settings_plan_overview_keep_renewal"
                 type="button"
                 className={family.neutral}
                 disabled={busy}
@@ -398,6 +408,7 @@ export function PlanOverview({
                 Keep renewal
               </button>
               <button
+                data-sx-feature="settings_plan_overview_yes_stop_renewal"
                 type="button"
                 className={family.dangerText}
                 disabled={busy || !onCancel}
@@ -409,6 +420,7 @@ export function PlanOverview({
           </div>
         ) : (
           <button
+            data-sx-feature="settings_plan_overview_cancel_renewal"
             type="button"
             className={family.dangerText}
             disabled={busy || status !== "ready" || !onCancel}
@@ -420,6 +432,7 @@ export function PlanOverview({
       ) : null}
 
       <Sheet
+        data-sx-feature="settings_plan_overview_minutes_by_person_sheet"
         open={open === "people"}
         onClose={() => setOpen(null)}
         title="Minutes by person"
@@ -442,6 +455,7 @@ export function PlanOverview({
       </Sheet>
 
       <Sheet
+        data-sx-feature="settings_plan_overview_invoices_sheet"
         open={open === "invoices"}
         onClose={() => setOpen(null)}
         title="Invoices"
@@ -464,12 +478,20 @@ export function PlanOverview({
                   </span>
                   <span className={family.chips}>
                     {document.invoiceHref ? (
-                      <a className={family.link} href={document.invoiceHref}>
+                      <a
+                        data-sx-feature="settings_plan_overview_invoice"
+                        className={family.link}
+                        href={document.invoiceHref}
+                      >
                         Invoice
                       </a>
                     ) : null}
                     {document.receiptHref ? (
-                      <a className={family.link} href={document.receiptHref}>
+                      <a
+                        data-sx-feature="settings_plan_overview_receipt"
+                        className={family.link}
+                        href={document.receiptHref}
+                      >
                         Receipt
                       </a>
                     ) : null}
@@ -493,6 +515,7 @@ export function PlanOverview({
       </Sheet>
 
       <Sheet
+        data-sx-feature="settings_plan_overview_seats_sheet"
         open={open === "seats"}
         onClose={() => setOpen(null)}
         title="Seats"

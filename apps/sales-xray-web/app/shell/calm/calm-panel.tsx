@@ -175,6 +175,7 @@ function Recents({
           const Icon = RECENT_ICONS[recent.kind] ?? FileText;
           return (
             <ScreenLink
+              data-sx-feature="shell_recents_item_open"
               key={recent.href}
               className={styles.row}
               href={recent.href}
@@ -226,6 +227,7 @@ function Row({
   if (item.action === "add-lead" && onAddLead)
     return (
       <button
+        data-sx-feature="shell_calm_add_lead"
         type="button"
         className={styles.row}
         data-calm-row={`${section}:${item.key}`}
@@ -236,6 +238,7 @@ function Row({
     );
   return (
     <ScreenLink
+      data-sx-feature="shell_section_item_open"
       className={styles.row}
       href={item.href}
       // Mounted with its area: no burst of prefetches on the press.
@@ -341,6 +344,7 @@ export function CalmPanel({
       {setupHref ? (
         <div className={styles.panelFoot}>
           <ScreenLink
+            data-sx-feature="shell_calm_setup_guide"
             className={styles.setup}
             href={setupHref}
             prefetch={false}

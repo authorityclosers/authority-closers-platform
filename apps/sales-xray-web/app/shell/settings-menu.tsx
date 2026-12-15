@@ -170,12 +170,18 @@ function Row({
   );
   if (href)
     return (
-      <Link href={href} className={styles.row} onClick={onClick}>
+      <Link
+        data-sx-feature="shell_settings_menu_click"
+        href={href}
+        className={styles.row}
+        onClick={onClick}
+      >
         {inside}
       </Link>
     );
   return (
     <button
+      data-sx-feature="shell_settings_menu_click"
       type="button"
       className={styles.row}
       onClick={onClick}
@@ -461,6 +467,7 @@ export function SettingsMenu({
     <nav className={styles.goTo} aria-label="More pages">
       {goTo.map((item) => (
         <Link
+          data-sx-feature="shell_settings_menu_close"
           key={item.href}
           href={item.href}
           className={styles.tile}
@@ -473,6 +480,7 @@ export function SettingsMenu({
       ))}
       {openPhoneCalls ? (
         <button
+          data-sx-feature="shell_settings_menu_calls_on_this_phone"
           type="button"
           className={styles.tile}
           onClick={() => {
@@ -488,6 +496,7 @@ export function SettingsMenu({
       ) : null}
       {phoneApp ? (
         <button
+          data-sx-feature="shell_settings_menu_phone_setup"
           type="button"
           className={styles.tile}
           onClick={() => {
@@ -539,6 +548,7 @@ export function SettingsMenu({
         </span>
         {phone && theme ? (
           <button
+            data-sx-feature="shell_settings_menu_quick"
             type="button"
             className={styles.quick}
             aria-label={dark ? "Switch to light" : "Switch to dark"}
@@ -554,6 +564,7 @@ export function SettingsMenu({
         ) : null}
         {phone ? (
           <button
+            data-sx-feature="shell_settings_menu_report_a_bug"
             type="button"
             className={styles.quick}
             onClick={() => {
@@ -567,6 +578,7 @@ export function SettingsMenu({
           </button>
         ) : null}
         <button
+          data-sx-feature="shell_settings_menu_sign_out"
           type="button"
           className={styles.logOut}
           data-log-out=""
@@ -590,6 +602,7 @@ export function SettingsMenu({
             {insights && currentWorkspace ? (
               <li className={styles.orgItem}>
                 <Link
+                  data-sx-feature="shell_settings_menu_organisation_open"
                   href="/organisation"
                   className={styles.orgCard}
                   onClick={onClose}
@@ -616,6 +629,7 @@ export function SettingsMenu({
                 Dec 2026: the rows' starts and icons didn't line up). */}
             {managesLeads ? (
               <ActionRow
+                data-sx-feature="shell_settings_menu_who_gets_new_leads"
                 icon={<Percent size={18} />}
                 title="Who gets new leads"
                 note={splitNote ?? SPLIT_LINE_UNKNOWN}
@@ -629,6 +643,7 @@ export function SettingsMenu({
               )
               .map((item) => (
                 <ActionRow
+                  data-sx-feature="shell_settings_menu_close"
                   key={item.href}
                   icon={item.icon}
                   title={item.label}
@@ -647,6 +662,7 @@ export function SettingsMenu({
           <ActionList label="Your settings">
             {yours.map((item) => (
               <ActionRow
+                data-sx-feature="shell_settings_menu_close"
                 key={item.href}
                 icon={item.icon}
                 title={item.label}
@@ -784,6 +800,7 @@ export function SettingsMenu({
   const news = (
     <>
       <button
+        data-sx-feature="shell_settings_menu_view"
         type="button"
         className={styles.back}
         onClick={() => setView("main")}
@@ -837,6 +854,7 @@ export function SettingsMenu({
   if (phone)
     return (
       <Sheet
+        data-sx-feature="shell_settings_menu_you_sheet"
         open={open}
         onClose={onClose}
         title="You"
@@ -851,6 +869,7 @@ export function SettingsMenu({
   if (!open) return null;
   return createPortal(
     <div
+      data-sx-feature="shell_settings_account_menu_dialog"
       ref={card}
       className={styles.card}
       role="dialog"

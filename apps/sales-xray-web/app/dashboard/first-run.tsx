@@ -49,6 +49,7 @@ export function FirstRun({ team }: { team: FirstRunTeam }) {
       <ol className={styles.steps}>
         <li>
           <Link
+            data-sx-feature="home_setup_import_open"
             className={styles.step}
             prefetch={false}
             href="/leads?import=file"
@@ -63,6 +64,7 @@ export function FirstRun({ team }: { team: FirstRunTeam }) {
         <li>
           {team === "invite" ? (
             <Link
+              data-sx-feature="home_setup_team_open"
               className={styles.step}
               prefetch={false}
               href="/organisation?tab=team"
@@ -75,6 +77,7 @@ export function FirstRun({ team }: { team: FirstRunTeam }) {
             </Link>
           ) : team === "create" ? (
             <button
+              data-sx-feature="home_setup_organisation_create"
               type="button"
               className={styles.step}
               onClick={() =>
@@ -88,7 +91,12 @@ export function FirstRun({ team }: { team: FirstRunTeam }) {
               />
             </button>
           ) : (
-            <Link className={styles.step} prefetch={false} href="/analysis/new">
+            <Link
+              data-sx-feature="home_first_run_new_open"
+              className={styles.step}
+              prefetch={false}
+              href="/analysis/new"
+            >
               <Step
                 icon={<AudioLines size={20} />}
                 title="Analyse a call"
@@ -98,7 +106,12 @@ export function FirstRun({ team }: { team: FirstRunTeam }) {
           )}
         </li>
         <li>
-          <Link className={styles.step} prefetch={false} href="/leads">
+          <Link
+            data-sx-feature="home_first_run_leads_open"
+            className={styles.step}
+            prefetch={false}
+            href="/leads"
+          >
             <Step
               icon={<PhoneCall size={20} />}
               title="Make your first call"

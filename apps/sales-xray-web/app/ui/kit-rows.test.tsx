@@ -29,10 +29,15 @@ it("shows each tab's words and count, the chosen one selected, and changes on an
     root.render(
       <CountTabs
         label="Leads to show"
+        sxKeys={["to_call", "follow_ups", "all"]}
         items={[
           { key: "to_call", label: "To call", count: 128 },
           { key: "follow_ups", label: "Follow-ups", count: 12 },
           { key: "all", label: "All leads", count: null },
+          {
+            key: "Private.tag",
+            label: "Custom view",
+          },
         ]}
         value="to_call"
         onChange={onChange}
@@ -48,9 +53,17 @@ it("shows each tab's words and count, the chosen one selected, and changes on an
     "To call 128+",
     "Follow-ups 12",
     "All leads",
+    "Custom view",
+  ]);
+  expect(tabs.map((tab) => tab.getAttribute("data-sx-value"))).toEqual([
+    "to_call",
+    "follow_ups",
+    "all",
+    "custom",
   ]);
   expect(tabs.map((tab) => tab.getAttribute("aria-selected"))).toEqual([
     "true",
+    "false",
     "false",
     "false",
   ]);
@@ -88,6 +101,10 @@ it("presses the chosen chip with a check, keeps the end outside the scroll, and 
   expect(chips.map((chip) => chip.getAttribute("aria-pressed"))).toEqual([
     "true",
     "false",
+  ]);
+  expect(chips.map((chip) => chip.getAttribute("data-sx-value"))).toEqual([
+    "custom",
+    "custom",
   ]);
   expect(chips[0].querySelector("svg")).not.toBeNull();
   expect(chips[1].querySelector("svg")).toBeNull();

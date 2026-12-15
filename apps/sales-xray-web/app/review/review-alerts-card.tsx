@@ -114,6 +114,7 @@ export function ReviewAlertsCard() {
           : "Get an alert on this phone for each new call to review. Tap it to open the call."}
       </span>
       <button
+        data-sx-feature="review_alerts_card_turn_on"
         type="button"
         className={styles.alertsOn}
         disabled={state === "busy"}
@@ -122,6 +123,7 @@ export function ReviewAlertsCard() {
         {state === "busy" ? "Turning on…" : "Turn on alerts"}
       </button>
       <button
+        data-sx-feature="review_alerts_card_not_now"
         type="button"
         className={styles.alertsClose}
         aria-label="Not now"

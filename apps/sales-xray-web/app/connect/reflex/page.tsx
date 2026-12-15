@@ -83,6 +83,7 @@ export default function ReflexConnectPage() {
         {failed ? (
           <>
             <Empty
+              data-sx-feature="connect_reflex_try_again_open"
               icon={ArrowRight}
               title="Couldn't open Reflex"
               text="Try again when you're ready."
@@ -94,7 +95,11 @@ export default function ReflexConnectPage() {
                 },
               }}
             />
-            <Link className={styles.back} href="/dashboard">
+            <Link
+              data-sx-feature="connect_reflex_back_to_sales_x"
+              className={styles.back}
+              href="/dashboard"
+            >
               Back to Sales X-Ray
             </Link>
           </>

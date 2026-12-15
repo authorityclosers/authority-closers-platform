@@ -229,6 +229,7 @@ export function MissedAlert({
 
   return (
     <dialog
+      data-sx-feature="shell_missed_alert_scrim_dialog"
       ref={frame}
       className={styles.scrim}
       data-missed-alert=""
@@ -243,6 +244,7 @@ export function MissedAlert({
         {stage.at === "card" ? (
           <div className={styles.card} key="card">
             <button
+              data-sx-feature="shell_missed_alert_close"
               type="button"
               className={styles.close}
               aria-label="Close"
@@ -279,6 +281,7 @@ export function MissedAlert({
               Turn on alerts so you never miss a hot lead.
             </p>
             <button
+              data-sx-feature="shell_missed_alert_turn_on_alerts"
               type="button"
               className={styles.primary}
               onClick={() => void start()}
@@ -286,6 +289,7 @@ export function MissedAlert({
               Turn on alerts
             </button>
             <button
+              data-sx-feature="shell_missed_alert_open_it"
               type="button"
               className={styles.textButton}
               onClick={openIt}
@@ -334,6 +338,7 @@ export function MissedAlert({
                     <p className={styles.hint}>Android will ask you next.</p>
                   ) : null}
                   <button
+                    data-sx-feature="shell_missed_alert_allow"
                     type="button"
                     className={styles.primary}
                     disabled={stage.busy}
@@ -342,6 +347,7 @@ export function MissedAlert({
                     {words.button}
                   </button>
                   <button
+                    data-sx-feature="shell_missed_alert_skip_for_now"
                     type="button"
                     className={styles.textButton}
                     disabled={stage.busy}
@@ -405,6 +411,7 @@ export function MissedAlert({
             </ul>
             {stage.facts?.notifications ? null : (
               <button
+                data-sx-feature="shell_missed_alert_open_settings"
                 type="button"
                 className={styles.secondary}
                 onClick={() => void setupOpen("notifications")}
@@ -412,7 +419,12 @@ export function MissedAlert({
                 Open settings
               </button>
             )}
-            <button type="button" className={styles.primary} onClick={openIt}>
+            <button
+              data-sx-feature="shell_missed_alert_open_it"
+              type="button"
+              className={styles.primary}
+              onClick={openIt}
+            >
               Open {firstName(name)}&rsquo;s lead
             </button>
           </div>

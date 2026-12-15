@@ -1,5 +1,6 @@
 "use client";
 
+import { controlChoiceValue } from "../ui/kit";
 import {
   Building2,
   Check,
@@ -240,13 +241,25 @@ export function PlansScreen({
                   : "Your updated analysis minutes are being confirmed."}
             </p>
             <div className={styles.actions}>
-              <Link className={styles.primary} href="/analysis/new">
+              <Link
+                data-sx-feature="plans_main_start_an_analysis"
+                className={styles.primary}
+                href="/analysis/new"
+              >
                 Start an analysis
               </Link>
-              <Link className={styles.ghost} href="/account#billing">
+              <Link
+                data-sx-feature="plans_main_billing_open"
+                className={styles.ghost}
+                href="/account#billing"
+              >
                 View receipt &amp; billing
               </Link>
-              <Link className={styles.ghost} href="/">
+              <Link
+                data-sx-feature="plans_main_go_to_dashboard"
+                className={styles.ghost}
+                href="/"
+              >
                 Go to dashboard
               </Link>
             </div>
@@ -289,6 +302,9 @@ export function PlansScreen({
                   aria-label="Billing frequency"
                 >
                   <button
+                    data-sx-feature="plans_main_monthly"
+                    data-sx-kind="change"
+                    data-sx-value="monthly"
                     type="button"
                     aria-pressed={interval === "month"}
                     disabled={busy}
@@ -297,6 +313,9 @@ export function PlansScreen({
                     Monthly
                   </button>
                   <button
+                    data-sx-feature="plans_main_yearly"
+                    data-sx-kind="change"
+                    data-sx-value="yearly"
                     type="button"
                     aria-pressed={interval === "year"}
                     disabled={busy}
@@ -316,6 +335,21 @@ export function PlansScreen({
             >
               {plans.map((item) => (
                 <button
+                  data-sx-feature="plans_catalogue_plan_select"
+                  data-sx-value={controlChoiceValue(
+                    [
+                      "solo",
+                      "organisation",
+                      "dedicated",
+                      "starter",
+                      "team",
+                      "enterprise",
+                      "personal",
+                      "growth",
+                    ],
+                    item.key,
+                  )}
+                  data-sx-kind="change"
                   key={item.key}
                   type="button"
                   role="tab"
@@ -450,6 +484,8 @@ export function PlansScreen({
                             aria-label={`Seats for ${item.name}`}
                           >
                             <button
+                              data-sx-feature="plans_seats_adjust"
+                              data-sx-value="decrease"
                               type="button"
                               aria-label={`Decrease seats for ${item.name}`}
                               disabled={busy || number <= defaultMin}
@@ -459,6 +495,8 @@ export function PlansScreen({
                             </button>
                             <output aria-live="polite">{number}</output>
                             <button
+                              data-sx-feature="plans_seats_adjust"
+                              data-sx-value="increase"
                               type="button"
                               aria-label={`Increase seats for ${item.name}`}
                               disabled={
@@ -575,6 +613,7 @@ export function PlansScreen({
 
                     {talkToUs ? (
                       <a
+                        data-sx-feature="plans_main_talk_to_us"
                         className={styles.planActionBtn}
                         data-primary
                         href={ENTERPRISE_CONTACT}
@@ -583,6 +622,7 @@ export function PlansScreen({
                       </a>
                     ) : (
                       <button
+                        data-sx-feature="plans_main_choose_plan"
                         type="button"
                         className={styles.planActionBtn}
                         data-primary={!current || undefined}

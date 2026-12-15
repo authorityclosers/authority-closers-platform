@@ -48,6 +48,7 @@ export function KeyFacts({
       <span>{formatClock(ms)}</span>
     ) : (
       <button
+        data-sx-feature="key_facts_main_seek"
         type="button"
         className={styles.heard}
         onClick={() => onSeek(ms)}
@@ -68,7 +69,9 @@ export function KeyFacts({
       </header>
       <ProspectReportFacts callId={callId} readOnly={documentView} />
       <details className={styles.measurements}>
-        <summary>Facts heard in this call</summary>
+        <summary data-sx-feature="key_facts_main_facts_heard_in_this">
+          Facts heard in this call
+        </summary>
         <dl>
           <div className={styles.row}>
             <dt>Who is on the call</dt>

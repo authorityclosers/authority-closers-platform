@@ -160,7 +160,12 @@ function PurchaseSession({ children }: { children: ReactNode }) {
             : "Checking your account…"}
         </p>
         {access && (
-          <button type="button" className={styles.secondaryBtn} onClick={retry}>
+          <button
+            data-sx-feature="app_session_purchase_try_again"
+            type="button"
+            className={styles.secondaryBtn}
+            onClick={retry}
+          >
             <RefreshCw size={13} aria-hidden="true" />
             Try again
           </button>

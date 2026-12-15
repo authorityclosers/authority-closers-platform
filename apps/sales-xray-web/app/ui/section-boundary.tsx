@@ -59,6 +59,7 @@ export class SectionBoundary extends Component<Props, State> {
           {this.props.note ?? "The rest of this page is up to date."}
         </p>
         <button
+          data-sx-feature="ui_section_boundary_try_again"
           type="button"
           className={styles.retry}
           onClick={() => this.setState({ error: null })}

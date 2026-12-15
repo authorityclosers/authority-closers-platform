@@ -67,6 +67,7 @@ export function ContinueCard({ open }: { open: Open }) {
     const view: AskView = { kind: "topics" };
     return (
       <a
+        data-sx-feature="askdipak_home_desk_continue_card"
         className={styles.continueCard}
         href={viewHref(view)}
         onClick={follow(open, view)}
@@ -86,6 +87,7 @@ export function ContinueCard({ open }: { open: Open }) {
   const view: AskView = { kind: "lesson", id: question.id };
   return (
     <a
+      data-sx-feature="askdipak_home_desk_continue_card"
       className={styles.continueCard}
       href={viewHref(view)}
       onClick={follow(open, view)}
@@ -192,6 +194,8 @@ export function MissionStrip({ open }: { open: Open }) {
             </p>
             <div className={styles.checkinButtons}>
               <button
+                data-sx-feature="askdipak_mission_checkin_answer"
+                data-sx-value="yes"
                 type="button"
                 className={`${styles.smallBtn} ${styles.primary}`}
                 disabled={busy}
@@ -200,6 +204,8 @@ export function MissionStrip({ open }: { open: Open }) {
                 {COPY.checkinYes}
               </button>
               <button
+                data-sx-feature="askdipak_mission_checkin_answer"
+                data-sx-value="no"
                 type="button"
                 className={styles.smallBtn}
                 disabled={busy}
@@ -224,6 +230,7 @@ export function MissionStrip({ open }: { open: Open }) {
               </p>
             ) : null}
             <a
+              data-sx-feature="askdipak_home_desk_mission_ask"
               className={styles.missionAsk}
               href={viewHref(missions)}
               onClick={follow(open, missions)}

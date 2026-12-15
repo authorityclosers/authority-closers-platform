@@ -421,6 +421,7 @@ export function TranscriptReader({
 
   return createPortal(
     <div
+      data-sx-feature="transcript_reader_main_transcript_reader_dialog"
       ref={containerRef}
       className={styles.overlay}
       role="dialog"
@@ -454,6 +455,7 @@ export function TranscriptReader({
             </div>
           </div>
           <button
+            data-sx-feature="transcript_reader_main_close_transcript_reader"
             type="button"
             className={styles.closeButton}
             onClick={onClose}
@@ -474,6 +476,9 @@ export function TranscriptReader({
                 aria-hidden="true"
               />
               <input
+                data-sx-feature="transcript_reader_main_search"
+                data-sx-search=""
+                data-sx-results={matchCount}
                 ref={searchInputRef}
                 type="search"
                 className={styles.searchInput}
@@ -484,6 +489,8 @@ export function TranscriptReader({
               />
               {query && (
                 <button
+                  data-sx-feature="transcript_reader_main_clear_search"
+                  data-sx-clears="transcript_reader_main_search"
                   type="button"
                   className={styles.clearSearch}
                   onClick={() => search("")}
@@ -513,6 +520,7 @@ export function TranscriptReader({
                 aria-label="Search match navigation"
               >
                 <button
+                  data-sx-feature="transcript_reader_main_previous_match"
                   type="button"
                   className={styles.matchNavBtn}
                   onClick={() => jumpToMatch(activeMatchIndex - 1)}
@@ -522,6 +530,7 @@ export function TranscriptReader({
                   <ChevronUp size={14} aria-hidden="true" />
                 </button>
                 <button
+                  data-sx-feature="transcript_reader_main_next_match"
                   type="button"
                   className={styles.matchNavBtn}
                   onClick={() => jumpToMatch(activeMatchIndex + 1)}
@@ -536,6 +545,7 @@ export function TranscriptReader({
 
           {voices.length > 0 && (
             <Picker
+              data-sx-feature="transcript_reader_main_filter_by_speaker"
               title="Filter by speaker"
               ariaLabel="Filter by speaker"
               className={styles.filterSelect}
@@ -551,6 +561,7 @@ export function TranscriptReader({
 
           {findings.length > 0 && (
             <Picker
+              data-sx-feature="transcript_reader_main_jump_to_moment"
               title="Jump to moment"
               ariaLabel="Jump to moment"
               className={styles.jumpSelect}
@@ -636,6 +647,7 @@ export function TranscriptReader({
                     <div className={styles.turnActions}>
                       {audioAvailable && onSeek && (
                         <button
+                          data-sx-feature="transcript_reader_main_play"
                           type="button"
                           className={styles.turnPlayBtn}
                           onClick={() => handlePlay(turn.start_ms)}
@@ -745,6 +757,7 @@ export function TranscriptReader({
         <aside className={styles.cornerCardError} role="alert">
           <span>{cornerError}</span>
           <button
+            data-sx-feature="transcript_reader_main_dismiss_error"
             type="button"
             className={styles.cornerDismissBtn}
             onClick={() => setCornerError(null)}

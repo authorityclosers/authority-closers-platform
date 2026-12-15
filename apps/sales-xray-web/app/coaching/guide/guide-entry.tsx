@@ -22,7 +22,11 @@ export function GuideEntry({
 }) {
   if (!summary?.shown) return null;
   return (
-    <Link className={styles.entry} href="/coaching/guide">
+    <Link
+      data-sx-feature="coaching_guide_entry_guide_open"
+      className={styles.entry}
+      href="/coaching/guide"
+    >
       <span className={styles.face} aria-hidden="true" />
       <span>
         <strong>{GUIDE.title}</strong>

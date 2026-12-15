@@ -121,6 +121,7 @@ export function TrendColumns({
         >
           {points.map((point, index) => (
             <button
+              data-sx-feature="org_insights_charts_won"
               key={point.at}
               type="button"
               className={styles.column}
@@ -161,6 +162,7 @@ export function TrendColumns({
       {allPoints.length > 7 ? (
         <div className={styles.chartPaging}>
           <button
+            data-sx-feature="org_insights_charts_earlier"
             type="button"
             disabled={offset === 0}
             onClick={() => {
@@ -175,6 +177,7 @@ export function TrendColumns({
             {allPoints.length} {unit}s
           </span>
           <button
+            data-sx-feature="org_insights_charts_later"
             type="button"
             disabled={offset + 7 >= allPoints.length}
             onClick={() => {
@@ -260,6 +263,7 @@ export function ShareLine({
           <div className={styles.lineHits}>
             {points.map((point, index) => (
               <button
+                data-sx-feature="org_insights_share_bucket_open"
                 key={point.at}
                 type="button"
                 data-focus={focus === index ? "" : undefined}
@@ -317,6 +321,7 @@ export function BarList({
             <li key={row.key}>
               {onSelect ? (
                 <button
+                  data-sx-feature="org_insights_charts_bar"
                   type="button"
                   className={styles.barRow}
                   onClick={() => onSelect(row.key)}
@@ -333,6 +338,7 @@ export function BarList({
       {rows.length > 7 ? (
         <div className={styles.chartPaging}>
           <button
+            data-sx-feature="org_insights_charts_previous"
             type="button"
             disabled={offset === 0}
             onClick={() => setOffset(Math.max(0, offset - 7))}
@@ -343,6 +349,7 @@ export function BarList({
             {offset + 1}–{Math.min(offset + 7, rows.length)} of {rows.length}
           </span>
           <button
+            data-sx-feature="org_insights_charts_next"
             type="button"
             disabled={offset + 7 >= rows.length}
             onClick={() => setOffset(offset + 7)}
@@ -513,6 +520,7 @@ export function SkillHeatmap({
               <th scope="row">
                 {onSelect && group.key ? (
                   <button
+                    data-sx-feature="org_insights_charts_name"
                     type="button"
                     onClick={() => onSelect(group.key ?? "")}
                   >
@@ -606,6 +614,7 @@ export function SkillGaps({
               {people.slice(0, 3).map(({ group, share }) =>
                 onSelect && group.key ? (
                   <button
+                    data-sx-feature="org_insights_skill_select"
                     key={group.key}
                     type="button"
                     onClick={() => onSelect(group.key ?? "")}

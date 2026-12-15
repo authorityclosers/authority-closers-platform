@@ -23,6 +23,7 @@
 
 import { useId, useState, type ReactNode } from "react";
 
+import { trackControlChange } from "../telemetry-controls";
 import { notify } from "../notice-center";
 import { haptic, tick } from "./haptics";
 import { Button } from "./kit";
@@ -59,6 +60,7 @@ export type SwitchHold = {
 };
 
 export type StateSwitchProps = {
+  "data-sx-feature"?: string;
   icon: ReactNode;
   /** What the switch is: "Taking new leads". */
   label: string;
@@ -88,6 +90,7 @@ type Step = null | "status" | "off" | "override";
 
 export function StateSwitch(props: StateSwitchProps) {
   const {
+    "data-sx-feature": feature,
     icon,
     label,
     meaning,
@@ -143,13 +146,17 @@ export function StateSwitch(props: StateSwitchProps) {
     }
   };
 
+  const change = async (next: boolean) => {
+    await onChange(next);
+    trackControlChange(feature, "toggle", next ? "on" : "off");
+  };
   const flip = () => {
     // A tap while the last one saves changes nothing; every tap is felt.
     if (saving) return;
     if (haptics) tick();
     if (on && confirmOff) setStep("off");
-    else if (on) void save(() => onChange(false), back, offText);
-    else void save(() => onChange(true), back, onText);
+    else if (on) void save(() => change(false), back, offText);
+    else void save(() => change(true), back, onText);
   };
 
   const row = (
@@ -170,6 +177,8 @@ export function StateSwitch(props: StateSwitchProps) {
         ) : null}
       </span>
       <button
+        data-sx-feature={feature}
+        data-sx-kind={feature ? "managed" : undefined}
         type="button"
         role="switch"
         aria-checked={on}
@@ -187,7 +196,11 @@ export function StateSwitch(props: StateSwitchProps) {
 
   const override = held?.override ? (
     <div className={styles.override}>
-      <Button disabled={saving} onClick={() => setStep("override")}>
+      <Button
+        data-sx-feature={feature ? "settings_switch_override" : undefined}
+        disabled={saving}
+        onClick={() => setStep("override")}
+      >
         {held.override.label}
       </Button>
       {held.override.note ? <small>{held.override.note}</small> : null}
@@ -205,22 +218,28 @@ export function StateSwitch(props: StateSwitchProps) {
 
   const sheet = (
     <Sheet
+      data-sx-feature={feature}
       open={step !== null}
       onClose={() => setStep(asking ? back : null)}
       title={asking ? asking.title : label}
       footer={
         asking ? (
           <>
-            <Button disabled={saving} onClick={() => setStep(back)}>
+            <Button
+              data-sx-feature={feature ? "settings_switch_keep" : undefined}
+              disabled={saving}
+              onClick={() => setStep(back)}
+            >
               {asking.keep}
             </Button>
             <Button
+              data-sx-feature={feature ? "settings_switch_confirm" : undefined}
               variant="primary"
               disabled={saving}
               onClick={() =>
                 void save(
                   step === "off"
-                    ? () => onChange(false)
+                    ? () => change(false)
                     : (held?.override?.run ?? (async () => undefined)),
                   back,
                   step === "off" ? offText : "Done",
@@ -253,6 +272,7 @@ export function StateSwitch(props: StateSwitchProps) {
     return (
       <>
         <button
+          data-sx-feature={feature}
           type="button"
           className={styles.chip}
           data-tone={tone}

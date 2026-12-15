@@ -124,7 +124,11 @@ export function ReviewFigures() {
                   stay its draft; these answers are the reference.
                 </p>
               </div>
-              <Link className={styles.barChip} href="/review">
+              <Link
+                data-sx-feature="review_figures_review"
+                className={styles.barChip}
+                href="/review"
+              >
                 <ArrowLeft size={14} aria-hidden="true" /> Review
               </Link>
             </div>

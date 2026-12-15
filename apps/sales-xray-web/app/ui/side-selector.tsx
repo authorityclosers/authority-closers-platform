@@ -14,6 +14,7 @@
 import { LogIn, Snowflake } from "lucide-react";
 import type { KeyboardEvent } from "react";
 
+import { trackControlChange } from "../telemetry-controls";
 import styles from "./side-selector.module.css";
 
 export type Side = "inbound" | "cold";
@@ -30,11 +31,13 @@ export function SideSelector({
   label = "Lead type",
   tone = "side",
   short = false,
+  "data-sx-feature": feature,
 }: {
   /** "Inbound" and "Cold" without "Leads", icons kept, so a phone's tool row
    *  fits (owner, live bench, 15 Dec 2026). */
   short?: boolean;
   value: Side;
+  "data-sx-feature"?: string;
   onChange: (side: Side) => void;
   /** A short line under it for the chosen side ("Fresh enquiries"); optional. */
   notes?: Partial<Record<Side, string>>;
@@ -52,6 +55,7 @@ export function SideSelector({
       return;
     event.preventDefault();
     const next: Side = value === "inbound" ? "cold" : "inbound";
+    trackControlChange(feature, "change", next);
     onChange(next);
     event.currentTarget.parentElement
       ?.querySelector<HTMLButtonElement>(`[data-side="${next}"]`)
@@ -78,6 +82,8 @@ export function SideSelector({
               aria-checked={chosen}
               tabIndex={chosen ? 0 : -1}
               data-side={side.key}
+              data-sx-feature={feature}
+              data-sx-kind={feature ? "change" : undefined}
               data-sx-value={side.key}
               className={styles.option}
               onClick={() => {

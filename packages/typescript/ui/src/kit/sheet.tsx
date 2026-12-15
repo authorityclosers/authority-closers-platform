@@ -192,6 +192,7 @@ export type SheetProps = {
   /** The round close button in the head (default on). */
   closeButton?: boolean;
   className?: string;
+  "data-sx-feature"?: string;
 };
 
 export function Sheet({
@@ -206,6 +207,7 @@ export function Sheet({
   wide = "right",
   closeButton = true,
   className,
+  "data-sx-feature": feature,
 }: SheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -438,6 +440,7 @@ export function Sheet({
       ref={dialogRef}
       className={`${styles.sheet}${className ? ` ${className}` : ""}`}
       data-wide={wide}
+      data-sx-feature={feature}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
@@ -495,6 +498,7 @@ export function Sheet({
                     type="button"
                     className={styles.close}
                     aria-label="Close"
+                    data-sx-overlay-close={feature ? "" : undefined}
                     title="Close"
                     onClick={onClose}
                   >

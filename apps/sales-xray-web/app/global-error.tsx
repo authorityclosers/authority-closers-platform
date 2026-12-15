@@ -57,11 +57,17 @@ export default function GlobalError({
               are safe. Give it another ring.
             </p>
             <div className={styles.actions}>
-              <button type="button" className={styles.primary} onClick={reset}>
+              <button
+                data-sx-feature="shell_error_global_try_again"
+                type="button"
+                className={styles.primary}
+                onClick={reset}
+              >
                 <PhoneCall size={18} aria-hidden="true" />
                 Try again
               </button>
               <button
+                data-sx-feature="shell_error_global_reload_the_app"
                 type="button"
                 className={styles.secondary}
                 onClick={() => window.location.reload()}

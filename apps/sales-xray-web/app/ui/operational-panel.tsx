@@ -59,6 +59,7 @@ export function OperationalPanel({
       const act = action as OperationalPanelAction;
       return (
         <Link
+          data-sx-feature="ui_operational_panel"
           href={act.href}
           className={styles.panelAction}
           target={act.external ? "_blank" : undefined}

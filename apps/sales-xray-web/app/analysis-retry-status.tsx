@@ -241,7 +241,9 @@ export function AnalysisRetryAction({
             ))}
           </ul>
           <details>
-            <summary>Privacy terms</summary>
+            <summary data-sx-feature="analysis_retry_status_privacy_terms">
+              Privacy terms
+            </summary>
             {privacyNotices(plan.stages).map((notice) => (
               <p key={notice}>{notice}</p>
             ))}
@@ -250,6 +252,7 @@ export function AnalysisRetryAction({
       )}
       <div className={styles.actions}>
         <button
+          data-sx-feature="analysis_retry_status_retry"
           type="button"
           className={styles.button}
           disabled={busy}

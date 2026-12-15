@@ -6,6 +6,7 @@
  * this device.
  */
 
+import { controlChoiceValue } from "../ui/kit";
 import { Frown, Meh, Smile } from "lucide-react";
 import { useState } from "react";
 
@@ -66,6 +67,12 @@ export function UpdateRating({ update }: { update: string }) {
       >
         {FACES.map(({ rating, label, Icon }) => (
           <button
+            data-sx-feature="feedback_update_rating_update_face"
+            data-sx-kind="change"
+            data-sx-value={controlChoiceValue(
+              { "1": "not_good", "2": "okay", "3": "great" },
+              String(rating),
+            )}
             key={rating}
             type="button"
             className={styles.updateFace}

@@ -52,7 +52,11 @@ export function UploadIndicator({
           </span>
         </div>
         <div className={styles.actions}>
-          <Link className={styles.action} href="/analysis/calls">
+          <Link
+            data-sx-feature="shell_upload_indicator_analysis_open"
+            className={styles.action}
+            href="/analysis/calls"
+          >
             Open {CALLS_PAGE_NAME}
           </Link>
         </div>
@@ -132,6 +136,7 @@ export function UploadIndicator({
       <div className={styles.actions}>
         {upload.phase === "saved" ? (
           <Link
+            data-sx-feature="shell_upload_indicator_open_call"
             className={styles.action}
             href={callHref(upload.submissionId, upload.homeHref)}
             onClick={settle}
@@ -140,6 +145,7 @@ export function UploadIndicator({
           </Link>
         ) : (
           <Link
+            data-sx-feature="shell_upload_indicator_open_intake"
             className={styles.action}
             href={upload.homeHref}
             onClick={openIntake}
@@ -151,6 +157,7 @@ export function UploadIndicator({
         )}
         {upload.phase === "saved" && !starting ? (
           <button
+            data-sx-feature="shell_upload_indicator_dismiss_upload_status"
             type="button"
             className={styles.dismiss}
             aria-label="Dismiss upload status"

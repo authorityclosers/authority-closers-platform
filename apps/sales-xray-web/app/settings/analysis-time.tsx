@@ -113,7 +113,11 @@ export function AnalysisTimeSection() {
           {pays === null ? null : pays ? (
             <>
               Add more in{" "}
-              <Link href="/settings/plan" className={styles.link}>
+              <Link
+                data-sx-feature="settings_analysis_time_plan_open"
+                href="/settings/plan"
+                className={styles.link}
+              >
                 Plan &amp; usage
               </Link>
               .

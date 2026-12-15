@@ -1,5 +1,6 @@
 "use client";
 
+import { controlChoiceValue } from "../../../ui/kit";
 import {
   CalendarClock,
   Clock3,
@@ -126,6 +127,7 @@ function Settings() {
               <label className={styles.settingControl}>
                 Move a lead to Older after
                 <select
+                  data-sx-feature="shell_calm_older_days_before_a_lead"
                   value={value ?? "never"}
                   disabled={!preview.can_edit || busy}
                   onChange={(event) => {
@@ -137,7 +139,20 @@ function Settings() {
                   aria-label="Days before a lead moves to Older"
                 >
                   {OPTIONS.map((days) => (
-                    <option key={days ?? "never"} value={days ?? "never"}>
+                    <option
+                      key={days ?? "never"}
+                      value={days ?? "never"}
+                      data-sx-value={controlChoiceValue(
+                        {
+                          "14": "days_14",
+                          "30": "days_30",
+                          "60": "days_60",
+                          "90": "days_90",
+                          never: "never",
+                        },
+                        String(days ?? "never"),
+                      )}
+                    >
                       {label(days)}
                     </option>
                   ))}
@@ -189,6 +204,7 @@ function Settings() {
                 </span>
                 {undo ? (
                   <button
+                    data-sx-feature="shell_calm_older_undo"
                     type="button"
                     className={styles.subtle}
                     disabled={busy}
@@ -233,6 +249,7 @@ function Settings() {
         <div className={styles.card}>
           <p>This setting could not load.</p>
           <Button
+            data-sx-feature="shell_calm_older_try_again"
             onClick={() => {
               setFailed(false);
               setVersion((value) => value + 1);

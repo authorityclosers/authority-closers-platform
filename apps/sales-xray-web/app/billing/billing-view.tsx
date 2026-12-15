@@ -159,7 +159,11 @@ export function BillingView({
               <h1>Billing &amp; Subscription</h1>
             </div>
             {purchasesAllowed ? (
-              <Link className={styles.ghost} href="/plans">
+              <Link
+                data-sx-feature="billing_main_view_all_plans"
+                className={styles.ghost}
+                href="/plans"
+              >
                 <Gem size={15} aria-hidden="true" />
                 View all plans
               </Link>
@@ -268,12 +272,17 @@ export function BillingView({
 
               <div className={`${styles.actions} ${styles.planActions}`}>
                 {purchasesAllowed ? (
-                  <Link className={styles.primary} href="/plans">
+                  <Link
+                    data-sx-feature="billing_main_plans_open"
+                    className={styles.primary}
+                    href="/plans"
+                  >
                     {current ? "Change plan" : "Choose a plan"}
                   </Link>
                 ) : null}
                 {cancellable && !cancelAsk ? (
                   <button
+                    data-sx-feature="billing_main_cancel_renewal"
                     type="button"
                     className={styles.ghost}
                     onClick={() => setCancelAsk(true)}
@@ -308,6 +317,7 @@ export function BillingView({
                   </p>
                   <div className={styles.actions}>
                     <button
+                      data-sx-feature="billing_main_danger"
                       type="button"
                       className={styles.danger}
                       disabled={busy || !onCancel}
@@ -316,6 +326,7 @@ export function BillingView({
                       {busy ? "Stopping…" : "Yes, cancel renewal"}
                     </button>
                     <button
+                      data-sx-feature="billing_main_keep_renewal"
                       type="button"
                       className={styles.ghost}
                       onClick={() => setCancelAsk(false)}
@@ -366,7 +377,11 @@ export function BillingView({
               </div>
 
               <div className={styles.actions}>
-                <Link className={styles.ghost} href="/new-analysis">
+                <Link
+                  data-sx-feature="billing_main_analyse_a_call"
+                  className={styles.ghost}
+                  href="/new-analysis"
+                >
                   Analyse a call
                 </Link>
               </div>
@@ -404,6 +419,7 @@ export function BillingView({
 
               <div className={styles.actions}>
                 <button
+                  data-sx-feature="billing_main_refresh_status"
                   type="button"
                   className={styles.ghost}
                   onClick={onRefresh}
@@ -471,6 +487,7 @@ export function BillingView({
                             <td data-label="Documents">
                               {document.invoiceHref ? (
                                 <a
+                                  data-sx-feature="billing_main_invoice"
                                   className={styles.docLink}
                                   href={document.invoiceHref}
                                   download
@@ -484,6 +501,7 @@ export function BillingView({
                                 : ""}
                               {document.receiptHref ? (
                                 <a
+                                  data-sx-feature="billing_main_receipt"
                                   className={styles.docLink}
                                   href={document.receiptHref}
                                   aria-label={`Receipt for ${document.description}`}
@@ -517,7 +535,11 @@ export function BillingView({
                       No invoices or receipts yet. Each payment adds one here.
                     </p>
                     {purchasesAllowed ? (
-                      <Link className={styles.primary} href="/plans">
+                      <Link
+                        data-sx-feature="billing_main_choose_a_plan"
+                        className={styles.primary}
+                        href="/plans"
+                      >
                         Choose a plan
                       </Link>
                     ) : null}

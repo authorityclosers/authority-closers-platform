@@ -206,7 +206,12 @@ export function TeamMore({ sellers }: { sellers: number }) {
           const Icon = way.icon;
           return (
             <li key={way.key}>
-              <Link className={styles.way} href={way.href} data-tone={way.tone}>
+              <Link
+                data-sx-feature="home_sales_way"
+                className={styles.way}
+                href={way.href}
+                data-tone={way.tone}
+              >
                 <span className={styles.wayIcon} aria-hidden="true">
                   <Icon size={20} strokeWidth={2} />
                 </span>
@@ -455,7 +460,10 @@ export function SalesHome({
   const desk = useDesk(calm);
   // Pull Home down at its top, or pull the top bar, to read everything again
   // (owner, 10 Nov 2026, his OnePlus: "Refresh isn't well done").
-  const { area, spinner } = usePullToRefresh(retryHome);
+  const { area, spinner } = usePullToRefresh(
+    retryHome,
+    "home_page_pull_refresh",
+  );
   useHomeAutoRefresh();
   const [view, setView] = useHomeView();
   const online = useOnline();

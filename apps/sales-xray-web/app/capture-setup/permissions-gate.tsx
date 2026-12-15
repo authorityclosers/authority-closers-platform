@@ -988,6 +988,7 @@ export function PermissionsGate() {
   const notice = consent?.view.notice;
   return (
     <dialog
+      data-sx-feature="capture_setup_permissions_gate_page_dialog"
       ref={frame}
       className={`${styles.page} ${walkStyles.walk}`}
       data-permissions=""

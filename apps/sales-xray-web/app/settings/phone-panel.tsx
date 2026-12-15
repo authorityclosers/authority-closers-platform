@@ -95,7 +95,11 @@ export function PhoneSetupPanel() {
           {done} of {total} done
         </strong>
         {missing.length ? (
-          <Button variant="primary" onClick={() => openSetupStep()}>
+          <Button
+            data-sx-feature="settings_phone_set_up_this_phone"
+            variant="primary"
+            onClick={() => openSetupStep()}
+          >
             Set up this phone
           </Button>
         ) : null}
@@ -111,6 +115,7 @@ export function PhoneSetupPanel() {
               </span>
               {FIXABLE.has(key) ? (
                 <Button
+                  data-sx-feature="settings_phone_fix"
                   onClick={() =>
                     WALK_STEP[key]
                       ? openSetupStep(WALK_STEP[key])
@@ -158,6 +163,7 @@ export function VibrationPanel() {
   return (
     <Panel title="Sounds & vibration">
       <StateSwitch
+        data-sx-feature="settings_phone_vibration"
         icon={<Vibrate size={18} />}
         label="Vibration"
         meaning="A short buzz when you swipe a lead, pull to refresh or finish a step."

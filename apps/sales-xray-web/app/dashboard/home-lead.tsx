@@ -267,6 +267,7 @@ function TileSheet({
   const shown = rows?.slice(0, 12) ?? null;
   return (
     <Sheet
+      data-sx-feature="home_lead_nothing_here_right_now_sheet"
       open={open}
       onClose={onClose}
       title={title}
@@ -294,6 +295,7 @@ function TileSheet({
           {shown.map((row, n) => (
             <li key={row.id} style={{ animationDelay: `${60 + n * 35}ms` }}>
               <button
+                data-sx-feature="home_lead_activate"
                 type="button"
                 className={styles.row}
                 disabled={!row.leadId}
@@ -309,6 +311,7 @@ function TileSheet({
               </button>
               {row.leadId ? (
                 <button
+                  data-sx-feature="home_lead_call"
                   type="button"
                   className={styles.call}
                   aria-label={`Call ${row.name}`}
@@ -322,7 +325,12 @@ function TileSheet({
         </ul>
       )}
       {href ? (
-        <Link className={styles.all} href={href} onClick={onClose}>
+        <Link
+          data-sx-feature="home_lead_see_all_in_leads"
+          className={styles.all}
+          href={href}
+          onClick={onClose}
+        >
           See all in Leads
           <ChevronRight size={16} aria-hidden="true" />
         </Link>

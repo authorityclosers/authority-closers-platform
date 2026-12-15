@@ -8,6 +8,7 @@
  * own; owners and admins also see the team's.
  */
 
+import { controlChoiceValue } from "../ui/kit";
 import {
   AudioLines,
   BarChart3,
@@ -440,6 +441,12 @@ export function ReportsHub({
       <div className={styles.kinds} role="tablist" aria-label="Kind of report">
         {kinds.map((item) => (
           <button
+            data-sx-feature="reports_hub_kind"
+            data-sx-value={controlChoiceValue(
+              ["all", "calls", "leads", "team"],
+              item.key,
+            )}
+            data-sx-kind="change"
             key={item.key}
             type="button"
             role="tab"
@@ -472,7 +479,10 @@ export function ReportsHub({
             <ul>
               {facts.map((fact) => (
                 <li key={fact.key}>
-                  <Link href={fact.href}>
+                  <Link
+                    data-sx-feature="reports_hub_link_open"
+                    href={fact.href}
+                  >
                     <span>{fact.text}</span>
                     <ChevronRight size={16} aria-hidden="true" />
                   </Link>
@@ -507,6 +517,7 @@ export function ReportsHub({
                   return (
                     <li key={card.key}>
                       <Link
+                        data-sx-feature="reports_hub_link_open"
                         className={styles.card}
                         href={card.href}
                         data-tone={card.tone}

@@ -138,6 +138,10 @@ def project(
             # Each field has fixed enums or numeric bounds in the contract. No
             # generic label/token strings, URLs, messages or content survive.
             row[name] = payload.get(name)
+        if row["event_name"] == "sx.feature_used":
+            # The older value column stays numeric for Web Vitals.
+            row["feature_value"] = row["value"]
+            row["value"] = None
     else:
         row["event_ref"] = pseudonym(key, env, tenant, "lead_event", source["id"])
         row["lead_ref"] = pseudonym(key, env, tenant, "lead", source["lead_id"])

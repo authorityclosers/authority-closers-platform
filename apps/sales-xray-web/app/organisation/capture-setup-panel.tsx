@@ -165,6 +165,7 @@ function RecordingFixButton({
   return (
     <>
       <button
+        data-sx-feature="org_capture_setup_activate"
         type="button"
         className={own.fixLink}
         onClick={() => (mine ? setUpMine("recordings") : setOpen(true))}
@@ -173,6 +174,7 @@ function RecordingFixButton({
       </button>
       {mine ? null : (
         <Sheet
+          data-sx-feature="org_capture_recording_fix_sheet"
           open={open}
           onClose={() => setOpen(false)}
           title={`${label}: ${row.name}`}
@@ -352,7 +354,13 @@ export function SetupStepsSheet({
       ? `Help ${firstName(rows[0].name)} set up`
       : `Help ${rows.length} people set up`;
   return (
-    <Sheet open={open} onClose={onClose} title={title} wide="center">
+    <Sheet
+      data-sx-feature="org_capture_setup_steps_sheet"
+      open={open}
+      onClose={onClose}
+      title={title}
+      wide="center"
+    >
       <div className={family.sheetForm}>
         {rows.length > 1 ? (
           <p className={family.note}>
@@ -523,6 +531,7 @@ export function CaptureSetupPanel() {
       if (row.call_log_off)
         return (
           <button
+            data-sx-feature="org_capture_setup_turn_on_call_logging"
             type="button"
             className={family.rowStep}
             onClick={() => setLogging(row)}
@@ -534,6 +543,7 @@ export function CaptureSetupPanel() {
       if (opens || (needsAction(row) && row.state === "set_up"))
         return (
           <button
+            data-sx-feature="org_capture_setup_set_up_phone"
             type="button"
             className={family.rowStep}
             aria-label={`${row.name}: ${badge.label}. ${isMe ? "Set up my phone" : "Show the steps"}`}
@@ -607,6 +617,7 @@ export function CaptureSetupPanel() {
           <span className={family.rowEnd}>
             {step}
             <Link
+              data-sx-feature="org_capture_setup_organisation_open"
               href={`/organisation/people/${encodeURIComponent(row.person_id)}`}
               className={family.rowOpen}
               aria-label={`Open ${row.name}`}
@@ -650,6 +661,7 @@ export function CaptureSetupPanel() {
             <div className={family.heroActions}>
               {others.length ? (
                 <button
+                  data-sx-feature="org_capture_setup_helping"
                   type="button"
                   className={family.primary}
                   onClick={() => setHelping(others)}
@@ -660,6 +672,7 @@ export function CaptureSetupPanel() {
                 </button>
               ) : (
                 <button
+                  data-sx-feature="org_capture_setup_set_up_my_phone"
                   type="button"
                   className={family.primary}
                   onClick={() => setUpMine()}
@@ -716,6 +729,7 @@ export function CaptureSetupPanel() {
         onClose={() => setHelping(null)}
       />
       <Sheet
+        data-sx-feature="org_capture_team_setup_sheet"
         open={logging !== null}
         onClose={() => setLogging(null)}
         title={`Turn on call logging: ${shownLog ? firstName(shownLog.name) : ""}`}

@@ -195,6 +195,7 @@ function StartCoaching({
           <div className={styles.actions}>
             {sandboxReps ? (
               <Link
+                data-sx-feature="coaching_my_coaching_open"
                 className={kitStyles.button}
                 data-variant="primary"
                 href="/coaching?view=team"
@@ -204,6 +205,7 @@ function StartCoaching({
               </Link>
             ) : null}
             <Link
+              data-sx-feature="coaching_my_new_open"
               className={kitStyles.button}
               data-variant={
                 coaching.analysed_calls || sandboxReps ? undefined : "primary"
@@ -435,6 +437,7 @@ function Story({
           {callsOnSkill(coaching.calls, coaching.progress).length ? (
             <div className={styles.actions}>
               <button
+                data-sx-feature="coaching_my_activate"
                 type="button"
                 className={kitStyles.button}
                 aria-controls="coaching-calls"
@@ -446,7 +449,7 @@ function Story({
             </div>
           ) : null}
           <details className={styles.more}>
-            <summary>{PROGRESS.how}</summary>
+            <summary data-sx-feature="coaching_my_how">{PROGRESS.how}</summary>
             <div className={styles.moreBody}>
               <p>{mastery.explanation}</p>
               <p>{coaching.regression.action}</p>
@@ -507,7 +510,7 @@ function Story({
         focusLabel={focus.label}
       />
       <details className={styles.more}>
-        <summary>{ABOUT}</summary>
+        <summary data-sx-feature="coaching_my_expand">{ABOUT}</summary>
         <ul className={styles.takeaways}>
           <li>{path.explanation}</li>
           {coaching.limitations.map((limitation) => (

@@ -14,6 +14,7 @@
  * solid green. No chevrons: the button says where the row goes.
  */
 
+import { controlChoiceValue } from "../ui/kit";
 import {
   BadgeCheck,
   Bell,
@@ -350,6 +351,7 @@ export function UpdatesBell({
   return (
     <>
       <button
+        data-sx-feature="shell_updates_bell_notifications"
         ref={trigger}
         type="button"
         className={styles.trigger}
@@ -374,7 +376,12 @@ export function UpdatesBell({
           </span>
         ) : null}
       </button>
-      <Sheet open={open} onClose={close} title="Notifications">
+      <Sheet
+        data-sx-feature="shell_updates_bell_notifications_sheet"
+        open={open}
+        onClose={close}
+        title="Notifications"
+      >
         <div className={styles.body}>
           {filters.length > 2 || (markRead && unread.length) ? (
             <div className={styles.toolbar}>
@@ -386,6 +393,12 @@ export function UpdatesBell({
                 >
                   {filters.map((item) => (
                     <button
+                      data-sx-feature="shell_updates_bell_filter"
+                      data-sx-kind="change"
+                      data-sx-value={controlChoiceValue(
+                        ["all", "leads", "reports", "other"],
+                        item.key,
+                      )}
                       key={item.key}
                       type="button"
                       className={styles.pill}
@@ -408,6 +421,7 @@ export function UpdatesBell({
               ) : null}
               {markRead && unread.length ? (
                 <button
+                  data-sx-feature="shell_updates_bell_mark_all_read"
                   type="button"
                   className={styles.readAll}
                   disabled={pending !== null}

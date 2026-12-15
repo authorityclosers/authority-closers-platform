@@ -110,6 +110,7 @@ export function DayBars({ days }: { days: ActivityDay[] }) {
         >
           {days.map((day, index) => (
             <button
+              data-sx-feature="home_dashboard_visuals_day"
               key={day.date}
               type="button"
               className={styles.day}
@@ -243,7 +244,11 @@ export function MinutesUsed({ allowance }: { allowance: Allowance }) {
 
 export function AttentionAction({ count }: { count: number }) {
   return count > 0 ? (
-    <Link className={styles.review} href={`${CALLS_PATH}?status=attention`}>
+    <Link
+      data-sx-feature="home_dashboard_visuals_review"
+      className={styles.review}
+      href={`${CALLS_PATH}?status=attention`}
+    >
       Review
       <ChevronRight size={14} aria-hidden="true" />
     </Link>

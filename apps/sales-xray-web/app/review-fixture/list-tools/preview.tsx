@@ -84,7 +84,12 @@ export function ListToolsPreview() {
           style={{ display: "flex", flexWrap: "wrap", gap: 8 }}
         >
           {["Export", "Filters", "Numbers", "Bin"].map((label) => (
-            <Button variant="ghost" key={label} onClick={() => setMode(label)}>
+            <Button
+              data-sx-feature="review_list_tools_mode"
+              variant="ghost"
+              key={label}
+              onClick={() => setMode(label)}
+            >
               {label}
             </Button>
           ))}

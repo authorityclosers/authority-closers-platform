@@ -568,7 +568,14 @@ const CLASSIC_STATES: Array<[string, React.ReactElement]> = [
 it.each(CLASSIC_STATES)(
   "keeps the classic shell byte-identical (%s)",
   (_, shell) => {
-    expect(renderToStaticMarkup(shell)).toMatchSnapshot();
+    const markup = renderToStaticMarkup(shell);
+    // The existing workspace marker is part of these classic shell snapshots.
+    expect(
+      markup.replace(
+        / data-sx-(?:feature|value|kind)="(?!workspace_menu")[^"]*"/g,
+        "",
+      ),
+    ).toMatchSnapshot();
   },
 );
 

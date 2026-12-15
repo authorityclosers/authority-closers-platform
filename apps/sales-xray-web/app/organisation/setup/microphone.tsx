@@ -98,7 +98,7 @@ export function MicrophoneAccess() {
   };
   return (
     <details className={styles.details}>
-      <summary>
+      <summary data-sx-feature="org_setup_microphone_access">
         <Mic size={18} aria-hidden="true" />
         Microphone access
       </summary>
@@ -107,6 +107,7 @@ export function MicrophoneAccess() {
           {words[state]}
         </p>
         <button
+          data-sx-feature="org_setup_check_microphone"
           className={styles.button}
           disabled={state === "busy" || state === "insecure"}
           onClick={() => void request()}

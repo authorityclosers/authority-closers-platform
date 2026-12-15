@@ -185,6 +185,7 @@ export function AiChip({
     <div className={styles.aiRow}>
       {aiOffers(ai, channel) ? (
         <button
+          data-sx-feature="chats_ai_chip_ask"
           type="button"
           className={styles.aiChip}
           aria-busy={busy || undefined}

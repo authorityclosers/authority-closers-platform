@@ -9,6 +9,7 @@
  * "Send me a test notification" proves the phone hears.
  */
 
+import { controlChoiceValue } from "../ui/kit";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
@@ -70,6 +71,7 @@ function Toggle({
 }) {
   return (
     <button
+      data-sx-feature="settings_notification_prefs_toggle"
       type="button"
       role="switch"
       aria-checked={on}
@@ -303,6 +305,16 @@ export function NotificationPrefs() {
               >
                 {LEADS.map((lead) => (
                   <button
+                    data-sx-feature="settings_notice_advance_select"
+                    data-sx-value={controlChoiceValue(
+                      {
+                        "0": "minutes_0",
+                        "15": "minutes_15",
+                        "60": "minutes_60",
+                      },
+                      String(lead.minutes),
+                    )}
+                    data-sx-kind="change"
                     key={lead.minutes}
                     type="button"
                     role="radio"
@@ -358,6 +370,7 @@ export function NotificationPrefs() {
       </ul>
       <div className={styles.foot}>
         <button
+          data-sx-feature="settings_notification_prefs_test"
           type="button"
           className={styles.test}
           disabled={testing}

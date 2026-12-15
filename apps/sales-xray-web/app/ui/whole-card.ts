@@ -73,6 +73,8 @@ export function openCardMain(event: ReactMouseEvent<HTMLElement>): void {
   const click = new MouseEvent("click", {
     bubbles: true,
     cancelable: true,
+    clientX: event.clientX,
+    clientY: event.clientY,
     ctrlKey: event.ctrlKey,
     metaKey: event.metaKey,
     shiftKey: event.shiftKey,

@@ -269,6 +269,7 @@ export function UploadReask({
 
   return (
     <dialog
+      data-sx-feature="shell_upload_reask_scrim_dialog"
       ref={frame}
       className={styles.scrim}
       data-upload-reask=""
@@ -283,6 +284,7 @@ export function UploadReask({
         {stage.at === "card" ? (
           <div className={styles.card} key="card">
             <button
+              data-sx-feature="shell_upload_reask_close"
               type="button"
               className={styles.close}
               aria-label="Close"
@@ -322,6 +324,7 @@ export function UploadReask({
               Turn them on so every call with a lead is checked.
             </p>
             <button
+              data-sx-feature="shell_upload_reask_turn_uploads_on"
               type="button"
               className={styles.primary}
               onClick={() => void start()}
@@ -329,6 +332,7 @@ export function UploadReask({
               Turn uploads on
             </button>
             <button
+              data-sx-feature="shell_upload_reask_open_it"
               type="button"
               className={styles.textButton}
               onClick={openIt}
@@ -380,6 +384,7 @@ export function UploadReask({
                     </p>
                   ) : null}
                   <button
+                    data-sx-feature="shell_upload_reask_allow"
                     type="button"
                     className={styles.primary}
                     disabled={stage.busy}
@@ -388,6 +393,7 @@ export function UploadReask({
                     {words.button}
                   </button>
                   <button
+                    data-sx-feature="shell_upload_reask_skip_for_now"
                     type="button"
                     className={styles.textButton}
                     disabled={stage.busy}
@@ -423,6 +429,7 @@ export function UploadReask({
                   uploads on any time in Settings.
                 </p>
                 <button
+                  data-sx-feature="shell_upload_reask_try_again"
                   type="button"
                   className={styles.secondary}
                   onClick={() => void start()}
@@ -431,7 +438,12 @@ export function UploadReask({
                 </button>
               </>
             )}
-            <button type="button" className={styles.primary} onClick={openIt}>
+            <button
+              data-sx-feature="shell_upload_reask_open_it"
+              type="button"
+              className={styles.primary}
+              onClick={openIt}
+            >
               {named ? `Open ${firstName(name)}’s lead` : "Open the lead"}
             </button>
           </div>

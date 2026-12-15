@@ -135,10 +135,15 @@ export function AccountNavigation({ compact = false }: { compact?: boolean }) {
   if (access?.authenticated === true)
     return (
       <nav className={className} aria-label="Sales X-Ray account navigation">
-        <Link href="/analysis/calls" className="account-nav-link">
+        <Link
+          data-sx-feature="account_navigation_saved_calls"
+          href="/analysis/calls"
+          className="account-nav-link"
+        >
           Saved calls
         </Link>
         <button
+          data-sx-feature="account_navigation_sign_out"
           type="button"
           className="account-nav-signout"
           onClick={() => void signOut()}
@@ -158,7 +163,11 @@ export function AccountNavigation({ compact = false }: { compact?: boolean }) {
   if (access?.authenticated === false)
     return (
       <nav className={className} aria-label="Sales X-Ray account navigation">
-        <Link href="/login" className="account-nav-link">
+        <Link
+          data-sx-feature="account_navigation_my_ac_account"
+          href="/login"
+          className="account-nav-link"
+        >
           My AC account <ArrowRight size={15} aria-hidden="true" />
         </Link>
       </nav>

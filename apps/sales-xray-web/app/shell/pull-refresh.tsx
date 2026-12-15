@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 
 import { buzz, inPhoneApp } from "../leads/native-phone";
+import { trackControlGesture } from "../telemetry-controls";
 import styles from "./pull-refresh.module.css";
 
 const PULL_TRIGGER = 64;
@@ -38,12 +39,15 @@ export const PULL_READY = PULL_TRIGGER;
  * Returns a callback ref for the area that listens (it can appear after a
  * skeleton) and a ref for the mark (PullMark) that drops in from the top.
  */
-export function usePullToRefresh(onRefresh: () => Promise<unknown> | void) {
+export function usePullToRefresh(
+  onRefresh: () => Promise<unknown> | void,
+  feature?: string,
+) {
   const spinner = useRef<HTMLDivElement>(null);
-  const latest = useRef(onRefresh);
+  const latest = useRef({ onRefresh, feature });
   const detach = useRef<(() => void) | null>(null);
   useEffect(() => {
-    latest.current = onRefresh;
+    latest.current = { onRefresh, feature };
   });
   useEffect(() => () => detach.current?.(), []);
 
@@ -186,8 +190,10 @@ export function usePullToRefresh(onRefresh: () => Promise<unknown> | void) {
       }
       if (!inPhoneApp()) buzz("tick");
       busy = true;
+      const name = latest.current.feature;
+      if (name) trackControlGesture(name, { kind: "refresh" });
       show(PULL_TRIGGER, "busy");
-      void Promise.resolve(latest.current())
+      void Promise.resolve(latest.current.onRefresh())
         .catch(() => undefined)
         .finally(() => {
           busy = false;

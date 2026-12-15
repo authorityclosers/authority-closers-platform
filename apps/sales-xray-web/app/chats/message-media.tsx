@@ -55,6 +55,7 @@ function Photo({
   return (
     <>
       <button
+        data-sx-feature="chats_message_media_async"
         type="button"
         className={sticker ? styles.mediaSticker : styles.mediaPhoto}
         aria-label={`Open the ${label.toLowerCase()}`}
@@ -71,6 +72,7 @@ function Photo({
       </button>
       {sticker ? null : (
         <Sheet
+          data-sx-feature="chats_message_media_sheet"
           open={open}
           onClose={() => setOpen(false)}
           title={label}
@@ -108,6 +110,7 @@ function Player({
   // notes costs nothing to open.
   return video ? (
     <video
+      data-sx-feature="chats_message_media_video"
       className={styles.mediaVideo}
       src={mediaUrl(channel, message.id)}
       controls
@@ -118,6 +121,7 @@ function Player({
     />
   ) : (
     <audio
+      data-sx-feature="chats_message_media_audio"
       className={styles.mediaAudio}
       src={mediaUrl(channel, message.id)}
       controls
@@ -155,6 +159,7 @@ function FileChip({
     );
   return (
     <a
+      data-sx-feature="chats_message_media_file"
       className={styles.fileChip}
       href={mediaUrl(channel, message.id)}
       download={info?.name ?? undefined}

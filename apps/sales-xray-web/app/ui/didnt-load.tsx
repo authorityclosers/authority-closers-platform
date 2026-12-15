@@ -50,7 +50,12 @@ export function DidntLoad({
         <p>{note}</p>
       </div>
       {onRetry ? (
-        <button type="button" className={styles.retry} onClick={onRetry}>
+        <button
+          data-sx-feature="ui_didnt_load_try_again"
+          type="button"
+          className={styles.retry}
+          onClick={onRetry}
+        >
           <RefreshCw size={15} aria-hidden="true" /> Try again
         </button>
       ) : null}

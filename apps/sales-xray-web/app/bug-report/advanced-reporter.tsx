@@ -10,6 +10,7 @@
  * and Cancel close it, asking first when something would be lost.
  */
 
+import { controlChoiceValue } from "../ui/kit";
 import {
   ArrowUpRight,
   Bug,
@@ -768,7 +769,11 @@ export function AdvancedReporter({
   const color = colors[swatch] ?? "crimson";
   const ready = picture.state === "ready";
   const footer = outcome ? (
-    <Button variant="primary" onClick={onClose}>
+    <Button
+      data-sx-feature="feedback_bug_advanced_reporter_done"
+      variant="primary"
+      onClick={onClose}
+    >
       Done
     </Button>
   ) : asking ? (
@@ -776,6 +781,7 @@ export function AdvancedReporter({
       <span>Send this report?</span>
       <label className={styles.askAgain}>
         <input
+          data-sx-feature="feedback_bug_advanced_reporter_dont_ask"
           type="checkbox"
           checked={dontAsk}
           onChange={(event) => setDontAsk(event.target.checked)}
@@ -783,6 +789,7 @@ export function AdvancedReporter({
         Don&apos;t ask again
       </label>
       <Button
+        data-sx-feature="feedback_bug_advanced_reporter_keep_editing"
         onClick={() => {
           setAsking(false);
           wordsArea.current?.focus();
@@ -791,6 +798,7 @@ export function AdvancedReporter({
         Keep editing
       </Button>
       <Button
+        data-sx-feature="feedback_bug_advanced_reporter_send"
         id={askSendId}
         variant="primary"
         disabled={!words.trim() || sending}
@@ -802,15 +810,30 @@ export function AdvancedReporter({
   ) : discarding ? (
     <div className={styles.discard} role="alert">
       <span>Discard this report?</span>
-      <Button onClick={() => setDiscarding(false)}>Keep editing</Button>
-      <Button variant="primary" onClick={onClose}>
+      <Button
+        data-sx-feature="feedback_bug_advanced_reporter_keep_editing"
+        onClick={() => setDiscarding(false)}
+      >
+        Keep editing
+      </Button>
+      <Button
+        data-sx-feature="feedback_bug_advanced_reporter_discard"
+        variant="primary"
+        onClick={onClose}
+      >
         Discard
       </Button>
     </div>
   ) : (
     <>
-      <Button onClick={requestClose}>Cancel</Button>
       <Button
+        data-sx-feature="feedback_bug_advanced_reporter_cancel"
+        onClick={requestClose}
+      >
+        Cancel
+      </Button>
+      <Button
+        data-sx-feature="feedback_bug_advanced_reporter_send"
         variant="primary"
         disabled={!words.trim() || sending}
         aria-busy={sending || undefined}
@@ -825,6 +848,21 @@ export function AdvancedReporter({
     () =>
       TOOLS.map((item) => (
         <button
+          data-sx-feature="feedback_bug_advanced_reporter_tool"
+          data-sx-kind="change"
+          data-sx-value={controlChoiceValue(
+            [
+              "arrow",
+              "rect",
+              "ellipse",
+              "pen",
+              "highlight",
+              "text",
+              "blur",
+              "crop",
+            ],
+            item.tool,
+          )}
           key={item.tool}
           type="button"
           className={styles.tool}
@@ -841,6 +879,7 @@ export function AdvancedReporter({
 
   return (
     <dialog
+      data-sx-feature="feedback_bug_advanced_reporter_advanced_dialog"
       ref={dialog}
       className={styles.dialog}
       aria-labelledby={`${wordsId}-title`}
@@ -875,6 +914,7 @@ export function AdvancedReporter({
           </h2>
           <span className={styles.badge}>Advanced</span>
           <button
+            data-sx-feature="feedback_bug_advanced_reporter_close"
             type="button"
             className={styles.close}
             aria-label="Close"
@@ -923,6 +963,7 @@ export function AdvancedReporter({
                 <div className={styles.toolGroup}>
                   {tools}
                   <button
+                    data-sx-feature="feedback_bug_advanced_reporter_comment_on_a_part"
                     type="button"
                     className={styles.tool}
                     aria-label="Comment on a part of the screen (E)"
@@ -940,6 +981,8 @@ export function AdvancedReporter({
                 >
                   {SWATCHES.map((item, index) => (
                     <button
+                      data-sx-feature="feedback_bug_advanced_reporter_name"
+                      data-sx-kind="change"
                       key={item.name}
                       type="button"
                       role="radio"
@@ -955,6 +998,7 @@ export function AdvancedReporter({
                 <span className={styles.divider} aria-hidden="true" />
                 <div className={styles.toolGroup}>
                   <button
+                    data-sx-feature="feedback_bug_advanced_reporter_undo_ctrl_z"
                     type="button"
                     className={styles.tool}
                     aria-label="Undo (Ctrl Z)"
@@ -965,6 +1009,7 @@ export function AdvancedReporter({
                     <Undo2 size={17} aria-hidden="true" />
                   </button>
                   <button
+                    data-sx-feature="feedback_bug_advanced_reporter_redo_ctrl_shift_z"
                     type="button"
                     className={styles.tool}
                     aria-label="Redo (Ctrl Shift Z)"
@@ -975,6 +1020,7 @@ export function AdvancedReporter({
                     <Redo2 size={17} aria-hidden="true" />
                   </button>
                   <button
+                    data-sx-feature="feedback_bug_advanced_reporter_clear_all_marks"
                     type="button"
                     className={styles.tool}
                     aria-label="Clear all marks"
@@ -1011,7 +1057,10 @@ export function AdvancedReporter({
                       <>
                         <strong>No picture</strong>
                         <small>{picture.note}</small>
-                        <Button onClick={() => fileInput.current?.click()}>
+                        <Button
+                          data-sx-feature="feedback_bug_advanced_reporter_choose_a_picture"
+                          onClick={() => fileInput.current?.click()}
+                        >
                           <ImagePlus size={16} aria-hidden="true" />
                           Choose a picture
                         </Button>
@@ -1034,6 +1083,7 @@ export function AdvancedReporter({
                   What went wrong?
                 </label>
                 <textarea
+                  data-sx-feature="feedback_bug_advanced_reporter_what_did_you_do"
                   id={wordsId}
                   ref={wordsArea}
                   className={styles.words}
@@ -1062,6 +1112,7 @@ export function AdvancedReporter({
               </div>
               <div className={styles.chips}>
                 <button
+                  data-sx-feature="feedback_bug_advanced_reporter_this_stops_my"
                   type="button"
                   className={styles.chip}
                   aria-pressed={blocksWork}
@@ -1074,6 +1125,7 @@ export function AdvancedReporter({
                   This stops my work
                 </button>
                 <button
+                  data-sx-feature="feedback_bug_advanced_reporter_choose_a_picture"
                   type="button"
                   className={styles.chip}
                   onClick={() => fileInput.current?.click()}
@@ -1082,6 +1134,7 @@ export function AdvancedReporter({
                   {ready ? "Use another picture" : "Choose a picture"}
                 </button>
                 <input
+                  data-sx-feature="feedback_bug_advanced_reporter_file_choose"
                   ref={fileInput}
                   className={styles.file}
                   type="file"
@@ -1132,6 +1185,7 @@ export function AdvancedReporter({
                               </small>
                             </span>
                             <button
+                              data-sx-feature="feedback_bug_advanced_reporter_remove"
                               type="button"
                               className={styles.tool}
                               aria-label={`Remove comment ${index + 1}`}
@@ -1142,6 +1196,7 @@ export function AdvancedReporter({
                             </button>
                           </div>
                           <textarea
+                            data-sx-feature="feedback_bug_advanced_reporter_what_is_wrong"
                             className={styles.note}
                             aria-label={`Comment ${index + 1}`}
                             placeholder="What is wrong with this part?"
@@ -1171,6 +1226,7 @@ export function AdvancedReporter({
                   </p>
                 )}
                 <button
+                  data-sx-feature="feedback_bug_advanced_reporter_comment_on_a_part"
                   type="button"
                   className={styles.chip}
                   onClick={() => void pick()}

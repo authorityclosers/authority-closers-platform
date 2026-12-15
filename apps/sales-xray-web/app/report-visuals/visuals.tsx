@@ -211,6 +211,7 @@ export function PlayChip({
     <ClipPlayState startMs={source.start_ms} endMs={source.end_ms}>
       {(playing) => (
         <button
+          data-sx-feature="report_visuals_play"
           type="button"
           className={styles.play}
           aria-pressed={playing}
@@ -777,6 +778,7 @@ export function CallTimeline({
                           );
                           return (
                             <button
+                              data-sx-feature="report_visuals_pin"
                               type="button"
                               className={styles.pin}
                               data-tone={tone}
@@ -1035,7 +1037,7 @@ export function SkillRow({
 }) {
   return (
     <details className={styles.skill}>
-      <summary>
+      <summary data-sx-feature="report_visuals_expand">
         <span className={styles.skillName} title={title}>
           {name}
         </span>

@@ -52,6 +52,7 @@ export function LessonVideo({ id }: { id: string }) {
       <div className={styles.frame}>
         {playing ? (
           <video
+            data-sx-feature="askdipak_lesson_video_media"
             ref={video}
             className={styles.media}
             src={file.src}
@@ -74,6 +75,7 @@ export function LessonVideo({ id }: { id: string }) {
           </video>
         ) : (
           <button
+            data-sx-feature="askdipak_lesson_video_playing"
             type="button"
             className={styles.start}
             aria-label={`${VIDEO_COPY.play}, ${clock(file.seconds)}`}

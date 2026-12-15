@@ -77,11 +77,19 @@ export function UpdateCard({
                 : "A newer version is ready. Update when you have a moment."),
           )}
         </p>
-        <a className={styles.update} href={PLAY_LISTING}>
+        <a
+          data-sx-feature="shell_update_provider_open_google_play"
+          className={styles.update}
+          href={PLAY_LISTING}
+        >
           Open Google Play
         </a>
         {!required && (
-          <Button variant="ghost" onClick={onLater}>
+          <Button
+            data-sx-feature="shell_update_provider_not_now"
+            variant="ghost"
+            onClick={onLater}
+          >
             Not now
           </Button>
         )}

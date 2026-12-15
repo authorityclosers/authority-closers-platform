@@ -94,6 +94,7 @@ export function DeleteAccountRow({
         </div>
         <div className={styles.rowControl}>
           <button
+            data-sx-feature="account_delete_delete_account"
             type="button"
             className={styles.danger}
             aria-expanded={open}
@@ -233,7 +234,12 @@ function DeleteAccountFlow({
       >
         <p className={styles.muted}>We couldn’t check your account just now.</p>
         <div className={styles.deleteAccountActions}>
-          <button type="button" className={styles.secondary} onClick={recheck}>
+          <button
+            data-sx-feature="account_delete_try_again"
+            type="button"
+            className={styles.secondary}
+            onClick={recheck}
+          >
             <RefreshCw size={15} aria-hidden="true" /> Try again
           </button>
         </div>
@@ -270,7 +276,12 @@ function DeleteAccountFlow({
         <p className={styles.muted}>
           We keep invoices that tax law requires, a record of this request, and
           backups, which this doesn’t delete.{" "}
-          <a href="/data-deletion" target="_blank" rel="noopener">
+          <a
+            data-sx-feature="account_delete_how_deletion_works"
+            href="/data-deletion"
+            target="_blank"
+            rel="noopener"
+          >
             How deletion works
           </a>
         </p>
@@ -303,10 +314,15 @@ function DeleteAccountFlow({
             ))}
           </ul>
           <div className={styles.deleteAccountActions}>
-            <Link className={styles.secondary} href="/organisation">
+            <Link
+              data-sx-feature="account_delete_choose_a_new_owner"
+              className={styles.secondary}
+              href="/organisation"
+            >
               <Users size={15} aria-hidden="true" /> Choose a new owner
             </Link>
             <button
+              data-sx-feature="account_delete_check_again"
               type="button"
               className={styles.secondary}
               onClick={recheck}
@@ -324,6 +340,7 @@ function DeleteAccountFlow({
           </p>
           <div className={styles.deleteAccountActions}>
             <button
+              data-sx-feature="account_delete_sign_out"
               type="button"
               className={styles.secondary}
               disabled={signingOut}
@@ -333,6 +350,7 @@ function DeleteAccountFlow({
               {signingOut ? "Signing out…" : "Sign out to sign in again"}
             </button>
             <button
+              data-sx-feature="account_delete_not_now"
               type="button"
               className={styles.secondary}
               onClick={onCancel}
@@ -347,6 +365,7 @@ function DeleteAccountFlow({
             Type {preview.confirmWord} to confirm
           </label>
           <input
+            data-sx-feature="account_delete_typed"
             id={inputId}
             className={own.confirm}
             value={typed}
@@ -363,6 +382,8 @@ function DeleteAccountFlow({
           </p>
           <div className={styles.deleteAccountActions}>
             <button
+              data-sx-feature="account_delete_delete_my_account"
+              data-sx-kind="submit"
               type="submit"
               className={own.destroy}
               disabled={!matches || sending}
@@ -371,6 +392,7 @@ function DeleteAccountFlow({
               {sending ? "Deleting…" : "Delete my account"}
             </button>
             <button
+              data-sx-feature="account_delete_cancel"
               type="button"
               className={styles.secondary}
               onClick={onCancel}

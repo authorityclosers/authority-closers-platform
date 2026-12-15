@@ -47,6 +47,7 @@ export function LocalSettingsButton({ className }: { className?: string }) {
   if (!openSettings) return null;
   return (
     <button
+      data-sx-feature="shell_banner_settings"
       type="button"
       className={className}
       onClick={openSettings}
@@ -68,6 +69,7 @@ function LiveDataDetails() {
         explicit save, delete, workspace, or analysis action affects real data.
       </span>
       <a
+        data-sx-feature="shell_banner_sales_xray_open"
         href="https://admin.authorityclosers.com/sales-xray/settings"
         target="_blank"
         rel="noreferrer"
@@ -112,6 +114,7 @@ export function LiveDataBanner({ children }: { children?: ReactNode }) {
         <aside className="sales-xray-live-data-banner" role="note">
           <LiveDataDetails />
           <button
+            data-sx-feature="shell_banner_hide_live_data_banner"
             type="button"
             onClick={() => setPreference(false)}
             aria-label="Hide live data banner"
@@ -123,6 +126,7 @@ export function LiveDataBanner({ children }: { children?: ReactNode }) {
       ) : null}
       {children}
       <dialog
+        data-sx-feature="shell_banner_settings_dialog"
         ref={dialog}
         className="sales-xray-local-settings"
         aria-labelledby="local-settings-title"
@@ -130,6 +134,7 @@ export function LiveDataBanner({ children }: { children?: ReactNode }) {
         <header>
           <h2 id="local-settings-title">Settings</h2>
           <button
+            data-sx-feature="shell_banner_close_settings"
             type="button"
             aria-label="Close settings"
             onClick={() => dialog.current?.close()}
@@ -148,6 +153,7 @@ export function LiveDataBanner({ children }: { children?: ReactNode }) {
             Show development banner<small>Remembered in this browser.</small>
           </span>
           <input
+            data-sx-feature="shell_banner_preference"
             type="checkbox"
             checked={visible}
             onChange={(event) => setPreference(event.target.checked)}

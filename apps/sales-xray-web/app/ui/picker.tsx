@@ -32,6 +32,7 @@ import {
   type Ref,
 } from "react";
 
+import { trackControlChange } from "../telemetry-controls";
 import styles from "./picker.module.css";
 import { SHEET_PHONE_QUERY, Sheet } from "./sheet";
 
@@ -107,7 +108,11 @@ function Options({
   onPick,
   onEscape,
   sxKeys,
+  feature,
+  overlay,
 }: {
+  feature?: string;
+  overlay: boolean;
   sxKeys?: readonly string[];
   id: string;
   title: string;
@@ -160,6 +165,8 @@ function Options({
       ref={list}
       id={id}
       role="listbox"
+      data-sx-feature={overlay ? feature : undefined}
+      data-sx-overlay={overlay ? "" : undefined}
       aria-label={title}
       className={styles.list}
       data-plain={dots || icons ? undefined : ""}
@@ -182,6 +189,8 @@ function Options({
           ) : null}
           <li
             role="option"
+            data-sx-feature={feature}
+            data-sx-kind={feature ? "managed" : undefined}
             data-key={row.key ?? ""}
             data-sx-value={row.key === null ? "all" : sxValue(row.key, sxKeys)}
             aria-selected={row.key === value}
@@ -257,12 +266,14 @@ export function Picker({
   display,
   footer,
   sxKeys,
+  "data-sx-feature": feature,
 }: {
   /** The option keys that are code constants (sort orders, date ranges),
    *  sent as telemetry values; every other option is sent as "custom". */
   sxKeys?: readonly string[];
   /** The list's name: the sheet's title and the listbox's label. */
   title: string;
+  "data-sx-feature"?: string;
   /** Words before the choice on the button ("Pipeline stage:"). */
   label?: string;
   /** The chosen key, or null for the `all` row. */
@@ -340,6 +351,12 @@ export function Picker({
     if (refocus && !sheet) button.current?.focus();
   };
   const pick = (key: string | null) => {
+    if (key !== value)
+      trackControlChange(
+        feature,
+        "change",
+        key === null ? "all" : sxValue(key, sxKeys),
+      );
     // On a phone the sheet shows the tapped row chosen, then goes (Leads part
     // 03: a tap applies at once and the sheet closes after it).
     if (sheet && !reducedMotion()) {
@@ -414,15 +431,22 @@ export function Picker({
       onPick={pick}
       onEscape={sheet ? undefined : () => close()}
       sxKeys={sxKeys}
+      feature={feature}
+      overlay={open && !sheet && !!feature}
     />
   );
   const tail = footer ? (
-    <div className={styles.footer} onClick={() => close(false)}>
+    <div
+      data-sx-feature="ui_picker_close"
+      className={styles.footer}
+      onClick={() => close(false)}
+    >
       {footer}
     </div>
   ) : null;
   return (
     <div
+      data-sx-feature="ui_picker_root"
       ref={root}
       className={[styles.root, className].filter(Boolean).join(" ")}
       data-mode={inline ? "inline" : cell ? "cell" : undefined}
@@ -450,6 +474,7 @@ export function Picker({
         id={id}
         type="button"
         className={styles.button}
+        data-sx-feature={feature}
         data-value={value ?? ""}
         data-current={variant === "chip" && value === null ? "" : undefined}
         disabled={disabled}
@@ -513,7 +538,12 @@ export function Picker({
           </div>
         </div>
       ) : sheet ? (
-        <Sheet open={open} onClose={() => close(false)} title={title}>
+        <Sheet
+          open={open}
+          onClose={() => close(false)}
+          title={title}
+          data-sx-feature={feature}
+        >
           {list}
           {tail}
         </Sheet>
