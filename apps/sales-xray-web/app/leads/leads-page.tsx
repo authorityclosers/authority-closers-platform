@@ -23,6 +23,7 @@
 import { leadSearchCommands } from "./search-commands";
 import dynamic from "next/dynamic";
 import {
+  ArrowDownWideNarrow,
   ArrowLeft,
   Building2,
   Settings as SettingsIcon,
@@ -93,6 +94,7 @@ import { filterOf } from "./manage-bar";
 import { LeadsMenu, type LeadsMenuItem } from "./leads-menu";
 import { ArrivedPick, LeadsPerDaySheet } from "./arrived-pick";
 import { TagPick } from "./tag-pick";
+import { useSideSwap } from "./side-swap";
 import { useMarkSeen } from "./arrival";
 import { screenChanged, track } from "../telemetry";
 
@@ -157,6 +159,7 @@ import {
   FilterButton,
   LeadSearch,
   StageChips,
+  StagePicker,
   resolveStep,
   ViewTabs,
   WorkHead,
@@ -234,6 +237,8 @@ import {
   ActiveFilters,
   FilterChip,
   FilterSheet,
+  SortPick,
+  SortViewSheet,
   filterNames,
   filtersOn as countFilters,
   type LeadFilters,
@@ -652,6 +657,11 @@ export function LeadsRoute({
   const wide = useWide();
   // Where the list draws its List | Table switch: beside Filter on a computer;
   // on a phone, in the list's own row beside its sort (Leads part 03).
+  // On a phone List | Table lives in the Filter sheet (Direct tabs head, owner,
+  // live bench, 15 Dec 2026); the list draws it there while the sheet is open.
+  const [sheetLayoutSlot, setSheetLayoutSlot] = useState<HTMLElement | null>(
+    null,
+  );
   const [headLayoutSlot, setHeadLayoutSlot] = useState<HTMLElement | null>(
     null,
   );
@@ -702,6 +712,8 @@ export function LeadsRoute({
     null,
   );
   // Leads → Filter: a fresh sheet each opening.
+  // Sort & view, the phone's own sheet beside Filters (owner, 16 Dec 2026).
+  const [sorting, setSorting] = useState(false);
   const [filtering, setFiltering] = useState<{
     round: number;
     open: boolean;
@@ -1123,6 +1135,8 @@ export function LeadsRoute({
   const bothSides =
     !!numbers && numbers.inbound.leads > 0 && numbers.cold.imported > 0;
   const side: LeadSide = more.side ?? (coldOnly ? "cold" : "inbound");
+  // Inbound | Cold swaps the cards with a flourish, layout untouched.
+  useSideSwap(side);
   // Add lead opens on the side shown here, from the + sheet too (ph2-21).
   useEffect(() => {
     setViewedLeadsSide(side);
@@ -2173,6 +2187,8 @@ export function LeadsRoute({
     toCallAtStage:
       toCallAtStage?.ask === toCallAsk ? toCallAtStage.total : null,
   });
+  // The list's own order, in words that say what it does (Leads part 03).
+  const listOrder = { label: "Newest first", same: "created" } as const;
   // "Assigned to"'s sellers, most leads first (Leads part 03).
   const sellersToPick =
     can && team && team.length > 1
@@ -2335,21 +2351,66 @@ export function LeadsRoute({
                 // search with one Filter, the work views and one stage pick.
                 <WorkHead
                   side={
-                    bothSides || more.side ? (
+                    bothSides || more.side || !wide ? (
                       // Chats sits at the switch's end on a phone, so the
                       // page needs no title row of its own and the bar keeps
                       // room for the workspace's name (owner, live bench, 12
-                      // Dec 2026: "so much space at the top").
-                      <div className={styles.sideRow} data-leads-chats-here="">
-                        <SideSelector
-                          value={side}
-                          onChange={(next) => pickWork({ side: next })}
-                          tone="home"
-                        />
+                      // Dec 2026: "so much space at the top"). On a phone the
+                      // row is the whole tool row (Direct tabs, owner, 15 Dec
+                      // 2026): Inbound | Cold, Filters, Sort & view, Chats.
+                      <div
+                        className={styles.sideRow}
+                        data-leads-chats-here=""
+                        data-direct-tabs={wide ? undefined : ""}
+                      >
+                        {bothSides || more.side ? (
+                          <span
+                            data-sx-feature="leads_mode"
+                            style={{ display: "contents" }}
+                          >
+                            <SideSelector
+                              value={side}
+                              onChange={(next) => pickWork({ side: next })}
+                              tone="home"
+                              short={!wide}
+                            />
+                          </span>
+                        ) : null}
+                        {wide ? null : (
+                          <>
+                            <FilterButton
+                              count={countFilters(
+                                { ...shownFilters, q: "" },
+                                defaultWho,
+                              )}
+                              onOpen={() =>
+                                setFiltering((current) => ({
+                                  round: (current?.round ?? 0) + 1,
+                                  open: true,
+                                }))
+                              }
+                            />
+                            <button
+                              type="button"
+                              className={styles.sortViewButton}
+                              aria-label="Sort and view"
+                              aria-haspopup="dialog"
+                              data-sx-feature="leads_sortview_open"
+                              data-on={more.sort ? "" : undefined}
+                              onClick={() => setSorting(true)}
+                            >
+                              <ArrowDownWideNarrow
+                                size={20}
+                                aria-hidden="true"
+                              />
+                            </button>
+                          </>
+                        )}
                         <ScreenLink
                           className={styles.sideChats}
                           href="/chats"
                           aria-label="Chats"
+                          data-sx-feature="leads_chats_open"
                         >
                           <ChatsTabIcon
                             size={20}
@@ -2425,6 +2486,7 @@ export function LeadsRoute({
                           <button
                             type="button"
                             className={styles.headAdd}
+                            data-sx-feature="leads_add_open"
                             aria-label="Add a lead, a call or a task"
                             aria-haspopup="dialog"
                             onClick={() =>
@@ -2594,10 +2656,24 @@ export function LeadsRoute({
                 fresh={fresh}
                 heading={null}
                 bare
-                layoutSlot={wide ? headLayoutSlot : null}
-                // No sort row over the list: it is newest first, by the
-                // server (owner, 12 Dec 2026).
-                sortPick={null}
+                layoutSlot={wide ? headLayoutSlot : sheetLayoutSlot}
+                layoutInSheet={!wide}
+                // The list's sort in its own row (Leads part 03), out of Filter.
+                sortPick={
+                  view !== TEST && wide ? (
+                    <SortPick
+                      more={more}
+                      defaultLabel={listOrder.label}
+                      same={listOrder.same}
+                      onChange={(next) =>
+                        applyFilters({
+                          ...shownFilters,
+                          more: { ...more, ...next },
+                        })
+                      }
+                    />
+                  ) : null
+                }
                 empty={view === OPENING_STAGE ? emptyWords(workView) : null}
                 canManage={can}
                 initial={desk === serverSeed?.desk ? serverSeed : null}
@@ -2730,9 +2806,53 @@ export function LeadsRoute({
             canPickWho={sees}
             pipes={several(pipesShown) ? pipesShown.pipelines : []}
             onApply={applyFilters}
-            // No sort in the sheet over a list either: the list is newest
-            // first (owner, 12 Dec 2026).
+            // The work views' sort is the list's own row on a computer (Leads
+            // part 03); on a phone it is first in this sheet, with List |
+            // Table and the stage, day and tag picks (Direct tabs, 15 Dec 2026).
+            // On a phone the sort and List | Table are Sort & view's own
+            // sheet (owner, 16 Dec 2026), so this sheet only filters.
             sortOnList={stageView}
+            sort={{ defaultLabel: listOrder.label, same: listOrder.same }}
+            index={
+              stageView && !wide && view !== TEST
+                ? {
+                    stage: (
+                      <StagePicker
+                        inline
+                        stages={pickable}
+                        counts={
+                          stepCounts?.key === stepCountsKey
+                            ? stepCounts.value
+                            : null
+                        }
+                        side={side}
+                        value={
+                          view === OPENING_STAGE
+                            ? stepShown
+                            : (pickable.find((stage) => stage.kind === view)
+                                ?.key ?? null)
+                        }
+                        onChange={(step) => pickWork({ step })}
+                      />
+                    ),
+                    came: (
+                      <ArrivedPick
+                        inline
+                        more={more}
+                        onChange={(next) => pickWork(next)}
+                        onPerDay={can ? () => setPerDay(true) : undefined}
+                      />
+                    ),
+                    tag: (
+                      <TagPick
+                        inline
+                        more={more}
+                        onChange={(next) => pickWork(next)}
+                      />
+                    ),
+                  }
+                : undefined
+            }
             matching={stageView ? matching : null}
             onClearAll={() =>
               applyView({
@@ -2745,6 +2865,20 @@ export function LeadsRoute({
               })
             }
             sellers={stageView && view !== TEST ? sellersToPick : []}
+          />
+        ) : null}
+        {stageView && !wide ? (
+          <SortViewSheet
+            open={sorting}
+            onClose={() => setSorting(false)}
+            more={more}
+            layoutSlot={setSheetLayoutSlot}
+            onChange={(next) =>
+              applyFilters({
+                ...shownFilters,
+                more: { ...more, ...next },
+              })
+            }
           />
         ) : null}
         <ExportLeadsSheet

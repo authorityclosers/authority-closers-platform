@@ -82,6 +82,8 @@ it("says the month in lakhs, where the month is, and the calls a day it takes", 
   const asked = serve(MINE);
   await act(async () => root.render(<RevenueBar scope="mine" />));
   await settle();
+  // The percent counts up as the bar draws (owner, 15 Dec 2026).
+  await act(async () => await new Promise((done) => setTimeout(done, 1000)));
   expect(asked[0]).toContain("/revenue?scope=mine");
   const text = container.textContent ?? "";
   // What is left and the days to do it (competitor teardown #8, 1 Nov 2026).

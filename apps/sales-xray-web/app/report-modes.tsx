@@ -806,6 +806,16 @@ export function ReportModes({
     );
     const update = () => updateReportLayerOffsets(workspace, navRow);
     update();
+    // The title row stops pinning once the Report's own view is known (a
+    // style switch, not a resize): measure again then, and on the first
+    // scroll, so the bar never floats below a row that is gone (owner, 15
+    // Dec 2026: "when we scroll this part floats here").
+    const settle = window.setTimeout(update, 300);
+    const firstScroll = () => update();
+    (scrollport ?? window).addEventListener("scroll", firstScroll, {
+      once: true,
+      passive: true,
+    });
 
     const observer =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
@@ -819,6 +829,8 @@ export function ReportModes({
     if (stickyBar) observer?.observe(stickyBar);
     window.addEventListener("resize", update);
     return () => {
+      window.clearTimeout(settle);
+      (scrollport ?? window).removeEventListener("scroll", firstScroll);
       observer?.disconnect();
       window.removeEventListener("resize", update);
     };

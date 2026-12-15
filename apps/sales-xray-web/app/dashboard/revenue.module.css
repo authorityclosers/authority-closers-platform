@@ -506,3 +506,138 @@
   font-size: var(--sx-text-xs);
   font-weight: 700;
 }
+
+/* Motion and finish (owner, 15 Dec 2026: "making it compact, add custom great
+   animations and effects"): the strip rises in, the fill grows in the brand
+   green with a light sweep across it, today's tick breathes, the percent
+   counts up (revenue-bar.tsx), and "What it takes" nudges on hover. Nothing
+   moves where motion is turned off. */
+.fill {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(90deg, var(--sx-accent-ink), var(--sx-accent));
+}
+
+.bar[data-tone="behind"] .fill {
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--sx-warn) 80%, var(--sx-ink)),
+    var(--sx-warn)
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bar {
+    animation: revenue-rise 520ms var(--sx-ease-out) both;
+  }
+
+  .fill::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, white 55%, transparent),
+      transparent
+    );
+    transform: translateX(-100%);
+    animation: revenue-sheen 3.2s 1.1s var(--sx-ease-out) infinite;
+  }
+
+  .tick::before {
+    content: "";
+    position: absolute;
+    inset: -2px -3px;
+    border-radius: 3px;
+    background: var(--sx-ink);
+    opacity: 0;
+    animation: revenue-tick 2.4s ease-out infinite;
+  }
+
+  .more svg {
+    transition: transform 200ms var(--sx-ease-out);
+  }
+
+  .more:hover svg {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes revenue-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes revenue-sheen {
+  0% {
+    transform: translateX(-100%);
+  }
+  55%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes revenue-tick {
+  0% {
+    opacity: 0.3;
+    transform: scaleY(0.7);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(1.7);
+  }
+}
+
+/* Compact everywhere: the bar's first line no longer holds a 44 px row of
+   its own (Team | Me has its own row now). */
+.bar .line {
+  min-height: 24px;
+}
+
+/* A computer's Team Home: one compact strip under the control row, the line,
+   the track and the month's figures side by side in a soft card (owner,
+   15 Dec 2026: "check this empty space"). */
+@media (min-width: 900px) {
+  :global(html[data-ui="calm"]) .bar {
+    grid-template-columns: auto minmax(120px, 1fr) auto;
+    align-items: center;
+    column-gap: 16px;
+    row-gap: 2px;
+    box-sizing: border-box;
+    margin-top: 0;
+    padding: 10px 16px;
+    border: 1px solid var(--sx-line);
+    border-radius: 16px;
+    background: var(--sx-paper);
+  }
+
+  :global(html[data-ui="calm"]) .bar .line {
+    min-height: 0;
+  }
+
+  :global(html[data-ui="calm"]) .bar .track {
+    height: 6px;
+  }
+
+  :global(html[data-ui="calm"]) .bar .takes {
+    margin-top: 0;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+
+  :global(html[data-ui="calm"]) .bar .more {
+    margin: -14px 0 -14px 4px;
+  }
+
+  :global(html[data-ui="calm"]) .bar > :not(.line):not(.track):not(.takes) {
+    grid-column: 1 / -1;
+  }
+}

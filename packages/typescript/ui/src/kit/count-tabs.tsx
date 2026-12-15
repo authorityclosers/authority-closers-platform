@@ -12,6 +12,18 @@
 import styles from "./count-tabs.module.css";
 import { sideScrollFades, useSideScroll } from "./side-scroll";
 
+/** A tapped item as telemetry reads it: a code-defined key the caller lists
+ *  in `sxKeys` (lowercase, digits and _; at most 48), and "custom" for
+ *  anything a person made (a tag, a person, a pipeline, their own stage), so
+ *  no name or id ever leaves as telemetry (sx-ship, TELEM, 16 Dec 2026). */
+const sxValue = (key: unknown, sxKeys?: readonly string[]) =>
+  sxKeys?.includes(String(key))
+    ? String(key ?? "")
+        .toLowerCase()
+        .replace(/[^a-z0-9_]+/g, "_")
+        .slice(0, 48)
+    : "custom";
+
 export type CountTab<T extends string> = {
   key: T;
   label: string;
@@ -25,6 +37,7 @@ export function CountTabs<T extends string>({
   value,
   onChange,
   format = String,
+  sxKeys,
 }: {
   /** What the tabs choose, for a screen reader: "Leads to show". */
   label: string;
@@ -33,6 +46,9 @@ export function CountTabs<T extends string>({
   onChange: (key: T) => void;
   /** A count in words, short enough for a phone (7, 999, 1.2K). */
   format?: (count: number) => string;
+  /** The keys that are code constants, sent as telemetry values; any other
+   *  key is sent as "custom". */
+  sxKeys?: readonly string[];
 }) {
   const { ref, edges } = useSideScroll<HTMLDivElement>(
     '[aria-selected="true"]',
@@ -46,6 +62,7 @@ export function CountTabs<T extends string>({
             key={item.key}
             type="button"
             role="tab"
+            data-sx-value={sxValue(item.key, sxKeys)}
             className={styles.tab}
             aria-selected={item.key === value}
             onClick={() => {

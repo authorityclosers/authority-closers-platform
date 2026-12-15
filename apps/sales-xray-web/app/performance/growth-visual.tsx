@@ -142,13 +142,16 @@ export function SpeedTile({ effort }: { effort: Effort }) {
         // No new Inbound lead called yet: words, never a lone dash (owner,
         // 13 Nov 2026: "a stray small dash"), and a real empty state, not a
         // word at the edge (owner's review, 17 Nov 2026: it read like a toast).
-        <p className={styles.speedEmpty}>
-          <Timer size={18} aria-hidden="true" />
-          <span>
-            No new Inbound lead called yet. The time to the first call shows
-            here once one is.
-          </span>
-        </p>
+        // One quiet line, not a block (owner, 15 Dec 2026: "the first thing
+        // you see, and it spoils the whole mood"): the time shows here once a
+        // new lead has had its first call.
+        <span
+          className={styles.speedWait}
+          title="The time to the first call shows here once a new Inbound lead is called."
+        >
+          <Timer size={14} aria-hidden="true" />
+          No first call yet
+        </span>
       ) : (
         <strong className={styles.speedFigure}>
           {breakLength(Math.round(minutes))}

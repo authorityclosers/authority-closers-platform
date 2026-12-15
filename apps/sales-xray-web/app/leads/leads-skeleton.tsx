@@ -11,16 +11,26 @@
  */
 
 import { AcquisitionShell } from "../acquisition-shell";
+import type { CSSProperties } from "react";
 import { Skeleton } from "../ui/kit";
 import styles from "./leads.module.css";
 
 /** A list row's outline (Leads part 05): the row's own 40 avatar, its name and
- *  two lines, and its two 44 circles 56 apart. */
+ *  two lines, and its two 44 circles 56 apart. On a phone it is a ghost of
+ *  the real lead card instead (owner, 15 Dec 2026: "the skeleton is cheap,
+ *  lines and all"): the card's shape, avatar, name, Call and WhatsApp
+ *  circles, the source line and the stage band, with one soft light sweeping
+ *  across the card and the cards arriving one after another. */
 export function LoadingRows({ count = 5 }: { count?: number }) {
   return (
     <>
       {Array.from({ length: count }, (_, key) => (
-        <div key={key} className={styles.listLoadingRow} aria-hidden="true">
+        <div
+          key={key}
+          className={styles.listLoadingRow}
+          aria-hidden="true"
+          style={{ "--ghost-i": key } as CSSProperties}
+        >
           <Skeleton width={40} height={40} radius="circle" />
           <div className={styles.listLoadingText}>
             <Skeleton width={140} height={14} />
@@ -30,6 +40,16 @@ export function LoadingRows({ count = 5 }: { count?: number }) {
           <span className={styles.listLoadingActions}>
             <Skeleton width={44} height={44} radius="circle" />
             <Skeleton width={44} height={44} radius="circle" />
+          </span>
+          <span className={styles.ghostCard}>
+            <i data-ghost="face" />
+            <i data-ghost="name" />
+            <i data-ghost="call" />
+            <i data-ghost="chat" />
+            <i data-ghost="source" />
+            <i data-ghost="time" />
+            <i data-ghost="owner" />
+            <i data-ghost="band" />
           </span>
         </div>
       ))}

@@ -46,6 +46,7 @@ import {
   type WorkView,
 } from "./leads-client";
 import styles from "./work-views.module.css";
+import { useHeadTilt, useLeadDepth } from "./lead-depth";
 
 export const WORK_VIEWS: readonly { key: WorkView; label: string }[] = [
   { key: "to_call", label: "To Call" },
@@ -174,7 +175,9 @@ export function WorkHead({
    *  rows on every load: QA robot 22a02493, 8 Nov 2026). */
   syncSlot?: (node: HTMLElement | null) => void;
 }) {
+  useLeadDepth();
   const head = useRef<HTMLDivElement>(null);
+  useHeadTilt(head);
   useLayoutEffect(() => {
     const node = head.current;
     const holder = node?.parentElement;
@@ -329,12 +332,50 @@ export function WorkSplit({
   }, [open]);
   return (
     <div className={styles.split} data-pane={pane ? "" : undefined}>
-      <div className={styles.splitList}>{children}</div>
+      <div className={styles.splitList}>
+        {children}
+        <ListEnd />
+      </div>
       {pane ? (
         <div ref={box} className={styles.splitPane}>
           {pane}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** The end of the list (owner, 15 Dec 2026: "something cute that says there
+ *  are no more leads, with feeling and animation"): a small cup of chai with
+ *  rising steam and two short lines. It shows only under a list that has
+ *  leads (CSS), never on an empty one. */
+function ListEnd() {
+  return (
+    <div className={styles.listEnd} data-list-end="">
+      <svg
+        className={styles.endCup}
+        viewBox="0 0 64 64"
+        width="56"
+        height="56"
+        aria-hidden="true"
+      >
+        <path className={styles.endSteam} d="M24 20c-3-4 3-6 0-11" />
+        <path className={styles.endSteam} d="M32 20c-3-4 3-6 0-11" />
+        <path className={styles.endSteam} d="M40 20c-3-4 3-6 0-11" />
+        <path
+          className={styles.endHandle}
+          d="M47 30h3a6 6 0 0 1 0 12h-4"
+          fill="none"
+        />
+        <path
+          className={styles.endBody}
+          d="M14 26h34v10c0 9-7 16-17 16s-17-7-17-16V26Z"
+        />
+        <path className={styles.endTea} d="M16 30h30" />
+        <path className={styles.endSaucer} d="M10 55h44" />
+      </svg>
+      <p className={styles.endTitle}>That&apos;s everyone</p>
+      <p className={styles.endLine}>No more leads in this list. Chai break?</p>
     </div>
   );
 }
@@ -440,7 +481,7 @@ export function ViewTabs({
     return () => watch.disconnect();
   }, [value, counts]);
   return (
-    <div ref={track} className={styles.viewTrack}>
+    <div ref={track} className={styles.viewTrack} data-sx-feature="leads_tab">
       <CountTabs
         label="Work views"
         // Unknown counts say so, "—", never nothing (Leads part 05).
@@ -451,6 +492,7 @@ export function ViewTabs({
         value={value}
         onChange={onChange}
         format={(count) => (count === UNKNOWN ? "—" : tabCount(count))}
+        sxKeys={WORK_VIEWS.map((view) => view.key)}
       />
     </div>
   );
@@ -595,6 +637,7 @@ export function StagePicker({
   value,
   counts = null,
   onChange,
+  inline = false,
 }: {
   stages: readonly StageView[];
   side: Side;
@@ -603,21 +646,26 @@ export function StagePicker({
   /** Each stage's leads for the list's other filters, when the server counts them. */
   counts?: Readonly<Record<string, number>> | null;
   onChange: (key: string | null) => void;
+  /** A row of the Filter sheet's index, its list opening in place. */
+  inline?: boolean;
 }) {
   const options = stageOptions(stages, side, value, counts);
   const total = counts
     ? Object.values(counts).reduce((sum, count) => sum + count, 0)
     : null;
   return (
-    <Picker
-      className={styles.stage}
-      title="Pipeline stage"
-      label="Pipeline stage:"
-      value={value}
-      options={options}
-      all={{ label: "All stages", count: total, icon: ALL_STAGES_MARK }}
-      onChange={onChange}
-    />
+    <span data-sx-feature="leads_filter_stage" style={{ display: "contents" }}>
+      <Picker
+        className={inline ? undefined : styles.stage}
+        mode={inline ? "inline" : undefined}
+        title="Pipeline stage"
+        label={inline ? "Stage" : "Pipeline stage:"}
+        value={value}
+        options={options}
+        all={{ label: "All stages", count: total, icon: ALL_STAGES_MARK }}
+        onChange={onChange}
+      />
+    </span>
   );
 }
 
@@ -674,45 +722,41 @@ export function StageChips({
   if (value && !stages.some((stage) => stage.key === value))
     items.push({ key: value, label: keyWords(value), count: null });
   return (
-    <ChipRow
-      // Drawn again when the chips change (counts, stages), so the chosen one is
-      // scrolled into view (Leads part 05: "Won" sat off-screen).
-      key={items.map((item) => item.key).join(" ")}
-      label="Pipeline stage"
-      items={items}
-      value={value ?? ALL_STAGES}
-      onChange={(key) => onChange(key === ALL_STAGES ? null : key)}
-      start={
-        <>
-          <Picker
-            variant="chip"
-            title="Pipeline stage"
-            value={value}
-            options={stageOptions(stages, side, value, counts)}
-            all={{ label: "All stages", count: total, icon: ALL_STAGES_MARK }}
-            onChange={onChange}
-            display={
-              <span>
-                All stages
-                {total !== null ? (
-                  <>
-                    {" "}
-                    <span className={styles.stageCount}>{tabCount(total)}</span>
-                  </>
-                ) : (
-                  // Its place held while the count comes, so the chips
-                  // beside it never move (owner, live bench, 12 Dec 2026).
-                  <span className={styles.stageCount} data-wait="" />
-                )}
-              </span>
-            }
-          />
-          {after}
-        </>
-      }
-      end={end}
-      format={tabCount}
-    />
+    // Telemetry: the stage chips and All stages (owner, 15 Dec 2026: "saara data").
+    <span data-sx-feature="leads_filter_stage" style={{ display: "contents" }}>
+      <ChipRow
+        // Drawn again when the chips change (counts, stages), so the chosen one is
+        // scrolled into view (Leads part 05: "Won" sat off-screen).
+        key={items.map((item) => item.key).join(" ")}
+        label="Pipeline stage"
+        items={items}
+        value={value ?? ALL_STAGES}
+        onChange={(key) => onChange(key === ALL_STAGES ? null : key)}
+        start={
+          <>
+            <Picker
+              variant="chip"
+              title="Pipeline stage"
+              value={value}
+              options={stageOptions(stages, side, value, counts)}
+              all={{ label: "All stages", count: total, icon: ALL_STAGES_MARK }}
+              onChange={onChange}
+              display={
+                // The stages' own mark and no count: To Call already says how
+                // many (owner, live bench, 15 Dec 2026).
+                <span className={styles.allStages}>
+                  <Layers size={16} strokeWidth={2.2} aria-hidden="true" />
+                  All stages
+                </span>
+              }
+            />
+            {after}
+          </>
+        }
+        end={end}
+        format={tabCount}
+      />
+    </span>
   );
 }
 
@@ -730,6 +774,7 @@ export function FilterButton({
     <button
       type="button"
       className={styles.filterButton}
+      data-sx-feature="leads_filter_open"
       aria-label={count ? `Filter leads, ${count} on` : "Filter leads"}
       aria-haspopup="dialog"
       data-on={count ? "" : undefined}
@@ -833,7 +878,7 @@ export function LeadSearch({
 }) {
   return (
     <div className={styles.searchRow}>
-      <label className={styles.search}>
+      <label className={styles.search} data-sx-feature="leads_search">
         <Search size={18} aria-hidden="true" className={styles.searchMark} />
         <input
           type="search"

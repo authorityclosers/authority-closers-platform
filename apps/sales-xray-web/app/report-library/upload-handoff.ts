@@ -19,6 +19,23 @@ export function takeHandedRecording(): File | null {
   return file;
 }
 
-/** The formats the screen names (section 18); New analysis accepts more. */
-export const RECORDING_ACCEPT = "audio/*,.mp3,.wav,.m4a,.ogg,.flac";
-export const RECORDING_FORMATS = "MP3 · WAV · M4A · OGG · FLAC";
+/** Every audio file the server takes (conversation_intelligence/contracts
+ *  AudioType), named on the screen as sliding chips (owner, live bench, 15 Dec
+ *  2026: "the files our system can actually take"). */
+export const RECORDING_KINDS = [
+  "MP3",
+  "WAV",
+  "M4A",
+  "AAC",
+  "OGG",
+  "OPUS",
+  "FLAC",
+  "AMR",
+  "3GP",
+  "WEBM",
+  "AIFF",
+  "CAF",
+  "WMA",
+] as const;
+export const RECORDING_ACCEPT = `audio/*,${RECORDING_KINDS.map((kind) => `.${kind.toLowerCase()}`).join(",")},.aif`;
+export const RECORDING_FORMATS = RECORDING_KINDS.join(" · ");

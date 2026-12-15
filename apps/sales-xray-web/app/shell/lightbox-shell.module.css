@@ -3676,3 +3676,820 @@ body:has([data-lead-head]) .barAdd[data-float] {
     box-shadow: none;
   }
 }
+
+/* Phones: the app bar ends in a curve (owner, 15 Dec 2026: "design the
+   header with this curve", "the curve for the left part", drawn as a line
+   under the workspace that sweeps up before Search): only the left part,
+   the workspace, sits on paper, and its right end curves up to the top;
+   Search and the bell float on their own over the page. */
+@media (max-width: 899.98px) {
+  .mobileBar,
+  .mobileBar[data-home],
+  .shell[data-scrolled] .mobileBar,
+  .shell[data-scrolled] .mobileBar[data-home] {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .mobileBar::before {
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: calc(100% - 116px);
+    border-bottom-right-radius: 72px 100%;
+    background: var(--lx-paper);
+    content: "";
+    pointer-events: none;
+    transition: box-shadow 150ms linear;
+  }
+
+  .shell[data-scrolled] .mobileBar::before {
+    box-shadow:
+      0.5px 0.5px 0 var(--sx-line),
+      6px 10px 22px -14px color-mix(in srgb, black 70%, transparent);
+  }
+}
+
+/* Phones: Calls shows no page title; the tab bar already says where you are
+   (owner, 15 Dec 2026). */
+@media (max-width: 899.98px) {
+  .content:has([data-calls-hero], [data-reports-analyse]) > .pageRow {
+    display: none;
+  }
+}
+
+/* Phones: under the bar's open right side (Search and the bell), rows going
+   up dissolve into a soft blur instead of showing their square edges
+   (owner, 15 Dec 2026: "the rectangle is visible where it touches the top"). */
+@media (max-width: 899.98px) {
+  .mobileBar::after {
+    position: absolute;
+    z-index: -2;
+    top: 0;
+    right: 0;
+    bottom: -18px;
+    width: 150px;
+    background: color-mix(in oklab, var(--lx-paper) 70%, transparent);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    content: "";
+    mask-image:
+      linear-gradient(to bottom, black 55%, transparent),
+      linear-gradient(to left, black 70%, transparent);
+    mask-composite: intersect;
+    pointer-events: none;
+  }
+}
+
+/* Phones: Search and the bell lift with the curve once the page scrolls, with
+   the same angled shadow (owner, 15 Dec 2026). */
+@media (max-width: 899.98px) {
+  .barActions > button {
+    transition:
+      box-shadow 150ms linear,
+      translate 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .shell[data-scrolled] .mobileBar .barActions > button[type="button"] {
+    box-shadow:
+      0.5px 0.5px 0 var(--sx-line),
+      6px 10px 22px -14px color-mix(in srgb, black 70%, transparent);
+    translate: 0 -1px;
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: reduce) {
+  .barActions > button {
+    transition: none;
+  }
+}
+
+/* Phones, dark: the curved bar is black obsidian glass (owner, 15 Dec 2026:
+   "a black obsidian glass vibe that reacts to the Gemini light down here"):
+   deep black with a faint sheen from the top and a fine bright edge. On
+   Leads, once the list moves under the head and its haze is lit, the
+   obsidian's lower edge catches the haze's colours as slow drifting
+   reflections and casts a soft coloured glow; at the top it is plain glass. */
+@media (max-width: 899.98px) {
+  :global(html[data-theme="dark"]) .mobileBar::before {
+    background:
+      radial-gradient(
+        120% 160% at 18% -60%,
+        color-mix(in srgb, white 10%, transparent),
+        transparent 55%
+      ),
+      linear-gradient(168deg, color-mix(in srgb, white 6%, black) 0%, black 58%);
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, white 12%, transparent),
+      inset -1px -1px 0 color-mix(in srgb, white 5%, transparent);
+    transition:
+      box-shadow 700ms ease,
+      background-position 700ms ease;
+  }
+
+  :global(html[data-theme="dark"])
+    .shell[data-scrolled]
+    .content:has([aria-label="Work views"])
+    .mobileBar::before {
+    background:
+      radial-gradient(
+        50% 80% at 30% 105%,
+        color-mix(in oklab, var(--sx-tone-info) 46%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        44% 70% at 75% 110%,
+        color-mix(in oklab, var(--sx-tone-calls) 40%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        34% 60% at 8% 100%,
+        color-mix(in oklab, var(--sx-tone-problem) 24%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        120% 160% at 18% -60%,
+        color-mix(in srgb, white 10%, transparent),
+        transparent 55%
+      ),
+      linear-gradient(168deg, color-mix(in srgb, white 6%, black) 0%, black 58%);
+    background-repeat: no-repeat;
+    background-size:
+      160% 100%,
+      160% 100%,
+      160% 100%,
+      100% 100%,
+      100% 100%;
+    /* The light lives inside the slab: an inner glow along its lower edge
+       and a fine bright rim, with only a neutral shadow outside. */
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, white 14%, transparent),
+      inset 0 -1px 0 color-mix(in oklab, var(--sx-tone-info) 50%, transparent),
+      inset 0 -16px 26px -16px
+        color-mix(in oklab, var(--sx-tone-info) 45%, transparent),
+      inset -10px -8px 22px -16px
+        color-mix(in oklab, var(--sx-tone-calls) 45%, transparent),
+      6px 10px 22px -14px color-mix(in srgb, black 70%, transparent);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html[data-theme="dark"])
+      .shell[data-scrolled]
+      .content:has([aria-label="Work views"])
+      .mobileBar::before {
+      animation: obsidian-glint 16s ease-in-out infinite alternate;
+    }
+  }
+}
+
+@keyframes obsidian-glint {
+  0% {
+    background-position:
+      0% 0%,
+      100% 0%,
+      0% 0%,
+      0 0,
+      0 0;
+  }
+
+  50% {
+    background-position:
+      70% 0%,
+      20% 0%,
+      60% 0%,
+      0 0,
+      0 0;
+  }
+
+  100% {
+    background-position:
+      100% 0%,
+      0% 0%,
+      100% 0%,
+      0 0,
+      0 0;
+  }
+}
+
+/* Phones: each tab's icon sits in a round button like Search and the bell
+   (owner, 15 Dec 2026): a 34 px circle in the bar's tile colour with a fine
+   ring; the current tab's circle is lit in the brand green. */
+@media (max-width: 899.98px) {
+  .bottomLink {
+    position: relative;
+  }
+
+  .bottomLink::before {
+    position: absolute;
+    top: 3px;
+    left: 50%;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--sx-ink) 11%, transparent);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in oklab, var(--sx-ink) 9%, transparent);
+    content: "";
+    pointer-events: none;
+    transform: translateX(-50%);
+    transition:
+      background 200ms ease,
+      box-shadow 200ms ease,
+      scale 160ms ease;
+  }
+
+  .bottomLink > svg {
+    position: relative;
+    z-index: 1;
+  }
+
+  .bottomLink[aria-current="page"]::before {
+    background: color-mix(in oklab, var(--sx-tone-good) 22%, transparent);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--sx-tone-good) 45%, transparent),
+      0 6px 16px -8px color-mix(in oklab, var(--sx-tone-good) 70%, transparent);
+  }
+
+  .bottomLink:active::before {
+    scale: 0.92;
+  }
+}
+
+/* Phones: the tabs show their round icons only, no names (owner, 15 Dec
+   2026); the names stay for screen readers. The circles grow to 40 px and
+   sit in the middle of the bar. */
+@media (max-width: 899.98px) {
+  .bottomLink > span:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .bottomLink {
+    place-content: center;
+    padding: 0;
+  }
+
+  .bottomLink::before {
+    top: 50%;
+    width: 40px;
+    height: 40px;
+    transform: translate(-50%, -50%);
+  }
+
+  .bottomLink > svg {
+    width: 21px;
+    height: 21px;
+  }
+}
+
+@media (max-width: 899.98px) {
+  /* The lit circle marks the current tab; no underline under it. */
+  .bottomLink[aria-current="page"]::after {
+    display: none;
+  }
+}
+
+/* Phones: the tabs' icons sit on the same rounded tiles as Search and the
+   bell (owner, 15 Dec 2026: "circles are boring, use the bell's border"):
+   44 px, 14 px corners, the bar's tile colour and its fine ring; the
+   current tab's tile is lit green. */
+@media (max-width: 899.98px) {
+  .bottomLink::before {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    background: var(--sx-elevated);
+    box-shadow: inset 0 0 0 1px var(--sx-line);
+  }
+
+  .bottomLink[aria-current="page"]::before {
+    background: color-mix(
+      in oklab,
+      var(--sx-tone-good) 20%,
+      var(--sx-elevated)
+    );
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--sx-tone-good) 50%, transparent),
+      0 6px 16px -8px color-mix(in oklab, var(--sx-tone-good) 70%, transparent);
+  }
+}
+
+/* Phones: no bar behind the tabs (owner, 15 Dec 2026: "remove the background
+   thing, like the header"): the tiles float over the page like Search and
+   the bell, with only a faint fade from the bottom edge so they stay
+   readable over the cards. */
+@media (max-width: 899.98px) {
+  .bottomNav,
+  .shell .bottomNav {
+    border: 0;
+    background: linear-gradient(
+      to top,
+      color-mix(in oklab, var(--lx-paper) 80%, transparent) 0%,
+      color-mix(in oklab, var(--lx-paper) 45%, transparent) 55%,
+      transparent 100%
+    );
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Phones: bigger tab icons on their tiles (owner, 15 Dec 2026). */
+@media (max-width: 899.98px) {
+  .bottomLink > svg,
+  .bottomLink > span > svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .bottomLink::before {
+    width: 50px;
+    height: 50px;
+    border-radius: 16px;
+  }
+}
+
+/* Phones: a cover for the floating tabs that is not a box (owner, 15 Dec
+   2026: "something dynamic, cool, 2027"): the page melts into frosted glass
+   toward the bottom edge (a progressive blur with no edge line), and a soft
+   pool of AI light sits under the current tab and glides to the next one
+   when you switch. */
+@media (max-width: 899.98px) {
+  .bottomNav,
+  .shell .bottomNav {
+    --tab-i: 0;
+    background: none;
+    isolation: isolate;
+  }
+
+  .bottomNav::before {
+    position: absolute;
+    z-index: -2;
+    inset: -34px 0 0;
+    background: color-mix(in oklab, var(--lx-paper) 38%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(1.5);
+    backdrop-filter: blur(16px) saturate(1.5);
+    content: "";
+    mask-image: linear-gradient(
+      to top,
+      black 0%,
+      black 45%,
+      color-mix(in srgb, black 55%, transparent) 70%,
+      transparent 100%
+    );
+    pointer-events: none;
+  }
+
+  .bottomNav::after {
+    position: absolute;
+    z-index: -1;
+    bottom: 6px;
+    left: calc((var(--tab-i) + 0.5) * 20%);
+    width: 96px;
+    height: 56px;
+    border-radius: 50%;
+    background:
+      radial-gradient(
+        closest-side,
+        color-mix(in oklab, var(--sx-tone-good) 55%, transparent),
+        transparent
+      ),
+      radial-gradient(
+        60% 60% at 30% 60%,
+        color-mix(in oklab, var(--sx-tone-info) 45%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        60% 60% at 70% 40%,
+        color-mix(in oklab, var(--sx-tone-calls) 40%, transparent),
+        transparent 70%
+      );
+    content: "";
+    filter: blur(14px);
+    opacity: 0.85;
+    pointer-events: none;
+    transform: translateX(-50%);
+    transition: left 460ms cubic-bezier(0.34, 1.3, 0.64, 1);
+  }
+
+  .bottomNav:has(> :nth-child(1)[aria-current="page"]) {
+    --tab-i: 0;
+  }
+
+  .bottomNav:has(> :nth-child(2)[aria-current="page"]) {
+    --tab-i: 1;
+  }
+
+  .bottomNav:has(> :nth-child(3)[aria-current="page"]) {
+    --tab-i: 2;
+  }
+
+  .bottomNav:has(> :nth-child(4)[aria-current="page"]) {
+    --tab-i: 3;
+  }
+
+  .bottomNav:has(> :nth-child(5)[aria-current="page"]) {
+    --tab-i: 4;
+  }
+
+  .bottomNav:not(:has(> [aria-current="page"]))::after {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .bottomNav::after {
+      animation: tab-light 5s ease-in-out infinite alternate;
+    }
+  }
+}
+
+@keyframes tab-light {
+  50% {
+    opacity: 1;
+    scale: 1.12 1;
+  }
+}
+
+/* Phones: the tabs' cover is a curved slab after all (owner, 15 Dec 2026:
+   "a div there, but with curves going down both sides"): flat across the
+   middle, its top corners sweeping down to the screen's sides, the same
+   paper as the top bar's curve (black obsidian glass in dark), with a soft
+   lift above it. The light pool still glides under the current tab. */
+@media (max-width: 899.98px) {
+  .bottomNav::before {
+    inset: -10px 0 0;
+    border-radius: 56px 56px 0 0 / 75% 75% 0 0;
+    background: var(--lx-paper);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    mask-image: none;
+    box-shadow:
+      0 -0.5px 0 var(--sx-line),
+      0 -12px 26px -16px color-mix(in srgb, black 70%, transparent);
+  }
+
+  :global(html[data-theme="dark"]) .bottomNav::before {
+    background:
+      radial-gradient(
+        120% 160% at 50% -80%,
+        color-mix(in srgb, white 9%, transparent),
+        transparent 55%
+      ),
+      linear-gradient(180deg, color-mix(in srgb, white 6%, black) 0%, black 70%);
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, white 12%, transparent),
+      0 -12px 26px -16px color-mix(in srgb, black 80%, transparent);
+  }
+}
+
+/* Phones: as a lead card's edge passes the tab bar's slab, the slab's top
+   edge catches a faint flash of AI light (owner, 15 Dec 2026: "a very, very
+   minimal burst of light, reacting to the moving leads"); lead-depth.ts
+   flips data-kiss between a and b so each pass replays it. */
+@media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+  .bottomNav[data-kiss="a"]::before {
+    animation: slab-kiss-a 520ms ease-out;
+  }
+
+  .bottomNav[data-kiss="b"]::before {
+    animation: slab-kiss-b 520ms ease-out;
+  }
+}
+
+@keyframes slab-kiss-a {
+  from {
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, var(--sx-tone-info) 80%, transparent),
+      0 -4px 14px -6px color-mix(in oklab, var(--sx-tone-info) 60%, transparent),
+      0 -2px 10px -6px
+        color-mix(in oklab, var(--sx-tone-calls) 50%, transparent);
+  }
+}
+
+@keyframes slab-kiss-b {
+  from {
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, var(--sx-tone-calls) 80%, transparent),
+      0 -4px 14px -6px
+        color-mix(in oklab, var(--sx-tone-calls) 60%, transparent),
+      0 -2px 10px -6px color-mix(in oklab, var(--sx-tone-info) 50%, transparent);
+  }
+}
+
+/* Phones: the tab icons sit bare on the slab, no tiles (owner, 15 Dec 2026);
+   the current tab's icon is the brand green. */
+@media (max-width: 899.98px) {
+  .bottomLink::before {
+    display: none;
+  }
+
+  .bottomLink[aria-current="page"],
+  .bottomLink[aria-current="page"] > svg,
+  .bottomLink[aria-current="page"] > span > svg {
+    color: var(--sx-tone-good);
+  }
+}
+
+/* Phones: switching tabs feels alive (owner, 15 Dec 2026: "the animation
+   moving between Home and Leads is pathetic"): the new tab's icon springs up
+   with a little bounce and lifts, a short green bar grows in under it, the
+   light pool glides over on a soft spring, and the old icon eases back to
+   grey. Still for reduced motion. */
+@media (max-width: 899.98px) {
+  .bottomLink > svg,
+  .bottomLink > span > svg {
+    transition:
+      color 260ms ease,
+      translate 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .bottomLink[aria-current="page"] > svg,
+  .bottomLink[aria-current="page"] > span > svg {
+    translate: 0 -2px;
+  }
+
+  .bottomNav .bottomLink .tabPill {
+    position: absolute;
+    bottom: 7px;
+    left: 50%;
+    display: block;
+    width: 16px;
+    height: 3px;
+    border-radius: 999px;
+    background: var(--sx-tone-good);
+    box-shadow: 0 0 8px
+      color-mix(in oklab, var(--sx-tone-good) 70%, transparent);
+    opacity: 0;
+    transform: translateX(-50%) scaleX(0);
+    transition:
+      transform 360ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      opacity 200ms ease;
+  }
+
+  .bottomNav .bottomLink[aria-current="page"] .tabPill {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1);
+  }
+
+  .bottomNav::after {
+    transition: left 560ms cubic-bezier(0.22, 1.25, 0.36, 1);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .bottomLink[aria-current="page"] > svg,
+    .bottomLink[aria-current="page"] > span > svg {
+      animation: tab-pop 540ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bottomLink > svg,
+    .bottomLink > span > svg,
+    .bottomNav .bottomLink .tabPill,
+    .bottomNav::after {
+      transition: none;
+    }
+  }
+}
+
+@keyframes tab-pop {
+  0% {
+    scale: 0.78;
+  }
+
+  55% {
+    scale: 1.18;
+  }
+
+  100% {
+    scale: 1;
+  }
+}
+
+/* Phones: the current tab's light morphs instead of gliding (owner, 15 Dec
+   2026: "the gliding light and the bar are ugly; make it a light that morphs
+   and changes places, and the icons animate nicely"). Each tab owns a soft
+   bloom of AI light behind its icon (its tabPill); switching tabs dissolves
+   the old bloom (it shrinks and blurs away) while the new one opens with a
+   spring, then slowly breathes and swirls its colours. The icon springs up
+   with a small tilt. No gliding pool, no bar. */
+@media (max-width: 899.98px) {
+  .bottomNav::after {
+    display: none;
+  }
+
+  .bottomLink {
+    isolation: isolate;
+  }
+
+  .bottomNav .bottomLink .tabPill {
+    position: absolute;
+    z-index: -1;
+    top: 50%;
+    bottom: auto;
+    left: 50%;
+    width: 60px;
+    height: 46px;
+    border-radius: 50%;
+    background:
+      radial-gradient(
+        closest-side at 35% 55%,
+        color-mix(in oklab, var(--sx-tone-info) 70%, transparent),
+        transparent
+      ),
+      radial-gradient(
+        closest-side at 65% 45%,
+        color-mix(in oklab, var(--sx-tone-calls) 65%, transparent),
+        transparent
+      ),
+      radial-gradient(
+        closest-side at 50% 50%,
+        color-mix(in oklab, var(--sx-tone-good) 60%, transparent),
+        transparent
+      );
+    box-shadow: none;
+    filter: blur(22px);
+    opacity: 0;
+    translate: none;
+    transform: translate(-50%, -50%) scale(0.3);
+    transition:
+      opacity 420ms ease,
+      transform 520ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      filter 520ms ease;
+  }
+
+  .bottomNav .bottomLink[aria-current="page"] .tabPill {
+    filter: blur(11px);
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(1);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .bottomNav .bottomLink[aria-current="page"] .tabPill {
+      animation: bloom-breathe 4.2s ease-in-out 600ms infinite alternate;
+    }
+
+    .bottomLink[aria-current="page"] > svg,
+    .bottomLink[aria-current="page"] > span > svg {
+      animation: tab-pop-tilt 620ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .bottomLink:active > svg,
+    .bottomLink:active > span > svg {
+      scale: 0.88;
+    }
+  }
+}
+
+@keyframes bloom-breathe {
+  0% {
+    transform: translate(-50%, -50%) scale(1) rotate(0deg);
+    filter: blur(11px) hue-rotate(0deg);
+  }
+
+  50% {
+    transform: translate(-50%, -50%) scale(1.12, 0.94) rotate(20deg);
+  }
+
+  100% {
+    transform: translate(-50%, -50%) scale(0.96, 1.08) rotate(-16deg);
+    filter: blur(12px) hue-rotate(40deg);
+  }
+}
+
+@keyframes tab-pop-tilt {
+  0% {
+    rotate: 0deg;
+    scale: 0.75;
+  }
+
+  45% {
+    rotate: -10deg;
+    scale: 1.2;
+  }
+
+  75% {
+    rotate: 5deg;
+    scale: 0.97;
+  }
+
+  100% {
+    rotate: 0deg;
+    scale: 1;
+  }
+}
+
+/* Phones: calm tabs (owner, 15 Dec 2026: the light and the icon bounce were
+   irritating): no light behind the tabs, no bounce or tilt; the current tab
+   just turns green with a short colour fade. */
+@media (max-width: 899.98px) {
+  .bottomNav::after,
+  .bottomNav .bottomLink .tabPill,
+  .bottomNav .bottomLink[aria-current="page"] .tabPill {
+    display: none;
+    animation: none;
+  }
+
+  .bottomLink > svg,
+  .bottomLink > span > svg,
+  .bottomLink[aria-current="page"] > svg,
+  .bottomLink[aria-current="page"] > span > svg {
+    animation: none;
+    rotate: none;
+    scale: none;
+    translate: none;
+    transition: color 200ms ease;
+  }
+}
+
+/* Phones: switching to Ask Dipak plays the brand kit's own mark animation on
+   its tab icon (owner, 15 Dec 2026), as on the Ask Dipak page (dipak-mark):
+   the bubble pops in, the "?" draws, the dot lands. The other tabs stay
+   calm. */
+@media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+  .bottomNav .bottomAsk[aria-current="page"] > svg {
+    animation: ask-pop 620ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  .bottomNav .bottomAsk[aria-current="page"] > svg mask path:nth-of-type(2) {
+    stroke-dasharray: 14;
+    animation: ask-draw 420ms ease-out 260ms both;
+  }
+
+  .bottomNav .bottomAsk[aria-current="page"] > svg mask circle {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ask-dot 420ms cubic-bezier(0.34, 1.56, 0.64, 1) 620ms both;
+  }
+}
+
+@keyframes ask-pop {
+  0% {
+    scale: 0.5;
+    opacity: 0;
+  }
+
+  60% {
+    scale: 1.14;
+    opacity: 1;
+  }
+
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes ask-draw {
+  from {
+    stroke-dashoffset: 14;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ask-dot {
+  0% {
+    scale: 0;
+    translate: 0 -3px;
+  }
+
+  70% {
+    scale: 1.3;
+    translate: 0 0;
+  }
+
+  100% {
+    scale: 1;
+  }
+}
+
+/* Tablets and big phones (owner, live bench, 16 Dec 2026: "on a tablet the
+   strip at the bottom is huge and the icons could be bigger; it isn't
+   responsive"): the slab's curve grows with the screen, so it sweeps to the
+   sides as it does on a phone instead of a flat band, and the icons grow
+   with it. */
+@media (min-width: 480px) and (max-width: 899.98px) {
+  .bottomNav::before {
+    border-radius: clamp(56px, 16vw, 150px) clamp(56px, 16vw, 150px) 0 0 / 75%
+      75% 0 0;
+  }
+
+  .bottomLink > svg,
+  .bottomLink > span > svg {
+    width: clamp(26px, 4.4vw, 34px);
+    height: clamp(26px, 4.4vw, 34px);
+  }
+
+  .bottomNav,
+  .shell .bottomNav {
+    padding-inline: clamp(4px, 6vw, 72px);
+  }
+}

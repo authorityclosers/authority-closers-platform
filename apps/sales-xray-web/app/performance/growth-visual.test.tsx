@@ -221,12 +221,12 @@ it("keeps speed to a new lead small, and says Not yet when there is none", () =>
       />,
     ),
   );
-  // Words, never a lone dash (owner, 13 Nov 2026), as an empty state across
-  // the tile, not a word at its edge (owner's review, 17 Nov 2026).
+  // Words, never a lone dash (owner, 13 Nov 2026), in one slim row with a
+  // quiet chip (owner, 15 Dec 2026).
   expect(host.querySelector("strong")).toBeNull();
   expect(host.querySelector("section")?.hasAttribute("data-empty")).toBe(true);
-  expect(host.querySelector("p")?.textContent).toBe(
-    "No new Inbound lead called yet. The time to the first call shows here once one is.",
+  expect(host.querySelector("section")?.textContent).toContain(
+    "No first call yet",
   );
 });
 

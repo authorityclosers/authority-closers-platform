@@ -35,6 +35,18 @@ import {
 import styles from "./picker.module.css";
 import { SHEET_PHONE_QUERY, Sheet } from "./sheet";
 
+/** A tapped item as telemetry reads it: a code-defined key the caller lists
+ *  in `sxKeys` (lowercase, digits and _; at most 48), and "custom" for
+ *  anything a person made (a tag, a person, a pipeline, their own stage), so
+ *  no name or id ever leaves as telemetry (sx-ship, TELEM, 16 Dec 2026). */
+const sxValue = (key: unknown, sxKeys?: readonly string[]) =>
+  sxKeys?.includes(String(key))
+    ? String(key ?? "")
+        .toLowerCase()
+        .replace(/[^a-z0-9_]+/g, "_")
+        .slice(0, 48)
+    : "custom";
+
 export type PickerOption = {
   key: string;
   label: string;
@@ -94,7 +106,9 @@ function Options({
   open,
   onPick,
   onEscape,
+  sxKeys,
 }: {
+  sxKeys?: readonly string[];
   id: string;
   title: string;
   rows: readonly Row[];
@@ -169,6 +183,7 @@ function Options({
           <li
             role="option"
             data-key={row.key ?? ""}
+            data-sx-value={row.key === null ? "all" : sxValue(row.key, sxKeys)}
             aria-selected={row.key === value}
             tabIndex={index === active ? 0 : -1}
             className={styles.option}
@@ -241,7 +256,11 @@ export function Picker({
   variant,
   display,
   footer,
+  sxKeys,
 }: {
+  /** The option keys that are code constants (sort orders, date ranges),
+   *  sent as telemetry values; every other option is sent as "custom". */
+  sxKeys?: readonly string[];
   /** The list's name: the sheet's title and the listbox's label. */
   title: string;
   /** Words before the choice on the button ("Pipeline stage:"). */
@@ -394,6 +413,7 @@ export function Picker({
       open={open}
       onPick={pick}
       onEscape={sheet ? undefined : () => close()}
+      sxKeys={sxKeys}
     />
   );
   const tail = footer ? (

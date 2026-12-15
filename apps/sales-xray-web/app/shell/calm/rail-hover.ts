@@ -6,7 +6,7 @@
 // 17 Nov 2026): the same timings, the same hover intent. Plain functions and
 // timers, no React, so tests can drive it with fake timers.
 /** The pointer rests this long on a group before it opens (a pass over it opens nothing). */
-export const HOVER_OPEN_MS = 120;
+export const HOVER_OPEN_MS = 80;
 /** A group opened by the pointer closes this long after the pointer leaves the menu (a pass over a gap keeps it). */
 export const HOVER_CLOSE_MS = 250;
 

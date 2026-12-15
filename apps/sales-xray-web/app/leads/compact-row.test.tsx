@@ -83,7 +83,7 @@ it("shows the name, stage and source, the next action, Call and WhatsApp", async
   ).toHaveLength(1);
 });
 
-it("leads line 2 with the stage's drawn mark and draws WhatsApp in one colour", async () => {
+it("leads line 2 with the stage's drawn mark and WhatsApp's own logo", async () => {
   await act(async () =>
     root.render(
       <ul>
@@ -103,11 +103,10 @@ it("leads line 2 with the stage's drawn mark and draws WhatsApp in one colour", 
   expect(mark.style.color).toBe("var(--lx-warning)");
   expect(mark.getAttribute("aria-hidden")).toBe("true");
   expect(host.querySelector('[class*="stageDot"]')).toBeNull();
-  // The mark in the text's colour, not the green brand disc.
+  // WhatsApp's own logo as it is today (owner, 15 Dec 2026): the green
+  // bubble with its white handset.
   const whatsapp = host.querySelector('button[data-channel="whatsapp"]')!;
-  expect(
-    whatsapp.querySelector('svg[fill="currentColor"] path'),
-  ).not.toBeNull();
+  expect(whatsapp.querySelector('path[fill="#25D366"]')).not.toBeNull();
   expect(whatsapp.querySelector('[class*="channelMark"]')).toBeNull();
   // A stage the list doesn't know still has its meaning's mark.
   await act(async () =>
@@ -226,13 +225,15 @@ it("adds the owner for a team's list, and keeps the full card elsewhere", async 
   // source, the owner and the age in one group (leadMeta), one line at any
   // width, so no "·" ever starts a line.
   expect(host.querySelector('[class*="leadSubWords"]')?.textContent).toMatch(
-    /^Interested · Website · Fictional · /,
+    // The seller's initial ("F") shows when they have no photo (owner, 15
+    // Dec 2026: "use the seller's profile icon").
+    /^Interested · Website · FFictional · /,
   );
   expect(host.querySelector('[class*="leadMeta"]')?.textContent).toMatch(
-    /^· Website · Fictional · /,
+    /^· Website · FFictional · /,
   );
   expect(host.querySelector('[class*="leadOwnerWord"]')?.textContent).toBe(
-    "· Fictional",
+    "· FFictional",
   );
   expect(host.querySelector('[class*="leadSourcePart"]')?.textContent).toBe(
     "· Website",
@@ -523,7 +524,7 @@ it("keeps the card in Select, its face the tick", async () => {
 
 // Owner, live bench, 12 Dec 2026: by the seller's name, their own photo when
 // they set one; no stand-in icon when they haven't.
-it("puts the seller's own photo by their name, and no icon without one", async () => {
+it("puts the seller's own photo by their name, and their initial without one", async () => {
   const draw = (photo: string | null) =>
     act(async () =>
       root.render(
@@ -540,8 +541,8 @@ it("puts the seller's own photo by their name, and no icon without one", async (
     );
   await draw(null);
   const bare = host.querySelector('[class*="leadOwnerWord"]')!;
-  expect(bare.querySelector("svg, img")).toBeNull();
-  expect(bare.textContent).toBe("· Fictional");
+  expect(bare.querySelector("img")).toBeNull();
+  expect(bare.textContent).toBe("· FFictional");
 
   await draw("data:image/gif;base64,R0lGODlhAQABAAAAACw=");
   const face = host.querySelector('[class*="leadOwnerWord"]')!;

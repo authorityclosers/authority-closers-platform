@@ -12,7 +12,13 @@ import {
   ThumbsUp,
   X,
 } from "lucide-react";
-import { useId, useRef, useState, type ReactNode } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 
 import {
   CALL_OUTCOME_LABELS,
@@ -92,19 +98,36 @@ export function LineWithClip({
   );
 }
 
+/** How full a stat's meter is: a "seller : prospect" split, or a time
+ *  against two minutes (owner, 15 Dec 2026: "high quality, animation"). */
+export function statMeter(
+  kind: "split" | "time",
+  value: string,
+): number | null {
+  const pair = /^\s*(\d+)\s*:\s*(\d+)\s*$/.exec(value);
+  if (!pair) return null;
+  const a = Number(pair[1]);
+  const b = Number(pair[2]);
+  if (kind === "time") return Math.min(1, (a * 60 + b) / 120);
+  return a + b > 0 ? a / (a + b) : null;
+}
+
 function StatCard({
   icon,
   tone,
   label,
   stat,
   missing,
+  meter,
 }: {
   icon: ReactNode;
   tone: string;
   label: string;
   stat: Stat | null;
   missing: string;
+  meter?: "split" | "time";
 }) {
+  const share = stat && meter ? statMeter(meter, stat.value) : null;
   return (
     <div className={`${styles.card} ${styles.stat}`}>
       <span className={`${styles.disc} ${tone}`}>{icon}</span>
@@ -113,6 +136,16 @@ function StatCard({
         {stat ? (
           <>
             <span className={styles.statValue}>{stat.value}</span>
+            {share !== null ? (
+              <span
+                className={styles.statMeter}
+                data-kind={meter}
+                style={{ "--share": share } as CSSProperties}
+                aria-hidden="true"
+              >
+                <i />
+              </span>
+            ) : null}
             <span className={styles.statSub}>{stat.sub}</span>
           </>
         ) : (
@@ -714,12 +747,22 @@ export function OverviewScore({
               beside its name.
             </span>
           </button>
+          {/* What the meters' two colours are, in the title row's spare room
+              (owner, 15 Dec 2026: "the whole right side of the title row is
+              empty"). */}
+          <span className={styles.statsLegend} aria-hidden="true">
+            <i data-side="seller" />
+            Salesperson
+            <i data-side="prospect" />
+            Prospect
+          </span>
         </div>
         <div className={styles.stats}>
           <StatCard
             icon={<MessagesSquare />}
             tone={styles.green}
             label="Talk share"
+            meter="split"
             stat={stats.talk}
             missing="Mark who is who on the call map"
           />
@@ -727,6 +770,7 @@ export function OverviewScore({
             icon={<CircleHelp />}
             tone={styles.amber}
             label="Questions asked"
+            meter="split"
             stat={stats.questions}
             missing="Mark who is who on the call map"
           />
@@ -734,6 +778,7 @@ export function OverviewScore({
             icon={<AudioLines />}
             tone={styles.purple}
             label="Longest turn"
+            meter="time"
             stat={stats.longest}
             missing="Mark who is who on the call map"
           />

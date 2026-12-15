@@ -33,9 +33,12 @@ export const TAG_TONES: Record<TagColour, string> = {
 export function TagPick({
   more,
   onChange,
+  inline = false,
 }: {
   more: ListMore;
   onChange: (next: Partial<ListMore>) => void;
+  /** A row of the Filter sheet's index, its list opening in place. */
+  inline?: boolean;
 }) {
   const [tags, setTags] = useState<TagView[] | null>(null);
   const [round, setRound] = useState(0);
@@ -93,9 +96,11 @@ export function TagPick({
   const picked = tags?.find((tag) => tag.tag_id === value) ?? null;
   const words = value ? (picked?.name ?? "Tag") : "Any tag";
   return (
-    <>
+    <span data-sx-feature="leads_filter_tag" style={{ display: "contents" }}>
       <Picker
-        variant="chip"
+        variant={inline ? undefined : "chip"}
+        mode={inline ? "inline" : undefined}
+        label={inline ? "Tag" : undefined}
         title="Tag"
         ariaLabel={`Tag: ${words}`}
         value={value}
@@ -106,7 +111,7 @@ export function TagPick({
           count: tag.leads,
         }))}
         all={{ label: "Any tag" }}
-        display={<span>{words}</span>}
+        display={inline ? undefined : <span>{words}</span>}
         onChange={(key) => onChange({ tag: key })}
         footer={
           canManage ? (
@@ -135,6 +140,6 @@ export function TagPick({
           }
         />
       ) : null}
-    </>
+    </span>
   );
 }
