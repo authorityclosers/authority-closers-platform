@@ -2388,3 +2388,81 @@ section.pane {
     transition: none;
   }
 }
+
+/* Nothing past the card's edge at large text (Dipak's Xiaomi, 16 Dec 2026:
+   "Margins" — "10:17 pm" ran under "22 h ago", "Kolhapur · Inbound" and
+   "+ Tag" were cut at the edge). The meta line may wrap beside the age; the
+   chips wrap in rows inside the card instead of sliding past it; the
+   follow-up keeps a fair width and Tag drops to the next row when the two
+   don't fit together. */
+@media (max-width: 599.98px) {
+  .head[data-lead-head] .factRow > p[data-meta-time] {
+    align-items: flex-start;
+    min-width: 0;
+    white-space: normal;
+    text-wrap: pretty;
+  }
+
+  .head[data-lead-head] .factRow > p[data-meta-time] > .factMark {
+    height: var(--sx-leading-20);
+  }
+
+  .head[data-lead-head] .factRow > .factAge {
+    align-self: start;
+  }
+
+  .head[data-lead-head] .factChips {
+    flex-wrap: wrap;
+    margin-inline: 0;
+    padding-inline: 0;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .head[data-lead-head] .factChips > p {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .head[data-lead-head] .follow {
+    flex: 1 1 160px;
+  }
+
+  .head[data-lead-head] [data-lead-tags] {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}
+
+/* A calling round in the dock (Dipak's Xiaomi, 16 Dec 2026, "1 of 21": Log a
+   call and Skip took their full width beside the round, so Call shrank to a
+   one-letter column). In a round the dock stacks: "1 of 21 · Pause", then
+   Call beside Skip across the whole row, then Log a call under them. */
+@media (max-width: 599.98px) {
+  .dock [class*="primaryDock"]:has(> .dockLog):has([class*="roundBox"]) {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .dock [class*="primaryDock"]:has([class*="roundBox"]) > .dockLog {
+    order: 2;
+    justify-self: start;
+  }
+
+  .dock [class*="primaryDock"]:has([class*="roundBox"]) > .dockLog button {
+    min-height: 44px;
+  }
+
+  .dock [class*="roundActions"] > :first-child {
+    min-width: min(62%, 240px);
+  }
+
+  .dock [class*="skipButton"] {
+    flex: none;
+    white-space: nowrap;
+  }
+}
