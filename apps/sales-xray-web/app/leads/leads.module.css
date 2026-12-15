@@ -11489,3 +11489,21 @@ fieldset.form {
     white-space: nowrap;
   }
 }
+
+/* WhatsApp's green disc the same size as Call's (owner, live bench, 16 Dec
+   2026: "the WhatsApp and the phone are not the same size"). The logo's
+   bubble fills only 83% of its square, so the square is drawn 53 px to make
+   the bubble 44 px, Call's own size, centred in the same 44 px target. */
+.leadFace[data-compact] .leadQuick .quickAct[data-channel="whatsapp"] > svg,
+.leadFace .quickAct[data-channel="whatsapp"] > svg {
+  flex: none;
+  width: 53px;
+  height: 53px;
+  margin: -4.5px;
+}
+
+/* Call's handset matched to WhatsApp's inside the two equal discs. */
+.leadFace[data-compact] .leadQuick .quickAct[data-channel="call"] > svg {
+  width: 25px;
+  height: 25px;
+}
