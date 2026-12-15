@@ -829,7 +829,9 @@
 
   .viewTrack [role="tab"] {
     flex: 1 1 auto;
-    min-width: 0;
+    /* Never narrower than its own words and count: the row scales instead
+       (work-views.tsx ViewTabs), so no count is ever cut. */
+    min-width: max-content;
     justify-content: center;
     z-index: 1;
     gap: 5px;
@@ -856,6 +858,8 @@
 
   .viewTrack [role="tab"] > :last-child {
     display: inline-grid;
+    flex: none;
+    white-space: nowrap;
     min-width: 20px;
     padding: 1px 6px;
     border-radius: var(--sx-radius-pill);
