@@ -9840,33 +9840,6 @@ fieldset.form {
   min-width: 0;
 }
 
-.sideChats {
-  display: none;
-}
-
-@media (max-width: 599.98px) {
-  .sideChats {
-    display: inline-grid;
-    flex: none;
-    place-items: center;
-    width: 48px;
-    height: 48px;
-    border-radius: 999px;
-    background: var(--sx-surface);
-    box-shadow: inset 0 0 0 1px var(--sx-line);
-    color: var(--sx-ink);
-  }
-
-  .sideChats:active {
-    transform: scale(0.96);
-  }
-
-  .sideChats:focus-visible {
-    outline: 2px solid var(--sx-accent);
-    outline-offset: 2px;
-  }
-}
-
 /* "Updating…" takes no room (owner, live bench, 12 Dec 2026: "this is where
    updating comes and moves the entire layout"): a thin light that runs along
    the head's lower edge while the list refreshes, so Sort and the switch never
