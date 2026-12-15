@@ -100,6 +100,22 @@ export function MentorComposer({
   const [voiceReview, setVoiceReview] = useState(false);
   const recognition = useRef<Recognition | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  // The one-line box grows with the question, up to five lines, then
+  // scrolls; it never hides the first words (owner, live bench, 16 Dec
+  // 2026: "the text box is ugly").
+  const [tall, setTall] = useState(false);
+  useLayoutEffect(() => {
+    const box = field.current;
+    if (!compact || !box) return;
+    box.style.height = "auto";
+    const height = Math.min(box.scrollHeight, 132);
+    box.style.height = `${height}px`;
+    setTall(height > 52);
+  }, [compact, draft]);
+  // Sent: the arrow lifts away and the rim flashes once.
+  const [sent, setSent] = useState(false);
+  const sentTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(sentTimer.current), []);
   const stop = useCallback(() => {
     const active = recognition.current;
     recognition.current = null;
@@ -204,12 +220,18 @@ export function MentorComposer({
         className={css.composer}
         data-compact={compact || undefined}
         data-listening={listening || undefined}
+        data-tall={tall || undefined}
+        data-filled={draft.trim() ? "" : undefined}
+        data-sent={sent || undefined}
         onSubmit={(event) => {
           event.preventDefault();
           const text = draft.trim();
           if (!text || busy) return;
           stop();
           setVoiceReview(false);
+          setSent(true);
+          window.clearTimeout(sentTimer.current);
+          sentTimer.current = window.setTimeout(() => setSent(false), 520);
           onSend(text);
           if (value === undefined) setDraft("");
         }}
@@ -250,7 +272,7 @@ export function MentorComposer({
           />
         </label>
         <div className={css.actions}>
-          {(!compact || supported || home) && (
+          {(!compact || supported || home) && !(compact && sent) && (
             <Button
               type="button"
               aria-label={listening ? "Stop microphone" : "Speak question"}
@@ -278,7 +300,7 @@ export function MentorComposer({
               Cancel
             </Button>
           )}
-          {(!compact || draft.trim()) && (
+          {(!compact || draft.trim() || sent) && (
             <Button
               type="submit"
               variant="primary"

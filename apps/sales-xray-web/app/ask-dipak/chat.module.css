@@ -364,21 +364,115 @@
   border-radius: 10px;
   line-height: var(--sx-leading-24);
 }
+/* The Ask Dipak box (owner, live bench, 16 Dec 2026: "the text box and
+   typing are ugly ... borders done nicely"). One glass pill: no second
+   border inside it, no empty gutter, a soft AI rim that lights up while
+   you type, and it grows with the question instead of hiding it. */
+@property --ask-rim-turn {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
 .composer {
   position: relative;
   flex-shrink: 0;
-  padding: 6px 12px 10px;
+  padding: 8px 12px 16px;
   background: var(--sx-chat-canvas);
 }
 .chat .composer form {
   position: static;
+  min-height: 56px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
   border-radius: 28px;
-  padding: 6px 6px 6px 44px;
+  padding: 5px 5px 5px 18px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0 2px;
-  box-shadow: var(--sx-shadow-2);
+  align-items: end;
+  gap: 0 4px;
+  background:
+    linear-gradient(var(--sx-surface), var(--sx-surface)) padding-box,
+    conic-gradient(
+        from var(--ask-rim-turn),
+        color-mix(in oklab, var(--sx-line-strong) 70%, var(--sx-accent)),
+        var(--sx-line),
+        color-mix(in oklab, var(--sx-line-strong) 70%, var(--sx-tone-info)),
+        var(--sx-line),
+        color-mix(in oklab, var(--sx-line-strong) 70%, var(--sx-accent))
+      )
+      border-box;
+  box-shadow:
+    0 1px 0 var(--sx-lit-top) inset,
+    var(--sx-shadow-2);
+  transition:
+    border-radius 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.chat .composer form[data-tall] {
+  border-radius: 22px;
+}
+/* Typing: the rim takes the AI colours and turns slowly, with a soft halo
+   outside it; nothing inside the pill changes shape. */
+.chat .composer form:focus-within {
+  background:
+    linear-gradient(var(--sx-surface), var(--sx-surface)) padding-box,
+    conic-gradient(
+        from var(--ask-rim-turn),
+        var(--sx-accent),
+        var(--sx-tone-info),
+        var(--sx-tone-calls),
+        var(--sx-tone-good),
+        var(--sx-accent)
+      )
+      border-box;
+  box-shadow:
+    0 1px 0 var(--sx-lit-top) inset,
+    0 0 0 4px color-mix(in oklab, var(--sx-accent) 12%, transparent),
+    0 8px 28px color-mix(in oklab, var(--sx-tone-info) 18%, transparent),
+    var(--sx-shadow-2);
+  animation: ask-rim-turn 6s linear infinite;
+}
+@keyframes ask-rim-turn {
+  to {
+    --ask-rim-turn: 360deg;
+  }
+}
+/* Dark: black obsidian glass with a faint sheen from the top. */
+:global(:root[data-theme="dark"]) .chat .composer form {
+  background:
+    linear-gradient(
+        180deg,
+        color-mix(in oklab, var(--sx-ink) 7%, var(--sx-surface)),
+        color-mix(in oklab, var(--sx-paper) 60%, var(--sx-surface))
+      )
+      padding-box,
+    conic-gradient(
+        from var(--ask-rim-turn),
+        color-mix(in oklab, var(--sx-ink) 26%, var(--sx-accent)),
+        color-mix(in oklab, var(--sx-ink) 12%, transparent),
+        color-mix(in oklab, var(--sx-ink) 22%, var(--sx-tone-info)),
+        color-mix(in oklab, var(--sx-ink) 12%, transparent),
+        color-mix(in oklab, var(--sx-ink) 26%, var(--sx-accent))
+      )
+      border-box;
+}
+:global(:root[data-theme="dark"]) .chat .composer form:focus-within {
+  background:
+    linear-gradient(
+        180deg,
+        color-mix(in oklab, var(--sx-ink) 7%, var(--sx-surface)),
+        color-mix(in oklab, var(--sx-paper) 60%, var(--sx-surface))
+      )
+      padding-box,
+    conic-gradient(
+        from var(--ask-rim-turn),
+        var(--sx-accent),
+        var(--sx-tone-info),
+        var(--sx-tone-calls),
+        var(--sx-tone-good),
+        var(--sx-accent)
+      )
+      border-box;
 }
 .chat .composer form > p {
   grid-column: 1 / -1;
@@ -388,36 +482,135 @@
 }
 .composer label {
   align-content: center;
+  align-self: center;
   min-width: 0;
 }
 .chat .composer textarea {
+  display: block;
   min-height: 44px;
-  max-height: 96px;
+  max-height: 132px;
   resize: none;
+  overflow-y: auto;
+  scrollbar-width: none;
   font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
   border: 0;
-  border-radius: 12px;
+  border-radius: 0;
   background: transparent;
-  padding: 10px 2px;
+  padding: 10px 0;
+  caret-color: var(--sx-accent);
+}
+.chat .composer textarea::placeholder {
+  color: var(--sx-muted);
+  opacity: 1;
+}
+/* The whole pill shows focus; the field itself draws no ring of its own. */
+.chat .composer textarea:focus,
+.chat .composer textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 .chat .composer form > div {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-end;
-  max-width: 132px;
+  align-items: center;
   gap: 2px;
 }
 .chat .composer form button {
   min-width: 44px;
-  padding: 8px;
-  border-radius: 24px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease;
+}
+.chat .composer form button:active {
+  transform: scale(0.92);
 }
 .chat .composer form button[data-variant="primary"] {
-  background: var(--sx-chat-control-fill);
-  color: var(--sx-chat-control-ink);
+  border: 0;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+  box-shadow:
+    0 1px 0 color-mix(in oklab, var(--sx-accent-ink) 25%, transparent) inset,
+    0 4px 12px color-mix(in oklab, var(--sx-accent) 32%, transparent);
+}
+/* Typing: the mic steps back to a bare icon beside Send. */
+.chat .composer form button[data-variant="secondary"] {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--sx-muted);
+}
+.chat .composer form button[data-variant="secondary"]:hover {
+  background: var(--sx-fill-soft);
+  color: var(--sx-ink);
 }
 .chat .composer form > div > button:last-child {
   min-width: 44px;
   flex: unset;
+}
+.chat .composer form > div > button {
+  animation: ask-button-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes ask-button-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+/* Sent: the arrow lifts away, the disc folds, the rim flashes once. */
+.chat .composer form[data-sent] button[type="submit"] {
+  animation: ask-send-fold 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.chat .composer form[data-sent] button[type="submit"] svg {
+  animation: ask-send-lift 380ms cubic-bezier(0.55, 0, 0.75, 0) forwards;
+}
+.chat .composer form[data-sent] {
+  animation: ask-sent-ripple 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes ask-sent-ripple {
+  from {
+    box-shadow:
+      0 1px 0 var(--sx-lit-top) inset,
+      0 0 0 0 color-mix(in oklab, var(--sx-accent) 28%, transparent),
+      var(--sx-shadow-2);
+  }
+  to {
+    box-shadow:
+      0 1px 0 var(--sx-lit-top) inset,
+      0 0 0 12px color-mix(in oklab, var(--sx-accent) 0%, transparent),
+      var(--sx-shadow-2);
+  }
+}
+@keyframes ask-send-lift {
+  to {
+    opacity: 0;
+    transform: translateY(-22px);
+  }
+}
+@keyframes ask-send-fold {
+  0%,
+  45% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat .composer form,
+  .chat .composer form:focus-within,
+  .chat .composer form[data-sent],
+  .chat .composer form > div > button,
+  .chat .composer form[data-sent] button[type="submit"],
+  .chat .composer form[data-sent] button[type="submit"] svg {
+    animation: none;
+    transition: none;
+  }
 }
 .composer .language {
   position: absolute;
