@@ -1,48 +1,38 @@
-"""Brain 4.0 shadow reads, inside the pointer review job (orchestrator, 21 Oct 2026).
-
-Which reports, gold calls first:
-
-- every report a gold reviewer is assigned: the coaching lead's judgements of those
-  calls are the AC-SVAL evaluation set (``brain4_eval``), so each needs Brain 4.0's
-  read of the same report;
-- the newest reports (last 48 hours) of organisations whose Report settings version
-  shows Brain 4.0 beta (``report.scoring``), so their Report can show it.
-
-One Gemini 3.8 Flash request per report on its saved transcript (withheld segments left
-out), with Brain 4.0's instructions and strict schema, checked by ``brain4.parse``; at
-most two attempts per report, and one read per pass of the job, only in a pass that
-reviewed no new call. The pointer review's own admission runs before the call
-and again before saving (consent, erasure, newest report, active account). Our own test
-calls and sandbox workspaces are never read.
-
-Money: AI spend guard feature ``brain4_shadow``, ₹0 in every environment until raised in
-Admin → AI spend (the approval). A start without an outcome counts like the call data
-engine's (₹2).
-
-Never an official score: every saved read says ``status: beta`` (AC-SVAL gates). When a
-call's pointer review carries its own ``brain4`` block (the one-pass review request),
-the Report shows that one; this read fills in for every other call.
-"""
+"""Read and save Brain 4.0 through the durable report queue and existing provider guards."""
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import hashlib
 import json
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
 from typing import Any, Final
 from uuid import UUID, uuid4
 
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import Session
+
 from ac_platform.conversation_intelligence import brain4
+from ac_platform.conversation_intelligence import brain4_queue as queue
+from ac_platform.conversation_intelligence.brain4_models import ConversationBrain4Review
+from ac_platform.conversation_intelligence.pointer_review_models import ConversationPointerReview
 
 FEATURE: Final = "brain4_shadow"
 CREATED_BY: Final = "automatic:brain4-shadow"
 MODEL_ID: Final = "gemini-3.8-flash"  # the pointer review's model and route
 MAX_OUTPUT_TOKENS: Final = 8_000  # 18 dimensions use about 2-3k
-MAX_ATTEMPTS: Final = 2
-PER_PASS: Final = 1  # a read takes 1-5 minutes; the job's next pass waits for it
-STALE: Final = timedelta(minutes=15)
-RECENT_HOURS: Final = 48
+PER_PASS: Final = 1
+BACKFILL_CREATED_BY: Final = "automatic:brain4-backfill"
+C4_CREATED_BY: Final = "automatic:brain4-one-pass"
+SPEND_LOCK: Final = 725_904
+AMBIGUOUS: Final = frozenset(
+    {"timeout", "transport_error", "provider_http_408", "provider_http_504"}
+)
 
 
 @functools.cache
@@ -75,92 +65,18 @@ def prompt_sha256(system: str, user: str) -> str:
     ).hexdigest()
 
 
-# Unread: the call's newest live report, with no saved read, no read under way and fewer
-# than two attempts.
-_GOLD_SQL = """
-    SELECT d.id AS draft_id, d.tenant_id, d.recording_id, d.run_id, d.source_sha256,
-           d.payload ->> 'transcript_revision' AS transcript_revision
-    FROM conversation_gold_assignments g
-    JOIN conversation_report_drafts d ON d.recording_id = g.recording_id
-    WHERE d.erased_at IS NULL
-      AND d.created_at = (
-        SELECT max(n.created_at) FROM conversation_report_drafts n
-        WHERE n.recording_id = d.recording_id AND n.erased_at IS NULL)
-      AND NOT EXISTS (
-        SELECT 1 FROM conversation_brain4_reviews b
-        WHERE b.report_draft_id = d.id
-          AND (b.state = 'saved' OR (b.state = 'running' AND b.created_at > :stale)))
-      AND (SELECT count(*) FROM conversation_brain4_reviews b
-           WHERE b.report_draft_id = d.id) < :attempts
-    ORDER BY g.created_at DESC
-    LIMIT :limit
-"""
-_RECENT_SQL = """
-    SELECT d.id AS draft_id, d.tenant_id, d.recording_id, d.run_id, d.source_sha256,
-           d.payload ->> 'transcript_revision' AS transcript_revision
-    FROM conversation_report_drafts d
-    WHERE d.created_at > :since
-      AND NOT EXISTS (
-        SELECT 1 FROM conversation_pointer_reviews r
-        WHERE r.report_draft_id = d.id AND r.erased_at IS NULL
-          AND (r.payload -> 'brain4') IS NOT NULL)
-      AND d.erased_at IS NULL
-      AND d.created_at = (
-        SELECT max(n.created_at) FROM conversation_report_drafts n
-        WHERE n.recording_id = d.recording_id AND n.erased_at IS NULL)
-      AND NOT EXISTS (
-        SELECT 1 FROM conversation_brain4_reviews b
-        WHERE b.report_draft_id = d.id
-          AND (b.state = 'saved' OR (b.state = 'running' AND b.created_at > :stale)))
-      AND (SELECT count(*) FROM conversation_brain4_reviews b
-           WHERE b.report_draft_id = d.id) < :attempts
-    ORDER BY d.created_at DESC
-    LIMIT :limit
-"""
-
-
-def gold_reports(connection: Any, now: datetime, limit: int) -> list[dict[str, Any]]:
-    """Reports of calls a gold reviewer is assigned, newest assignment first, unread."""
-    from sqlalchemy import text
-
-    rows = connection.execute(
-        text(_GOLD_SQL), {"stale": now - STALE, "attempts": MAX_ATTEMPTS, "limit": limit}
-    ).mappings()
-    return [dict(row) for row in rows]
-
-
-def recent_reports(connection: Any, now: datetime, limit: int) -> list[dict[str, Any]]:
-    """The newest unread reports of the last 48 hours, every workspace, leaving out reports
-    whose pointer review already carries Brain 4.0 (the one-pass review request). Gold
-    calls are read either way: a second, independent read measures repeatability."""
-    from sqlalchemy import text
-
-    rows = connection.execute(
-        text(_RECENT_SQL),
-        {
-            "since": now - timedelta(hours=RECENT_HOURS),
-            "stale": now - STALE,
-            "attempts": MAX_ATTEMPTS,
-            "limit": limit,
-        },
-    ).mappings()
-    return [dict(row) for row in rows]
-
-
-async def shows_brain4(session: Any, tenant_id: UUID) -> bool:
-    """Whether the workspace's Report settings version shows Brain 4.0 beta."""
-    from ac_platform.conversation_intelligence.report_settings_admin import ReportSettingsStore
-
-    effective = await ReportSettingsStore(session).effective(tenant_id)
-    report = (effective.get("settings") or {}).get("report") or {}
-    return report.get("scoring") == "brain4_beta"
-
-
-def _begin(connection: Any, report: dict[str, Any], digest: str, now: datetime) -> UUID | str:
+def _begin(
+    connection: Any,
+    report: dict[str, Any],
+    digest: str,
+    now: datetime,
+    *,
+    trigger: str,
+    reservation: Decimal,
+) -> UUID | str:
     """Admit and commit a 'running' row; or the admission's refusal code."""
     from sqlalchemy import insert
 
-    from ac_platform.conversation_intelligence.brain4_models import ConversationBrain4Review
     from ac_platform.conversation_intelligence.pointer_review import admission_refusal
 
     refusal = admission_refusal(connection, report, now)
@@ -173,7 +89,8 @@ def _begin(connection: Any, report: dict[str, Any], digest: str, now: datetime) 
             tenant_id=report["tenant_id"],
             recording_id=report["recording_id"],
             run_id=report["run_id"],
-            report_draft_id=report["draft_id"],
+            report_draft_id=None if report["recovered"] else report["draft_id"],
+            retained_report_id=report["draft_id"] if report["recovered"] else None,
             source_sha256=report["source_sha256"],
             transcript_revision=report["transcript_revision"],
             version=brain4.VERSION,
@@ -181,8 +98,9 @@ def _begin(connection: Any, report: dict[str, Any], digest: str, now: datetime) 
             model_id=MODEL_ID,
             prompt_sha256=digest,
             state="running",
-            trigger="auto",
-            created_by=CREATED_BY,
+            cost_inr=reservation,
+            trigger="operator" if trigger == "backfill" else "auto",
+            created_by=BACKFILL_CREATED_BY if trigger == "backfill" else CREATED_BY,
             created_at=now,
         )
     )
@@ -202,18 +120,36 @@ def _finish(
     """Save the read if the call still passes admission, else record why not."""
     from sqlalchemy import update
 
-    from ac_platform.conversation_intelligence.brain4_models import ConversationBrain4Review
     from ac_platform.conversation_intelligence.pointer_review import admission_refusal
 
     if review is not None:
+        current = queue.latest_draft(connection, report["recording_id"])
+        if (
+            current is not None
+            and current["source_sha256"] == report["source_sha256"]
+            and current["transcript_revision"] == report["transcript_revision"]
+        ):
+            report = current
         refusal = admission_refusal(connection, report, now)
         if refusal is not None:
             review, reason = None, f"refused_{refusal}"
+    from ac_platform.ai_spend.ledger import OPEN_ATTEMPT_INR, price_inr
+
+    input_tokens = (usage or {}).get("promptTokenCount")
+    output_tokens = (usage or {}).get("candidatesTokenCount")
+    if usage and type(usage.get("thoughtsTokenCount")) is int:
+        output_tokens = (output_tokens or 0) + usage["thoughtsTokenCount"]
+    cost = None
+    if input_tokens is not None or output_tokens is not None:
+        cost, _ = price_inr("gemini", MODEL_ID, input_tokens or 0, output_tokens or 0, 0)
+    elif reason in AMBIGUOUS or reason in {"dispatch_unknown", "unreadable_response"}:
+        cost = Decimal(OPEN_ATTEMPT_INR)
     values: dict[str, Any] = {
         "state": "saved" if review is not None else "failed",
         "reason_code": None if review is not None else (reason or "runner_error")[:64],
-        "input_tokens": (usage or {}).get("promptTokenCount"),
-        "output_tokens": (usage or {}).get("candidatesTokenCount"),
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "cost_inr": cost,
         "finished_at": now,
     }
     if review is not None:
@@ -227,168 +163,396 @@ def _finish(
     return "saved" if review is not None else str(values["reason_code"])
 
 
-async def read_one(
-    sessions: Any,
+def _defer(job: Any, reason: str, until: datetime | None) -> None:
+    job.state = "retrying"
+    job.reason = reason
+    job.next_attempt_at = until
+
+
+def _reuse_one_pass(
+    connection: Any,
     report: dict[str, Any],
     *,
-    call_provider: Any = None,
-    flex: bool = False,
-) -> dict[str, Any]:
-    """One report: admit, one provider request, check, save (or record why not)."""
+    storage_root: Path,
+    saved: list[dict[str, Any]],
+    withheld: set[str],
+    now: datetime,
+) -> bool:
+    from sqlalchemy import insert
+
+    from ac_platform.one_pass import brain4_part, markers, plan_publish
+
+    read = plan_publish.c4_read(connection, report)
+    if read is None or read.recipe != markers.RECIPE_V2:
+        return False
+    answer = plan_publish.answer(storage_root, read)
+    if answer is None:
+        return False
+    block, _ = brain4_part.parse(answer, saved, withheld=frozenset(withheld))
+    if block is None:
+        return False
+    connection.execute(
+        insert(ConversationBrain4Review).values(
+            id=uuid4(),
+            tenant_id=report["tenant_id"],
+            recording_id=report["recording_id"],
+            run_id=report["run_id"],
+            report_draft_id=None if report["recovered"] else report["draft_id"],
+            retained_report_id=report["draft_id"] if report["recovered"] else None,
+            source_sha256=report["source_sha256"],
+            transcript_revision=report["transcript_revision"],
+            version=brain4.VERSION,
+            rubric_sha256=brain4.RUBRIC_SHA256,
+            model_id=read.model,
+            prompt_sha256=read.input_sha256,
+            state="saved",
+            payload=block,
+            payload_sha256=brain4.payload_sha256(block),
+            cost_inr=0,  # The original C4 request already records its cost.
+            trigger="auto",
+            created_by=C4_CREATED_BY,
+            created_at=now,
+            finished_at=now,
+        )
+    )
+    return True
+
+
+def _claim(
+    session: Session,
+    key: tuple[UUID, str],
+    *,
+    environment: str,
+    flex: bool,
+    storage_root: Path | None,
+    test_sources: set[str] | frozenset[str],
+    skipped_tenants: set[Any] | frozenset[Any],
+    now: datetime,
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    from ac_platform.ai_spend import guard
+    from ac_platform.ai_spend.ledger import OPEN_ATTEMPT_INR, price_inr
+    from ac_platform.conversation_intelligence import gemini_tiers
     from ac_platform.conversation_intelligence import pointer_review_cli as runner
     from ac_platform.conversation_intelligence.pointer_review import (
         PointerReviewError,
+        admission_refusal,
         build_prompt,
-        decode_gemini,
     )
+    from ac_platform.provider_hub.adapters import Failure
+    from ac_platform.provider_hub.workers import admit
 
-    line: dict[str, Any] = {"brain4_shadow": str(report["recording_id"])}
-    async with sessions() as session:
-        saved = await session.run_sync(
-            lambda sync: runner._segments(sync.connection(), report["draft_id"])
-        )
-        withheld = await session.run_sync(
-            lambda sync: runner._withheld(
-                sync.connection(), report["recording_id"], report["transcript_revision"]
+    connection = session.connection()
+    report = queue.latest_draft(connection, key[0])
+    # Match the recording/report lock order used by report publication and erasure.
+    refusal = (
+        admission_refusal(connection, report, now)
+        if report is not None and report["transcript_revision"] == key[1]
+        else "superseded"
+    )
+    job = queue.locked_job(session, key)
+    line: dict[str, Any] = {"brain4_shadow": str(key[0])}
+    if job is None or job.next_attempt_at is None or job.next_attempt_at > now:
+        return {**line, "skipped": "not_due"}, None
+    if refusal in {"superseded", "call_erased", "call_missing"}:
+        job.state, job.reason, job.next_attempt_at = "closed", refusal, None
+        return {**line, "skipped": refusal}, None
+    assert report is not None
+    if report["has_read"]:
+        job.state, job.next_attempt_at, job.reason = "saved", None, None
+        return {**line, "skipped": "already_saved"}, None
+    if job.state == "running":
+        # A dead worker may have reached the provider. Without a response, a second
+        # dispatch could charge twice. Keep the incident visible for reconciliation.
+        if job.attempt_id is not None:
+            _finish(
+                connection,
+                report,
+                job.attempt_id,
+                review=None,
+                reason="dispatch_unknown",
+                usage=None,
+                now=now,
             )
+        _defer(job, "dispatch_unknown", None)
+        return {**line, "ops": "brain4_dispatch_unknown"}, None
+    if refusal is not None:
+        _defer(job, refusal, now + queue.DEFER)
+        return {**line, "skipped": refusal}, None
+
+    withheld = runner._withheld(connection, key[0], key[1])
+    saved = queue.segments(connection, report)
+    if storage_root is not None and _reuse_one_pass(
+        connection, report, storage_root=storage_root, saved=saved, withheld=withheld, now=now
+    ):
+        job.state, job.next_attempt_at, job.reason = "saved", None, None
+        return {**line, "outcome": "saved", "source": "one_pass"}, None
+    if report["source_sha256"] in test_sources or report["tenant_id"] in skipped_tenants:
+        _defer(job, "excluded_from_provider", now + timedelta(hours=24))
+        return {**line, "skipped": "excluded_from_provider"}, None
+    if runner._one_pass_waiting(connection, environment, [report]):
+        _defer(job, "one_pass_pending", now + queue.DEFER)
+        return {**line, "skipped": "one_pass_pending"}, None
+    old_dispatch = session.scalar(
+        select(func.max(ConversationBrain4Review.created_at)).where(
+            ConversationBrain4Review.recording_id == key[0],
+            ConversationBrain4Review.transcript_revision == key[1],
+            ConversationBrain4Review.state == "running",
+            ConversationBrain4Review.erased_at.is_(None),
         )
-    segments = [segment for segment in saved if str(segment.get("id")) not in withheld]
+    )
+    if old_dispatch is not None:
+        if old_dispatch + queue.STALE > now:
+            _defer(job, "dispatch_pending", old_dispatch + queue.STALE)
+            return {**line, "skipped": "dispatch_pending"}, None
+        _defer(job, "dispatch_unknown", None)
+        return {**line, "ops": "brain4_dispatch_unknown"}, None
+    segments = [row for row in saved if str(row.get("id")) not in withheld]
     try:
         _, user = build_prompt(segments, {})
-    except PointerReviewError as error:
-        line["error"] = str(error)
-        return line
+    except PointerReviewError:
+        _defer(job, "transcript_unavailable", None)
+        return {**line, "ops": "brain4_transcript_unavailable"}, None
     system = system_prompt()
-    digest = prompt_sha256(system, user)
-    async with sessions() as session, session.begin():
-        from ac_platform.provider_hub.workers import admit
-
-        await session.run_sync(lambda sync: admit(sync, "brain4_shadow", MODEL_ID))
-        begun = await session.run_sync(
-            lambda sync: _begin(sync.connection(), report, digest, datetime.now(UTC))
-        )
-    if not isinstance(begun, UUID):
-        line["skipped"] = begun
-        return line
-    line["attempt"] = str(begun)
-    usage: dict[str, Any] | None = None
-    review: dict[str, Any] | None = None
-    reason: str | None = "runner_error"
+    # Reserve against the rolling cap in the same transaction as the started attempt.
+    # Count UTF-8 bytes conservatively and include the generation and thinking allowance.
+    body = gemini_body(system, user)
+    input_budget = len(json.dumps(body, ensure_ascii=False).encode())
+    estimated_inr, _ = price_inr("gemini", MODEL_ID, input_budget, MAX_OUTPUT_TOKENS * 2, 0)
+    if not connection.scalar(text("SELECT pg_try_advisory_xact_lock(:lock)"), {"lock": SPEND_LOCK}):
+        return {**line, "skipped": "another_dispatch"}, None
+    reservation = max(Decimal(OPEN_ATTEMPT_INR), estimated_inr)
+    denied = guard.check(
+        connection,
+        FEATURE,
+        environment=environment,
+        trigger=job.trigger,
+        now=now,
+        additional_inr=reservation,
+    )
+    if denied is not None:
+        _defer(job, denied.code, now + queue.DEFER)
+        return {**line, **denied.line()}, None
     try:
-        body = gemini_body(system, user)
-        response = (
-            call_provider(body)
-            if call_provider is not None
-            else runner._call_gemini(body, flex=flex, feature="brain4_shadow")
-        )
-        usage = dict(response.get("usageMetadata") or {})
-        try:
-            review = brain4.parse(decode_gemini(response), segments)
-            reason = None
-        except (PointerReviewError, brain4.Brain4Error) as error:
-            reason = "parse_failed:" + str(error)[:48]
-    except runner._ProviderFailure as failure:
-        reason, usage = failure.outcome, failure.usage or usage
-    finally:
-        async with sessions() as session, session.begin():
-            outcome = await session.run_sync(
-                lambda sync: _finish(
-                    sync.connection(),
-                    report,
-                    begun,
-                    review=review,
-                    reason=reason,
-                    usage=usage,
-                    now=datetime.now(UTC),
-                )
-            )
-    line["outcome"] = outcome
-    if usage:
-        line["tokens"] = [usage.get("promptTokenCount"), usage.get("candidatesTokenCount")]
-    if outcome == "saved" and review is not None:
-        line["rated"] = review["rated"]
-    return line
+        admit(connection, FEATURE, MODEL_ID)
+    except Failure as error:
+        _defer(job, error.code, now + queue.DEFER)
+        return {**line, "skipped": error.code}, None
+    attempt = _begin(
+        connection,
+        report,
+        prompt_sha256(system, user),
+        now,
+        trigger=job.trigger,
+        reservation=reservation,
+    )
+    if not isinstance(attempt, UUID):
+        _defer(job, attempt, now + queue.DEFER)
+        return {**line, "skipped": attempt}, None
+
+    # A confirmed Flex rejection may take the standard route on the next attempt.
+    flex = flex and job.reason not in {
+        f"provider_http_{status}" for status in gemini_tiers.FLEX_RETRY_STATUSES
+    }
+    job.state = "running"
+    job.attempts += 1
+    job.attempt_id = attempt
+    job.next_attempt_at = now + queue.STALE
+    return {**line, "attempt": str(attempt)}, {
+        "report": report,
+        "attempt": attempt,
+        "segments": segments,
+        "body": body,
+        "flex": flex,
+    }
 
 
-async def run(
-    sessions: Any,
+async def read_one(
+    sessions: async_sessionmaker[AsyncSession],
+    key: tuple[UUID, str],
     *,
     environment: str,
     call_provider: Any = None,
     flex: bool = False,
+    storage_root: Path | None = None,
+    test_sources: set[str] | frozenset[str] = frozenset(),
+    skipped_tenants: set[Any] | frozenset[Any] = frozenset(),
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Claim one revision, make at most one submission, then save or reschedule."""
+    from ac_platform.conversation_intelligence import pointer_review_cli as runner
+    from ac_platform.conversation_intelligence.pointer_review import (
+        PointerReviewError,
+        decode_gemini,
+    )
+
+    started_at = now or datetime.now(UTC)
+    async with sessions() as session, session.begin():
+        line, request = await session.run_sync(
+            lambda sync: _claim(
+                sync,
+                key,
+                environment=environment,
+                flex=flex,
+                storage_root=storage_root,
+                test_sources=test_sources,
+                skipped_tenants=skipped_tenants,
+                now=started_at,
+            )
+        )
+    if request is None:
+        return line
+    usage = review = None
+    reason: str | None = "dispatch_unknown"
+    try:
+        body = request["body"]
+        response = (
+            await asyncio.to_thread(call_provider, body)
+            if call_provider is not None
+            else await asyncio.to_thread(
+                runner._call_gemini, body, flex=request["flex"], feature=FEATURE
+            )
+        )
+        usage = {
+            name: value
+            for name, value in (response.get("usageMetadata") or {}).items()
+            if type(value) is int and 0 <= value <= 2_147_483_647
+        }
+        try:
+            review = brain4.parse(decode_gemini(response), request["segments"])
+            reason = None
+        except (PointerReviewError, brain4.Brain4Error):
+            reason = "parse_failed"
+    except runner._ProviderFailure as failure:
+        reason, usage = failure.outcome, failure.usage or usage
+    except Exception:  # noqa: BLE001 - a lost outcome must never trigger a second submission
+        reason = "dispatch_unknown"
+
+    finished_at = now or datetime.now(UTC)
+
+    def finish(session: Session) -> dict[str, Any]:
+        # Lock the call before its job, as in claim. Retries reuse the response.
+        outcome = _finish(
+            session.connection(),
+            request["report"],
+            request["attempt"],
+            review=review,
+            reason=reason,
+            usage=usage,
+            now=finished_at,
+        )
+        job = queue.locked_job(session, key)
+        if job is None or job.attempt_id != request["attempt"] or job.state != "running":
+            return {**line, "outcome": outcome}
+        if outcome == "saved":
+            assert review is not None
+            job.state, job.next_attempt_at, job.reason = "saved", None, None
+            return {**line, "outcome": outcome, "rated": review["rated"]}
+        ambiguous = outcome in AMBIGUOUS or outcome == "dispatch_unknown"
+        exhausted = job.attempts >= queue.MAX_ATTEMPTS
+        retry_at = (
+            None if ambiguous or exhausted else (finished_at + timedelta(minutes=2**job.attempts))
+        )
+        _defer(job, outcome, retry_at)
+        result = {**line, "outcome": outcome}
+        if retry_at is None:
+            result["ops"] = "brain4_dispatch_unknown" if ambiguous else "brain4_retry_exhausted"
+        return result
+
+    for pause in (0, 1, 4):
+        if pause:
+            await asyncio.sleep(pause)
+        try:
+            async with sessions() as session, session.begin():
+                return await session.run_sync(finish)
+        except DBAPIError:
+            continue
+    return {**line, "ops": "brain4_save_unconfirmed"}
+
+
+async def run(
+    sessions: async_sessionmaker[AsyncSession],
+    *,
+    environment: str,
+    call_provider: Any = None,
+    flex: bool = False,
+    storage_root: Path | None = None,
     test_sources: set[str] | frozenset[str] = frozenset(),
     skipped_tenants: set[Any] | frozenset[Any] = frozenset(),
     limit: int = PER_PASS,
+    now: datetime | None = None,
 ) -> list[dict[str, Any]]:
-    """One pass: up to ``limit`` reads, each admitted by the AI spend guard first."""
-    from ac_platform.ai_spend import guard as spend_guard
-
-    now = datetime.now(UTC)
+    """Drain up to one provider submission per timer pass; auto jobs precede backfill."""
     async with sessions() as session:
-        gold = await session.run_sync(lambda sync: gold_reports(sync.connection(), now, 20))
-        recent = await session.run_sync(lambda sync: recent_reports(sync.connection(), now, 20))
-        tenants = {report["tenant_id"] for report in recent}
-        showing = {tenant for tenant in tenants if await shows_brain4(session, tenant)}
-    reports: list[dict[str, Any]] = []
-    for report in [*gold, *(r for r in recent if r["tenant_id"] in showing)]:
-        if any(item["draft_id"] == report["draft_id"] for item in reports):
-            continue
-        if report["source_sha256"] in test_sources or report["tenant_id"] in skipped_tenants:
-            continue
-        reports.append(report)
-    lines: list[dict[str, Any]] = []
-    for report in reports[:limit]:
-        async with sessions() as session:
-            refusal = await spend_guard.check_async(
-                session, FEATURE, environment=environment, trigger="auto"
-            )
-        if refusal is not None:
-            lines.append({"brain4_shadow": "stopped", **refusal.line()})
+        keys = await session.run_sync(
+            lambda sync: queue.due(sync.connection(), now or datetime.now(UTC), max(20, limit))
+        )
+    lines = []
+    dispatched = 0
+    for key in keys:
+        line = await read_one(
+            sessions,
+            key,
+            environment=environment,
+            call_provider=call_provider,
+            flex=flex,
+            storage_root=storage_root,
+            test_sources=test_sources,
+            skipped_tenants=skipped_tenants,
+            now=now,
+        )
+        lines.append(line)
+        dispatched += "attempt" in line
+        if dispatched >= limit or line.get("stopped") == "ai_spend_feature_cap":
             break
-        lines.append(await read_one(sessions, report, call_provider=call_provider, flex=flex))
     return lines
 
 
 async def latest(database: Any, envelope: dict[str, Any]) -> dict[str, Any] | None:
-    """The newest saved read of exactly this run, source and transcript revision."""
-    from sqlalchemy import select
-
-    from ac_platform.conversation_intelligence.brain4_models import ConversationBrain4Review
+    """Find a saved read of this source and revision, even after report regeneration."""
+    from ac_platform.conversation_intelligence.pointer_review import payload_sha256
 
     try:
         recording_id = UUID(str(envelope["recording_id"]))
-        run_id = UUID(str(envelope["run_id"]))
         source = str(envelope["source_sha256"])
         revision = str(envelope["transcript_revision"])
     except (KeyError, ValueError):
         return None
-    row = await database.scalar(
+    rows = await database.scalars(
         select(ConversationBrain4Review)
         .where(
             ConversationBrain4Review.recording_id == recording_id,
-            ConversationBrain4Review.run_id == run_id,
             ConversationBrain4Review.source_sha256 == source,
             ConversationBrain4Review.transcript_revision == revision,
             ConversationBrain4Review.state == "saved",
             ConversationBrain4Review.erased_at.is_(None),
         )
         .order_by(ConversationBrain4Review.created_at.desc())
-        .limit(1)
     )
-    if (
-        row is None
-        or row.payload is None
-        or brain4.payload_sha256(row.payload) != row.payload_sha256
-    ):
-        return None
-    return dict(row.payload)
+    for row in rows:
+        if row.payload is not None and brain4.payload_sha256(row.payload) == row.payload_sha256:
+            return dict(row.payload)
+    # One-pass reads are bundled with pointer reviews. Reuse the bundle's Brain 4.0
+    # part for another report run on the same transcript, without copying its pointers.
+    pointers = await database.scalars(
+        select(ConversationPointerReview)
+        .where(
+            ConversationPointerReview.recording_id == recording_id,
+            ConversationPointerReview.source_sha256 == source,
+            ConversationPointerReview.transcript_revision == revision,
+            ConversationPointerReview.erased_at.is_(None),
+            text("json_typeof(conversation_pointer_reviews.payload -> 'brain4') = 'object'"),
+        )
+        .order_by(ConversationPointerReview.created_at.desc())
+    )
+    for pointer in pointers:
+        if payload_sha256(pointer.payload) == pointer.payload_sha256:
+            return dict(pointer.payload["brain4"])
+    return None
 
 
 async def erase_for_recording(database: Any, recording_id: Any, now: datetime) -> int:
     """Canonical erasure: empty every read of one call (provenance kept). Repeat: no-op."""
     from sqlalchemy import update
-
-    from ac_platform.conversation_intelligence.brain4_models import ConversationBrain4Review
 
     result = await database.execute(
         update(ConversationBrain4Review)
@@ -399,19 +563,3 @@ async def erase_for_recording(database: Any, recording_id: Any, now: datetime) -
         .values(payload=None, erased_at=now)
     )
     return int(result.rowcount or 0)
-
-
-__all__ = [
-    "CREATED_BY",
-    "FEATURE",
-    "MODEL_ID",
-    "erase_for_recording",
-    "gemini_body",
-    "gold_reports",
-    "latest",
-    "read_one",
-    "recent_reports",
-    "run",
-    "shows_brain4",
-    "system_prompt",
-]

@@ -45,6 +45,9 @@ export type CalmItem = Pick<SidebarPage, "key" | "label" | "href"> & {
   also?: string[];
   /** Opens in place instead of leaving the page. */
   action?: "add-lead";
+  /** Starts a small group inside its section, under this quiet heading
+   *  (Calls: Your calls, Set up; owner, 15 Dec 2026: "a nice hierarchy"). */
+  group?: string;
 };
 
 export type CalmSection = {
@@ -253,28 +256,30 @@ export function calmPanel(
           label: "Your phone calls",
           href: "/analysis/calls?view=calls",
           also: ["/calls"],
+          group: "Your calls",
         },
-      ];
-      if (seesTeam(viewer))
-        items.push({
-          key: "phones",
-          label: "Call recording set up",
-          href: "/settings/phones",
-        });
-      items.push(
         {
           key: "older",
           label: "Older calls",
           href: "/analysis",
           also: ["/analysis/sample"],
         },
-        {
-          key: "upload",
-          label: "Upload calls",
-          href: uploadHref,
-          also: ["/analysis/new", "/analysis/calls?view=analyse"],
-        },
-      );
+      ];
+      const team = seesTeam(viewer);
+      if (team)
+        items.push({
+          key: "phones",
+          label: "Call recording set up",
+          href: "/settings/phones",
+          group: "Set up",
+        });
+      items.push({
+        key: "upload",
+        label: "Upload calls",
+        href: uploadHref,
+        also: ["/analysis/new", "/analysis/calls?view=analyse"],
+        ...(team ? {} : { group: "Set up" }),
+      });
       return [{ key: "calls", title: "Calls", items }];
     }
     case "ask":

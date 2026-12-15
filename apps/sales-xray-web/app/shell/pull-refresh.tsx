@@ -59,6 +59,20 @@ export function usePullToRefresh(onRefresh: () => Promise<unknown> | void) {
     // (a pull starts at the page's top, where they sit in their place), never
     // a bar fixed to the window.
     let moving: HTMLElement[] = [];
+    // The screen's dusk and light (owner, 15 Dec 2026: "the screen goes dark
+    // at the top as you pull, then bursts with light to refresh"): one layer
+    // over the window, kept outside the page so nothing moves it.
+    const dusk = document.createElement("div");
+    dusk.className = styles.dusk;
+    dusk.setAttribute("aria-hidden", "true");
+    dusk.dataset.mode = "idle";
+    document.body.appendChild(dusk);
+    // A slim light around the whole screen that runs down from the burst.
+    const edge = document.createElement("div");
+    edge.className = styles.edge;
+    edge.setAttribute("aria-hidden", "true");
+    edge.dataset.mode = "idle";
+    document.body.appendChild(edge);
 
     const still = () =>
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
@@ -87,6 +101,12 @@ export function usePullToRefresh(onRefresh: () => Promise<unknown> | void) {
       node.style.setProperty(
         "--pull",
         mode === "idle" ? "0" : String(Math.min(1, distance / PULL_TRIGGER)),
+      );
+      dusk.dataset.mode = mode;
+      edge.dataset.mode = mode;
+      dusk.style.setProperty(
+        "--pull",
+        mode === "pull" ? String(Math.min(1, distance / PULL_TRIGGER)) : "0",
       );
     };
 
@@ -182,6 +202,8 @@ export function usePullToRefresh(onRefresh: () => Promise<unknown> | void) {
       node.addEventListener("touchcancel", onEnd, { passive: true });
     }
     detach.current = () => {
+      dusk.remove();
+      edge.remove();
       for (const node of listeners) {
         node.removeEventListener("touchstart", onStart);
         node.removeEventListener("touchmove", onMove);

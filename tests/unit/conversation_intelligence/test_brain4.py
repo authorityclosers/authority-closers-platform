@@ -223,7 +223,7 @@ def test_the_report_structure_carries_brain4_as_a_beta() -> None:
     assert "brain4" not in merge_into_structure({"overview": {}, "pointers": []}, {})
 
 
-def test_organisations_choose_classic_or_brain4_beta_in_report_settings() -> None:
+def test_brain4_is_the_only_current_scoring_setting() -> None:
     from ac_platform.conversation_intelligence.report_settings import (
         PARAMETERS,
         VERSION_1,
@@ -232,9 +232,8 @@ def test_organisations_choose_classic_or_brain4_beta_in_report_settings() -> Non
     )
 
     assert VERSION_1.report.scoring == "classic"
-    parameter = next(p for p in PARAMETERS if p.key == "report.scoring")
-    assert {value for value, _ in parameter.choices} == {"classic", "brain4_beta"}
-    assert parameter.applies == "display"
+    assert all(p.key != "report.scoring" for p in PARAMETERS)
+    assert ReportSettings().report.scoring == "brain4_beta"
     chosen = ReportSettings.model_validate({"report": {"scoring": "brain4_beta"}}, strict=False)
     assert settings_from_document(chosen.document()).report.scoring == "brain4_beta"
     # A version saved before the setting existed reads as classic.

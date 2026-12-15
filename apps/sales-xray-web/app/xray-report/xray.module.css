@@ -2448,3 +2448,471 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Sales Process Stage on a computer or tablet (owner, 15 Dec 2026: "aligned,
+   not overlapping, the line in the middle of the ticks, far better
+   animation"). Three rows per step: a label above, the mark, a label below.
+   Where the card is narrow the names take turns above and below the line, so
+   each has two steps' width and none runs into the next; where it is wide
+   they all sit below. "Completed" under each tick is said by the tick (still
+   read aloud); only the end step keeps its state. The line runs through the
+   middle of every mark. Phones keep their own list (600 px and under). */
+@media (min-width: 601px) {
+  .stages {
+    container-type: inline-size;
+  }
+
+  .track {
+    align-items: start;
+    grid-auto-flow: row;
+    grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr));
+  }
+
+  /* Each piece of line overlaps the next by a pixel: no hairline gaps. */
+  .step::before {
+    left: -1px;
+    right: -1px;
+  }
+
+  .step:first-child::before {
+    left: 50%;
+  }
+
+  .step:last-child::before {
+    right: 50%;
+  }
+
+  .step {
+    align-items: center;
+    gap: 0;
+    grid-template-rows: 40px 44px auto auto;
+    row-gap: 6px;
+  }
+
+  .step::before {
+    top: calc(40px + 6px + 22px);
+  }
+
+  .stepDot,
+  .stepEnd {
+    align-self: center;
+    grid-row: 2;
+    margin: 0;
+  }
+
+  .stepName {
+    font-size: var(--sx-text-xs);
+    grid-row: 3;
+    justify-self: center;
+    line-height: var(--sx-leading-16);
+    max-width: 180%;
+    width: max-content;
+  }
+
+  .stepState {
+    grid-row: 4;
+    margin-top: -4px;
+  }
+
+  .step:not(.stepEndItem) .stepState {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+
+  .step:nth-child(even):not(.stepEndItem) .stepName {
+    align-self: end;
+    grid-row: 1;
+  }
+
+  .stepEndItem .stepName {
+    font-weight: 700;
+    max-width: 100%;
+    width: auto;
+  }
+
+  .stepEndItem .stepState {
+    font-size: var(--sx-text-xs);
+    line-height: var(--sx-leading-16);
+  }
+}
+
+@container (min-width: 820px) {
+  .step {
+    grid-template-rows: 0 44px auto auto;
+  }
+
+  .step::before {
+    top: calc(0px + 6px + 22px);
+  }
+
+  .step:nth-child(even):not(.stepEndItem) .stepName {
+    align-self: start;
+    grid-row: 3;
+  }
+
+  .stepName {
+    max-width: 100%;
+  }
+}
+
+/* The stages arrive in order: each tick pops in and the line draws on to
+   the next, then the end mark breathes. Nothing moves where motion is off. */
+@media (min-width: 601px) and (prefers-reduced-motion: no-preference) {
+  .step::before {
+    animation: stage-draw 360ms var(--sx-ease-out) both;
+    animation-delay: calc(var(--i, 0) * 110ms);
+    transform-origin: left center;
+  }
+
+  .stepDot,
+  .stepEnd {
+    animation: stage-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    animation-delay: calc(var(--i, 0) * 110ms + 80ms);
+  }
+
+  .stepName,
+  .stepEndItem .stepState {
+    animation: stage-fade 360ms var(--sx-ease-out) both;
+    animation-delay: calc(var(--i, 0) * 110ms + 160ms);
+  }
+
+  .stepEnd::after {
+    animation: stage-breathe 2.4s ease-out infinite;
+    animation-delay: calc(var(--i, 0) * 110ms + 600ms);
+    border: 2px solid var(--tone-mark);
+    border-radius: 999px;
+    content: "";
+    inset: -2px;
+    opacity: 0;
+    position: absolute;
+  }
+}
+
+@keyframes stage-draw {
+  from {
+    transform: translateY(-50%) scaleX(0);
+  }
+  to {
+    transform: translateY(-50%) scaleX(1);
+  }
+}
+
+@keyframes stage-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes stage-fade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes stage-breathe {
+  0% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+/* The stage marks carry their own icons (owner, 15 Dec 2026): a touch
+   larger, with a soft ring and a fine highlight, so each reads at a glance. */
+@media (min-width: 601px) {
+  .stepDot {
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--xr-green-mark) 16%, transparent),
+      inset 0 1px 0 color-mix(in srgb, white 28%, transparent);
+    height: 32px;
+    width: 32px;
+  }
+
+  .stepDot svg {
+    height: 16px;
+    stroke-width: 2.4;
+    width: 16px;
+  }
+}
+
+/* While the 18-skill read is on its way: one slim line above the numbers, a
+   breathing dot, the state and a short note (owner, 15 Dec 2026: "not
+   compact, wastes space"). Nothing at all once no read is coming. */
+.coachPending {
+  align-items: center;
+  border-bottom: 1px solid
+    var(--xr-line, color-mix(in srgb, white 8%, transparent));
+  color: var(--xr-text-2);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--sx-text-xs);
+  gap: 4px 8px;
+  line-height: var(--sx-leading-16);
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+}
+
+.coachPendingDot {
+  background: var(--xr-green-mark);
+  border-radius: 999px;
+  flex: none;
+  height: 8px;
+  width: 8px;
+}
+
+.coachPendingTitle {
+  color: var(--xr-text);
+  font-weight: 700;
+}
+
+.coachPendingBody {
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .coachPendingDot {
+    animation: coach-pending-breathe 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes coach-pending-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0
+      color-mix(in srgb, var(--xr-green-mark) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px
+      color-mix(in srgb, var(--xr-green-mark) 0%, transparent);
+  }
+}
+
+/* Call Statistics and the two glance cards, on a computer or tablet (owner,
+   15 Dec 2026: "still not high quality, needs a lot of work, high quality
+   animation", "these two have a layout problem"). Each number gets a meter
+   that draws in: the seller's share against the prospect's, or the longest
+   turn against two minutes. The glance cards put the icon beside the title
+   and let the words take the card's full width, with a thin tone edge. */
+@media (min-width: 601px) {
+  .scoreCard .stat {
+    align-items: flex-start;
+    position: relative;
+    transition:
+      transform 180ms var(--sx-ease-out),
+      background-color 180ms var(--sx-ease-out);
+  }
+
+  .scoreCard .stat:hover {
+    transform: translateY(-2px);
+  }
+
+  .statText {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .statMeter {
+    background: color-mix(in oklab, var(--lx-ink) 10%, transparent);
+    border-radius: 999px;
+    display: block;
+    height: 6px;
+    margin: 8px 0 6px;
+    overflow: hidden;
+    position: relative;
+    width: 100%;
+  }
+
+  .statMeter i {
+    background: var(--xr-green-mark);
+    border-radius: inherit;
+    display: block;
+    height: 100%;
+    transform-origin: left center;
+    width: calc(var(--share, 0) * 100%);
+  }
+
+  .statMeter[data-kind="split"] {
+    background: color-mix(in oklab, var(--xr-amber-mark) 55%, transparent);
+  }
+
+  .statMeter[data-kind="split"] i {
+    box-shadow: 2px 0 0 var(--lx-elevated);
+  }
+
+  .statMeter[data-kind="time"] i {
+    background: linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--xr-purple-mark) 70%, transparent),
+      var(--xr-purple-mark)
+    );
+  }
+
+  .glanceCard {
+    align-items: center;
+    column-gap: 12px;
+    display: grid;
+    grid-template-areas:
+      "icon head"
+      "body body";
+    align-content: start;
+    grid-template-columns: 36px minmax(0, 1fr);
+    overflow: hidden;
+    position: relative;
+    row-gap: 10px;
+  }
+
+  .glanceCard::before {
+    background: var(--glance-tone, var(--xr-green-mark));
+    content: "";
+    height: 3px;
+    inset: 0 0 auto;
+    opacity: 0.85;
+    position: absolute;
+  }
+
+  .glanceCard[aria-labelledby$="-fix"] {
+    --glance-tone: var(--xr-amber-mark);
+  }
+
+  .glanceCard .inkTile {
+    grid-area: icon;
+    height: 36px;
+    width: 36px;
+  }
+
+  .glanceText {
+    display: contents;
+  }
+
+  .glanceHead {
+    grid-area: head;
+  }
+
+  .glanceText .body {
+    grid-area: body;
+    line-height: var(--sx-leading-20);
+  }
+}
+
+@media (min-width: 601px) and (prefers-reduced-motion: no-preference) {
+  .statMeter i {
+    animation: stat-grow 900ms var(--sx-ease-out) 200ms both;
+  }
+
+  .scoreCard .stat,
+  .glanceCard {
+    animation: stat-rise 480ms var(--sx-ease-out) both;
+  }
+
+  .scoreCard .stat:nth-child(2) {
+    animation-delay: 70ms;
+  }
+
+  .scoreCard .stat:nth-child(3) {
+    animation-delay: 140ms;
+  }
+
+  .glanceCard:nth-child(2) {
+    animation-delay: 90ms;
+  }
+}
+
+@keyframes stat-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes stat-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Call Statistics' legend at the title row's right end; the meters say the
+   rest, so the "Salesperson : Prospect" line under a split number steps
+   aside. Phones keep the line (no legend there). */
+.statsLegend {
+  display: none;
+}
+
+@media (min-width: 601px) {
+  .statsLegend {
+    align-items: center;
+    color: var(--xr-text-2);
+    display: inline-flex;
+    font-size: var(--sx-text-xs);
+    font-weight: 600;
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  .statsLegend i {
+    background: var(--xr-green-mark);
+    border-radius: 999px;
+    display: inline-block;
+    height: 8px;
+    width: 8px;
+  }
+
+  .statsLegend i[data-side="prospect"] {
+    background: color-mix(in oklab, var(--xr-amber-mark) 75%, transparent);
+    margin-left: 8px;
+  }
+
+  .statMeter[data-kind="split"] + .statSub {
+    display: none;
+  }
+
+  .statsHead {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+  }
+}
+
+/* What the call did not have, in one quiet line under the outcome cards. */
+.quietLine {
+  align-items: center;
+  color: var(--xr-text-2);
+  display: flex;
+  font-size: var(--sx-text-xs);
+  gap: 6px;
+  margin: 2px 4px 0;
+}
+
+.quietLine svg {
+  flex: none;
+  height: 14px;
+  width: 14px;
+}
+
+/* An odd card out takes the whole row. */
+.grid2 > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}

@@ -208,6 +208,7 @@ const shownWords = (node: HTMLElement | null) =>
     .filter(
       (child) =>
         child.nodeType === 3 ||
+        (child as HTMLElement).hasAttribute?.("data-chip-word") ||
         (child as HTMLElement).getAttribute?.("aria-hidden") === "true",
     )
     .map((child) => child.textContent)

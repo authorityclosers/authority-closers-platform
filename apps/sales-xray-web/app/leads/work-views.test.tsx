@@ -248,9 +248,10 @@ it("opens every stage from All stages, its chevron saying so", async () => {
   const all = host.querySelector<HTMLButtonElement>(
     'button[aria-haspopup="listbox"]',
   )!;
-  expect(all.textContent).toBe("All stages 3");
+  // Its own mark and no count (To Call already says how many).
+  expect(all.textContent).toBe("All stages");
   expect(all.getAttribute("aria-expanded")).toBe("false");
-  expect(all.querySelectorAll("svg")).toHaveLength(2);
+  expect(all.querySelectorAll("svg")).toHaveLength(3);
   expect(
     [...host.querySelectorAll("button[aria-pressed]")].map(
       (chip) => chip.textContent,
@@ -442,7 +443,9 @@ it("gives the list the whole width until a lead is open (persona QA, 31 Oct 2026
     ),
   );
   expect(split.hasAttribute("data-pane")).toBe(true);
-  expect(split.textContent).toBe("RowsLead");
+  // The list (with its end note under it) and the open lead beside it.
+  expect(split.firstElementChild?.firstElementChild?.textContent).toBe("Rows");
+  expect(split.lastElementChild?.textContent).toBe("Lead");
 });
 
 it("sizes the lead beside the list from where it sits, so it ends above the window's bottom (owner, 31 Oct 2026)", async () => {

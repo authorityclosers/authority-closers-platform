@@ -21,6 +21,7 @@ import { TargetArrow } from "./icons";
 import {
   clock,
   outcomeFromStory,
+  ratingNote,
   spelled,
   unscoredPointers,
   type XrayView,
@@ -97,6 +98,8 @@ export function useXrayView(
       aiDraft: api?.aiDraft ?? false,
       beta: api?.beta ?? null,
       brain4: api?.brain4 ?? null,
+      brain4Status: api?.brain4Status ?? null,
+      brain4StartedAt: api?.brain4StartedAt ?? null,
       scoring: api?.scoring ?? null,
       overview: {
         summary:
@@ -250,12 +253,13 @@ function AnalysisPart(props: PartProps) {
     />
   );
   if (look.scoring !== "brain4_beta" || view.illustrative) return pointers;
+  // Every call gets its Brain 4.0 read (owner, 14 Dec 2026); until it lands the part
+  // says so and waits, never falling back to the 27 pointers.
   if (!view.brain4)
     return (
-      <>
-        {view.pointers.length ? <Brain4Pending /> : null}
-        {pointers}
-      </>
+      <Brain4Pending
+        note={ratingNote(view.brain4Status, view.scoring, view.brain4StartedAt)}
+      />
     );
   return <Brain4Analysis view={view.brain4} onSelect={props.onSelect} />;
 }
@@ -275,8 +279,7 @@ function ProspectSection(props: PartProps) {
 function AnalysisProgress(props: PartProps) {
   const view = useXrayView(props.data, props.callId, props.illustration);
   const look = useReportLook();
-  if (look.scoring === "brain4_beta" && view.brain4 && !view.illustrative)
-    return null;
+  if (look.scoring === "brain4_beta" && !view.illustrative) return null;
   return <PointerProgress pointers={lookPointers(view.pointers, look)} />;
 }
 

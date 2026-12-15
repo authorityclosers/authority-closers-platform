@@ -399,3 +399,76 @@
     border-color: var(--lx-danger);
   }
 }
+
+/* My tasks and Upcoming follow-ups on a computer (owner, 15 Dec 2026: "See
+   all follow-ups has become a giant button"; the All clear block "isn't
+   right"): each card ends in a slim footer of text links under a hairline,
+   and an empty card says so in one compact line under its head. */
+@media (min-width: 900px) {
+  :global(html[data-ui="calm"]) .pair [class*="cardFoot"] {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 16px;
+    margin-top: auto;
+    padding: 10px 4px 0;
+    border-top: 1px solid var(--lx-line);
+  }
+
+  :global(html[data-ui="calm"]) .pair [class*="cardAction"] {
+    display: inline-flex;
+    width: auto;
+    min-height: 32px;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    box-shadow: none;
+    color: var(--sx-accent);
+    font: var(--sx-text-label);
+    font-weight: 650;
+  }
+
+  :global(html[data-ui="calm"]) .pair [class*="cardAction"]:hover {
+    background: var(--sx-fill);
+  }
+
+  :global(html[data-ui="calm"]) .pair [class*="cardAction"]:first-child {
+    margin-right: auto;
+  }
+
+  :global(html[data-ui="calm"]) .pair [class*="allClear"] {
+    display: flex;
+    min-height: 0;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    margin: 4px 0 12px;
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--sx-fill-soft);
+    text-align: left;
+  }
+
+  :global(html[data-ui="calm"]) .pair [class*="allClear"] > span:first-child {
+    width: 32px;
+    height: 32px;
+    flex: none;
+  }
+
+  :global(html[data-ui="calm"]) .pair [class*="allClear"] > span:first-child i {
+    width: 32px;
+    height: 32px;
+  }
+
+  :global(html[data-ui="calm"]) .pair [class*="allClear"] > span + span {
+    width: auto;
+    align-items: flex-start;
+    text-align: left;
+  }
+}

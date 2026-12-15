@@ -206,17 +206,22 @@ SPEND_SQL = text(
       WHERE o.created_at >= :since AND o.source = 'call' AND o.state = 'running'
         AND NOT EXISTS (SELECT 1 FROM one_pass_runs d WHERE d.supersedes_id = o.id)
       UNION ALL
-      SELECT 'brain4_shadow', CASE WHEN b.trigger = 'operator' THEN 'operator' ELSE 'auto' END,
+      SELECT 'brain4_shadow', CASE
+               WHEN b.created_by = 'automatic:brain4-backfill' THEN 'backfill'
+               WHEN b.trigger = 'operator' THEN 'operator' ELSE 'auto' END,
              b.created_at, 'gemini', b.model_id,
              coalesce(b.input_tokens, 0), coalesce(b.output_tokens, 0), 0,
-             CASE WHEN b.state = 'running' THEN {OPEN_ATTEMPT_INR} ELSE NULL::numeric END
+             coalesce(b.cost_inr, CASE WHEN b.state = 'running' THEN {OPEN_ATTEMPT_INR} END)
       FROM conversation_brain4_reviews b
-      WHERE b.created_at >= :since
+      WHERE b.created_at >= :since AND b.created_by <> 'automatic:brain4-one-pass'
     )
     SELECT feature, trigger, (at AT TIME ZONE 'Asia/Kolkata')::date AS day, provider, model,
            count(*) AS requests, sum(input_tokens) AS input_tokens,
            sum(output_tokens) AS output_tokens, sum(audio_ms) AS audio_ms,
-           sum(cost_inr) AS cost_inr, count(cost_inr) AS costed
+           sum(cost_inr) AS cost_inr, count(cost_inr) AS costed,
+           sum(input_tokens) FILTER (WHERE cost_inr IS NULL) AS uncosted_input_tokens,
+           sum(output_tokens) FILTER (WHERE cost_inr IS NULL) AS uncosted_output_tokens,
+           sum(audio_ms) FILTER (WHERE cost_inr IS NULL) AS uncosted_audio_ms
     FROM line
     GROUP BY 1, 2, 3, 4, 5
     """  # noqa: S608 - built only from the fixed fragments above
@@ -277,7 +282,11 @@ def rows_from(records: Iterable[Mapping[str, Any]]) -> list[SpendRow]:
             inr, priced = Decimal(record["cost_inr"] or 0), True
         else:
             inr, priced = price_inr(
-                str(record["provider"]), str(record["model"]), tokens_in, tokens_out, audio
+                str(record["provider"]),
+                str(record["model"]),
+                int(record.get("uncosted_input_tokens", tokens_in) or 0),
+                int(record.get("uncosted_output_tokens", tokens_out) or 0),
+                int(record.get("uncosted_audio_ms", audio) or 0),
             )
             inr += Decimal(record["cost_inr"] or 0)
         rows.append(

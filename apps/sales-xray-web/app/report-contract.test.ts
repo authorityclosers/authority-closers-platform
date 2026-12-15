@@ -365,6 +365,59 @@ describe("CallStudio report contract", () => {
     ).toThrow("job_execution_hold_invalid");
   });
 
+  it.each(["rating", "still_rating", "delayed", "not_rated"])(
+    "keeps a source-bound saved report when the rating is %s",
+    (status) => {
+      const startedAt =
+        status === "not_rated" ? null : "2026-12-15T00:00:00+00:00";
+      const payload = {
+        ...job(),
+        recording_id: "recording-1",
+        brain4_status: status,
+        brain4_started_at: startedAt,
+      };
+      const expected = { runId: "run-1", recordingId: "recording-1" };
+      expect(parseJobStatus(payload, expected).id).toBe(expected.runId);
+      expect(parseJobResponse(payload, binding)).toMatchObject({
+        report: validReport(),
+        brain4Rating: {
+          brain4: null,
+          brain4Status: status,
+          brain4StartedAt: startedAt,
+        },
+      });
+      expect(() =>
+        parseJobStatus({ ...payload, unexpected: true }, expected),
+      ).toThrow("job_unknown_field");
+      expect(() =>
+        parseJobResponse(payload, {
+          ...binding,
+          sourceSha256: "11".repeat(32),
+        }),
+      ).toThrow("report_source_mismatch");
+    },
+  );
+
+  it("projects all 18 skills on a saved, source-bound run report", () => {
+    const payload = {
+      ...job(),
+      brain4: {
+        status: "beta",
+        version: "brain4-review/1",
+        dimensions: Array.from({ length: 18 }, (_, index) => ({
+          id: `D${String(index + 1).padStart(2, "0")}`,
+          label: `Skill ${index + 1}`,
+          rating: 3,
+        })),
+      },
+      brain4_status: "saved",
+      brain4_started_at: null,
+    };
+    const parsed = parseJobResponse(payload, { ...binding, transcript });
+    expect(parsed.report?.summary).toBe(validReport().summary);
+    expect(parsed.brain4Rating?.brain4?.dimensions).toHaveLength(18);
+  });
+
   it("validates recovery metadata on legacy saved-run reports", () => {
     const recovery = {
       version: 1,

@@ -4,15 +4,9 @@
  * /courses/soc-analyst"); the full source stays in the row's tooltip.
  */
 
-import {
-  FileUp,
-  Globe,
-  Hand,
-  Handshake,
-  Inbox,
-  Infinity as MetaLoop,
-  Sheet,
-} from "lucide-react";
+import { FileUp, Globe, Hand, Handshake, Inbox, Sheet } from "lucide-react";
+
+import { useId } from "react";
 
 import type { LeadRow } from "./leads-client";
 import styles from "./leads.module.css";
@@ -143,8 +137,43 @@ function GoogleG() {
   );
 }
 
+/** Meta's own logo, its blue loop (owner, 15 Dec 2026: "use the authentic
+ *  Meta icon"), in place of a plain infinity sign. */
+function MetaLogo() {
+  const id = useId();
+  return (
+    <svg
+      className={styles.sourceMark}
+      data-kind="meta"
+      viewBox="0 0 36 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <defs>
+        <linearGradient id={`${id}a`} x1="0" y1="0.55" x2="1" y2="0.45">
+          <stop offset="0" stopColor="#0064E1" />
+          <stop offset="0.4" stopColor="#0064E1" />
+          <stop offset="0.83" stopColor="#0073EE" />
+          <stop offset="1" stopColor="#0082FB" />
+        </linearGradient>
+      </defs>
+      <path
+        fill={`url(#${id}a)`}
+        d="M3.9 15.8c0 1.4.3 2.4.7 3.1.6.9 1.4 1.3 2.3 1.3 1.1 0 2.2-.3 4.2-3.1 1.6-2.2 3.4-5.3 4.6-7.2l2.1-3.2C19.2 4.4 20.9 2.6 23.1 2.6c2.2 0 4.2 1.2 5.8 3.6 1.7 2.6 2.6 5.8 2.6 9.2 0 2-.4 3.4-1 4.6-.6 1.1-1.9 2.2-4 2.2v-3.3c1.8 0 2.2-1.6 2.2-3.5 0-2.7-.6-5.6-2-7.7-1-1.5-2.2-2.4-3.6-2.4-1.5 0-2.7 1.1-4 3.1-.7 1.1-1.5 2.4-2.3 3.8l-.9 1.6c-1.8 3.2-2.3 4-3.2 5.2-1.6 2.1-3 3-4.8 3-2.1 0-3.5-.9-4.3-2.3C.9 19.1.6 17.6.6 15.9l3.3-.1Z"
+      />
+      <path
+        fill="#0081FB"
+        d="M3.2 7C4.6 4.8 6.7 3.3 9 3.3c1.4 0 2.7.4 4.1 1.5 1.5 1.2 3.2 3.2 5.2 6.6l.7 1.2c1.8 3 2.8 4.5 3.4 5.2.7.9 1.3 1.2 2 1.2 1.8 0 2.2-1.6 2.2-3.5l2.8-.1c0 2-.4 3.4-1 4.6-.6 1.1-1.9 2.2-4 2.2-1.3 0-2.5-.3-3.8-1.5-1-.9-2.2-2.6-3.1-4.1l-2.7-4.5c-1.3-2.2-2.5-3.8-3.3-4.6C12.6 6.6 11.7 6 10.6 6 9.3 6 8.2 6.9 7.3 8.3L3.2 7Z"
+      />
+      <path
+        fill="#0064E0"
+        d="M10.6 6C9.3 6 8.2 6.9 7.3 8.3 6 10.3 5.2 13.3 5.2 16.2c0 1.2.3 2.1.6 2.7l-2.7 1.8C1.7 19.1.6 17.6.6 15.9.6 12.6 1.4 9.6 3.2 7 4.6 4.8 6.7 3.3 9 3.3l1.6 2.7Z"
+      />
+    </svg>
+  );
+}
+
 const ICONS = {
-  meta: MetaLoop,
   website: Globe,
   sheet: Sheet,
   file: FileUp,
@@ -156,6 +185,7 @@ const ICONS = {
 /** The source's mark: Google's G, else a small icon in the source's colour. */
 export function SourceMark({ kind }: { kind: SourceKind }) {
   if (kind === "google") return <GoogleG />;
+  if (kind === "meta") return <MetaLogo />;
   const Icon = ICONS[kind];
   return (
     <Icon

@@ -1,10 +1,13 @@
 "use client";
 
 import {
+  Bell,
   CircleHelp,
   ListChecks,
   LogIn,
   MessagesSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
   Phone,
   Settings,
   Sparkles,
@@ -12,7 +15,14 @@ import {
   UserRound,
 } from "lucide-react";
 import Link from "next/link";
-import type { MouseEvent, PointerEvent, ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 
 import { useFreshBadge } from "./older/fresh-badge";
 import {
@@ -43,6 +53,8 @@ export type CalmRailProps = {
   /** The panel is hidden: the lit area opens it again. */
   collapsed: boolean;
   onExpand: () => void;
+  /** Hides or shows the panel, from the button under the logo ("["). */
+  onToggle?: () => void;
   /** Signed in: What's new, Help, Alerts and You at the foot. */
   news?: { unseen: number; open: (anchor: HTMLElement) => void } | null;
   /** The shell's notifications bell (updates-bell.tsx), labelled Alerts. */
@@ -104,8 +116,10 @@ function LeadsBadge({ late, due }: { late: number; due: number }) {
 
 /**
  * The calm desktop's rail (80 px): each area an icon over its name, the lit
- * one on a pill with aria-current; one badge (Leads); What's new, Help,
- * Alerts and You at the foot. Mounted only where useDesktopUi() is true.
+ * one on a pill with aria-current; one badge (Leads); You at the foot, whose
+ * menu holds Alerts, What's new, Help and the account (owner, 15 Dec 2026:
+ * "whats new help and alerts seems just there for no reason"). Mounted only
+ * where useDesktopUi() is true.
  */
 export function CalmRail({
   areas,
@@ -113,6 +127,7 @@ export function CalmRail({
   leadsLive,
   collapsed,
   onExpand,
+  onToggle,
   news = null,
   bell = null,
   account = null,
@@ -127,7 +142,47 @@ export function CalmRail({
   ].join("");
   return (
     <nav className={styles.rail} aria-label="Areas" data-calm-rail="">
-      {logo ? <div className={styles.railLogo}>{logo}</div> : null}
+      {logo ? (
+        <div
+          className={styles.railLogo}
+          data-toggles={onToggle ? "" : undefined}
+        >
+          {logo}
+          {onToggle ? (
+            // The logo is the panel's switch (owner, 15 Dec 2026, as in the
+            // Claude and ChatGPT sidebars): pointed at or focused, the mark
+            // gives way to the panel icon in the same place; a click hides
+            // or shows the panel and nothing else moves.
+            <button
+              type="button"
+              className={styles.logoToggle}
+              onClick={onToggle}
+              aria-label={collapsed ? "Show panel" : "Hide panel"}
+              aria-keyshortcuts="["
+              aria-controls="sales-xray-sidebar-panel"
+              aria-expanded={!collapsed}
+              title={collapsed ? "Show panel  [" : "Hide panel  ["}
+              data-calm-show={collapsed ? "" : undefined}
+              data-calm-hide={collapsed ? undefined : ""}
+            >
+              {collapsed ? (
+                <PanelLeftOpen
+                  size={20}
+                  strokeWidth={STROKE}
+                  aria-hidden="true"
+                />
+              ) : (
+                <PanelLeftClose
+                  size={20}
+                  strokeWidth={STROKE}
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className={styles.railAreas}>
         {areas.map((area) => {
           const here = area.key === lit;
@@ -173,76 +228,134 @@ export function CalmRail({
         })}
       </div>
       {news || bell || account ? (
-        <div className={styles.railFoot}>
-          {news ? (
+        <RailYou news={news} bell={bell} account={account} />
+      ) : null}
+    </nav>
+  );
+}
+
+/**
+ * The rail's foot: You, and a small menu beside it with Alerts, What's new,
+ * Help and the account. The shell's bell stays mounted here, out of sight,
+ * so its own panel opens exactly as before; a dot on You says something is
+ * unread (a new alert, by CSS, or news).
+ */
+function RailYou({
+  news,
+  bell,
+  account,
+}: Pick<CalmRailProps, "news" | "bell" | "account">) {
+  const [open, setOpen] = useState(false);
+  const foot = useRef<HTMLDivElement>(null);
+  const bellSlot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: Event) => {
+      if (!foot.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  const unseen = news?.unseen ?? 0;
+  return (
+    <div className={styles.railFoot} ref={foot} data-calm-foot-menu="">
+      {bell ? (
+        // Out of sight, still mounted: its panel opens from the menu row.
+        <div
+          className={styles.railBellSlot}
+          ref={bellSlot}
+          data-calm-foot="alerts"
+        >
+          {bell}
+        </div>
+      ) : null}
+      <button
+        type="button"
+        className={styles.railFootItem}
+        aria-label={unseen ? `You, ${unseen} new` : "You"}
+        title="You"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-calm-foot="you"
+        data-news={unseen ? "" : undefined}
+        onClick={() => setOpen((was) => !was)}
+      >
+        <span className={styles.railAvatar} aria-hidden="true">
+          {account?.initials || <UserRound size={14} strokeWidth={STROKE} />}
+        </span>
+        <span className={styles.railLabel} aria-hidden="true">
+          Account
+        </span>
+      </button>
+      {open ? (
+        <div className={styles.youMenu} role="menu" aria-label="You">
+          {bell ? (
             <button
               type="button"
-              className={styles.railFootItem}
-              onClick={(event) => news.open(event.currentTarget)}
-              title="What's new"
-              aria-label={
-                news.unseen ? `What's new, ${news.unseen} new` : "What's new"
-              }
-              aria-haspopup="dialog"
+              role="menuitem"
+              className={styles.youRow}
+              onClick={() => {
+                setOpen(false);
+                bellSlot.current?.querySelector("button")?.click();
+              }}
             >
-              <span className={styles.railFootIcon}>
-                <Sparkles size={18} strokeWidth={STROKE} aria-hidden="true" />
-                {news.unseen ? (
-                  <i className={styles.railDot} data-tone="new" />
-                ) : null}
-              </span>
-              <span className={styles.railLabel} aria-hidden="true">
-                What&apos;s new
-              </span>
+              <Bell size={16} strokeWidth={STROKE} aria-hidden="true" />
+              Alerts
             </button>
           ) : null}
           {news ? (
-            <Link
-              className={styles.railFootItem}
-              href="/settings/help"
-              prefetch={false}
-              title="Help"
-              data-calm-foot="help"
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.youRow}
+              onClick={(event) => {
+                setOpen(false);
+                news.open(event.currentTarget);
+              }}
             >
-              <span className={styles.railFootIcon}>
-                <CircleHelp size={18} strokeWidth={STROKE} aria-hidden="true" />
-              </span>
-              <span className={styles.railLabel}>Help</span>
-            </Link>
+              <Sparkles size={16} strokeWidth={STROKE} aria-hidden="true" />
+              What&apos;s new
+              {unseen ? (
+                <span className={styles.youCount}>{unseen}</span>
+              ) : null}
+            </button>
           ) : null}
-          {bell ? (
-            // The bell's own button covers the whole cell (calm-shell CSS).
-            <div className={styles.railBell} data-calm-foot="alerts">
-              {bell}
-              <span className={styles.railLabel} aria-hidden="true">
-                Alerts
-              </span>
-            </div>
-          ) : null}
+          <Link
+            role="menuitem"
+            className={styles.youRow}
+            href="/settings/help"
+            prefetch={false}
+            data-calm-foot="help"
+            onClick={() => setOpen(false)}
+          >
+            <CircleHelp size={16} strokeWidth={STROKE} aria-hidden="true" />
+            Help
+          </Link>
           {account ? (
             <Link
-              className={styles.railFootItem}
+              role="menuitem"
+              className={styles.youRow}
               href={account.href}
-              onClick={account.onClick}
               aria-label={account.label}
-              title={account.label}
-              aria-haspopup="dialog"
-              aria-expanded={account.open}
               aria-current={account.current ? "page" : undefined}
-              data-calm-foot="you"
+              onClick={(event) => {
+                setOpen(false);
+                account.onClick(event);
+              }}
             >
-              <span className={styles.railAvatar} aria-hidden="true">
-                {account.initials || (
-                  <UserRound size={14} strokeWidth={STROKE} />
-                )}
-              </span>
-              <span className={styles.railLabel} aria-hidden="true">
-                You
-              </span>
+              <Settings size={16} strokeWidth={STROKE} aria-hidden="true" />
+              Account
             </Link>
           ) : null}
         </div>
       ) : null}
-    </nav>
+    </div>
   );
 }

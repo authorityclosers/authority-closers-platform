@@ -7,11 +7,20 @@ import {
   Check,
   CircleAlert,
   CircleCheck,
+  Compass,
   FilePen,
+  Hand,
+  Handshake,
   Hourglass,
+  IndianRupee,
   Info,
   Lightbulb,
+  ListChecks,
   MessageCircleMore,
+  Puzzle,
+  Scale,
+  Search,
+  ShieldAlert,
   ThumbsDown,
   ThumbsUp,
   Trophy,
@@ -19,7 +28,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import type { CSSProperties } from "react";
+import { createElement, type CSSProperties } from "react";
 
 import { BIG_PICTURE } from "../report-copy";
 import { useCallOutcome } from "../report-outcome-context";
@@ -122,6 +131,32 @@ const TAIL_COLOUR: Record<OutcomeKind, string> = {
   follow_up: "var(--xr-purple-mark)",
   decision_pending: "var(--xr-muted)",
 };
+
+function StageMark({ name }: { name: string }) {
+  return createElement(stageIcon(name), { "aria-hidden": true });
+}
+
+/**
+ * Each sales stage its own mark (owner, 15 Dec 2026: "every icon properly
+ * designed, from a kit"), read from the stage's own name; a tick for any stage
+ * the list does not know.
+ */
+const STAGE_ICONS: [RegExp, LucideIcon][] = [
+  [/open|intro|greet/i, Hand],
+  [/context|background|situation|rapport/i, Compass],
+  [/discover|need|pain|problem/i, Search],
+  [/qualif/i, ListChecks],
+  [/price|pricing|cost|fee|budget|money/i, IndianRupee],
+  [/scope|fit|solution|demo|present|pitch/i, Puzzle],
+  [/objection|concern|doubt/i, ShieldAlert],
+  [/decision|decide|commit|approval/i, Scale],
+  [/clos|sign|won|deal/i, Handshake],
+  [/follow|next/i, CalendarClock],
+];
+
+export function stageIcon(name: string): LucideIcon {
+  return STAGE_ICONS.find(([test]) => test.test(name))?.[1] ?? Check;
+}
 
 function Checks({
   lines,
@@ -241,8 +276,12 @@ export function FinalOutcome({
   const stages = outcome.stages;
   const Icon = scenario?.icon ?? Info;
   const EndIcon = scenario?.endIcon ?? Info;
+  const quiet = [
+    outcome.reasons.length ? null : "a reason given",
+    outcome.objections.length ? null : "objections",
+    outcome.notes.length ? null : "other notes",
+  ].filter((item): item is string => item !== null);
   const tone = scenario?.tone ?? styles.neutral;
-  const suggestedInSteps = kind === "lost" || outcome.nextSteps.length === 0;
   // Won and Lost only ever come from a person; the analysis' reading says so.
   const origin = view.illustrative
     ? null
@@ -349,12 +388,23 @@ export function FinalOutcome({
         {stages.length ? (
           <ol
             className={styles.track}
-            style={{ listStyle: "none", margin: "14px 0 0", padding: 0 }}
+            style={
+              {
+                listStyle: "none",
+                margin: "14px 0 0",
+                padding: 0,
+                "--n": stages.length + (scenario && kind ? 1 : 0),
+              } as CSSProperties
+            }
           >
             {stages.map((stage, index) => (
-              <li key={`${index}-${stage}`} className={styles.step}>
+              <li
+                key={`${index}-${stage}`}
+                className={styles.step}
+                style={{ "--i": index } as CSSProperties}
+              >
                 <span className={styles.stepDot}>
-                  <Check aria-hidden="true" />
+                  <StageMark name={stage} />
                 </span>
                 <span className={styles.stepName}>{stage}</span>
                 <span className={styles.stepState}>Completed</span>
@@ -363,7 +413,12 @@ export function FinalOutcome({
             {scenario && kind ? (
               <li
                 className={`${styles.step} ${styles.stepEndItem} ${scenario.tail === "dashed" ? styles.stepDashed : ""} ${tone}`}
-                style={{ "--step-tail": TAIL_COLOUR[kind] } as CSSProperties}
+                style={
+                  {
+                    "--step-tail": TAIL_COLOUR[kind],
+                    "--i": stages.length,
+                  } as CSSProperties
+                }
               >
                 <span className={styles.stepEnd}>
                   <EndIcon aria-hidden="true" />
@@ -380,50 +435,59 @@ export function FinalOutcome({
         )}
       </section>
 
+      {/* Only what the call has: an empty card for a reason, an objection or
+          a note it never gave wastes a whole box (owner, 15 Dec 2026), so
+          those fold into one quiet line under the cards. */}
       <div className={styles.grid2}>
-        <section className={`${styles.card} ${styles.listCard}`}>
-          <span
-            className={`${styles.disc} ${kind === "lost" ? styles.red : styles.green}`}
-          >
-            {kind === "lost" ? <ThumbsDown /> : <ThumbsUp />}
-          </span>
-          <div className={styles.blockText}>
-            <h3 className={styles.cardTitle}>
-              {scenario?.reasons ?? "Where the Deal Stands"}
-            </h3>
-            {outcome.reasons.length ? (
-              <Checks
-                lines={outcome.reasons}
-                tone={kind === "lost" ? styles.red : styles.green}
-                ranked={kind === "lost"}
-                onSelect={onSelect}
-                title="Reason"
-              />
-            ) : (
-              <p className={styles.gap}>The call does not say why.</p>
-            )}
-          </div>
-        </section>
-        <section className={`${styles.card} ${styles.listCard}`}>
-          <span className={`${styles.disc} ${styles.blue}`}>
-            <MessageCircleMore />
-          </span>
-          <div className={styles.blockText}>
-            <h3 className={styles.cardTitle}>
-              {scenario?.objections ?? "Key Objections Raised"}
-            </h3>
-            {outcome.objections.length ? (
+        {/* The deal's own card always stays (the owner's report contract);
+            with nothing said, it carries the one quiet line instead. */}
+        {outcome.reasons.length || quiet.length ? (
+          <section className={`${styles.card} ${styles.listCard}`}>
+            <span
+              className={`${styles.disc} ${kind === "lost" ? styles.red : styles.green}`}
+            >
+              {kind === "lost" ? <ThumbsDown /> : <ThumbsUp />}
+            </span>
+            <div className={styles.blockText}>
+              <h3 className={styles.cardTitle}>
+                {scenario?.reasons ?? "Where the Deal Stands"}
+              </h3>
+              {outcome.reasons.length ? (
+                <Checks
+                  lines={outcome.reasons}
+                  tone={kind === "lost" ? styles.red : styles.green}
+                  ranked={kind === "lost"}
+                  onSelect={onSelect}
+                  title="Reason"
+                />
+              ) : null}
+              {quiet.length ? (
+                <p className={styles.quietLine}>
+                  <Info aria-hidden="true" />
+                  Not on this call: {quiet.join(" · ")}.
+                </p>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
+        {outcome.objections.length ? (
+          <section className={`${styles.card} ${styles.listCard}`}>
+            <span className={`${styles.disc} ${styles.blue}`}>
+              <MessageCircleMore />
+            </span>
+            <div className={styles.blockText}>
+              <h3 className={styles.cardTitle}>
+                {scenario?.objections ?? "Key Objections Raised"}
+              </h3>
               <Checks
                 lines={outcome.objections}
                 tone={kind === "lost" ? styles.red : styles.green}
                 onSelect={onSelect}
                 title="Objection"
               />
-            ) : (
-              <p className={styles.gap}>No objection was raised on the call.</p>
-            )}
-          </div>
-        </section>
+            </div>
+          </section>
+        ) : null}
         <section className={`${styles.card} ${styles.listCard}`}>
           <span className={`${styles.disc} ${styles.purple}`}>
             <CalendarDays />
@@ -463,37 +527,32 @@ export function FinalOutcome({
                 No further action agreed upon during this call.
               </div>
             )}
-            {suggestedInSteps && outcome.suggested ? (
-              <Suggested text={outcome.suggested} />
-            ) : null}
+            {outcome.suggested ? <Suggested text={outcome.suggested} /> : null}
           </div>
         </section>
-        <section className={`${styles.card} ${styles.listCard}`}>
-          <span className={`${styles.disc} ${styles.amber}`}>
-            <FilePen />
-          </span>
-          <div className={styles.blockText}>
-            <h3 className={styles.cardTitle}>Additional Notes</h3>
-            {outcome.notes.length ? (
-              <ul className={styles.dots}>
-                {outcome.notes.map((note, index) => (
-                  <li key={`${index}-${note.text}`}>
-                    <LineWithClip
-                      line={note}
-                      title="Note"
-                      onSelect={onSelect}
-                    />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={styles.gap}>Nothing else to note from this call.</p>
-            )}
-            {!suggestedInSteps && outcome.suggested ? (
-              <Suggested text={outcome.suggested} />
-            ) : null}
-          </div>
-        </section>
+        {outcome.notes.length ? (
+          <section className={`${styles.card} ${styles.listCard}`}>
+            <span className={`${styles.disc} ${styles.amber}`}>
+              <FilePen />
+            </span>
+            <div className={styles.blockText}>
+              <h3 className={styles.cardTitle}>Additional Notes</h3>
+              {
+                <ul className={styles.dots}>
+                  {outcome.notes.map((note, index) => (
+                    <li key={`${index}-${note.text}`}>
+                      <LineWithClip
+                        line={note}
+                        title="Note"
+                        onSelect={onSelect}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              }
+            </div>
+          </section>
+        ) : null}
       </div>
     </div>
   );

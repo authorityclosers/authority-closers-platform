@@ -5,6 +5,7 @@ import {
   POINTERS,
   clock,
   spelled,
+  type Brain4Status,
   type Pointer,
   type PointerQuote,
   type PointerStatus,
@@ -173,6 +174,10 @@ export type StructureView = {
   beta: { version: string } | null;
   /** Brain 4.0's 18 skills when the review has them (a beta). */
   brain4: Brain4View | null;
+  /** Where the 18-skill read is (BRAIN4ALL, 14 Dec 2026); null from older servers. */
+  brain4Status: Brain4Status | null;
+  /** When the 18-skill read was queued, when the server says. */
+  brain4StartedAt: string | null;
   /** Why no score yet, when the server says (owner, 18 Oct). */
   scoring: Scoring;
   roles: StructureRoles;
@@ -310,11 +315,19 @@ export function readStructure(
     outcome: outcomeDetails(structure.call_outcome_details),
     aiDraft,
     beta,
-    brain4: readBrain4(structure.brain4, (value) =>
-      evidenceList(value, transcript),
-    ),
+    ...readBrain4Rating(structure, transcript),
     scoring: aiDraft ? null : scoringFrom(structure.pointer_review),
     roles: apiRoles,
+  };
+}
+
+export function readBrain4Rating(payload: Json, transcript?: Transcript) {
+  return {
+    brain4: readBrain4(payload.brain4, (value) =>
+      evidenceList(value, transcript),
+    ),
+    brain4Status: brain4StatusFrom(payload.brain4_status),
+    brain4StartedAt: text(payload.brain4_started_at, 64),
   };
 }
 
@@ -335,13 +348,29 @@ export function scoringPending(structure: unknown): boolean {
  * hotya.. ithe old waal 27 distay").
  */
 export function brain4Pending(structure: unknown): boolean {
+  if (
+    !isObject(structure) ||
+    structure.version !== "report-structure/1" ||
+    isObject(structure.brain4)
+  )
+    return false;
+  // BRAIN4MERGE (15 Dec 2026): the server says where the read is; until it says
+  // "not_rated" the read may still land, so the page keeps waiting for it.
+  const status = brain4StatusFrom(structure.brain4_status);
+  if (status) return status !== "not_rated";
   return (
-    isObject(structure) &&
-    structure.version === "report-structure/1" &&
     !scoringPending(structure) &&
-    structure.review_status === "ai_draft_not_dipak_reviewed" &&
-    !isObject(structure.brain4)
+    structure.review_status === "ai_draft_not_dipak_reviewed"
   );
+}
+
+function brain4StatusFrom(value: unknown): Brain4Status | null {
+  return value === "rating" ||
+    value === "still_rating" ||
+    value === "delayed" ||
+    value === "not_rated"
+    ? value
+    : null;
 }
 
 function scoringFrom(value: unknown): Scoring {

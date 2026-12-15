@@ -1768,17 +1768,17 @@ export function AcquisitionStudio({
   // Its Brain 4.0 read (the 18 skills) lands seconds after the scores, so keep
   // re-reading a little longer until it is in (Dipak, 11 Dec: 27 still showed).
   const reportStructure = result?.report.structure;
-  const waitingFor = scoringPending(reportStructure)
-    ? "scores"
-    : brain4Pending(reportStructure)
-      ? "brain4"
+  const waitingFor = brain4Pending(reportStructure)
+    ? "brain4"
+    : scoringPending(reportStructure)
+      ? "scores"
       : null;
   const scoringRunId = result && waitingFor ? result.runId : null;
   useEffect(() => {
     if (!submission || !scoringRunId || !waitingFor || review.requested) return;
     const abort = new AbortController();
     const bound = submission;
-    // Keep re-reading until the 18-skill read lands, up to 15 minutes (owner, 14 Dec).
+    // The 18-skill read queues and retries for up to 15 minutes (BRAIN4ALL).
     const [every, most] = waitingFor === "scores" ? [45_000, 20] : [20_000, 45];
     let tries = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1792,7 +1792,7 @@ export function AcquisitionStudio({
           waitingFor === "scores"
             ? scoringPending(next?.report.structure)
             : brain4Pending(next?.report.structure);
-        if (next && !waiting) {
+        if (next && (waitingFor === "brain4" || !waiting)) {
           setResult((current) =>
             current &&
             bindingRef.current === bound.id &&
@@ -1800,7 +1800,7 @@ export function AcquisitionStudio({
               ? { ...current, report: next.report }
               : current,
           );
-          return;
+          if (!waiting) return;
         }
       } catch {
         if (abort.signal.aborted) return;

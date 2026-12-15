@@ -101,6 +101,31 @@ def test_prices_come_from_the_admin_price_sheet() -> None:
     assert ledger.price_inr("nobody", "x", 5, 5, 0) == (Decimal(0), False)
 
 
+def test_stored_cost_and_legacy_token_cost_are_each_counted_once() -> None:
+    row = ledger.rows_from(
+        [
+            {
+                "feature": "brain4_shadow",
+                "trigger": "auto",
+                "day": None,
+                "model": "gemini-3.8-flash",
+                "provider": "gemini",
+                "requests": 2,
+                "costed": 1,
+                "cost_inr": Decimal("2"),
+                "audio_ms": 0,
+                "input_tokens": 2000,
+                "output_tokens": 3000,
+                "uncosted_input_tokens": 1000,
+                "uncosted_output_tokens": 1000,
+                "uncosted_audio_ms": 0,
+            }
+        ]
+    )[0]
+    assert row.inr == Decimal("2.45")
+    assert row.input_tokens == 2000 and row.output_tokens == 3000
+
+
 def _row(
     feature: str, inr: str, *, trigger: str = "auto", day: date | None = None
 ) -> ledger.SpendRow:

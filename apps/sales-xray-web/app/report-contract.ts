@@ -10,6 +10,8 @@ import {
   type DetailedOverview,
 } from "./overview-contract";
 
+import { readBrain4Rating } from "./xray-report/structure";
+
 export const REPORT_REVIEW_STATUS = "draft_not_dipak_adjudicated" as const;
 
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -189,6 +191,7 @@ export type Job = {
   message: string;
   executionHold?: "account_profile_required";
   recovery?: RecoveryMetadata;
+  brain4Rating?: ReturnType<typeof readBrain4Rating>;
   report?: SalesReport;
 };
 
@@ -950,9 +953,12 @@ export function parseJobResponse(
     job.report === undefined || job.report === null ? undefined : job.report;
   if (report === undefined) return base;
   if (!binding) throw new ReportContractError("report_source_binding_required");
+  const parsed = parseReport(report, binding);
+  const rating = readBrain4Rating(job, binding.transcript);
   return {
     ...base,
-    report: parseReport(report, binding),
+    report: parsed,
+    ...(rating.brain4 || rating.brain4Status ? { brain4Rating: rating } : {}),
   };
 }
 
@@ -973,6 +979,9 @@ export function parseJobStatus(
       "report",
       "execution_hold",
       "recovery",
+      "brain4",
+      "brain4_status",
+      "brain4_started_at",
     ],
     "job",
   );

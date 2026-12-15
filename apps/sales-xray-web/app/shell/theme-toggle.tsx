@@ -2,7 +2,7 @@
 
 import { Moon, Sun } from "lucide-react";
 
-import type { ThemePreference } from "../lightbox/theme";
+import { applyTheme, type ThemePreference } from "../lightbox/theme";
 import { useTheme } from "../lightbox/theme-provider";
 import styles from "./theme-toggle.module.css";
 
@@ -19,6 +19,19 @@ const LABEL: Record<ThemePreference, string> = {
   dark: "Dark",
 };
 
+/** The New layout on a computer, with motion allowed. */
+function calmDesktop(): boolean {
+  try {
+    return (
+      document.documentElement.dataset.ui === "calm" &&
+      window.matchMedia("(min-width: 900px)").matches &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Top-bar theme switch: Light and Dark. It renders only where the theme
  * control is enabled, so production stays light until the theme matrix passes.
@@ -33,7 +46,31 @@ export function ThemeToggle() {
     <button
       type="button"
       className={styles.toggle}
-      onClick={() => theme.setPreference(next)}
+      onClick={(event) => {
+        const flip = () => theme.setPreference(next);
+        if (!calmDesktop()) {
+          flip();
+          return;
+        }
+        // The New layout on a computer (owner, 15 Dec 2026: "respond
+        // instantly … the theme switch itself animated"): the page takes the
+        // new theme at once and it spreads from the button in a circle.
+        const box = event.currentTarget.getBoundingClientRect();
+        const root = document.documentElement;
+        root.style.setProperty("--theme-x", `${box.left + box.width / 2}px`);
+        root.style.setProperty("--theme-y", `${box.top + box.height / 2}px`);
+        const now = () => {
+          applyTheme(root, next, next === "dark" ? "dark" : "light");
+          flip();
+        };
+        const start = (
+          document as Document & {
+            startViewTransition?: (update: () => void) => unknown;
+          }
+        ).startViewTransition;
+        if (typeof start === "function") start.call(document, now);
+        else now();
+      }}
       aria-label={label}
       title={label}
     >

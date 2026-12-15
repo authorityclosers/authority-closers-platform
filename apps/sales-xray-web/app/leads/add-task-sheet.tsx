@@ -14,8 +14,8 @@
  * the task, otherwise at its time.
  */
 
-import { Check, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowLeft, Check, Pencil, Search } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { displayName } from "../display-name";
 import { notify } from "../notice-center";
@@ -27,6 +27,7 @@ import {
   addTask,
   commandId,
   LeadsError,
+  readTasks,
   searchDesk,
   type LeadRow,
   type NewTask,
@@ -179,6 +180,111 @@ function LeadPicker({
   );
 }
 
+/** WhatsApp's own mark for its kind (owner, 15 Dec 2026: "WhatsApp ka logo"). */
+function WhatsAppMark({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M12 2.4a9.6 9.6 0 0 0-8.3 14.4L2.4 21.6l4.9-1.3A9.6 9.6 0 1 0 12 2.4Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M8.7 7.6c.2-.4.5-.5.8-.5h.6c.2 0 .4.1.5.4l.8 1.9c.1.2 0 .5-.1.7l-.5.6c-.1.2-.1.4 0 .6.6 1.1 1.5 2 2.6 2.6.2.1.4.1.6 0l.6-.5c.2-.2.5-.2.7-.1l1.9.8c.3.1.4.3.4.5v.6c0 .3-.2.6-.5.8-.6.4-1.4.5-2.1.3-2.9-.8-5.2-3.1-6-6-.2-.7-.1-1.5.3-2.1Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+function KindIcon({ kind, size = 16 }: { kind: TaskKind; size?: number }) {
+  if (kind === "whatsapp") return <WhatsAppMark size={size} />;
+  const Icon = kindOf(kind).icon;
+  return <Icon size={size} aria-hidden="true" />;
+}
+
+/** Task words used before, on this phone, newest first. */
+const TITLES_KEY = "sx:task-titles";
+const TITLES_KEPT = 30;
+
+function keptTitles(): string[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(TITLES_KEY) ?? "[]");
+    return Array.isArray(value)
+      ? value.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function keepTitle(title: string) {
+  const clean = title.trim();
+  if (!clean) return;
+  try {
+    const next = [
+      clean,
+      ...keptTitles().filter(
+        (item) => item.toLowerCase() !== clean.toLowerCase(),
+      ),
+    ].slice(0, TITLES_KEPT);
+    localStorage.setItem(TITLES_KEY, JSON.stringify(next));
+  } catch {
+    /* storage blocked: no suggestions kept */
+  }
+}
+
+/** Suggestions for "What to do": what you wrote before and your open tasks. */
+function useTitleSuggestions(on: boolean) {
+  const [titles, setTitles] = useState<string[]>([]);
+  useEffect(() => {
+    if (!on) return;
+    const controller = new AbortController();
+    const kept = keptTitles();
+    const first = setTimeout(() => setTitles(kept), 0);
+    void (async () => {
+      try {
+        const lists = await Promise.all(
+          (["today", "upcoming", "overdue"] as const).map((view) =>
+            readTasks(view, controller.signal),
+          ),
+        );
+        if (controller.signal.aborted) return;
+        const seen = new Set(kept.map((item) => item.toLowerCase()));
+        const more: string[] = [];
+        for (const list of lists)
+          for (const task of list?.tasks ?? []) {
+            const title = (task.title ?? "").trim();
+            if (title && !seen.has(title.toLowerCase())) {
+              seen.add(title.toLowerCase());
+              more.push(title);
+            }
+          }
+        setTitles([...kept, ...more]);
+      } catch {
+        /* no list read: the kept words are enough */
+      }
+    })();
+    return () => {
+      clearTimeout(first);
+      controller.abort();
+    };
+  }, [on]);
+  return titles;
+}
+
+const STEPS = ["What", "Who", "When", "Check"] as const;
+
+function StepPane({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <div key={id} className={styles.stepPane} data-step-pane={id}>
+      {children}
+    </div>
+  );
+}
+
 export function AddTaskSheet({
   open,
   onClose,
@@ -186,6 +292,7 @@ export function AddTaskSheet({
   lead: given = null,
   onOpenTasks,
   now = () => new Date(),
+  guided = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -196,8 +303,24 @@ export function AddTaskSheet({
   /** Where "Open Tasks" in the saved card goes; none where Tasks is open. */
   onOpenTasks?: () => void;
   now?: () => Date;
+  /** One step at a time, then a check (owner, 15 Dec 2026); false opens the
+   *  whole form at once, as "Edit all" does. */
+  guided?: boolean;
 }) {
   const me = useWorkspaceAccess()?.context?.personId ?? null;
+  const [mode, setMode] = useState<"guided" | "form">(
+    guided ? "guided" : "form",
+  );
+  const [step, setStep] = useState(0);
+  // Each opening starts at its first step.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setStep(0);
+      setMode(guided ? "guided" : "form");
+    }
+  }
   // One command per task: Add again after a failure never adds twice, and
   // the next task gets a new one (W8, AC tester, 4 Nov 2026: the sheet stays
   // open on the lead, and a second meeting's save came back as the first,
@@ -213,6 +336,15 @@ export function AddTaskSheet({
   const [custom, setCustom] = useState("");
   const [early, setEarly] = useState(true);
   const [busy, setBusy] = useState(false);
+  const titles = useTitleSuggestions(open && mode === "guided");
+  const typed = title.trim().toLowerCase();
+  const suggestions = titles
+    .filter(
+      (item) =>
+        item.toLowerCase() !== typed &&
+        (!typed || item.toLowerCase().includes(typed)),
+    )
+    .slice(0, 5);
 
   const save = async () => {
     if (busy) return;
@@ -229,6 +361,7 @@ export function AddTaskSheet({
     try {
       if (lead) await addTask(lead.lead_id, task, command);
       else await addOwnTask(task, command);
+      keepTitle(title);
       const owner = lead ? theirs(lead, me) : null;
       notify({
         id: "task-added",
@@ -277,6 +410,173 @@ export function AddTaskSheet({
     }
   };
 
+  if (mode === "guided") {
+    const at = reminderAt(pick, custom, now()) ?? now();
+    const next = () =>
+      setStep((value) => Math.min(STEPS.length - 1, value + 1));
+    return (
+      <Sheet
+        open={open}
+        onClose={() => {
+          if (!busy) onClose();
+        }}
+        title="Add task"
+        wide="center"
+        footer={
+          <div className={styles.wizardFoot}>
+            {step > 0 ? (
+              <button
+                type="button"
+                className={styles.back}
+                onClick={() => setStep((value) => value - 1)}
+                aria-label="Back"
+              >
+                <ArrowLeft size={18} aria-hidden="true" />
+              </button>
+            ) : null}
+            {step < STEPS.length - 1 ? (
+              <Button variant="primary" className={styles.add} onClick={next}>
+                {step === 1 && !lead ? "Skip · my own task" : "Next"}
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                className={styles.add}
+                disabled={busy}
+                onClick={() => void save()}
+              >
+                {busy ? "Adding…" : "Add task"}
+              </Button>
+            )}
+          </div>
+        }
+      >
+        <div className={styles.wizard} data-step={step}>
+          <ol className={styles.dots} aria-label="Steps">
+            {STEPS.map((name, index) => (
+              <li
+                key={name}
+                aria-current={index === step ? "step" : undefined}
+                data-done={index < step ? "" : undefined}
+              >
+                <span>{name}</span>
+              </li>
+            ))}
+          </ol>
+          {step === 0 ? (
+            <StepPane id="what">
+              <h3 className={styles.ask}>What to do?</h3>
+              <div className={styles.kindRow} role="group" aria-label="Kind">
+                {KINDS.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={styles.kind}
+                    aria-pressed={kind === key}
+                    onClick={() => setKind(key)}
+                  >
+                    <KindIcon kind={key} size={18} />
+                    <span>{kindOf(key).label}</span>
+                  </button>
+                ))}
+              </div>
+              <input
+                className={styles.bigInput}
+                type="text"
+                value={title}
+                maxLength={200}
+                onChange={(event) => setTitle(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") next();
+                }}
+                placeholder="Send the brochure"
+                aria-label="What to do"
+                autoComplete="off"
+              />
+              {suggestions.length ? (
+                <ul className={styles.suggest} aria-label="Used before">
+                  {suggestions.map((item) => (
+                    <li key={item}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTitle(item);
+                          next();
+                        }}
+                      >
+                        {item}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </StepPane>
+          ) : step === 1 ? (
+            <StepPane id="who">
+              <h3 className={styles.ask}>For which lead?</h3>
+              <LeadPicker
+                lead={lead}
+                me={me}
+                onPick={(picked) => {
+                  setLead(picked);
+                  if (picked) next();
+                }}
+              />
+            </StepPane>
+          ) : step === 2 ? (
+            <StepPane id="when">
+              <h3 className={styles.ask}>When?</h3>
+              <ReminderTime
+                pick={pick}
+                custom={custom}
+                now={now}
+                onPick={(value) => {
+                  setPick(value);
+                  if (value !== "custom") next();
+                }}
+                onCustom={setCustom}
+              />
+            </StepPane>
+          ) : (
+            <StepPane id="check">
+              <div className={styles.check}>
+                <span className={styles.checkIcon}>
+                  <KindIcon kind={kind} size={22} />
+                </span>
+                <div className={styles.checkWords}>
+                  <strong>{title.trim() || kindOf(kind).label}</strong>
+                  <span>
+                    {lead ? displayName(lead.name) : "Your own task"} ·{" "}
+                    {dueWords({ starts_at: at.toISOString() }, now())}
+                  </span>
+                </div>
+              </div>
+              <label className={styles.switch}>
+                <span className={styles.switchWords}>
+                  <strong>Remind me {EARLY_MINUTES} minutes early</strong>
+                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={early}
+                  onChange={(event) => setEarly(event.target.checked)}
+                />
+              </label>
+              <button
+                type="button"
+                className={styles.editAll}
+                onClick={() => setMode("form")}
+              >
+                <Pencil size={14} aria-hidden="true" />
+                Edit all
+              </button>
+            </StepPane>
+          )}
+        </div>
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet
       open={open}
@@ -311,7 +611,6 @@ export function AddTaskSheet({
         <div className={styles.chips} role="group" aria-label="Kind">
           {KINDS.map((key) => {
             const item = kindOf(key);
-            const Icon = item.icon;
             return (
               <button
                 key={key}
@@ -320,7 +619,7 @@ export function AddTaskSheet({
                 aria-pressed={kind === key}
                 onClick={() => setKind(key)}
               >
-                <Icon size={15} aria-hidden="true" />
+                <KindIcon kind={key} size={15} />
                 {item.label}
               </button>
             );

@@ -31,6 +31,7 @@ from ac_platform.conversation_intelligence.application import (
     ConversationNotFound,
     utc,
 )
+from ac_platform.conversation_intelligence.brain4_queue import schedule as schedule_brain4
 from ac_platform.conversation_intelligence.checkpoints import (
     canonical,
     content_hash,
@@ -1117,6 +1118,8 @@ class RetainedC5RecoveryService:
         )
         self.database.add(row)
         await self.database.flush()
+        if normalized is not None:
+            await schedule_brain4(self.database, row)
         await self.application._receipt(
             actor,
             key,

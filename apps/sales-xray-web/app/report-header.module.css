@@ -92,3 +92,28 @@ small.fileType.fileType.fileType.fileType.fileType {
   align-items: center;
   color: var(--sx-primary-ink);
 }
+
+/* A computer: Transcript is a pill of the same height and finish as "…" beside
+   it, not a squarer box (owner, 15 Dec 2026: "the transcript button looks
+   ugly"). Phones unchanged. */
+@media (min-width: 900px) {
+  .action.action:not(:only-child) {
+    min-height: 38px;
+    height: 38px;
+    border-radius: 999px;
+    box-shadow: 0 1px 2px 0 color-mix(in srgb, black 5%, transparent);
+  }
+
+  .action.action:not(:only-child):hover {
+    transform: translateY(-1px);
+  }
+}
+
+@media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
+  .action.action {
+    transition:
+      transform 160ms var(--sx-ease-out),
+      background-color 160ms var(--sx-ease-out),
+      border-color 160ms var(--sx-ease-out);
+  }
+}

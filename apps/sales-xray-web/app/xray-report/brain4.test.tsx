@@ -6,6 +6,7 @@ import type { Transcript } from "../report-contract";
 import { parseReportSettings, reportLook } from "../report-settings";
 import { brain4Band, brain4Highlights, readBrain4 } from "./brain4";
 import { Brain4Analysis, Brain4Pending } from "./brain4-view";
+import { ratingNote } from "./model";
 import { readStructure } from "./structure";
 
 (
@@ -137,7 +138,7 @@ describe("Brain 4.0 in the Report", () => {
     ).toBeNull();
   });
 
-  it("is chosen per organisation by its report settings version", () => {
+  it("is every organisation's scoring, whatever its settings say (owner, 14 Dec 2026)", () => {
     const look = (report: Record<string, unknown>) =>
       reportLook(
         parseReportSettings({
@@ -147,8 +148,9 @@ describe("Brain 4.0 in the Report", () => {
         }),
       );
     expect(look({ scoring: "brain4_beta" }).scoring).toBe("brain4_beta");
-    expect(look({ scoring: "nonsense" }).scoring).toBe("classic");
-    expect(reportLook(parseReportSettings({})).scoring).toBe("classic");
+    expect(look({ scoring: "classic" }).scoring).toBe("brain4_beta");
+    expect(look({ scoring: "nonsense" }).scoring).toBe("brain4_beta");
+    expect(reportLook(parseReportSettings({})).scoring).toBe("brain4_beta");
   });
 
   it("maps ratings onto the Report's bands", () => {
@@ -230,9 +232,15 @@ describe("the Brain 4.0 section", () => {
   });
 
   it("says when a call has no AI coaching score yet", async () => {
-    await act(async () => root.render(<Brain4Pending />));
-    expect(host.textContent).toContain("isn't ready for this call yet");
+    await act(async () =>
+      root.render(<Brain4Pending note={ratingNote("rating", null)} />),
+    );
+    expect(host.textContent).toContain("Rating this call’s 18 sales skills");
     expect(host.textContent).not.toContain("Beta");
+    await act(async () =>
+      root.render(<Brain4Pending note={ratingNote("not_rated", null)} />),
+    );
+    expect(host.textContent).toContain("are not rated");
   });
 
   it("gives the Overview its strength and improvement from the 18 skills", () => {

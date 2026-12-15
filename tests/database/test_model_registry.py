@@ -225,6 +225,7 @@ def test_g1_model_registry_contains_every_migrated_table() -> None:
         "analysis_pipeline_settings",
         "one_pass_runs",
         "conversation_brain4_reviews",
+        "conversation_brain4_jobs",
         "call_ai_settings",
         "call_ai_decisions",
         "bug_reports",

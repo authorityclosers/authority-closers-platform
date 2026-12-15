@@ -21,6 +21,7 @@
     overflow-x: hidden;
     /* A short window scrolls the rail rather than cutting its foot. */
     overflow-y: auto;
+    border-right: 1px solid var(--lx-line);
     background: var(--lx-paper);
     scrollbar-width: none;
   }
@@ -88,10 +89,25 @@
   }
 
   :global([data-ui="calm"]) .railItem[aria-current] .railIcon {
-    background: var(--sx-tile-fill);
-    box-shadow: var(--sx-tile-depth);
-    outline: var(--sx-tile-edge);
+    background: var(--sx-accent-soft);
     color: var(--sx-accent);
+  }
+
+  :global([data-ui="calm"]) .railIcon {
+    transition:
+      background-color 160ms ease,
+      color 160ms ease,
+      transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  :global([data-ui="calm"]) .railItem:active .railIcon {
+    transform: scale(0.94);
+  }
+
+  /* The mark sits on the dark rail with a hairline, never lost in black. */
+  :global([data-ui="calm"]) .railLogo > a {
+    border-radius: 10px;
+    box-shadow: 0 0 0 1px var(--lx-line);
   }
 
   :global([data-ui="calm"]) .railItem:focus-visible,
@@ -232,11 +248,13 @@
     height: 100%;
     box-sizing: border-box;
     flex-direction: column;
-    padding: 16px 10px 10px 2px;
+    padding: 14px 12px 12px;
     overflow-x: hidden;
     overflow-y: auto;
     border-right: 1px solid var(--lx-line);
-    background: var(--lx-paper);
+    /* A shade lifted from the rail, with the rail's edge between them, so
+       where the rail ends and the panel begins is plain (owner, 15 Dec). */
+    background: color-mix(in oklab, var(--lx-ink) 3%, var(--lx-paper));
     transition:
       width 260ms cubic-bezier(0.2, 0.7, 0.2, 1),
       min-width 260ms cubic-bezier(0.2, 0.7, 0.2, 1),
@@ -246,7 +264,7 @@
 
   /* Its rows keep their width while it slides, so text never rewraps. */
   :global([data-ui="calm"]) .panel > * {
-    min-width: 220px;
+    min-width: 207px;
   }
 
   /* Hidden with "[" (state), or already before the app starts (the
@@ -261,10 +279,17 @@
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
+    /* Hidden, it never slides in the page's flow: a peek ending would
+       otherwise come back at full width and push the page aside for a moment
+       (owner, 15 Dec 2026: "frames move the wrong way"). It only fades. */
+    transition:
+      opacity 120ms ease,
+      visibility 0s linear 120ms;
   }
 
+  /* The workspace switch heads the panel on the logo's line. */
   :global([data-ui="calm"]) .panelHead {
-    margin: 0 0 14px 8px;
+    margin: 0 0 22px;
   }
 
   :global([data-ui="calm"]) .section {
@@ -281,6 +306,24 @@
     font-weight: 600;
   }
 
+  /* The area's own name heads its panel; later sections keep the small
+     title. */
+  :global([data-ui="calm"]) .section[data-lead] > .sectionTitle {
+    margin: 0 0 10px;
+    color: var(--lx-ink);
+    font: var(--sx-text-panel);
+  }
+
+  /* A group inside a section (Calls: Your calls, Set up): space and a quiet
+     heading, so the list reads in three parts. */
+  :global([data-ui="calm"]) .groupTitle {
+    margin: 20px 0 6px;
+    padding: 0 10px;
+    color: var(--lx-muted);
+    font: var(--sx-text-meta);
+    font-weight: 600;
+  }
+
   :global([data-ui="calm"]) .note {
     margin: 2px 10px 0;
     color: var(--lx-muted);
@@ -290,14 +333,17 @@
   :global([data-ui="calm"]) .row {
     display: flex;
     width: 100%;
-    height: 30px;
+    height: 32px;
     box-sizing: border-box;
     flex: none;
     align-items: center;
     gap: 10px;
     padding: 0 8px 0 10px;
     border: 0;
-    border-radius: 7px;
+    border-radius: 8px;
+    transition:
+      background-color 140ms ease,
+      color 140ms ease;
     background: none;
     color: var(--lx-ink-3);
     font: var(--sx-text-label);
@@ -317,11 +363,12 @@
     color: var(--lx-ink);
   }
 
+  /* The page you are on is lit in the same teal wash as its area in the
+     rail, so rail and panel read as one (owner, 15 Dec 2026). */
   :global([data-ui="calm"]) .row[aria-current] {
-    background: var(--lx-surface);
-    box-shadow: var(--sx-shadow-1);
+    background: var(--sx-accent-soft);
     color: var(--lx-ink);
-    font-weight: 600;
+    font-weight: 650;
   }
 
   :global([data-ui="calm"]) .row[aria-current] > svg {
@@ -377,20 +424,157 @@
     text-decoration: none;
   }
 
+  /* The logo is the panel's switch: pointed at or focused, the mark fades
+     to the panel icon in its place (owner, 15 Dec 2026). */
+  :global([data-ui="calm"]) .railLogo[data-toggles] {
+    position: relative;
+  }
+
+  :global([data-ui="calm"]) .railLogo > a {
+    transition: opacity 120ms ease;
+  }
+
+  :global([data-ui="calm"]) .logoToggle {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 10px;
+    background: var(--sx-fill);
+    color: var(--lx-ink);
+    opacity: 0;
+    cursor: pointer;
+    transition: opacity 120ms ease;
+  }
+
+  /* Only a pointer on the logo or keyboard focus on the switch swaps them,
+     never focus left behind by a click: the mark comes back as soon as the
+     pointer leaves (owner, 15 Dec 2026: "it vanishes after a moment"). */
+  :global([data-ui="calm"]) .railLogo[data-toggles]:hover > a,
+  :global([data-ui="calm"])
+    .railLogo[data-toggles]:has(.logoToggle:focus-visible)
+    > a {
+    opacity: 0;
+  }
+
+  :global([data-ui="calm"]) .railLogo[data-toggles]:hover .logoToggle,
+  :global([data-ui="calm"]) .logoToggle:focus-visible {
+    opacity: 1;
+  }
+
   :global([data-ui="calm"]) .setup > svg {
     flex: none;
     color: var(--sx-accent);
   }
 }
 
-/* Short windows (1366 x 768 at 125 % is 1093 x 614): the areas tighten and
-   the foot folds to four icons in two rows; each keeps its name for screen
-   readers and its tooltip, so all eight areas and the foot fit. */
-@media (min-width: 900px) and (max-height: 760px) {
+/* The rail's foot is You alone, under a thin line; its menu holds Alerts,
+   What's new, Help and the account (owner, 15 Dec 2026: "whats new help and
+   alerts seems just there for no reason"). */
+@media (min-width: 900px) {
+  :global([data-ui="calm"]) .railFoot {
+    position: relative;
+    width: 56px;
+    padding-top: 8px;
+    border-top: 1px solid var(--lx-line);
+  }
+
+  :global([data-ui="calm"]) .railFoot [data-calm-foot="you"] {
+    width: 72px;
+  }
+
+  :global([data-ui="calm"]) .railAvatar {
+    position: relative;
+  }
+
+  /* Something unread: a new alert (the hidden bell shows its count) or news. */
+  :global([data-ui="calm"])
+    .railFoot:has(.railBellSlot button > span)
+    .railAvatar::after,
+  :global([data-ui="calm"])
+    [data-calm-foot="you"][data-news]
+    .railAvatar::after {
+    position: absolute;
+    top: -2px;
+    right: -3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--sx-tone-problem);
+    box-shadow: 0 0 0 1.5px var(--lx-paper);
+    content: "";
+  }
+
+  /* The bell stays mounted, out of sight; its panel opens from the menu. */
+  :global([data-ui="calm"]) .railBellSlot {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  :global([data-ui="calm"]) .youMenu {
+    position: fixed;
+    z-index: 70;
+    bottom: 10px;
+    left: 84px;
+    display: flex;
+    width: 208px;
+    box-sizing: border-box;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    border: 1px solid var(--lx-line);
+    border-radius: 12px;
+    background: var(--lx-surface);
+    box-shadow: var(--sx-shadow-3);
+  }
+
+  :global([data-ui="calm"]) .youRow {
+    display: flex;
+    height: 34px;
+    box-sizing: border-box;
+    align-items: center;
+    gap: 10px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--lx-ink);
+    font: var(--sx-text-label);
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  :global([data-ui="calm"]) .youRow > svg {
+    flex: none;
+    color: var(--lx-muted);
+  }
+
+  :global([data-ui="calm"]) .youRow:hover,
+  :global([data-ui="calm"]) .youRow:focus-visible {
+    background: var(--sx-fill);
+  }
+
+  :global([data-ui="calm"]) .youCount {
+    margin-left: auto;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--sx-accent-soft);
+    color: var(--sx-accent);
+    font: var(--sx-text-badge);
+  }
+}
+
+/* Short windows (1366 x 768, and 125 % zoom's 1093 x 614): the areas
+   tighten so all eight and the foot fit without scrolling. */
+@media (min-width: 900px) and (max-height: 820px) {
   :global([data-ui="calm"]) .railLogo {
-    width: 32px;
-    height: 32px;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
 
   :global([data-ui="calm"]) .railItem {
@@ -399,33 +583,7 @@
   }
 
   :global([data-ui="calm"]) .railFoot {
-    display: grid;
-    grid-template-columns: repeat(2, 36px);
-    justify-content: center;
-    gap: 2px;
     padding-top: 6px;
-  }
-
-  :global([data-ui="calm"]) .railFootItem,
-  :global([data-ui="calm"]) .railBell {
-    width: 36px;
-    height: 36px;
-    justify-content: center;
-    padding: 0;
-  }
-
-  :global([data-ui="calm"]) .railBell > button {
-    align-items: center;
-    padding-top: 0;
-  }
-
-  :global([data-ui="calm"]) .railFoot .railLabel {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 }
 
@@ -460,7 +618,7 @@
     width: 232px;
     min-width: 232px;
     height: auto;
-    padding: 16px 10px 10px 2px;
+    padding: 14px 12px 12px;
     overflow-y: auto;
     border: 1px solid var(--lx-line);
     border-radius: 16px;

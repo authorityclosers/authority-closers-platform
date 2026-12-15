@@ -45,9 +45,14 @@ def test_version_1_is_todays_report_with_everything_on() -> None:
     assert settings_from_document(VERSION_1.document()) == VERSION_1
 
 
+def test_new_settings_default_to_brain4_and_historical_settings_still_round_trip() -> None:
+    assert ReportSettings().report.scoring == "brain4_beta"
+    assert settings_from_document(VERSION_1.document()).report.scoring == "classic"
+
+
 def test_every_parameter_names_a_real_setting_and_back() -> None:
     keys = {parameter.key for parameter in PARAMETERS}
-    assert keys == set(flatten(VERSION_1))
+    assert keys == set(flatten(VERSION_1)) - {"report.scoring"}
     for parameter in PARAMETERS:
         assert parameter.kind in {"choice", "toggle", "number", "pointers"}
         if parameter.kind == "choice":

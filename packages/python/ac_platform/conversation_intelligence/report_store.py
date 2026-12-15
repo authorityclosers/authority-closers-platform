@@ -20,6 +20,7 @@ from anyio.to_thread import run_sync
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
+from ac_platform.conversation_intelligence import brain4, brain4_queue, brain4_shadow
 from ac_platform.conversation_intelligence.alignment import project_transcript_for_playback
 from ac_platform.conversation_intelligence.application import (
     ConversationApplication,
@@ -605,7 +606,23 @@ class ConversationReports:
     async def get(self, actor: ActorContext, run_id: UUID) -> dict[str, Any]:
         run = await self.application.get_run(actor, run_id)
         recording = await self.application._recording(actor, UUID(run["recording_id"]))
-        return await self.render_report(run, recording)
+        view = await self.render_report(run, recording)
+        revision = (view.get("report") or {}).get("transcript_revision")
+        if not isinstance(revision, str):
+            return view
+        binding = {
+            "recording_id": recording.id,
+            "source_sha256": recording.source_sha256,
+            "transcript_revision": revision,
+        }
+        block = await brain4_shadow.latest(self.database, binding)
+        progress = await brain4_queue.rating_progress(
+            self.database, binding, has_read=block is not None
+        )
+        if block is None:
+            return {**view, **progress}
+        summary = await self._withheld(recording, revision, {"brain4": brain4.report_view(block)})
+        return {**view, **summary, **progress}
 
     async def render_report(
         self, run: dict[str, Any], recording: ConversationRecording
@@ -793,6 +810,7 @@ class ConversationReports:
             )
             self.database.add(draft)
             await self.database.flush()
+            await brain4_queue.schedule(self.database, draft)
         await self.application._receipt(
             actor,
             key,

@@ -37,6 +37,7 @@ from ac_platform.db.models import model_metadata
 from tests.database.prospect_legacy_fixtures import (
     legacy_admission_uses,
     legacy_person_projection,
+    legacy_recording_projection,
 )
 from tests.database.test_conversation_postgresql import _migration_head, run, seed
 from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
@@ -517,6 +518,7 @@ def test_populated_0077_upgrade_preserves_prospects_links_tags_and_audit(
     try:
         with monkeypatch.context() as patch:
             legacy_person_projection(engine, legacy_registry, patch)
+            legacy_recording_projection(engine, legacy_registry, patch)
             legacy_admission_uses(patch)
             patch.setattr(guest_models, "ConversationGuestSubmission", LegacySubmission)
             patch.setattr(guest_ownership, "ConversationGuestSubmission", LegacySubmission)

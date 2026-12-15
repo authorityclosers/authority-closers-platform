@@ -29,7 +29,11 @@ export function SideSelector({
   notes,
   label = "Lead type",
   tone = "side",
+  short = false,
 }: {
+  /** "Inbound" and "Cold" without "Leads", icons kept, so a phone's tool row
+   *  fits (owner, live bench, 15 Dec 2026). */
+  short?: boolean;
   value: Side;
   onChange: (side: Side) => void;
   /** A short line under it for the chosen side ("Fresh enquiries"); optional. */
@@ -74,6 +78,7 @@ export function SideSelector({
               aria-checked={chosen}
               tabIndex={chosen ? 0 : -1}
               data-side={side.key}
+              data-sx-value={side.key}
               className={styles.option}
               onClick={() => {
                 if (!chosen) onChange(side.key);
@@ -85,7 +90,7 @@ export function SideSelector({
                   <Icon size={16} strokeWidth={2.5} />
                 </span>
               ) : null}
-              {side.label}
+              {short ? side.label.replace(/ Leads$/, "") : side.label}
             </button>
           );
         })}
