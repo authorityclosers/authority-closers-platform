@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
+import json
 import os
 import struct
 import sys
@@ -11,6 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 
 from ac_platform.conversation_intelligence import gemini_audio
@@ -40,7 +43,11 @@ from ac_platform.conversation_intelligence.provider_failure_observation import (
     PROVIDER_FAILURE_OBSERVATION_SCHEMA,
     ProviderFailureObservation,
 )
-from ac_platform.conversation_intelligence.providers import ProviderError, ProviderResult
+from ac_platform.conversation_intelligence.providers import (
+    BoundedProviders,
+    ProviderError,
+    ProviderResult,
+)
 
 
 def _reservation(payload: bytes, *, provider: str = "gemini") -> Reservation:
@@ -467,6 +474,83 @@ async def test_sanitized_failure_observation_crosses_child_and_parent(
             reservation, body
         )
     assert caught.value.failure_observation == observation
+
+
+@pytest.mark.parametrize(
+    ("outcome", "code"),
+    [
+        (429, "provider_http_429"),
+        (400, "provider_http_400"),
+        (httpx.ConnectError, "provider_connection_failed_before_send"),
+        (httpx.RemoteProtocolError, "provider_transport_or_response_failed"),
+    ],
+)
+async def test_gemini_part_transport_error_crosses_real_child_boundary(monkeypatch, outcome, code):
+    audio = b"synthetic audio"
+    reservation = _reservation(audio)
+    quote = replace(
+        reservation.quote,
+        provider_model=gemini_audio.MODEL,
+        recipe_revision=gemini_audio.RECIPE,
+        operation=gemini_audio.OPERATION,
+    )
+    reservation = replace(
+        reservation,
+        quote=quote,
+        permission=replace(reservation.permission, quote_fingerprint=quote.fingerprint),
+    )
+    monkeypatch.setattr(gemini_audio, "speech_mp3", lambda _, **kw: b"fake mp3")
+    monkeypatch.setattr(gemini_audio, "speech_ms", lambda _: 20 * 60_000)
+    monkeypatch.setattr(gemini_audio, "cut", lambda _, offset, length, **kw: str(offset).encode())
+    provider_body = canonical(
+        {
+            "error": {
+                "code": outcome if isinstance(outcome, int) else 503,
+                "message": "synthetic-child-key private response",
+                "details": [
+                    {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "301s"}
+                ],
+            }
+        }
+    )
+
+    def handle(request):
+        body = json.loads(request.read())
+        piece = body["contents"][0]["parts"][0]["inline_data"]["data"]
+        if base64.b64decode(piece) != b"600000":
+            return httpx.Response(200, json={})
+        if isinstance(outcome, int):
+            return httpx.Response(outcome, headers={"Retry-After": "300"}, content=provider_body)
+        raise outcome("synthetic-child-key private transport error")
+
+    def adapter(**kwargs):
+        return BoundedProviders(transport=httpx.MockTransport(handle), clock=lambda: 200, **kwargs)
+
+    def response(header, payload):
+        with monkeypatch.context() as child_scope:
+            child_scope.setattr(os, "environ", {"GEMINI_API_KEY": "synthetic-child-key"})
+            child_scope.setattr(
+                "ac_platform.conversation_intelligence.inference_broker.BoundedProviders", adapter
+            )
+            output = _child_execute(_encode_frame(header, payload))
+        assert b"synthetic-child-key" not in output
+        assert b"private response" not in output
+        assert b"private transport error" not in output
+        return output
+
+    runner = FakeRunner(response)
+    broker = ProcessInferenceBroker(python_executable=sys.executable, runner=runner)
+    with pytest.raises(InferenceBrokerError, match=f"^{code}$") as caught:
+        await broker.execute(reservation, audio)
+    observation = caught.value.failure_observation
+    if isinstance(outcome, int):
+        assert observation is not None
+        assert observation.http_status == outcome
+        assert observation.response_body_sha256 == hashlib.sha256(provider_body).hexdigest()
+        assert observation.input_sha256 == hashlib.sha256(audio).hexdigest()
+        assert observation.retry_after_seconds == (301 if outcome == 429 else 300)
+    else:
+        assert observation is None
 
 
 @pytest.mark.parametrize(

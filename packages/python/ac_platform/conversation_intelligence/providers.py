@@ -32,6 +32,7 @@ from ac_platform.conversation_intelligence.openai_tasks import is_flex as openai
 from ac_platform.conversation_intelligence.provider_failure_observation import (
     MAX_ERROR_RESPONSE_BODY_BYTES,
     MAX_RETRY_AFTER_SECONDS,
+    RETRYABLE_HTTP_STATUSES,
     ProviderFailureObservation,
 )
 from ac_platform.one_pass.markers import MAX_COMPLETION_TOKENS as ONE_PASS_MAX_COMPLETION_TOKENS
@@ -44,8 +45,10 @@ MAX_JSON_BYTES = 4 * 1024 * 1024
 # OpenAI's Flex tier may queue: ten minutes, then the default tier (luna-route-spec).
 OPENAI_FLEX_WINDOW_SECONDS = 600
 MAX_STREAM_SECONDS = 180
+_CONNECTION_FAILED_BEFORE_SEND = "provider_connection_failed_before_send"
 _PROVIDER_REQUEST_ID = re.compile(r"^[!-~]{1,128}$", re.ASCII)
 _RETRY_AFTER_SECONDS = re.compile(r"^[0-9]{1,5}$", re.ASCII)
+_GEMINI_RETRY_DELAY = re.compile(r"[0-9]{1,5}(?:\.[0-9]{1,9})?s", re.ASCII)
 
 
 class ProviderError(ValueError):
@@ -93,6 +96,33 @@ def _safe_retry_after(headers: httpx.Headers) -> int | None:
         return None
     seconds = int(value)
     return seconds if seconds <= MAX_RETRY_AFTER_SECONDS else None
+
+
+def _gemini_retry_after(raw_error: bytearray, status: int) -> int | None:
+    """Read only a bounded Google RPC RetryInfo duration from a complete error."""
+    try:
+        body = json.loads(raw_error)
+    except (ValueError, RecursionError):
+        return None
+    error = body.get("error") if isinstance(body, dict) else None
+    if not isinstance(error, dict) or error.get("code") != status:
+        return None
+    details = error.get("details")
+    if not isinstance(details, list):
+        return None
+    delay = None
+    for detail in details:
+        if (
+            not isinstance(detail, dict)
+            or detail.get("@type") != "type.googleapis.com/google.rpc.RetryInfo"
+        ):
+            continue
+        value = detail.get("retryDelay")
+        if isinstance(value, str) and _GEMINI_RETRY_DELAY.fullmatch(value):
+            seconds = math.ceil(float(value[:-1]))
+            if seconds <= MAX_RETRY_AFTER_SECONDS:
+                delay = seconds if delay is None else max(delay, seconds)
+    return delay
 
 
 class BoundedProviders:
@@ -170,6 +200,10 @@ class BoundedProviders:
             # httpcore reads the timeout extension at each HTTP phase. Update it
             # after connect/write so they cannot borrow time from the next wave.
             extensions = {"timeout": timeouts, "trace": set_remaining_time}
+        gemini_audio_request = (
+            provider == "gemini" and reservation.quote.operation == gemini_audio.OPERATION
+        )
+        observed_failure: ProviderError | None = None
         try:
             with (
                 httpx.Client(
@@ -279,6 +313,12 @@ class BoundedProviders:
                         )
                         if marker.encode("ascii") in lowered
                     )
+                    diagnostic_text = lowered
+                    if gemini_audio_request and status_code == 429:
+                        # Quota errors include generic billing help beside the actual error.
+                        diagnostic_text = lowered.replace(
+                            b"check your plan and billing details", b""
+                        )
                     for needle, category in (
                         (b"api_key_service_blocked", "key_service_restriction"),
                         (b"api_key_invalid", "key_invalid"),
@@ -293,9 +333,18 @@ class BoundedProviders:
                         (b"null is not supported", "structured_schema_null"),
                         (b"schema", "structured_schema_rejected"),
                     ):
-                        if needle in lowered:
+                        if needle in diagnostic_text:
                             failure.diagnostic = category
                             break
+                    retry_after = _safe_retry_after(response.headers)
+                    if (
+                        gemini_audio_request
+                        and response_body_complete
+                        and status_code in RETRYABLE_HTTP_STATUSES
+                    ):
+                        rpc_delay = _gemini_retry_after(raw_error, status_code)
+                        if rpc_delay is not None:
+                            retry_after = max(retry_after or 0, rpc_delay)
                     response_body_sha256 = (
                         hashlib.sha256(raw_error).hexdigest() if response_body_complete else None
                     )
@@ -314,10 +363,11 @@ class BoundedProviders:
                         response_body_observed_bytes=len(raw_error),
                         response_body_sha256=response_body_sha256,
                         provider_request_id_sha256=_provider_request_id_sha256(response.headers),
-                        retry_after_seconds=_safe_retry_after(response.headers),
+                        retry_after_seconds=retry_after,
                         diagnostic_category=failure.diagnostic,
                     )
                     failure.failure_observation = observation
+                    observed_failure = failure
                     raise failure
                 raw = bytearray()
                 for block in response.iter_bytes(None if extensions else 65536):
@@ -374,9 +424,16 @@ class BoundedProviders:
                     usage,
                     input_sha256,
                 )
-        except ProviderError:
-            raise
-        except Exception:
+        except Exception as error:
+            if observed_failure is not None and error is not observed_failure:
+                # Stream or client teardown can fail after a refusal was observed.
+                raise observed_failure from None
+            if isinstance(error, ProviderError):
+                raise
+            if gemini_audio_request and isinstance(
+                error, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+            ):
+                raise ProviderError(_CONNECTION_FAILED_BEFORE_SEND) from None
             raise ProviderError("provider_transport_or_response_failed") from None
 
     def transcribe(
@@ -467,12 +524,11 @@ class BoundedProviders:
                 },
             )
 
-        def send(intervals: list[tuple[int, int]], *, recovery: bool) -> list[ProviderResult]:
-            def check_split_time() -> None:
-                if recovery and ceiling - self._monotonic() < gemini_audio.MIN_SPLIT_SECONDS:
-                    raise ProviderError("provider_execution_deadline")
-
-            check_split_time()
+        def send(
+            intervals: list[tuple[int, int]], *, recovery: bool
+        ) -> list[ProviderResult] | None:
+            if recovery and ceiling - self._monotonic() < gemini_audio.MIN_SPLIT_SECONDS:
+                return None
             pieces = []
             try:
                 for offset, length in intervals:
@@ -482,8 +538,11 @@ class BoundedProviders:
                         else gemini_audio.cut(speech, offset, length, timeout=transcode_timeout())
                     )
             except gemini_audio.GeminiAudioError as error:
+                if recovery:
+                    return None
                 raise ProviderError(str(error)) from None
-            check_split_time()
+            if recovery and ceiling - self._monotonic() < gemini_audio.MIN_SPLIT_SECONDS:
+                return None
             wave_deadline = deadline(gemini_audio.WAVE_SECONDS)
             with ThreadPoolExecutor(
                 max_workers=min(len(pieces), gemini_audio.PARALLEL), thread_name_prefix="c2-gemini"
@@ -495,17 +554,19 @@ class BoundedProviders:
                     for piece in pieces
                 ]
                 results = []
-                failure = None
+                failures = []
                 for (offset, length), future in zip(intervals, futures, strict=True):
                     try:
                         results.append((offset, with_duration(future.result(), length)))
                     except ProviderError as error:
-                        failure = failure or error
-                if failure is not None:
-                    if recovery:
-                        # Retain usage from any siblings that did return an answer.
-                        discarded.extend(results)
-                    raise failure
+                        failures.append(error)
+                if failures:
+                    failure = max(failures, key=_gemini_part_failure_priority)
+                    if not recovery or failure.failure_observation is None:
+                        raise failure
+                    # Preserve the original MAX_TOKENS response and any returned sibling usage.
+                    discarded.extend(results)
+                    return None
             return [result for _, result in results]
 
         discarded: list[tuple[int, ProviderResult]] = []
@@ -517,9 +578,8 @@ class BoundedProviders:
             if not gemini_audio.hit_token_limit(single.data) or len(split) == 1:
                 return single
             original = with_duration(single, plan[0][1])
-            try:
-                results = send(split, recovery=True)
-            except ProviderError:
+            results = send(split, recovery=True)
+            if results is None:
                 if not discarded:
                     return original
                 # The original MAX_TOKENS envelope is still the validator input.
@@ -532,6 +592,7 @@ class BoundedProviders:
             plan = split
         else:
             results = send(plan, recovery=False)
+            assert results is not None
 
         subdivisions = [
             gemini_audio.split_part(*part) if gemini_audio.hit_token_limit(result.data) else [part]
@@ -539,12 +600,9 @@ class BoundedProviders:
         ]
         children = [part for split in subdivisions if len(split) > 1 for part in split]
         if children and len(plan) + len(children) // 2 <= gemini_audio.MAX_PARTS:
-            try:
-                replacements = iter(send(children, recovery=True))
-            except ProviderError:
-                # Preserve the provider-returned MAX_TOKENS result for validation.
-                pass
-            else:
+            recovered = send(children, recovery=True)
+            if recovered is not None:
+                replacements = iter(recovered)
                 final_plan: list[tuple[int, int]] = []
                 final_results: list[ProviderResult] = []
                 for split, result in zip(subdivisions, results, strict=True):
@@ -599,7 +657,7 @@ class BoundedProviders:
     def _gemini_request(
         self, reservation: Reservation, model: str, speech: bytes, *, deadline: float
     ) -> ProviderResult:
-        """One generateContent request for one piece of speech MP3."""
+        """Run generateContent for one piece of speech MP3."""
         key = self._credentials.get("gemini", "")
         uploaded: str | None = None
         try:
@@ -620,6 +678,7 @@ class BoundedProviders:
                 ),
                 deadline_seconds=gemini_audio.DEADLINE_SECONDS,
                 deadline=deadline,
+                retry_part=True,
             )
         finally:
             if uploaded is not None:
@@ -635,59 +694,70 @@ class BoundedProviders:
         *,
         deadline_seconds: int,
         deadline: float | None = None,
+        retry_part: bool = False,
     ) -> ProviderResult:
-        """A Gemini request; on a Flex route (gemini_tiers) it asks for Flex first and,
-        after a busy, lost or too-slow answer, once more on standard. The receipt says
-        Flex was asked and whether it fell back (billed at standard)."""
+        """Send Gemini once and allow one bounded retry of a refused audio part."""
 
-        def local_deadline(maximum: int) -> float | None:
-            if deadline is None:
-                return None
-            return min(deadline, self._monotonic() + maximum)
-
-        if not gemini_tiers.is_flex(model):
+        def post(*, flex: bool) -> ProviderResult:
+            timeout = gemini_tiers.FLEX_WINDOW_SECONDS if flex else deadline_seconds
             return self._post(
                 "gemini",
                 model,
                 url,
                 reservation=reservation,
                 headers=headers,
-                json_body=body,
+                json_body={**body, "service_tier": "flex"} if flex else body,
                 input_sha256=reservation.quote.input_sha256,
-                deadline_seconds=deadline_seconds,
-                deadline=local_deadline(deadline_seconds),
+                deadline_seconds=timeout,
+                deadline=None if deadline is None else min(deadline, self._monotonic() + timeout),
             )
+
+        flex = gemini_tiers.is_flex(model)
         try:
-            result = self._post(
-                "gemini",
-                model,
-                url,
-                reservation=reservation,
-                headers=headers,
-                json_body={**body, "service_tier": "flex"},
-                input_sha256=reservation.quote.input_sha256,
-                deadline_seconds=gemini_tiers.FLEX_WINDOW_SECONDS,
-                deadline=local_deadline(gemini_tiers.FLEX_WINDOW_SECONDS),
-            )
-            return replace(result, usage={**result.usage, gemini_tiers.FLEX_USAGE: 1})
+            result = post(flex=flex)
         except ProviderError as error:
-            if not _flex_retryable(str(error)):
+            if retry_part:
+                observed = error.failure_observation
+                if (
+                    deadline is None
+                    or observed is None
+                    or observed.http_status not in RETRYABLE_HTTP_STATUSES
+                    or observed.diagnostic_category is not None
+                ):
+                    raise
+                delay = max(
+                    gemini_audio.PART_RETRY_BACKOFF_SECONDS, observed.retry_after_seconds or 0
+                )
+                expires_at = min(
+                    reservation.quote.expires_at_epoch, reservation.permission.expires_at_epoch
+                )
+                if self._monotonic() + delay >= deadline - 1 or self._clock() + delay >= expires_at:
+                    raise
+                time.sleep(delay)
+                if self._monotonic() >= deadline - 1 or self._clock() >= expires_at:
+                    raise
+            elif not flex or not _flex_retryable(str(error)):
                 raise
-        result = self._post(
-            "gemini",
-            model,
-            url,
-            reservation=reservation,
-            headers=headers,
-            json_body=body,
-            input_sha256=reservation.quote.input_sha256,
-            deadline_seconds=deadline_seconds,
-            deadline=local_deadline(deadline_seconds),
-        )
-        return replace(
-            result,
-            usage={**result.usage, gemini_tiers.FLEX_USAGE: 1, gemini_tiers.FALLBACK_USAGE: 1},
-        )
+            try:
+                result = post(flex=False)
+            except ProviderError as retry_error:
+                if retry_part and str(retry_error) == _CONNECTION_FAILED_BEFORE_SEND:
+                    # The retry never reached Gemini. The first refusal still applies.
+                    raise error from None
+                raise
+            if flex:
+                result = replace(
+                    result,
+                    usage={
+                        **result.usage,
+                        gemini_tiers.FLEX_USAGE: 1,
+                        gemini_tiers.FALLBACK_USAGE: 1,
+                    },
+                )
+        else:
+            if flex:
+                result = replace(result, usage={**result.usage, gemini_tiers.FLEX_USAGE: 1})
+        return result
 
     def _gemini_client(self) -> httpx.Client:
         return httpx.Client(
@@ -863,6 +933,21 @@ class BoundedProviders:
             result,
             usage={**result.usage, gemini_tiers.FLEX_USAGE: 1, gemini_tiers.FALLBACK_USAGE: 1},
         )
+
+
+def _gemini_part_failure_priority(error: ProviderError) -> tuple[int, int]:
+    """A refusal cannot clear an unresolved sibling's delivery."""
+    observed = error.failure_observation
+    if observed is None:
+        # Pre-send connection failures do not invalidate a sibling's refusal.
+        return (-1 if str(error) == _CONNECTION_FAILED_BEFORE_SEND else 2, 0)
+    if (
+        not observed.response_body_complete
+        or observed.http_status not in RETRYABLE_HTTP_STATUSES
+        or observed.diagnostic_category is not None
+    ):
+        return (1, 0)
+    return (0, observed.retry_after_seconds or 0)
 
 
 def _flex_retryable(code: str) -> bool:

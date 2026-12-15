@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 from copy import deepcopy
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -18,6 +19,7 @@ from ac_platform.conversation_intelligence.application import (
     ConversationDenied,
 )
 from ac_platform.conversation_intelligence.checkpoints import canonical, content_hash
+from ac_platform.conversation_intelligence.inference_broker import InferenceBrokerError
 from ac_platform.conversation_intelligence.inference_tasks import (
     prepare_coaching_input,
     prepare_fact_inputs,
@@ -26,6 +28,7 @@ from ac_platform.conversation_intelligence.inference_tasks import (
 from ac_platform.conversation_intelligence.inference_worker import (
     ConversationInferenceWorker,
     Scope,
+    Work,
     _provider_returned_receipt,
     _safe_receipt_usage,
 )
@@ -59,6 +62,38 @@ def test_openai_returned_receipt_distinguishes_requested_and_reported_model(repo
     assert receipt["validation_state"] == "provider_returned"
     assert receipt["actual_cost_paise"] is None
     assert receipt["response_sha256"] == hashlib.sha256(result.raw_json).hexdigest()
+
+
+@pytest.mark.parametrize(
+    ("reported_code", "logged_code"),
+    [
+        ("provider_http_429", "provider_http_429"),
+        ("synthetic-child-key transcript words", "broker_failed"),
+    ],
+)
+async def test_worker_warns_with_only_the_stable_broker_error(
+    caplog, reported_code, logged_code
+) -> None:
+    error = InferenceBrokerError(reported_code)
+    broker = SimpleNamespace(execute=AsyncMock(side_effect=error))
+    worker = ConversationInferenceWorker.__new__(ConversationInferenceWorker)
+    worker.broker = broker
+    work = Work(uuid4(), uuid4(), 1, "conversation.infer_provider.v1")
+    reservation = object()
+    payload = b"private synthetic audio"
+    with (
+        caplog.at_level(logging.WARNING, logger=worker_module.__name__),
+        pytest.raises(InferenceBrokerError) as caught,
+    ):
+        await worker._execute_broker(work, reservation, payload, split_audio=True)
+    assert caught.value is error
+    broker.execute.assert_awaited_once_with(reservation, payload, split_audio=True)
+    (record,) = caplog.records
+    assert record.levelno == logging.WARNING
+    assert record.getMessage() == (
+        f"conversation_inference_broker_failed code={logged_code} job_id={work.job_id}"
+    )
+    assert record.exc_info is None
 
 
 def _transcript() -> dict[str, Any]:

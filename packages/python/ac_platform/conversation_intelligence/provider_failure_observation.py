@@ -13,6 +13,7 @@ from typing import Any
 PROVIDER_FAILURE_OBSERVATION_SCHEMA = "ac.sales_xray.provider_failure_observation/1"
 MAX_ERROR_RESPONSE_BODY_BYTES = 16_384
 MAX_RETRY_AFTER_SECONDS = 3_600
+RETRYABLE_HTTP_STATUSES = frozenset({429, 500, 502, 503, 504})
 
 _IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_.:/-]{0,127}$", re.ASCII)
 _ATTEMPT_IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$", re.ASCII)

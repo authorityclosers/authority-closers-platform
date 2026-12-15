@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.entitlements import Reservation
 from ac_platform.conversation_intelligence.provider_retry import assess_provider_retry
 from tests.unit.conversation_intelligence.test_entitlements import permission, quote
@@ -71,6 +72,49 @@ def test_truncated_nonempty_and_inconsistent_empty_responses_need_reconciliation
     observed, reserved = bound_observation(**changes)
     result = assess(observed, reserved)
     assert result.state == "reconciliation_required" and result.not_before is None
+
+
+@pytest.mark.parametrize(
+    ("status", "complete", "diagnostic", "state"),
+    [
+        (429, True, None, "transport_retry_eligible"),
+        (503, True, None, "transport_retry_eligible"),
+        (400, True, None, "non_retryable"),
+        (429, True, "billing_configuration", "non_retryable"),
+        (503, False, None, "reconciliation_required"),
+    ],
+)
+def test_gemini_audio_can_assess_a_nonempty_http_refusal(status, complete, diagnostic, state):
+    observed, reserved = bound_observation(
+        http_status=status,
+        response_body_complete=complete,
+        response_body_observed_bytes=42,
+        response_body_sha256="c" * 64 if complete else None,
+        diagnostic_category=diagnostic,
+        retry_after_seconds=12,
+    )
+    value = replace(
+        reserved.quote,
+        provider_id="gemini",
+        provider_model=gemini_audio.MODEL,
+        operation=gemini_audio.OPERATION,
+    )
+    reserved = replace(reserved, quote=value, permission=permission(value, expires_at_epoch=9_000))
+    observed = replace(
+        observed,
+        quote_fingerprint=value.fingerprint,
+        provider=value.provider_id,
+        model=value.provider_model,
+        operation=value.operation,
+    )
+
+    result = assess(observed, reserved)
+    assert result.state == state
+    assert result.not_before == (
+        NOW + timedelta(seconds=12) if state == "transport_retry_eligible" else None
+    )
+    assert result.as_dict()["dispatch_authorized"] is False
+    assert result.as_dict()["provider_charge_state"] == "unresolved"
 
 
 @pytest.mark.parametrize(

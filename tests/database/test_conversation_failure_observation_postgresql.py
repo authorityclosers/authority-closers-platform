@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import AuditRepository
+from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.application import (
     AUDIOATLAS_HOSTED_RECIPE,
     AUDIOATLAS_RECIPE,
@@ -42,6 +43,7 @@ from ac_platform.conversation_intelligence.provider_failure_observation import (
     ProviderFailureObservation,
 )
 from ac_platform.conversation_intelligence.providers import ProviderResult
+from ac_platform.conversation_intelligence.safe_stage_retry import require_retry_predecessor
 from ac_platform.outbox.models import Job
 from ac_platform.outbox.policy import ReconciliationRequiredError
 from ac_platform.outbox.repository import JobRepository
@@ -149,10 +151,12 @@ class RefusalBroker:
         status: int = 503,
         retry_after: int = 12,
         missing_evidence: bool = False,
+        ambiguous: bool = False,
     ) -> None:
         self.incomplete, self.mismatch = incomplete, mismatch
         self.nonempty, self.status, self.retry_after = nonempty, status, retry_after
         self.missing_evidence = missing_evidence
+        self.ambiguous = ambiguous
         self.calls = 0
         self.reservation: Reservation | None = None
         self.error: InferenceBrokerError | None = None
@@ -161,6 +165,9 @@ class RefusalBroker:
         self.calls += 1
         self.reservation = reservation
         assert reservation.attempt_id is not None
+        if self.ambiguous:
+            self.error = InferenceBrokerError("provider_transport_or_response_failed")
+            raise self.error
         self.error = InferenceBrokerError(
             f"provider_http_{self.status}",
             failure_observation=ProviderFailureObservation(
@@ -202,6 +209,8 @@ class RefusalBroker:
         "claim_limit",
         "authorization_window",
         "missing_evidence",
+        "gemini_nonempty",
+        "gemini_no_observation",
     ],
 )
 def test_original_observation_is_durable_but_never_a_success_or_no_charge_receipt(
@@ -213,12 +222,32 @@ def test_original_observation_is_durable_but_never_a_success_or_no_charge_receip
         sessions = async_sessionmaker(engine, expire_on_commit=False)
         try:
             await seed_measured_fixture(sessions, prepared)
+            gemini = mode in {"gemini_nonempty", "gemini_no_observation"}
+            if gemini:
+                plan_transcription = ConversationInference.plan_transcription
+
+                async def plan_gemini(self: ConversationInference, *args: Any, **kwargs: Any):
+                    kwargs.setdefault("route", ("gemini", gemini_audio.MODEL))
+                    return await plan_transcription(self, *args, **kwargs)
+
+                monkeypatch.setattr(ConversationInference, "plan_transcription", plan_gemini)
+            route = (
+                {
+                    "provider_id": "gemini",
+                    "provider_model": gemini_audio.MODEL,
+                    "recipe_revision": gemini_audio.RECIPE,
+                    "operation": gemini_audio.OPERATION,
+                }
+                if gemini
+                else {}
+            )
             quote_id, quote = await _provider_quote(
                 sessions,
                 prepared.state,
                 prepared.recording_id,
                 prepared.scope_id,
                 hashlib.sha256(prepared.data).hexdigest(),
+                **route,
             )
             async with sessions() as db, db.begin():
                 service = ConversationInference(ConversationApplication(db))
@@ -244,10 +273,11 @@ def test_original_observation_is_durable_but_never_a_success_or_no_charge_receip
             broker = RefusalBroker(
                 incomplete=mode == "incomplete",
                 mismatch=mode == "mismatch",
-                nonempty=mode == "nonempty",
-                status=401 if mode == "non_retryable" else 503,
+                nonempty=mode in {"nonempty", "gemini_nonempty"},
+                status={"non_retryable": 401, "gemini_nonempty": 429}.get(mode, 503),
                 retry_after=3600 if mode == "authorization_window" else 12,
                 missing_evidence=mode == "missing_evidence",
+                ambiguous=mode == "gemini_no_observation",
             )
             worker = ConversationInferenceWorker(sessions, prepared.storage, broker)
             if mode in {"cleanup_crash", "missing_evidence"}:
@@ -290,7 +320,8 @@ def test_original_observation_is_durable_but_never_a_success_or_no_charge_receip
                         )
                     )
                 )
-                assert len(events) == (0 if mode in {"mismatch", "missing_evidence"} else 1)
+                no_observation = {"mismatch", "missing_evidence", "gemini_no_observation"}
+                assert len(events) == (0 if mode in no_observation else 1)
                 if events:
                     event = events[0]
                     original_payload = event.payload
@@ -315,7 +346,7 @@ def test_original_observation_is_durable_but_never_a_success_or_no_charge_receip
                     )
                 )
                 assert len(assessments) == (
-                    0 if mode in {"mismatch", "assessment_crash", "missing_evidence"} else 1
+                    0 if mode in no_observation | {"assessment_crash"} else 1
                 )
                 if assessments:
                     assessed = assessments[0].payload
@@ -351,6 +382,24 @@ def test_original_observation_is_durable_but_never_a_success_or_no_charge_receip
                 assert reservation.state == (
                     "in_flight" if mode in {"cleanup_crash", "missing_evidence"} else "uncertain"
                 )
+                if gemini:
+                    recording = await db.get(ConversationRecording, prepared.recording_id)
+                    assert recording is not None
+                    run_id = UUID(view["id"])
+                    if mode == "gemini_no_observation":
+                        with pytest.raises(ConversationConflict, match="outcome needs checking"):
+                            await require_retry_predecessor(
+                                db, recording, run_id, now=worker.clock()
+                            )
+                    else:
+                        with pytest.raises(ConversationConflict, match="waiting before"):
+                            await require_retry_predecessor(
+                                db, recording, run_id, now=event.occurred_at
+                            )
+                        task = await require_retry_predecessor(
+                            db, recording, run_id, now=event.occurred_at + timedelta(seconds=12)
+                        )
+                        assert task.run_id == run_id
             if mode == "cleanup_crash":
                 from ac_platform.conversation_intelligence.worker import Work
 

@@ -8,11 +8,14 @@ import json
 import shutil
 import subprocess
 import threading
+from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
+import ac_platform.conversation_intelligence.providers as provider_transport
 from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.admin_pricing import PRICING_SNAPSHOTS
 from ac_platform.conversation_intelligence.alignment import _KNOWN_TRANSCRIPT_TIMEBASES
@@ -453,6 +456,150 @@ def test_long_audio_goes_as_parts_at_once_and_one_receipt(monkeypatch) -> None:
     assert transcript["segments"][-1]["start_ms"] == 1_200_000 + 40_000
 
 
+@pytest.fixture
+def synthetic_parts(monkeypatch):
+    monkeypatch.setattr(gemini_audio, "speech_mp3", lambda _, **kwargs: SPEECH)
+    monkeypatch.setattr(gemini_audio, "speech_ms", lambda _: 20 * 60_000)
+    monkeypatch.setattr(
+        gemini_audio, "cut", lambda _, offset, length, **kwargs: str(offset).encode()
+    )
+    delays = []
+    monkeypatch.setattr(provider_transport, "time", SimpleNamespace(sleep=delays.append))
+    return delays
+
+
+def _part_offset(request: httpx.Request) -> int:
+    body = json.loads(request.read())
+    return int(base64.b64decode(body["contents"][0]["parts"][0]["inline_data"]["data"]))
+
+
+@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
+def test_retries_only_the_refused_part(synthetic_parts, status) -> None:
+    sent = []
+    error = {"code": status}
+    if status == 429:
+        error = {
+            "code": status,
+            "status": "RESOURCE_EXHAUSTED",
+            "message": "Synthetic quota refusal. Please check your plan and billing details.",
+            "details": [
+                {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "7.001s"}
+            ],
+        }
+
+    def handler(request):
+        offset = _part_offset(request)
+        sent.append(offset)
+        if offset == 600_000 and sent.count(offset) == 1:
+            return httpx.Response(status, headers={"Retry-After": "7"}, json={"error": error})
+        return httpx.Response(200, json=_response())
+
+    result = client(handler).transcribe(_grant(), AUDIO)
+    assert Counter(sent) == {0: 1, 600_000: 2}
+    assert synthetic_parts == ([8] if status == 429 else [7])
+    assert result.usage["promptTokenCount"] == 2 * 640
+    assert [part["offset_ms"] for part in result.data["parts"]] == [0, 600_000]
+
+
+@pytest.mark.parametrize(
+    ("status", "retry_after", "calls"),
+    [(400, "0", 1), (503, "30", 1), (429, "0", 2)],
+)
+def test_part_refusal_survives_exhaustion_and_deadline(synthetic_parts, status, retry_after, calls):
+    sent = []
+
+    def handler(request):
+        offset = _part_offset(request)
+        sent.append(offset)
+        if offset == 600_000:
+            return httpx.Response(status, headers={"Retry-After": retry_after}, content=b"{}")
+        return httpx.Response(200, json=_response())
+
+    adapter = client(handler)
+    ceiling = adapter._monotonic() + 20
+    with pytest.raises(ProviderError, match=f"^provider_http_{status}$") as caught:
+        adapter.transcribe(_grant(), AUDIO, broker_deadline=ceiling)
+    assert Counter(sent) == {0: 1, 600_000: calls}
+    assert synthetic_parts == ([gemini_audio.PART_RETRY_BACKOFF_SECONDS] if calls == 2 else [])
+    observed = caught.value.failure_observation
+    assert observed is not None
+    assert observed.http_status == status
+    assert observed.response_body_sha256 == hashlib.sha256(b"{}").hexdigest()
+    assert observed.input_sha256 == hashlib.sha256(AUDIO).hexdigest()
+
+
+def test_part_http_status_survives_error_body_and_stream_close_failure(synthetic_parts):
+    class BrokenBody(httpx.SyncByteStream):
+        def __iter__(self):
+            yield b"partial"
+            raise httpx.ReadError("synthetic body read failed")
+
+        def close(self):
+            raise httpx.CloseError("synthetic response close failed")
+
+    def handler(request):
+        if _part_offset(request) == 600_000:
+            return httpx.Response(503, headers={"Retry-After": "300"}, stream=BrokenBody())
+        return httpx.Response(200, json=_response())
+
+    with pytest.raises(ProviderError, match="^provider_http_503$") as caught:
+        client(handler).transcribe(_grant(), AUDIO)
+    observed = caught.value.failure_observation
+    assert observed is not None
+    assert observed.http_status == 503
+    assert observed.response_body_complete is False
+    assert observed.response_body_observed_bytes == len(b"partial")
+    assert observed.response_body_sha256 is None
+    assert synthetic_parts == []
+
+
+@pytest.mark.parametrize("flex", [False, True])
+def test_ambiguous_sibling_is_never_retried_or_masked_by_a_refusal(synthetic_parts, flex):
+    sent = []
+
+    def handler(request):
+        offset = _part_offset(request)
+        sent.append(offset)
+        if offset == 0:
+            return httpx.Response(401, json={"error": {"code": 401}})
+        raise httpx.RemoteProtocolError("synthetic disconnect after request body")
+
+    model = MODEL + ":flex" if flex else MODEL
+    reservation = grant(AUDIO, provider="gemini", model=model, operation=gemini_audio.OPERATION)
+    with pytest.raises(ProviderError, match="^provider_transport_or_response_failed$") as caught:
+        client(handler).transcribe(reservation, AUDIO)
+    assert caught.value.failure_observation is None
+    assert Counter(sent) == {0: 1, 600_000: 1}
+    assert synthetic_parts == []
+
+
+@pytest.mark.parametrize(
+    ("disconnect", "code", "observed"),
+    [
+        (httpx.ConnectError, "provider_http_503", True),
+        (httpx.RemoteProtocolError, "provider_transport_or_response_failed", False),
+    ],
+)
+def test_refusal_followed_by_failed_retry_keeps_the_known_outcome_only(
+    synthetic_parts, disconnect, code, observed
+):
+    sent = []
+
+    def handler(request):
+        offset = _part_offset(request)
+        sent.append(offset)
+        if offset == 0:
+            return httpx.Response(200, json=_response())
+        if sent.count(offset) == 1:
+            return httpx.Response(503, json={"error": {"code": 503}})
+        raise disconnect("synthetic connection failure")
+
+    with pytest.raises(ProviderError, match=f"^{code}$") as caught:
+        client(handler).transcribe(_grant(), AUDIO)
+    assert Counter(sent) == {0: 1, 600_000: 2}
+    assert (caught.value.failure_observation is not None) is observed
+
+
 def test_a_failed_part_fails_the_whole_transcription(monkeypatch) -> None:
     monkeypatch.setattr(
         gemini_audio, "speech_mp3", lambda audio: b"x" * (20 * 60 * gemini_audio.BYTES_PER_SECOND)
@@ -578,9 +725,10 @@ def test_gemini_audio_recovery_requires_time_and_gets_a_fresh_wave(monkeypatch, 
 
 @pytest.mark.parametrize("failure", ["timeout", "http_503"])
 @pytest.mark.parametrize("failed_wave", [2, 3])
-def test_failed_gemini_recovery_preserves_token_limit_and_returned_usage(
+def test_gemini_recovery_distinguishes_observed_refusal_and_unknown_delivery(
     monkeypatch, failure, failed_wave
 ):
+    monkeypatch.setattr(provider_transport, "time", SimpleNamespace(sleep=lambda _: None))
     monkeypatch.setattr(gemini_audio, "speech_mp3", lambda _: SPEECH)
     monkeypatch.setattr(gemini_audio, "speech_ms", lambda _: 9 * 60_000)
     monkeypatch.setattr(
@@ -597,6 +745,14 @@ def test_failed_gemini_recovery_preserves_token_limit_and_returned_usage(
             return httpx.Response(503, json={})
         truncated = piece == SPEECH or (failed_wave == 3 and piece == b"0:285000")
         return httpx.Response(200, json=_response(finish="MAX_TOKENS" if truncated else "STOP"))
+
+    if failure == "timeout":
+        with pytest.raises(
+            ProviderError, match="^provider_transport_or_response_failed$"
+        ) as caught:
+            client(handler).transcribe(_grant(), AUDIO)
+        assert caught.value.failure_observation is None
+        return
 
     result = client(handler).transcribe(_grant(), AUDIO)
     assert result.usage["promptTokenCount"] == (2 if failed_wave == 2 else 4) * 640

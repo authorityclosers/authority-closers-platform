@@ -81,6 +81,7 @@ PARTS_SCHEMA: Final = "ac.sales-xray.gemini-audio-parts/2"
 # base64 grows a third; a request stays under Gemini's 20 MB inline limit.
 INLINE_AUDIO_BYTES: Final = 14 * 1024 * 1024
 DEADLINE_SECONDS: Final = 170
+PART_RETRY_BACKOFF_SECONDS: Final = 2
 WAVE_SECONDS: Final = 150
 MIN_SPLIT_SECONDS: Final = 75
 BROKER_MARGIN_SECONDS: Final = 10
