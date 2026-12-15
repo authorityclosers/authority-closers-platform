@@ -147,7 +147,11 @@ it("cancels voice back to the original draft and follows the reply-language pick
   await act(async () =>
     root.render(<MentorComposer compact voiceLanguage="mr-IN" onSend={send} />),
   );
-  await type("Keep my original");
+  // Typing hides the mic, as on ChatGPT's phone app (owner, 16 Dec 2026).
+  await type("Typed first");
+  expect(button("Speak question")).toBeUndefined();
+  expect(button("Send")).toBeDefined();
+  await type("");
   await click("Speak question");
   expect(latest().lang).toBe("mr-IN");
   await act(async () =>
@@ -155,7 +159,7 @@ it("cancels voice back to the original draft and follows the reply-language pick
   );
   expect(host.querySelector("textarea")!.value).toContain("spoken addition");
   await click("Cancel");
-  expect(host.querySelector("textarea")!.value).toBe("Keep my original");
+  expect(host.querySelector("textarea")!.value).toBe("");
   expect(send).not.toHaveBeenCalled();
   await click("Speak question");
   const previous = latest();

@@ -104,7 +104,16 @@
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding: 12px 20px;
+  padding: 12px 20px 28px;
+  /* The answer dissolves just above the box instead of being cut by it
+     (owner, 16 Dec 2026: "the box overflows"). */
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black 12px,
+    black calc(100% - 28px),
+    transparent 100%
+  );
 }
 .welcome {
   display: flex;
@@ -364,21 +373,46 @@
   border-radius: 10px;
   line-height: var(--sx-leading-24);
 }
+/* The Ask Dipak box, as on ChatGPT's phone app (owner, live bench,
+   16 Dec 2026: "no green box around when typing ... simple ... copy
+   ChatGPT"). One soft bar: a hairline edge that never changes on focus, no
+   ring around the field or the buttons, the mic gone once you type, and a
+   long question grows upward with Send below it. */
 .composer {
   position: relative;
   flex-shrink: 0;
-  padding: 6px 12px 10px;
+  padding: 8px 12px 16px;
   background: var(--sx-chat-canvas);
 }
 .chat .composer form {
   position: static;
-  border-radius: 28px;
-  padding: 6px 6px 6px 44px;
+  min-height: 54px;
+  box-sizing: border-box;
+  border: 1px solid var(--sx-line);
+  border-radius: 27px;
+  padding: 4px 4px 4px 18px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0 2px;
-  box-shadow: var(--sx-shadow-2);
+  align-items: end;
+  gap: 0 4px;
+  background: var(--sx-surface);
+  box-shadow: var(--sx-shadow-1);
+}
+:global(:root[data-theme="dark"]) .chat .composer form {
+  border-color: color-mix(in oklab, var(--sx-ink) 10%, transparent);
+  background: color-mix(in oklab, var(--sx-ink) 8%, var(--sx-surface));
+  box-shadow: none;
+}
+/* Wrapped: the words take the full width and Send sits under them, at
+   the right, inside the same bar. */
+.chat .composer form[data-tall] {
+  grid-template-columns: minmax(0, 1fr);
+  border-radius: 24px;
+  padding: 6px 4px 4px 18px;
+  gap: 2px;
+}
+.chat .composer form[data-tall] > div {
+  justify-self: end;
 }
 .chat .composer form > p {
   grid-column: 1 / -1;
@@ -388,36 +422,112 @@
 }
 .composer label {
   align-content: center;
+  align-self: center;
   min-width: 0;
 }
 .chat .composer textarea {
+  display: block;
   min-height: 44px;
-  max-height: 96px;
+  max-height: 156px;
   resize: none;
+  overflow-y: auto;
+  scrollbar-width: none;
   font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
   border: 0;
-  border-radius: 12px;
+  border-radius: 0;
   background: transparent;
-  padding: 10px 2px;
+  padding: 10px 4px 10px 0;
+  caret-color: var(--sx-accent);
+}
+.chat .composer form[data-tall] textarea {
+  padding-bottom: 0;
+}
+.chat .composer textarea::placeholder {
+  color: var(--sx-muted);
+  opacity: 1;
+}
+/* No ring of any kind while typing: the caret is the only sign. */
+.chat .composer textarea:focus,
+.chat .composer textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 .chat .composer form > div {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-end;
-  max-width: 132px;
-  gap: 2px;
+  align-items: center;
+  gap: 4px;
 }
 .chat .composer form button {
   min-width: 44px;
-  padding: 8px;
-  border-radius: 24px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: none;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.chat .composer form button:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
+.chat .composer form button:active {
+  transform: scale(0.92);
 }
 .chat .composer form button[data-variant="primary"] {
-  background: var(--sx-chat-control-fill);
-  color: var(--sx-chat-control-ink);
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+}
+.chat .composer form button[data-variant="secondary"] {
+  background: transparent;
+  color: var(--sx-muted);
 }
 .chat .composer form > div > button:last-child {
   min-width: 44px;
   flex: unset;
+}
+.chat .composer form > div > button {
+  animation: ask-button-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes ask-button-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+/* Sent: the arrow lifts away and the disc folds. */
+.chat .composer form[data-sent] button[type="submit"] {
+  animation: ask-send-fold 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.chat .composer form[data-sent] button[type="submit"] svg {
+  animation: ask-send-lift 320ms cubic-bezier(0.55, 0, 0.75, 0) forwards;
+}
+@keyframes ask-send-lift {
+  to {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+}
+@keyframes ask-send-fold {
+  0%,
+  45% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat .composer form button,
+  .chat .composer form > div > button,
+  .chat .composer form[data-sent] button[type="submit"],
+  .chat .composer form[data-sent] button[type="submit"] svg {
+    animation: none;
+    transition: none;
+  }
 }
 .composer .language {
   position: absolute;
@@ -605,12 +715,30 @@
 .chat .header .homeBack {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   width: auto;
   gap: 3px;
   padding-inline: 6px;
   font-size: var(--sx-text-sm);
   color: var(--sx-accent);
   font-weight: 600;
+  /* Never "Dipa / k" at large text (owner, 16 Dec 2026: "box overflow"). */
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+/* When the text is too large for the top bar (Dipak's Redmi at 130 %),
+   the back arrow stands alone; its name stays for screen readers. */
+.chat .header {
+  container: ask-head / inline-size;
+}
+@container ask-head (max-width: 20em) {
+  .chat .header .homeBack > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 .chat[data-chat-mode] .identity > span {
   display: none;

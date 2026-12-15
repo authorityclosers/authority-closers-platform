@@ -100,6 +100,43 @@ export function MentorComposer({
   const [voiceReview, setVoiceReview] = useState(false);
   const recognition = useRef<Recognition | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  // As on ChatGPT's phone app (owner, live bench, 16 Dec 2026): one line
+  // sits beside Send; once the question wraps, the words take the whole
+  // width and grow upward, up to six lines, with Send below them. It stays
+  // tall until the question is cut back, so it never flickers between the
+  // two shapes.
+  // The shape is set on the form itself (data-tall), not in React state, so
+  // the box is measured again at its new width in the same frame.
+  const shell = useRef<HTMLFormElement>(null);
+  const tall = useRef(false);
+  const tallFrom = useRef(0);
+  useLayoutEffect(() => {
+    const box = field.current;
+    const form = shell.current;
+    if (!compact || !box || !form) return;
+    const fit = () => {
+      box.style.height = "auto";
+      const height = Math.min(box.scrollHeight, 156);
+      box.style.height = `${height}px`;
+      return height;
+    };
+    const height = fit();
+    let next = tall.current;
+    if (!draft.trim()) next = false;
+    else if (!next && height > 52) {
+      tallFrom.current = draft.length;
+      next = true;
+    } else if (next && draft.length < tallFrom.current - 6) next = false;
+    if (next === tall.current) return;
+    tall.current = next;
+    if (next) form.dataset.tall = "";
+    else delete form.dataset.tall;
+    fit();
+  }, [compact, draft]);
+  // Sent: the arrow lifts away and the rim flashes once.
+  const [sent, setSent] = useState(false);
+  const sentTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(sentTimer.current), []);
   const stop = useCallback(() => {
     const active = recognition.current;
     recognition.current = null;
@@ -201,15 +238,21 @@ export function MentorComposer({
   return (
     <DsScope>
       <form
+        ref={shell}
         className={css.composer}
         data-compact={compact || undefined}
         data-listening={listening || undefined}
+        data-filled={draft.trim() ? "" : undefined}
+        data-sent={sent || undefined}
         onSubmit={(event) => {
           event.preventDefault();
           const text = draft.trim();
           if (!text || busy) return;
           stop();
           setVoiceReview(false);
+          setSent(true);
+          window.clearTimeout(sentTimer.current);
+          sentTimer.current = window.setTimeout(() => setSent(false), 520);
           onSend(text);
           if (value === undefined) setDraft("");
         }}
@@ -258,24 +301,26 @@ export function MentorComposer({
           />
         </label>
         <div className={css.actions}>
-          {(!compact || supported || home) && (
-            <Button
-              data-sx-feature="askdipak_mentor_composer_speak"
-              type="button"
-              aria-label={listening ? "Stop microphone" : "Speak question"}
-              aria-pressed={listening}
-              variant={
-                compact && (!draft.trim() || listening)
-                  ? "primary"
-                  : "secondary"
-              }
-              icon={listening ? <Square size={18} /> : <Mic size={18} />}
-              onClick={speak}
-              disabled={busy}
-            >
-              {listening ? "Stop" : null}
-            </Button>
-          )}
+          {/* Typing hides the mic; only Send remains (owner, 16 Dec 2026). */}
+          {(!compact || supported || home) &&
+            !(compact && !listening && (sent || draft.trim())) && (
+              <Button
+                data-sx-feature="askdipak_mentor_composer_speak"
+                type="button"
+                aria-label={listening ? "Stop microphone" : "Speak question"}
+                aria-pressed={listening}
+                variant={
+                  compact && (!draft.trim() || listening)
+                    ? "primary"
+                    : "secondary"
+                }
+                icon={listening ? <Square size={18} /> : <Mic size={18} />}
+                onClick={speak}
+                disabled={busy}
+              >
+                {listening ? "Stop" : null}
+              </Button>
+            )}
           {listening && compact && (
             <Button
               data-sx-feature="askdipak_mentor_composer_cancel"
@@ -288,7 +333,7 @@ export function MentorComposer({
               Cancel
             </Button>
           )}
-          {(!compact || draft.trim()) && (
+          {(!compact || draft.trim() || sent) && (
             <Button
               data-sx-feature="askdipak_send"
               data-sx-kind="submit"
