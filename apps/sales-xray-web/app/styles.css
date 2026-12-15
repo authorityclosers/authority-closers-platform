@@ -213,6 +213,17 @@ html:has(> body.sales-xray-document) {
   text-size-adjust: 100%;
   overscroll-behavior-y: none;
   background: var(--lx-paper);
+  /* Nothing may make the page wider than the phone. A phone's browser
+     widens its layout to the widest thing on the page, and every full-screen
+     layer (the after-call screen, sheets) then spans that width: Dipak's
+     Xiaomi showed the after-call screen cut on the right (16 Dec 2026).
+     The shell already clips its own pages; this covers what mounts outside
+     it. Clip, not hidden, so sticky bars keep working. */
+  overflow-x: clip;
+}
+
+body.sales-xray-document {
+  overflow-x: clip;
 }
 
 /* Standalone pages and panels use the app's thin scroller. Keep specificity
