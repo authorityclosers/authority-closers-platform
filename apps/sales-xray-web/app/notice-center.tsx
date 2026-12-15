@@ -41,6 +41,7 @@ import {
   useNormalAlert,
   type AppAlert,
 } from "./ui/alerts";
+import { trackControlGesture } from "./telemetry-controls";
 import styles from "./notice-center.module.css";
 
 /** "work" and "due" are work alerts (ui/alerts.tsx); "due" is within the hour;
@@ -371,12 +372,22 @@ function CardAction({
     action.run();
   };
   return action.href ? (
-    <Link className={styles.action} href={action.href} onClick={run}>
+    <Link
+      data-sx-feature="shell_notice_center_run"
+      className={styles.action}
+      href={action.href}
+      onClick={run}
+    >
       {icon}
       {action.label}
     </Link>
   ) : (
-    <button type="button" className={styles.action} onClick={run}>
+    <button
+      data-sx-feature="shell_notice_center_run"
+      type="button"
+      className={styles.action}
+      onClick={run}
+    >
       {icon}
       {action.label}
     </button>
@@ -550,6 +561,7 @@ function NoticeCard({
         data-again={again || undefined}
       >
         <button
+          data-sx-feature="shell_notice_center_open"
           type="button"
           className={styles.pillOpen}
           aria-expanded="false"
@@ -574,6 +586,7 @@ function NoticeCard({
           />
         ) : null}
         <button
+          data-sx-feature="shell_notice_center_dismiss"
           type="button"
           className={styles.close}
           aria-label="Dismiss"
@@ -613,6 +626,7 @@ function NoticeCard({
             ) : null}
             {notice.dismissLabel ? (
               <button
+                data-sx-feature="shell_notice_center_dismiss"
                 type="button"
                 className={styles.reference}
                 disabled={dismissing}
@@ -623,6 +637,7 @@ function NoticeCard({
             ) : null}
             {notice.reference ? (
               <button
+                data-sx-feature="shell_notice_center_copied"
                 type="button"
                 className={styles.reference}
                 title={`Copy reference ${notice.reference}`}
@@ -639,6 +654,7 @@ function NoticeCard({
             ) : null}
             {report ? (
               <button
+                data-sx-feature="shell_notice_center_report"
                 type="button"
                 className={styles.reference}
                 onClick={() => {
@@ -660,6 +676,7 @@ function NoticeCard({
         ) : null}
       </div>
       <button
+        data-sx-feature="shell_notice_center_dismiss"
         type="button"
         className={styles.close}
         aria-label="Dismiss"
@@ -1066,8 +1083,10 @@ function LeadIsland({
         start.current = event.clientY;
       }}
       onPointerUp={(event) => {
-        if (start.current !== null && event.clientY - start.current < -24)
+        if (start.current !== null && event.clientY - start.current < -24) {
+          trackControlGesture("shell_notice_island_dismiss", { kind: "close" });
           tuck();
+        }
         start.current = null;
       }}
     >
@@ -1105,6 +1124,7 @@ function LeadIsland({
       ) : null}
       {notice.dismissLabel ? (
         <button
+          data-sx-feature="shell_notice_center_close"
           type="button"
           className={styles.islandLater}
           onClick={() => void close()}
@@ -1113,6 +1133,7 @@ function LeadIsland({
         </button>
       ) : (
         <button
+          data-sx-feature="shell_notice_center_dismiss"
           type="button"
           className={styles.islandClose}
           aria-label="Dismiss"
@@ -1480,6 +1501,7 @@ export function NoticeCenter() {
           )}
           {waiting > 0 && !sheet ? (
             <button
+              data-sx-feature="shell_notice_center_expanded"
               type="button"
               className={styles.more}
               aria-expanded={expanded}

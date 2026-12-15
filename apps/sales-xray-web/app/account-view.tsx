@@ -39,6 +39,7 @@ export function AccountView() {
               </p>
               <div className={styles.actions}>
                 <Link
+                  data-sx-feature="account_main_sign_in"
                   className={styles.primary}
                   href="/login"
                   onClick={(event) => {

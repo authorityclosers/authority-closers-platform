@@ -201,6 +201,7 @@ function PlayChip({
   if (!evidence) return null;
   return (
     <button
+      data-sx-feature="overview_hook_play_chip_play"
       type="button"
       className={styles.play}
       onClick={(event) => {
@@ -364,6 +365,7 @@ function TalkChart({
       </svg>
       {turnMs !== null ? (
         <button
+          data-sx-feature="overview_hook_talk_chart_seek"
           type="button"
           className={styles.switchLine}
           style={{ left: at(turnMs) }}
@@ -374,6 +376,7 @@ function TalkChart({
       ) : null}
       {outcomeMs !== null ? (
         <button
+          data-sx-feature="overview_hook_talk_chart_seek"
           type="button"
           className={styles.outcomeMark}
           aria-label={`Play the outcome · ${formatClock(outcomeMs)}`}
@@ -758,6 +761,7 @@ export function OverviewHook({
               />
             ) : voices.length > 1 ? (
               <button
+                data-sx-feature="overview_hook_main_go"
                 type="button"
                 className={styles.askRoles}
                 onClick={() => go("signals")}
@@ -799,6 +803,7 @@ export function OverviewHook({
                   </p>
                   {phase.note.evidence[0] ? (
                     <button
+                      data-sx-feature="overview_hook_main_seek"
                       type="button"
                       className={styles.phaseCta}
                       onClick={() => onSeek(phase.note.evidence[0].start_ms)}
@@ -852,6 +857,7 @@ export function OverviewHook({
                 : null;
               return (
                 <button
+                  data-sx-feature="overview_hook_main_clip"
                   key={`${item.label}-${index}`}
                   type="button"
                   className={styles.clip}
@@ -956,6 +962,7 @@ export function OverviewHook({
                     <Lightbulb size={14} aria-hidden="true" />
                     Better answer
                     <button
+                      data-sx-feature="overview_hook_main_copied"
                       type="button"
                       className={styles.copy}
                       onClick={() => {
@@ -998,6 +1005,7 @@ export function OverviewHook({
           index={3}
           action={
             <button
+              data-sx-feature="overview_hook_main_open"
               type="button"
               className={styles.more}
               onClick={() => go("signals")}
@@ -1009,6 +1017,7 @@ export function OverviewHook({
           {signals ? (
             <div className={styles.chips}>
               <button
+                data-sx-feature="overview_hook_main_questions_may_be_unanswered"
                 type="button"
                 onClick={() => go("signals")}
                 data-hot={signals.unanswered ? "" : undefined}
@@ -1024,6 +1033,7 @@ export function OverviewHook({
                 questions may be unanswered
               </button>
               <button
+                data-sx-feature="overview_hook_main_times_you_talked_over"
                 type="button"
                 onClick={() => go("signals")}
                 data-hot={signals.overs ? "" : undefined}
@@ -1034,7 +1044,11 @@ export function OverviewHook({
                 </b>{" "}
                 times you talked over them
               </button>
-              <button type="button" onClick={() => go("signals")}>
+              <button
+                data-sx-feature="overview_hook_main_silence_after_a_price"
+                type="button"
+                onClick={() => go("signals")}
+              >
                 <IconBadge icon={Hourglass} tone="change" size={28} />
                 <b>
                   {signals.silence === null
@@ -1045,7 +1059,11 @@ export function OverviewHook({
                 </b>{" "}
                 silence after a price or budget mention
               </button>
-              <button type="button" onClick={() => go("signals")}>
+              <button
+                data-sx-feature="overview_hook_main_promises_to_keep"
+                type="button"
+                onClick={() => go("signals")}
+              >
                 <IconBadge icon={ListChecks} tone="info" size={28} />
                 <b>
                   <Count value={signals.promised} />
@@ -1055,6 +1073,7 @@ export function OverviewHook({
             </div>
           ) : (
             <button
+              data-sx-feature="overview_hook_main_go"
               type="button"
               className={styles.askRoles}
               onClick={() => go("signals")}
@@ -1069,6 +1088,7 @@ export function OverviewHook({
         {focus ? (
           <Section title="Next call: one thing" index={4}>
             <button
+              data-sx-feature="overview_hook_main_go"
               type="button"
               className={styles.focus}
               onClick={() => go("next-call-plan")}
@@ -1125,7 +1145,9 @@ export function OverviewHook({
               {report.summary ? (
                 <Summary className={styles.inShort}>
                   {Summary === "details" && (
-                    <summary>Read the full summary</summary>
+                    <summary data-sx-feature="overview_hook_main_read_the_full_summary">
+                      Read the full summary
+                    </summary>
                   )}
                   <p>
                     <EntityText text={report.summary} />
@@ -1143,6 +1165,7 @@ export function OverviewHook({
         <div className={styles.doors}>
           {doors.map(({ id, label, Icon, count, unit }, index) => (
             <button
+              data-sx-feature="overview_hook_main_every_number_list_and"
               key={id}
               type="button"
               className={styles.door}

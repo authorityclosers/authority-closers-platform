@@ -254,7 +254,10 @@ it("names pages by their templates, never their ids, and bands reads and screens
   expect(routeTemplate("/organisation/people/abc")).toBe(
     "/organisation/people/[personId]",
   );
-  expect(routeTemplate("/login")).toBeNull();
+  expect(routeTemplate("/login")).toBe("/login");
+  expect(routeTemplate("/settings/group/some_group")).toBe(
+    "/settings/group/[group]",
+  );
   expect(routeTemplate("/analysis/calls/a/b")).toBeNull();
   expect(readBand(4_999)).toBe("under_5s");
   expect(readBand(5_000)).toBe("5_30s");
@@ -289,7 +292,9 @@ it("says how capable the device and network are, and the app's version", () => {
   expect(screenOf("/leads")).toBe("leads");
   expect(screenOf("/leads", "?lead=abc")).toBe("lead");
   expect(screenOf("/analysis/calls/3f2b7d10-aaaa")).toBe("report");
-  expect(screenOf("/login")).toBe("other");
+  expect(screenOf("/login")).toBe("signin");
+  expect(screenOf("/ask-dipak")).toBe("askdipak");
+  expect(screenOf("/reports")).toBe("reports");
 });
 
 it("carries where an event ran and stops automatic capture when nothing is recorded", async () => {
@@ -729,4 +734,100 @@ it("sends the phone's whole capture scan, about 50 keys (20 Nov 2026: none ever 
   expect(safePayload(scan, WIDE_EVENTS["sx.capture_scan"])).toBe(true);
   // Every other event keeps the 16-key cap.
   expect(Object.keys(WIDE_EVENTS)).toEqual(["sx.capture_scan"]);
+});
+
+it("normalizes queued and new control values when the taxonomy supplies codes", async () => {
+  const batches: Array<{ payload: { value: string } }[]> = [];
+  const telemetry = new TelemetryClient(
+    {
+      fetch: async (url, init) => {
+        if (String(url).endsWith("/taxonomy"))
+          return Response.json({
+            events: [
+              {
+                event_name: "sx.feature_used",
+                allowed_values: { value: ["mine", "custom", "other"] },
+              },
+            ],
+          });
+        batches.push(JSON.parse(String(init?.body)).events);
+        return new Response(null, { status: 202 });
+      },
+      now: () => new Date(),
+      id: () => crypto.randomUUID(),
+    },
+    true,
+  );
+  telemetry.track("sx.feature_used", {
+    feature: "chats_filter_owner",
+    value: "unlisted",
+  });
+  telemetry.setSession(SESSION);
+  await telemetry.flush();
+  telemetry.track("sx.feature_used", {
+    feature: "chats_filter_owner",
+    value: "also_unlisted",
+  });
+  telemetry.track("sx.feature_used", {
+    feature: "chats_filter_owner",
+    value: "custom",
+  });
+  await telemetry.flush();
+  expect(
+    batches.map((batch) => batch.map((event) => event.payload.value)),
+  ).toEqual([["other"], ["other", "custom"]]);
+});
+
+it("sends a bounded unknown value when an older taxonomy omits the enum", async () => {
+  const telemetry = client();
+  telemetry.setSession(SESSION);
+  telemetry.track("sx.feature_used", {
+    feature: "chats_filter_owner",
+    value: "unlisted",
+  });
+  await telemetry.flush();
+  expect(sent()).toEqual([
+    expect.objectContaining({
+      payload: { feature: "chats_filter_owner", value: "unlisted" },
+    }),
+  ]);
+});
+
+it("splits a rejected batch and saves good events from both halves", async () => {
+  const requests: string[][] = [];
+  const stored: string[] = [];
+  const telemetry = new TelemetryClient(
+    {
+      fetch: async (url, init) => {
+        if (String(url).endsWith("/taxonomy"))
+          return Response.json({ events: [{ event_name: "sx.feature_used" }] });
+        const features = (
+          JSON.parse(String(init?.body)).events as {
+            payload: { feature: string };
+          }[]
+        ).map((event) => event.payload.feature);
+        requests.push(features);
+        if (features.includes("bad"))
+          return new Response(null, { status: 422 });
+        stored.push(...features);
+        return new Response(null, { status: 202 });
+      },
+      now: () => new Date(),
+      id: () => crypto.randomUUID(),
+    },
+    true,
+  );
+  telemetry.setSession(SESSION);
+  for (const feature of ["one", "bad", "two", "three"])
+    telemetry.track("sx.feature_used", { feature });
+  await telemetry.flush();
+  expect(requests).toEqual([
+    ["one", "bad", "two", "three"],
+    ["one", "bad"],
+    ["one"],
+    ["bad"],
+    ["two", "three"],
+  ]);
+  expect(stored).toEqual(["one", "two", "three"]);
+  expect(telemetry.active()).toBe(true);
 });

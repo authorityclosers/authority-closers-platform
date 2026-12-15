@@ -76,6 +76,7 @@ export function LevelChoices({
           title={level.hint}
         >
           <input
+            data-sx-feature="call_ai_settings_id"
             type="radio"
             name={name}
             value={level.id}
@@ -194,6 +195,7 @@ export function CallAiSettingsSection() {
               <div className={styles.actions}>
                 {choice !== null && choice !== settings.default ? (
                   <Button
+                    data-sx-feature="call_ai_settings_cancel"
                     variant="ghost"
                     disabled={saving}
                     onClick={() => setChoice(null)}
@@ -202,6 +204,7 @@ export function CallAiSettingsSection() {
                   </Button>
                 ) : null}
                 <Button
+                  data-sx-feature="call_ai_settings_save"
                   variant="primary"
                   disabled={saving || selected === settings.default}
                   onClick={() => void save()}
@@ -252,7 +255,11 @@ export function CallAiSettingsSection() {
         {settings.can_edit ? (
           // A seller's own level is on their page, under Settings (Dipak's
           // walk, ph1-24, 1 Nov 2026: the old way landed on Match leads).
-          <Link href="/organisation?tab=team" className={styles.foot}>
+          <Link
+            data-sx-feature="call_ai_settings_foot"
+            href="/organisation?tab=team"
+            className={styles.foot}
+          >
             <span>
               Set one seller&apos;s level
               <small>Organisation → Team, tap their name, then Settings</small>

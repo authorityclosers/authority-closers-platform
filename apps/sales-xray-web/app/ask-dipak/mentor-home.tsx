@@ -93,14 +93,26 @@ function MentorLesson({
       <p className={css.source}>Ask Dipak · Approved stored lesson</p>
       <div className={css.answer}>{lesson.quick}</div>
       <div className={css.actions}>
-        <Button type="button" onClick={() => setDeep((value) => !value)}>
+        <Button
+          data-sx-feature="askdipak_mentor_home_deep"
+          type="button"
+          onClick={() => setDeep((value) => !value)}
+        >
           {deep ? "Hide deep lesson" : "Explain more"}
         </Button>
-        <Button type="button" onClick={() => go({ kind: "lesson", id })}>
+        <Button
+          data-sx-feature="askdipak_mentor_home_full_lesson"
+          type="button"
+          onClick={() => go({ kind: "lesson", id })}
+        >
           Full lesson
         </Button>
         {!ended && (
-          <Button type="button" onClick={() => setEnded(true)}>
+          <Button
+            data-sx-feature="askdipak_mentor_home_end_practice"
+            type="button"
+            onClick={() => setEnded(true)}
+          >
             End practice
           </Button>
         )}
@@ -118,6 +130,7 @@ function MentorLesson({
           <p>{lesson.scenario}</p>
           {lesson.options.map((option, index) => (
             <button
+              data-sx-feature="askdipak_mentor_home_picked"
               className={css.option}
               type="button"
               key={index}
@@ -127,7 +140,12 @@ function MentorLesson({
               {option[0]}
             </button>
           ))}
-          <Button type="button" variant="ghost" onClick={() => setEnded(true)}>
+          <Button
+            data-sx-feature="askdipak_mentor_home_skip_for_now"
+            type="button"
+            variant="ghost"
+            onClick={() => setEnded(true)}
+          >
             Skip for now
           </Button>
         </section>
@@ -137,7 +155,11 @@ function MentorLesson({
           <strong>Dipak की बात</strong>
           <p>{lesson.options[picked][1]}</p>
           <p>{lesson.options[picked][2]}</p>
-          <Button type="button" onClick={() => setCompared((value) => !value)}>
+          <Button
+            data-sx-feature="askdipak_mentor_home_compared"
+            type="button"
+            onClick={() => setCompared((value) => !value)}
+          >
             {compared ? "Hide comparisons" : "Compare other options"}
           </Button>
           {compared &&
@@ -153,6 +175,7 @@ function MentorLesson({
           <h3>क्या यह situation आपके साथ भी होती है?</h3>
           {DIAGNOSIS.map(([label], index) => (
             <button
+              data-sx-feature="askdipak_mentor_home_diagnosis"
               type="button"
               className={css.option}
               key={label}
@@ -161,7 +184,12 @@ function MentorLesson({
               {label}
             </button>
           ))}
-          <Button type="button" variant="ghost" onClick={() => setEnded(true)}>
+          <Button
+            data-sx-feature="askdipak_mentor_home_not_now"
+            type="button"
+            variant="ghost"
+            onClick={() => setEnded(true)}
+          >
             Not now
           </Button>
         </section>
@@ -174,6 +202,7 @@ function MentorLesson({
           <h3>Next-call mission</h3>
           <p>{lesson.mission}</p>
           <Button
+            data-sx-feature="askdipak_mentor_home_pin"
             type="button"
             onClick={() => void pin()}
             disabled={pinning || pinned}
@@ -362,6 +391,7 @@ export function MentorHome({
         {aiAvailable && (
           <div className={css.actions}>
             <Button
+              data-sx-feature="askdipak_mentor_home_ai_mode"
               type="button"
               disabled={aiBusy}
               aria-pressed={aiMode}
@@ -409,6 +439,7 @@ export function MentorHome({
                 </p>
                 {matches.map((id) => (
                   <button
+                    data-sx-feature="askdipak_mentor_home_activate"
                     type="button"
                     key={id}
                     className={css.option}
@@ -422,6 +453,7 @@ export function MentorHome({
               <div className={css.actions}>
                 {["PB03", "DM02", "OB03"].map((id) => (
                   <Button
+                    data-sx-feature="askdipak_mentor_home_question"
                     type="button"
                     key={id}
                     onClick={() => {
@@ -437,6 +469,7 @@ export function MentorHome({
             ))}
           {(selected || question) && (
             <Button
+              data-sx-feature="askdipak_mentor_home_new_question"
               type="button"
               variant="ghost"
               disabled={aiBusy}

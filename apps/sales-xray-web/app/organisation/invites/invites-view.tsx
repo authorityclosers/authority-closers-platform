@@ -112,6 +112,7 @@ export function InvitesView({ inviteId }: { inviteId: string | null }) {
   if (stale && already)
     body = (
       <Empty
+        data-sx-feature="org_invites_empty_open"
         icon={Building2}
         title={`You’re already in ${already.organisationName}`}
         text="You’re a member, so this invitation isn’t needed any more."
@@ -124,6 +125,7 @@ export function InvitesView({ inviteId }: { inviteId: string | null }) {
   else if (joined)
     body = (
       <Empty
+        data-sx-feature="org_invites_empty_open"
         icon={Building2}
         title={`You joined ${joined.name}`}
         text="Opening it now."
@@ -136,6 +138,7 @@ export function InvitesView({ inviteId }: { inviteId: string | null }) {
   else if (access?.authenticated === false)
     body = (
       <Empty
+        data-sx-feature="org_invites_sign_in_open"
         icon={MailOpen}
         title="Sign in to answer your invitation"
         text="Use the email address the invitation was sent to."
@@ -150,6 +153,7 @@ export function InvitesView({ inviteId }: { inviteId: string | null }) {
   else if (!state.live)
     body = (
       <Empty
+        data-sx-feature="org_invites_go_to_dashboard_open"
         icon={MailOpen}
         title="Invitations aren’t available here yet"
         text="This server can’t answer invitations yet. Nothing on your account has changed."
@@ -183,6 +187,7 @@ export function InvitesView({ inviteId }: { inviteId: string | null }) {
                     ]}
                     end={
                       <Button
+                        data-sx-feature="org_invites_join"
                         variant={index === 0 ? "primary" : "secondary"}
                         disabled={joining !== null}
                         aria-label={`Join ${invite.organisationName}`}
@@ -198,6 +203,7 @@ export function InvitesView({ inviteId }: { inviteId: string | null }) {
           </Panel>
         ) : (
           <Empty
+            data-sx-feature="org_invites_go_to_dashboard_open"
             icon={MailOpen}
             title="No invitations waiting"
             text={

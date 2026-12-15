@@ -237,12 +237,20 @@ export function ConnectView() {
             <h1>{view.title}</h1>
             <p className={styles.text}>{view.text}</p>
             {view.organisation ? (
-              <a className={styles.primary} href="/organisation">
+              <a
+                data-sx-feature="connect_main_open_my_organisation"
+                className={styles.primary}
+                href="/organisation"
+              >
                 Open my organisation
               </a>
             ) : null}
             {view.workspace ? (
-              <Link className={styles.primary} href="/">
+              <Link
+                data-sx-feature="connect_main_open_sales_x_ray"
+                className={styles.primary}
+                href="/"
+              >
                 Open Sales X-Ray
               </Link>
             ) : null}
@@ -282,6 +290,7 @@ export function ConnectView() {
             </p>
             <div className={styles.actions}>
               <button
+                data-sx-feature="connect_main_cancel"
                 type="button"
                 className={styles.secondary}
                 disabled={busy}
@@ -290,6 +299,7 @@ export function ConnectView() {
                 Cancel
               </button>
               <button
+                data-sx-feature="connect_main_allow"
                 type="button"
                 className={styles.primary}
                 disabled={busy}
@@ -372,6 +382,7 @@ function PersonConsent({
       </p>
       <div className={styles.actions}>
         <button
+          data-sx-feature="connect_person_consent_cancel"
           type="button"
           className={styles.secondary}
           disabled={busy}
@@ -380,6 +391,7 @@ function PersonConsent({
           Cancel
         </button>
         <button
+          data-sx-feature="connect_person_consent_allow"
           type="button"
           className={styles.primary}
           disabled={busy}

@@ -295,7 +295,11 @@ export function ProviderReview({ submissionId }: { submissionId: string }) {
       </p>
 
       {phase === "ready" && (
-        <button className={styles.primary} onClick={prepareQuote}>
+        <button
+          data-sx-feature="review_provider_main_prepare_exact_quote"
+          className={styles.primary}
+          onClick={prepareQuote}
+        >
           Prepare exact quote
         </button>
       )}
@@ -382,6 +386,7 @@ export function ProviderReview({ submissionId }: { submissionId: string }) {
         <section className={styles.confirm} aria-label="Owner confirmation">
           <label className={styles.consent}>
             <input
+              data-sx-feature="review_provider_main_privacy_accepted"
               type="checkbox"
               checked={privacyAccepted}
               onChange={(event) =>
@@ -394,6 +399,7 @@ export function ProviderReview({ submissionId }: { submissionId: string }) {
             </span>
           </label>
           <button
+            data-sx-feature="review_provider_main_accept_quote_and_queue"
             className={styles.primary}
             onClick={acceptQuote}
             disabled={!privacyAccepted || busy}

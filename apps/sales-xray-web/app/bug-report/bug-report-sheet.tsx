@@ -596,6 +596,7 @@ export function BugReportSheet({
         <span>Send this report?</span>
         <label className={styles.askAgain}>
           <input
+            data-sx-feature="feedback_bug_report_dont_ask"
             type="checkbox"
             checked={dontAsk}
             onChange={(event) => setDontAsk(event.target.checked)}
@@ -603,6 +604,7 @@ export function BugReportSheet({
           Don&apos;t ask again
         </label>
         <Button
+          data-sx-feature="feedback_bug_report_keep_editing"
           onClick={() => {
             setAsking(false);
             textArea.current?.focus();
@@ -611,6 +613,7 @@ export function BugReportSheet({
           Keep editing
         </Button>
         <Button
+          data-sx-feature="feedback_bug_report_send"
           id={askSendId}
           variant="primary"
           disabled={!words.trim() || sending}
@@ -622,8 +625,14 @@ export function BugReportSheet({
     ) : step === "write" && discarding ? (
       <div className={styles.discardAsk} role="alert">
         <span>Discard this report?</span>
-        <Button onClick={() => setDiscarding(false)}>Keep editing</Button>
         <Button
+          data-sx-feature="feedback_bug_report_keep_editing"
+          onClick={() => setDiscarding(false)}
+        >
+          Keep editing
+        </Button>
+        <Button
+          data-sx-feature="feedback_bug_report_discard"
           variant="primary"
           onClick={() => {
             cleared();
@@ -635,8 +644,12 @@ export function BugReportSheet({
       </div>
     ) : step === "write" ? (
       <>
-        <Button onClick={cancel}>Cancel</Button>
+        <Button data-sx-feature="feedback_bug_report_cancel" onClick={cancel}>
+          Cancel
+        </Button>
         <Button
+          data-sx-feature="feedback_bug_report_send_report"
+          data-sx-kind="submit"
           variant="primary"
           type="submit"
           form={formId}
@@ -648,15 +661,33 @@ export function BugReportSheet({
       </>
     ) : step === "sent" ? (
       <>
-        <Button onClick={() => setStep("mine")}>Your reports</Button>
-        <Button variant="primary" onClick={onClose}>
+        <Button
+          data-sx-feature="feedback_bug_report_your_reports"
+          onClick={() => setStep("mine")}
+        >
+          Your reports
+        </Button>
+        <Button
+          data-sx-feature="feedback_bug_report_done"
+          variant="primary"
+          onClick={onClose}
+        >
           Done
         </Button>
       </>
     ) : step === "mine" ? (
       <>
-        <Button onClick={() => setStep("write")}>Report a problem</Button>
-        <Button variant="primary" onClick={onClose}>
+        <Button
+          data-sx-feature="feedback_bug_report_report_a_problem"
+          onClick={() => setStep("write")}
+        >
+          Report a problem
+        </Button>
+        <Button
+          data-sx-feature="feedback_bug_report_done"
+          variant="primary"
+          onClick={onClose}
+        >
           Done
         </Button>
       </>
@@ -664,6 +695,7 @@ export function BugReportSheet({
 
   return (
     <Sheet
+      data-sx-feature="feedback_bug_report_sheet"
       open={open}
       onClose={onClose}
       title={TITLES[step]}
@@ -747,6 +779,7 @@ export function BugReportSheet({
                 <p className={styles.restored} role="status">
                   Draft restored ·
                   <button
+                    data-sx-feature="feedback_bug_report_clear"
                     type="button"
                     className={styles.inlineAction}
                     onClick={() => {
@@ -760,6 +793,7 @@ export function BugReportSheet({
               ) : null}
             </div>
             <textarea
+              data-sx-feature="feedback_bug_report_what_did_you_do"
               id={wordsId}
               ref={textArea}
               className={styles.words}
@@ -795,6 +829,7 @@ export function BugReportSheet({
           </div>
           <div className={styles.chips}>
             <button
+              data-sx-feature="feedback_bug_report_this_stops_my_work"
               type="button"
               className={styles.chip}
               aria-pressed={blocksWork}
@@ -813,6 +848,7 @@ export function BugReportSheet({
             {ready && include ? (
               <>
                 <button
+                  data-sx-feature="feedback_bug_report_mark_up_or_blur"
                   type="button"
                   className={styles.thumbButton}
                   aria-label="Mark up or blur the picture"
@@ -832,6 +868,7 @@ export function BugReportSheet({
                       : "Your picture"}
                   </strong>
                   <button
+                    data-sx-feature="feedback_bug_report_step"
                     type="button"
                     className={styles.inlineAction}
                     onClick={() => setStep("markup")}
@@ -841,6 +878,7 @@ export function BugReportSheet({
                   </button>
                 </div>
                 <button
+                  data-sx-feature="feedback_bug_report_leave_the_picture_out"
                   type="button"
                   className={styles.remove}
                   aria-label="Leave the picture out"
@@ -873,7 +911,11 @@ export function BugReportSheet({
                   </small>
                 </div>
                 {ready ? (
-                  <Button variant="ghost" onClick={() => setInclude(true)}>
+                  <Button
+                    data-sx-feature="feedback_bug_report_add_it_back"
+                    variant="ghost"
+                    onClick={() => setInclude(true)}
+                  >
                     Add it back
                   </Button>
                 ) : null}
@@ -882,6 +924,7 @@ export function BugReportSheet({
           </div>
           <div className={styles.chips}>
             <button
+              data-sx-feature="feedback_bug_report_choose_a_picture"
               type="button"
               className={styles.chip}
               onClick={() => fileInput.current?.click()}
@@ -892,6 +935,7 @@ export function BugReportSheet({
                 : "Choose a picture"}
             </button>
             <input
+              data-sx-feature="feedback_bug_report_file_choose"
               ref={fileInput}
               className={styles.file}
               type="file"
@@ -905,6 +949,7 @@ export function BugReportSheet({
             />
             {advanced === "on" && onAdvanced ? (
               <button
+                data-sx-feature="feedback_bug_report_open_advanced_reporter"
                 type="button"
                 className={styles.chip}
                 onClick={() =>
@@ -924,6 +969,7 @@ export function BugReportSheet({
             ) : null}
             {inApp ? (
               <button
+                data-sx-feature="feedback_bug_report_shake_to_report"
                 type="button"
                 className={styles.chip}
                 aria-pressed={shakeOn}
@@ -943,6 +989,7 @@ export function BugReportSheet({
             We also send which screen you were on, your app and device, and
             recent error messages. Never your calls.{" "}
             <button
+              data-sx-feature="feedback_bug_report_your_reports"
               type="button"
               className={styles.inlineAction}
               onClick={() => setStep("mine")}
@@ -953,6 +1000,7 @@ export function BugReportSheet({
               <>
                 {" · "}
                 <button
+                  data-sx-feature="feedback_bug_report_request_advanced_reporter"
                   type="button"
                   className={styles.inlineAction}
                   onClick={onRequestAdvanced}

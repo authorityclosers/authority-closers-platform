@@ -24,6 +24,7 @@ export function WorkspaceNoAccess({ workspace }: { workspace: string | null }) {
         on for this organisation, and then its calls and numbers show here.
       </p>
       <button
+        data-sx-feature="workspace_no_access_main_switch_account"
         type="button"
         className={styles.switch}
         onClick={() => window.dispatchEvent(new Event(OPEN_SWITCHER_EVENT))}

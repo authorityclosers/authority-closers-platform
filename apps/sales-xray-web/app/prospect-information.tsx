@@ -83,9 +83,12 @@ function Field({
       )}
       {known?.evidence && (
         <details className={styles.evidence}>
-          <summary>Source · {formatClock(known.evidence.start_ms)}</summary>
+          <summary data-sx-feature="prospect_information_expand">
+            Source · {formatClock(known.evidence.start_ms)}
+          </summary>
           <blockquote>{known.evidence.quote}</blockquote>
           <Link
+            data-sx-feature="prospect_information_analysis_open"
             href={`/analysis/calls/${known.evidence.submission_id}?section=transcript`}
           >
             Open source call · {formatClock(known.evidence.start_ms)}–
@@ -95,10 +98,13 @@ function Field({
       )}
       {known?.changed_from && (
         <details className={styles.evidence}>
-          <summary>Previously recorded</summary>
+          <summary data-sx-feature="prospect_information_previously_recorded">
+            Previously recorded
+          </summary>
           <p>{profileValueText(known.changed_from.value)}</p>
           <blockquote>{known.changed_from.evidence.quote}</blockquote>
           <Link
+            data-sx-feature="prospect_information_analysis_open"
             href={`/analysis/calls/${known.changed_from.evidence.submission_id}?section=transcript`}
           >
             Earlier source · {formatClock(known.changed_from.evidence.start_ms)}
@@ -107,12 +113,15 @@ function Field({
       )}
       {known?.heard_differently?.length ? (
         <details className={styles.evidence}>
-          <summary>A later call said something else · your edit stays</summary>
+          <summary data-sx-feature="prospect_information_expand">
+            A later call said something else · your edit stays
+          </summary>
           {known.heard_differently.map((heard, i) => (
             <div key={i}>
               <p>{profileValueText(heard.value)}</p>
               <blockquote>{heard.evidence.quote}</blockquote>
               <Link
+                data-sx-feature="prospect_information_analysis_open"
                 href={`/analysis/calls/${heard.evidence.submission_id}?section=transcript`}
               >
                 Source · {formatClock(heard.evidence.start_ms)}
@@ -149,6 +158,7 @@ function SourceLink({ source }: { source?: BriefSource }) {
     : formatClock(source.start_ms);
   return source.callId ? (
     <Link
+      data-sx-feature="prospect_information_brief_source"
       className={styles.briefSource}
       href={`/analysis/calls/${source.callId}?section=transcript`}
       title={`“${source.quote}”`}
@@ -366,6 +376,7 @@ export function ProspectInformation({
             <div className={styles.detected}>
               <span>Detected from a call · not yet confirmed</span>
               <button
+                data-sx-feature="prospect_information_confirm_prospect"
                 type="button"
                 disabled={saving}
                 onClick={async () => {
@@ -458,7 +469,9 @@ export function ProspectInformation({
           );
         })}
         <details className={styles.briefMore}>
-          <summary>Contact details &amp; tags</summary>
+          <summary data-sx-feature="prospect_information_expand">
+            Contact details &amp; tags
+          </summary>
           <p className={styles.note}>
             Phone and email are entered by people only.
           </p>

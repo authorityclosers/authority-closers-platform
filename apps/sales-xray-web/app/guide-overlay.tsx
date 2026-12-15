@@ -191,6 +191,7 @@ export function GuideOverlay({
             {label} · {index + 1} / {count}
           </span>
           <button
+            data-sx-feature="shell_guide_overlay_close_guide"
             type="button"
             onClick={() => leave(onClose)}
             aria-label="Close guide"
@@ -227,7 +228,11 @@ export function GuideOverlay({
           <h2 id={heading}>{step.title}</h2>
           <p>{step.body}</p>
           {!target && step.href ? (
-            <Link className={styles.link} href={step.href}>
+            <Link
+              data-sx-feature="shell_guide_overlay_link_open"
+              className={styles.link}
+              href={step.href}
+            >
               {step.actionLabel}
               <ArrowRight size={15} aria-hidden="true" />
             </Link>
@@ -240,6 +245,7 @@ export function GuideOverlay({
         </div>
         <footer className={styles.footer}>
           <button
+            data-sx-feature="shell_guide_overlay_skip_guide"
             type="button"
             className={styles.skip}
             onClick={() => leave(onSkip)}
@@ -249,6 +255,7 @@ export function GuideOverlay({
           <div>
             {index > 0 ? (
               <button
+                data-sx-feature="shell_guide_overlay_previous_guide_step"
                 type="button"
                 className={styles.back}
                 aria-label="Previous guide step"
@@ -264,6 +271,7 @@ export function GuideOverlay({
                 be read before a real call is added (phone personas ph1-51,
                 1 Nov 2026: steps 4 to 6 were out of reach). */}
             <button
+              data-sx-feature="shell_guide_overlay_next"
               type="button"
               className={styles.next}
               onClick={() => {

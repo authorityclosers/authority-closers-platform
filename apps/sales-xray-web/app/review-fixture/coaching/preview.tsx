@@ -206,6 +206,8 @@ export function CoachingFixture() {
             actions={
               <>
                 <Segmented<Data>
+                  data-sx-feature="review_coaching_data"
+                  telemetryValues={["review", "sandbox"]}
                   label="Data"
                   value={data}
                   onChange={(next) => {
@@ -218,6 +220,8 @@ export function CoachingFixture() {
                   ]}
                 />
                 <Segmented<View>
+                  data-sx-feature="review_coaching_coaching_level"
+                  telemetryValues={["call", "me", "team"]}
                   label="Coaching level"
                   value={view}
                   onChange={(next) => {

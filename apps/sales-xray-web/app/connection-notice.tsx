@@ -50,7 +50,12 @@ export function ConnectionNotice({
         <p role="alert">{message}</p>
         <small>Trying again by itself in {seconds} s.</small>
       </div>
-      <button type="button" className={styles.retry} onClick={onRetry}>
+      <button
+        data-sx-feature="settings_connection_notice_try_again"
+        type="button"
+        className={styles.retry}
+        onClick={onRetry}
+      >
         <RefreshCw size={14} aria-hidden="true" /> Try again
       </button>
       <span

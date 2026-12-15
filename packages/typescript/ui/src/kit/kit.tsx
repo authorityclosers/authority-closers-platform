@@ -48,6 +48,7 @@ const cx = (...names: (string | false | null | undefined)[]) =>
 /** Compact page header: title, one line of context, actions on the right. */
 export function PageHeader({
   link: Link = Anchor,
+  "data-sx-feature": feature,
   title,
   context,
   actions,
@@ -55,6 +56,7 @@ export function PageHeader({
   titleInBar = false,
 }: {
   link?: KitLink;
+  "data-sx-feature"?: string;
   title: string;
   context?: ReactNode[];
   actions?: ReactNode;
@@ -68,7 +70,11 @@ export function PageHeader({
     <header className={cx(styles.header, titleInBar && styles.titleInBar)}>
       <div className={styles.headerText}>
         {back ? (
-          <Link href={back.href} className={styles.back}>
+          <Link
+            href={back.href}
+            className={styles.back}
+            data-sx-feature={feature}
+          >
             <ChevronLeft size={13} aria-hidden="true" />
             {back.label}
           </Link>
@@ -92,6 +98,7 @@ export function PageHeader({
 /** A titled surface. `tools` sit in the head; `action` is one quiet link. */
 export function Panel({
   link: Link = Anchor,
+  "data-sx-feature": feature,
   title,
   sub,
   tools,
@@ -102,6 +109,7 @@ export function Panel({
   style,
 }: {
   link?: KitLink;
+  "data-sx-feature"?: string;
   title: string;
   sub?: ReactNode;
   tools?: ReactNode;
@@ -130,7 +138,11 @@ export function Panel({
           <span className={styles.panelTools}>
             {tools}
             {action ? (
-              <Link href={action.href} className={styles.panelAction}>
+              <Link
+                href={action.href}
+                className={styles.panelAction}
+                data-sx-feature={feature}
+              >
                 {action.label}
                 <ChevronRight size={13} aria-hidden="true" />
               </Link>
@@ -245,6 +257,7 @@ export function Tiles({
 
 export function Kpi({
   link: Link = Anchor,
+  "data-sx-feature": feature,
   label,
   value,
   unit,
@@ -255,6 +268,7 @@ export function Kpi({
   tone,
 }: {
   link?: KitLink;
+  "data-sx-feature"?: string;
   label: string;
   value: ReactNode;
   unit?: string;
@@ -282,7 +296,7 @@ export function Kpi({
     </>
   );
   return href ? (
-    <Link href={href} className={styles.tile}>
+    <Link href={href} className={styles.tile} data-sx-feature={feature}>
       {body}
     </Link>
   ) : (
@@ -318,12 +332,14 @@ export function Meter({
 /** One empty state with at most one action. */
 export function Empty({
   link: Link = Anchor,
+  "data-sx-feature": feature,
   icon: Icon,
   title,
   text,
   action,
 }: {
   link?: KitLink;
+  "data-sx-feature"?: string;
   icon: IconComponent;
   title: string;
   text?: string;
@@ -340,7 +356,11 @@ export function Empty({
       {text ? <p className={styles.emptyText}>{text}</p> : null}
       {action ? (
         "href" in action ? (
-          <Link href={action.href} className={styles.button}>
+          <Link
+            href={action.href}
+            className={styles.button}
+            data-sx-feature={feature}
+          >
             {action.label}
           </Link>
         ) : (
@@ -348,6 +368,7 @@ export function Empty({
             type="button"
             className={styles.button}
             onClick={action.onClick}
+            data-sx-feature={feature}
           >
             {action.label}
           </button>
@@ -453,6 +474,20 @@ export function SkeletonRow({
 /* ---------- Navigation ---------- */
 
 /** Tabs that live in the address (?tab=), so reload and links keep them. */
+type ChoiceCodes = readonly string[] | Readonly<Record<string, string>>;
+
+/** Return only a code explicitly supplied by the control's author. */
+export function controlChoiceValue(
+  codes: ChoiceCodes | undefined,
+  key: string | null,
+): string | undefined {
+  if (!codes) return undefined;
+  const choice = key ?? "";
+  if (Array.isArray(codes)) return codes.find((code) => code === choice);
+  const map = codes as Readonly<Record<string, string>>;
+  return Object.hasOwn(map, choice) ? map[choice] : undefined;
+}
+
 export function QueryTabs({
   link: Link = Anchor,
   base,
@@ -460,6 +495,8 @@ export function QueryTabs({
   current,
   param = "tab",
   keep,
+  "data-sx-feature": feature,
+  telemetryValues,
 }: {
   link?: KitLink;
   base: string;
@@ -467,6 +504,8 @@ export function QueryTabs({
   current: string;
   param?: string;
   keep?: string;
+  "data-sx-feature"?: string;
+  telemetryValues?: ChoiceCodes;
 }) {
   return (
     <nav className={styles.tabs} aria-label="Sections">
@@ -480,6 +519,9 @@ export function QueryTabs({
             href={query ? `${base}?${query}` : base}
             scroll={false}
             className={styles.tab}
+            data-sx-feature={feature}
+            data-sx-value={controlChoiceValue(telemetryValues, item.key)}
+            data-sx-kind={feature ? "change" : undefined}
             aria-current={item.key === current ? "page" : undefined}
           >
             {item.label}
@@ -499,11 +541,15 @@ export function Segmented<T extends string>({
   value,
   onChange,
   label,
+  "data-sx-feature": feature,
+  telemetryValues,
 }: {
-  items: { key: T; label: ReactNode }[];
+  items: { key: T; label: ReactNode; telemetryValue?: "custom" }[];
   value: T;
   onChange: (next: T) => void;
   label: string;
+  "data-sx-feature"?: string;
+  telemetryValues?: ChoiceCodes;
 }) {
   // The chosen segment's pill slides to the next one (owner bug #45, 27 Oct
   // 2026: "nice perfectly made micro interactions"). It is placed straight on
@@ -558,6 +604,13 @@ export function Segmented<T extends string>({
           key={item.key}
           type="button"
           className={styles.segment}
+          data-sx-feature={feature}
+          data-sx-value={
+            item.telemetryValue === "custom"
+              ? "custom"
+              : controlChoiceValue(telemetryValues, item.key)
+          }
+          data-sx-kind={feature ? "change" : undefined}
           aria-pressed={item.key === value}
           onClick={() => onChange(item.key)}
         >
@@ -703,6 +756,7 @@ export function List({
 /** One 40 px+ row: icon, title with its meta line, and an end slot. */
 export function Row({
   link: Link = Anchor,
+  "data-sx-feature": feature,
   icon,
   title,
   href,
@@ -710,6 +764,7 @@ export function Row({
   end,
 }: {
   link?: KitLink;
+  "data-sx-feature"?: string;
   icon?: ReactNode;
   title: ReactNode;
   href?: string;
@@ -722,7 +777,11 @@ export function Row({
       {icon ? <span className={styles.rowIcon}>{icon}</span> : null}
       <span className={styles.rowMain}>
         {href ? (
-          <Link href={href} className={styles.rowTitle}>
+          <Link
+            href={href}
+            className={styles.rowTitle}
+            data-sx-feature={feature}
+          >
             {title}
           </Link>
         ) : (
@@ -768,6 +827,7 @@ export function ActionList({
 
 export function ActionRow({
   link: Link = Anchor,
+  "data-sx-feature": feature,
   icon,
   title,
   note,
@@ -780,6 +840,7 @@ export function ActionRow({
   chevron = true,
 }: {
   link?: KitLink;
+  "data-sx-feature"?: string;
   icon?: ReactNode;
   title: ReactNode;
   note?: ReactNode;
@@ -820,13 +881,19 @@ export function ActionRow({
   return (
     <li className={styles.actionItem} data-trailing={trailing ? "" : undefined}>
       {href && !disabled ? (
-        <Link href={href} className={styles.actionRow} onClick={onClick}>
+        <Link
+          href={href}
+          className={styles.actionRow}
+          onClick={onClick}
+          data-sx-feature={feature}
+        >
           {inside}
         </Link>
       ) : (
         <button
           type="button"
           className={styles.actionRow}
+          data-sx-feature={feature}
           onClick={onClick}
           disabled={disabled}
         >
@@ -1074,6 +1141,7 @@ export function onBackdrop(event: {
 
 export function Dialog({
   open,
+  "data-sx-feature": feature,
   title,
   description,
   onClose,
@@ -1081,6 +1149,7 @@ export function Dialog({
   children,
 }: {
   open: boolean;
+  "data-sx-feature"?: string;
   title: string;
   description?: ReactNode;
   onClose: () => void;
@@ -1104,6 +1173,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
+      data-sx-feature={feature}
       className={styles.dialog}
       aria-labelledby={titleId}
       onCancel={(event) => {
@@ -1128,6 +1198,7 @@ export function Dialog({
             <button
               type="button"
               className={styles.dialogClose}
+              data-sx-overlay-close={feature ? "" : undefined}
               aria-label="Close"
               title="Close"
               onClick={onClose}

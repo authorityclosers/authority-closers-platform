@@ -78,6 +78,7 @@ function ThemeRow() {
         {THEME_CHOICES.map(({ value, label, Icon }) => (
           <label key={value} className={styles.themeOption} title={label}>
             <input
+              data-sx-feature="shell_profile_menu_sales_xray_menu_theme"
               type="radio"
               name="sales-xray-menu-theme"
               value={value}
@@ -255,6 +256,7 @@ export function ProfileMenu({
     >
       {variant === "header" ? (
         <button
+          data-sx-feature="shell_profile_menu_open"
           ref={trigger}
           type="button"
           className={styles.headerTrigger}
@@ -282,6 +284,7 @@ export function ProfileMenu({
         </button>
       ) : (
         <button
+          data-sx-feature="shell_profile_menu_open"
           ref={trigger}
           type="button"
           className={styles.trigger}
@@ -316,6 +319,7 @@ export function ProfileMenu({
         // A layer over the page, named as one (QA robot 850): a dialog that
         // does not trap focus, as its links and Theme are not menu items.
         <div
+          data-sx-feature="shell_profile_menu_profile_actions_dialog"
           id={popoverId}
           className={styles.popover}
           role="dialog"
@@ -345,6 +349,7 @@ export function ProfileMenu({
           <div className={styles.actions}>
             {authenticated ? (
               <Link
+                data-sx-feature="shell_profile_menu_edit_my_profile"
                 href="/account#profile"
                 className={styles.item}
                 onClick={(event) => {
@@ -367,6 +372,7 @@ export function ProfileMenu({
             ) : null}
             {authenticated ? (
               <Link
+                data-sx-feature="shell_profile_menu_settings"
                 href={accountHref}
                 className={styles.item}
                 onClick={(event) => {
@@ -387,6 +393,7 @@ export function ProfileMenu({
               </Link>
             ) : access?.requestAccountSignIn ? (
               <button
+                data-sx-feature="shell_profile_menu_sign_in"
                 type="button"
                 className={styles.item}
                 onClick={() => {
@@ -399,6 +406,7 @@ export function ProfileMenu({
               </button>
             ) : (
               <Link
+                data-sx-feature="shell_profile_menu_sign_in"
                 href="/login"
                 className={styles.item}
                 onClick={() => setOpen(false)}
@@ -408,6 +416,7 @@ export function ProfileMenu({
               </Link>
             )}
             <Link
+              data-sx-feature="shell_profile_menu_calls_open"
               href="/analysis/calls"
               className={styles.item}
               onClick={() => setOpen(false)}
@@ -424,6 +433,7 @@ export function ProfileMenu({
           <div className={styles.actions}>
             {/* In plain sight (orchestrator for the owner, 31 Oct 2026). */}
             <button
+              data-sx-feature="shell_profile_menu_report_a_problem"
               type="button"
               className={styles.item}
               onClick={() => {
@@ -439,6 +449,7 @@ export function ProfileMenu({
             </button>
             {reportButtonHidden ? (
               <button
+                data-sx-feature="shell_profile_menu_show_the_report_button"
                 type="button"
                 className={styles.item}
                 onClick={() => {
@@ -451,6 +462,7 @@ export function ProfileMenu({
               </button>
             ) : null}
             <a
+              data-sx-feature="shell_profile_menu_email_the_ac_team"
               href="mailto:admin@authorityclosers.com?subject=Sales%20Xray%20help"
               className={styles.item}
               onClick={() => setOpen(false)}
@@ -460,6 +472,7 @@ export function ProfileMenu({
             </a>
             {purchasesAllowed ? (
               <Link
+                data-sx-feature="shell_profile_menu_pricing"
                 href="/pricing"
                 className={styles.item}
                 onClick={() => setOpen(false)}
@@ -470,6 +483,7 @@ export function ProfileMenu({
             ) : null}
 
             <a
+              data-sx-feature="shell_profile_menu_privacy"
               href="https://app.authorityclosers.com/privacy"
               target="_blank"
               rel="noreferrer"
@@ -485,6 +499,7 @@ export function ProfileMenu({
               />
             </a>
             <a
+              data-sx-feature="shell_profile_menu_terms"
               href="https://app.authorityclosers.com/terms"
               target="_blank"
               rel="noreferrer"
@@ -500,6 +515,7 @@ export function ProfileMenu({
               />
             </a>
             <Link
+              data-sx-feature="shell_profile_menu_refunds"
               href="/refunds"
               className={styles.item}
               onClick={() => setOpen(false)}
@@ -513,6 +529,7 @@ export function ProfileMenu({
               <div className={styles.separator} role="separator" />
               <div className={styles.actions}>
                 <button
+                  data-sx-feature="shell_profile_menu_sign_out"
                   type="button"
                   className={`${styles.item} ${styles.signOut}`}
                   disabled={signingOut}

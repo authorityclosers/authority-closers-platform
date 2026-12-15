@@ -166,6 +166,7 @@ export function ChatMessage({
       </div>
       {!complete && (
         <button
+          data-sx-feature="askdipak_chat_message_show_full_reply"
           className={css.revealControl}
           type="button"
           onClick={() => {
@@ -197,6 +198,7 @@ export function ChatMessage({
       {complete && mode === "chat" && message.lesson_id && (
         <div className={css.replyActions}>
           <button
+            data-sx-feature="askdipak_chat_message_copied"
             type="button"
             aria-label={copied ? "Copied reply" : "Copy reply"}
             onClick={() => {
@@ -213,6 +215,7 @@ export function ChatMessage({
             )}
           </button>
           <button
+            data-sx-feature="askdipak_chat_message_lesson_open"
             type="button"
             className={css.lessonChip}
             onClick={() => go({ kind: "lesson", id: message.lesson_id! })}
@@ -233,6 +236,7 @@ export function ChatMessage({
           )}
           {message.suggestions?.map((suggestion, index) => (
             <button
+              data-sx-feature="askdipak_chat_message_suggestion"
               key={suggestion.id}
               type="button"
               disabled={busy}
@@ -262,7 +266,12 @@ export function ChatMessage({
             </button>
           ))}
           {message.other && (
-            <button type="button" disabled={busy} onClick={onOther}>
+            <button
+              data-sx-feature="askdipak_chat_message_other"
+              type="button"
+              disabled={busy}
+              onClick={onOther}
+            >
               <span className={css.letter}>
                 <Pencil size={15} aria-hidden="true" />
               </span>

@@ -513,11 +513,19 @@ export function VisualsGallery() {
           ]}
         />
         <div className={styles.ctas}>
-          <a className={styles.cta} href="#p6">
+          <a
+            data-sx-feature="review_report_visuals_p6_open"
+            className={styles.cta}
+            href="#p6"
+          >
             View Prospect&apos;s Information{" "}
             <ArrowRight size={14} aria-hidden="true" />
           </a>
-          <a className={styles.ctaQuiet} href="#p6">
+          <a
+            data-sx-feature="review_report_visuals_coaching_for_this_call"
+            className={styles.ctaQuiet}
+            href="#p6"
+          >
             Coaching for this call <ArrowRight size={14} aria-hidden="true" />
           </a>
         </div>

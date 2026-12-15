@@ -104,6 +104,7 @@ export function RecentCallsList({
               style={{ "--i": index } as CSSProperties}
             >
               <Link
+                data-sx-feature="home_recent_calls_link_open"
                 href={callHref(call.id)}
                 className={styles.row}
                 data-tone={callTone(call)}

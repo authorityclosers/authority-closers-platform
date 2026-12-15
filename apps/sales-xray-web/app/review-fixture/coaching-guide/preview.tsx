@@ -79,6 +79,7 @@ export function CoachingGuideFixture({ part }: { part?: string }) {
           ) : (
             <>
               <PageHeader
+                data-sx-feature="review_coaching_guide_back"
                 title={GUIDE.title}
                 context={[questionCount(EXAMPLE?.questions.size ?? 0)]}
                 back={{ href: "/coaching", label: GUIDE.back }}

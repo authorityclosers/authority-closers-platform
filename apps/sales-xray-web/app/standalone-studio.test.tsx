@@ -334,6 +334,8 @@ it("does not announce a confirmed session while access is still pending", async 
 });
 
 it("draws the page's own skeleton while access is checked", async () => {
+  // Load the dashboard module before polling the mounted skeleton.
+  await import("./dashboard/dashboard-skeleton");
   for (const [path, label] of [
     ["/organisation", "Loading organisation"],
     ["/dashboard", "Loading your dashboard"],

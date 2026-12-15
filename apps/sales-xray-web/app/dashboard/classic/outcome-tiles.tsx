@@ -477,6 +477,8 @@ export function OutcomeTiles({
     <>
       <div className={styles.periods}>
         <Segmented
+          data-sx-feature="home_outcome_tiles_period"
+          telemetryValues={{ "1": "days_1", "7": "days_7", "30": "days_30" }}
           label="Period"
           value={String(period) as "1" | "7" | "30"}
           onChange={(next) => onPeriod(Number(next) as Period)}
@@ -500,6 +502,7 @@ export function OutcomeTiles({
             const Icon = TILE_LOOK[key].icon;
             return (
               <button
+                data-sx-feature="home_outcome_tiles_slider"
                 key={key}
                 type="button"
                 className={styles.tile}
@@ -549,6 +552,7 @@ export function OutcomeTiles({
         <OutcomesSkeleton />
       )}
       <Sheet
+        data-sx-feature="home_outcomes_detail_sheet"
         open={opened !== undefined}
         onClose={() => setOpen(null)}
         title={opened?.label ?? "Outcome"}
@@ -557,7 +561,11 @@ export function OutcomeTiles({
         }
         footer={
           opened ? (
-            <Link className={styles.sheetAction} href={opened.link.href}>
+            <Link
+              data-sx-feature="home_outcomes_detail_open"
+              className={styles.sheetAction}
+              href={opened.link.href}
+            >
               {opened.link.label}
               <ChevronRight size={16} aria-hidden="true" />
             </Link>
@@ -606,7 +614,10 @@ function TileDetail({ tile, data }: { tile: TileSpec; data: TileData }) {
             <ol className={styles.sellers}>
               {ranked.map((each) => (
                 <li key={each.person_id}>
-                  <Link href={`/organisation/people/${each.person_id}`}>
+                  <Link
+                    data-sx-feature="home_outcome_tiles_organisation_open"
+                    href={`/organisation/people/${each.person_id}`}
+                  >
                     <Avatar name={each.name} size={30} />
                     <span>{each.name}</span>
                     <strong>{sellerWords(each)}</strong>

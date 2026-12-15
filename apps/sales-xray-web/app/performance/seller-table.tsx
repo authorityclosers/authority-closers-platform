@@ -189,6 +189,7 @@ export function SellerTable({
       <div className={styles.tableHead}>
         <h2 id="sellers-title">Each seller</h2>
         <button
+          data-sx-feature="performance_seller_table_export"
           type="button"
           className={styles.export}
           onClick={() => save(exportCsv(rows), file)}
@@ -199,6 +200,17 @@ export function SellerTable({
       </div>
       <div className={styles.sortPicker}>
         <Picker
+          data-sx-feature="performance_seller_table_sort_sellers_by"
+          sxKeys={[
+            "name",
+            "tried",
+            "connected",
+            "talk",
+            "follow_ups",
+            "won",
+            "gap",
+            "unrecorded",
+          ]}
           title="Sort sellers by"
           label="Sort:"
           value={sort.key}
@@ -215,7 +227,11 @@ export function SellerTable({
         <thead>
           <tr>
             <th scope="col" aria-sort={order("name")}>
-              <button type="button" onClick={() => by("name")}>
+              <button
+                data-sx-feature="performance_seller_table_seller"
+                type="button"
+                onClick={() => by("name")}
+              >
                 Seller
                 <Arrow on={sort.key === "name"} down={sort.down} />
               </button>
@@ -223,6 +239,7 @@ export function SellerTable({
             {FIGURES.map((item) => (
               <th key={item.key} scope="col" aria-sort={order(item.key)}>
                 <button
+                  data-sx-feature="performance_seller_table_title"
                   type="button"
                   title={item.title}
                   onClick={() => by(item.key)}
@@ -239,6 +256,7 @@ export function SellerTable({
             <tr key={seller.person_id} data-seller={seller.person_id}>
               <th scope="row">
                 <button
+                  data-sx-feature="performance_seller_table_open"
                   type="button"
                   className={styles.sellerName}
                   onClick={() => onOpen(seller)}
@@ -262,6 +280,7 @@ export function SellerTable({
         {rows.map((seller) => (
           <li key={seller.person_id}>
             <button
+              data-sx-feature="performance_seller_table_open"
               type="button"
               className={styles.sellerCard}
               onClick={() => onOpen(seller)}

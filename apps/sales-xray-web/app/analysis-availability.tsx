@@ -61,7 +61,12 @@ export function AnalysisAvailability({
           "",
         )}
       </p>
-      <a href="mailto:admin@authorityclosers.com">Contact the AC team</a>
+      <a
+        data-sx-feature="analysis_availability_contact_the_ac_team"
+        href="mailto:admin@authorityclosers.com"
+      >
+        Contact the AC team
+      </a>
     </aside>
   ) : null;
 }

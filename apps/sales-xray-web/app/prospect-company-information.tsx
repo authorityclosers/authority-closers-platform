@@ -31,7 +31,12 @@ export function CompanyInformation({
             : "Company"}
         </p>
         {company.can_confirm && !company.confirmed_at && onConfirm && (
-          <button type="button" disabled={saving} onClick={onConfirm}>
+          <button
+            data-sx-feature="prospect_company_information_confirm_company"
+            type="button"
+            disabled={saving}
+            onClick={onConfirm}
+          >
             Confirm company
           </button>
         )}
@@ -58,6 +63,7 @@ export function CompanyInformation({
             {company.people.map((person) => (
               <li key={person.prospect_id}>
                 <Link
+                  data-sx-feature="prospect_company_information_profile"
                   className={styles.profileLink}
                   prefetch={false}
                   href={`/prospects/${person.prospect_id}`}

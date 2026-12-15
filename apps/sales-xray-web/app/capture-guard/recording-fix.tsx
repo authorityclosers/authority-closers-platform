@@ -15,6 +15,7 @@ import styles from "./capture-guard.module.css";
 export function RecordingFix({ label }: { label: string }) {
   return (
     <button
+      data-sx-feature="capture_guard_recording_fix"
       type="button"
       className={styles.fix}
       onClick={(event) => {

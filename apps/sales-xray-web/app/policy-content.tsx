@@ -360,11 +360,15 @@ function Linked({ text }: { text: string }) {
         index % 2 === 0 ? (
           part
         ) : part.includes("@") ? (
-          <a key={index} href={`mailto:${part}`}>
+          <a
+            data-sx-feature="policy_content_email_open"
+            key={index}
+            href={`mailto:${part}`}
+          >
             <EmailText address={part} />
           </a>
         ) : (
-          <a key={index} href={part}>
+          <a data-sx-feature="policy_content_link_open" key={index} href={part}>
             {part}
           </a>
         ),
@@ -424,7 +428,10 @@ function ContactDetails() {
           <div>
             <dt>Email</dt>
             <dd>
-              <a href="mailto:admin@authorityclosers.com">
+              <a
+                data-sx-feature="policy_content_link_open"
+                href="mailto:admin@authorityclosers.com"
+              >
                 <EmailText address="admin@authorityclosers.com" />
               </a>
             </dd>
@@ -432,9 +439,19 @@ function ContactDetails() {
           <div>
             <dt>Phone</dt>
             <dd>
-              <a href="tel:+919156281682">+91 91562 81682</a>
+              <a
+                data-sx-feature="policy_content_option_91_91562_81682"
+                href="tel:+919156281682"
+              >
+                +91 91562 81682
+              </a>
               {" · "}
-              <a href="tel:+918668515406">+91 86685 15406</a>
+              <a
+                data-sx-feature="policy_content_option_91_86685_15406"
+                href="tel:+918668515406"
+              >
+                +91 86685 15406
+              </a>
             </dd>
           </div>
         </dl>
@@ -457,7 +474,11 @@ export function PolicyPage({
   return (
     <main className={styles.page} data-policy-page={slug}>
       <header className={styles.top}>
-        <Link className={styles.brand} href="/">
+        <Link
+          data-sx-feature="policy_content_sales_x_ray"
+          className={styles.brand}
+          href="/"
+        >
           Sales X-Ray
         </Link>
       </header>

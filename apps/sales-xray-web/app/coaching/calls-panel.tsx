@@ -142,6 +142,9 @@ export function CallsPanel({
               <label className={`${kitStyles.field} ${styles.callSearch}`}>
                 <span className={styles.srOnly}>{CALLS.findCall}</span>
                 <input
+                  data-sx-feature="coaching_calls_search"
+                  data-sx-search=""
+                  data-sx-results={shown.length}
                   ref={search}
                   type="search"
                   placeholder={CALLS.findCall}
@@ -156,6 +159,8 @@ export function CallsPanel({
             ) : null}
             {canFilter ? (
               <Segmented
+                data-sx-feature="coaching_calls_filter"
+                telemetryValues={["all", "skill"]}
                 label={CALLS.filter}
                 value={filtered ? "skill" : "all"}
                 onChange={(next) => {
@@ -171,6 +176,8 @@ export function CallsPanel({
             ) : null}
             {filtered && canCompare ? (
               <Picker
+                data-sx-feature="coaching_calls_finding"
+                sxKeys={["all", "suggested", "no_suggestion"]}
                 title={CALLS.finding}
                 ariaLabel={CALLS.finding}
                 className={styles.callFinding}
@@ -192,6 +199,7 @@ export function CallsPanel({
             </span>
             {query ? (
               <button
+                data-sx-feature="coaching_calls_clear_search"
                 type="button"
                 className={kitStyles.button}
                 onClick={() => {
@@ -219,6 +227,7 @@ export function CallsPanel({
             <List label={they ? THEIR.recentCalls : CALLS.label}>
               {shown.map((call) => (
                 <Row
+                  data-sx-feature="coaching_calls_row"
                   key={call.submission_id}
                   icon={<PhoneCall size={15} aria-hidden="true" />}
                   title={
@@ -259,6 +268,7 @@ export function CallsPanel({
                         <ChevronRight size={15} aria-hidden="true" />
                       ) : (
                         <Link
+                          data-sx-feature="coaching_calls_report"
                           className={kitStyles.button}
                           href={`/analysis/calls/${call.submission_id}`}
                           prefetch={false}
@@ -282,6 +292,7 @@ export function CallsPanel({
         </div>
         {shown.length > 3 ? (
           <button
+            data-sx-feature="coaching_calls_expanded"
             type="button"
             className={`${kitStyles.button} ${styles.moreCalls}`}
             data-many={shown.length > 8 ? "" : undefined}

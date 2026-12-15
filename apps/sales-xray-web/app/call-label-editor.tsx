@@ -211,6 +211,7 @@ export function CallLabelEditor({
       </label>
       <div className={styles.row}>
         <input
+          data-sx-feature="report_label_editor_draft"
           ref={input}
           id={inputId}
           className={styles.input}
@@ -225,6 +226,8 @@ export function CallLabelEditor({
           disabled={busy === "saving"}
         />
         <button
+          data-sx-feature="report_label_editor_save"
+          data-sx-kind="submit"
           type="submit"
           className={styles.primary}
           disabled={!!busy || !checked.ok || unchanged || writeBlocked}
@@ -232,6 +235,7 @@ export function CallLabelEditor({
           {busy === "saving" ? "Saving…" : "Save"}
         </button>
         <button
+          data-sx-feature="report_label_editor_cancel"
           type="button"
           className={styles.secondary}
           disabled={busy === "saving"}
@@ -247,6 +251,7 @@ export function CallLabelEditor({
       </p>
       {current.displayName && gate !== "unavailable" ? (
         <button
+          data-sx-feature="report_label_editor_clear_name"
           type="button"
           className={styles.link}
           disabled={!!busy || writeBlocked}
@@ -264,6 +269,7 @@ export function CallLabelEditor({
           {problem.message}{" "}
           {gate === "conflict" || gate === "uncertain" ? (
             <button
+              data-sx-feature="report_label_editor_refresh"
               type="button"
               className={styles.link}
               disabled={!!busy}
@@ -293,6 +299,7 @@ export function RenameCallButton({
 }) {
   return (
     <button
+      data-sx-feature="report_label_editor_rename_call"
       type="button"
       className={styles.trigger}
       aria-label={`Rename call: ${callTitle}`}

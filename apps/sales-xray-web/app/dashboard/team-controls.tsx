@@ -19,6 +19,7 @@
  * 1 Nov 2026).
  */
 
+import { controlChoiceValue } from "../ui/kit";
 import {
   AlarmClock,
   BellRing,
@@ -131,6 +132,7 @@ function Toggle({
 }) {
   return (
     <button
+      data-sx-feature="home_team_controls_toggle"
       type="button"
       role="switch"
       aria-checked={on}
@@ -213,6 +215,20 @@ function HoursDetail({
       <div className={styles.days} role="group" aria-label="Work days">
         {DAYS.map((name, index) => (
           <button
+            data-sx-feature="home_work_hours_day_toggle"
+            data-sx-kind="toggle"
+            data-sx-value={controlChoiceValue(
+              {
+                "0": "mon",
+                "1": "tue",
+                "2": "wed",
+                "3": "thu",
+                "4": "fri",
+                "5": "sat",
+                "6": "sun",
+              },
+              String(index),
+            )}
             key={name}
             type="button"
             aria-pressed={days.includes(index)}
@@ -231,6 +247,7 @@ function HoursDetail({
       </div>
       <Row label="Starts">
         <input
+          data-sx-feature="home_team_controls_work_starts"
           type="time"
           className={styles.time}
           value={start}
@@ -240,6 +257,7 @@ function HoursDetail({
       </Row>
       <Row label="Ends">
         <input
+          data-sx-feature="home_team_controls_work_ends"
           type="time"
           className={styles.time}
           value={end}
@@ -270,6 +288,8 @@ function HoursDetail({
           },
         ].map((option) => (
           <button
+            data-sx-feature="home_team_controls_pause"
+            data-sx-kind="change"
             key={option.title}
             type="button"
             role="radio"
@@ -289,6 +309,7 @@ function HoursDetail({
         <Row key={index} label={index === 0 ? "Lunch" : "Break"}>
           <span className={styles.span}>
             <input
+              data-sx-feature="home_work_hours_break_start"
               type="time"
               className={styles.time}
               value={gap.start}
@@ -305,6 +326,7 @@ function HoursDetail({
             />
             <span aria-hidden="true">–</span>
             <input
+              data-sx-feature="home_work_hours_break_end"
               type="time"
               className={styles.time}
               value={gap.end}
@@ -318,6 +340,7 @@ function HoursDetail({
               }
             />
             <button
+              data-sx-feature="home_work_hours_break_remove"
               type="button"
               className={styles.remove}
               aria-label={`Remove break ${index + 1}`}
@@ -332,6 +355,7 @@ function HoursDetail({
       ))}
       {breaks.length < 3 ? (
         <button
+          data-sx-feature="home_team_controls_add_a_break"
           type="button"
           className={styles.add}
           onClick={() =>
@@ -343,6 +367,7 @@ function HoursDetail({
         </button>
       ) : null}
       <button
+        data-sx-feature="home_work_hours_save"
         type="button"
         className={styles.save}
         disabled={!valid || busy}
@@ -411,6 +436,17 @@ function FirstCallDetail({
       >
         {LIMITS.map((minutes) => (
           <button
+            data-sx-feature="home_first_response_target_select"
+            data-sx-value={controlChoiceValue(
+              {
+                "5": "minutes_5",
+                "10": "minutes_10",
+                "15": "minutes_15",
+                "30": "minutes_30",
+              },
+              String(minutes),
+            )}
+            data-sx-kind="change"
             key={minutes}
             type="button"
             role="radio"
@@ -471,6 +507,7 @@ function NudgesDetail({
               <li key={rep.person_id}>
                 {displayName(rep.name)}
                 <button
+                  data-sx-feature="home_nudges_resume_seller"
                   type="button"
                   aria-label={`Nudge ${displayName(rep.name)} again`}
                   disabled={busy}
@@ -488,6 +525,7 @@ function NudgesDetail({
             {others.length ? (
               <li>
                 <button
+                  data-sx-feature="home_team_controls_pick_a_seller"
                   type="button"
                   className={styles.add}
                   aria-expanded={picking}
@@ -504,6 +542,7 @@ function NudgesDetail({
               {others.map((rep) => (
                 <li key={rep.person_id}>
                   <button
+                    data-sx-feature="home_team_controls_picking"
                     type="button"
                     disabled={busy}
                     onClick={() => {
@@ -568,6 +607,7 @@ function AlertsDetail({
       {sla && !live ? (
         <p className={styles.hint}>
           <button
+            data-sx-feature="home_team_controls_set_a_first_call"
             type="button"
             className={styles.hintLink}
             onClick={onFirstCall}
@@ -663,6 +703,7 @@ export function TeamControls() {
   return (
     <>
       <button
+        data-sx-feature="home_team_controls"
         type="button"
         className={styles.gear}
         aria-haspopup="dialog"
@@ -677,12 +718,14 @@ export function TeamControls() {
         <span className={styles.gearWord}>Controls</span>
       </button>
       <Sheet
+        data-sx-feature="home_team_controls_sheet"
         open={open}
         onClose={close}
         title={card ? TITLES[card] : "Team controls"}
         lead={
           card ? (
             <button
+              data-sx-feature="home_team_controls_back_to_team_controls"
               type="button"
               className={styles.backIcon}
               aria-label="Back to Team controls"
@@ -721,6 +764,7 @@ export function TeamControls() {
                   {group.items.map((item) => (
                     <li key={item.key}>
                       <button
+                        data-sx-feature="home_team_controls_activate"
                         type="button"
                         className={styles.card}
                         data-control={item.key}

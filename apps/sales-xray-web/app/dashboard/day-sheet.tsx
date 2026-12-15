@@ -68,6 +68,7 @@ function Calendar({
     <div className={styles.calendar}>
       <div className={styles.monthRow}>
         <button
+          data-sx-feature="home_day_previous_month"
           type="button"
           className={styles.step}
           onClick={() => go(-1)}
@@ -78,6 +79,7 @@ function Calendar({
         </button>
         <strong aria-live="polite">{MONTH.format(first)}</strong>
         <button
+          data-sx-feature="home_day_next_month"
           type="button"
           className={styles.step}
           onClick={() => go(1)}
@@ -102,6 +104,7 @@ function Calendar({
           const out = day > today || day < oldest;
           return (
             <button
+              data-sx-feature="home_day_day_open"
               key={day}
               type="button"
               className={styles.day}
@@ -153,6 +156,7 @@ export function DaySheet({
   };
   return (
     <Sheet
+      data-sx-feature="home_day_pick_a_day_sheet"
       open={open}
       onClose={onClose}
       title="Pick a day"
@@ -160,6 +164,7 @@ export function DaySheet({
     >
       <div className={styles.quick}>
         <button
+          data-sx-feature="home_day_today"
           type="button"
           className={styles.quickDay}
           aria-pressed={chosen === today}
@@ -168,6 +173,7 @@ export function DaySheet({
           Today
         </button>
         <button
+          data-sx-feature="home_day_yesterday"
           type="button"
           className={styles.quickDay}
           aria-pressed={chosen === yesterday}

@@ -760,6 +760,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               </p>
               <div className={styles.inlineActions}>
                 <button
+                  data-sx-feature="welcome_setup_flow_try_again"
                   type="button"
                   className={styles.primary}
                   onClick={() => {
@@ -769,7 +770,11 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                 >
                   Try again
                 </button>
-                <Link className={styles.secondary} href="/">
+                <Link
+                  data-sx-feature="welcome_setup_flow_go_to_home"
+                  className={styles.secondary}
+                  href="/"
+                >
                   Go to Home
                 </Link>
               </div>
@@ -821,6 +826,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
         <div className={styles.topRow}>
           {index > 0 ? (
             <button
+              data-sx-feature="welcome_setup_flow_back"
               type="button"
               className={styles.iconButton}
               aria-label="Back"
@@ -835,6 +841,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
             </span>
           )}
           <button
+            data-sx-feature="welcome_setup_flow_exit"
             type="button"
             className={styles.skip}
             disabled={busy}
@@ -919,6 +926,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
           </div>
           <footer className={styles.actions}>
             <button
+              data-sx-feature="welcome_setup_flow_start"
               type="button"
               className={styles.primary}
               disabled={busy}
@@ -957,6 +965,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
             Business name
           </label>
           <input
+            data-sx-feature="welcome_setup_flow_your_business_name"
             id={nameId}
             className={styles.input}
             value={created ?? orgName}
@@ -981,7 +990,13 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                 : "Use the name your customers know.")}
           </p>
           <footer className={styles.actions}>
-            <button type="submit" className={styles.primary} disabled={busy}>
+            <button
+              data-sx-feature="welcome_setup_flow_create_my_business"
+              data-sx-kind="submit"
+              type="submit"
+              className={styles.primary}
+              disabled={busy}
+            >
               {busy ? (
                 <LoaderCircle
                   className={styles.spin}
@@ -1016,6 +1031,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                   return (
                     <li key={item.id}>
                       <button
+                        data-sx-feature="welcome_setup_flow_picked"
                         type="button"
                         className={styles.kind}
                         aria-pressed={on}
@@ -1044,6 +1060,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
           ) : null}
           <footer className={styles.actions}>
             <button
+              data-sx-feature="welcome_setup_flow_apply_stages"
               type="button"
               className={styles.primary}
               disabled={busy || !picked}
@@ -1059,6 +1076,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               {picked ? "Use these stages" : "Pick one to continue"}
             </button>
             <button
+              data-sx-feature="welcome_business_name_skip"
               type="button"
               className={styles.secondary}
               disabled={busy}
@@ -1120,6 +1138,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                 Your role
               </label>
               <input
+                data-sx-feature="welcome_setup_flow_for_example_site_visit"
                 id={roleId}
                 className={styles.input}
                 value={roleWords}
@@ -1143,6 +1162,8 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
           </p>
           <footer className={styles.actions}>
             <button
+              data-sx-feature="welcome_setup_flow_pick_one_to_continue"
+              data-sx-kind="submit"
               type="submit"
               className={styles.primary}
               disabled={busy || !role}
@@ -1157,6 +1178,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               {role ? "Save my role" : "Pick one to continue"}
             </button>
             <button
+              data-sx-feature="welcome_business_type_skip"
               type="button"
               className={styles.secondary}
               disabled={busy}
@@ -1182,6 +1204,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
             {/* Tap the picture to choose one: the gallery only, no camera,
                 as in Profile. */}
             <button
+              data-sx-feature="welcome_setup_flow_photo"
               type="button"
               className={styles.photoButton}
               aria-label={me?.avatarUrl ? "Change your photo" : "Add a photo"}
@@ -1200,6 +1223,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
           </div>
           <div className={styles.inlineActions}>
             <button
+              data-sx-feature="welcome_photo_picker_open"
               type="button"
               className={styles.secondary}
               disabled={busy}
@@ -1217,6 +1241,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               {me?.avatarUrl ? "Change photo" : "Choose a photo"}
             </button>
             <button
+              data-sx-feature="welcome_setup_flow_choose_a_character"
               type="button"
               className={styles.secondary}
               disabled={busy}
@@ -1227,6 +1252,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
             </button>
           </div>
           <input
+            data-sx-feature="welcome_photo_file_choose"
             ref={photoPicker}
             className={styles.picker}
             type="file"
@@ -1256,6 +1282,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
           )}
           <footer className={styles.actions}>
             <button
+              data-sx-feature="welcome_setup_flow_advance"
               type="button"
               className={me?.avatarUrl ? styles.primary : styles.secondary}
               disabled={busy}
@@ -1283,6 +1310,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
             Email addresses
           </label>
           <textarea
+            data-sx-feature="welcome_setup_flow_name_company_com_another"
             id={teamId}
             className={styles.input}
             rows={3}
@@ -1316,6 +1344,8 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
           ) : null}
           <footer className={styles.actions}>
             <button
+              data-sx-feature="welcome_setup_flow_send_invite"
+              data-sx-kind="submit"
               type="submit"
               className={styles.primary}
               disabled={busy || !inviteEmails(inviteText).valid.length}
@@ -1333,6 +1363,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               })()}
             </button>
             <button
+              data-sx-feature="welcome_setup_flow_go"
               type="button"
               className={styles.secondary}
               disabled={busy}
@@ -1386,6 +1417,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
           ) : null}
           <footer className={styles.actions}>
             <button
+              data-sx-feature="welcome_setup_flow_exit"
               type="button"
               className={styles.primary}
               onClick={() => exit("done", firstAction.href)}
@@ -1394,6 +1426,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
             </button>
             {path === "solo" ? null : (
               <button
+                data-sx-feature="welcome_setup_flow_analyse_a_call_instead"
                 type="button"
                 className={styles.secondary}
                 onClick={() => exit("done", newCallHref("/"))}
@@ -1490,6 +1523,7 @@ function WorkspaceStep({
       </div>
       <footer className={styles.actions}>
         <button
+          data-sx-feature="welcome_setup_flow_invite"
           type="button"
           className={styles.primary}
           disabled={busy || !current}
@@ -1524,6 +1558,8 @@ function Choice({
 }) {
   return (
     <button
+      data-sx-feature="welcome_setup_flow_pick"
+      data-sx-kind="change"
       type="button"
       role="radio"
       aria-checked={on}

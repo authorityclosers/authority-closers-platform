@@ -157,6 +157,7 @@ export function Moments({
       ) : null}
       {model.moments.length > model.topMoments.length ? (
         <button
+          data-sx-feature="report_moments_all"
           type="button"
           className={styles.more}
           aria-expanded={all}

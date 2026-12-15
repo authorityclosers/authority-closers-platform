@@ -7,6 +7,7 @@
  * choices as the family's own check boxes. It edits a draft; the page's one
  * Save sends it with the same payload as before (`saveWorkHours`).
  */
+import { controlChoiceValue } from "../../ui/kit";
 import { Check } from "lucide-react";
 import type { WorkHours } from "../../leads/leads-client";
 import card from "./lead-split.module.css";
@@ -115,6 +116,7 @@ function Box({
   return (
     <label className={styles.check}>
       <input
+        data-sx-feature="org_setup_work_hours_enter"
         type="checkbox"
         checked={checked}
         disabled={disabled}
@@ -143,6 +145,7 @@ function Time({
     <label className={styles.time}>
       <span>{label}</span>
       <input
+        data-sx-feature="org_setup_work_hours_enter"
         type="time"
         value={value}
         disabled={disabled}
@@ -183,6 +186,7 @@ export function WorkHoursCard({
         </h3>
         {draft.set && current?.days?.length ? (
           <button
+            data-sx-feature="org_setup_work_hours_clear"
             type="button"
             className={styles.quiet}
             disabled={disabled}
@@ -201,6 +205,20 @@ export function WorkHoursCard({
           <div className={styles.days} role="group" aria-label="Work days">
             {DAYS.map((label, day) => (
               <button
+                data-sx-feature="org_work_hours_day_toggle"
+                data-sx-kind="toggle"
+                data-sx-value={controlChoiceValue(
+                  {
+                    "0": "mon",
+                    "1": "tue",
+                    "2": "wed",
+                    "3": "thu",
+                    "4": "fri",
+                    "5": "sat",
+                    "6": "sun",
+                  },
+                  String(day),
+                )}
                 key={label}
                 type="button"
                 aria-pressed={draft.days.includes(day)}
@@ -277,6 +295,7 @@ export function WorkHoursCard({
             Not set: leads go out any time and every minute counts.
           </p>
           <button
+            data-sx-feature="org_setup_work_hours_set_work_hours"
             type="button"
             className={styles.outline}
             disabled={disabled}

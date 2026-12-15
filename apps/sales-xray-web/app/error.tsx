@@ -39,11 +39,20 @@ export default function ScreenError({
           another ring.
         </p>
         <div className={styles.actions}>
-          <button type="button" className={styles.primary} onClick={reset}>
+          <button
+            data-sx-feature="shell_error_main_ring_again"
+            type="button"
+            className={styles.primary}
+            onClick={reset}
+          >
             <PhoneCall size={18} aria-hidden="true" />
             Ring again
           </button>
-          <Link className={styles.secondary} href="/dashboard">
+          <Link
+            data-sx-feature="shell_error_main_back_to_home"
+            className={styles.secondary}
+            href="/dashboard"
+          >
             <House size={18} aria-hidden="true" />
             Back to Home
           </Link>

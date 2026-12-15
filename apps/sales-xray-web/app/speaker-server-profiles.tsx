@@ -429,6 +429,7 @@ export function SpeakerServerProfiles({
             <>
               {" "}
               <ActionButton
+                data-sx-feature="report_speaker_profile_edit"
                 variant="quiet"
                 onClick={() => setRetry((n) => n + 1)}
               >
@@ -441,7 +442,11 @@ export function SpeakerServerProfiles({
       {validCall && map && !map.available && (
         <div className={styles.mapNotice}>
           <span>Speaker names not set yet.</span>
-          <ActionButton variant="quiet" onClick={() => setRetry((n) => n + 1)}>
+          <ActionButton
+            data-sx-feature="report_speaker_profile_edit"
+            variant="quiet"
+            onClick={() => setRetry((n) => n + 1)}
+          >
             Reload speaker details
           </ActionButton>
         </div>
@@ -464,6 +469,7 @@ export function SpeakerServerProfiles({
         >
           {folded ? (
             <button
+              data-sx-feature="speaker_server_profiles_main_check_speakers"
               type="button"
               className={styles.detectedPill}
               onClick={() => setOpenFor(callId)}
@@ -482,6 +488,7 @@ export function SpeakerServerProfiles({
                 : "Did we get the speakers right?"}
             </p>
             <button
+              data-sx-feature="speaker_server_profiles_main_check"
               type="button"
               className={styles.detectedCheck}
               onClick={() => setOpenFor(callId)}
@@ -489,6 +496,7 @@ export function SpeakerServerProfiles({
               Check
             </button>
             <button
+              data-sx-feature="speaker_server_profiles_main_not_now"
               type="button"
               className={styles.detectedClose}
               aria-label="Not now"
@@ -517,6 +525,7 @@ export function SpeakerServerProfiles({
                   />
                   {changing ? (
                     <input
+                      data-sx-feature="speaker_server_profiles_main_rename"
                       className={styles.detectedName}
                       value={profile.name}
                       placeholder={`Speaker ${voice + 1}`}
@@ -538,6 +547,7 @@ export function SpeakerServerProfiles({
                     >
                       {CARD_ROLES.map((role) => (
                         <button
+                          data-sx-feature="speaker_server_profiles_main_choose"
                           key={role}
                           type="button"
                           aria-pressed={profile.role === role}
@@ -563,6 +573,7 @@ export function SpeakerServerProfiles({
           ) : null}
           <div className={styles.detectedActions}>
             <button
+              data-sx-feature="speaker_server_profiles_main_save"
               type="button"
               className={styles.detectedPrimary}
               disabled={saving}
@@ -575,6 +586,7 @@ export function SpeakerServerProfiles({
               {saving ? "Saving…" : changing ? "Save" : "Confirm"}
             </button>
             <button
+              data-sx-feature="speaker_server_profiles_main_changing"
               type="button"
               className={styles.detectedSecondary}
               disabled={saving}

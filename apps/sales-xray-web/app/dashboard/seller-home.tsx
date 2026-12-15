@@ -65,6 +65,7 @@ import { AddTaskSheet } from "../leads/add-task-sheet";
 import { useTasksChanged } from "../leads/tasks-changed";
 import { forWhom } from "../leads/tasks-view";
 import { useRowGestures } from "../leads/gestures";
+import { trackControlGesture } from "../telemetry-controls";
 import {
   CallRows,
   outcomeLine,
@@ -394,7 +395,11 @@ function Head({
 
 function SeeAll({ href }: { href: string }) {
   return (
-    <Link className={styles.seeAll} href={href}>
+    <Link
+      data-sx-feature="home_seller_see_all"
+      className={styles.seeAll}
+      href={href}
+    >
       See all
       <ArrowRight size={16} aria-hidden="true" />
     </Link>
@@ -440,6 +445,7 @@ export function PendingAction({
           {`${waiting.length} ${waiting.length === 1 ? "reminder" : "reminders"}`}
         </span>
         <button
+          data-sx-feature="home_seller_close_this_reminder"
           type="button"
           className={styles.pendingClose}
           aria-label="Close this reminder"
@@ -459,6 +465,7 @@ export function PendingAction({
           2026: "1 reminder" and one name took three rows): the title and its
           count, then who and when beside what a tap does. */}
       <button
+        data-sx-feature="home_seller_finish"
         type="button"
         className={styles.pendingGo}
         aria-label={`Complete call activity: ${displayName(call.name)}`}
@@ -499,11 +506,17 @@ export function SideBlock({
   return (
     <>
       <div className={styles.sideWrap}>
-        <SideSelector value={side} onChange={onSide} tone="home" />
+        <SideSelector
+          data-sx-feature="home_seller_side"
+          value={side}
+          onChange={onSide}
+          tone="home"
+        />
         {waiting > 0 && own ? (
           // owner 15 Nov: no extra row under the pills (it jumped on every
           // switch); the waiting inbound leads are a count on the Inbound pill.
           <Link
+            data-sx-feature="home_seller_side_badge"
             className={styles.sideBadge}
             href={leadsHref("inbound", { view: "to_call", step: "new" })}
             aria-label={`${waiting} new inbound ${waiting === 1 ? "lead" : "leads"} waiting`}
@@ -522,7 +535,12 @@ export function SideBlock({
 function SideWait({ side }: { side: Side }) {
   return (
     <div className={styles.sideWait} aria-hidden="true" inert>
-      <SideSelector value={side} onChange={() => {}} tone="home" />
+      <SideSelector
+        data-sx-feature="home_seller_lead_side"
+        value={side}
+        onChange={() => {}}
+        tone="home"
+      />
     </div>
   );
 }
@@ -720,7 +738,12 @@ export function NextCall({
   const go = useGo();
   const here = useHomeLead();
   const { bind } = useRowGestures({
-    onHold: lead ? () => setHeld(true) : undefined,
+    onHold: lead
+      ? () => {
+          trackControlGesture("home_next_call_hold", { kind: "long_press" });
+          setHeld(true);
+        }
+      : undefined,
   });
   // One who rang and wasn't reached comes first, and says so, as on Leads
   // (Leads 2, 1 Nov 2026: a missed call not yet returned is To Call's first row).
@@ -820,7 +843,12 @@ export function NextCall({
             <p className={styles.nextWhy}>
               Your numbers show again once they do.
             </p>
-            <button type="button" className={styles.tonal} onClick={retryHome}>
+            <button
+              data-sx-feature="home_next_call_retry"
+              type="button"
+              className={styles.tonal}
+              onClick={retryHome}
+            >
               <RotateCw size={18} aria-hidden="true" />
               Try again
             </button>
@@ -831,6 +859,7 @@ export function NextCall({
               {initials(name)}
             </span>
             <Link
+              data-sx-feature="home_seller_next_name"
               className={styles.nextName}
               href={`/leads?lead=${lead.lead_id}`}
               onClick={(event) => {
@@ -880,7 +909,11 @@ export function NextCall({
                 ? "No cold leads to call right now. New ones show here as they come."
                 : "No new leads right now. New ones show here as they come."}
             </p>
-            <Link className={styles.tonal} href={leadsHref(side, {})}>
+            <Link
+              data-sx-feature="home_seller_open_leads"
+              className={styles.tonal}
+              href={leadsHref(side, {})}
+            >
               Open Leads
               <ArrowRight size={18} strokeWidth={2.4} aria-hidden="true" />
             </Link>
@@ -920,6 +953,7 @@ export function NextCall({
           >
             <div className={styles.laterTimes}>
               <button
+                data-sx-feature="home_seller_held"
                 type="button"
                 className={styles.laterTime}
                 onClick={() => {
@@ -935,6 +969,7 @@ export function NextCall({
                     : "Call now"}
               </button>
               <button
+                data-sx-feature="home_seller_open_lead"
                 type="button"
                 className={styles.laterTime}
                 onClick={() => {
@@ -945,6 +980,7 @@ export function NextCall({
                 Open lead
               </button>
               <button
+                data-sx-feature="home_seller_later"
                 type="button"
                 className={styles.laterTime}
                 onClick={() => {
@@ -1064,7 +1100,12 @@ export function TodayTasks({
       {failed ? (
         <p className={styles.quiet} role="alert">
           Tasks didn&apos;t load.{" "}
-          <button type="button" className={styles.retry} onClick={onRetry}>
+          <button
+            data-sx-feature="home_tasks_retry"
+            type="button"
+            className={styles.retry}
+            onClick={onRetry}
+          >
             Try again
           </button>
         </p>
@@ -1097,6 +1138,7 @@ export function TodayTasks({
                 {/* A 44 px target around the box (QA, 31 Oct 2026). */}
                 <label className={styles.check}>
                   <input
+                    data-sx-feature="home_seller_done"
                     type="checkbox"
                     aria-label={`Done: ${task.title}`}
                     checked={task.status === "done"}
@@ -1109,6 +1151,7 @@ export function TodayTasks({
                 {/* The task opens its lead (or Tasks); only the box ticks
                     it done, so a tap on the words never does. */}
                 <Link
+                  data-sx-feature="home_task_lead_open"
                   className={`${styles.rowText} ${styles.cardText}`}
                   href={
                     task.lead_id
@@ -1169,6 +1212,7 @@ export function TodayTasks({
       <div className={styles.cardFoot}>
         {canAdd ? (
           <button
+            data-sx-feature="home_seller_add_task"
             type="button"
             className={styles.cardAction}
             onClick={() => setAdding(true)}
@@ -1177,7 +1221,11 @@ export function TodayTasks({
             Add task
           </button>
         ) : null}
-        <Link className={styles.cardAction} href="/leads?tab=tasks">
+        <Link
+          data-sx-feature="home_seller_see_all_tasks"
+          className={styles.cardAction}
+          href="/leads?tab=tasks"
+        >
           See all tasks
           <ChevronRight size={16} aria-hidden="true" />
         </Link>
@@ -1240,6 +1288,7 @@ function AllClear({
       </span>
       {call ? (
         <Link
+          data-sx-feature="home_seller_next"
           className={styles.nextAction}
           href={leadsHref(side, { view: "to_call" })}
         >
@@ -1300,6 +1349,7 @@ function FollowRow({
         {initials(displayName(lead.name))}
       </span>
       <Link
+        data-sx-feature="home_followup_lead_open"
         className={`${styles.rowText} ${styles.cardText}`}
         href={`/leads?lead=${lead.lead_id}`}
       >
@@ -1323,6 +1373,7 @@ function FollowRow({
       <WhenStack at={lead.next_action_at} tone="orange" />
       {/* The call: a round button; a right swipe calls through it too. */}
       <Link
+        data-sx-feature="home_seller_hand_over_lead"
         ref={call}
         className={`${styles.phone} ${styles.followCall}`}
         href={leadsHref(side, {
@@ -1420,6 +1471,7 @@ export function UpcomingFollowUps({
           which are two of its lists (bug report #92). */}
       <div className={styles.cardFoot}>
         <Link
+          data-sx-feature="home_seller_see_all_follow_ups"
           className={styles.cardAction}
           href={leadsHref(side, { view: "follow_ups" })}
         >
@@ -1570,7 +1622,12 @@ export function TodaysList({
             // shows under them only when the words don't already say it.
             title={
               task.lead_id ? (
-                <Link href={`/leads?lead=${task.lead_id}`}>{task.title}</Link>
+                <Link
+                  data-sx-feature="home_seller_title"
+                  href={`/leads?lead=${task.lead_id}`}
+                >
+                  {task.title}
+                </Link>
               ) : (
                 task.title
               )
@@ -1619,6 +1676,7 @@ export function TodaysList({
           }
           title={
             <Link
+              data-sx-feature="home_seller_leads_open"
               href={`/leads?lead=${lead.lead_id}`}
             >{`Call back ${name}`}</Link>
           }
@@ -1656,7 +1714,12 @@ export function TodaysList({
           {failed ? (
             <p className={styles.listQuiet} role="alert">
               Tasks didn&apos;t load.{" "}
-              <button type="button" className={styles.retry} onClick={onRetry}>
+              <button
+                data-sx-feature="home_today_retry"
+                type="button"
+                className={styles.retry}
+                onClick={onRetry}
+              >
                 Try again
               </button>
             </p>
@@ -1733,7 +1796,12 @@ export function RecentCalls({ side = null }: { side?: Side | null }) {
       ) : week.status === "error" ? (
         <p className={styles.quiet} role="alert">
           Calls didn&apos;t load.{" "}
-          <button type="button" className={styles.retry} onClick={retry}>
+          <button
+            data-sx-feature="home_recent_calls_retry"
+            type="button"
+            className={styles.retry}
+            onClick={retry}
+          >
             Try again
           </button>
         </p>
@@ -1850,7 +1918,11 @@ export function TodayPerformance({
     <DoneToday
       id="performance-title"
       end={
-        <Link className={styles.seeAll} href="/growth">
+        <Link
+          data-sx-feature="home_seller_see_details"
+          className={styles.seeAll}
+          href="/growth"
+        >
           See details
           <ChevronRight size={16} aria-hidden="true" />
         </Link>

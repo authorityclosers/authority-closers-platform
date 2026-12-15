@@ -18,6 +18,7 @@
  * or while the global kill is on, so the phone never changes. The words never
  * mention the `?ui=` testing aid.
  */
+import { controlChoiceValue } from "../../ui/kit";
 import { useEffect, useId, useState } from "react";
 
 import { dismissNotice, notify } from "../../notice-center";
@@ -139,6 +140,7 @@ export function LayoutChoice({
         </span>
         {variant === "menu" && here.current === "calm" ? (
           <button
+            data-sx-feature="shell_layout_choice_back_to_classic"
             type="button"
             className={styles.back}
             onClick={() => pick("classic")}
@@ -154,6 +156,9 @@ export function LayoutChoice({
       >
         {LAYOUT_OPTIONS.map((option) => (
           <button
+            data-sx-feature="shell_layout_personal_select"
+            data-sx-value={controlChoiceValue(["classic", "calm"], option.id)}
+            data-sx-kind="change"
             key={option.id}
             type="button"
             role="radio"
@@ -213,6 +218,12 @@ export function TeamLayoutSetting() {
         >
           {TEAM_LAYOUT_OPTIONS.map((option) => (
             <button
+              data-sx-feature="shell_layout_team_select"
+              data-sx-value={controlChoiceValue(
+                ["classic", "calm", "choose"],
+                option.id,
+              )}
+              data-sx-kind="change"
               key={option.id}
               type="button"
               role="radio"

@@ -217,6 +217,7 @@ export function BulkRecordingImport({
               label={folder.folder || "Top-level recordings"}
             >
               <Picker
+                data-sx-feature="bulk_recording_import_main_folders"
                 title={`Member for ${folder.folder || "top-level recordings"}`}
                 ariaLabel={`Member for ${folder.folder || "top-level recordings"}`}
                 value={folders[folder.folder] ?? null}
@@ -245,6 +246,7 @@ export function BulkRecordingImport({
         >
           <label className={styles.consent}>
             <input
+              data-sx-feature="bulk_recording_import_main_consent"
               type="checkbox"
               checked={consent}
               disabled={working}
@@ -262,6 +264,7 @@ export function BulkRecordingImport({
             for a confirmed member in a new preview.
           </p>
           <Button
+            data-sx-feature="bulk_recording_import_main_begin"
             disabled={
               !consent ||
               !policy ||
@@ -276,6 +279,7 @@ export function BulkRecordingImport({
           </Button>
           {working ? (
             <Button
+              data-sx-feature="bulk_recording_import_main_pause"
               onClick={() => {
                 task.current?.abort();
                 setWorking(false);
@@ -375,6 +379,7 @@ function ImportItemActions({
     <div className={actionStyles.actions}>
       {item.submissionId ? (
         <Link
+          data-sx-feature="bulk_recording_import_item_actions_link_open"
           className={actionStyles.callLink}
           href={callHref(item.submissionId)}
           prefetch={false}
@@ -383,7 +388,11 @@ function ImportItemActions({
         </Link>
       ) : null}
       {item.retryAvailable ? (
-        <Button disabled={disabled} onClick={onRetry}>
+        <Button
+          data-sx-feature="bulk_recording_import_item_actions_try_again"
+          disabled={disabled}
+          onClick={onRetry}
+        >
           Try again
         </Button>
       ) : null}

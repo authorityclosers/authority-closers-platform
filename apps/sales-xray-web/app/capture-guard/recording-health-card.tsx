@@ -77,23 +77,33 @@ export function RecordingHealthView({
       {checking ? null : (
         <div className={styles.recActions}>
           {health?.fix === "manual" ? (
-            <Link className={styles.recPrimary} href={newCallHref()}>
+            <Link
+              className={styles.recPrimary}
+              data-sx-feature="capture_guard_recording_health_card_attach_a"
+              href={newCallHref()}
+            >
               Attach a recording
             </Link>
           ) : health?.fix === "uploads" ? (
-            <Link className={styles.recPrimary} href="/settings/call-uploads">
+            <Link
+              className={styles.recPrimary}
+              data-sx-feature="capture_guard_recording_health_card_call_uploads"
+              href="/settings/call-uploads"
+            >
               Call uploads
             </Link>
           ) : (
             <Button
               variant="ghost"
               className={styles.recPrimary}
+              data-sx-feature="capture_guard_recording_health_card_fix"
               onClick={onFix}
             >
               {health?.fix === "folder" ? "Choose folder" : "Check recording"}
             </Button>
           )}
           <Button
+            data-sx-feature="capture_guard_recording_health_card_no_recorder"
             variant="ghost"
             className={styles.recQuiet}
             onClick={() => onNoRecorder(health?.state !== "no_recorder")}

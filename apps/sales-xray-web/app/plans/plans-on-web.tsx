@@ -16,7 +16,11 @@ export function PlansOnWeb() {
           <h2>Your plan</h2>
           {line ? <p className={styles.hint}>{line}</p> : null}
           <div className={styles.actions}>
-            <Link className={styles.primary} href="/settings/plan">
+            <Link
+              data-sx-feature="plans_on_web_see_your_minutes"
+              className={styles.primary}
+              href="/settings/plan"
+            >
               See your minutes
             </Link>
           </div>

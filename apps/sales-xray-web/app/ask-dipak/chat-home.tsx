@@ -591,6 +591,7 @@ export function ChatHome({
         <header className={css.header}>
           {chatMode ? (
             <button
+              data-sx-feature="askdipak_chat_home_back_to_ask_dipak"
               type="button"
               className={css.homeBack}
               onClick={home}
@@ -601,6 +602,7 @@ export function ChatHome({
             </button>
           ) : (
             <button
+              data-sx-feature="askdipak_chat_home_history"
               type="button"
               aria-label="History"
               aria-haspopup="dialog"
@@ -620,6 +622,8 @@ export function ChatHome({
               puts its model picker there (owner, 12 Dec 2026). */}
           <div className={css.modeSwitch}>
             <Segmented
+              data-sx-feature="askdipak_composer_mode"
+              telemetryValues={["chat", "mentor"]}
               label="Ask Dipak mode"
               items={[
                 { key: "chat", label: "Chat" },
@@ -630,6 +634,7 @@ export function ChatHome({
             />
           </div>
           <button
+            data-sx-feature="askdipak_chat_home_new_chat"
             type="button"
             aria-label="New chat"
             onClick={newChat}
@@ -664,6 +669,7 @@ export function ChatHome({
                 <span>2 minutes · one real scenario</span>
               </p>
               <button
+                data-sx-feature="askdipak_chat_home_start"
                 type="button"
                 className={css.challengeGo}
                 onClick={() => go({ kind: "lesson", id: "PB03" })}
@@ -671,6 +677,7 @@ export function ChatHome({
                 Start
               </button>
               <button
+                data-sx-feature="askdipak_chat_home_dismiss_daily_challenge"
                 type="button"
                 className={css.challengeX}
                 aria-label="Dismiss daily challenge"
@@ -685,7 +692,7 @@ export function ChatHome({
             open={more}
             onToggle={(e) => setMore(e.currentTarget.open)}
           >
-            <summary>
+            <summary data-sx-feature="askdipak_chat_home_about_ask_dipak">
               <Info size={20} aria-hidden="true" />
               About Ask Dipak
               <ChevronDown size={18} aria-hidden="true" />
@@ -775,6 +782,7 @@ export function ChatHome({
               <h2>What would you like to ask?</h2>
               <p>Type or speak your sales question below.</p>
               <button
+                data-sx-feature="askdipak_chat_home_history"
                 type="button"
                 onClick={() => {
                   setSavedOnly(false);
@@ -829,6 +837,7 @@ export function ChatHome({
               <p>{error}</p>
               {waiting ? (
                 <button
+                  data-sx-feature="askdipak_chat_home_retry"
                   type="button"
                   disabled={busy}
                   onClick={() =>
@@ -841,6 +850,7 @@ export function ChatHome({
                 </button>
               ) : (
                 <button
+                  data-sx-feature="askdipak_chat_home_retry_loading"
                   type="button"
                   disabled={busy}
                   onClick={() => {
@@ -855,6 +865,7 @@ export function ChatHome({
               )}
               {state.active && (
                 <button
+                  data-sx-feature="askdipak_chat_home_resume_latest_messages"
                   type="button"
                   disabled={busy}
                   onClick={() => void resume(state.active!)}
@@ -866,6 +877,7 @@ export function ChatHome({
           )}
           {!busy && state.pending && !thread?.pending && !error && (
             <button
+              data-sx-feature="askdipak_chat_home_send"
               type="button"
               onClick={() => void send(state.pending!.text, undefined, true)}
             >

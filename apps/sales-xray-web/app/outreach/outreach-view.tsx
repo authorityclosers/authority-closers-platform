@@ -8,6 +8,7 @@
  * it received) or By message. The filters live in the address. A seller's
  * view is their own: the By filter is locked to them.
  */
+import { controlChoiceValue } from "../ui/kit";
 import {
   ChevronDown,
   Handshake,
@@ -174,6 +175,7 @@ export function MessageRow({ touch }: { touch: TouchView }) {
   return (
     <li>
       <Link
+        data-sx-feature="outreach_message_row_message"
         className={styles.messageRow}
         href={`/leads?lead=${encodeURIComponent(touch.lead_id)}`}
         aria-label={`${whatWords(touch)}, to ${to}, by ${touch.by_name}, ${when}`}
@@ -203,7 +205,7 @@ function LeadCard({ row }: { row: OutreachLeadRow }) {
   return (
     <li className={styles.lead}>
       <details className={styles.leadDetails}>
-        <summary>
+        <summary data-sx-feature="outreach_lead_card_no_reply">
           <span className={styles.leadText}>
             <span className={styles.leadName}>{row.name}</span>
             <span className={styles.leadMeta}>
@@ -237,6 +239,7 @@ function LeadCard({ row }: { row: OutreachLeadRow }) {
             <p className={styles.quiet}>Nothing sent in this period.</p>
           )}
           <Link
+            data-sx-feature="outreach_lead_card_open_lead"
             className={styles.openLead}
             href={`/leads?lead=${encodeURIComponent(row.lead_id)}`}
           >
@@ -252,12 +255,14 @@ type Option = { value: string; label: string };
 
 /** A pill that is a native select: the phone's own picker, labelled. */
 function SelectPill({
+  feature,
   label,
   value,
   options,
   onChange,
   locked,
 }: {
+  feature: string;
   label: string;
   value: string;
   options: readonly Option[];
@@ -284,12 +289,29 @@ function SelectPill({
       </span>
       <ChevronDown aria-hidden="true" />
       <select
+        data-sx-feature={feature}
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >
         {options.map((option) => (
-          <option key={option.value} value={option.value}>
+          <option
+            key={option.value}
+            value={option.value}
+            data-sx-value={controlChoiceValue(
+              {
+                "": "all",
+                call: "call",
+                whatsapp: "whatsapp",
+                sms: "sms",
+                email: "email",
+                any: "any",
+                replied: "replied",
+                no_reply: "no_reply",
+              },
+              option.value,
+            )}
+          >
             {option.label}
           </option>
         ))}
@@ -456,6 +478,7 @@ export function OutreachView() {
             <h2 className={styles.heroWords}>Outreach didn&apos;t load</h2>
             <p className={styles.sentence}>{error}</p>
             <button
+              data-sx-feature="outreach_main_try_again"
               type="button"
               className={styles.retry}
               onClick={() => setAttempt((value) => value + 1)}
@@ -483,6 +506,7 @@ export function OutreachView() {
         />
         <div className={styles.selects}>
           <SelectPill
+            feature="outreach_filter_sender"
             label="By"
             value={query.by ?? ""}
             options={byOptions}
@@ -490,12 +514,14 @@ export function OutreachView() {
             onChange={(by) => go({ by: by || null })}
           />
           <SelectPill
+            feature="outreach_filter_channel"
             label="Channel"
             value={query.channel ?? ""}
             options={CHANNEL_OPTIONS}
             onChange={(channel) => go({ channel: channel || null })}
           />
           <SelectPill
+            feature="outreach_filter_replied"
             label="Replied"
             value={query.replied ?? "any"}
             options={REPLIED_OPTIONS}
@@ -504,6 +530,7 @@ export function OutreachView() {
             }
           />
           <button
+            data-sx-feature="outreach_main_past_a_limit"
             type="button"
             className={styles.togglePill}
             aria-pressed={!!query.over}
@@ -560,6 +587,8 @@ export function OutreachView() {
 
       {page && extra.cursor ? (
         <button
+          data-sx-feature="outreach_main_load_more"
+          data-sx-kind="more"
           type="button"
           className={styles.more}
           disabled={loadingMore}

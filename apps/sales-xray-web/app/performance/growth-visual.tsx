@@ -267,6 +267,7 @@ function Tile({
 }) {
   return (
     <Link
+      data-sx-feature="performance_growth_visual_tile"
       href={href}
       className={styles.tile}
       style={step(index)}
@@ -423,6 +424,7 @@ export function PulseTiles({
               return (
                 <li key={seller.person_id}>
                   <button
+                    data-sx-feature="performance_growth_visual_seller"
                     type="button"
                     className={styles.sellerRow}
                     onClick={() => onOpen?.(seller)}

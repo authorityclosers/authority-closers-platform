@@ -34,7 +34,12 @@ type Read = TesterRead | "checking";
 function Begin() {
   return (
     <section className={styles.begin}>
-      <a className={styles.cta} href={SIGN_IN} data-testers-cta="">
+      <a
+        data-sx-feature="settings_testers_begin_cta"
+        className={styles.cta}
+        href={SIGN_IN}
+        data-testers-cta=""
+      >
         {COPY.cta}
       </a>
       <p className={styles.note}>{COPY.ctaNote}</p>
@@ -90,6 +95,7 @@ function JoinForm({
           {COPY.joiningAs} <strong>{me.email}</strong>
         </span>
         <button
+          data-sx-feature="settings_testers_join_form_switch_account"
           type="button"
           className={styles.link}
           onClick={() => void switchAccount()}
@@ -101,6 +107,7 @@ function JoinForm({
       <label className={styles.field}>
         <span>{COPY.phone}</span>
         <input
+          data-sx-feature="settings_testers_join_form_phone_model"
           name="phone_model"
           value={phone}
           onChange={(event) => setPhone(event.target.value)}
@@ -120,6 +127,7 @@ function JoinForm({
               data-on={role === item.key ? "" : undefined}
             >
               <input
+                data-sx-feature="settings_testers_join_form_role"
                 type="radio"
                 name="role"
                 value={item.key}
@@ -134,6 +142,7 @@ function JoinForm({
       <label className={styles.field}>
         <span>{COPY.business}</span>
         <input
+          data-sx-feature="settings_testers_join_form_business"
           name="business"
           value={business}
           onChange={(event) => setBusiness(event.target.value)}
@@ -149,6 +158,8 @@ function JoinForm({
         </p>
       ) : null}
       <button
+        data-sx-feature="settings_testers_join_form_cta"
+        data-sx-kind="submit"
         type="submit"
         className={styles.cta}
         disabled={!ready || busy}
@@ -213,6 +224,7 @@ export function PlaySteps({ email }: { email: string }) {
               <h3>{step.title}</h3>
               <p>{step.text}</p>
               <a
+                data-sx-feature="settings_testers_play_steps_cta"
                 className={step.n === 1 ? styles.cta : styles.secondary}
                 href={step.href}
                 target="_blank"
@@ -227,7 +239,9 @@ export function PlaySteps({ email }: { email: string }) {
         ))}
       </ol>
       <details className={styles.help}>
-        <summary>{COPY.notFoundTitle}</summary>
+        <summary data-sx-feature="settings_testers_play_steps_not_found_title">
+          {COPY.notFoundTitle}
+        </summary>
         <p>{withEmail(COPY.notFoundText, email)}</p>
       </details>
     </div>
@@ -307,7 +321,11 @@ export function TestersPage({ initial = "checking" }: { initial?: Read }) {
       </div>
       <footer className={styles.footer}>
         <span>{COPY.footer}</span>
-        <Link href="/privacy" prefetch={false}>
+        <Link
+          data-sx-feature="settings_testers_main_privacy_open"
+          href="/privacy"
+          prefetch={false}
+        >
           {COPY.privacy}
         </Link>
       </footer>

@@ -137,6 +137,7 @@ export function SeatsPanel({
         <div className={styles.card}>
           <p className={styles.note}>Seats could not be loaded.</p>
           <button
+            data-sx-feature="org_seats_try_again"
             type="button"
             className={styles.chip}
             onClick={() => {
@@ -158,7 +159,12 @@ export function SeatsPanel({
   const share = (value: number) => `${(value / scale) * 100}%`;
   const full = seats.totalSeats > 0 && seats.seatsAvailable === 0;
   const buy = seats.canBuy ? (
-    <Link href={BUY_SEATS_HREF} prefetch={false} className={styles.chip}>
+    <Link
+      data-sx-feature="org_seats_buy_seats"
+      href={BUY_SEATS_HREF}
+      prefetch={false}
+      className={styles.chip}
+    >
       Buy seats
     </Link>
   ) : null;

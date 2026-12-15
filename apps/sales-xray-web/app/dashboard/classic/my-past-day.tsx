@@ -83,6 +83,7 @@ export function PastDayButton({
   return (
     <>
       <button
+        data-sx-feature="home_my_past_day_see_another_day"
         type="button"
         className={styles.pill}
         aria-label="See another day"
@@ -177,6 +178,7 @@ function PastDaySheet({
     : null;
   return (
     <Sheet
+      data-sx-feature="home_my_past_day_sheet"
       open={day !== null}
       onClose={onClose}
       title={day ? `Your day · ${dayName(day)}` : "Your day"}

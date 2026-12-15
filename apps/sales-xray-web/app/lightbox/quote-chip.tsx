@@ -46,6 +46,7 @@ export function QuoteChip({
   const clock = formatClock(startMs);
   return (
     <button
+      data-sx-feature="shell_quote_chip_play"
       type="button"
       className={`${styles.chip} ${className}`}
       data-kind={kind}

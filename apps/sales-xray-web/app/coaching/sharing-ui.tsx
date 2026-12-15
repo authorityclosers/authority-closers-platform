@@ -102,6 +102,7 @@ export function SharePanel({
             </p>
             <div className={styles.actions}>
               <Button
+                data-sx-feature="coaching_sharing_ui_loading"
                 disabled={loading}
                 onClick={() => {
                   setLoading(true);
@@ -126,6 +127,7 @@ export function SharePanel({
             </p>
             <div className={styles.actions}>
               <Button
+                data-sx-feature="coaching_sharing_ui_toggle"
                 variant={view.shared ? "secondary" : "primary"}
                 onClick={() => void toggle()}
                 disabled={saving || loading}
@@ -166,7 +168,12 @@ function FocusBasis({ evidence }: { evidence: readonly Evidence[] }) {
     <div className={styles.basis}>
       <p className={styles.basisHead}>
         {DISAGREE.basis}
-        <a href="#coaching-why">{DISAGREE.replay}</a>
+        <a
+          data-sx-feature="coaching_sharing_ui_coaching_why_open"
+          href="#coaching-why"
+        >
+          {DISAGREE.replay}
+        </a>
       </p>
       <ul aria-label={DISAGREE.basis}>
         {evidence.map((moment) => (
@@ -247,6 +254,7 @@ function ContextForm({
           {missed ? DISAGREE.missed : DISAGREE.context}
         </span>
         <textarea
+          data-sx-feature="coaching_sharing_ui_text"
           value={text}
           // Success clears this draft: hold the submitted words steady until
           // the result arrives, so typing during the wait cannot be lost.
@@ -261,13 +269,18 @@ function ContextForm({
       </label>
       <div className={styles.actions}>
         <Button
+          data-sx-feature="coaching_sharing_ui_save"
           variant="primary"
           disabled={!note || saving}
           onClick={() => void save()}
         >
           {FEEDBACK.save}
         </Button>
-        <Button onClick={onCancel} disabled={saving}>
+        <Button
+          data-sx-feature="coaching_sharing_ui_cancel"
+          onClick={onCancel}
+          disabled={saving}
+        >
           {FEEDBACK.cancel}
         </Button>
       </div>
@@ -325,6 +338,7 @@ function Reflection({
       <div className={styles.answers} role="group" aria-label={question}>
         {REFLECTION.answers.map((answer) => (
           <button
+            data-sx-feature="coaching_sharing_ui_answer"
             key={answer}
             type="button"
             className={styles.answer}
@@ -414,6 +428,8 @@ export function FocusFeedback({
       ) : null}
       <div className={styles.actions} role="group" aria-label={FEEDBACK.group}>
         <Button
+          data-sx-feature="coaching_focus_feedback"
+          data-sx-value="agree"
           onClick={() => void send("agree")}
           disabled={done}
           aria-disabled={state === "saving" || undefined}
@@ -422,6 +438,8 @@ export function FocusFeedback({
           {FEEDBACK.agree}
         </Button>
         <Button
+          data-sx-feature="coaching_focus_feedback"
+          data-sx-value="not_completely"
           onClick={() => void send("not_completely")}
           disabled={done}
           aria-disabled={state === "saving" || undefined}
@@ -431,6 +449,7 @@ export function FocusFeedback({
         </Button>
         {contextOpen ? null : (
           <Button
+            data-sx-feature="coaching_sharing_ui_missed"
             onClick={() => {
               setMissed(false);
               setContextOpen(true);

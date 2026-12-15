@@ -47,6 +47,7 @@ export function PillarsPreview({
         aria-label="Fictional analysis labels"
       >
         <button
+          data-sx-feature="review_report_pillars_revised_report"
           type="button"
           onClick={() => {
             setSource(null);
@@ -58,6 +59,7 @@ export function PillarsPreview({
           Revised Report
         </button>
         <button
+          data-sx-feature="review_report_pillars_native_v8_report"
           type="button"
           onClick={() => {
             setSource(null);
@@ -68,6 +70,7 @@ export function PillarsPreview({
         </button>
         {(["won", "lost"] as const).map((kind) => (
           <button
+            data-sx-feature="review_report_pillars_simulate_analysis"
             key={kind}
             type="button"
             onClick={() => {
@@ -81,6 +84,7 @@ export function PillarsPreview({
           </button>
         ))}
         <button
+          data-sx-feature="review_report_pillars_older_report"
           type="button"
           onClick={() => {
             setSource(null);

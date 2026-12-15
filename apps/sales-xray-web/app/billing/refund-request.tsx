@@ -97,6 +97,7 @@ export function RefundRequest({
   // reach it (QA, 23 Oct 2026).
   const sheet = (
     <Sheet
+      data-sx-feature="billing_refund_request_a_refund_sheet"
       open={open}
       onClose={() => (busy ? undefined : setOpen(false))}
       title="Request a refund"
@@ -108,6 +109,7 @@ export function RefundRequest({
       footer={
         <div className={styles.footer}>
           <Button
+            data-sx-feature="billing_refund_request_keep_it"
             variant="ghost"
             disabled={busy}
             onClick={() => setOpen(false)}
@@ -115,6 +117,7 @@ export function RefundRequest({
             Keep it
           </Button>
           <Button
+            data-sx-feature="billing_refund_request_submit"
             variant="primary"
             disabled={busy}
             onClick={() => void submit()}
@@ -133,6 +136,7 @@ export function RefundRequest({
         <label className={styles.reason}>
           <span>Reason (optional)</span>
           <textarea
+            data-sx-feature="billing_refund_request_reason"
             value={reason}
             maxLength={500}
             rows={3}
@@ -151,6 +155,7 @@ export function RefundRequest({
   return (
     <>
       <button
+        data-sx-feature="billing_refund_request_error"
         type="button"
         className={className}
         onClick={() => {

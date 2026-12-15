@@ -275,6 +275,7 @@ export function RecentCallItem({
             )}
           </span>
           <input
+            data-sx-feature="shell_recent_call_item_call_name"
             ref={inputRef}
             className={styles.renameInput}
             defaultValue={call.name === UNTITLED ? "" : call.name}
@@ -295,6 +296,7 @@ export function RecentCallItem({
         </form>
       ) : (
         <Link
+          data-sx-feature="shell_recent_call_item_link_open"
           href={href}
           className={styles.link}
           title={[shown, owner && !mine ? `${owner}'s call` : null, call.status]
@@ -342,6 +344,7 @@ export function RecentCallItem({
       )}
       {!editing && (
         <button
+          data-sx-feature="shell_recent_call_item_menu_open"
           ref={moreRef}
           type="button"
           className={styles.more}
@@ -359,6 +362,7 @@ export function RecentCallItem({
       )}
       {menuOpen && (
         <div
+          data-sx-feature="shell_recent_call_item_delete_this_call_and_menu"
           ref={menuRef}
           className={styles.menu}
           role="menu"
@@ -370,6 +374,7 @@ export function RecentCallItem({
               <p>Delete this call and its report?</p>
               <div className={styles.confirmActions}>
                 <button
+                  data-sx-feature="shell_recent_call_item_delete_call"
                   type="button"
                   role="menuitem"
                   className={styles.danger}
@@ -379,6 +384,7 @@ export function RecentCallItem({
                   {busy ? "Deleting…" : "Delete"}
                 </button>
                 <button
+                  data-sx-feature="shell_recent_call_item_keep"
                   type="button"
                   role="menuitem"
                   disabled={busy}
@@ -391,12 +397,18 @@ export function RecentCallItem({
           ) : (
             <>
               {mine ? (
-                <button type="button" role="menuitem" onClick={startRename}>
+                <button
+                  data-sx-feature="shell_recent_call_item_rename"
+                  type="button"
+                  role="menuitem"
+                  onClick={startRename}
+                >
                   <Pencil size={14} aria-hidden="true" />
                   Rename
                 </button>
               ) : null}
               <button
+                data-sx-feature="shell_recent_call_item_copy_link"
                 type="button"
                 role="menuitem"
                 onClick={() => void copyLink()}
@@ -405,6 +417,7 @@ export function RecentCallItem({
                 {copied ? "Link copied" : "Copy link"}
               </button>
               <a
+                data-sx-feature="shell_recent_call_item_open_in_new_tab"
                 role="menuitem"
                 href={href}
                 target="_blank"
@@ -418,6 +431,7 @@ export function RecentCallItem({
                 <>
                   <span className={styles.separator} aria-hidden="true" />
                   <button
+                    data-sx-feature="shell_recent_call_item_confirming_delete"
                     type="button"
                     role="menuitem"
                     className={styles.dangerItem}

@@ -1,5 +1,6 @@
 "use client";
 
+import { controlChoiceValue } from "../ui/kit";
 import { Moon, Sun } from "lucide-react";
 
 import { useTheme } from "../lightbox/theme-provider";
@@ -27,6 +28,9 @@ export function ThemePills({ labelledBy }: { labelledBy?: string }) {
     >
       {options.map(({ id, label, icon: Icon }) => (
         <button
+          data-sx-feature="settings_theme_select"
+          data-sx-value={controlChoiceValue(["light", "dark"], id)}
+          data-sx-kind="change"
           key={id}
           type="button"
           role="radio"

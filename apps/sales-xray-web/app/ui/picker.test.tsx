@@ -3,6 +3,7 @@ import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { telemetry } from "../telemetry";
 import { Picker } from "./picker";
 import { SHEET_PHONE_QUERY } from "./sheet";
 
@@ -365,4 +366,83 @@ it("marks a row with nothing in it, and still picks it", async () => {
   ]);
   await act(async () => rows[2].click());
   expect(onChange).toHaveBeenCalledWith("won");
+});
+
+it("uses the same allowlisted, custom, and All values in the DOM and change events", async () => {
+  const active = vi.spyOn(telemetry, "active").mockReturnValue(true);
+  const track = vi.spyOn(telemetry, "track");
+  try {
+    await act(async () =>
+      root.render(
+        <Picker
+          title="Choices"
+          data-sx-feature="example_picker"
+          sxKeys={["mine", "30"]}
+          value="initial"
+          options={[
+            { key: "mine", label: "Mine" },
+            { key: "30", label: "30 days" },
+            { key: "Private.person@example.test", label: "Unlisted" },
+          ]}
+          all={{ label: "All" }}
+          onChange={vi.fn()}
+        />,
+      ),
+    );
+    await act(async () => button().click());
+    expect(options().map((row) => row.getAttribute("data-sx-value"))).toEqual([
+      "all",
+      "mine",
+      "30",
+      "custom",
+    ]);
+    await act(async () => options()[1].click());
+    await act(async () => button().click());
+    await act(async () => options()[3].click());
+    await act(async () => button().click());
+    await act(async () => options()[0].click());
+    await act(async () => button().click());
+    await act(async () => options()[2].click());
+    expect(track.mock.calls).toEqual([
+      [
+        "sx.feature_used",
+        {
+          feature: "example_picker",
+          screen: "home",
+          kind: "change",
+          value: "mine",
+        },
+      ],
+      [
+        "sx.feature_used",
+        {
+          feature: "example_picker",
+          screen: "home",
+          kind: "change",
+          value: "custom",
+        },
+      ],
+      [
+        "sx.feature_used",
+        {
+          feature: "example_picker",
+          screen: "home",
+          kind: "change",
+          value: "all",
+        },
+      ],
+      [
+        "sx.feature_used",
+        {
+          feature: "example_picker",
+          screen: "home",
+          kind: "change",
+          value: "30",
+        },
+      ],
+    ]);
+  } finally {
+    active.mockRestore();
+    track.mockRestore();
+  }
 });

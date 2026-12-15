@@ -157,6 +157,7 @@ export function AcquisitionFileStage({
             <span className={styles.timeLeft}>{timeLeft}</span>
           ) : null}
           <button
+            data-sx-feature="analysis_upload_stage_browse"
             className={styles.browse}
             type="button"
             disabled={disabled || Boolean(blocked)}
@@ -171,6 +172,7 @@ export function AcquisitionFileStage({
           ) : null}
         </div>
         <input
+          data-sx-feature="analysis_upload_stage_choose_from_input"
           ref={input}
           className={styles.fileInput}
           type="file"
@@ -220,6 +222,7 @@ export function AcquisitionFileStage({
               </small>
             </div>
             <button
+              data-sx-feature="analysis_upload_stage_clear_all"
               className={styles.clear}
               type="button"
               disabled={disabled}
@@ -274,6 +277,7 @@ export function AcquisitionFileStage({
                     </span>
                   ) : (
                     <button
+                      data-sx-feature="analysis_upload_stage_select"
                       className={styles.select}
                       type="button"
                       disabled={disabled || !selectable}
@@ -283,6 +287,7 @@ export function AcquisitionFileStage({
                     </button>
                   )}
                   <button
+                    data-sx-feature="analysis_upload_stage_remove"
                     className={styles.remove}
                     type="button"
                     aria-label={`Remove ${file.name}`}
@@ -311,6 +316,7 @@ export function AcquisitionFileStage({
           {pageCount > 1 ? (
             <div className={styles.pagination}>
               <button
+                data-sx-feature="analysis_upload_stage_previous"
                 type="button"
                 disabled={disabled || currentPage === 0}
                 onClick={() => setPage(currentPage - 1)}
@@ -323,6 +329,7 @@ export function AcquisitionFileStage({
                 {files.length}
               </span>
               <button
+                data-sx-feature="analysis_upload_stage_next"
                 type="button"
                 disabled={disabled || currentPage >= pageCount - 1}
                 onClick={() => setPage(currentPage + 1)}

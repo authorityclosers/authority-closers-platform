@@ -156,6 +156,7 @@ export function CalmRail({
             <button
               type="button"
               className={styles.logoToggle}
+              data-sx-feature="shell_calm_rail_panel_toggle"
               onClick={onToggle}
               aria-label={collapsed ? "Show panel" : "Hide panel"}
               aria-keyshortcuts="["
@@ -189,6 +190,7 @@ export function CalmRail({
           const upload = area.key === "calls" && area.label !== "Calls";
           return (
             <ScreenLink
+              data-sx-feature="shell_calm_rail"
               key={area.key}
               className={styles.railItem}
               href={area.href}
@@ -284,6 +286,7 @@ function RailYou({
         aria-haspopup="menu"
         aria-expanded={open}
         data-calm-foot="you"
+        data-sx-feature="shell_calm_rail_you_open"
         data-news={unseen ? "" : undefined}
         onClick={() => setOpen((was) => !was)}
       >
@@ -295,12 +298,18 @@ function RailYou({
         </span>
       </button>
       {open ? (
-        <div className={styles.youMenu} role="menu" aria-label="You">
+        <div
+          className={styles.youMenu}
+          role="menu"
+          aria-label="You"
+          data-sx-feature="shell_calm_rail_you_menu"
+        >
           {bell ? (
             <button
               type="button"
               role="menuitem"
               className={styles.youRow}
+              data-sx-feature="shell_calm_rail_alerts"
               onClick={() => {
                 setOpen(false);
                 bellSlot.current?.querySelector("button")?.click();
@@ -315,6 +324,7 @@ function RailYou({
               type="button"
               role="menuitem"
               className={styles.youRow}
+              data-sx-feature="shell_calm_rail_foot"
               onClick={(event) => {
                 setOpen(false);
                 news.open(event.currentTarget);
@@ -331,6 +341,7 @@ function RailYou({
             role="menuitem"
             className={styles.youRow}
             href="/settings/help"
+            data-sx-feature="shell_calm_rail_help"
             prefetch={false}
             data-calm-foot="help"
             onClick={() => setOpen(false)}
@@ -343,6 +354,7 @@ function RailYou({
               role="menuitem"
               className={styles.youRow}
               href={account.href}
+              data-sx-feature="shell_calm_rail_click"
               aria-label={account.label}
               aria-current={account.current ? "page" : undefined}
               onClick={(event) => {

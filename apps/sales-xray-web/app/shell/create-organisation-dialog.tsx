@@ -71,16 +71,29 @@ export function CreateOrganisationDialog({
 
   return (
     <Dialog
+      data-sx-feature="shell_create_organisation_create_an_organisation"
       open={open}
       title="Create an organisation"
       description="Bring your sales team together: their calls and reports in one place."
       onClose={close}
       actions={
         <>
-          <Button variant="ghost" onClick={close} disabled={busy}>
+          <Button
+            data-sx-feature="shell_create_organisation_cancel"
+            variant="ghost"
+            onClick={close}
+            disabled={busy}
+          >
             Cancel
           </Button>
-          <Button variant="primary" type="submit" form={formId} disabled={busy}>
+          <Button
+            data-sx-feature="shell_create_create_organisation"
+            data-sx-kind="submit"
+            variant="primary"
+            type="submit"
+            form={formId}
+            disabled={busy}
+          >
             {busy ? "Creating…" : "Create organisation"}
           </Button>
         </>
@@ -93,6 +106,7 @@ export function CreateOrganisationDialog({
           hint={`You’ll be its owner. Your first eligible organisation gets ${TRIAL_TERMS}, whichever ends first, shared by its members. No card needed. One organisation trial per verified creator; prior organisation trial use counts. Existing seat rules apply.`}
         >
           <input
+            data-sx-feature="shell_create_organisation_name"
             value={name}
             onChange={(event) => {
               setName(event.target.value);

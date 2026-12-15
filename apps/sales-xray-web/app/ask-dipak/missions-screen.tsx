@@ -110,6 +110,7 @@ function MissionCard({
         ) : null}
       </p>
       <button
+        data-sx-feature="askdipak_missions_activate"
         type="button"
         className={styles.smallBtn}
         disabled={disabled}
@@ -134,6 +135,7 @@ function TickedRow({
     <div className={styles.mineRow} data-mission={mission.question_id}>
       <span className={styles.mineRowTitle}>{mission.title}</span>
       <button
+        data-sx-feature="askdipak_missions_make_active"
         type="button"
         className={styles.smallBtn}
         disabled={disabled}
@@ -215,7 +217,12 @@ export function MissionsScreen({ open }: { open?: (view: AskView) => void }) {
         <div className={styles.empty}>
           <strong>{WORDS.failed}</strong>
           {problem}
-          <button type="button" className={styles.smallBtn} onClick={reload}>
+          <button
+            data-sx-feature="askdipak_missions_reload"
+            type="button"
+            className={styles.smallBtn}
+            onClick={reload}
+          >
             {WORDS.retry}
           </button>
         </div>
@@ -263,6 +270,7 @@ export function MissionsScreen({ open }: { open?: (view: AskView) => void }) {
           <strong>{WORDS.none}</strong>
           {WORDS.noneHint}
           <a
+            data-sx-feature="askdipak_missions_follow"
             className={`${styles.smallBtn} ${styles.primary} ${styles.mineEmptyGo}`}
             href={viewHref(explore)}
             onClick={follow}
@@ -298,6 +306,8 @@ export function MissionsScreen({ open }: { open?: (view: AskView) => void }) {
                   <span className={styles.mineCheckTitle}>{titleOf(code)}</span>
                   <span className={styles.checkButtons}>
                     <button
+                      data-sx-feature="askdipak_mission_practice_answer"
+                      data-sx-value="yes"
                       type="button"
                       className={`${styles.smallBtn} ${styles.primary}`}
                       disabled={busy}
@@ -310,6 +320,8 @@ export function MissionsScreen({ open }: { open?: (view: AskView) => void }) {
                       {WORDS.did}
                     </button>
                     <button
+                      data-sx-feature="askdipak_mission_practice_answer"
+                      data-sx-value="no_opportunity"
                       type="button"
                       className={styles.smallBtn}
                       disabled={busy}
@@ -324,6 +336,7 @@ export function MissionsScreen({ open }: { open?: (view: AskView) => void }) {
                       {WORDS.didnt}
                     </button>
                     <button
+                      data-sx-feature="askdipak_missions_partly"
                       type="button"
                       className={styles.smallBtn}
                       disabled={busy}
@@ -336,6 +349,7 @@ export function MissionsScreen({ open }: { open?: (view: AskView) => void }) {
                       Partly
                     </button>
                     <button
+                      data-sx-feature="askdipak_missions_not_yet"
                       type="button"
                       className={styles.smallBtn}
                       disabled={busy}

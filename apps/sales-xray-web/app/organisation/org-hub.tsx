@@ -70,6 +70,7 @@ export function HubTabs({
     >
       {tabs.map((tab) => (
         <Link
+          data-sx-feature="org_hub_tab"
           key={tab.id}
           href={hubHref(tab, undefined, base)}
           scroll={false}

@@ -217,7 +217,7 @@ function SellerCard({
   const work = measures(seller.inbound, seller.cold);
   return (
     <details className={styles.seller} open={open}>
-      <summary>
+      <summary data-sx-feature="performance_seller_card_expand">
         <strong>{own ? "You" : seller.name}</strong>
         <span>{sellerLine(seller)}</span>
         {red.length ? (
@@ -244,7 +244,9 @@ function SellerCard({
             label={`${name} work, Inbound and Cold`}
           />
           <details className={styles.more}>
-            <summary>More numbers</summary>
+            <summary data-sx-feature="performance_seller_card_more_numbers">
+              More numbers
+            </summary>
             <MeasureTable
               rows={work.filter((item) => !HEADLINE.has(item.label))}
               label={`${name} other numbers, Inbound and Cold`}
@@ -359,6 +361,8 @@ export function PerformanceView({
   return (
     <div className={styles.page}>
       <Segmented
+        data-sx-feature="performance_main_performance_for"
+        telemetryValues={{ "1": "days_1", "7": "days_7", month: "month" }}
         label="Performance for"
         value={period}
         onChange={(key) => {
@@ -379,6 +383,7 @@ export function PerformanceView({
         <p className={styles.quiet} role="alert">
           Performance didn&apos;t load.{" "}
           <button
+            data-sx-feature="performance_main_try_again"
             type="button"
             className={styles.retry}
             onClick={() => {

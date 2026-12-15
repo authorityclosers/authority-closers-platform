@@ -55,6 +55,7 @@ export function CompanyFixture() {
           here.
         </p>
         <Button
+          data-sx-feature="review_prospects_companies_show_unavailable"
           className={styles.profileLink}
           onClick={() => setRead(unavailable)}
         >

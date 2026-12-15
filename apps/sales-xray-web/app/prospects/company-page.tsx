@@ -56,7 +56,12 @@ export function CompanyPage({
       active="prospects"
     >
       <div className={styles.root}>
-        <Link href="/prospects" prefetch={false} className={styles.backLink}>
+        <Link
+          data-sx-feature="prospects_company_back_to_prospects"
+          href="/prospects"
+          prefetch={false}
+          className={styles.backLink}
+        >
           Back to Prospects
         </Link>
         <div className={styles.intro}>
@@ -84,6 +89,7 @@ export function CompanyPage({
               <span>Companies are unavailable. Try again.</span>
               {onRetry && (
                 <button
+                  data-sx-feature="prospects_company_try_again"
                   type="button"
                   className={styles.retryBtn}
                   onClick={onRetry}

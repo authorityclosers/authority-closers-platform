@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
+import { controlChoiceValue } from "../ui/kit";
 import styles from "./segmented.module.css";
 
 export type SegmentedOption<T extends string> = Readonly<{
@@ -39,6 +40,11 @@ export function Segmented<T extends string>({
         {options.map((option) => (
           <label key={option.value} className={styles.option}>
             <input
+              data-sx-feature="settings_theme_select"
+              data-sx-value={controlChoiceValue(
+                ["light", "dark"],
+                option.value,
+              )}
               className={styles.input}
               type="radio"
               name={name}

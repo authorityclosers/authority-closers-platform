@@ -80,6 +80,7 @@ export function NeedsYou({
         <ActionList label="Needs you">
           {waiting.length ? (
             <ActionRow
+              data-sx-feature="home_needs_you_waiting_for_a_first"
               icon={<MessageCircleWarning size={20} />}
               tone="bad"
               title="Waiting for a first response"
@@ -92,6 +93,7 @@ export function NeedsYou({
           ) : null}
           {waiting.slice(0, SHOWN).map((lead) => (
             <ActionRow
+              data-sx-feature="home_needs_you_action_row"
               key={lead.leadId}
               // A monogram, so the named leads read as part of the row above
               // (Liquid Glass review, 22 Oct 2026).
@@ -110,6 +112,7 @@ export function NeedsYou({
           ))}
           {unassigned ? (
             <ActionRow
+              data-sx-feature="home_needs_you_new_leads_with_no"
               icon={<UserX size={20} />}
               tone="warn"
               title="New leads with no owner"
@@ -124,6 +127,7 @@ export function NeedsYou({
           ) : null}
           {late ? (
             <ActionRow
+              data-sx-feature="home_needs_you_late_follow_ups"
               icon={<CalendarClock size={20} />}
               tone="warn"
               title="Late follow-ups"
@@ -137,7 +141,11 @@ export function NeedsYou({
       {/* The screen's one primary action (owner Home v3, B: "Review
           follow-ups"): for those who work leads, while any are late. */}
       {!loading && late && manages ? (
-        <Link className={styles.primary} href={LATE_HREF}>
+        <Link
+          data-sx-feature="home_needs_you_link_open"
+          className={styles.primary}
+          href={LATE_HREF}
+        >
           {`Review ${late} late ${late === 1 ? "follow-up" : "follow-ups"}`}
           <ArrowRight size={18} aria-hidden="true" />
         </Link>

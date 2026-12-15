@@ -61,6 +61,7 @@ export function RepCallLinks({
         {latest ? (
           <>
             <Link
+              data-sx-feature="coaching_rep_report_open"
               className={styles.quietLink}
               href={`/analysis/calls/${latest.submission_id}`}
             >
@@ -68,6 +69,7 @@ export function RepCallLinks({
             </Link>
             {reportsOnly ? null : (
               <Link
+                data-sx-feature="coaching_rep_call_coaching_open"
                 className={styles.quietLink}
                 href={`/coaching?call=${latest.submission_id}`}
               >
@@ -77,6 +79,7 @@ export function RepCallLinks({
           </>
         ) : null}
         <a
+          data-sx-feature="coaching_rep_call_links_coaching_calls_open"
           className={styles.quietLink}
           href="#coaching-calls"
           aria-controls="coaching-calls"

@@ -161,6 +161,7 @@ export function PulsePanel() {
     return (
       <Panel title="Vitals OS">
         <Empty
+          data-sx-feature="org_pulse_try_again_open"
           icon={RefreshCw}
           title="Vitals OS didn't load"
           action={{ label: "Try again", onClick: () => void load() }}
@@ -211,6 +212,7 @@ export function PulsePanel() {
           {link ? (
             <>
               <Button
+                data-sx-feature="org_pulse_sync"
                 className={styles.chip}
                 disabled={busy !== null}
                 onClick={() =>
@@ -221,6 +223,7 @@ export function PulsePanel() {
                 {busy === "sync" ? "Reading…" : "Sync now"}
               </Button>
               <Button
+                data-sx-feature="org_pulse_unlink"
                 variant="ghost"
                 className={styles.chip}
                 data-confirm={confirmUnlink ? "" : undefined}
@@ -240,6 +243,7 @@ export function PulsePanel() {
             </>
           ) : (
             <Button
+              data-sx-feature="org_pulse_connect"
               variant="primary"
               className={styles.chip}
               disabled={busy !== null || !pulse.configured}
@@ -264,6 +268,7 @@ export function PulsePanel() {
           tools={
             invitable.length ? (
               <Button
+                data-sx-feature="org_pulse_invite"
                 variant="primary"
                 className={styles.chip}
                 disabled={busy !== null}
@@ -393,6 +398,7 @@ export function PulsePanel() {
                 ]}
                 end={
                   <Button
+                    data-sx-feature="org_pulse_end"
                     variant="ghost"
                     className={styles.chip}
                     disabled={busy !== null}

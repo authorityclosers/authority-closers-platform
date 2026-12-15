@@ -232,6 +232,7 @@ export function CallFacts({
               }}
             >
               <input
+                data-sx-feature="call_engine_facts_draft"
                 className={styles.input}
                 aria-label={question.label}
                 value={draft}
@@ -239,10 +240,20 @@ export function CallFacts({
                 maxLength={300}
                 onChange={(event) => setDraft(event.target.value)}
               />
-              <Button type="submit" variant="primary" disabled={busy}>
+              <Button
+                data-sx-feature="call_engine_facts_save"
+                data-sx-kind="submit"
+                type="submit"
+                variant="primary"
+                disabled={busy}
+              >
                 Save
               </Button>
-              <Button disabled={busy} onClick={() => setEditing(null)}>
+              <Button
+                data-sx-feature="call_engine_facts_cancel"
+                disabled={busy}
+                onClick={() => setEditing(null)}
+              >
                 Cancel
               </Button>
             </form>
@@ -260,6 +271,8 @@ export function CallFacts({
           {editing === question.object_id ? null : (
             <div className={styles.actions}>
               <Button
+                data-sx-feature="call_facts_review_decide"
+                data-sx-value="accepted"
                 variant="primary"
                 disabled={busy}
                 onClick={() => void decide(question, "accepted")}
@@ -269,6 +282,7 @@ export function CallFacts({
               </Button>
               {question.kind !== "enum" ? (
                 <Button
+                  data-sx-feature="call_engine_facts_change"
                   disabled={busy}
                   onClick={() => {
                     setDraft(editStart(question));
@@ -280,6 +294,8 @@ export function CallFacts({
                 </Button>
               ) : null}
               <Button
+                data-sx-feature="call_facts_review_decide"
+                data-sx-value="rejected"
                 variant="ghost"
                 disabled={busy}
                 onClick={() => void decide(question, "rejected")}
@@ -295,6 +311,7 @@ export function CallFacts({
       {groups.length ? (
         <div className={styles.known}>
           <button
+            data-sx-feature="call_engine_facts_what_the_calls_told"
             type="button"
             className={styles.toggle}
             aria-expanded={open}

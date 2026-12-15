@@ -31,6 +31,7 @@ import { Sheet } from "../ui/sheet";
 import styles from "./add-sheet.module.css";
 
 function Choice({
+  feature,
   icon,
   tone,
   title,
@@ -38,6 +39,7 @@ function Choice({
   href,
   onClick,
 }: {
+  feature: string;
   icon: ReactNode;
   tone: "lead" | "call" | "task";
   title: string;
@@ -58,11 +60,21 @@ function Choice({
     </>
   );
   return href ? (
-    <Link className={styles.choice} href={href} onClick={onClick}>
+    <Link
+      data-sx-feature={feature}
+      className={styles.choice}
+      href={href}
+      onClick={onClick}
+    >
       {inner}
     </Link>
   ) : (
-    <button type="button" className={styles.choice} onClick={onClick}>
+    <button
+      data-sx-feature={feature}
+      type="button"
+      className={styles.choice}
+      onClick={onClick}
+    >
       {inner}
     </button>
   );
@@ -122,10 +134,17 @@ export function AddSheet({
             document.body,
           )
         : null}
-      <Sheet open={open} onClose={onClose} title="Add" wide="center">
+      <Sheet
+        data-sx-feature="shell_add_sheet"
+        open={open}
+        onClose={onClose}
+        title="Add"
+        wide="center"
+      >
         <div className={styles.choices}>
           {leadsHere ? (
             <Choice
+              feature="shell_add_lead"
               icon={<UserPlus size={22} />}
               tone="lead"
               title="Add lead"
@@ -134,6 +153,7 @@ export function AddSheet({
             />
           ) : (
             <Choice
+              feature="shell_add_lead"
               icon={<UserPlus size={22} />}
               tone="lead"
               title="Add lead"
@@ -143,6 +163,7 @@ export function AddSheet({
             />
           )}
           <Choice
+            feature="shell_add_call"
             icon={<AudioLines size={22} />}
             tone="call"
             title="Add a call"
@@ -152,6 +173,7 @@ export function AddSheet({
           />
           {leadsHere && canImport ? (
             <Choice
+              feature="shell_add_import"
               icon={<FileSpreadsheet size={22} />}
               tone="lead"
               title="Import leads"
@@ -162,6 +184,7 @@ export function AddSheet({
           ) : null}
           {leadsHere ? (
             <Choice
+              feature="shell_add_task"
               icon={<ListChecks size={22} />}
               tone="task"
               title="Add task"

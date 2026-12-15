@@ -116,6 +116,8 @@ export function InsightsFixture() {
     >
       <div style={{ minWidth: 0, overflowX: "auto" }}>
         <Segmented<View>
+          data-sx-feature="review_insights_fixture"
+          telemetryValues={["sandbox", "team", "empty", "denied"]}
           label="Fixture"
           value={view}
           onChange={setView}

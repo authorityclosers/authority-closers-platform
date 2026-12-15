@@ -242,6 +242,7 @@ export function DashboardBody({
                 ) : null}
                 {summary && summary.needsAttention > 0 ? (
                   <Link
+                    data-sx-feature="home_dashboard_body_attention"
                     className={styles.attention}
                     href={`${CALLS_PATH}?status=attention`}
                   >
@@ -252,7 +253,11 @@ export function DashboardBody({
                   </Link>
                 ) : null}
                 {/* Every kind of report in one place (owner, 25 Oct 2026). */}
-                <Link className={styles.allReports} href="/reports">
+                <Link
+                  data-sx-feature="home_dashboard_body_all_reports"
+                  className={styles.allReports}
+                  href="/reports"
+                >
                   All reports
                 </Link>
               </div>
@@ -421,7 +426,11 @@ export function DashboardBody({
                   {sales ? "Calls analysed" : "Recent calls"}
                 </h2>
                 {recent && recent.length > 0 ? (
-                  <Link className={styles.textLink} href="/analysis/calls">
+                  <Link
+                    data-sx-feature="home_dashboard_body_view_all_calls"
+                    className={styles.textLink}
+                    href="/analysis/calls"
+                  >
                     View all calls
                     {hiddenRecent > 0 ? ` (+${hiddenRecent})` : ""}
                   </Link>
@@ -533,7 +542,11 @@ function Quiet({
     <p className={styles.quiet}>
       {text}
       {action ? (
-        <Link className={styles.textLink} href={action.href}>
+        <Link
+          data-sx-feature="home_dashboard_body_text"
+          className={styles.textLink}
+          href={action.href}
+        >
           {action.label}
         </Link>
       ) : null}
@@ -589,17 +602,35 @@ function SandboxCard({ facts, team }: { facts: SandboxFacts; team: boolean }) {
       </dl>
       <nav className={styles.sandboxLinks} aria-label="Sandbox views">
         {team ? (
-          <Link href="/organisation/insights?range=all">
+          <Link
+            data-sx-feature="home_dashboard_body_insights_all_time"
+            href="/organisation/insights?range=all"
+          >
             Insights, all time
           </Link>
         ) : null}
         {teamCoaching ? (
-          <Link href="/coaching?view=team">Team coaching</Link>
+          <Link
+            data-sx-feature="home_dashboard_body_team_coaching"
+            href="/coaching?view=team"
+          >
+            Team coaching
+          </Link>
         ) : null}
         {team ? (
           <>
-            <Link href="/organisation?tab=members">People</Link>
-            <Link href="/analysis/calls">All calls</Link>
+            <Link
+              data-sx-feature="home_dashboard_body_people"
+              href="/organisation?tab=members"
+            >
+              People
+            </Link>
+            <Link
+              data-sx-feature="home_dashboard_body_all_calls"
+              href="/analysis/calls"
+            >
+              All calls
+            </Link>
           </>
         ) : null}
       </nav>

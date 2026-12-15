@@ -49,14 +49,23 @@ export function VisitMetricsCard({ scope }: { scope: "mine" | "team" }) {
       <div className={styles.head}>
         <h2>Visits and bookings</h2>
         <select
+          data-sx-feature="home_visit_metrics_visit_reporting_period"
           aria-label="Visit reporting period"
           value={period}
           onChange={(event) => setPeriod(event.target.value)}
         >
-          <option value="this_month">This month</option>
-          <option value="last_month">Last month</option>
-          <option value="7">7 days</option>
-          <option value="30">30 days</option>
+          <option value="this_month" data-sx-value="this_month">
+            This month
+          </option>
+          <option value="last_month" data-sx-value="last_month">
+            Last month
+          </option>
+          <option value="7" data-sx-value="days_7">
+            7 days
+          </option>
+          <option value="30" data-sx-value="days_30">
+            30 days
+          </option>
         </select>
       </div>
       <VisitNumbers value={value} />

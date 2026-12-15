@@ -101,6 +101,7 @@ function QuestionList({
         {items.map((item) => (
           <li key={item.id}>
             <a
+              data-sx-feature="coaching_guide_link_open"
               href={`?${STEP}=${encodeURIComponent(item.id)}`}
               onClick={(event: MouseEvent<HTMLAnchorElement>) => {
                 // A new tab or window opens the address as it is.
@@ -204,7 +205,12 @@ export function GuideView({ guide }: { guide: Guide }) {
         guide={guide}
         onPick={go}
       />
-      <button type="button" className={styles.restart} onClick={() => go(null)}>
+      <button
+        data-sx-feature="coaching_guide_go"
+        type="button"
+        className={styles.restart}
+        onClick={() => go(null)}
+      >
         <RotateCcw size={16} aria-hidden="true" />
         {GUIDE.restart}
       </button>

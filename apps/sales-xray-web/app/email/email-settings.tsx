@@ -245,6 +245,7 @@ export function EmailSettingsPanel() {
                     </p>
                     <div className={styles.row}>
                       <button
+                        data-sx-feature="settings_email_main_being_set_up"
                         type="button"
                         className={styles.button}
                         disabled={busy || !provider.ready}
@@ -278,6 +279,7 @@ export function EmailSettingsPanel() {
                       {mailbox && mailbox.status !== "disconnected" ? (
                         <>
                           <button
+                            data-sx-feature="settings_email_main_disconnect"
                             type="button"
                             className={styles.button}
                             disabled={busy}
@@ -297,6 +299,7 @@ export function EmailSettingsPanel() {
                             Disconnect
                           </button>
                           <button
+                            data-sx-feature="settings_email_main_check_replies"
                             type="button"
                             className={styles.button}
                             disabled={busy || mailbox.status !== "connected"}
@@ -344,6 +347,7 @@ export function EmailSettingsPanel() {
                         {template.archived ? " · Archived" : ""}
                       </span>
                       <button
+                        data-sx-feature="settings_email_main_edit_restore"
                         className={styles.button}
                         type="button"
                         onClick={() => edit(template)}
@@ -374,6 +378,7 @@ export function EmailSettingsPanel() {
                     <label>
                       Name
                       <input
+                        data-sx-feature="settings_email_main_name"
                         required
                         maxLength={120}
                         value={name}
@@ -383,6 +388,7 @@ export function EmailSettingsPanel() {
                     <label>
                       Subject
                       <input
+                        data-sx-feature="settings_email_main_subject"
                         required
                         maxLength={256}
                         value={subject}
@@ -392,6 +398,7 @@ export function EmailSettingsPanel() {
                     <label>
                       Message
                       <textarea
+                        data-sx-feature="settings_email_main_enter"
                         required
                         maxLength={100000}
                         value={body}
@@ -407,6 +414,8 @@ export function EmailSettingsPanel() {
                   </fieldset>
                   <div className={styles.row}>
                     <button
+                      data-sx-feature="settings_email_main_save_template"
+                      data-sx-kind="submit"
                       type="submit"
                       disabled={busy}
                       className={`${styles.button} ${styles.primary}`}
@@ -416,6 +425,7 @@ export function EmailSettingsPanel() {
                     {editing ? (
                       <>
                         <button
+                          data-sx-feature="settings_email_main_new_template"
                           type="button"
                           className={styles.button}
                           onClick={() => edit(null)}
@@ -423,6 +433,7 @@ export function EmailSettingsPanel() {
                           New template
                         </button>
                         <button
+                          data-sx-feature="settings_email_main_archive"
                           type="button"
                           className={styles.button}
                           disabled={busy || pendingWrites.template}
@@ -431,6 +442,7 @@ export function EmailSettingsPanel() {
                           Archive
                         </button>
                         <button
+                          data-sx-feature="settings_email_main_earlier_versions"
                           type="button"
                           className={styles.button}
                           disabled={busy}
@@ -453,6 +465,7 @@ export function EmailSettingsPanel() {
                     <label>
                       Restore content from a version
                       <select
+                        data-sx-feature="settings_email_main_choose_a_version_then"
                         defaultValue=""
                         disabled={busy || pendingWrites.template}
                         onChange={(event) => {
@@ -469,7 +482,11 @@ export function EmailSettingsPanel() {
                       >
                         <option value="">Choose a version, then save</option>
                         {versions.map((item) => (
-                          <option key={item.version} value={item.version}>
+                          <option
+                            key={item.version}
+                            value={item.version}
+                            data-sx-value="custom"
+                          >
                             Version {item.version}
                           </option>
                         ))}
@@ -528,6 +545,7 @@ export function EmailSettingsPanel() {
                     <label>
                       Campaign name
                       <input
+                        data-sx-feature="settings_email_main_campaign_name"
                         required
                         maxLength={120}
                         value={campaignName}
@@ -539,25 +557,35 @@ export function EmailSettingsPanel() {
                     <label>
                       Send to
                       <select
+                        data-sx-feature="settings_email_main_selected_leads"
                         value={kind}
                         onChange={(event) =>
                           setKind(event.target.value as "bulk" | "welcome")
                         }
                       >
-                        <option value="bulk">Selected leads</option>
-                        <option value="welcome">New leads automatically</option>
+                        <option value="bulk" data-sx-value="bulk">
+                          Selected leads
+                        </option>
+                        <option value="welcome" data-sx-value="welcome">
+                          New leads automatically
+                        </option>
                       </select>
                     </label>
                     <label>
                       Template
                       <select
+                        data-sx-feature="settings_email_main_choose_a_template"
                         required
                         value={templateId}
                         onChange={(event) => setTemplateId(event.target.value)}
                       >
                         <option value="">Choose a template</option>
                         {active.map((item) => (
-                          <option key={item.id} value={item.id}>
+                          <option
+                            key={item.id}
+                            value={item.id}
+                            data-sx-value="custom"
+                          >
                             {item.name} · version {item.version}
                           </option>
                         ))}
@@ -566,13 +594,18 @@ export function EmailSettingsPanel() {
                     <label>
                       Replies to
                       <select
+                        data-sx-feature="settings_email_main_connect_a_mailbox_first"
                         required
                         value={replyTo}
                         onChange={(event) => setReplyTo(event.target.value)}
                       >
                         <option value="">Connect a mailbox first</option>
                         {connected.map((item) => (
-                          <option key={item.id} value={item.address ?? ""}>
+                          <option
+                            key={item.id}
+                            value={item.address ?? ""}
+                            data-sx-value="custom"
+                          >
                             {item.address}
                           </option>
                         ))}
@@ -583,11 +616,14 @@ export function EmailSettingsPanel() {
                         <label>
                           Find leads
                           <input
+                            data-sx-feature="settings_email_audience_search"
+                            data-sx-search=""
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
                           />
                         </label>
                         <button
+                          data-sx-feature="settings_email_main_find"
                           type="button"
                           className={styles.button}
                           disabled={searching}
@@ -599,6 +635,7 @@ export function EmailSettingsPanel() {
                           {leads.map((lead) => (
                             <label key={lead.lead_id}>
                               <input
+                                data-sx-feature="settings_email_main_chosen"
                                 type="checkbox"
                                 checked={chosen.has(lead.lead_id)}
                                 onChange={(event) =>
@@ -628,6 +665,8 @@ export function EmailSettingsPanel() {
                     )}
                   </fieldset>
                   <button
+                    data-sx-feature="settings_email_main_start_welcome_rule"
+                    data-sx-kind="submit"
                     className={`${styles.button} ${styles.primary}`}
                     type="submit"
                     disabled={
@@ -646,6 +685,7 @@ export function EmailSettingsPanel() {
                     <li key={campaign.id} className={styles.message}>
                       <strong>{campaign.name}</strong>
                       <button
+                        data-sx-feature="settings_email_main_recipient_log"
                         className={styles.button}
                         type="button"
                         disabled={busy}
@@ -675,6 +715,7 @@ export function EmailSettingsPanel() {
                           </ul>
                           {logs[campaign.id].more ? (
                             <button
+                              data-sx-feature="settings_email_main_older_recipients"
                               className={styles.button}
                               type="button"
                               disabled={busy}
@@ -726,6 +767,7 @@ export function EmailSettingsPanel() {
                             "cancelled",
                           ].map((status) => (
                             <button
+                              data-sx-feature="settings_email_main_end_campaign"
                               className={styles.button}
                               disabled={busy}
                               type="button"

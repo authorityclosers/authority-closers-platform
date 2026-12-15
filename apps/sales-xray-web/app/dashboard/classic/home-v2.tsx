@@ -79,6 +79,7 @@ export function PickUp() {
   return (
     <section className={styles.pickUp} aria-label="Pick up where you left off">
       <Link
+        data-sx-feature="home_v2_pick_up_where_you"
         className={styles.pickUpRow}
         href={lead ? "/leads" : callHref(item.id)}
         data-sx-action={lead ? "lead_open" : "report_open"}
@@ -152,7 +153,11 @@ export function HomeRecentCalls({
     <section className={homeStyles.block} aria-labelledby="recent-calls-title">
       <div className={homeStyles.head}>
         <h2 id="recent-calls-title">Recent calls</h2>
-        <Link className={styles.more} href="/analysis/calls">
+        <Link
+          data-sx-feature="home_v2_all_calls"
+          className={styles.more}
+          href="/analysis/calls"
+        >
           All calls
           <ChevronRight size={16} aria-hidden="true" />
         </Link>
@@ -227,6 +232,7 @@ export function HomeActivity({
         return (
           <li key={item.event_id}>
             <Link
+              data-sx-feature="home_v2_leads_open"
               className={styles.activityRow}
               href="/leads"
               data-lead-row=""
@@ -261,7 +267,11 @@ export function HomeActivity({
     <section className={homeStyles.block} aria-labelledby="activity-title">
       <div className={homeStyles.head}>
         <h2 id="activity-title">Recent activity</h2>
-        <Link className={styles.more} href="/leads?tab=work">
+        <Link
+          data-sx-feature="home_v2_my_work"
+          className={styles.more}
+          href="/leads?tab=work"
+        >
           My work
           <ChevronRight size={16} aria-hidden="true" />
         </Link>
@@ -434,6 +444,7 @@ export function SetupStart({
             return (
               <li key={step.key}>
                 <Link
+                  data-sx-feature="home_v2_done"
                   className={styles.step}
                   href={step.href}
                   prefetch={false}
@@ -457,6 +468,7 @@ export function SetupStart({
       </section>
       {sample ? (
         <Link
+          data-sx-feature="home_v2_sample"
           className={styles.sample}
           href={SAMPLE_REPORT_HREF}
           prefetch={false}
@@ -472,7 +484,11 @@ export function SetupStart({
           <ChevronRight size={18} aria-hidden="true" />
         </Link>
       ) : null}
-      <Link className={homeStyles.primary} href="/leads#add=lead">
+      <Link
+        data-sx-feature="home_v2_add_your_first_lead"
+        className={homeStyles.primary}
+        href="/leads#add=lead"
+      >
         <UserPlus size={18} aria-hidden="true" />
         Add your first lead
       </Link>

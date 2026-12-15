@@ -100,6 +100,7 @@ export function SectionList({
             {sections.map(({ id, label, hint, icon: Icon }) => (
               <li key={id}>
                 <Link
+                  data-sx-feature="settings_shell_settings_open"
                   href={`/settings/${id}`}
                   className={styles.item}
                   aria-current={current === id ? "page" : undefined}
@@ -193,6 +194,7 @@ export function SettingsShell({ children }: { children: ReactNode }) {
     >
       <nav className={styles.nav} aria-label="Settings sections">
         <Link
+          data-sx-feature="settings_shell_all_settings"
           href="/settings"
           className={styles.navTitle}
           aria-current={current || group ? undefined : "page"}
@@ -210,6 +212,7 @@ export function SettingsShell({ children }: { children: ReactNode }) {
           <header className={styles.header}>
             <div className={styles.titleRow}>
               <Link
+                data-sx-feature="settings_shell_back"
                 href={title.back.href}
                 className={styles.back}
                 aria-label={title.back.label}

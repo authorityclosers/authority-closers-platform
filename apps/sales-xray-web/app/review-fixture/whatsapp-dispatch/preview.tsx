@@ -81,6 +81,7 @@ export function Preview() {
         </SubCard>
         {params.get("state") === "refresh" ? (
           <button
+            data-sx-feature="review_whatsapp_dispatch_review_refresh_controls"
             type="button"
             className={cardStyles.secondary}
             onClick={() =>

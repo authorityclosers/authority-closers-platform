@@ -119,6 +119,7 @@ export function TeamPatternsSection({
             <p>The rest of this page is up to date.</p>
             {failed > 0 ? (
               <button
+                data-sx-feature="org_team_patterns_section_try_again"
                 type="button"
                 className={styles.secondary}
                 onClick={retry}
@@ -182,6 +183,7 @@ export function TeamPatternsSection({
                   </ul>
                   {skills.length > SKILLS_SHOWN ? (
                     <button
+                      data-sx-feature="org_team_patterns_section_all_skills"
                       type="button"
                       className={styles.moreToggle}
                       aria-expanded={allSkills}
@@ -223,7 +225,10 @@ export function TeamPatternsSection({
                       ];
                       return (
                         <li key={call.id}>
-                          <Link href={callHref(call.id)}>
+                          <Link
+                            data-sx-feature="org_team_patterns_section_link_open"
+                            href={callHref(call.id)}
+                          >
                             <span className={styles.fixText}>{text}</span>
                             {calls.length > 1 ? (
                               // Repeated: how often and by whom; opens the newest.
@@ -277,6 +282,7 @@ export function TeamPatternsSection({
                 {failed} {failed === 1 ? "report" : "reports"} could not be
                 read.{" "}
                 <button
+                  data-sx-feature="org_team_patterns_section_try_again"
                   type="button"
                   className={styles.inlineAction}
                   onClick={retry}

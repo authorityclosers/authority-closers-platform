@@ -42,6 +42,7 @@ export function BrandLockup({
 }) {
   return (
     <Link
+      data-sx-feature="shell_brand_lockup_sales_x_ray_home"
       className={`${styles.brand}${markOnly ? ` ${styles.markOnly}` : ""}`}
       href={href}
       prefetch={prefetch}

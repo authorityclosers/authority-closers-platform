@@ -46,6 +46,7 @@ export function NeedsSkeleton() {
       <ActionList>
         {[0, 1].map((index) => (
           <ActionRow
+            data-sx-feature="home_sales_skeleton_action_row"
             key={index}
             tone="neutral"
             icon={<span />}

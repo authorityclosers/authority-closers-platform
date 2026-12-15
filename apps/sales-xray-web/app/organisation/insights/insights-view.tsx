@@ -312,6 +312,7 @@ export function InsightsView({
         <PageHeader title="Insights" />
         <Panel title="Sign in">
           <Empty
+            data-sx-feature="org_insights_sign_in_open"
             icon={Lock}
             title="Sign in to see your organisation’s calls"
             action={{ href: "/login", label: "Sign in" }}
@@ -344,6 +345,8 @@ export function InsightsView({
         actions={
           empty ? null : (
             <Segmented<View>
+              data-sx-feature="org_insights_view"
+              telemetryValues={["overview", "people", "calls"]}
               label="View"
               items={VIEWS.map((item) => ({
                 key: item.key,
@@ -386,6 +389,7 @@ export function InsightsView({
         // One empty card with one heading (sx-redesign judge, 21 Nov 2026).
         <div className={styles.emptyCard}>
           <Empty
+            data-sx-feature="org_insights_show_all_calls_open"
             icon={BarChart3}
             title={
               activeFilterCount(filters)
@@ -452,18 +456,26 @@ function FilterBar({
   return (
     <div className={styles.filters} role="group" aria-label="Filters">
       <Segmented
+        data-sx-feature="org_insights_period"
+        telemetryValues={{
+          "30d": "days_30",
+          "90d": "days_90",
+          "12m": "year_1",
+          all: "all",
+        }}
         label="Period"
         items={RANGES.map((item) => ({ key: item.key, label: item.label }))}
         value={filters.range}
         onChange={(range) => onChange({ range })}
       />
       <details className={styles.filterDetails}>
-        <summary>
+        <summary data-sx-feature="org_insights_filter">
           <SlidersHorizontal size={16} aria-hidden="true" />
           Filter{active ? ` · ${active}` : ""}
         </summary>
         <div className={styles.filterFields}>
           <Picker
+            data-sx-feature="org_insights_person"
             className={styles.select}
             title="Person"
             ariaLabel="Person"
@@ -471,7 +483,12 @@ function FilterBar({
             all={{ label: "Everyone" }}
             options={[
               ...(filters.person && !personName
-                ? [{ key: filters.person, label: "Selected person" }]
+                ? [
+                    {
+                      key: filters.person,
+                      label: "Selected person",
+                    },
+                  ]
                 : []),
               ...data.facets.people.map((person) => ({
                 key: person.key,
@@ -482,6 +499,7 @@ function FilterBar({
           />
           {data.facets.teams.length ? (
             <Picker
+              data-sx-feature="org_insights_team"
               className={styles.select}
               title="Team"
               ariaLabel="Team"
@@ -489,7 +507,12 @@ function FilterBar({
               all={{ label: "All teams" }}
               options={[
                 ...(filters.team && !teamName
-                  ? [{ key: filters.team, label: "Selected team" }]
+                  ? [
+                      {
+                        key: filters.team,
+                        label: "Selected team",
+                      },
+                    ]
                   : []),
                 ...data.facets.teams.map((team) => ({
                   key: team.key,
@@ -500,6 +523,16 @@ function FilterBar({
             />
           ) : null}
           <Picker
+            data-sx-feature="org_insights_outcome"
+            sxKeys={[
+              "won",
+              "booked",
+              "follow_up",
+              "deferred",
+              "lost",
+              "disqualified",
+              "unclear",
+            ]}
             className={styles.select}
             title="Outcome"
             ariaLabel="Outcome"
@@ -515,6 +548,8 @@ function FilterBar({
           />
           {data.facets.languages.length > 1 || filters.language ? (
             <Picker
+              data-sx-feature="org_insights_language"
+              sxKeys={["en", "hi", "hinglish", "mr"]}
               className={styles.select}
               title="Language"
               ariaLabel="Language"
@@ -529,6 +564,7 @@ function FilterBar({
           ) : null}
           {active ? (
             <Button
+              data-sx-feature="org_insights_clear"
               variant="ghost"
               onClick={() =>
                 onChange({
@@ -791,10 +827,14 @@ function Sections({
                 onSelect={(key) => go({ person: key })}
               />
               <details className={styles.gridDetails}>
-                <summary>Every skill, person by person</summary>
+                <summary data-sx-feature="org_insights_every_skill_person_by">
+                  Every skill, person by person
+                </summary>
                 <div className={styles.heatBar}>
                   {data.teams.length ? (
                     <Segmented
+                      data-sx-feature="org_insights_group_by"
+                      telemetryValues={["people", "teams"]}
                       label="Group by"
                       items={[
                         { key: "people", label: "People" },
@@ -948,6 +988,7 @@ function ProfileLink({ group }: { group: Group }) {
   if (!group.key) return null;
   return (
     <Link
+      data-sx-feature="org_insights_open_profile"
       href={`/organisation/people/${encodeURIComponent(group.key)}`}
       className={styles.profileLink}
       aria-label={`Open ${group.name}’s profile`}
@@ -1013,6 +1054,9 @@ function PeopleTable({
             <Search size={17} aria-hidden="true" />
             <span className={styles.srOnly}>Search people</span>
             <input
+              data-sx-feature="org_insights_search"
+              data-sx-search=""
+              data-sx-results={rows.length}
               ref={searchInput}
               type="search"
               placeholder="Search people"
@@ -1022,6 +1066,8 @@ function PeopleTable({
             />
           </label>
           <button
+            data-sx-feature="org_insights_clear_search"
+            data-sx-clears="org_insights_search"
             type="button"
             className={styles.clearSearch}
             disabled={search.length === 0}
@@ -1050,6 +1096,7 @@ function PeopleTable({
                   <span className={styles.personMain}>
                     <span className={styles.personName}>
                       <button
+                        data-sx-feature="org_insights_person_open"
                         type="button"
                         className={`${styles.linkish} ${styles.peopleButton}`}
                         onClick={() => group.key && onPerson(group.key)}
@@ -1101,6 +1148,7 @@ function PeopleTable({
                 <tr key={group.key ?? group.name}>
                   <td>
                     <button
+                      data-sx-feature="org_insights_person_open"
                       type="button"
                       className={`${styles.linkish} ${styles.peopleButton}`}
                       onClick={() => group.key && onPerson(group.key)}
@@ -1113,6 +1161,7 @@ function PeopleTable({
                     <td>
                       {group.team ? (
                         <button
+                          data-sx-feature="org_insights_team_open"
                           type="button"
                           className={`${styles.linkish} ${styles.peopleButton}`}
                           onClick={() => {
@@ -1154,6 +1203,8 @@ function PeopleTable({
           </p>
           {!query && groups.length > 50 ? (
             <Button
+              data-sx-feature="org_insights_show_more"
+              data-sx-kind={expanded ? "tap" : "more"}
               aria-expanded={expanded}
               aria-controls={peopleId}
               onClick={(event) => {
@@ -1202,6 +1253,7 @@ function MoverList({
           {people.map((person) => (
             <li key={person.key ?? person.name}>
               <button
+                data-sx-feature="org_insights_mover_open"
                 type="button"
                 className={styles.linkish}
                 onClick={() => person.key && onSelect(person.key)}
@@ -1240,7 +1292,11 @@ function CallList({
         <li key={row.key}>
           <span className={styles.callMain}>
             {linkFor ? (
-              <Link href={linkFor(row.key)} className={styles.callTitle}>
+              <Link
+                data-sx-feature="org_insights_call_title"
+                href={linkFor(row.key)}
+                className={styles.callTitle}
+              >
                 {row.person}
               </Link>
             ) : (
@@ -1277,7 +1333,11 @@ function CallsTable({
           <Card key={row.key}>
             <div className={styles.cardHead}>
               {linkFor ? (
-                <Link href={linkFor(row.key)} className={styles.linkish}>
+                <Link
+                  data-sx-feature="org_insights_call_open"
+                  href={linkFor(row.key)}
+                  className={styles.linkish}
+                >
                   {row.person}
                 </Link>
               ) : (
@@ -1310,7 +1370,11 @@ function CallsTable({
               <td>{dateLabel(row.at, true)}</td>
               <td>
                 {linkFor ? (
-                  <Link href={linkFor(row.key)} className={styles.linkish}>
+                  <Link
+                    data-sx-feature="org_insights_call_open"
+                    href={linkFor(row.key)}
+                    className={styles.linkish}
+                  >
                     {row.person}
                   </Link>
                 ) : (
@@ -1341,7 +1405,12 @@ function CallsTable({
       </Table>
       {page.nextOffset !== null ? (
         <div className={styles.more}>
-          <Button onClick={more} disabled={moreLoading}>
+          <Button
+            data-sx-feature="org_insights_more"
+            data-sx-kind="more"
+            onClick={more}
+            disabled={moreLoading}
+          >
             {moreLoading
               ? "Loading…"
               : `Show more (${count(page.total - page.items.length)} left)`}

@@ -180,6 +180,7 @@ export function AskDipakSheet({
     : picked;
   return (
     <Sheet
+      data-sx-feature="shell_ask_deepak_sheet"
       open={open}
       onClose={onClose}
       title={
@@ -199,7 +200,12 @@ export function AskDipakSheet({
       ) : (
         <PickLead start={about ?? ""} onPick={setPicked} />
       )}
-      <Link className={styles.coaching} href="/coaching" onClick={onClose}>
+      <Link
+        data-sx-feature="shell_ask_deepak_coaching_open"
+        className={styles.coaching}
+        href="/coaching"
+        onClick={onClose}
+      >
         <GraduationCap size={18} aria-hidden="true" />
         <span>Dipak&rsquo;s coaching on your calls</span>
         <ChevronRight size={18} aria-hidden="true" />
@@ -255,6 +261,9 @@ function PickLead({
       <label className={styles.find} htmlFor={field}>
         <Search size={18} aria-hidden="true" />
         <input
+          data-sx-feature="shell_ask_deepak_search"
+          data-sx-search=""
+          data-sx-results={shown?.leads?.length}
           id={field}
           aria-label="Which lead?"
           type="search"
@@ -279,6 +288,7 @@ function PickLead({
           {shown.leads.map((lead) => (
             <li key={lead.lead_id}>
               <button
+                data-sx-feature="shell_ask_deepak_activate"
                 type="button"
                 onClick={() => onPick({ id: lead.lead_id, name: lead.name })}
               >
@@ -334,7 +344,12 @@ function LeadAnswer({
   return (
     <div className={styles.answer} aria-live="polite" aria-busy={!ready}>
       {onOther ? (
-        <button type="button" className={styles.other} onClick={onOther}>
+        <button
+          data-sx-feature="shell_ask_deepak_another_lead"
+          type="button"
+          className={styles.other}
+          onClick={onOther}
+        >
           <ChevronLeft size={16} aria-hidden="true" />
           Another lead
         </button>
@@ -378,6 +393,7 @@ function LeadAnswer({
                 ) : null}
               </dl>
               <Link
+                data-sx-feature="shell_ask_deepak_open_the_report"
                 className={styles.source}
                 href={callHref(read.call.id)}
                 onClick={onLeave}

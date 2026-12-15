@@ -126,6 +126,7 @@ export function NextCallPlan({
           </p>
           {outcome.evidence[0] ? (
             <button
+              data-sx-feature="next_call_plan_main_select_evidence"
               type="button"
               className={styles.outcomePlay}
               aria-label={`Listen to call outcome at ${formatClock(outcome.evidence[0].start_ms)}`}
@@ -361,6 +362,7 @@ export function NextCallPlan({
               return (
                 <li key={id} data-done={ticked ? "" : undefined}>
                   <button
+                    data-sx-feature="next_call_plan_main_tick"
                     type="button"
                     className={styles.tick}
                     aria-pressed={ticked}

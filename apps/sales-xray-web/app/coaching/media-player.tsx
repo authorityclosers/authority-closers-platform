@@ -106,6 +106,7 @@ export function ClipOfferCard({
       {purchasesAllowed ? (
         <div className={styles.actions}>
           <Link
+            data-sx-feature="coaching_media_player_get_full"
             href={offer?.full_coaching_href ?? FULL_COACHING_HREF}
             className={kitStyles.button}
             data-variant="primary"
@@ -114,6 +115,7 @@ export function ClipOfferCard({
           </Link>
           {offer?.academy ? (
             <a
+              data-sx-feature="coaching_media_player_link_open"
               href={offer.academy.href}
               className={kitStyles.button}
               target="_blank"
@@ -340,6 +342,7 @@ function ClipCard({
     >
       <div className={styles.clipHead}>
         <button
+          data-sx-feature="coaching_media_player_toggle"
           ref={playButton}
           type="button"
           className={styles.clipPlay}
@@ -439,7 +442,9 @@ function ClipCard({
       ) : null}
       {locked ? null : (
         <details className={styles.more}>
-          <summary>{MEDIA.takeaways}</summary>
+          <summary data-sx-feature="coaching_media_player_takeaways">
+            {MEDIA.takeaways}
+          </summary>
           <div className={styles.moreBody}>
             {currentSlide ? (
               <div className={styles.slide} aria-live="polite">
@@ -451,6 +456,8 @@ function ClipCard({
                 </ul>
                 <div className={styles.slideNav}>
                   <button
+                    data-sx-feature="coaching_media_slide_move"
+                    data-sx-value="previous"
                     type="button"
                     className={kitStyles.button}
                     disabled={slide === 0}
@@ -462,6 +469,8 @@ function ClipCard({
                     {slide + 1} / {clip.slides.length}
                   </span>
                   <button
+                    data-sx-feature="coaching_media_slide_move"
+                    data-sx-value="next"
                     type="button"
                     className={kitStyles.button}
                     disabled={slide === clip.slides.length - 1}
@@ -556,7 +565,12 @@ export function CoachingMedia({
               );
           }}
         >
-          <summary aria-controls={otherId}>{MEDIA.more(others.length)}</summary>
+          <summary
+            data-sx-feature="coaching_media_player_expand"
+            aria-controls={otherId}
+          >
+            {MEDIA.more(others.length)}
+          </summary>
           <div id={otherId} className={styles.clips}>
             {others.map((clip) => (
               <ClipCard

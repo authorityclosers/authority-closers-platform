@@ -155,7 +155,7 @@ function Deeper({ model, onSelect }: { model: StoryModel; onSelect?: Select }) {
   if (!groups.length) return null;
   return (
     <details className={styles.fold}>
-      <summary>
+      <summary data-sx-feature="report_skills_expand">
         {SKILLS.deeper}
         <ChevronDown className={styles.chevron} size={14} aria-hidden="true" />
       </summary>
@@ -191,6 +191,7 @@ function SkillEvidence({
       </div>
       {skill.sources.length > 4 ? (
         <button
+          data-sx-feature="report_skills_more"
           type="button"
           className={`${styles.more} ${styles.clipToggle}`}
           aria-controls={clipsId}
@@ -224,7 +225,7 @@ export function Skills({
           {model.skills.map((skill) => (
             <li key={skill.id}>
               <details className={styles.skill}>
-                <summary>
+                <summary data-sx-feature="report_skills_expand">
                   <span className={styles.skillName} title={skill.label}>
                     {skill.short}
                   </span>
@@ -253,6 +254,7 @@ export function Skills({
                   )}
                   <SkillEvidence skill={skill} onSelect={onSelect} />
                   <Link
+                    data-sx-feature="report_skills_coaching_open"
                     className={styles.link}
                     href={`/coaching?focus=${skill.id}`}
                   >

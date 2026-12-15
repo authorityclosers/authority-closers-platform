@@ -51,6 +51,7 @@ export function ThreadFilters({
   showScopes,
   counts,
   channels,
+  resultCount,
 }: {
   filter: ChatFilter;
   onChange: (next: ChatFilter) => void;
@@ -59,6 +60,7 @@ export function ThreadFilters({
   counts: { waiting: number };
   /** The channels this organisation's chats use (a choice each). */
   channels: ChatChannel[];
+  resultCount?: number;
 }) {
   // Owner, 22 Oct 2026: one row of small controls, then the chats.
   const [searching, setSearching] = useState(false);
@@ -69,6 +71,9 @@ export function ThreadFilters({
         <label className={styles.search}>
           <ListFilter size={14} aria-hidden="true" />
           <input
+            data-sx-feature="chats_filter_search"
+            data-sx-search=""
+            data-sx-results={resultCount}
             type="search"
             value={filter.search}
             placeholder="Filter by name"
@@ -79,6 +84,8 @@ export function ThreadFilters({
             }
           />
           <button
+            data-sx-feature="chats_filter_search_clear"
+            data-sx-clears="chats_filter_search"
             type="button"
             className={styles.searchClose}
             aria-label="Clear the name filter"
@@ -99,6 +106,9 @@ export function ThreadFilters({
       <div className={styles.filterRow} role="group" aria-label="Show">
         <div className={styles.segment}>
           <button
+            data-sx-feature="chats_filter_waiting"
+            data-sx-kind="change"
+            data-sx-value="all"
             type="button"
             className={styles.segmentItem}
             aria-pressed={!filter.waitingOnly}
@@ -107,6 +117,9 @@ export function ThreadFilters({
             All
           </button>
           <button
+            data-sx-feature="chats_filter_waiting"
+            data-sx-kind="toggle"
+            data-sx-value={filter.waitingOnly ? "all" : "waiting"}
             type="button"
             className={styles.segmentItem}
             aria-pressed={filter.waitingOnly}
@@ -122,6 +135,8 @@ export function ThreadFilters({
           <label className={styles.pickChip}>
             <UserRound size={13} aria-hidden="true" />
             <Picker
+              data-sx-feature="chats_filter_owner"
+              sxKeys={["all", "mine", "unassigned"]}
               mode="cell"
               title="Whose chats"
               ariaLabel="Whose chats"
@@ -139,6 +154,8 @@ export function ThreadFilters({
               <ChannelMark channel={filter.channel} size={14} />
             )}
             <Picker
+              data-sx-feature="chats_filter_channel"
+              sxKeys={["all", "whatsapp", "messenger", "instagram"]}
               title="Channel"
               ariaLabel="Channel"
               value={filter.channel}
@@ -159,6 +176,7 @@ export function ThreadFilters({
         {/* A filter in words, not a second magnifier: the header's search is
             the app's search (Liquid Glass, 22 Oct 2026). */}
         <button
+          data-sx-feature="chats_filter_search_open"
           type="button"
           className={styles.chip}
           aria-label="Filter chats by name"
@@ -197,6 +215,7 @@ function ThreadRow({
   return (
     <li>
       <button
+        data-sx-feature="chats_thread_open"
         type="button"
         className={styles.row}
         data-active={active || undefined}
@@ -358,11 +377,19 @@ export function ThreadList({
           here.
         </p>
         {canConnect ? (
-          <Link href="/settings/apps" className={styles.emptyGo}>
+          <Link
+            data-sx-feature="chats_thread_list_connect_whats_app"
+            href="/settings/apps"
+            className={styles.emptyGo}
+          >
             Connect WhatsApp
           </Link>
         ) : (
-          <Link href="/leads" className={styles.emptyGo}>
+          <Link
+            data-sx-feature="chats_thread_list_message_a_lead"
+            href="/leads"
+            className={styles.emptyGo}
+          >
             Message a lead
           </Link>
         )}
@@ -372,7 +399,12 @@ export function ThreadList({
     return (
       <div className={styles.listEmpty}>
         <p className={styles.emptyTitle}>Nothing matches</p>
-        <button type="button" className={styles.linkButton} onClick={onClear}>
+        <button
+          data-sx-feature="chats_thread_list_show_all_chats"
+          type="button"
+          className={styles.linkButton}
+          onClick={onClear}
+        >
           Show all chats
         </button>
       </div>

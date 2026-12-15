@@ -20,7 +20,9 @@ export function PolicyFooter() {
         <ul className={styles.footerLinks}>
           {POLICY_LINKS.map(([label, href]) => (
             <li key={href}>
-              <a href={href}>{label}</a>
+              <a data-sx-feature="policy_footer_link_open" href={href}>
+                {label}
+              </a>
             </li>
           ))}
         </ul>

@@ -144,6 +144,7 @@ export function useLogoUpload(canEdit = true) {
     pick: () => inputRef.current?.click(),
     input: canEdit ? (
       <input
+        data-sx-feature="org_company_logo_choose_a_logo_image"
         ref={inputRef}
         type="file"
         accept={LOGO_TYPES.join(",")}
@@ -200,6 +201,7 @@ export function CompanyLogoPanel({
                   {file ? (
                     <>
                       <button
+                        data-sx-feature="org_company_logo_save"
                         type="button"
                         className={styles.secondary}
                         disabled={saving}
@@ -208,6 +210,7 @@ export function CompanyLogoPanel({
                         {saving ? "Saving…" : "Save logo"}
                       </button>
                       <button
+                        data-sx-feature="org_company_logo_cancel"
                         type="button"
                         className={styles.ghost}
                         disabled={saving}
@@ -218,6 +221,7 @@ export function CompanyLogoPanel({
                     </>
                   ) : (
                     <button
+                      data-sx-feature="org_company_logo_pick"
                       type="button"
                       className={styles.secondary}
                       onClick={pick}

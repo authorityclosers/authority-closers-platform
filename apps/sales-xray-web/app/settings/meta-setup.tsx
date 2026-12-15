@@ -108,11 +108,14 @@ function Step({
 function LeadAccessHelp() {
   return (
     <details className={styles.help} open>
-      <summary>Allow Sales Xray in Leads Access Manager</summary>
+      <summary data-sx-feature="settings_meta_setup_allow_sales_xray_in">
+        Allow Sales Xray in Leads Access Manager
+      </summary>
       <ol>
         <li>
           Open{" "}
           <a
+            data-sx-feature="settings_meta_setup_settings_open"
             href="https://business.facebook.com/settings/leads-accesses"
             target="_blank"
             rel="noreferrer"
@@ -213,6 +216,7 @@ export function MetaSetup({
           {app.connect ? (
             <div className={styles.row}>
               <Button
+                data-sx-feature="settings_meta_setup_connect"
                 variant={pages.length ? "ghost" : "primary"}
                 onClick={onConnect}
               >
@@ -241,6 +245,7 @@ export function MetaSetup({
           {pages.length ? (
             <div className={styles.row}>
               <Link
+                data-sx-feature="settings_meta_setup_open_leads_setup_sources"
                 className={styles.reviewFix}
                 href="/organisation?tab=leads&part=sources"
               >
@@ -285,6 +290,7 @@ export function MetaSetup({
           {accessProblem ? <LeadAccessHelp /> : null}
           <div className={styles.row}>
             <Button
+              data-sx-feature="settings_meta_setup_check_now"
               variant="ghost"
               disabled={checking}
               onClick={() => void checkNow()}

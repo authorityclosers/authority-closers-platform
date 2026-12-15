@@ -461,7 +461,11 @@ function SellerRow({
         : "No calls yet";
   return (
     <li>
-      <Link className={styles.sellerRow} href="/growth">
+      <Link
+        data-sx-feature="home_team_floor_growth_open"
+        className={styles.sellerRow}
+        href="/growth"
+      >
         <span className={styles.rowWho}>
           <span className={styles.rowFace} aria-hidden="true">
             <Face seller={seller} tone={tone} />
@@ -540,6 +544,7 @@ function Sellers({
         {idle.length ? (
           <div className={styles.idleGroup} data-open={idleOpen || undefined}>
             <button
+              data-sx-feature="home_team_floor_idle_open"
               type="button"
               className={styles.idleRow}
               aria-expanded={idleOpen}
@@ -574,7 +579,11 @@ function Sellers({
           </div>
         ) : null}
         {working.length > SELLERS_ON_HOME ? (
-          <Link className={styles.viewAll} href="/growth">
+          <Link
+            data-sx-feature="home_team_floor_view_all_sellers"
+            className={styles.viewAll}
+            href="/growth"
+          >
             View all {sellers.length} sellers
             <ChevronRight size={16} strokeWidth={2.25} aria-hidden="true" />
           </Link>
@@ -889,6 +898,7 @@ function ExplainSheet({
   const split = k === "ring" || k === "calls" || k === "rate";
   return (
     <Sheet
+      data-sx-feature="home_team_floor_title_sheet"
       open={what !== null}
       onClose={onClose}
       title={h.title}
@@ -973,7 +983,12 @@ function ExplainSheet({
           ))}
         </ul>
       )}
-      <Link className={styles.explainSee} href={h.href} onClick={onClose}>
+      <Link
+        data-sx-feature="home_team_floor_close"
+        className={styles.explainSee}
+        href={h.href}
+        onClick={onClose}
+      >
         {h.see}
         <ChevronRight size={16} aria-hidden="true" />
       </Link>
@@ -1019,6 +1034,7 @@ function FloorHero({
     >
       <div className={styles.ringSide}>
         <button
+          data-sx-feature="home_team_floor_connected"
           type="button"
           className={styles.ringCell}
           onClick={() => setExplain("ring")}
@@ -1078,6 +1094,8 @@ function FloorHero({
       </div>
       <div className={styles.stats}>
         <button
+          data-sx-feature="home_team_metric_explain"
+          data-sx-value="calls"
           type="button"
           className={styles.stat}
           onClick={() => setExplain("calls")}
@@ -1099,6 +1117,8 @@ function FloorHero({
           </strong>
         </button>
         <button
+          data-sx-feature="home_team_metric_explain"
+          data-sx-value="rate"
           type="button"
           className={styles.stat}
           onClick={() => setExplain("rate")}
@@ -1128,6 +1148,8 @@ function FloorHero({
               <>
                 {/* owner 15 Nov: three quiet chips; a tap explains */}
                 <button
+                  data-sx-feature="home_team_metric_explain"
+                  data-sx-value="sellers"
                   type="button"
                   className={styles.chip}
                   onClick={() => setExplain("sellers")}
@@ -1139,6 +1161,8 @@ function FloorHero({
                   </span>
                 </button>
                 <button
+                  data-sx-feature="home_team_metric_explain"
+                  data-sx-value="worked"
                   type="button"
                   className={styles.chip}
                   data-tone="good"
@@ -1154,6 +1178,8 @@ function FloorHero({
                   <span className={styles.chipWord}> worked</span>
                 </button>
                 <button
+                  data-sx-feature="home_team_metric_explain"
+                  data-sx-value="notyet"
                   type="button"
                   className={styles.chip}
                   data-tone="wait"
@@ -1207,7 +1233,10 @@ function FloorHero({
       {/* Connected | Not connected, as in his reference; Unknown beside them
           only when there is any, never folded into either. */}
       <div className={styles.foot}>
-        <Link href={`${calls}&outcome=connected`}>
+        <Link
+          data-sx-feature="home_contact_connected_open"
+          href={`${calls}&outcome=connected`}
+        >
           <span className={styles.statName}>
             <ShareRing
               value={day ? day.connected : 0}
@@ -1218,7 +1247,10 @@ function FloorHero({
           </span>
           <b>{day ? count(day.connected) : <Wait />}</b>
         </Link>
-        <Link href={`${calls}&outcome=not_connected`}>
+        <Link
+          data-sx-feature="home_contact_not_connected_open"
+          href={`${calls}&outcome=not_connected`}
+        >
           <span className={styles.statName}>
             <ShareRing
               value={notConnected}
@@ -1230,7 +1262,11 @@ function FloorHero({
           <b>{day ? count(notConnected) : <Wait />}</b>
         </Link>
         {unknown ? (
-          <Link href={`${calls}&outcome=known`} data-unknown="">
+          <Link
+            data-sx-feature="home_team_floor_unknown"
+            href={`${calls}&outcome=known`}
+            data-unknown=""
+          >
             <i data-dot="unknown" aria-hidden="true" />
             <span>Unknown</span>
             <b>{count(unknown)}</b>
@@ -1377,6 +1413,7 @@ function FloorBody({
               </h2>
               {chosenDay ? (
                 <button
+                  data-sx-feature="home_team_floor_back_to_today"
                   type="button"
                   className={styles.backToday}
                   onClick={onToday}
@@ -1390,7 +1427,12 @@ function FloorBody({
             </div>
             {controls}
           </div>
-          <SideSelector value={side} onChange={onSide} tone="home" />
+          <SideSelector
+            data-sx-feature="home_team_floor_side"
+            value={side}
+            onChange={onSide}
+            tone="home"
+          />
           <FloorHero effort={effort} side={side} past={Boolean(chosenDay)} />
           <MetricPager
             label="The team's numbers"
@@ -1437,7 +1479,11 @@ function FloorBody({
                 ? `Each seller · ${dayName(chosenDay)}`
                 : "Each seller today"}
             </h2>
-            <Link className={styles.seeAll} href="/growth">
+            <Link
+              data-sx-feature="home_team_floor_see_details"
+              className={styles.seeAll}
+              href="/growth"
+            >
               See details
               <ChevronRight size={16} aria-hidden="true" />
             </Link>
@@ -1489,6 +1535,7 @@ function FloorBody({
                   {waiting.map((need, index) => (
                     <li key={need.key} data-extra={index >= 3 || undefined}>
                       <Link
+                        data-sx-feature="home_team_floor_need"
                         className={styles.need}
                         href={need.href}
                         data-need={need.key}
@@ -1506,6 +1553,7 @@ function FloorBody({
                 </ul>
                 {waiting.length > 3 ? (
                   <button
+                    data-sx-feature="home_team_floor_all_needs"
                     type="button"
                     className={styles.showMore}
                     aria-expanded={allNeeds}

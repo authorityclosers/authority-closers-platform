@@ -192,6 +192,7 @@ function JourneyIndex() {
         </p>
         <label className={styles.recording}>
           <input
+            data-sx-feature="review_billing_journey_fixture_recording"
             type="checkbox"
             checked={recording}
             onChange={(event) => {
@@ -214,6 +215,7 @@ function JourneyIndex() {
               <code>/review-fixture/billing-journey?step={step.key}</code>
             </div>
             <button
+              data-sx-feature="review_billing_journey_open"
               type="button"
               className={styles.open}
               onClick={() =>

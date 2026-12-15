@@ -276,6 +276,7 @@ export function CallContext({
     <div className={styles.context} aria-label="This call at a glance">
       {tiles.map((tile, index) => (
         <button
+          data-sx-feature="report_context_go_to_report_section"
           key={tile.key}
           type="button"
           className={styles.tile}

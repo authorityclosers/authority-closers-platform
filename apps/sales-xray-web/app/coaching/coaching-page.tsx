@@ -67,6 +67,7 @@ function CoachingResultBody({
       ) : result?.error ? (
         <Panel title="Coaching">
           <Empty
+            data-sx-feature="coaching_result_body_failed_open"
             icon={FileSearch}
             title={PAGE.failed}
             text={PAGE.failedText}
@@ -83,7 +84,10 @@ function CoachingResultBody({
         <aside className={styles.error} role="alert">
           <p>{result.error}</p>
           <div className={styles.actions}>
-            <Button onClick={retry}>
+            <Button
+              data-sx-feature="coaching_result_body_try_again"
+              onClick={retry}
+            >
               <RefreshCw size={14} aria-hidden="true" />
               Try again
             </Button>
@@ -226,6 +230,7 @@ export function CoachingPage({
     >
       <div className={styles.root}>
         <PageHeader
+          data-sx-feature="coaching_main_back"
           titleInBar={!callId && !sharedPersonId && !team}
           title={
             callId
@@ -266,7 +271,11 @@ export function CoachingPage({
           }
           actions={
             callId ? (
-              <Link className={kitStyles.button} href="/coaching">
+              <Link
+                data-sx-feature="coaching_main_coaching_open"
+                className={kitStyles.button}
+                href="/coaching"
+              >
                 {PAGE.mine}
               </Link>
             ) : undefined
@@ -274,6 +283,8 @@ export function CoachingPage({
         />
         {!callId && !sharedPersonId && showTeam ? (
           <QueryTabs
+            data-sx-feature="coaching_main_sections"
+            telemetryValues={["me", "team"]}
             base="/coaching"
             param="view"
             current={team ? "team" : "me"}
@@ -309,6 +320,7 @@ export function CoachingPage({
         ) : (
           <Panel title="Coaching">
             <Empty
+              data-sx-feature="coaching_main_empty_open"
               icon={FileSearch}
               title={
                 access.authenticated === false

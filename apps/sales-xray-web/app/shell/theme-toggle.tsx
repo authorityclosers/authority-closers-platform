@@ -44,6 +44,7 @@ export function ThemeToggle() {
   const label = `Theme: ${LABEL[theme.preference]}. Switch to ${LABEL[next]}.`;
   return (
     <button
+      data-sx-feature="shell_theme_toggle"
       type="button"
       className={styles.toggle}
       onClick={(event) => {

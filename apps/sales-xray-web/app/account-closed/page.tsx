@@ -12,7 +12,11 @@ export default function AccountClosedPage() {
   return (
     <main className={styles.page} data-policy-page="account-closed">
       <header className={styles.top}>
-        <Link className={styles.brand} href="/">
+        <Link
+          data-sx-feature="account_closed_main_sales_x_ray"
+          className={styles.brand}
+          href="/"
+        >
           Sales X-Ray
         </Link>
       </header>
@@ -37,10 +41,20 @@ export default function AccountClosedPage() {
           <section className={styles.section}>
             <ul>
               <li>
-                <a href="/data-deletion">How deletion works</a>
+                <a
+                  data-sx-feature="account_closed_main_how_deletion_works"
+                  href="/data-deletion"
+                >
+                  How deletion works
+                </a>
               </li>
               <li>
-                <Link href="/">Back to Sales X-Ray</Link>
+                <Link
+                  data-sx-feature="account_closed_main_back_to_sales_x"
+                  href="/"
+                >
+                  Back to Sales X-Ray
+                </Link>
               </li>
             </ul>
           </section>

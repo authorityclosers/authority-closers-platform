@@ -85,6 +85,7 @@ export function TemplateComposer({
       <label className={styles.templatePick}>
         <span>Template</span>
         <Picker
+          data-sx-feature="chats_template_composer_template"
           title="Template"
           value={pickedKey || null}
           options={detail.templates.map((template) => ({
@@ -101,6 +102,7 @@ export function TemplateComposer({
         <div className={styles.templateParts}>
           {Array.from({ length: picked.parts }, (_, index) => (
             <input
+              data-sx-feature="chats_template_composer_values"
               key={index}
               aria-label={`Fill in part ${index + 1}`}
               placeholder={`Part ${index + 1}`}
@@ -124,6 +126,7 @@ export function TemplateComposer({
         </div>
       ) : null}
       <button
+        data-sx-feature="chats_template_composer_send"
         type="button"
         className={styles.templateSend}
         disabled={busy || !picked || missing > 0}
@@ -162,6 +165,7 @@ export function OptInBox({
   return (
     <div className={styles.optIn}>
       <input
+        data-sx-feature="chats_template_composer_how_they_agreed"
         aria-label="How they agreed"
         placeholder="How they agreed, e.g. said yes on the call"
         maxLength={200}
@@ -169,6 +173,7 @@ export function OptInBox({
         onChange={(event) => setHow(event.target.value)}
       />
       <button
+        data-sx-feature="chats_template_composer_save"
         type="button"
         className={styles.templateSend}
         disabled={busy}

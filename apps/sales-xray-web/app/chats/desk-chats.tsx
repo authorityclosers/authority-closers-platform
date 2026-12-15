@@ -51,7 +51,12 @@ export function DeskChats() {
             {waiting.length} waiting for a reply
           </span>
         ) : null}
-        <Link className={styles.deskOpen} href={CHATS_PATH} prefetch={false}>
+        <Link
+          data-sx-feature="chats_desk_open_chats"
+          className={styles.deskOpen}
+          href={CHATS_PATH}
+          prefetch={false}
+        >
           Open Chats
           <ChevronRight size={14} aria-hidden="true" />
         </Link>
@@ -60,6 +65,7 @@ export function DeskChats() {
         {shown.map((thread) => (
           <li key={thread.key}>
             <Link
+              data-sx-feature="chats_desk_desk_open"
               className={styles.deskRow}
               href={chatHref(thread.channel, thread.leadId!, thread.accountId)}
               prefetch={false}

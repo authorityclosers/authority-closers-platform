@@ -138,6 +138,7 @@ export function WalkFrame({
       <div className={walk.top}>
         {onBack ? (
           <button
+            data-sx-feature="capture_setup_walk_back"
             type="button"
             className={walk.iconButton}
             aria-label="Back"
@@ -171,6 +172,7 @@ export function WalkFrame({
         )}
         {onClose ? (
           <button
+            data-sx-feature="capture_setup_walk_close_phone_setup"
             type="button"
             className={walk.iconButton}
             aria-label="Close phone setup"
@@ -490,6 +492,7 @@ export function SetupWalk(props: SetupWalkProps) {
         actions={
           <>
             <Button
+              data-sx-feature="capture_setup_walk_write_key"
               variant="primary"
               className={walk.primary}
               onClick={() => {
@@ -500,6 +503,7 @@ export function SetupWalk(props: SetupWalkProps) {
               {WELCOME.action}
             </Button>
             <Button
+              data-sx-feature="capture_setup_walk_write_key"
               variant="ghost"
               className={walk.quiet}
               onClick={() => {
@@ -574,6 +578,7 @@ export function SetupWalk(props: SetupWalkProps) {
         badge={almost ? null : <DoneArt />}
         actions={
           <Button
+            data-sx-feature="capture_setup_walk_activate"
             variant="primary"
             className={walk.primary}
             onClick={() => setCurrent(null)}
@@ -635,6 +640,7 @@ export function SetupWalk(props: SetupWalkProps) {
         actions={
           <div className={walk.pair}>
             <Button
+              data-sx-feature="capture_setup_walk_activate"
               variant="primary"
               className={walk.primary}
               disabled={props.busy || !props.consent}
@@ -644,6 +650,7 @@ export function SetupWalk(props: SetupWalkProps) {
               {words.action}
             </Button>
             <Button
+              data-sx-feature="capture_setup_walk_later"
               variant="secondary"
               className={walk.secondary}
               disabled={props.busy}
@@ -661,7 +668,9 @@ export function SetupWalk(props: SetupWalkProps) {
             <p>{props.consent.words}</p>
             {props.consent.terms ? (
               <details className={walk.terms}>
-                <summary>Read the full terms</summary>
+                <summary data-sx-feature="capture_setup_walk_read_the_full_terms">
+                  Read the full terms
+                </summary>
                 <p>{props.consent.terms}</p>
               </details>
             ) : null}
@@ -690,6 +699,7 @@ export function SetupWalk(props: SetupWalkProps) {
             </p>
           ) : null}
           <Button
+            data-sx-feature="capture_setup_walk_prime_chime"
             key={pleading ? "plead" : "ask"}
             variant="primary"
             className={walk.primary}
@@ -707,6 +717,7 @@ export function SetupWalk(props: SetupWalkProps) {
             {words.action}
           </Button>
           <Button
+            data-sx-feature="capture_setup_walk_skip_anyway"
             variant="ghost"
             className={walk.quiet}
             disabled={props.busy}

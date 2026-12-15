@@ -38,6 +38,7 @@ export function ScreenLink({
   if (!router)
     return (
       <Link
+        data-sx-feature="shell_link_link_open"
         {...props}
         href={href}
         replace={replace}
@@ -50,6 +51,7 @@ export function ScreenLink({
     );
   return (
     <Link
+      data-sx-feature="shell_link_link_open"
       {...props}
       href={href}
       replace={replace}

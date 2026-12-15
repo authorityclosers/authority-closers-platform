@@ -19,7 +19,12 @@ export function AddLeadPreview() {
   return (
     <main>
       <h1>Fictional Add lead</h1>
-      <Button onClick={() => setOpen(true)}>Add a lead</Button>
+      <Button
+        data-sx-feature="review_add_lead_add_a_lead"
+        onClick={() => setOpen(true)}
+      >
+        Add a lead
+      </Button>
       {added ? <p role="status">Added: {added}</p> : null}
       {open ? (
         <AddLeadDialog

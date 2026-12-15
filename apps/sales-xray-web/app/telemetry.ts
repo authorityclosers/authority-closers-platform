@@ -94,6 +94,29 @@ export type SignInMethod =
   | "pulse";
 
 /** Every event and its payload. Add here first; the server lists what it takes. */
+export type FeatureKind =
+  | "other"
+  | "tap"
+  | "change"
+  | "toggle"
+  | "open"
+  | "close"
+  | "submit"
+  | "swipe"
+  | "refresh"
+  | "more"
+  | "long_press"
+  | "searched"
+  | "search_cleared";
+
+export type FeatureSwipeAction =
+  | "call_start"
+  | "complete"
+  | "dismiss"
+  | "next"
+  | "previous"
+  | "snooze";
+
 export type TelemetryEvents = {
   "sx.sign_in": { method: SignInMethod };
   "sx.sign_out": Empty;
@@ -222,7 +245,17 @@ export type TelemetryEvents = {
     /** A fingerprint of its place on the page. */
     where?: string;
   };
-  "sx.feature_used": { feature: string; screen?: Screen };
+  "sx.feature_used": {
+    feature: string;
+    screen?: Screen;
+    kind?: FeatureKind;
+    value?: string;
+    action?: FeatureSwipeAction;
+    query_len?: "1-2" | "3-5" | "6+";
+    results?: "0" | "1-5" | "6-20" | "21+";
+    target?: TapTarget;
+    zone?: TapZone;
+  };
   /** Shake to report: opened, or a near miss (two swings, not three); the
    * strongest swing in m/s² and the swings, to tune from real phones. */
   "sx.shake": { outcome: "opened" | "near"; peak: number; swings: number };
@@ -517,6 +550,14 @@ export type Screen =
   | "leads"
   | "lead"
   | "chats"
+  | "askdipak"
+  | "growth"
+  | "help"
+  | "outreach"
+  | "performance"
+  | "policy"
+  | "reports"
+  | "signin"
   | "coaching"
   | "prospects"
   | "prospect"
@@ -983,6 +1024,32 @@ const STATIC_ROUTES = new Set([
   "/calls",
   "/leads",
   "/chats",
+  "/ask-dipak",
+  "/login",
+  "/auth/complete",
+  "/reports",
+  "/performance",
+  "/outreach",
+  "/growth",
+  "/coaching/guide",
+  "/pricing",
+  "/analysis/sample",
+  "/account/billing/return",
+  "/account-closed",
+  "/organisation/stages",
+  "/organisation/review",
+  "/organisation/review/pulse-consent",
+  "/review/figures",
+  "/connect",
+  "/connect/reflex",
+  "/testers",
+  "/privacy",
+  "/terms",
+  "/refunds",
+  "/data-deletion",
+  "/delivery",
+  "/contact",
+  "/provider-review",
   "/coaching",
   "/prospects",
   "/organisation",
@@ -1003,6 +1070,8 @@ const ROUTE_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^\/prospects\/[^/]+$/, "/prospects/[prospectId]"],
   [/^\/organisation\/people\/[^/]+$/, "/organisation/people/[personId]"],
   [/^\/settings\/[^/]+$/, "/settings/[section]"],
+  [/^\/settings\/group\/[^/]+$/, "/settings/group/[group]"],
+  [/^\/review-fixture(?:\/[^/]+)+$/, "/review-fixture/[fixture]"],
 ];
 
 /** The page's route template, or null for a page the server does not list. */
@@ -1022,6 +1091,34 @@ const SCREENS: Record<string, Screen> = {
   "/calls": "calls",
   "/leads": "leads",
   "/chats": "chats",
+  "/ask-dipak": "askdipak",
+  "/login": "signin",
+  "/auth/complete": "signin",
+  "/reports": "reports",
+  "/performance": "performance",
+  "/outreach": "outreach",
+  "/growth": "growth",
+  "/coaching/guide": "coaching",
+  "/pricing": "plans",
+  "/analysis/sample": "analysis",
+  "/account/billing/return": "billing",
+  "/account-closed": "account",
+  "/organisation/stages": "organisation",
+  "/organisation/review": "organisation",
+  "/organisation/review/pulse-consent": "organisation",
+  "/review/figures": "review",
+  "/connect": "apps",
+  "/connect/reflex": "apps",
+  "/testers": "apps",
+  "/privacy": "policy",
+  "/terms": "policy",
+  "/refunds": "policy",
+  "/data-deletion": "policy",
+  "/delivery": "policy",
+  "/contact": "help",
+  "/provider-review": "review",
+  "/settings/group/[group]": "settings_section",
+  "/review-fixture/[fixture]": "review",
   "/coaching": "coaching",
   "/prospects": "prospects",
   "/prospects/[prospectId]": "prospect",
@@ -1105,7 +1202,10 @@ export function safePayload(
         Number.isFinite(value) &&
         Math.abs(value) < 1e9) ||
         typeof value === "boolean" ||
-        (typeof value === "string" && VALUE.test(value))),
+        (typeof value === "string" &&
+          (VALUE.test(value) ||
+            (key === "query_len" && value === "6+") ||
+            (key === "results" && value === "21+")))),
   );
 }
 
@@ -1241,6 +1341,7 @@ export class TelemetryClient {
   private accepted: Promise<Set<string> | null> | null = null;
   /** The server's list once read (undefined until the read has ended). */
   private known: Set<string> | null | undefined = undefined;
+  private controlValues: Set<string> | undefined;
   /** Microsoft Clarity's project id from the same answer: only for a person the server records. */
   private replay: string | null = null;
   private replayListeners = new Set<(project: string) => void>();
@@ -1265,6 +1366,7 @@ export class TelemetryClient {
       this.retryAt = 0;
       this.accepted = null;
       this.known = undefined;
+      this.controlValues = undefined;
       this.replay = null;
       this.off = false;
       // Events from another session are never sent under this one.
@@ -1299,6 +1401,7 @@ export class TelemetryClient {
       if (context.link) values.link = context.link;
       if (context.appVersion) values.app_version = context.appVersion;
     }
+    if (name === "sx.feature_used") this.normalizeControlValue(values);
     if (!safePayload(values, WIDE_EVENTS[name])) return;
     const occurredAt = this.sender.now().toISOString();
     const detail = trailDetail(values);
@@ -1386,6 +1489,7 @@ export class TelemetryClient {
     this.queue = [];
     this.accepted = null;
     this.known = undefined;
+    this.controlValues = undefined;
     this.replay = null;
     this.off = false;
   }
@@ -1414,6 +1518,15 @@ export class TelemetryClient {
   }
 
   /** The events the server takes, or null (none: telemetry stays off). */
+  private normalizeControlValue(payload: Queued["payload"]) {
+    if (
+      typeof payload.value === "string" &&
+      this.controlValues &&
+      !this.controlValues.has(payload.value)
+    )
+      payload.value = "other";
+  }
+
   private taxonomy() {
     const generation = this.generation;
     const ask = () =>
@@ -1445,6 +1558,18 @@ export class TelemetryClient {
           typeof replay === "string" && /^[a-z0-9]{6,32}$/.test(replay)
             ? replay
             : null;
+        const codes: unknown = events.find(
+          (item) => item?.event_name === "sx.feature_used",
+        )?.allowed_values?.value;
+        this.controlValues =
+          Array.isArray(codes) &&
+          codes.every((code) => typeof code === "string")
+            ? new Set(codes)
+            : undefined;
+        // Events captured while the taxonomy was loading use the same enum.
+        for (const event of this.queue)
+          if (event.event_name === "sx.feature_used")
+            this.normalizeControlValue(event.payload);
         return new Set(
           events
             .map((item: unknown) =>
@@ -1526,36 +1651,69 @@ export class TelemetryClient {
         if (this.queue.length) void this.flush(true);
         return;
       }
-      const response = await this.sender.fetch("/v1/telemetry/events", {
-        method: "POST",
-        credentials: "same-origin",
-        cache: "no-store",
-        redirect: "error",
-        keepalive,
-        headers: {
-          accept: "application/json",
-          "content-type": "application/json",
-        },
-        body,
-      });
-      if (generation !== this.generation) return;
-      if (response.status === 429 || response.status >= 500) {
-        this.retry(batch);
-        return;
-      }
-      if (!response.ok) {
-        this.off = true;
-        this.queue = [];
-      } else {
-        this.retryCount = 0;
-        this.retryAt = 0;
-      }
+      await this.deliver(batch, keepalive, generation);
     } catch {
       if (generation !== this.generation) return;
       this.retry(batch);
       return;
     }
     if (this.queue.length) this.schedule();
+  }
+
+  private async deliver(
+    batch: Queued[],
+    keepalive: boolean,
+    generation: number,
+  ) {
+    const pending = [batch];
+    const retry: Queued[] = [];
+    while (pending.length && generation === this.generation && !this.off) {
+      const events = pending.shift()!;
+      let response: Response;
+      try {
+        response = await this.sender.fetch("/v1/telemetry/events", {
+          method: "POST",
+          credentials: "same-origin",
+          cache: "no-store",
+          redirect: "error",
+          keepalive,
+          headers: {
+            accept: "application/json",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ events }),
+        });
+      } catch {
+        retry.push(...events, ...pending.flat());
+        break;
+      }
+      if (generation !== this.generation) return;
+      if (response.ok) continue;
+      if (response.status === 422) {
+        if (events.length > 1) {
+          if (events === batch) {
+            const middle = Math.ceil(events.length / 2);
+            pending.unshift(events.slice(0, middle), events.slice(middle));
+          } else {
+            // Isolate just the members of a rejected half.
+            pending.unshift(...events.map((event) => [event]));
+          }
+        }
+        continue;
+      }
+      if (response.status === 429 || response.status >= 500) {
+        retry.push(...events, ...pending.flat());
+        break;
+      }
+      this.off = true;
+      this.queue = [];
+    }
+    if (generation !== this.generation || this.off) return;
+    if (retry.length) this.retry(retry);
+    else {
+      this.retryCount = 0;
+      this.retryAt = 0;
+    }
   }
 }
 

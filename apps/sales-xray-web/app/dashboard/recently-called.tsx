@@ -63,6 +63,7 @@ export function RecentlyCalled() {
           return (
             <li key={row.lead_id} className={styles.recentItem}>
               <Link
+                data-sx-feature="home_recently_called_lead_open"
                 className={styles.row}
                 href="/leads"
                 onClick={() => handOverLead(row.lead_id)}
@@ -76,6 +77,7 @@ export function RecentlyCalled() {
               </Link>
               {row.phone_last4 ? (
                 <Link
+                  data-sx-feature="home_recently_called_call_start"
                   className={styles.callBack}
                   href="/leads"
                   aria-label={`Call ${name}`}
@@ -88,7 +90,11 @@ export function RecentlyCalled() {
           );
         })}
       </ol>
-      <Link className={styles.more} href={ALL_RECENT}>
+      <Link
+        data-sx-feature="home_recently_called_see_everyone_you_called"
+        className={styles.more}
+        href={ALL_RECENT}
+      >
         See everyone you called this week
       </Link>
     </section>

@@ -1,5 +1,6 @@
 "use client";
 
+import { controlChoiceValue } from "../ui/kit";
 import { ListChecks, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
@@ -43,6 +44,7 @@ function QueueLead({ lead, note }: { lead: LeadRow; note?: string }) {
   return (
     <li className={styles.row}>
       <Link
+        data-sx-feature="home_queue_lead_open"
         href="/leads"
         onClick={() => handOverLead(lead.lead_id)}
         className={styles.main}
@@ -52,6 +54,7 @@ function QueueLead({ lead, note }: { lead: LeadRow; note?: string }) {
         <LeadSignals lead={lead} />
       </Link>
       <Link
+        data-sx-feature="home_work_queue_call"
         href="/leads"
         onClick={() => handOverLead(lead.lead_id, true)}
         className={styles.action}
@@ -166,6 +169,7 @@ export function WorkQueue() {
         summary="Your work queue didn't load. Your leads are safe."
         action={
           <button
+            data-sx-feature="home_work_queue_refresh"
             type="button"
             className={styles.refresh}
             onClick={refresh}
@@ -224,6 +228,7 @@ export function WorkQueue() {
       summary="Your calls, follow-ups and visits, ready to work through."
     >
       <button
+        data-sx-feature="home_work_queue_refresh"
         type="button"
         className={styles.refresh}
         onClick={refresh}
@@ -240,6 +245,20 @@ export function WorkQueue() {
       >
         {tabs.map(([key, label], index) => (
           <button
+            data-sx-feature="home_queue_tab_select"
+            data-sx-value={controlChoiceValue(
+              [
+                "priority",
+                "fresh",
+                "due",
+                "overdue",
+                "upcoming",
+                "visits",
+                "hot",
+              ],
+              key,
+            )}
+            data-sx-kind="change"
             key={key}
             type="button"
             role="tab"
@@ -277,7 +296,10 @@ export function WorkQueue() {
       >
         {empty ? (
           <p>
-            {EMPTY[tab]} <Link href="/leads">Open leads</Link>
+            {EMPTY[tab]}{" "}
+            <Link data-sx-feature="home_work_queue_open_leads" href="/leads">
+              Open leads
+            </Link>
           </p>
         ) : null}
         <ul className={styles.rows}>
@@ -285,6 +307,7 @@ export function WorkQueue() {
           {tasks.map((task) => (
             <li key={task.task_id} className={styles.row}>
               <Link
+                data-sx-feature="home_queue_task_open"
                 href="/leads"
                 onClick={() => task.lead_id && handOverLead(task.lead_id)}
                 className={styles.main}

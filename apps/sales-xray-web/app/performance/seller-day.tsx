@@ -91,6 +91,7 @@ export function SellerDay({
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   return (
     <Sheet
+      data-sx-feature="performance_seller_day_today_sheet"
       open={seller !== null}
       onClose={onClose}
       title={seller ? `${seller.name}'s day` : ""}

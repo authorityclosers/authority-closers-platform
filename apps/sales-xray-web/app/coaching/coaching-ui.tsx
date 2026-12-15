@@ -138,6 +138,7 @@ export function FocusHero({
       <p className={styles.lead}>{explanation}</p>
       {take ? (
         <button
+          data-sx-feature="coaching_ui_request_clip"
           type="button"
           className={`${kitStyles.button} ${styles.take}`}
           onClick={() => requestClip(take)}
@@ -158,6 +159,8 @@ export function FocusHero({
             <p>{reason}</p>
             {evidenceAnchor ? (
               <a
+                data-sx-feature="coaching_focus_jump"
+                data-sx-value="evidence"
                 className={styles.jump}
                 href={`#${evidenceAnchor}`}
                 aria-controls={evidenceAnchor}
@@ -176,6 +179,8 @@ export function FocusHero({
         <div className={styles.nextCallActions}>
           {lessonAnchor ? (
             <a
+              data-sx-feature="coaching_focus_jump"
+              data-sx-value="lesson"
               className={styles.jump}
               href={`#${lessonAnchor}`}
               aria-controls={lessonAnchor}
@@ -184,6 +189,8 @@ export function FocusHero({
             </a>
           ) : null}
           <a
+            data-sx-feature="coaching_focus_jump"
+            data-sx-value="mission"
             className={styles.jump}
             href={`#${missionAnchor}`}
             aria-controls={missionAnchor}
@@ -336,7 +343,9 @@ export function LessonPanel({
         </StoryCard>
       ) : null}
       <details className={styles.more}>
-        <summary>{BETTER.fullLesson}</summary>
+        <summary data-sx-feature="coaching_ui_full_lesson">
+          {BETTER.fullLesson}
+        </summary>
         <div className={styles.moreBody}>
           {media ? wording : null}
           <p>

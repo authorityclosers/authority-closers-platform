@@ -144,6 +144,7 @@ export function FilesSection({
               </span>
               <small className={styles.fileSize}>{size(item.file.size)}</small>
               <button
+                data-sx-feature="feedback_bug_advanced_parts_remove"
                 type="button"
                 className={styles.fileRemove}
                 aria-label={`Remove ${item.file.name || "the pasted picture"}`}
@@ -156,6 +157,7 @@ export function FilesSection({
         </ul>
       ) : null}
       <button
+        data-sx-feature="feedback_bug_advanced_parts_add_files"
         type="button"
         className={styles.drop}
         data-over={over || undefined}
@@ -182,6 +184,7 @@ export function FilesSection({
         </span>
       </button>
       <input
+        data-sx-feature="feedback_bug_advanced_parts_add"
         ref={input}
         className={styles.file}
         type="file"
@@ -223,6 +226,7 @@ export function StepsSection({
                 {index + 1}
               </span>
               <input
+                data-sx-feature="feedback_bug_advanced_parts_what_did_you_do"
                 className={styles.stepInput}
                 aria-label={`Step ${index + 1}`}
                 value={step}
@@ -249,6 +253,7 @@ export function StepsSection({
                 }}
               />
               <button
+                data-sx-feature="feedback_bug_advanced_parts_step_remove"
                 type="button"
                 className={styles.stepRemove}
                 aria-label={`Remove step ${index + 1}`}
@@ -263,6 +268,7 @@ export function StepsSection({
         <p className={styles.fine}>Say what you did, one step at a time.</p>
       )}
       <button
+        data-sx-feature="feedback_bug_advanced_parts_add_a_step"
         type="button"
         className={styles.chip}
         onClick={() => {
@@ -326,7 +332,7 @@ export function CapturedSection({ captured }: { captured: Captured | null }) {
     .join(" · ");
   return (
     <details className={styles.captured}>
-      <summary>
+      <summary data-sx-feature="feedback_bug_advanced_parts_captured_for_you">
         <ChevronRight
           size={16}
           aria-hidden="true"

@@ -172,6 +172,7 @@ export function FrameView({
       </div>
       {clean ? null : hidden ? (
         <button
+          data-sx-feature="review_fixtures_frames_show_the_frame_controls"
           type="button"
           aria-label="Show the frame controls"
           onClick={() => setHidden(false)}
@@ -191,6 +192,7 @@ export function FrameView({
       ) : (
         <nav aria-label="Frames" data-frame-pill="" style={PILL}>
           <a
+            data-sx-feature="review_frames_previous"
             style={{ ...STEP, opacity: prev ? 1 : 0.35 }}
             href={prev ? hrefFor(prev.id) : undefined}
             aria-label={prev ? `Previous: ${prev.label}` : "No previous frame"}
@@ -198,6 +200,7 @@ export function FrameView({
             ‹
           </a>
           <a
+            data-sx-feature="review_fixtures_all_frames"
             href={`${window.location.pathname}?view=frames`}
             style={{
               ...STEP,
@@ -215,6 +218,7 @@ export function FrameView({
             {at != null ? ` · at ${moment} ms` : ""}
           </a>
           <a
+            data-sx-feature="review_frames_next"
             style={{ ...STEP, opacity: next ? 1 : 0.35 }}
             href={next ? hrefFor(next.id) : undefined}
             aria-label={next ? `Next: ${next.label}` : "No next frame"}
@@ -222,6 +226,7 @@ export function FrameView({
             ›
           </a>
           <button
+            data-sx-feature="review_fixtures_frames_hide_the_frame_controls"
             type="button"
             aria-label="Hide the frame controls"
             onClick={() => setHidden(true)}
@@ -277,7 +282,11 @@ function Thumb({ frame }: { frame: FrameSpec }) {
           textAlign: "center",
         }}
       >
-        <a href={hrefFor(frame.id)} style={{ color: "var(--sx-accent)" }}>
+        <a
+          data-sx-feature="review_frames_thumbnail_open"
+          href={hrefFor(frame.id)}
+          style={{ color: "var(--sx-accent)" }}
+        >
           {frame.label}
         </a>
         <br />

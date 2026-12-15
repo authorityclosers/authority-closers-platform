@@ -1,4 +1,5 @@
 "use client";
+import { controlChoiceValue } from "../../ui/kit";
 import {
   ArrowDown,
   ArrowUp,
@@ -589,6 +590,7 @@ export function StageEditor({
                 <div className={styles.rowFront}>
                   {canEdit ? (
                     <button
+                      data-sx-feature="org_setup_stage_editor_grip"
                       type="button"
                       className={styles.grip}
                       aria-label={
@@ -611,6 +613,7 @@ export function StageEditor({
                     </button>
                   ) : null}
                   <button
+                    data-sx-feature="org_stages_colour_open"
                     type="button"
                     className={styles.dot}
                     aria-label={`Colour of ${stage.label}: ${COLOR_WORDS[stageColor(stage)]}`}
@@ -619,6 +622,7 @@ export function StageEditor({
                   />
                   {renaming?.id === stage.id ? (
                     <input
+                      data-sx-feature="org_setup_stage_editor_stage_name"
                       className={styles.nameInput}
                       aria-label="Stage name"
                       maxLength={40}
@@ -635,6 +639,7 @@ export function StageEditor({
                     />
                   ) : (
                     <button
+                      data-sx-feature="org_setup_stage_editor_renaming"
                       type="button"
                       className={styles.name}
                       disabled={!editable}
@@ -650,6 +655,7 @@ export function StageEditor({
                     </button>
                   )}
                   <button
+                    data-sx-feature="org_setup_stage_editor_edit"
                     type="button"
                     className={styles.iconButton}
                     aria-pressed={visible}
@@ -667,6 +673,7 @@ export function StageEditor({
                   </button>
                   {canEdit ? (
                     <button
+                      data-sx-feature="org_stages_menu_open"
                       type="button"
                       className={styles.iconButton}
                       aria-label={`More for ${stage.label}`}
@@ -694,10 +701,18 @@ export function StageEditor({
             aria-label="Unsaved changes"
           >
             <span>Not saved yet</span>
-            <Button variant="ghost" onClick={() => setDraft(null)}>
+            <Button
+              data-sx-feature="org_setup_stage_editor_discard"
+              variant="ghost"
+              onClick={() => setDraft(null)}
+            >
               Discard
             </Button>
-            <Button variant="primary" onClick={save}>
+            <Button
+              data-sx-feature="org_setup_stage_editor_save"
+              variant="primary"
+              onClick={save}
+            >
               Save
             </Button>
           </div>
@@ -709,6 +724,7 @@ export function StageEditor({
             <div className={styles.chips}>
               {readyLeft(list).map((item) => (
                 <button
+                  data-sx-feature="org_setup_stage_editor_add"
                   key={item.label}
                   type="button"
                   className={styles.chip}
@@ -728,6 +744,7 @@ export function StageEditor({
                 </button>
               ))}
               <button
+                data-sx-feature="org_stages_custom_open"
                 type="button"
                 className={styles.chip}
                 onClick={() => setOpen({ kind: "custom" })}
@@ -741,6 +758,7 @@ export function StageEditor({
 
         {canEdit && differs ? (
           <button
+            data-sx-feature="org_stages_recommended_open"
             type="button"
             className={styles.quiet}
             disabled={busy}
@@ -754,6 +772,7 @@ export function StageEditor({
 
       {/* More: what the stage counts as, its colour, the Cold name, remove. */}
       <Sheet
+        data-sx-feature="org_setup_stage_editor_sheet"
         open={open?.kind === "more" && !!sheetStage}
         onClose={() => setOpen(null)}
         title={sheetStage?.label ?? ""}
@@ -782,6 +801,7 @@ export function StageEditor({
       </Sheet>
 
       <Sheet
+        data-sx-feature="org_setup_stage_editor_sheet"
         open={open?.kind === "move" && !!sheetStage}
         onClose={() => setOpen(null)}
         title={
@@ -796,6 +816,7 @@ export function StageEditor({
               .filter((stage) => stage.key)
               .map((stage) => (
                 <button
+                  data-sx-feature="org_setup_stage_editor_remove_to"
                   key={stage.id}
                   type="button"
                   className={styles.sheetRow}
@@ -811,11 +832,13 @@ export function StageEditor({
       </Sheet>
 
       <Sheet
+        data-sx-feature="org_setup_stage_editor_new_stage_sheet"
         open={open?.kind === "custom"}
         onClose={() => setOpen(null)}
         title="New stage"
         footer={
           <Button
+            data-sx-feature="org_setup_stage_editor_add_stage"
             variant="primary"
             disabled={
               !custom.label.trim() ||
@@ -831,6 +854,7 @@ export function StageEditor({
         {open?.kind === "custom" ? (
           <div className={styles.sheetBody}>
             <input
+              data-sx-feature="org_setup_stage_editor_new_stage_name"
               className={styles.field}
               aria-label="New stage name"
               placeholder="Stage name"
@@ -847,6 +871,20 @@ export function StageEditor({
                 const Icon = ICONS[key];
                 return (
                   <button
+                    data-sx-feature="org_setup_stage_editor_custom"
+                    data-sx-kind="change"
+                    data-sx-value={controlChoiceValue(
+                      [
+                        "new",
+                        "not_connected",
+                        "follow_up",
+                        "interested",
+                        "won",
+                        "lost",
+                        "junk",
+                      ],
+                      key,
+                    )}
                     key={key}
                     type="button"
                     className={styles.choice}
@@ -865,11 +903,13 @@ export function StageEditor({
       </Sheet>
 
       <Sheet
+        data-sx-feature="org_setup_stage_editor_use_recommended_sheet"
         open={open?.kind === "recommend"}
         onClose={() => setOpen(null)}
         title="Use recommended"
         footer={
           <Button
+            data-sx-feature="org_stages_recommended_apply"
             variant="primary"
             disabled={busy}
             onClick={() => void adoptRecommended()}
@@ -948,6 +988,7 @@ function MoreSheet({
         <label className={styles.sheetLabel}>
           Name on Cold Leads
           <input
+            data-sx-feature="org_setup_stage_editor_cold"
             className={styles.field}
             maxLength={40}
             placeholder={stage.label}
@@ -969,6 +1010,7 @@ function MoreSheet({
           aria-label="Place in the list"
         >
           <button
+            data-sx-feature="org_setup_stage_editor_move_up"
             type="button"
             className={styles.chip}
             disabled={!canMove(-1)}
@@ -978,6 +1020,7 @@ function MoreSheet({
             Move up
           </button>
           <button
+            data-sx-feature="org_setup_stage_editor_move_down"
             type="button"
             className={styles.chip}
             disabled={!canMove(1)}
@@ -1000,6 +1043,20 @@ function MoreSheet({
             : meaningBlock(list, stage, item.key);
           return (
             <button
+              data-sx-feature="org_stage_editor_kind_select"
+              data-sx-kind="change"
+              data-sx-value={controlChoiceValue(
+                [
+                  "new",
+                  "not_connected",
+                  "follow_up",
+                  "interested",
+                  "won",
+                  "lost",
+                  "junk",
+                ],
+                item.key,
+              )}
               key={item.key}
               type="button"
               className={styles.choice}
@@ -1025,6 +1082,7 @@ function MoreSheet({
       <div className={styles.swatches}>
         {STAGE_COLORS.map((color) => (
           <button
+            data-sx-feature="org_setup_stage_editor_swatch"
             key={color}
             type="button"
             className={styles.swatch}
@@ -1037,6 +1095,7 @@ function MoreSheet({
           />
         ))}
         <button
+          data-sx-feature="org_setup_stage_editor_auto"
           type="button"
           className={styles.auto}
           aria-pressed={!stage.color}
@@ -1049,6 +1108,7 @@ function MoreSheet({
       </div>
 
       <button
+        data-sx-feature="org_setup_stage_editor_remove_stage"
         type="button"
         className={styles.danger}
         disabled={!!blocked}
@@ -1086,6 +1146,7 @@ function Preview({
   return (
     <div className={styles.previewBox}>
       <button
+        data-sx-feature="org_setup_stage_editor_preview_what_sellers_see"
         type="button"
         className={styles.previewToggle}
         aria-expanded={open}
@@ -1113,6 +1174,7 @@ function Preview({
             aria-label="Preview side"
           >
             <button
+              data-sx-feature="org_setup_stage_editor_inbound_leads"
               type="button"
               aria-pressed={side === "inbound"}
               onClick={() => onSide("inbound")}
@@ -1120,6 +1182,7 @@ function Preview({
               Inbound Leads
             </button>
             <button
+              data-sx-feature="org_setup_stage_editor_cold_leads"
               type="button"
               aria-pressed={side === "cold"}
               onClick={() => onSide("cold")}

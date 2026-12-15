@@ -132,19 +132,38 @@ export function CaptureAttention({
         <small>{reason.body(status?.healthCalls)}</small>
       </span>
       {reason.fix === "profile" ? (
-        <Link href="/settings/profile">Open Profile</Link>
+        <Link
+          data-sx-feature="capture_guard_health_open_profile"
+          href="/settings/profile"
+        >
+          Open Profile
+        </Link>
       ) : reason.fix === "folder" ? (
-        <Button variant="ghost" onClick={onFolder}>
+        <Button
+          data-sx-feature="capture_guard_health_pick_folder"
+          variant="ghost"
+          onClick={onFolder}
+        >
           Pick folder
         </Button>
       ) : reason.fix === "battery" && onBattery ? (
-        <Button variant="ghost" onClick={onBattery}>
+        <Button
+          data-sx-feature="capture_guard_health_fix_battery"
+          variant="ghost"
+          onClick={onBattery}
+        >
           Fix battery
         </Button>
       ) : reason.fix === "leads" ? (
-        <Link href="/leads">Open Leads</Link>
+        <Link data-sx-feature="capture_guard_health_open_leads" href="/leads">
+          Open Leads
+        </Link>
       ) : reason.fix === "retry" && onRetry ? (
-        <Button variant="ghost" onClick={onRetry}>
+        <Button
+          data-sx-feature="capture_guard_health_try_again"
+          variant="ghost"
+          onClick={onRetry}
+        >
           Try again
         </Button>
       ) : null}
@@ -223,7 +242,11 @@ export function CaptureHealthView({
                   : "Not confirmed by this phone yet."}
             </small>
           </span>
-          <Button variant="ghost" onClick={onRecorder}>
+          <Button
+            data-sx-feature="capture_guard_health_phone_settings"
+            variant="ghost"
+            onClick={onRecorder}
+          >
             Phone settings
           </Button>
         </div>
@@ -234,7 +257,11 @@ export function CaptureHealthView({
             <strong>Recordings folder</strong>
             <small>No folder chosen yet.</small>
           </span>
-          <Button variant="ghost" onClick={onFolder}>
+          <Button
+            data-sx-feature="capture_guard_health_choose_folder"
+            variant="ghost"
+            onClick={onFolder}
+          >
             Choose folder
           </Button>
         </div>
@@ -257,6 +284,7 @@ export function CaptureHealthView({
             </small>
           </span>
           <Link
+            data-sx-feature="capture_guard_health_settings_open"
             href={
               status?.supported
                 ? "#automatic-call-uploads"
@@ -280,7 +308,12 @@ export function CaptureHealthView({
           {status?.pending
             ? ` ${status.pending === 1 ? "1 call" : `${status.pending} calls`} on the way.`
             : ""}{" "}
-          <button type="button" className={styles.again} onClick={onRefresh}>
+          <button
+            data-sx-feature="capture_guard_health_check_again"
+            type="button"
+            className={styles.again}
+            onClick={onRefresh}
+          >
             Check again
           </button>
         </p>
@@ -289,7 +322,12 @@ export function CaptureHealthView({
         <p>
           Company calling can record calls without reading this phone&apos;s
           private folder. It is being prepared for your company.{" "}
-          <Link href="/settings/organisation">Open company settings</Link>
+          <Link
+            data-sx-feature="capture_guard_health_open_company_settings"
+            href="/settings/organisation"
+          >
+            Open company settings
+          </Link>
         </p>
       ) : null}
     </section>
