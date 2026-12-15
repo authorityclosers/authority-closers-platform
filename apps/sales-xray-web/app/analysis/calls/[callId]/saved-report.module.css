@@ -6,16 +6,16 @@
   width: 100%;
   box-sizing: border-box;
   margin-inline: auto;
-  padding: 24px 16px;
+  /* The report's outline (shell/report-ghost.tsx) keeps its own gutters. */
+  padding: 0;
   color: var(--sx-ink);
 }
 
 .summary {
-  min-height: 160px;
   padding: 16px;
-  border: 1px solid var(--sx-line);
-  border-radius: var(--sx-radius-lg);
+  border-radius: var(--sx-tile-radius, 20px);
   background: var(--sx-surface);
+  box-shadow: var(--sx-shadow-1);
 }
 
 .summary h2 {
@@ -27,29 +27,4 @@
   margin: 0;
   line-height: 1.6;
   overflow-wrap: anywhere;
-}
-
-.lines,
-.details {
-  display: grid;
-  gap: 12px;
-}
-
-.lines i,
-.details i {
-  display: block;
-  height: 16px;
-  border-radius: var(--sx-radius-sm);
-  background: var(--sx-line);
-}
-
-.lines i:last-child {
-  width: 64%;
-}
-
-.details i {
-  height: 144px;
-  border-radius: var(--sx-radius-lg);
-  background: var(--sx-surface);
-  border: 1px solid var(--sx-line);
 }

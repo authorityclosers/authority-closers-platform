@@ -2,7 +2,7 @@
 
 import { AcquisitionShell } from "../acquisition-shell";
 import { useWorkspaceAccess } from "../workspace-access";
-import { PageSkeleton } from "./page-skeleton";
+import { ReportGhost } from "./report-ghost";
 import styles from "./page-skeleton.module.css";
 
 /**
@@ -17,10 +17,10 @@ export function CallOpeningSkeletonContent() {
       aria-busy="true"
     >
       <div className={`studio-main ${styles.frame}`}>
-        <p className="visually-hidden" role="status" aria-live="polite">
-          Opening your saved call
-        </p>
-        <PageSkeleton variant="report" />
+        {/* The report's own shape, the same one the page keeps while its
+            details load, so opening never swaps outlines (UX review, 16 Dec
+            2026). */}
+        <ReportGhost />
       </div>
     </div>
   );
