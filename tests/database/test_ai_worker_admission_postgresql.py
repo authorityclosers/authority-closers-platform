@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import func, insert, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from ac_platform.conversation_intelligence import brain4_shadow, pointer_review_cli
+from ac_platform.conversation_intelligence import brain4_queue, brain4_shadow, pointer_review_cli
 from ac_platform.conversation_intelligence.pointer_review import MODEL_ID
 from ac_platform.db.models import model_metadata
 from ac_platform.integrations.models import IntegrationSecret
@@ -24,6 +24,7 @@ from ac_platform.one_pass import settings as choices
 from ac_platform.provider_hub import workers
 from ac_platform.provider_hub.adapters import BASES, Failure
 from ac_platform.tenancy.models import Tenant
+from tests.database.test_brain4_shadow_postgresql import _budget as brain_budget
 from tests.database.test_brain4_shadow_postgresql import answer as brain_answer
 from tests.database.test_call_data_deep_postgresql import DeepModel, _deep
 from tests.database.test_call_data_postgresql import FakeModel, _call, _process
@@ -184,6 +185,8 @@ def test_async_report_workers_admit_before_paid_attempt(
                     return (await partner_process(sessions, Clock(), provider))[0]
             else:
                 report = await _report(sessions, fixture)
+                if feature == "brain4_shadow":
+                    await brain_budget(sessions, "staging")
                 async with sessions() as database:
                     segments = await database.run_sync(
                         lambda sync: pointer_review_cli._segments(
@@ -214,9 +217,14 @@ def test_async_report_workers_admit_before_paid_attempt(
 
                 async def execute() -> Any:
                     if feature == "brain4_shadow":
-                        return await brain4_shadow.read_one(
-                            sessions, report, call_provider=provider
+                        lines = await brain4_shadow.run(
+                            sessions,
+                            environment="staging",
+                            call_provider=provider,
+                            now=datetime.now(UTC) + brain4_queue.INITIAL_DELAY,
                         )
+                        assert len(lines) == 1
+                        return lines[0]
                     return await pointer_review_cli._review_one(
                         sessions,
                         report,
@@ -247,8 +255,12 @@ def test_async_report_workers_admit_before_paid_attempt(
 
             before = await counts()
             if retired:
-                with pytest.raises(Failure, match="worker_hub_connection_unavailable"):
-                    await execute()
+                if feature == "brain4_shadow":
+                    result = await execute()
+                    assert result.get("skipped") == "worker_hub_connection_unavailable", result
+                else:
+                    with pytest.raises(Failure, match="worker_hub_connection_unavailable"):
+                        await execute()
                 assert await counts() == before
                 assert not calls
             else:

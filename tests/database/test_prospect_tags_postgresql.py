@@ -30,6 +30,7 @@ from ac_platform.tenancy.models import Membership, Organisation
 from tests.database.prospect_legacy_fixtures import (
     legacy_admission_uses,
     legacy_person_projection,
+    legacy_recording_projection,
 )
 from tests.database.test_conversation_account_library_postgresql import _session
 from tests.database.test_conversation_postgresql import _migration_head, run, seed, wait_blocked
@@ -571,6 +572,7 @@ def test_populated_0076_upgrade_preserves_identity_history_and_model(
     try:
         with monkeypatch.context() as patch:
             legacy_person_projection(engine, legacy_registry, patch)
+            legacy_recording_projection(engine, legacy_registry, patch)
             legacy_admission_uses(patch)
             patch.setattr(guest_models, "ConversationGuestSubmission", LegacySubmission)
             patch.setattr(guest_ownership, "ConversationGuestSubmission", LegacySubmission)

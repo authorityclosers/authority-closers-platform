@@ -1,4 +1,4 @@
-"""Scoped old-person mapping for populated 0076/0077 Prospect upgrade proofs.
+"""Scoped historical mappings for populated 0076/0077 Prospect upgrade proofs.
 
 Production uses the current model. These tests populate the actual historical
 schema, then restore every model binding before upgrading and checking drift.
@@ -30,6 +30,42 @@ def legacy_person_projection(engine: Any, mapper_registry: Any, patch: Any) -> t
     ):
         patch.setattr(f"{module}.Person", LegacyPerson)
     return LegacyPerson
+
+
+def legacy_recording_projection(engine: Any, mapper_registry: Any, patch: Any) -> None:
+    """Use the 0076/0077 recording columns for both admission and playback reads."""
+    # Keep the real registration path while omitting later ORM columns from SQL.
+    table = Table(
+        "conversation_recordings",
+        MetaData(),
+        autoload_with=engine,
+        include_columns=(
+            "id",
+            "tenant_id",
+            "person_id",
+            "permission_id",
+            "request_key",
+            "intent_sha256",
+            "source_sha256",
+            "source_bytes",
+            "content_type",
+            "source_revision",
+            "generation",
+            "state",
+            "created_at",
+            "deleted_at",
+        ),
+    )
+
+    class LegacyRecording:
+        # The current constructor supplies this flag. The historical mapper leaves it in memory.
+        brain4_auto_eligible = None
+
+    mapper_registry.map_imperatively(LegacyRecording, table)
+    for module in ("application", "guest_ownership", "acquisition_usage"):
+        patch.setattr(
+            f"ac_platform.conversation_intelligence.{module}.ConversationRecording", LegacyRecording
+        )
 
 
 def legacy_admission_uses(patch: Any) -> None:
