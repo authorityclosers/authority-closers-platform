@@ -916,6 +916,7 @@ def test_team_members_and_the_not_leads_list_never_become_leads(
                 )
                 assert existing is not None
                 existing_id, existing_owner = existing.id, existing.owner_person_id
+                existing.binned_at = now
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
             ) as client:
@@ -926,6 +927,24 @@ def test_team_members_and_the_not_leads_list_never_become_leads(
                     headers=WRITE,
                 )
                 number_id = connected.json()["numbers"][0]["id"]
+                async with setup.sessions() as db, db.begin():
+                    history_at = now - timedelta(days=2)
+                    db.add(
+                        LeadWhatsAppMessage(
+                            id=uuid4(),
+                            tenant_id=tenant,
+                            number_id=UUID(number_id),
+                            wa_id=old,
+                            lead_id=existing_id,
+                            direction="in",
+                            kind="text",
+                            body="Earlier lead message",
+                            status="received",
+                            meta_time=history_at,
+                            created_at=history_at,
+                            wamid="wamid.OldLeadHistory",
+                        )
+                    )
                 greet = await client.put(
                     f"{BASE}/whatsapp/numbers/{number_id}/auto-replies",
                     json={
@@ -1034,7 +1053,7 @@ def test_team_members_and_the_not_leads_list_never_become_leads(
                     )
                     assert got.status_code == 200, got.text
                     assert got.json()["leads"] == (1 if sender in (former, stranger) else 0)
-                    assert got.json()["not_leads"] == (1 if sender in (member, partner) else 0)
+                    assert got.json()["not_leads"] == (1 if sender in (member, partner, old) else 0)
 
                 threads = {
                     thread["leadName"]: thread
@@ -1045,16 +1064,34 @@ def test_team_members_and_the_not_leads_list_never_become_leads(
                 assert threads["Partner"]["notLead"] == "list"
                 assert threads["Old Lead"]["notLead"] is None
                 assert threads["Old Lead"]["leadId"] == str(existing_id)
+                assert threads["Old Lead"]["binned"] is True
+                assert threads["Was a lead"]["leadId"] is None
+                assert threads["Was a lead"]["waId"] == old
+                old_lead_chat = f"{BASE}/leads/{existing_id}/whatsapp"
+                historical = (await client.get(old_lead_chat)).json()
+                assert [message["text"] for message in historical["messages"]] == [
+                    "Earlier lead message"
+                ]
+                old_reply = {"commandId": str(uuid4()), "text": "Hello again"}
+                refused = await client.post(old_lead_chat, json=old_reply, headers=WRITE)
+                assert refused.status_code == 409
+                assert refused.json()["detail"] == "This lead is in the Bin. Restore it to reply."
+                assert not FakeCloud.sent
                 chats = (await client.get(f"{BASE}/chats")).json()["threads"]
-                assert sorted(t["notLead"] for t in chats if t["notLead"]) == ["list", "team"]
+                assert sorted(t["notLead"] for t in chats if t["notLead"]) == [
+                    "list",
+                    "list",
+                    "team",
+                ]
 
                 # Teammates and partners have separate threads per connected number.
                 partner_chat = f"{BASE}/whatsapp/chats/{number_id}/{partner}"
                 member_chat = f"{BASE}/whatsapp/chats/{number_id}/{member}"
                 assert (await client.get(partner_chat)).json()["messages"][0]["text"] == "Hello"
-                assert (
-                    await client.get(f"{BASE}/whatsapp/chats/{number_id}/{old}")
-                ).status_code == 404
+                listed_chat = f"{BASE}/whatsapp/chats/{number_id}/{old}"
+                assert [m["text"] for m in (await client.get(listed_chat)).json()["messages"]] == [
+                    "Hello"
+                ]
                 another_number = uuid4()
                 async with setup.sessions() as db, db.begin():
                     await db.execute(
@@ -1117,9 +1154,10 @@ def test_team_members_and_the_not_leads_list_never_become_leads(
                 } == {
                     (number_id, member, False),
                     (number_id, partner, True),
+                    (number_id, old, True),
                     (str(another_number), member, True),
                 }
-                assert len({item["key"] for item in team_rows}) == 3
+                assert len({item["key"] for item in team_rows}) == 4
                 older = await client.get(member_chat)
                 assert older.json()["windowOpen"] is False
                 assert [msg["text"] for msg in older.json()["messages"]] == ["Hello"]
@@ -1187,6 +1225,10 @@ def test_team_members_and_the_not_leads_list_never_become_leads(
                     assert (await client.get(partner_chat)).json()["messages"][-1][
                         "status"
                     ] == status
+                rerouted = await client.post(listed_chat, json=old_reply, headers=WRITE)
+                assert rerouted.status_code == 200
+                assert rerouted.json()["messages"][-1]["text"] == old_reply["text"]
+                assert FakeCloud.sent[-1] == {"to": old, "text": old_reply["text"]}
                 async with setup.sessions() as db, db.begin():
                     await db.execute(
                         update(Membership)
@@ -1206,7 +1248,10 @@ def test_team_members_and_the_not_leads_list_never_become_leads(
                     ).all()
                 }
                 assert kept[member] is None and kept[partner] is None
-                assert kept[old] == existing_id
+                new_inbound = await db.scalar(
+                    select(LeadWhatsAppMessage).where(LeadWhatsAppMessage.wamid == "wamid.NL2")
+                )
+                assert new_inbound is not None and new_inbound.lead_id is None
                 assert kept[former] is not None and kept[stranger] is not None
                 phones = set(
                     (await db.scalars(select(Lead.phone).where(Lead.tenant_id == tenant))).all()
@@ -1214,7 +1259,7 @@ def test_team_members_and_the_not_leads_list_never_become_leads(
                 assert f"+{member}" not in phones and f"+{partner}" not in phones
                 assert {f"+{old}", f"+{former}", f"+{stranger}"} <= phones
                 again = await db.get(Lead, existing_id)
-                assert again is not None and again.binned_at is None
+                assert again is not None and again.binned_at is not None
                 assert again.owner_person_id == existing_owner
 
             # A lead added by hand just now is greeted; nobody who wrote in is (the inbound
@@ -1236,7 +1281,7 @@ def test_team_members_and_the_not_leads_list_never_become_leads(
                 assert (
                     await inbox.first_replies(db, cfg, _fake_api(cfg), now=datetime.now(UTC)) == 1
                 )
-            assert [item["to"] for item in FakeCloud.sent] == [partner, "919811100099"]
+            assert [item["to"] for item in FakeCloud.sent] == [partner, old, "919811100099"]
         finally:
             await setup.engine.dispose()
 

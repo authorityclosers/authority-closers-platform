@@ -112,3 +112,22 @@ def _now() -> Any:
     from datetime import UTC, datetime
 
     return datetime.now(UTC)
+
+
+@pytest.mark.parametrize(
+    "message", ["Hi", "Hello!", "Namaste", "Hii", "Hey", "Hello, Asha!", "Hi Vikram"]
+)
+def test_greetings_get_a_welcome_without_a_model_call(message: str) -> None:
+    model = ScriptedModel({"reply": "", "handoff": True, "reason": "off_topic"})
+    result = asyncio.run(service.think(model, ready(Case(HOMES, message, "reply"))))
+    assert result.outcome == "drafted"
+    assert result.draft and "How can we help?" in result.draft
+    assert model.asked == []
+
+
+def test_prompt_treats_greetings_with_a_name_as_business_chat() -> None:
+    model = ScriptedModel({"reply": "Hi! How can we help?", "handoff": False})
+    result = asyncio.run(service.think(model, ready(Case(HOMES, "Hi vikram", "reply"))))
+    assert result.outcome == "drafted"
+    [(system, _)] = model.asked
+    assert "A greeting alone or with a name" in system

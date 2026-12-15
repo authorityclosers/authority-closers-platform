@@ -955,6 +955,10 @@
   text-decoration: underline;
   text-decoration-color: var(--lx-line-strong);
 }
+.nativeRetry {
+  display: flex;
+  padding: 0;
+}
 .passwordLinks {
   display: grid;
   gap: 7px;

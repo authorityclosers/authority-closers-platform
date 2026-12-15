@@ -150,17 +150,13 @@ def test_lead_ads_say_why_ad_leads_dont_come_yet_and_where_to_bring_them_in(
     assert set(dumped) == {"short", "reason", "fix", "page", "action"}
 
 
-def test_messaging_cards_say_meta_hasnt_approved_them_and_what_instagram_lacks() -> None:
-    [review] = apps.messaging_blockers("messenger", pages=1, accounts=1)
-    assert "hasn't approved" in review.reason and "ask us" in review.fix
-    assert review.page is None
-    # A Page is connected but none has an Instagram account: say so, with the fix.
-    instagram = apps.messaging_blockers("instagram", pages=1, accounts=0)
-    assert [b.reason for b in instagram][1].startswith("None of your connected Pages")
-    assert "Allow access to messages" in instagram[1].fix
-    # Nothing connected yet: only the review stands between them and connecting.
-    assert len(apps.messaging_blockers("instagram", pages=0, accounts=0)) == 1
-    assert len(apps.messaging_blockers("whatsapp", pages=0, accounts=0)) == 1
+def test_messaging_cards_only_explain_the_missing_instagram_account() -> None:
+    assert apps.messaging_blockers("messenger", pages=1, accounts=1) == []
+    [instagram] = apps.messaging_blockers("instagram", pages=1, accounts=0)
+    assert instagram.reason.startswith("None of your connected Pages")
+    assert "Allow access to messages" in instagram.fix
+    assert apps.messaging_blockers("instagram", pages=0, accounts=0) == []
+    assert apps.messaging_blockers("whatsapp", pages=0, accounts=0) == []
 
 
 def test_a_card_keeps_its_blockers_through_the_settings_shape(

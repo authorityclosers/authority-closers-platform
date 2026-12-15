@@ -8,7 +8,7 @@
  */
 
 import { Sparkles } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   draftReply,
@@ -22,8 +22,15 @@ import { LeadsError } from "../leads/leads-client";
 import type { ChatChannel } from "./chats-client";
 import styles from "./chats.module.css";
 
-const POLL_MS = 1500;
-const POLL_TRIES = 30;
+const SLOW_AFTER = 20_000;
+const DRAFT_LIMIT = 240_000;
+const SLOW_WORDS = "The AI is slow right now — try again in a minute.";
+
+function handoffWords(reason?: string | null): string {
+  return reason && Object.hasOwn(HANDOFF_WORDS, reason)
+    ? HANDOFF_WORDS[reason]
+    : "AI left this one for you.";
+}
 
 /** This lead's AI state, or null when there is none (off, or not answering). */
 export function useLeadAiState(leadId: string): AiLeadState | null {
@@ -58,15 +65,32 @@ export function aiOffers(
   );
 }
 
-async function written(leadId: string, first: AiDraft): Promise<AiDraft> {
+async function written(
+  leadId: string,
+  first: AiDraft,
+  signal: AbortSignal,
+  deadline: number,
+): Promise<AiDraft> {
   let answer = first;
-  for (
-    let tries = 0;
-    answer.status === "queued" && answer.replyId && tries < POLL_TRIES;
-    tries += 1
-  ) {
-    await new Promise((done) => setTimeout(done, POLL_MS));
-    answer = await draftStatus(leadId, answer.replyId);
+  let delay = 1500;
+  while (answer.status === "queued" && answer.replyId) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    await new Promise((done) => setTimeout(done, Math.min(delay, remaining)));
+    signal.throwIfAborted();
+    try {
+      answer = await draftStatus(leadId, answer.replyId, signal);
+    } catch (error) {
+      signal.throwIfAborted();
+      if (
+        !(
+          error instanceof TypeError ||
+          (error instanceof LeadsError && error.status >= 500)
+        )
+      )
+        throw error;
+    }
+    delay = Math.min(8000, Math.ceil(delay * 1.4));
   }
   return answer;
 }
@@ -85,6 +109,14 @@ export function AiChip({
   onDraft: (text: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      request.current?.abort();
+      request.current = null;
+    },
+    [],
+  );
   const [note, setNote] = useState<{ words: string; tone: string } | null>(
     null,
   );
@@ -94,13 +126,25 @@ export function AiChip({
   const handoff = ai.handoffs.find((item) => item.channel === channel);
   if (!aiOffers(ai, channel) && !handoff) return null;
   const ask = async () => {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const deadline = Date.now() + DRAFT_LIMIT;
+    const slow = setTimeout(() => {
+      if (request.current === controller)
+        setNote({ words: "Still working…", tone: "accent" });
+    }, SLOW_AFTER);
+    const limit = setTimeout(() => controller.abort(), DRAFT_LIMIT);
     setBusy(true);
     setNote(null);
     try {
       const answer = await written(
         leadId,
-        await draftReply(leadId, { channel, accountId }),
+        await draftReply(leadId, { channel, accountId }, controller.signal),
+        controller.signal,
+        deadline,
       );
+      if (request.current !== controller) return;
       if (answer.draft && !answer.handoff && answer.status !== "queued") {
         onDraft(answer.draft);
         setNote({
@@ -110,19 +154,31 @@ export function AiChip({
       } else
         setNote({
           words:
-            answer.status === "queued" || answer.status === "failed"
-              ? HANDOFF_WORDS.failed
-              : `A person should answer. ${answer.words || HANDOFF_WORDS[answer.reason ?? ""] || ""}`.trim(),
+            answer.status === "queued" && answer.replyId
+              ? SLOW_WORDS
+              : answer.status === "handoff" ||
+                  (!answer.status && answer.handoff)
+                ? handoffWords(answer.reason)
+                : answer.words || HANDOFF_WORDS.failed,
           tone: "warn",
         });
     } catch (reason) {
+      if (request.current !== controller) return;
       setNote({
-        words:
-          reason instanceof LeadsError ? reason.message : HANDOFF_WORDS.failed,
+        words: controller.signal.aborted
+          ? SLOW_WORDS
+          : reason instanceof LeadsError
+            ? reason.message
+            : HANDOFF_WORDS.failed,
         tone: "warn",
       });
     } finally {
-      setBusy(false);
+      clearTimeout(slow);
+      clearTimeout(limit);
+      if (request.current === controller) {
+        request.current = null;
+        setBusy(false);
+      }
     }
   };
   return (
@@ -145,8 +201,7 @@ export function AiChip({
         </span>
       ) : handoff ? (
         <span className={styles.aiNote} data-tone="warn" role="status">
-          A person should answer:{" "}
-          {HANDOFF_WORDS[handoff.reason] ?? handoff.reason}
+          {handoffWords(handoff.reason)}
         </span>
       ) : null}
     </div>

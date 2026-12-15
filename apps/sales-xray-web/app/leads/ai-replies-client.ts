@@ -56,12 +56,12 @@ export type AiLeadState = {
 export const HANDOFF_WORDS: Record<string, string> = {
   human: "They asked for a person.",
   complaint: "It sounds like a complaint.",
-  price: "They're asking about price.",
+  price: "Price question — best you answer this one.",
   discount: "They want a better price.",
   unsure: "The answer isn't in your business profile.",
-  off_topic: "It isn't about your business.",
+  off_topic: "Not a sales question — AI left this one for you.",
   opt_out: "They asked to stop messages. Nothing automatic goes to them now.",
-  not_text: "They sent something other than words.",
+  not_text: "Not a text message — AI left this one for you.",
   window: "It's more than 24 hours since their last message.",
   no_profile:
     "Add your business profile in Settings → Integrations → AI replies.",
@@ -75,8 +75,10 @@ export const HANDOFF_WORDS: Record<string, string> = {
 export function draftReply(
   leadId: string,
   body: { channel: AiChannel; accountId?: string | null },
+  signal?: AbortSignal,
 ): Promise<AiDraft> {
   return waCall<AiDraft>(`/leads/${leadId}/ai-draft`, {
+    signal,
     method: "POST",
     body: JSON.stringify(body),
   });
@@ -98,8 +100,12 @@ export function tryStatus(replyId: string): Promise<AiDraft> {
 }
 
 /** Whether a queued draft is ready yet. */
-export function draftStatus(leadId: string, replyId: string): Promise<AiDraft> {
-  return waCall<AiDraft>(`/leads/${leadId}/ai-draft/${replyId}`);
+export function draftStatus(
+  leadId: string,
+  replyId: string,
+  signal?: AbortSignal,
+): Promise<AiDraft> {
+  return waCall<AiDraft>(`/leads/${leadId}/ai-draft/${replyId}`, { signal });
 }
 
 export function leadAi(leadId: string): Promise<AiLeadState> {
