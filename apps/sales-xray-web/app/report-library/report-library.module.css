@@ -1305,3 +1305,1196 @@
   display: inline-block;
   min-height: 24px;
 }
+
+/* A call row on a phone, compact (owner, 15 Dec 2026, on his OnePlus: two
+   and a half calls filled the screen): the name and its length and time on
+   the left, Save on the right, then one line of chips (who, how it ended,
+   Open report) under them; no chevron, as the whole row opens the report.
+   About two thirds of the height it was. */
+@media (max-width: 599px) {
+  .row {
+    grid-template-columns: 40px minmax(0, 1fr) 36px;
+    grid-template-areas:
+      "avatar main save"
+      "avatar chips save";
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 6px;
+    min-height: 0;
+    padding: 12px 8px 12px 14px;
+  }
+
+  .row > .avatar {
+    align-self: start;
+  }
+
+  .row > .chevron {
+    display: none;
+  }
+
+  .row .save {
+    width: 36px;
+    height: 36px;
+  }
+
+  .rowName {
+    font-size: var(--sx-text-sm);
+    font-weight: 750;
+    line-height: var(--sx-leading-20);
+  }
+
+  .rowMeta {
+    font-size: var(--sx-text-xs);
+    line-height: var(--sx-leading-16);
+  }
+
+  .rowChips {
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow: hidden;
+  }
+
+  .rowChips .word {
+    min-height: 24px;
+    padding: 2px 9px;
+  }
+
+  .chipOwner {
+    font-size: var(--sx-text-xs);
+    white-space: nowrap;
+  }
+}
+
+/* Calls' head card, round three (owner, 15 Dec 2026: "too much text",
+   "generic line design and dots"): one number with its few words under it,
+   a live tag only while calls are being analysed, and the next step as a
+   pill on the right. No sentence, no bar, no key. */
+.hero[data-look="count"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px 12px;
+  align-items: center;
+  padding: 16px 16px 16px 18px;
+}
+
+.heroHead {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.heroTitle {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  min-width: 0;
+}
+
+.heroCount {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-3xl);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.heroWords {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+/* The week: seven small bars of calls a day, today's in full green. */
+.heroWeek {
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+  margin: 0;
+}
+
+.heroBars {
+  display: flex;
+  align-items: end;
+  gap: 5px;
+  height: 44px;
+}
+
+.heroBars > i {
+  display: block;
+  width: 9px;
+  height: var(--h);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--sx-tone-good) 34%, transparent);
+  transform-origin: bottom center;
+}
+
+.heroBars > i[data-empty] {
+  background: color-mix(in oklab, var(--sx-ink) 12%, transparent);
+}
+
+.heroBars > i[data-today] {
+  background: var(--sx-tone-good);
+  box-shadow: 0 0 12px -2px var(--sx-tone-good);
+}
+
+.heroWeekWords {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.heroWeekWords > b {
+  color: var(--sx-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.hero[data-look="count"] .heroCta {
+  grid-column: 1 / -1;
+  justify-content: center;
+  min-height: 48px;
+  margin: 0;
+  padding-inline: 14px 16px;
+  border-radius: 999px;
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .heroCount {
+    animation: hero-count 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  .heroBars > i {
+    animation: hero-bar 620ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+    animation-delay: calc(var(--i, 0) * 55ms + 120ms);
+  }
+
+  .heroBars > i[data-today] {
+    animation:
+      hero-bar 620ms cubic-bezier(0.34, 1.4, 0.64, 1) both,
+      hero-today 2.4s ease-in-out 1s infinite;
+    animation-delay: calc(var(--i, 0) * 55ms + 120ms), 1.2s;
+  }
+
+  .hero[data-look="count"] .heroCta:active {
+    transform: scale(0.97);
+  }
+}
+
+@keyframes hero-count {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.9);
+  }
+}
+
+@keyframes hero-bar {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes hero-today {
+  50% {
+    box-shadow: 0 0 18px 1px var(--sx-tone-good);
+  }
+}
+
+@media (min-width: 900px) {
+  .hero[data-look="count"] {
+    padding: 18px 20px 18px 22px;
+  }
+
+  .hero[data-look="count"] {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: 28px;
+  }
+
+  .hero[data-look="count"] .heroCta {
+    grid-column: auto;
+    min-height: 48px;
+    padding-inline: 18px 22px;
+    font-size: var(--sx-text-md);
+  }
+}
+
+/* A call row on a phone, round two (owner, 15 Dec 2026: "so much space on
+   the side", "the HM icon", "data too broad and high", "only the report
+   icon, prominent on the right", "the lead's icon bigger, the seller's own
+   small icon fitted symmetrically"): a big round lead avatar beside three
+   short lines (the name; length and time; the seller's small face and name
+   with how the call ended), then the round report button and Save. */
+@media (max-width: 599px) {
+  .row {
+    grid-template-columns: 64px minmax(0, max-content) minmax(0, 1fr) 44px;
+    grid-template-areas:
+      "avatar name name more"
+      "avatar meta meta more"
+      "avatar seller tag more";
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 0;
+    padding: 12px 6px 12px 14px;
+  }
+
+  .row > .avatar {
+    align-self: center;
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px
+      color-mix(in oklab, currentColor 24%, transparent);
+    font-size: var(--sx-text-xl);
+  }
+
+  .row .rowMain,
+  .row .rowChips {
+    display: contents;
+  }
+
+  /* The name's 24 px line and two 20 px lines make 64 px, the avatar's
+     height, so the face and the words start and end together. */
+  .row .rowName {
+    grid-area: name;
+    align-self: end;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .row .rowName .rowLink {
+    display: block;
+  }
+
+  /* A name too long for its line slides to its end and back, on a loop,
+     instead of breaking onto a second line (owner, 15 Dec 2026). */
+  .slide {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .slide > span {
+    display: inline-block;
+  }
+
+  .slide[data-sliding] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black 8px,
+      black calc(100% - 12px),
+      transparent
+    );
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .slide[data-sliding] > span {
+      animation: name-slide var(--slide-time, 6s) ease-in-out infinite alternate;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .slide {
+      white-space: normal;
+    }
+  }
+
+  .row .rowMeta {
+    grid-area: meta;
+    font-size: var(--sx-text-xs);
+    line-height: var(--sx-leading-20);
+  }
+
+  .row .chipOwner {
+    grid-area: seller;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: var(--sx-text-xs);
+    line-height: var(--sx-leading-20);
+    white-space: nowrap;
+  }
+
+  .ownerFace {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--sx-tone-calls-soft);
+    color: var(--sx-tone-calls);
+    font-size: var(--sx-text-2xs);
+    font-style: normal;
+    font-weight: 750;
+    letter-spacing: 0;
+  }
+
+  .ownerFace[data-tone="good"] {
+    background: var(--sx-tone-good-soft);
+    color: var(--sx-tone-good);
+  }
+
+  .ownerFace[data-tone="info"] {
+    background: var(--sx-tone-info-soft);
+    color: var(--sx-tone-info);
+  }
+
+  .ownerFace[data-tone="action"] {
+    background: var(--sx-tone-action-soft);
+    color: var(--sx-tone-action);
+  }
+
+  .ownerFace[data-tone="problem"] {
+    background: var(--sx-tone-problem-soft);
+    color: var(--sx-tone-problem);
+  }
+
+  .row .rowChips > .word:not([data-report-status]) {
+    grid-area: tag;
+    justify-self: start;
+    min-height: 20px;
+    padding: 0 8px;
+    font-size: var(--sx-text-2xs);
+  }
+
+  /* The report's state shows only while there is no report to open; a
+     ready report is the row itself. */
+  .row .rowChips > [data-report-status] {
+    grid-area: tag;
+    justify-self: start;
+    min-height: 20px;
+    padding: 0 8px;
+    font-size: var(--sx-text-2xs);
+  }
+
+  .row .rowChips > [data-report-status][data-tone="open"],
+  .row .rowChips > [data-report-status][data-tone="good"],
+  .row .save {
+    display: none;
+  }
+
+  .row .rowMore {
+    grid-area: more;
+    display: grid;
+  }
+}
+
+@keyframes name-slide {
+  0%,
+  18% {
+    transform: translateX(0);
+  }
+
+  82%,
+  100% {
+    transform: translateX(var(--slide-by, 0));
+  }
+}
+
+/* A call's options, one button on a phone (the sheet lists them). */
+.rowMore {
+  display: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--sx-ink) 7%, transparent);
+  color: var(--sx-ink-2);
+  cursor: pointer;
+}
+
+.rowMore:active {
+  scale: 0.94;
+}
+
+.rowMenu {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 8px;
+}
+
+.rowMenu > a,
+.rowMenu > button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.rowMenu > a:active,
+.rowMenu > button:active {
+  background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+}
+
+.rowMenu > a > svg,
+.rowMenu > button > svg {
+  color: var(--sx-ink-2);
+}
+
+/* Analyse a call: Back to Calls sits centred over the upload box (owner,
+   15 Dec 2026). */
+.page[data-reports-analyse] .back {
+  align-self: start;
+  justify-self: start;
+}
+
+/* A call that needs a look: a small quiet link under the reports ready,
+   never the headline (owner, 15 Dec 2026). */
+.heroNeeds {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+  padding: 0 8px 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--sx-tone-action) 14%, transparent);
+  color: var(--sx-tone-action);
+  font: inherit;
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* While the list shows only some calls: one chip that clears it. */
+.viewChip {
+  display: flex;
+}
+
+.viewChip > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--sx-ink) 9%, transparent);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+/* Analyse a call: the upload box as an obsidian glass slab with the same
+   drifting AI light as the Leads head (owner, 15 Dec 2026: "style it like the
+   Gemini thing, more unique, more attractive"): soft clouds of blue, violet,
+   rose and green move slowly inside it, a fine bright rim, a sheen from the
+   top. Still for reduced motion. */
+.page[data-reports-analyse] .upload {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 0;
+  border-radius: 28px;
+  background: linear-gradient(
+    168deg,
+    color-mix(in srgb, white 7%, var(--lx-paper)) 0%,
+    var(--lx-paper) 60%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, white 14%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, white 7%, transparent),
+    0 18px 40px -24px color-mix(in oklab, var(--sx-tone-info) 55%, transparent);
+}
+
+.page[data-reports-analyse] .upload::before {
+  position: absolute;
+  z-index: -1;
+  inset: -20%;
+  background-image:
+    radial-gradient(
+      40% 40% at 20% 30%,
+      color-mix(in oklab, var(--sx-tone-calls) 42%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      38% 38% at 75% 20%,
+      color-mix(in oklab, var(--sx-tone-info) 42%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      36% 36% at 80% 80%,
+      color-mix(in oklab, var(--sx-tone-problem) 26%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      40% 40% at 25% 85%,
+      color-mix(in oklab, var(--sx-tone-good) 30%, transparent),
+      transparent 70%
+    );
+  background-repeat: no-repeat;
+  background-size: 140% 140%;
+  content: "";
+  filter: blur(18px);
+  pointer-events: none;
+}
+
+.page[data-reports-analyse] .upload::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(
+    120% 70% at 30% -20%,
+    color-mix(in srgb, white 9%, transparent),
+    transparent 60%
+  );
+  content: "";
+  pointer-events: none;
+}
+
+.page[data-reports-analyse] .uploadIcon {
+  background: color-mix(in srgb, white 8%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, white 16%, transparent),
+    0 8px 20px -12px color-mix(in oklab, var(--sx-tone-info) 70%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page[data-reports-analyse] .upload::before {
+    animation: upload-haze 14s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes upload-haze {
+  33% {
+    background-position:
+      40% 30%,
+      60% 70%,
+      30% 40%,
+      70% 20%;
+  }
+
+  66% {
+    background-position:
+      90% 60%,
+      10% 30%,
+      60% 0%,
+      20% 80%;
+  }
+
+  100% {
+    background-position:
+      50% 100%,
+      40% 10%,
+      0% 60%,
+      100% 40%;
+  }
+}
+
+/* Analyse a call: back is a small round arrow, top left (owner, 15 Dec 2026). */
+.page[data-reports-analyse] .backIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  margin: 0 0 4px;
+  padding: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, white 7%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, white 9%, transparent);
+  color: var(--sx-ink);
+}
+
+/* Analyse a call: the card starts right under the top bar with the back
+   arrow in its corner, and the kinds of file it takes sit under it as glass
+   tiles, each with its own mark, rising in one after another (owner, 15 Dec
+   2026). */
+.page[data-reports-analyse] .upload {
+  position: relative;
+}
+
+.page[data-reports-analyse] .upload > .backIcon {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 12px;
+  margin: 0;
+}
+
+/* The ring: 13 glass tiles round a cylinder, tipped toward the viewer, the
+   whole ring turning slowly; each tile keeps facing outward, so the ones in
+   front read clearly and the far side is hidden. A green glow pools under
+   the ring. */
+.formatStage {
+  position: relative;
+  display: grid;
+  height: 170px;
+  margin-top: 6px;
+  place-items: center;
+  perspective: 760px;
+  perspective-origin: 50% 20%;
+}
+
+.formatStage::after {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  width: 70%;
+  height: 34px;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--sx-tone-good) 40%, transparent),
+    transparent
+  );
+  content: "";
+  filter: blur(10px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.formatRing {
+  --n: 13;
+  --r: 172px;
+  position: relative;
+  width: 74px;
+  height: 74px;
+  transform: rotateX(-14deg) rotateY(0deg);
+  transform-style: preserve-3d;
+}
+
+.formatTile {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  box-sizing: border-box;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+  border-radius: 18px;
+  background:
+    linear-gradient(
+      160deg,
+      color-mix(in srgb, white 12%, transparent),
+      color-mix(in srgb, white 3%, transparent)
+    ),
+    color-mix(in oklab, var(--lx-paper) 70%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, white 12%, transparent),
+    0 10px 24px -14px color-mix(in oklab, var(--sx-tone-good) 70%, transparent);
+  color: var(--sx-tone-good);
+  backface-visibility: hidden;
+  transform: rotateY(calc(var(--i) * 360deg / var(--n))) translateZ(var(--r));
+}
+
+.formatTile > b {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xs);
+  font-weight: 750;
+  letter-spacing: 0.04em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .formatRing {
+    animation: ring-turn 28s linear infinite;
+  }
+
+  .formatStage:active .formatRing,
+  .formatStage:hover .formatRing {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes ring-turn {
+  from {
+    transform: rotateX(-14deg) rotateY(0deg);
+  }
+
+  to {
+    transform: rotateX(-14deg) rotateY(-360deg);
+  }
+}
+
+/* The three.js ring takes the CSS ring's place once it has drawn. */
+.ring3d {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+}
+
+.ring3d > canvas {
+  display: block;
+}
+
+.formatStage[data-ring3d] > .formatRing {
+  visibility: hidden;
+}
+
+/* Calls' card becomes the upload too (owner, live bench, 15 Dec 2026: "no
+   separate Analyse screen, people tap twice"): the same obsidian glass and
+   drifting AI light as the upload card, about a third taller, with the file
+   kinds' 3D ring along its foot. */
+.hero[data-look="count"] {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 0;
+  border-radius: 28px;
+  padding-bottom: 6px;
+  background: linear-gradient(
+    168deg,
+    color-mix(in srgb, white 7%, var(--lx-paper)) 0%,
+    var(--lx-paper) 60%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, white 14%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, white 7%, transparent),
+    0 18px 40px -24px color-mix(in oklab, var(--sx-tone-info) 55%, transparent);
+}
+
+.hero[data-look="count"]::before {
+  position: absolute;
+  z-index: -1;
+  inset: -20%;
+  background-image:
+    radial-gradient(
+      40% 40% at 20% 30%,
+      color-mix(in oklab, var(--sx-tone-calls) 40%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      38% 38% at 75% 20%,
+      color-mix(in oklab, var(--sx-tone-info) 40%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      36% 36% at 80% 80%,
+      color-mix(in oklab, var(--sx-tone-problem) 24%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      40% 40% at 25% 85%,
+      color-mix(in oklab, var(--sx-tone-good) 28%, transparent),
+      transparent 70%
+    );
+  background-repeat: no-repeat;
+  background-size: 140% 140%;
+  content: "";
+  filter: blur(18px);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero[data-look="count"]::before {
+    animation: upload-haze 14s ease-in-out infinite alternate;
+  }
+}
+
+.heroRing {
+  grid-column: 1 / -1;
+  margin: -14px -16px -4px;
+}
+
+.formatStage[data-compact] {
+  height: 120px;
+  margin-top: -4px;
+}
+
+.formatStage[data-compact] .formatRing {
+  --r: 150px;
+  width: 66px;
+  height: 66px;
+}
+
+/* This week, as one quiet glass chip beside the count. */
+.heroWeekChip {
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  justify-self: end;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 12px 0 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, white 7%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, white 10%, transparent);
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.heroWeekChip > svg {
+  color: var(--sx-tone-good);
+}
+
+.heroWeekChip > b {
+  color: var(--sx-tone-good);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A call row on a phone, round three (owner, live bench, 15 Dec 2026): two
+   lines beside the lead's face (the name; then the time and the seller's
+   small face and name), a dial with the call's length, and the options. */
+.lengthDial {
+  display: none;
+}
+
+@media (max-width: 599px) {
+  .row {
+    grid-template-columns: 52px max-content minmax(0, 1fr) 44px 44px;
+    grid-template-areas:
+      "avatar name name dial more"
+      "avatar meta seller dial more"
+      "avatar tag tag dial more";
+    column-gap: 10px;
+  }
+
+  .row > .avatar {
+    width: 52px;
+    height: 52px;
+  }
+
+  .row .metaLength {
+    display: none;
+  }
+
+  .row .rowMeta::after {
+    content: " ·";
+  }
+
+  .row .chipOwner {
+    grid-area: seller;
+    gap: 5px;
+  }
+
+  .ownerFace,
+  .ownerFace[data-tone] {
+    width: 18px;
+    height: 18px;
+    background: color-mix(in oklab, var(--sx-ink) 9%, transparent);
+    color: var(--sx-ink-2);
+  }
+
+  .row .lengthDial {
+    position: relative;
+    display: grid;
+    grid-area: dial;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+  }
+
+  .lengthDial > svg {
+    position: absolute;
+    inset: 0;
+    transform: rotate(-90deg);
+  }
+
+  .dialTrack {
+    fill: none;
+    stroke: color-mix(in oklab, var(--sx-ink) 10%, transparent);
+    stroke-width: 3;
+  }
+
+  .dialArc {
+    fill: none;
+    stroke: var(--sx-tone-good);
+    stroke-dashoffset: var(--dial-off);
+    stroke-linecap: round;
+    stroke-width: 3;
+  }
+
+  .lengthDial > b {
+    color: var(--sx-ink);
+    font-size: var(--sx-text-2xs);
+    font-variant-numeric: tabular-nums;
+    font-weight: 750;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .dialArc {
+      animation: dial-draw 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+  }
+}
+
+@keyframes dial-draw {
+  from {
+    stroke-dashoffset: 106.8;
+  }
+}
+
+/* Light mode: the Calls card stands a little apart from the white page, its
+   AI light a touch stronger, with a soft edge and shadow (owner, 15 Dec
+   2026: "it merges fully into the white background"). */
+:global(html:not([data-theme="dark"])) .hero[data-look="count"] {
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, white 80%, transparent),
+    inset 0 0 0 1px color-mix(in oklab, var(--sx-ink) 8%, transparent),
+    0 18px 36px -22px color-mix(in oklab, var(--sx-tone-info) 55%, transparent),
+    0 6px 16px -10px color-mix(in oklab, var(--sx-ink) 18%, transparent);
+}
+
+:global(html:not([data-theme="dark"])) .hero[data-look="count"]::before {
+  filter: blur(16px) saturate(1.35);
+  opacity: 1;
+}
+
+/* Calls while it loads (owner, live bench, 15 Dec 2026): ghosts in the
+   exact shape of the page, one soft light sweeping across them, and the real
+   card and calls rising in when they arrive. */
+.ghostHero,
+.ghostCard,
+.ghostSearch > i {
+  position: relative;
+  overflow: hidden;
+}
+
+.ghostHero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "count chip"
+    "cta cta"
+    "tiles tiles";
+  gap: 14px 12px;
+  padding: 18px 16px 14px 18px;
+  border-radius: 28px;
+  background: linear-gradient(
+    168deg,
+    color-mix(in srgb, white 6%, var(--lx-paper)) 0%,
+    var(--lx-paper) 60%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, white 12%, transparent),
+    inset 0 0 0 1px color-mix(in oklab, var(--sx-ink) 7%, transparent);
+}
+
+.ghostHero i,
+.ghostRow > i,
+.ghostDay,
+.ghostSearch > i {
+  display: block;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--sx-ink) 9%, transparent);
+}
+
+.ghostCount {
+  display: grid;
+  grid-area: count;
+  gap: 8px;
+}
+
+.ghostCount > i:first-child {
+  width: 92px;
+  height: 34px;
+  border-radius: 12px;
+}
+
+.ghostCount > i:last-child {
+  width: 64px;
+  height: 14px;
+}
+
+.ghostHero > .ghostChip {
+  grid-area: chip;
+  width: 110px;
+  height: 30px;
+}
+
+.ghostHero > .ghostCta {
+  grid-area: cta;
+  height: 48px;
+  background: color-mix(in oklab, var(--sx-tone-good) 22%, transparent);
+}
+
+.ghostTiles {
+  display: flex;
+  grid-area: tiles;
+  justify-content: center;
+  gap: 10px;
+  margin-inline: -30px;
+}
+
+.ghostTiles > i {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+}
+
+.ghostTiles > i:nth-child(1),
+.ghostTiles > i:nth-child(5) {
+  opacity: 0.45;
+  transform: rotate(-6deg) translateY(-4px);
+}
+
+.ghostTiles > i:nth-child(5) {
+  transform: rotate(6deg) translateY(-4px);
+}
+
+.ghostSearch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px;
+  gap: 8px;
+}
+
+.ghostSearch > i {
+  height: 52px;
+}
+
+.ghostRows {
+  display: grid;
+  gap: 12px;
+}
+
+.ghostDay {
+  width: 92px;
+  height: 16px;
+  margin-left: 4px;
+}
+
+.ghostCard {
+  border-radius: 22px;
+  background: var(--sx-surface);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sx-ink) 6%, transparent);
+}
+
+.ghostRow {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 44px 44px;
+  grid-template-areas:
+    "face name dial more"
+    "face meta dial more";
+  align-items: center;
+  gap: 6px 10px;
+  padding: 14px 8px 14px 14px;
+  border-bottom: 1px solid color-mix(in oklab, var(--sx-ink) 6%, transparent);
+}
+
+.ghostRow:last-child {
+  border-bottom: 0;
+}
+
+.ghostRow > [data-ghost="face"] {
+  grid-area: face;
+  width: 52px;
+  height: 52px;
+}
+
+.ghostRow > [data-ghost="name"] {
+  grid-area: name;
+  width: 62%;
+  height: 15px;
+}
+
+.ghostRow > [data-ghost="meta"] {
+  grid-area: meta;
+  width: 82%;
+  height: 11px;
+}
+
+.ghostRow > [data-ghost="dial"],
+.ghostRow > [data-ghost="more"] {
+  width: 44px;
+  height: 44px;
+}
+
+.ghostRow > [data-ghost="dial"] {
+  grid-area: dial;
+  background: none;
+  box-shadow: inset 0 0 0 3px color-mix(in oklab, var(--sx-ink) 9%, transparent);
+}
+
+.ghostRow > [data-ghost="more"] {
+  grid-area: more;
+}
+
+/* The one light that sweeps across every ghost. */
+.ghostHero::after,
+.ghostCard::after,
+.ghostSearch > i::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    color-mix(in srgb, white 8%, transparent) 50%,
+    transparent 70%
+  );
+  background-size: 260% 100%;
+  content: "";
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ghostHero::after,
+  .ghostCard::after,
+  .ghostSearch > i::after {
+    animation: ghost-sweep 1.4s ease-in-out infinite;
+  }
+
+  .ghostRow {
+    animation: ghost-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--i, 0) * 60ms);
+  }
+
+  /* The reveal: the real card and calls rise in as they arrive. */
+  .page[data-reports-v4] .hero[data-look="count"] {
+    animation: calls-reveal 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .page[data-reports-v4] .groups > section {
+    animation: calls-reveal 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .page[data-reports-v4] .groups > section:nth-child(2) {
+    animation-delay: 80ms;
+  }
+
+  .page[data-reports-v4] .groups > section:nth-child(n + 3) {
+    animation-delay: 140ms;
+  }
+}
+
+@keyframes calls-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+}
+
+@keyframes ghost-sweep {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -30% 0;
+  }
+}
+
+@keyframes ghost-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

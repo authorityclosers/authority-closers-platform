@@ -410,6 +410,7 @@ export function ListView({
   sortPick = null,
   bare = false,
   layoutSlot = null,
+  layoutInSheet = false,
   syncSlot = null,
   onTopLead,
   onOrder,
@@ -507,6 +508,9 @@ export function ListView({
   bare?: boolean;
   /** Where the List | Table switch goes instead of the list's head. */
   layoutSlot?: HTMLElement | null;
+  /** A phone: List | Table lives in the Filter sheet, never over the list
+   *  (Direct tabs, owner, 15 Dec 2026). */
+  layoutInSheet?: boolean;
   /** Where the "Syncing…" sign goes instead of the list's head. */
   syncSlot?: HTMLElement | null;
 }) {
@@ -1463,7 +1467,9 @@ export function ListView({
           {syncSlot ? null : syncSign}
           <span className={styles.listTools}>
             {selecting ? null : tools}
-            {rows.length && !selecting && !layoutSlot ? layoutSwitch : null}
+            {rows.length && !selecting && !layoutSlot && !layoutInSheet
+              ? layoutSwitch
+              : null}
             {canManage &&
             (stage === TEST ||
               (selecting && !managed) ||
@@ -1634,7 +1640,11 @@ export function ListView({
               />
             )}
             {page.next_offset !== null ? (
-              <div className={styles.more} ref={end}>
+              <div
+                className={styles.more}
+                ref={end}
+                data-sx-feature="leads_more"
+              >
                 <Button onClick={more} disabled={loadingMore || syncing}>
                   {syncing
                     ? "Syncing…"

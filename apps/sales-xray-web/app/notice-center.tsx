@@ -1461,6 +1461,7 @@ export function NoticeCenter() {
           key={sheet ? "sheet" : "page"}
           ref={setStack}
           className={styles.stack}
+          data-notice-stack=""
           aria-live="polite"
           data-capture-skip=""
           popover={sheet ? "manual" : undefined}

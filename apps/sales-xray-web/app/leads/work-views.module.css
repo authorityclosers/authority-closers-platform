@@ -959,3 +959,434 @@
     animation: none;
   }
 }
+
+/* The head as the list scrolls (owner, 15 Dec 2026: "more smoothness; the
+   head looks filthy, a thin line where it merges"): no hard shadow line; the
+   list fades softly under the head through a short band of the page colour,
+   and Inbound | Cold tucks away smoothly (it never jumps). */
+@supports (animation-timeline: scroll()) {
+  .head {
+    animation: none;
+    box-shadow: none;
+  }
+
+  .head::after {
+    position: absolute;
+    right: 0;
+    bottom: -18px;
+    left: 0;
+    height: 18px;
+    background: linear-gradient(
+      to bottom,
+      var(--sx-paper),
+      color-mix(in oklab, var(--sx-paper) 0%, transparent)
+    );
+    content: "";
+    opacity: 0;
+    pointer-events: none;
+    animation: head-fade linear both;
+    animation-range: 0 32px;
+    animation-timeline: scroll(nearest block);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .headSide {
+      animation: side-tuck-soft linear both;
+      animation-range: 0 72px;
+      animation-timeline: scroll(nearest block);
+      transform-origin: 50% 0;
+    }
+  }
+}
+
+@keyframes head-fade {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes side-tuck-soft {
+  to {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 -10px;
+  }
+}
+
+/* An AI "thinking" haze behind the head on a phone (owner, 15 Dec 2026:
+   "a hazy cloudy AI thinking hue, like Gemini has"; "only once we scroll";
+   "rounded from all sides"; "back at the top it should burst and flow
+   outwards, not be confined in a rectangle"). The haze is its own blurred
+   layer that spills past the head's edges: as the list moves under the head
+   it gathers in and the head becomes a rounded floating card with a glow;
+   back at the top the haze swells outward and dissolves. Reduced motion:
+   it simply shows or hides. */
+@media (max-width: 899.98px) {
+  .head {
+    border-radius: 26px;
+    transition:
+      margin 520ms cubic-bezier(0.22, 1, 0.36, 1),
+      padding 520ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 520ms ease,
+      box-shadow 600ms ease;
+  }
+
+  /* The haze itself: replaces the plain fade band under the head. */
+  .head::after {
+    position: absolute;
+    z-index: -1;
+    inset: -14px -10px;
+    height: auto;
+    border-radius: 44px;
+    background: none;
+    background-image:
+      radial-gradient(
+        42% 80% at 14% 32%,
+        color-mix(in oklab, var(--sx-tone-calls) 46%, transparent),
+        transparent 72%
+      ),
+      radial-gradient(
+        38% 90% at 52% 6%,
+        color-mix(in oklab, var(--sx-tone-info) 46%, transparent),
+        transparent 72%
+      ),
+      radial-gradient(
+        40% 80% at 90% 58%,
+        color-mix(in oklab, var(--sx-tone-problem) 28%, transparent),
+        transparent 72%
+      ),
+      radial-gradient(
+        48% 70% at 34% 96%,
+        color-mix(in oklab, var(--sx-tone-good) 30%, transparent),
+        transparent 72%
+      );
+    background-repeat: no-repeat;
+    background-size: 170% 170%;
+    background-position:
+      0% 0%,
+      100% 0%,
+      100% 100%,
+      0% 100%;
+    content: "";
+    filter: blur(14px);
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(1.3);
+    visibility: visible;
+    animation: none;
+    /* Leaving: it swells outward and dissolves. */
+    transition:
+      opacity 700ms ease-out,
+      transform 900ms cubic-bezier(0.16, 1, 0.3, 1),
+      filter 900ms ease-out;
+  }
+
+  :global([data-scrolled]) .head {
+    margin-inline: -8px;
+    padding-inline: 8px;
+    background-color: color-mix(in oklab, var(--sx-paper) 72%, transparent);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, white 7%, transparent),
+      0 12px 30px -18px
+        color-mix(in oklab, var(--sx-tone-info) 70%, transparent);
+  }
+
+  /* Arriving: it gathers in from a soft bloom. */
+  :global([data-scrolled]) .head::after {
+    filter: blur(10px);
+    opacity: 1;
+    transform: scale(1);
+    transition:
+      opacity 800ms ease,
+      transform 900ms cubic-bezier(0.22, 1, 0.36, 1),
+      filter 900ms ease;
+  }
+
+  :global([data-scrolled]) .head::before {
+    visibility: hidden;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :global([data-scrolled]) .head::after {
+      animation: ai-haze 16s ease-in-out infinite alternate;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .head,
+    .head::after,
+    :global([data-scrolled]) .head::after {
+      transition: none;
+    }
+  }
+
+  /* No dark block behind Filters and Add: the haze runs to the edge. */
+  .headStage > * > :last-child:not(:first-child) {
+    background: none;
+  }
+}
+
+@keyframes ai-haze {
+  33% {
+    background-position:
+      40% 30%,
+      60% 70%,
+      30% 40%,
+      70% 20%;
+  }
+
+  66% {
+    background-position:
+      90% 60%,
+      10% 30%,
+      60% 0%,
+      20% 80%;
+  }
+
+  100% {
+    background-position:
+      50% 100%,
+      40% 10%,
+      0% 60%,
+      100% 40%;
+  }
+}
+
+/* The head leans with the list's speed (lead-depth.ts, useHeadTilt): turned
+   about its middle, its lower edge drawn into the screen as leads rush up. */
+@media (max-width: 899.98px) {
+  .head {
+    transform: perspective(640px) rotateX(var(--head-tilt, 0deg));
+    transform-origin: 50% 50%;
+  }
+}
+
+/* A little air between the curved bar and the floating head once the list
+   scrolls (owner, 15 Dec 2026). */
+@media (max-width: 899.98px) {
+  .head {
+    transition-property: margin, padding, background-color, box-shadow, top;
+    transition-duration: 520ms, 520ms, 520ms, 600ms, 420ms;
+  }
+
+  :global([data-scrolled]) .head {
+    top: min(
+      calc(66px + env(safe-area-inset-top, 0px)),
+      calc(40dvh - var(--work-head-h, 0px))
+    );
+  }
+}
+
+/* The end of the list: a small steaming cup of chai and two short lines,
+   under a list that has leads (never an empty one). The cup rises in as it
+   scrolls into view and its steam drifts up. */
+.listEnd {
+  display: none;
+}
+
+.splitList:has([class*="leadList"] > li):not(:has([class*="__more"] button))
+  > .listEnd {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 18px 16px 0;
+  text-align: center;
+}
+
+.endCup {
+  margin-bottom: 6px;
+  overflow: visible;
+}
+
+.endBody {
+  fill: color-mix(in oklab, var(--sx-tone-good) 20%, var(--sx-surface));
+  stroke: color-mix(in oklab, var(--sx-tone-good) 70%, transparent);
+  stroke-width: 2;
+}
+
+.endTea {
+  stroke: color-mix(in oklab, var(--sx-tone-action) 70%, transparent);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.endHandle,
+.endSaucer {
+  stroke: color-mix(in oklab, var(--sx-tone-good) 70%, transparent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.endSteam {
+  fill: none;
+  stroke: color-mix(in oklab, var(--sx-ink) 35%, transparent);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.endTitle {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+}
+
+.endLine {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .endSteam {
+    animation: end-steam 2.6s ease-in-out infinite;
+  }
+
+  .endSteam:nth-of-type(2) {
+    animation-delay: 0.5s;
+  }
+
+  .endSteam:nth-of-type(3) {
+    animation-delay: 1s;
+  }
+
+  .endCup {
+    animation: end-wobble 3.2s ease-in-out infinite;
+    transform-origin: 50% 90%;
+  }
+
+  @supports (animation-timeline: view()) {
+    .splitList:has([class*="leadList"] > li):not(:has([class*="__more"] button))
+      > .listEnd {
+      animation: end-rise linear both;
+      animation-range: entry 0% entry 80%;
+      animation-timeline: view();
+    }
+  }
+}
+
+@keyframes end-steam {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  40% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes end-wobble {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+
+  50% {
+    rotate: -3deg;
+  }
+}
+
+@keyframes end-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.92);
+  }
+}
+
+/* Under the end note the list needs only a little room: the note itself
+   clears the + button (owner, 15 Dec 2026: "still space here, remove it"). */
+.splitList:has([class*="leadList"] > li):not(:has([class*="__more"] button)) {
+  padding-bottom: 8px;
+}
+
+/* All stages with the stages' own mark (owner, 15 Dec 2026). */
+.allStages {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.allStages > svg {
+  flex: none;
+  color: var(--sx-muted);
+}
+
+/* Direct tabs on a phone: the stage, day and tag row is gone from the head;
+   those picks are in the Filter sheet (owner, 15 Dec 2026). */
+@media (max-width: 899.98px) {
+  .headStage {
+    display: none;
+  }
+}
+
+/* Phones: no black pill behind the work-view tabs; they sit straight on the
+   head's glass and AI light (owner, live bench, 15 Dec 2026). The moving
+   pill under the chosen tab stays. */
+@media (max-width: 899.98px) {
+  .viewTrack {
+    background: transparent;
+    box-shadow: none;
+  }
+}
+
+/* Phones: the work-view tabs a size smaller so all three sit easily in the
+   row, the counts smaller still (owner, live bench, 15 Dec 2026). */
+@media (max-width: 899.98px) {
+  .head .viewTrack [role="tab"][role="tab"] {
+    gap: 5px;
+    padding-inline: 9px;
+    font-size: var(--sx-text-xs);
+  }
+
+  /* Each count sizes to its number: "103" was cut in a fixed width. */
+  .head .viewTrack [role="tab"][role="tab"] > :last-child {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 1px 6px;
+    overflow: visible;
+    font-size: var(--sx-text-2xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+/* Light mode, list scrolled: the head's glass is more solid and the tabs
+   read clearly, counts in one calm grey, the chosen one green (owner, 15 Dec
+   2026: "it goes hazy; not as prominent as dark"). */
+@media (max-width: 899.98px) {
+  :global(html:not([data-theme="dark"])) :global([data-scrolled]) .head {
+    background-color: color-mix(in oklab, var(--sx-paper) 94%, transparent);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--sx-ink) 9%, transparent),
+      0 12px 28px -18px color-mix(in oklab, var(--sx-ink) 35%, transparent);
+  }
+
+  :global(html:not([data-theme="dark"])) .viewTrack [role="tab"] {
+    color: var(--sx-ink-2);
+  }
+
+  :global(html:not([data-theme="dark"]))
+    .head
+    .viewTrack
+    [role="tab"][role="tab"]
+    > :last-child {
+    background: color-mix(in oklab, var(--sx-ink) 9%, transparent);
+    color: var(--sx-ink-2);
+  }
+
+  :global(html:not([data-theme="dark"]))
+    .head
+    .viewTrack
+    [role="tab"][aria-selected="true"]
+    > :last-child {
+    background: var(--sx-accent);
+    color: var(--sx-surface);
+  }
+}

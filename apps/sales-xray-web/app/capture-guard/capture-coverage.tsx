@@ -1,6 +1,11 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from "react";
 import { Panel } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
 import { CAPTURE_SETUP_PATH } from "../capture-setup/capture-setup-client";
@@ -61,24 +66,49 @@ export function CaptureCoverageView({
   const copy = COVERAGE_COPY[language];
   return (
     <div className={styles.coverage} lang={language}>
+      {/* Three tiles, one per window, each its share as a ring (owner, 15 Dec
+          2026: "terrible, make it clutter free and simple"); the words read
+          the same to a screen reader. */}
       <ul className={styles.coveragePeriods}>
         {value.periods.map((period) => (
-          <li key={period.days}>
-            {copy.found} · {period.days} {copy.days}{" "}
-            {period.rate === null
-              ? copy.noCalls
-              : `${period.rate}% (${language === "en" ? `${period.found} ${copy.of} ${period.answered}` : `${period.answered} ${copy.of} ${period.found}`})`}
+          <li
+            key={period.days}
+            style={
+              {
+                "--share": period.rate === null ? 0 : period.rate / 100,
+              } as CSSProperties
+            }
+            data-empty={period.rate === null ? "" : undefined}
+          >
+            <span className={styles.coverageFound}>{copy.found} · </span>
+            <span className={styles.coverageDays}>
+              {period.days} {copy.days}
+            </span>{" "}
+            {period.rate === null ? (
+              <small className={styles.coverageNone}>{copy.noCalls}</small>
+            ) : (
+              <>
+                <strong className={styles.coverageRate}>{period.rate}%</strong>{" "}
+                <small className={styles.coverageOf}>
+                  (
+                  {language === "en"
+                    ? `${period.found} ${copy.of} ${period.answered}`
+                    : `${period.answered} ${copy.of} ${period.found}`}
+                  )
+                </small>
+              </>
+            )}
           </li>
         ))}
       </ul>
+      {value.notes.no_sync_24h ? (
+        <p className={styles.coverageWarn}>{copy.noSync}</p>
+      ) : null}
       <p className={styles.note}>
         {copy.quality}: {value.notes.unmatched_calls} {copy.unconfirmed} ·{" "}
         {value.notes.dials_without_outcome} {copy.noOutcome}.
       </p>
       <p className={styles.note}>{copy.includes}</p>
-      {value.notes.no_sync_24h ? (
-        <p className={styles.note}>{copy.noSync}</p>
-      ) : null}
       {value.truncated ? <p className={styles.note}>{copy.truncated}</p> : null}
     </div>
   );

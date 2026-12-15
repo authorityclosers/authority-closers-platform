@@ -57,7 +57,7 @@ import { StageGlyph } from "./journey/stage-glyph";
 import { LeadPeek, type PeekPart } from "./lead-peek";
 import { shortSource, sourceKind, SourceMark, sourceText } from "./source-mark";
 import { TagChips } from "./tag-chips";
-import { WhatsAppGlyph } from "./whatsapp-glyph";
+import { CallGlyph, WhatsAppLogo } from "./brand-glyphs";
 
 const WHY_TONE: Record<LeadRow["why_kind"], Tone> = {
   due: "warn",
@@ -445,20 +445,19 @@ export function LeadLine({
               data-peek="owner"
             >
               <span className={styles.leadSep}>· </span>
-              {/* The seller's own photo, small, when they have set one; no
-                  stand-in icon when not (owner, live bench, 12 Dec 2026:
-                  "agar profile set ho to profile ka chhota icon ... agar kuch
-                  nahi ho to kuch na aaye"). */}
-              {row.owner_photo_url ? (
-                <span className={styles.ownerFace} aria-hidden="true">
-                  <Avatar
-                    key={row.owner_photo_url}
-                    name={row.owner_name}
-                    photoUrl={row.owner_photo_url}
-                    size={16}
-                  />
-                </span>
-              ) : null}
+              {/* The seller's own small face, the size of the words: their
+                  photo when they have set one, else their initials (owner,
+                  live bench, 15 Dec 2026: "use the seller's profile icon,
+                  small as the font, but use it"; this replaces 12 Dec's
+                  photo-only rule). */}
+              <span className={styles.ownerFace} aria-hidden="true">
+                <Avatar
+                  key={row.owner_photo_url ?? row.owner_name}
+                  name={row.owner_name}
+                  photoUrl={row.owner_photo_url ?? undefined}
+                  size={16}
+                />
+              </span>
               {row.owner_name.trim().split(/\s+/)[0]}
             </span>
           </>
@@ -820,6 +819,7 @@ export function LeadLine({
                 type="button"
                 className={styles.quickAct}
                 data-channel="call"
+                data-sx-feature="leads_row_call"
                 data-sx-call=""
                 aria-label={
                   reachable
@@ -831,7 +831,7 @@ export function LeadLine({
                   ? firstTap(() => press(row, "call"), reportCallPress)
                   : {})}
               >
-                <Phone size={compact ? 22 : 16} aria-hidden="true" />
+                <CallGlyph size={compact ? 22 : 16} />
               </button>
               {/* WhatsApp beside Call on a compact row, its mark in one
                   colour (Leads L1); none without a number. */}
@@ -840,10 +840,11 @@ export function LeadLine({
                   type="button"
                   className={styles.quickAct}
                   data-channel="whatsapp"
+                  data-sx-feature="leads_row_whatsapp"
                   aria-label={`WhatsApp ${row.name}`}
                   onClick={() => press(row, "whatsapp")}
                 >
-                  <WhatsAppGlyph size={22} />
+                  <WhatsAppLogo size={32} />
                 </button>
               ) : null}
               {compact ? null : (
@@ -852,6 +853,7 @@ export function LeadLine({
                     type="button"
                     className={styles.quickAct}
                     data-channel="whatsapp"
+                    data-sx-feature="leads_row_whatsapp"
                     aria-label={
                       reachable
                         ? `WhatsApp ${row.name}`
@@ -867,6 +869,7 @@ export function LeadLine({
                       type="button"
                       className={styles.quickAct}
                       data-channel="email"
+                      data-sx-feature="leads_row_email"
                       aria-label={`Email ${row.name}`}
                       onClick={() => press(row, "email")}
                     >

@@ -312,7 +312,6 @@ const cards = () =>
   );
 const click = (node: Element | null | undefined) =>
   act(async () => (node as HTMLElement).click());
-const tab = (name: string) => byText('[role="tab"]', name);
 const count = () => $("[data-report-count]")?.textContent;
 const sheet = () => $('[data-filter-sheet="open"]');
 const applyButton = () => $<HTMLButtonElement>("[data-apply]");
@@ -348,34 +347,36 @@ async function chooseLeadType(label: string) {
 }
 
 describe("Calls page", () => {
-  it("opens on All, with the switch under the hero", async () => {
+  it("opens on every call, with no view switch under the hero", async () => {
     await open();
-    expect(tab("All")?.getAttribute("aria-selected")).toBe("true");
-    expect(tab("Needs review (1)")?.getAttribute("aria-selected")).toBe(
-      "false",
-    );
-    expect(tab("Reports ready")?.getAttribute("aria-selected")).toBe("false");
+    expect($('[role="tablist"]')).toBeNull();
+    expect($("[data-view-chip]")).toBeNull();
     expect($("h1")?.textContent).toBe("Calls");
   });
 
-  it("says how many calls need review, with one green button that shows them", async () => {
+  it("leads with the reports ready; a call that needs a look is a small link", async () => {
     await open();
     const hero = $("[data-calls-hero]")!;
     expect(hero.getAttribute("data-calls-hero")).toBe("review");
-    expect(hero.querySelector("h2")?.textContent).toBe(
-      "1 call needs your review",
+    expect(hero.querySelector("h2")?.textContent).toBe("5 reports");
+    await click($("[data-needs-link]"));
+    expect($("[data-view-chip]")?.getAttribute("data-view-chip")).toBe(
+      "review",
     );
-    expect(hero.textContent).toContain("to review");
-    expect(hero.querySelectorAll("button")).toHaveLength(1);
-    await click(byText("button", "Review 1 call"));
-    expect(tab("Needs review (1)")?.getAttribute("aria-selected")).toBe("true");
     expect(cards()).toEqual([id(5)]);
     expect(
       $(`[data-report-card="${id(5)}"] [data-report-status]`)?.textContent,
     ).toBe("Needs review");
-    // Analyse a call is then the quiet row under the list.
-    await click($("[data-analyse-link]"));
-    expect(router.push).toHaveBeenCalledWith("/analysis/calls?view=analyse");
+    // The chip clears it back to every call.
+    await click($("[data-view-chip]"));
+    expect($("[data-view-chip]")).toBeNull();
+    // Analyse a call opens the file picker right in the card.
+    const input = $<HTMLInputElement>(
+      "[data-calls-hero] [data-recording-input]",
+    )!;
+    const picked = vi.spyOn(input, "click");
+    await click(byText("button", "Analyse a call"));
+    expect(picked).toHaveBeenCalled();
   });
 
   it("counts the reports ready when nothing waits, and the button is Analyse a call", async () => {
@@ -386,15 +387,29 @@ describe("Calls page", () => {
     await open();
     const hero = $("[data-calls-hero]")!;
     expect(hero.getAttribute("data-calls-hero")).toBe("ready");
-    expect(hero.querySelector("h2")?.textContent).toBe("2 reports ready");
+    expect(hero.querySelector("h2")?.textContent).toBe("2 reports");
     expect($("[data-analyse-link]")).toBeNull();
+    // Analyse a call opens the file picker right in the card; the chosen
+    // recording goes straight to New analysis (no screen between).
+    const input = hero.querySelector<HTMLInputElement>(
+      "[data-recording-input]",
+    )!;
+    const picked = vi.spyOn(input, "click");
     await click(byText("button", "Analyse a call"));
-    expect(router.push).toHaveBeenCalledWith("/analysis/calls?view=analyse");
+    expect(picked).toHaveBeenCalled();
+    const file = new File([new Uint8Array([1, 2, 3])], "call.m4a", {
+      type: "audio/mp4",
+    });
+    Object.defineProperty(input, "files", { value: [file] });
+    await act(async () =>
+      input.dispatchEvent(new Event("change", { bubbles: true })),
+    );
+    expect(handOff.files).toEqual([file]);
+    expect(router.push).toHaveBeenCalledWith("/analysis/new");
   });
 
-  it("shows Reports ready only", async () => {
-    await open();
-    await click(tab("Reports ready"));
+  it("shows Reports ready only from the address", async () => {
+    await open("/analysis/calls?tab=ready");
     expect(cards()).toEqual([1, 2, 3, 4, 6].map(id));
   });
 
@@ -636,11 +651,11 @@ describe("Filters: chips, reset, empty state", () => {
 
   it("writes the view, search and filters into the address", async () => {
     await open();
-    await click(tab("Reports ready"));
+    await click($("[data-needs-link]"));
     await type("sample");
     await flush();
-    expect(window.location.search).toBe("?tab=ready&q=sample");
-    await click(tab("All"));
+    expect(window.location.search).toBe("?tab=review&q=sample");
+    await click($("[data-view-chip]"));
     await flush();
     expect(window.location.search).toBe("?q=sample");
   });
@@ -694,12 +709,10 @@ describe("Filters: chips, reset, empty state", () => {
 describe("Analyse a call", () => {
   it("chooses a recording and hands it to New analysis", async () => {
     await open("/analysis/calls?view=analyse");
-    expect($("h1")?.textContent).toBe("Make your next call better.");
-    expect(host.textContent).toContain(
-      "Upload a call, get clear feedback you can use.",
-    );
+    expect($("h1")?.textContent).toBe("Analyse a call");
+    expect(host.textContent).not.toContain("Make your next call better.");
     expect($("[data-chosen-file]")?.textContent).toBe("No file selected");
-    expect(host.textContent).toContain("MP3 · WAV · M4A · OGG · FLAC");
+    expect(host.textContent).toContain("MP3 · WAV · M4A · AAC · OGG");
     const input = $<HTMLInputElement>("[data-recording-input]")!;
     expect(input.accept).toContain(".flac");
     const file = new File([new Uint8Array([1, 2, 3])], "call-with-sample.m4a", {
@@ -718,7 +731,7 @@ describe("Analyse a call", () => {
 
   it("goes back to Calls", async () => {
     await open("/analysis/calls?view=analyse");
-    await click(byText("button", "Back to Calls"));
+    await click($('button[aria-label="Back to Calls"]'));
     expect(
       router.back.mock.calls.length + router.replace.mock.calls.length,
     ).toBe(1);

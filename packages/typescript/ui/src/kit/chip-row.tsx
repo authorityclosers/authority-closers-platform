@@ -14,6 +14,18 @@ import type { ReactNode } from "react";
 import styles from "./chip-row.module.css";
 import { sideScrollFades, useSideScroll } from "./side-scroll";
 
+/** A tapped item as telemetry reads it: a code-defined key the caller lists
+ *  in `sxKeys` (lowercase, digits and _; at most 48), and "custom" for
+ *  anything a person made (a tag, a person, a pipeline, their own stage), so
+ *  no name or id ever leaves as telemetry (sx-ship, TELEM, 16 Dec 2026). */
+const sxValue = (key: unknown, sxKeys?: readonly string[]) =>
+  sxKeys?.includes(String(key))
+    ? String(key ?? "")
+        .toLowerCase()
+        .replace(/[^a-z0-9_]+/g, "_")
+        .slice(0, 48)
+    : "custom";
+
 /** The edge fades' width (side-scroll.module.css). */
 const CLEAR_START = 28;
 /** The pinned end covers the row's last 32 px (chip-row.module.css), and a
@@ -58,6 +70,7 @@ export function ChipRow<T extends string>({
   start = null,
   end = null,
   format = String,
+  sxKeys,
 }: {
   /** What the chips choose, for a screen reader: "Stage". */
   label: string;
@@ -69,6 +82,9 @@ export function ChipRow<T extends string>({
   /** Pinned at the row's end, outside the scroll: a Filter button. */
   end?: ReactNode;
   format?: (count: number) => string;
+  /** The keys that are code constants, sent as telemetry values; any other
+   *  key is sent as "custom". */
+  sxKeys?: readonly string[];
 }) {
   const { ref, edges } = useSideScroll<HTMLDivElement>(
     '[aria-pressed="true"]',
@@ -90,6 +106,7 @@ export function ChipRow<T extends string>({
             key={item.key}
             type="button"
             className={styles.chip}
+            data-sx-value={sxValue(item.key, sxKeys)}
             aria-pressed={item.key === value}
             onClick={() => {
               if (item.key !== value) onChange(item.key);

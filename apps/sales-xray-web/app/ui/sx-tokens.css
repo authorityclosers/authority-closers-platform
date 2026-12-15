@@ -1,1 +1,9 @@
 @import "../../../../packages/typescript/ui/src/kit/tokens/screen.css";
+
+/* Sales X-Ray's dark ground: not pure black but black with the faintest
+   breath of the brand green, so the app reads as one green-black space
+   (owner, live bench, 15 Dec 2026). Sales X-Ray only; the shared kit stays. */
+:root:root[data-theme="dark"] {
+  --lx-paper: color-mix(in oklab, var(--sx-tone-good) 5%, black);
+  --lx-paper-2: color-mix(in oklab, var(--sx-tone-good) 6%, black);
+}

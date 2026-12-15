@@ -18,8 +18,7 @@
  *   state. Save keeps a report in Saved Reports.
  * - Under the list: Analyse a call (when the hero button is Review), Your
  *   phone calls in a workspace, and Find my old calls in the phone app.
- * - Analyse a call (?view=analyse): "Make your next call better." and Choose
- *   audio file; the file goes on to New analysis, the existing flow.
+ * - Analyse a call (?view=analyse): the upload box and Choose audio file; the file goes on to New analysis, the existing flow.
  * - Your calls (?view=calls, or a number from Home or Team): the phone's own
  *   calls, as before.
  *
@@ -29,27 +28,47 @@
  */
 
 import {
+  TrendingUp,
+  AudioWaveform,
   Bookmark,
+  Disc3,
+  Gem,
+  Globe,
+  Headphones,
+  MessageCircle,
+  Mic,
+  Monitor,
+  Music,
+  PhoneCall,
+  Radio,
+  Smartphone,
+  type LucideIcon,
   ChevronLeft,
   ChevronRight,
   CircleDashed,
+  Ellipsis,
   FileAudio,
   FileText,
   Phone,
   Plus,
+  Link2,
   Search,
+  Share2,
   SlidersHorizontal,
   X,
 } from "lucide-react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useReducer,
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 
@@ -84,9 +103,10 @@ import { notify } from "../notice-center";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
 import { useTabAgain } from "../shell/tab-again";
 import { OVERLAY_DEPTH_KEY } from "../ui/back-close";
-import { Meter, Skeleton } from "../ui/kit";
+import { Meter } from "../ui/kit";
 import { SectionBoundary } from "../ui/section-boundary";
 import { useWorkspaceAccess } from "../workspace-access";
+import { Sheet } from "../ui/sheet";
 import { FilterSheet } from "./filter-sheet";
 import {
   NO_FILTERS,
@@ -115,6 +135,7 @@ import styles from "./report-library.module.css";
 import {
   RECORDING_ACCEPT,
   RECORDING_FORMATS,
+  RECORDING_KINDS,
   handOverRecording,
 } from "./upload-handoff";
 
@@ -489,7 +510,6 @@ function LibraryBody({
   const narrowed = count > 0 || Boolean(filters.query.trim());
   const clearAll = () => setFilters(() => NO_FILTERS);
   // Exactly one green button: the hero's. Review when calls wait, else Analyse.
-  const heroReviews = needs > 0;
 
   return (
     <div className={styles.page} ref={top} data-reports-v4="" data-tab={tab}>
@@ -504,33 +524,26 @@ function LibraryBody({
         load={load}
         needs={needs}
         ready={ready}
-        onReview={() => showTab("review")}
-        onAnalyse={openAnalyse}
+        onReview={() => showTab(tab === "review" ? "all" : "review")}
       />
-      <div className={styles.tabs} role="tablist" aria-label="Which calls">
-        {TABS.map(([key, label]) => (
+      {/* No All / Needs review / Reports ready switch (owner, 15 Dec 2026:
+          "needs review should never be the main feature"): All is the list;
+          the hero's small link narrows it to calls that need a look, shown
+          here as one chip that clears it. */}
+      {tab !== "all" ? (
+        <div className={styles.viewChip}>
           <button
-            key={key}
             type="button"
-            role="tab"
-            id={`reports-tab-${key}`}
-            aria-selected={tab === key}
-            aria-controls={`reports-panel-${key}`}
-            className={styles.tab}
-            onClick={() => showTab(key)}
+            onClick={() => showTab("all")}
+            data-view-chip={tab}
+            aria-label={`Showing ${tab === "review" ? "calls that need a look" : "reports ready"}. Show all calls`}
           >
-            {key === "review" && load.status === "ready"
-              ? `${label} (${needs})`
-              : label}
+            {tab === "review" ? "Need a look" : "Reports ready"}
+            <X size={14} aria-hidden="true" />
           </button>
-        ))}
-      </div>
-      <div
-        role="tabpanel"
-        className={styles.panel}
-        id={`reports-panel-${tab}`}
-        aria-labelledby={`reports-tab-${tab}`}
-      >
+        </div>
+      ) : null}
+      <div className={styles.panel} id={`reports-panel-${tab}`}>
         <div className={styles.tools}>
           <label className={styles.search}>
             <Search size={18} aria-hidden="true" />
@@ -677,7 +690,7 @@ function LibraryBody({
           </p>
         ) : null}
         <MoreLinks
-          analyse={heroReviews}
+          analyse={false}
           organisation={organisation}
           onAnalyse={openAnalyse}
         />
@@ -734,86 +747,130 @@ function Ring({
   );
 }
 
-const plural = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
-
 /** The one hero: calls waiting on you, else the reports ready. */
 function CallsHero({
   load,
   needs,
   ready,
   onReview,
-  onAnalyse,
 }: {
   load: Load;
   needs: number;
   ready: number;
   onReview: () => void;
-  onAnalyse: () => void;
 }) {
-  if (load.status === "loading")
-    return (
-      <section
-        className={styles.hero}
-        aria-busy="true"
-        aria-label="Loading your calls"
-      >
-        <Skeleton width={96} height={96} radius="circle" />
-        <span className={styles.heroText}>
-          <Skeleton width="80%" height={24} />
-          <Skeleton width="60%" height={16} />
-        </span>
-      </section>
-    );
+  // Analyse a call happens right here: the button opens the file picker and
+  // the chosen recording goes straight to New analysis, no screen between
+  // (owner, live bench, 15 Dec 2026: "people have to tap twice for nothing").
+  const router = useRouter();
+  const input = useRef<HTMLInputElement>(null);
+  if (load.status === "loading") return <GhostHero />;
   const total = load.rows.length;
   const review = needs > 0;
-  const title = review
-    ? `${plural(needs, "call needs", "calls need")} your review`
-    : total
-      ? `${plural(ready, "report", "reports")} ready`
-      : "No reports yet";
-  const line = review
-    ? "They have no report yet. Open each one to get it."
-    : total
-      ? "You are all caught up. Analyse a new call any time."
-      : "Analyse a call and its report shows here.";
+  // One number and one button (owner, 15 Dec 2026: "too much text", "generic
+  // line design and dots"): the count with its few words under it, calls
+  // still being analysed as one live tag, and the next step on the right.
+  // A call that needs a look is rare and never the headline (owner, 15 Dec
+  // 2026): the card always leads with the reports ready; a waiting call is a
+  // small link under them.
+  const count = ready;
+  // "209 reports": no "ready" (owner, live bench, 15 Dec 2026).
+  const words = total ? (ready === 1 ? "report" : "reports") : null;
+  const week = lastSevenDays(load.rows);
+  const weekTotal = week.reduce((sum, day) => sum + day.count, 0);
   return (
     <section
       className={styles.hero}
       aria-labelledby="calls-hero-title"
       data-calls-hero={review ? "review" : "ready"}
+      data-look="count"
     >
-      <Ring
-        part={review ? needs : ready}
-        whole={total}
-        value={review ? needs : ready}
-        label={review ? "to review" : "ready"}
-      />
-      <span className={styles.heroText}>
-        <h2 id="calls-hero-title">{title}</h2>
-        <p>{line}</p>
+      <div className={styles.heroHead}>
+        <h2 id="calls-hero-title" className={styles.heroTitle}>
+          {words ? (
+            <>
+              <b className={styles.heroCount}>{count}</b>{" "}
+              <span className={styles.heroWords}>{words}</span>
+            </>
+          ) : (
+            <span className={styles.heroWords}>No reports yet</span>
+          )}
+        </h2>
         {review ? (
           <button
             type="button"
-            className={`${styles.primary} ${styles.heroButton}`}
+            className={styles.heroNeeds}
             onClick={onReview}
+            data-needs-link=""
           >
-            Review {plural(needs, "call", "calls")}
-            <ChevronRight size={18} aria-hidden="true" />
+            {needs} {needs === 1 ? "needs" : "need"} a look
+            <ChevronRight size={14} aria-hidden="true" />
           </button>
-        ) : (
-          <button
-            type="button"
-            className={`${styles.primary} ${styles.heroButton}`}
-            onClick={onAnalyse}
-          >
-            <Plus size={18} aria-hidden="true" />
-            Analyse a call
-          </button>
-        )}
-      </span>
+        ) : null}
+      </div>
+      {/* This week's count as one glass chip, no bars (owner, 15 Dec 2026:
+          "the bars graphic is low effort"). */}
+      {total ? (
+        <span className={styles.heroWeekChip}>
+          <TrendingUp size={14} aria-hidden="true" />
+          <b>+{weekTotal}</b> this week
+        </span>
+      ) : null}
+      <button
+        type="button"
+        className={`${styles.primary} ${styles.heroButton} ${styles.heroCta}`}
+        onClick={() => input.current?.click()}
+        data-sx-feature="calls_analyse_choose"
+      >
+        <Plus size={18} aria-hidden="true" />
+        Analyse a call
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept={RECORDING_ACCEPT}
+        hidden
+        data-recording-input=""
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (!file) return;
+          handOverRecording(file);
+          router.push(NEW_ANALYSIS_PATH);
+        }}
+      />
+      <div className={styles.heroRing}>
+        <FormatRing compact />
+      </div>
     </section>
   );
+}
+
+/** Calls on each of the last seven days, oldest first, today last: the
+ * Calls card's small bars (owner, 15 Dec 2026: "better graphics"). */
+function lastSevenDays(
+  rows: readonly ReportRow[],
+): { key: string; count: number }[] {
+  const days: { key: string; count: number }[] = [];
+  const now = new Date();
+  for (let back = 6; back >= 0; back -= 1) {
+    const date = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() - back,
+    );
+    const key = [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, "0"),
+      String(date.getDate()).padStart(2, "0"),
+    ].join("-");
+    days.push({ key, count: 0 });
+  }
+  const at = new Map(days.map((day) => [day.key, day]));
+  for (const row of rows) {
+    const day = at.get(row.day);
+    if (day) day.count += 1;
+  }
+  return days;
 }
 
 /** "Today", "Yesterday", "13 Nov": the day groups, newest first. */
@@ -849,24 +906,7 @@ function CallList({
   onSave: (row: ReportRow) => void;
 }) {
   const [limit, setLimit] = useState(PAGE_ROWS);
-  if (load.status === "loading")
-    return (
-      <div
-        className={styles.rowsCard}
-        aria-busy="true"
-        aria-label="Loading calls"
-      >
-        {Array.from({ length: 4 }, (_, index) => (
-          <div key={index} className={styles.rowSkeleton}>
-            <Skeleton width={40} height={40} radius="circle" />
-            <span>
-              <Skeleton width="55%" height={16} />
-              <Skeleton width="35%" height={13} />
-            </span>
-          </div>
-        ))}
-      </div>
-    );
+  if (load.status === "loading") return <GhostRows />;
   if (load.status === "error" && load.rows.length === 0)
     return (
       <div className={styles.empty} role="alert">
@@ -981,6 +1021,42 @@ export function clockWords(
     );
 }
 
+/** Text that keeps one line on a phone: when it is longer than its room it
+ * slides to its end and back on a loop (owner, 15 Dec 2026), so a long name
+ * never breaks onto a second line. Where it wraps (wider screens, reduced
+ * motion) nothing overflows and it stays still. */
+function SlideText({ children }: { children: ReactNode }) {
+  const outer = useRef<HTMLSpanElement>(null);
+  const inner = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const box = outer.current;
+    const text = inner.current;
+    if (!box || !text || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const over = Math.ceil(text.scrollWidth - box.clientWidth);
+      if (over > 2) {
+        box.dataset.sliding = "";
+        box.style.setProperty("--slide-by", `${-over - 4}px`);
+        box.style.setProperty(
+          "--slide-time",
+          `${Math.min(9, 3 + over / 18).toFixed(1)}s`,
+        );
+      } else {
+        delete box.dataset.sliding;
+      }
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [children]);
+  return (
+    <span ref={outer} className={styles.slide}>
+      <span ref={inner}>{children}</span>
+    </span>
+  );
+}
+
 /** "AS" for Ashwini Salunkhe; null when no lead names the call. */
 export function initials(name: string | null): string | null {
   const words = (name ?? "").trim().split(/\s+/).filter(Boolean);
@@ -1018,6 +1094,31 @@ function CallRow({
   const status = statusWord(row);
   const reading = row.report?.state === "reading";
   const heading = row.prospect ? `${row.prospect} · ${row.topic}` : row.topic;
+  const [menu, setMenu] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const href = callPath(row.id);
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(
+        new URL(href, window.location.origin).toString(),
+      );
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  const share =
+    typeof navigator !== "undefined" && typeof navigator.share === "function"
+      ? () => {
+          void navigator
+            .share({
+              title: heading,
+              url: new URL(href, window.location.origin).toString(),
+            })
+            .catch(() => undefined);
+          setMenu(false);
+        }
+      : null;
   return (
     <article
       className={styles.row}
@@ -1040,11 +1141,14 @@ function CallRow({
             aria-label={heading}
             onClick={onOpen}
           >
-            {name}
+            <SlideText>{name}</SlideText>
           </Link>
         </h3>
         <span className={styles.rowMeta}>
-          {lengthWords(row.durationSeconds)} · {clockWords(row, dates)}
+          <span className={styles.metaLength}>
+            {lengthWords(row.durationSeconds)} ·{" "}
+          </span>
+          <span className={styles.metaClock}>{clockWords(row, dates)}</span>
           {row.owner ? (
             <span className={styles.metaOwner}> · {row.owner}</span>
           ) : null}
@@ -1053,7 +1157,14 @@ function CallRow({
       <span className={styles.rowChips}>
         {row.owner ? (
           <span className={styles.chipOwner} title={row.owner}>
-            {row.owner.split(" ")[0]}
+            <i
+              className={styles.ownerFace}
+              data-tone={avatarTone(row.owner)}
+              aria-hidden="true"
+            >
+              {initials(row.owner)}
+            </i>
+            <SlideText>{row.owner}</SlideText>
           </span>
         ) : null}
         {outcome ? (
@@ -1085,7 +1196,7 @@ function CallRow({
               <span className={styles.srOnly}>{status.label}</span>
             </>
           ) : (
-            status.word
+            <span data-chip-word="">{status.word}</span>
           )}
         </span>
       </span>
@@ -1101,8 +1212,86 @@ function CallRow({
       >
         <Bookmark size={18} aria-hidden="true" />
       </button>
+      {/* How long the call was, as a small dial (phone): the arc fills as
+          the minutes run towards an hour (owner, live bench, 15 Dec 2026). */}
+      <CallLengthDial seconds={row.durationSeconds} />
+      {/* A phone: one button for the call's options (owner, 15 Dec 2026: "no
+          report icon and Save, one icon with the options in it"). */}
+      <button
+        type="button"
+        className={styles.rowMore}
+        aria-label={`Options for ${heading}`}
+        aria-haspopup="dialog"
+        aria-expanded={menu}
+        onClick={() => {
+          setCopied(false);
+          setMenu(true);
+        }}
+      >
+        <Ellipsis size={20} aria-hidden="true" />
+      </button>
+      {menu ? (
+        <Sheet open title={name} onClose={() => setMenu(false)}>
+          <div className={styles.rowMenu}>
+            <Link href={href} onClick={onOpen}>
+              <FileText size={20} aria-hidden="true" />
+              Open report
+            </Link>
+            <button
+              type="button"
+              aria-pressed={row.saved}
+              onClick={() => {
+                onSave(row);
+                setMenu(false);
+              }}
+            >
+              <Bookmark size={20} aria-hidden="true" />
+              {row.saved ? "Remove from saved" : "Save report"}
+            </button>
+            <button type="button" onClick={() => void copyLink()}>
+              <Link2 size={20} aria-hidden="true" />
+              {copied ? "Link copied" : "Copy link"}
+            </button>
+            {share ? (
+              <button type="button" onClick={share}>
+                <Share2 size={20} aria-hidden="true" />
+                Share report
+              </button>
+            ) : null}
+          </div>
+        </Sheet>
+      ) : null}
       <ChevronRight className={styles.chevron} size={18} aria-hidden="true" />
     </article>
+  );
+}
+
+/** A call's length as a 44 px dial: minutes inside, the arc filling towards
+ *  an hour (a full ring at an hour or more, then hours inside). */
+function CallLengthDial({ seconds }: { seconds: number }) {
+  const minutes = Math.max(0, Math.round(seconds / 60));
+  const share = Math.min(1, seconds / 3600);
+  const words = minutes >= 60 ? `${Math.floor(minutes / 60)}h` : `${minutes}m`;
+  const ring = 2 * Math.PI * 17;
+  return (
+    <span className={styles.lengthDial} aria-hidden="true">
+      <svg viewBox="0 0 44 44" width="44" height="44">
+        <circle cx="22" cy="22" r="17" className={styles.dialTrack} />
+        <circle
+          cx="22"
+          cy="22"
+          r="17"
+          className={styles.dialArc}
+          strokeDasharray={ring}
+          style={
+            {
+              "--dial-off": `${ring * (1 - Math.max(share, 0.04))}`,
+            } as CSSProperties
+          }
+        />
+      </svg>
+      <b>{words}</b>
+    </span>
   );
 }
 
@@ -1319,15 +1508,21 @@ function AnalyseScreen({ onBack }: { onBack: () => void }) {
   const [chosen, setChosen] = useState<string | null>(null);
   return (
     <div className={styles.page} data-reports-analyse="">
-      <button type="button" className={styles.back} onClick={onBack}>
-        <ChevronLeft size={20} aria-hidden="true" />
-        Back to Calls
-      </button>
-      <h1 className={styles.uploadTitle}>Make your next call better.</h1>
-      <p className={styles.subtitle}>
-        Upload a call, get clear feedback you can use.
-      </p>
+      {/* No visible title or line (owner, 15 Dec 2026: "remove h1 h2 or
+          subtitle"): the upload box says it all; screen readers keep a name. */}
+      <h1 className={styles.srOnly}>Analyse a call</h1>
       <div className={styles.upload}>
+        {/* Just the back arrow, inside the card's corner (owner, live bench,
+            15 Dec 2026); its name stays for screen readers. */}
+        <button
+          type="button"
+          className={`${styles.back} ${styles.backIcon}`}
+          onClick={onBack}
+          aria-label="Back to Calls"
+          title="Back to Calls"
+        >
+          <ChevronLeft size={22} aria-hidden="true" />
+        </button>
         <span className={styles.uploadIcon} aria-hidden="true">
           <FileAudio size={28} />
         </span>
@@ -1356,11 +1551,75 @@ function AnalyseScreen({ onBack }: { onBack: () => void }) {
         <p className={styles.chosen} aria-live="polite" data-chosen-file="">
           {chosen ? `Selected: ${chosen}` : "No file selected"}
         </p>
-        <p className={styles.formats}>{RECORDING_FORMATS}</p>
       </div>
+      {/* Every kind of file it takes, as tiles with their own marks under
+          the card (owner, live bench, 15 Dec 2026). */}
+      <FormatRing />
     </div>
   );
 }
+
+/** The kinds of file it takes as a slowly turning 3D ring (owner, live
+ *  bench, 15 Dec 2026): three.js once it has loaded, CSS 3D until then and
+ *  where motion is off. */
+function FormatRing({ compact = false }: { compact?: boolean }) {
+  return (
+    <section
+      className={styles.formatStage}
+      data-compact={compact || undefined}
+      aria-label="Files it takes"
+    >
+      <p className={styles.srOnly}>Takes {RECORDING_FORMATS}</p>
+      {/* A slowly turning 3D ring of the file kinds (owner, live bench, 15
+              Dec 2026: "a magnificent 3D animation here"), drawn in CSS 3D so
+              no new library ships; touching it pauses the turn. */}
+      <div
+        className={styles.formatRing}
+        style={{ "--n": RECORDING_KINDS.length } as CSSProperties}
+        aria-hidden="true"
+      >
+        {RECORDING_KINDS.map((kind, index) => {
+          const Mark = FORMAT_MARKS[kind];
+          return (
+            <span
+              key={kind}
+              className={styles.formatTile}
+              style={{ "--i": index } as CSSProperties}
+            >
+              <Mark size={20} strokeWidth={1.9} />
+              <b>{kind}</b>
+            </span>
+          );
+        })}
+      </div>
+      <FormatRing3D kinds={RECORDING_KINDS} marks={FORMAT_MARKS} />
+    </section>
+  );
+}
+
+/** The 3D ring (three.js and GSAP), loaded only on Analyse a call and only
+ *  in the browser, after the page is drawn; the CSS ring shows until then. */
+const FormatRing3D = dynamic(() => import("./format-ring-3d"), {
+  ssr: false,
+  loading: () => null,
+});
+
+/** Each file kind's mark: what it usually is to a seller. */
+const FORMAT_MARKS: Record<(typeof RECORDING_KINDS)[number], LucideIcon> = {
+  MP3: Music,
+  WAV: AudioWaveform,
+  M4A: Smartphone,
+  AAC: Headphones,
+  OGG: Radio,
+  OPUS: MessageCircle,
+  FLAC: Gem,
+  AMR: PhoneCall,
+  "3GP": Phone,
+  WEBM: Globe,
+  AIFF: Disc3,
+  CAF: Mic,
+  WMA: Monitor,
+};
 
 function YourCalls({
   query,
@@ -1390,20 +1649,61 @@ export function ReportsSkeleton() {
   return (
     <div className={styles.page} aria-busy="true" data-reports-loading="">
       <h1 className={styles.srOnly}>{CALLS_PAGE_NAME}</h1>
-      <div className={styles.hero} aria-hidden="true">
-        <Skeleton width={96} height={96} radius="circle" />
-        <span className={styles.heroText}>
-          <Skeleton width="80%" height={24} />
-          <Skeleton width="60%" height={16} />
-        </span>
+      <GhostHero />
+      <div className={styles.ghostSearch} aria-hidden="true">
+        <i />
+        <i />
       </div>
-      <div className={styles.tabs} aria-hidden="true">
-        <span className={styles.tab} />
-        <span className={styles.tab} />
-        <span className={styles.tab} />
+      <GhostRows />
+    </div>
+  );
+}
+
+/** Calls while it loads, in the shape of what comes (owner, live bench, 15
+ *  Dec 2026: "a proper skeleton, then a reveal like Ask Dipak's"): the card
+ *  with its count, chip, button and a row of file tiles; then the calls. One
+ *  soft light sweeps across; the real page rises in when it arrives. */
+function GhostHero() {
+  return (
+    <div
+      className={styles.ghostHero}
+      aria-busy="true"
+      aria-label="Loading calls"
+    >
+      <span className={styles.ghostCount}>
+        <i />
+        <i />
+      </span>
+      <i className={styles.ghostChip} />
+      <i className={styles.ghostCta} />
+      <span className={styles.ghostTiles}>
+        {Array.from({ length: 5 }, (_, index) => (
+          <i key={index} />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+function GhostRows() {
+  return (
+    <div className={styles.ghostRows} aria-hidden="true">
+      <i className={styles.ghostDay} />
+      <div className={styles.ghostCard}>
+        {Array.from({ length: 5 }, (_, index) => (
+          <span
+            key={index}
+            className={styles.ghostRow}
+            style={{ "--i": index } as CSSProperties}
+          >
+            <i data-ghost="face" />
+            <i data-ghost="name" />
+            <i data-ghost="meta" />
+            <i data-ghost="dial" />
+            <i data-ghost="more" />
+          </span>
+        ))}
       </div>
-      <Skeleton width="100%" height={52} />
-      <Skeleton width="100%" height={180} />
     </div>
   );
 }

@@ -125,12 +125,13 @@ describe("the calm rail", () => {
     expect(host.querySelector("[data-calm-area][aria-current]")).toBeNull();
   });
 
-  it("labels the foot: What's new, Help, Alerts, You", () => {
+  it("keeps the foot to You; its menu holds Alerts, What's new, Help, Account", () => {
     const open = vi.fn();
+    const ring = vi.fn();
     render({
       news: { unseen: 3, open },
       bell: (
-        <button type="button" aria-label="Notifications">
+        <button type="button" aria-label="Notifications" onClick={ring}>
           bell
         </button>
       ),
@@ -143,22 +144,31 @@ describe("the calm rail", () => {
         current: false,
       },
     });
-    const foot = host.querySelector("nav")?.lastElementChild;
-    expect(
-      Array.from(foot?.children ?? [], (item) =>
-        item.textContent?.replace("bell", "").replace("AK", ""),
-      ),
-    ).toEqual(["What's new", "Help", "Alerts", "You"]);
-    const news = foot?.querySelector("button");
-    expect(news?.getAttribute("aria-label")).toBe("What's new, 3 new");
-    act(() => news?.click());
-    expect(open).toHaveBeenCalledWith(news);
+    const you = host.querySelector<HTMLButtonElement>(
+      'button[data-calm-foot="you"]',
+    )!;
+    expect(you.getAttribute("aria-label")).toBe("You, 3 new");
+    expect(host.querySelector('[role="menu"]')).toBeNull();
+    act(() => you.click());
+    const rows = () =>
+      Array.from(host.querySelectorAll('[role="menuitem"]'), (row) =>
+        row.textContent?.replace("3", ""),
+      );
+    expect(rows()).toEqual(["Alerts", "What's new", "Help", "Account"]);
     expect(
       host.querySelector('[data-calm-foot="help"]')?.getAttribute("href"),
     ).toBe("/settings/help");
-    expect(
-      host.querySelector('[data-calm-foot="you"]')?.getAttribute("aria-label"),
-    ).toBe("Account");
+    const news =
+      host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[1];
+    act(() => news.click());
+    expect(open).toHaveBeenCalledWith(news);
+    act(() => you.click());
+    act(() =>
+      host.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click(),
+    );
+    // The hidden bell's own button opens its panel.
+    expect(ring).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('[role="menu"]')).toBeNull();
   });
 
   it("brings a hidden panel back from the lit area, without leaving", () => {

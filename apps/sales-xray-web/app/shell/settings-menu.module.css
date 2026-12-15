@@ -772,3 +772,80 @@
   overflow-wrap: normal;
   word-break: normal;
 }
+
+/* You, on a phone (owner, 15 Dec 2026: "cramped, not symmetric, stuck to
+   the edges"): the three buttons sit inside the card with even room on every
+   side and between them, all the same size; Sign out loses the old pull to
+   the left. */
+.who[data-quick] {
+  gap: 12px 10px;
+  padding: 12px;
+}
+
+.who[data-quick] > .logOut {
+  margin: 0;
+  padding: 10px 4px;
+}
+
+.who[data-quick] > .quick,
+.who[data-quick] > .logOut {
+  min-height: 64px;
+  border: 1px solid var(--sx-hairline);
+}
+
+.who[data-quick] > .whoTop {
+  padding: 2px 2px 4px;
+}
+
+/* Who you are, centred over the three buttons on a phone (owner, 15 Dec
+   2026: "such a big empty space on its right"): the photo, then your name
+   and email under it, one line each, symmetric with the row below. */
+.who[data-quick] > .whoTop {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 8px;
+  padding: 4px 0 2px;
+  text-align: center;
+}
+
+.who[data-quick] > .whoTop .whoText {
+  justify-items: center;
+  max-width: 100%;
+}
+
+.who[data-quick] > .whoTop .whoText small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .who[data-quick] > .whoTop .avatar {
+    animation: who-in 420ms var(--sx-ease-out) both;
+  }
+
+  .who[data-quick] > .quick,
+  .who[data-quick] > .logOut {
+    animation: who-in 420ms var(--sx-ease-out) both;
+  }
+
+  .who[data-quick] > :nth-child(3) {
+    animation-delay: 60ms;
+  }
+
+  .who[data-quick] > :nth-child(4) {
+    animation-delay: 120ms;
+  }
+}
+
+@keyframes who-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
