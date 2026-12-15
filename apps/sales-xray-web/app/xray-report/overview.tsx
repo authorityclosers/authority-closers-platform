@@ -879,7 +879,11 @@ const AREA: Record<string, string> = {
 
 /** The AI coaching score: each area's plain mean of its rated skills (1-5); no total. */
 /** The top while the 18-skill read is on its way, or could not be made. */
-function CoachPending({ note }: { note: { title: string; body: string } }) {
+export function CoachPending({
+  note,
+}: {
+  note: { title: string; body: string };
+}) {
   return (
     <div
       className={`${styles.score} ${styles.neutral}`}

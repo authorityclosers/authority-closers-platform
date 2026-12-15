@@ -28,12 +28,13 @@ import pytest
 import uvicorn
 from fastapi import FastAPI
 from playwright.sync_api import expect, sync_playwright
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.staticfiles import StaticFiles
 
 from ac_platform.application.settings import Settings
 from ac_platform.conversation_intelligence.application import ConversationApplication
+from ac_platform.conversation_intelligence.models import ConversationRecording
 from ac_platform.conversation_intelligence.report_store import ConversationReports
 from ac_platform.http.auth import install_identity_http
 from ac_platform.http.conversation import install_conversation_http
@@ -96,6 +97,12 @@ async def _prepare_account(postgres_harness: Any, fixture: Any) -> BrowserAccoun
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with sessions() as database, database.begin():
+            # Model a call registered before automatic rating was enabled.
+            await database.execute(
+                update(ConversationRecording)
+                .where(ConversationRecording.id == fixture.prepared.recording_id)
+                .values(brain4_auto_eligible=None)
+            )
             # The report fixture is imported through its production report-store
             # boundary while it still has the reviewed control-account actor.
             await ConversationReports(ConversationApplication(database)).import_internal_draft(
@@ -744,10 +751,15 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
             saved_call = page.locator(".recording-history-item").first
             expect(saved_call.get_by_text("Open report", exact=True)).to_be_visible()
             saved_call.click()
+            report = page.get_by_role("region", name="Sales call report")
+            expect(report).to_be_visible()
             expect(
-                page.get_by_role("heading", name="What to take into your next call.")
+                report.get_by_role("heading", name="What to take into your next call.")
             ).to_be_visible()
-            checks.append("Opening the saved call loads its source-bound report.")
+            expect(report.get_by_text("Not rated", exact=True)).to_be_visible()
+            checks.append(
+                "The saved historical call opens its source-bound report without a rating."
+            )
 
             audio = page.locator("audio").first
             expect(audio).to_be_visible()

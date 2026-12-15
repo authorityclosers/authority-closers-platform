@@ -413,12 +413,12 @@ def _exercise_browser(backend: BrowserBackend, evidence: Path) -> None:
             page.reload(wait_until="networkidle")
             expect(page.get_by_role("heading", name="Saved calls")).to_be_visible()
             page.locator(".recording-history-item").filter(has_text="Open report").click()
-            expect(page.get_by_role("region", name="Sales call report")).to_be_visible()
+            report = page.get_by_role("region", name="Sales call report")
+            expect(report).to_be_visible()
             expect(
-                page.get_by_role("region", name="Sales call report").locator(
-                    ".studio-report-summary"
-                )
-            ).to_have_text(backend.report_summary)
+                report.get_by_text("Rating this call’s 18 sales skills", exact=False)
+            ).to_be_visible()
+            expect(report.locator(".studio-report-summary")).to_have_text(backend.report_summary)
             expect(page.locator(".studio-report-summary")).to_be_visible()
             overview = page.get_by_label("Dipak’s call review", exact=True)
             expect(overview).to_be_visible()

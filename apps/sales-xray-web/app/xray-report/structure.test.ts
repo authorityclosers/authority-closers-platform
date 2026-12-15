@@ -411,7 +411,13 @@ it("follows the server's word on the 18-skill read (BRAIN4MERGE, 15 Dec 2026)", 
   ).toBe("2026-12-14T10:05:00Z");
   // Until the server says "not_rated", the read may still land: keep re-reading.
   for (const status of ["rating", "still_rating", "delayed"])
-    expect(brain4Pending({ ...structure(), brain4_status: status })).toBe(true);
+    expect(
+      brain4Pending({
+        ...structure(),
+        brain4_status: status,
+        pointer_review: { status: "scoring" },
+      }),
+    ).toBe(true);
   expect(
     brain4Pending({
       ...structure(),

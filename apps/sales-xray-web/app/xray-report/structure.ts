@@ -315,13 +315,19 @@ export function readStructure(
     outcome: outcomeDetails(structure.call_outcome_details),
     aiDraft,
     beta,
-    brain4: readBrain4(structure.brain4, (value) =>
-      evidenceList(value, transcript),
-    ),
-    brain4Status: brain4StatusFrom(structure.brain4_status),
-    brain4StartedAt: text(structure.brain4_started_at, 64),
+    ...readBrain4Rating(structure, transcript),
     scoring: aiDraft ? null : scoringFrom(structure.pointer_review),
     roles: apiRoles,
+  };
+}
+
+export function readBrain4Rating(payload: Json, transcript?: Transcript) {
+  return {
+    brain4: readBrain4(payload.brain4, (value) =>
+      evidenceList(value, transcript),
+    ),
+    brain4Status: brain4StatusFrom(payload.brain4_status),
+    brain4StartedAt: text(payload.brain4_started_at, 64),
   };
 }
 
@@ -345,15 +351,17 @@ export function brain4Pending(structure: unknown): boolean {
   if (
     !isObject(structure) ||
     structure.version !== "report-structure/1" ||
-    isObject(structure.brain4) ||
-    scoringPending(structure)
+    isObject(structure.brain4)
   )
     return false;
   // BRAIN4MERGE (15 Dec 2026): the server says where the read is; until it says
   // "not_rated" the read may still land, so the page keeps waiting for it.
   const status = brain4StatusFrom(structure.brain4_status);
   if (status) return status !== "not_rated";
-  return structure.review_status === "ai_draft_not_dipak_reviewed";
+  return (
+    !scoringPending(structure) &&
+    structure.review_status === "ai_draft_not_dipak_reviewed"
+  );
 }
 
 function brain4StatusFrom(value: unknown): Brain4Status | null {
