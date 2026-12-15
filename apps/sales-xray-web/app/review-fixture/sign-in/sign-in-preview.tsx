@@ -362,18 +362,18 @@ function Walkthrough({ search }: { search: string }) {
             <span className={styles.srOnly}>Screen</span>
             <Picker
               data-sx-feature="review_sign_in_screen"
-              telemetryValues={{
-                signin: "signin",
-                code: "code",
-                password: "password",
-                provider: "provider",
-                setup: "setup",
-                "setup-name": "setup_name",
-                "setup-business": "setup_business",
-                "setup-team": "setup_team",
-                "setup-first": "setup_first",
-                "setup-join": "setup_join",
-              }}
+              sxKeys={[
+                "signin",
+                "code",
+                "password",
+                "provider",
+                "setup",
+                "setup-name",
+                "setup-business",
+                "setup-team",
+                "setup-first",
+                "setup-join",
+              ]}
               title="Screen"
               value={screen === "done" ? null : screen}
               placeholder={screen === "done" ? "End of the preview" : undefined}

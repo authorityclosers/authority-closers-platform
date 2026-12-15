@@ -2112,6 +2112,11 @@ type FloorProps = {
   onSide: (side: Side) => void;
   /** Team controls, for those who manage leads. */
   controls: ReactNode;
+  /**
+   * The month's revenue strip, under the one control row on a computer (owner,
+   * 15 Dec 2026: "making it compact"); Home draws it itself everywhere else.
+   */
+  revenue?: ReactNode;
   /** May give leads and invite people: Home's "Invite a seller" is theirs. */
   manages?: boolean;
   /** The ways on: Performance, the team, reports. */
@@ -2292,11 +2297,16 @@ function CalmSellers({
   const sideName = side === "cold" ? "Cold" : "Inbound";
   const working = sellers.filter((seller) => seller[side].attempted > 0);
   const idle = sellers.filter((seller) => !seller[side].attempted);
+  // Nobody has called yet: every seller still gets their row, at nought, so
+  // the card is the same table it becomes once calls start, never a few
+  // chips over empty space (owner, 15 Dec 2026: "What exactly will we do
+  // with it?").
+  const rows = working.length ? working : sellers;
   const name = (seller: SellerEffort) =>
     seller.person_id === me ? "You" : displayName(seller.name);
   return (
     <div className={styles.calmSellers}>
-      {working.length ? (
+      {rows.length ? (
         <table className={styles.calmTable}>
           <thead>
             <tr>
@@ -2309,7 +2319,7 @@ function CalmSellers({
             </tr>
           </thead>
           <tbody>
-            {working.map((seller) => {
+            {rows.map((seller) => {
               const day = seller[side];
               const last =
                 !chosenDay && seller.last_call_at
@@ -2338,7 +2348,16 @@ function CalmSellers({
                     </Link>
                   </th>
                   <td>
-                    <span className={styles.calmRowMix} aria-hidden="true">
+                    {day.attempted ? null : (
+                      <small className={styles.calmNotStarted}>
+                        Not started
+                      </small>
+                    )}
+                    <span
+                      className={styles.calmRowMix}
+                      aria-hidden="true"
+                      hidden={!day.attempted}
+                    >
                       <i
                         data-part="connected"
                         style={{ flexGrow: day.connected }}
@@ -2362,7 +2381,7 @@ function CalmSellers({
           </tbody>
         </table>
       ) : null}
-      {idle.length ? (
+      {idle.length && working.length ? (
         <div className={styles.calmIdle}>
           <small>Not started on {sideName}</small>
           <ul>
@@ -2399,6 +2418,7 @@ function FloorBody({
   side,
   onSide,
   controls,
+  revenue = null,
   more,
   mine = null,
   me = null,
@@ -2461,6 +2481,7 @@ function FloorBody({
               </span>
             ) : null}
           </div>
+          {revenue}
           {/* One deck (owner, live bench, 11 Dec 2026: "panels for scroll, like
               the sellers"): Today, then Calls, a swipe apart. Speed, Inbound
               against Cold and the 7 and 30 days went to Growth (owner, 11 Dec

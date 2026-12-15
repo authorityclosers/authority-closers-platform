@@ -29,6 +29,7 @@ it("shows each tab's words and count, the chosen one selected, and changes on an
     root.render(
       <CountTabs
         label="Leads to show"
+        sxKeys={["to_call", "follow_ups", "all"]}
         items={[
           { key: "to_call", label: "To call", count: 128 },
           { key: "follow_ups", label: "Follow-ups", count: 12 },
@@ -36,7 +37,6 @@ it("shows each tab's words and count, the chosen one selected, and changes on an
           {
             key: "Private.tag",
             label: "Custom view",
-            telemetryValue: "custom",
           },
         ]}
         value="to_call"

@@ -136,7 +136,7 @@ export function ThreadFilters({
             <UserRound size={13} aria-hidden="true" />
             <Picker
               data-sx-feature="chats_filter_owner"
-              telemetryValues={["all", "mine", "unassigned"]}
+              sxKeys={["all", "mine", "unassigned"]}
               mode="cell"
               title="Whose chats"
               ariaLabel="Whose chats"
@@ -155,7 +155,7 @@ export function ThreadFilters({
             )}
             <Picker
               data-sx-feature="chats_filter_channel"
-              telemetryValues={["all", "whatsapp", "messenger", "instagram"]}
+              sxKeys={["all", "whatsapp", "messenger", "instagram"]}
               title="Channel"
               ariaLabel="Channel"
               value={filter.channel}

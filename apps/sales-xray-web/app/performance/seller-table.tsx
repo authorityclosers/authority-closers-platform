@@ -201,7 +201,7 @@ export function SellerTable({
       <div className={styles.sortPicker}>
         <Picker
           data-sx-feature="performance_seller_table_sort_sellers_by"
-          telemetryValues={[
+          sxKeys={[
             "name",
             "tried",
             "connected",

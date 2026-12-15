@@ -62,6 +62,10 @@ import {
   type ContextualSourcePlayback,
 } from "./source-playback-context";
 
+import { Brain4Analysis } from "./xray-report/brain4-view";
+import { ratingNote } from "./xray-report/model";
+import { CoachPending } from "./xray-report/overview";
+
 type Quote = {
   id: string;
   recording_id: string;
@@ -1843,6 +1847,17 @@ export function CallStudio({ homeHref = "/", variant }: CallStudioProps) {
               {sections.heading}
             </p>
             <h1 lang="en">{sections.title}</h1>
+            {job.brain4Rating?.brain4 ? (
+              <Brain4Analysis view={job.brain4Rating.brain4} />
+            ) : job.brain4Rating ? (
+              <CoachPending
+                note={ratingNote(
+                  job.brain4Rating.brain4Status,
+                  undefined,
+                  job.brain4Rating.brain4StartedAt,
+                )}
+              />
+            ) : null}
             {job.recovery && (
               <p className="notice" role="status">
                 Recovered draft · version {job.recovery.version}. This uses a

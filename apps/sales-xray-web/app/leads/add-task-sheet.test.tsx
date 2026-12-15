@@ -16,6 +16,7 @@ vi.mock("./leads-client", async (importOriginal) => ({
   searchDesk: calls.search,
   addTask: calls.add,
   addOwnTask: calls.own,
+  readTasks: async () => ({ tasks: [], counts: {} }),
 }));
 
 import { resetBackCloseForTests } from "../ui/back-close";
@@ -69,7 +70,13 @@ afterEach(async () => {
 async function open(me: string | null = null) {
   const onAdded = vi.fn();
   const sheet = (
-    <AddTaskSheet open onClose={() => {}} onAdded={onAdded} now={() => NOW} />
+    <AddTaskSheet
+      open
+      onClose={() => {}}
+      onAdded={onAdded}
+      now={() => NOW}
+      guided={false}
+    />
   );
   await act(async () =>
     root.render(
@@ -338,7 +345,42 @@ it("keeps a half-typed task title until it is saved", async () => {
   await act(async () => button("Add task")!.click());
   for (let i = 0; i < 6; i++) await act(async () => Promise.resolve());
   expect(onAdded).toHaveBeenCalled();
-  expect(localStorage.length).toBe(0);
+  // The draft is gone; only the words kept for next time's suggestions stay.
+  expect(Object.keys(localStorage)).toEqual(["sx:task-titles"]);
+});
+
+it("asks one thing at a time, offers words used before, and checks before adding", async () => {
+  localStorage.setItem(
+    "sx:task-titles",
+    JSON.stringify(["Send the fee sheet"]),
+  );
+  calls.own.mockResolvedValue({});
+  const onAdded = vi.fn();
+  await act(async () =>
+    root.render(
+      <AddTaskSheet
+        open
+        onClose={() => {}}
+        onAdded={onAdded}
+        now={() => NOW}
+      />,
+    ),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(host.textContent).toContain("What to do?");
+  // A word used before fills the field and moves on.
+  await act(async () => button("Send the fee sheet")!.click());
+  expect(host.textContent).toContain("For which lead?");
+  await act(async () => button("Skip · my own task")!.click());
+  expect(host.textContent).toContain("When?");
+  await act(async () => button("Next")!.click());
+  expect(host.textContent).toContain("Send the fee sheet");
+  expect(host.textContent).toContain("Your own task");
+  expect(button("Edit all")).toBeTruthy();
+  await act(async () => button("Add task")!.click());
+  for (let i = 0; i < 6; i++) await act(async () => Promise.resolve());
+  expect(calls.own).toHaveBeenCalled();
+  expect(onAdded).toHaveBeenCalled();
 });
 
 // W8 (AC tester, 4 Nov 2026): a second meeting task was refused as the first,

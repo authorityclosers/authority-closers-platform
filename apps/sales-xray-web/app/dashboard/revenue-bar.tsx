@@ -166,6 +166,28 @@ function dayOf(month: string): string {
   return `day ${length - daysLeft(month) + 1} of ${length}`;
 }
 
+/** The month's percent counts up as the bar draws (owner, 15 Dec 2026:
+ *  "great animations"); straight to the number where motion is off. */
+function useCountUp(to: number, ms = 900): number {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      const frame = window.requestAnimationFrame(() => setValue(to));
+      return () => window.cancelAnimationFrame(frame);
+    }
+    let frame = 0;
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / ms);
+      setValue(Math.round(to * (1 - Math.pow(1 - t, 3))));
+      if (t < 1) frame = window.requestAnimationFrame(step);
+    };
+    frame = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(frame);
+  }, [to, ms]);
+  return value;
+}
+
 /**
  * The month's revenue (Home studio, 4 Nov 2026): one line that says what is
  * left, a slim neutral track with the month's tick, and the month's figures
@@ -182,6 +204,11 @@ export function RevenueBar({
 }) {
   const [revenue, setRevenue] = useState<Revenue | null>(null);
   const [open, setOpen] = useState(false);
+  const percent = useCountUp(
+    revenue && revenue.target
+      ? Math.min(999, Math.round((revenue.won / revenue.target) * 100))
+      : 0,
+  );
   // A target saved in Team controls reaches the bar without a reload.
   const [round, setRound] = useState(0);
   useEffect(() => {
@@ -215,6 +242,7 @@ export function RevenueBar({
       <section
         className={styles.bar}
         data-tone={tone}
+        data-revenue-bar=""
         aria-label="This month's revenue"
       >
         <div className={styles.line}>
@@ -231,9 +259,7 @@ export function RevenueBar({
           <span>
             {`${inr(revenue.won)} of ${inr(target)} · ${monthName(revenue.month)}`}
           </span>
-          <span className={styles.percent}>
-            {Math.min(999, Math.round(share * 100))}%
-          </span>
+          <span className={styles.percent}>{percent}%</span>
           {revenue.amount_not_set ? (
             <span className={styles.unset}>
               {revenue.amount_not_set} won without an amount

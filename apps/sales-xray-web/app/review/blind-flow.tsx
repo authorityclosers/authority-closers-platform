@@ -931,7 +931,7 @@ function MomentForm({
         />
         <Picker
           data-sx-feature="review_blind_flow_which_skill_optional"
-          telemetryValues={[
+          sxKeys={[
             "d01",
             "d02",
             "d03",

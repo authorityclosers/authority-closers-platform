@@ -24,7 +24,7 @@ from tests.unit.conversation_intelligence.test_pointer_review import SEGMENTS, a
 
 PIVOT = "They said our leads are poor quality, so you pivoted."
 STATUS = {"status": "scoring", "report_created_at": "2026-10-18T10:37:00+00:00"}
-SCORING = AsyncMock(return_value=STATUS)
+PROGRESS = {"brain4_status": "still_rating", "brain4_started_at": STATUS["report_created_at"]}
 
 
 @pytest.fixture
@@ -38,7 +38,7 @@ def overlay(monkeypatch):
     plan = AsyncMock(return_value=EMPTY_PLAN)
     monkeypatch.setattr(service, "latest_review", latest)
     monkeypatch.setattr(service, "withheld_plan_for", plan)
-    monkeypatch.setattr(service, "review_status", SCORING)
+    monkeypatch.setattr(service, "rating_progress", AsyncMock(return_value=PROGRESS))
     ownership = SimpleNamespace(database=object())
     return envelope, ownership, submission_id, actor, latest, plan, transcript
 
@@ -62,7 +62,11 @@ async def test_permitted_account_read_overlays_the_ai_draft_after_current_marks(
     envelope, ownership, *_, latest, plan, _ = overlay
     result = await read(overlay)
     structure = result["report"]["content"]["structure"]
-    assert structure["overview"]["score_status"] == "ai_draft"
+    assert structure["overview"]["score"] is None
+    assert structure["brain4_status"] == "still_rating"
+    assert structure["brain4_started_at"] == STATUS["report_created_at"]
+    assert structure["pointer_review"] == STATUS
+    assert first_pointer(result)["score"] is None
     assert structure["review_status"] == "ai_draft_not_dipak_reviewed"
     assert len(structure["pointers"]) == 27
     assert first_pointer(result)["what_happened"] == PIVOT
@@ -130,6 +134,10 @@ async def test_without_a_saved_review_the_report_stays_unscored(overlay):
     assert structure["pointer_review"] == STATUS
 
 
-async def test_a_saved_review_carries_no_scoring_status(overlay):
+async def test_a_call_without_a_rating_job_does_not_show_as_scoring(overlay):
+    service.rating_progress.return_value = {"brain4_status": "not_rated", "brain4_started_at": None}
     result = await read(overlay)
-    assert "pointer_review" not in result["report"]["content"]["structure"]
+    assert result["report"]["content"]["structure"]["pointer_review"] == {
+        "status": "not_scored",
+        "report_created_at": None,
+    }

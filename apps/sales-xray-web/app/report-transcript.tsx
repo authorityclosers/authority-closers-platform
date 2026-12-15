@@ -164,7 +164,6 @@ export function ReportTranscript({
               <span>{copy.speakerLabel}</span>
               <Picker
                 data-sx-feature="report_transcript_speaker_filter_label"
-                telemetryValues={{ "": "all" }}
                 title={copy.speakerFilterLabel}
                 ariaLabel={copy.speakerFilterLabel}
                 value={

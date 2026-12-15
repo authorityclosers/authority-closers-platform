@@ -63,7 +63,7 @@ function CampaignLine({
       </span>
       <Picker
         data-sx-feature="org_setup_campaigns_picker"
-        telemetryValues={["live", "paused", "ended"]}
+        sxKeys={["live", "paused", "ended"]}
         title={`${row.label}: status`}
         ariaLabel={`Status of ${row.label}`}
         mode="inline"

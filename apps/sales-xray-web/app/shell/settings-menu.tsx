@@ -597,16 +597,6 @@ export function SettingsMenu({
         <section className={styles.group} aria-label="Organisation settings">
           <h3 className={styles.heading}>Organisation</h3>
           <ActionList label="Organisation settings">
-            {managesLeads ? (
-              <ActionRow
-                data-sx-feature="shell_settings_menu_who_gets_new_leads"
-                icon={<Percent size={18} />}
-                title="Who gets new leads"
-                note={splitNote ?? SPLIT_LINE_UNKNOWN}
-                href={LEAD_SPLIT_HREF}
-                onClick={onClose}
-              />
-            ) : null}
             {/* The organisation as itself: its logo or initials and its
                 name (owner, 11 Dec 2026: "Organisation" said nothing). */}
             {insights && currentWorkspace ? (
@@ -633,6 +623,19 @@ export function SettingsMenu({
                   />
                 </Link>
               </li>
+            ) : null}
+            {/* The organisation first, as the list's head; who gets new
+                leads under it with the other organisation rows (owner, 15
+                Dec 2026: the rows' starts and icons didn't line up). */}
+            {managesLeads ? (
+              <ActionRow
+                data-sx-feature="shell_settings_menu_who_gets_new_leads"
+                icon={<Percent size={18} />}
+                title="Who gets new leads"
+                note={splitNote ?? SPLIT_LINE_UNKNOWN}
+                href={LEAD_SPLIT_HREF}
+                onClick={onClose}
+              />
             ) : null}
             {(insights ? theirs : [])
               .filter(

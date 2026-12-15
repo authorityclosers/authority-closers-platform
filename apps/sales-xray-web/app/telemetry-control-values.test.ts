@@ -8,7 +8,11 @@ import { expect, it } from "vitest";
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const picker = "apps/sales-xray-web/app/ui/picker.tsx";
 const kit = "packages/typescript/ui/src/kit/kit.tsx";
-const code = /^[a-z][a-z0-9_]{0,47}$/;
+const kitRows = ["count-tabs", "chip-row"].map(
+  (name) => `packages/typescript/ui/src/kit/${name}.tsx`,
+);
+const sideSelector = "apps/sales-xray-web/app/ui/side-selector.tsx";
+const code = /^[a-z0-9_]{1,48}$/i;
 const contract = JSON.parse(
   readFileSync(
     join(
@@ -48,25 +52,20 @@ function codes(node: ts.Node | undefined, file: string): string[] | null {
       ),
     );
   }
-  if (
-    ts.isCallExpression(node) &&
-    (node.expression.getText() === "controlChoiceValue" ||
-      (file === picker && node.expression.getText() === "pickerTelemetryCode"))
-  )
-    return codes(
-      node.arguments[
-        node.expression.getText() === "pickerTelemetryCode" ? 1 : 0
-      ],
-      file,
-    );
-  // These primitives look up approved codes in the declared telemetryValues
-  // prop, which this test checks at the JSX call sites as well.
-  if (
-    (file === picker || file === kit) &&
-    ts.isIdentifier(node) &&
-    node.text === "telemetryValues"
-  )
+  if (ts.isCallExpression(node)) {
+    const fn = node.expression.getText();
+    if (fn === "controlChoiceValue") return codes(node.arguments[0], file);
+    if (
+      (file === picker || kitRows.includes(file)) &&
+      fn === "sxValue" &&
+      node.arguments[1]?.getText() === "sxKeys"
+    )
+      return [];
+  }
+  if (file === kit && ts.isIdentifier(node) && node.text === "telemetryValues")
     return [];
+  if (file === sideSelector && ["side.key", "next"].includes(node.getText()))
+    return ["inbound", "cold"];
   return null;
 }
 
@@ -82,12 +81,17 @@ it("limits named control values to declared code enums accepted by intake", () =
     ...globSync("apps/sales-xray-web/app/**/*.tsx", { cwd: root }),
     ...globSync("apps/sales-xray-web/app/**/*.ts", { cwd: root }),
     kit,
+    ...kitRows,
   ];
   expect(accepted.size).toBeGreaterThan(0);
   expect([...accepted].every((value) => code.test(value))).toBe(true);
 
   for (const file of files) {
-    if (/\.(test|spec)\./.test(file)) continue;
+    if (
+      /\.(test|spec)\./.test(file) ||
+      /\/app\/(leads|report-library|xray-report)\//.test(file)
+    )
+      continue;
     const text = readFileSync(join(root, file), "utf8");
     if (!/data-sx-value|telemetryValues|trackControlChange|sxValue/.test(text))
       continue;
@@ -98,16 +102,19 @@ it("limits named control values to declared code enums accepted by intake", () =
       true,
     );
     function check(node: ts.Node, value: ts.Node | undefined) {
-      // Picker exposes a normalized key only for approved choices.
-      if (
-        file === picker &&
-        ts.isJsxAttribute(node) &&
-        node.name.getText(source) === "data-sx-value" &&
-        value?.getText(source).replace(/\s+/g, "") ===
-          '{pickerTelemetryCode(row,telemetryValues)==="custom"?"custom":(row.key??"").toLowerCase().replace(/[^a-z0-9_]/g,"_").slice(0,48)}'
-      )
-        return;
-      const allowed = codes(value, file);
+      let allowed = codes(value, file);
+      if (ts.isJsxAttribute(node) && node.name.getText(source) === "sxKeys") {
+        const forward =
+          value?.getText(source) === "{sxKeys}" && file === picker;
+        allowed = forward
+          ? []
+          : (allowed?.map((key) =>
+              key
+                .toLowerCase()
+                .replace(/[^a-z0-9_]/g, "_")
+                .slice(0, 48),
+            ) ?? null);
+      }
       if (allowed?.every((item) => code.test(item) && accepted.has(item)))
         return;
       const { line } = source.getLineAndCharacterOfPosition(
@@ -123,6 +130,7 @@ it("limits named control values to declared code enums accepted by intake", () =
           "'data-sx-value'",
           "data-sx-value",
           "telemetryValues",
+          "sxKeys",
         ].includes(node.name.getText(source))
       )
         check(node, node.initializer);

@@ -10,6 +10,7 @@ import {
 } from "./telemetry";
 
 const CODE = /^[a-z][a-z0-9_]{0,47}$/;
+const VALUE_CODE = /^[a-z0-9_]{1,48}$/;
 const NAMED = "[data-sx-feature]";
 const NATIVE_CHANGE = 'select, input[type="checkbox"], input[type="radio"]';
 const TOGGLE =
@@ -28,7 +29,8 @@ type ScreenReader = () => Screen;
 
 function code(node: Element | null, attribute: string) {
   const value = node?.getAttribute(attribute);
-  return value && CODE.test(value) ? value : undefined;
+  const pattern = attribute === "data-sx-value" ? VALUE_CODE : CODE;
+  return value && pattern.test(value) ? value : undefined;
 }
 
 function report(
@@ -158,7 +160,7 @@ export function trackControlChange(
     feature,
     screen,
     kind,
-    ...(value && CODE.test(value) && { value }),
+    ...(value && VALUE_CODE.test(value) && { value }),
   });
 }
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import zipfile
 from datetime import timedelta
 from pathlib import Path
@@ -20,6 +21,8 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from ac_platform.ai_spend import store as spend_store
+from ac_platform.conversation_intelligence import brain4_shadow
 from ac_platform.conversation_intelligence.acquisition_processing import (
     AcquisitionProcessing,
     upload_policy,
@@ -31,6 +34,10 @@ from ac_platform.conversation_intelligence.application import (
     ConversationApplication,
     ConversationConflict,
     utc,
+)
+from ac_platform.conversation_intelligence.brain4_models import (
+    ConversationBrain4Job,
+    ConversationBrain4Review,
 )
 from ac_platform.conversation_intelligence.checkpoints import (
     SourceBinding,
@@ -76,6 +83,7 @@ from ac_platform.kernel.authz import ActorContext
 from ac_platform.outbox.models import Job
 from ac_platform.outbox.repository import canonical_receipt_digest
 from ac_platform.tenancy.models import Membership, Tenant
+from tests.database.test_brain4_shadow_postgresql import answer as brain4_answer
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_conversation_submission_http_postgresql import (
     ORIGIN as ACQUISITION_ORIGIN,
@@ -877,6 +885,47 @@ def test_retained_c5_recovery_real_postgres(
                     historical_input=case["historical_input"],
                 )
                 assert replay["id"] == corrected["id"]
+
+            revision = corrected["report"]["transcript_revision"]
+            key = (UUID(corrected["recording_id"]), revision)
+            async with sessions() as database, database.begin():
+                job = await database.get(ConversationBrain4Job, key)
+                assert job is not None and job.state == "queued" and job.trigger == "auto"
+                assert job.next_attempt_at is not None
+                due_at = job.next_attempt_at
+                await spend_store.save(
+                    database,
+                    "development",
+                    {"feature_caps_inr": {"brain4_shadow": 100}},
+                    person_id=None,
+                    reason="fictional test",
+                    now=prepared.state.now,
+                )
+
+            def provider(_body: dict[str, Any]) -> dict[str, Any]:
+                return {
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [{"text": json.dumps(brain4_answer(["seg-1"]))}],
+                            }
+                        }
+                    ],
+                    "usageMetadata": {"promptTokenCount": 6000, "candidatesTokenCount": 1500},
+                }
+
+            reads = await brain4_shadow.run(
+                sessions,
+                environment="development",
+                call_provider=provider,
+                now=due_at,
+            )
+            assert reads[0]["outcome"] == "saved"
+            async with sessions() as database:
+                saved = await database.scalar(select(ConversationBrain4Review))
+                assert saved is not None and saved.report_draft_id is None
+                assert str(saved.retained_report_id) == corrected["id"]
+
             async with sessions() as database, database.begin():
                 service = RetainedC5RecoveryService(
                     ConversationApplication(database, clock=lambda: prepared.state.now),
@@ -891,6 +940,8 @@ def test_retained_c5_recovery_real_postgres(
                     ConversationApplication(database, clock=lambda: prepared.state.now)
                 ).get(prepared.state.actor, case["run_id"])
                 assert owner_view["report"] == owner["report"]
+                assert owner_view["brain4_status"] == "saved"
+                assert owner_view["brain4"]["rated"] == 18
                 assert owner_view["recovery"] == {
                     "version": owner["version"],
                     "validation_state": "corrected",

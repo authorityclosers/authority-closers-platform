@@ -368,23 +368,20 @@ it("marks a row with nothing in it, and still picks it", async () => {
   expect(onChange).toHaveBeenCalledWith("won");
 });
 
-it("normalizes option keys in the DOM and sends only approved choice values", async () => {
+it("uses the same allowlisted, custom, and All values in the DOM and change events", async () => {
   const active = vi.spyOn(telemetry, "active").mockReturnValue(true);
   const track = vi.spyOn(telemetry, "track");
-  const first = "Mixed.Case-id / 42";
-  const long = "A".repeat(60);
   try {
     await act(async () =>
       root.render(
         <Picker
           title="Choices"
           data-sx-feature="example_picker"
-          telemetryValues={{ [first]: "mine", [long]: "all", mine: "mine" }}
-          value={null}
+          sxKeys={["mine", "30"]}
+          value="initial"
           options={[
-            { key: first, label: "First" },
-            { key: long, label: "Second" },
-            { key: "mine", label: "User-made", telemetryValue: "custom" },
+            { key: "mine", label: "Mine" },
+            { key: "30", label: "30 days" },
             { key: "Private.person@example.test", label: "Unlisted" },
           ]}
           all={{ label: "All" }}
@@ -394,15 +391,18 @@ it("normalizes option keys in the DOM and sends only approved choice values", as
     );
     await act(async () => button().click());
     expect(options().map((row) => row.getAttribute("data-sx-value"))).toEqual([
-      "",
-      "mixed_case_id___42",
-      "a".repeat(48),
-      "custom",
+      "all",
+      "mine",
+      "30",
       "custom",
     ]);
     await act(async () => options()[1].click());
     await act(async () => button().click());
     await act(async () => options()[3].click());
+    await act(async () => button().click());
+    await act(async () => options()[0].click());
+    await act(async () => button().click());
+    await act(async () => options()[2].click());
     expect(track.mock.calls).toEqual([
       [
         "sx.feature_used",
@@ -420,6 +420,24 @@ it("normalizes option keys in the DOM and sends only approved choice values", as
           screen: "home",
           kind: "change",
           value: "custom",
+        },
+      ],
+      [
+        "sx.feature_used",
+        {
+          feature: "example_picker",
+          screen: "home",
+          kind: "change",
+          value: "all",
+        },
+      ],
+      [
+        "sx.feature_used",
+        {
+          feature: "example_picker",
+          screen: "home",
+          kind: "change",
+          value: "30",
         },
       ],
     ]);

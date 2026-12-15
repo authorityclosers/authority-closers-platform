@@ -1486,12 +1486,20 @@ it("opens on the three-part Report with only Report and Coaching (the old views 
     [...container.querySelectorAll("h2")].map((h) => h.textContent),
   ).toEqual([
     "1. Overview & Score",
-    "2. Detailed Call Analysis",
+    "2. AI Coaching Score",
     "3. Final Call Outcome",
   ]);
-  // No score is made up in the browser: the 27 pointers wait for the analysis.
-  expect(container.textContent).toContain("Not scored yet");
-  expect(container.querySelectorAll("[data-pointer]")).toHaveLength(27);
+  // No score is made up in the browser, and the old 27 pointers never stand in
+  // for the 18 skills (owner, 14 Dec 2026): the top and the part wait for the
+  // Brain 4.0 read, with no "–/100" ring and no "Scoring…".
+  expect(container.textContent).not.toContain("Not scored yet");
+  expect(container.textContent).not.toContain("/100");
+  expect(container.textContent).not.toContain("Scoring");
+  expect(
+    container.querySelector('[data-xray-coach-score="pending"]')?.textContent,
+  ).toContain("Rating…");
+  expect(container.querySelectorAll("[data-pointer]")).toHaveLength(0);
+  expect(container.textContent).toContain("Rating this call’s 18 sales skills");
   expect(container.textContent).not.toContain("Summary point");
   expect(
     [

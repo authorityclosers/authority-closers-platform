@@ -33,13 +33,23 @@ import {
 } from "react";
 
 import { trackControlChange } from "../telemetry-controls";
-import { controlChoiceValue } from "./kit";
 import styles from "./picker.module.css";
 import { SHEET_PHONE_QUERY, Sheet } from "./sheet";
 
+/** A tapped item as telemetry reads it: a code-defined key the caller lists
+ *  in `sxKeys` (lowercase, digits and _; at most 48), and "custom" for
+ *  anything a person made (a tag, a person, a pipeline, their own stage), so
+ *  no name or id ever leaves as telemetry (sx-ship, TELEM, 16 Dec 2026). */
+const sxValue = (key: unknown, sxKeys?: readonly string[]) =>
+  sxKeys?.includes(String(key))
+    ? String(key ?? "")
+        .toLowerCase()
+        .replace(/[^a-z0-9_]+/g, "_")
+        .slice(0, 48)
+    : "custom";
+
 export type PickerOption = {
   key: string;
-  telemetryValue?: "custom";
   label: string;
   /** The row's colour dot, as CSS (a palette token). */
   tone?: string | null;
@@ -54,17 +64,6 @@ export type PickerOption = {
 };
 
 type Row = Omit<PickerOption, "key"> & { key: string | null };
-
-function pickerTelemetryCode(
-  row: Row,
-  codes: Parameters<typeof controlChoiceValue>[0],
-) {
-  if (row.telemetryValue === "custom") return "custom";
-  return (
-    controlChoiceValue(codes, row.key) ??
-    (row.key === null ? undefined : "custom")
-  );
-}
 
 const watchPhone = (change: () => void) => {
   const query = window.matchMedia?.(SHEET_PHONE_QUERY);
@@ -108,13 +107,13 @@ function Options({
   open,
   onPick,
   onEscape,
+  sxKeys,
   feature,
   overlay,
-  telemetryValues,
 }: {
   feature?: string;
   overlay: boolean;
-  telemetryValues?: Parameters<typeof controlChoiceValue>[0];
+  sxKeys?: readonly string[];
   id: string;
   title: string;
   rows: readonly Row[];
@@ -191,16 +190,9 @@ function Options({
           <li
             role="option"
             data-sx-feature={feature}
-            data-sx-value={
-              pickerTelemetryCode(row, telemetryValues) === "custom"
-                ? "custom"
-                : (row.key ?? "")
-                    .toLowerCase()
-                    .replace(/[^a-z0-9_]/g, "_")
-                    .slice(0, 48)
-            }
             data-sx-kind={feature ? "managed" : undefined}
             data-key={row.key ?? ""}
+            data-sx-value={row.key === null ? "all" : sxValue(row.key, sxKeys)}
             aria-selected={row.key === value}
             tabIndex={index === active ? 0 : -1}
             className={styles.option}
@@ -273,13 +265,15 @@ export function Picker({
   variant,
   display,
   footer,
+  sxKeys,
   "data-sx-feature": feature,
-  telemetryValues,
 }: {
+  /** The option keys that are code constants (sort orders, date ranges),
+   *  sent as telemetry values; every other option is sent as "custom". */
+  sxKeys?: readonly string[];
   /** The list's name: the sheet's title and the listbox's label. */
   title: string;
   "data-sx-feature"?: string;
-  telemetryValues?: Parameters<typeof controlChoiceValue>[0];
   /** Words before the choice on the button ("Pipeline stage:"). */
   label?: string;
   /** The chosen key, or null for the `all` row. */
@@ -357,12 +351,11 @@ export function Picker({
     if (refocus && !sheet) button.current?.focus();
   };
   const pick = (key: string | null) => {
-    const row = rows.find((option) => option.key === key);
-    if (key !== value && row)
+    if (key !== value)
       trackControlChange(
         feature,
         "change",
-        pickerTelemetryCode(row, telemetryValues),
+        key === null ? "all" : sxValue(key, sxKeys),
       );
     // On a phone the sheet shows the tapped row chosen, then goes (Leads part
     // 03: a tap applies at once and the sheet closes after it).
@@ -432,14 +425,14 @@ export function Picker({
       key={open ? "open" : "shut"}
       id={listId}
       title={title}
-      feature={feature}
-      telemetryValues={telemetryValues}
-      overlay={open && !sheet && !!feature}
       rows={rows}
       value={value}
       open={open}
       onPick={pick}
       onEscape={sheet ? undefined : () => close()}
+      sxKeys={sxKeys}
+      feature={feature}
+      overlay={open && !sheet && !!feature}
     />
   );
   const tail = footer ? (

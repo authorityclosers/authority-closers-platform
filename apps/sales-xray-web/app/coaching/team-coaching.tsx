@@ -186,7 +186,7 @@ function RepList({
         area !== "all" ? (
           <Picker
             data-sx-feature="coaching_team_coaching_area"
-            telemetryValues={[
+            sxKeys={[
               "all",
               "unknown",
               "d01",
@@ -232,7 +232,7 @@ function RepList({
         {reps.length > 1 ? (
           <Picker
             data-sx-feature="coaching_team_sort_reps"
-            telemetryValues={["latest", "name"]}
+            sxKeys={["latest", "name"]}
             title={TEAM.sortReps}
             ariaLabel={TEAM.sortReps}
             className={styles.repOrder}

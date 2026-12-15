@@ -3776,11 +3776,7 @@ it("keeps report audio in the fixed dock without remounting the saved source", a
         '[aria-label="Explore your sales report"] a',
       ),
     ].map((link) => link.getAttribute("aria-label")),
-  ).toEqual([
-    "Overview & Score",
-    "Detailed Call Analysis",
-    "Final Call Outcome",
-  ]);
+  ).toEqual(["Overview & Score", "AI Coaching Score", "Final Call Outcome"]);
   const play = vi
     .spyOn(HTMLMediaElement.prototype, "play")
     .mockResolvedValue(undefined);
@@ -3806,7 +3802,7 @@ it("keeps report audio in the fixed dock without remounting the saved source", a
     prospectSource.start_ms / 1000,
   );
   expect(play).toHaveBeenCalledOnce();
-  await clickReportSection("Detailed Call Analysis");
+  await clickReportSection("AI Coaching Score");
   expect(
     container.querySelector('[aria-label="Call audio player"] audio'),
   ).toBe(savedAudio);

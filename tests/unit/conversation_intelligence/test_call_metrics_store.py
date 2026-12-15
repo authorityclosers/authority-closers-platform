@@ -21,6 +21,7 @@ from ac_platform.conversation_intelligence.acquisition_models import (
     ConversationAcquisitionUsage,
 )
 from ac_platform.conversation_intelligence.application import DELETE_JOB, ConversationApplication
+from ac_platform.conversation_intelligence.brain4_models import ConversationBrain4Job
 from ac_platform.conversation_intelligence.call_metrics import CALL_METRICS_RULES, stored_summary
 from ac_platform.conversation_intelligence.call_metrics_models import ConversationCallMetrics
 from ac_platform.conversation_intelligence.checkpoints import build_checkpoint, content_hash
@@ -189,6 +190,7 @@ async def _finish(database, source, monkeypatch, *, outcome="follow_up"):
     database.add(report_run)
     await database.flush()
     normalized = {
+        "transcript_revision": "fictional-metrics-revision",
         "overview": {
             "outcome": None
             if outcome is None
@@ -197,7 +199,7 @@ async def _finish(database, source, monkeypatch, *, outcome="follow_up"):
                 "text": "Private fictional outcome words.",
                 "evidence": [],
             }
-        }
+        },
     }
     c5 = build_checkpoint(
         binding_for(recording),
@@ -290,6 +292,10 @@ def test_first_report_is_atomic_and_metrics_failure_does_not_fail_it(
                     )
                     == 1
                 )
+                job = await database.get(
+                    ConversationBrain4Job, (source[1], "fictional-metrics-revision")
+                )
+                assert job is not None and job.state == "queued"
                 metrics = await database.get(ConversationCallMetrics, source[2])
                 if failure:
                     assert metrics is None

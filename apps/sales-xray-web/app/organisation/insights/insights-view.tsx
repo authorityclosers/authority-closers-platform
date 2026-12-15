@@ -476,7 +476,6 @@ function FilterBar({
         <div className={styles.filterFields}>
           <Picker
             data-sx-feature="org_insights_person"
-            telemetryValues={{ "": "all" }}
             className={styles.select}
             title="Person"
             ariaLabel="Person"
@@ -487,14 +486,12 @@ function FilterBar({
                 ? [
                     {
                       key: filters.person,
-                      telemetryValue: "custom" as const,
                       label: "Selected person",
                     },
                   ]
                 : []),
               ...data.facets.people.map((person) => ({
                 key: person.key,
-                telemetryValue: "custom" as const,
                 label: person.name,
               })),
             ]}
@@ -503,7 +500,6 @@ function FilterBar({
           {data.facets.teams.length ? (
             <Picker
               data-sx-feature="org_insights_team"
-              telemetryValues={{ "": "all" }}
               className={styles.select}
               title="Team"
               ariaLabel="Team"
@@ -514,14 +510,12 @@ function FilterBar({
                   ? [
                       {
                         key: filters.team,
-                        telemetryValue: "custom" as const,
                         label: "Selected team",
                       },
                     ]
                   : []),
                 ...data.facets.teams.map((team) => ({
                   key: team.key,
-                  telemetryValue: "custom" as const,
                   label: team.name,
                 })),
               ]}
@@ -530,16 +524,15 @@ function FilterBar({
           ) : null}
           <Picker
             data-sx-feature="org_insights_outcome"
-            telemetryValues={{
-              "": "all",
-              won: "won",
-              booked: "booked",
-              follow_up: "follow_up",
-              deferred: "deferred",
-              lost: "lost",
-              disqualified: "disqualified",
-              unclear: "unclear",
-            }}
+            sxKeys={[
+              "won",
+              "booked",
+              "follow_up",
+              "deferred",
+              "lost",
+              "disqualified",
+              "unclear",
+            ]}
             className={styles.select}
             title="Outcome"
             ariaLabel="Outcome"
@@ -556,13 +549,7 @@ function FilterBar({
           {data.facets.languages.length > 1 || filters.language ? (
             <Picker
               data-sx-feature="org_insights_language"
-              telemetryValues={{
-                "": "all",
-                en: "english",
-                hi: "hindi",
-                hinglish: "hinglish",
-                mr: "marathi",
-              }}
+              sxKeys={["en", "hi", "hinglish", "mr"]}
               className={styles.select}
               title="Language"
               ariaLabel="Language"

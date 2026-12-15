@@ -103,9 +103,12 @@ export function ArrivedPick({
   more,
   onChange,
   onPerDay,
+  inline = false,
 }: {
   more: ListMore;
   onChange: (next: Partial<ListMore>) => void;
+  /** A row of the Filter sheet's index, its list opening in place. */
+  inline?: boolean;
   /** Owners and managers: Leads per day, from the date chip, since the stage
    *  views Leads opens on have no settings gear. */
   onPerDay?: () => void;
@@ -120,10 +123,17 @@ export function ArrivedPick({
       ? more.created
       : null;
   return (
-    <>
+    // Telemetry names it (owner, 15 Dec 2026: "saara data").
+    <span
+      data-sx-feature="leads_filter_came_in"
+      style={{ display: "contents" }}
+    >
       <Picker
-        variant="chip"
+        variant={inline ? undefined : "chip"}
+        mode={inline ? "inline" : undefined}
+        label={inline ? "Came in" : undefined}
         title="Came in"
+        sxKeys={[...Object.keys(ARRIVED_WORDS), CUSTOM, PER_DAY]}
         ariaLabel={`Came in: ${range ?? (value ? ARRIVED_WORDS[value as keyof typeof ARRIVED_WORDS] : "any day")}`}
         value={value}
         options={[
@@ -136,12 +146,14 @@ export function ArrivedPick({
         ]}
         all={{ label: "Any day" }}
         display={
-          <span>
-            {range ??
-              (value
-                ? ARRIVED_WORDS[value as keyof typeof ARRIVED_WORDS]
-                : "Any day")}
-          </span>
+          inline ? undefined : (
+            <span>
+              {range ??
+                (value
+                  ? ARRIVED_WORDS[value as keyof typeof ARRIVED_WORDS]
+                  : "Any day")}
+            </span>
+          )
         }
         onChange={(key) => {
           if (key === PER_DAY) onPerDay?.();
@@ -167,7 +179,7 @@ export function ArrivedPick({
           onChange({ created: null, since, until });
         }}
       />
-    </>
+    </span>
   );
 }
 

@@ -666,7 +666,6 @@ function RunWorkspace({
                 </label>
                 <Picker
                   data-sx-feature="workbench_run_workspace_filter_speaker"
-                  telemetryValues={{ "": "all" }}
                   title="Filter speaker"
                   ariaLabel="Filter speaker"
                   value={speaker === "all" ? null : speaker}

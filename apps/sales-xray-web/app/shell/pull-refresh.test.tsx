@@ -158,7 +158,7 @@ it("records a refresh only when a ready pull is released", async () => {
   vi.spyOn(telemetry, "active").mockReturnValue(true);
   const track = vi.spyOn(telemetry, "track");
   touch("touchstart", 100);
-  touch("touchmove", 100 + PULL_READY * 2);
+  touch("touchmove", 140);
   touch("touchcancel", 0);
   expect(refresh).not.toHaveBeenCalled();
   expect(track).not.toHaveBeenCalled();

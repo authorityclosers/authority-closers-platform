@@ -546,7 +546,6 @@ export function TranscriptReader({
           {voices.length > 0 && (
             <Picker
               data-sx-feature="transcript_reader_main_filter_by_speaker"
-              telemetryValues={{ "": "all" }}
               title="Filter by speaker"
               ariaLabel="Filter by speaker"
               className={styles.filterSelect}

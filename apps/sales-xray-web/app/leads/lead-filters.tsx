@@ -13,7 +13,25 @@
  * answered by the server.
  */
 
-import { SlidersHorizontal, X } from "lucide-react";
+import {
+  ArrowUpDown,
+  CalendarDays,
+  FileSpreadsheet,
+  FileText,
+  Globe,
+  GitFork,
+  History,
+  Image as ImageIcon,
+  Layers,
+  LayoutList,
+  Link2,
+  Megaphone,
+  Package,
+  SlidersHorizontal,
+  Tag,
+  UserRound,
+  X,
+} from "lucide-react";
 import { readSourceOptions } from "./leads-client";
 import {
   useEffect,
@@ -21,6 +39,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 
 import { dismissNotice, notify } from "../notice-center";
@@ -139,32 +158,41 @@ export function SortPick({
       ? OLDEST
       : more.sort;
   return (
-    <Picker
-      title="Sort"
-      label="Sort:"
-      mode={mode}
-      value={value}
-      // Over the list it says it is a sort at any width: "Sort: Next call
-      // first" (Leads part 03; no direction mark, nothing reverses).
-      display={
-        mode === "inline" ? undefined : (
-          <span>{`Sort: ${value === null ? defaultLabel : SORT_CHOICES[value]}`}</span>
-        )
-      }
-      all={{ label: defaultLabel }}
-      options={Object.entries(SORT_CHOICES)
-        .filter(([key]) => key !== same)
-        .map(([key, label]) => ({ key, label }))}
-      onChange={(key) =>
-        onChange(
-          key === null
-            ? { sort: null, order: null }
-            : key === OLDEST
-              ? { sort: "created", order: "asc" }
-              : { sort: key as ListSort, order: null },
-        )
-      }
-    />
+    <span data-sx-feature="leads_sort" style={{ display: "contents" }}>
+      <Picker
+        title="Sort"
+        label="Sort:"
+        mode={mode}
+        value={value}
+        // Over the list: a small sort mark and the order's words, no "Sort:"
+        // (owner, live bench, 15 Dec 2026: "everyone knows it drops down; take
+        // out Sort and the colon, compact it"). The mark keeps it from reading
+        // as a filter (Redmi QA batch 8); screen readers still hear "Sort".
+        display={
+          mode === "inline" ? undefined : (
+            <span className={styles.sortWords}>
+              <ArrowUpDown size={15} strokeWidth={2.2} aria-hidden="true" />
+              <span className={styles.srOnly}>Sort: </span>
+              {value === null ? defaultLabel : SORT_CHOICES[value]}
+            </span>
+          )
+        }
+        all={{ label: defaultLabel }}
+        sxKeys={Object.keys(SORT_CHOICES)}
+        options={Object.entries(SORT_CHOICES)
+          .filter(([key]) => key !== same)
+          .map(([key, label]) => ({ key, label }))}
+        onChange={(key) =>
+          onChange(
+            key === null
+              ? { sort: null, order: null }
+              : key === OLDEST
+                ? { sort: "created", order: "asc" }
+                : { sort: key as ListSort, order: null },
+          )
+        }
+      />
+    </span>
   );
 }
 
@@ -421,7 +449,10 @@ function Choices<T extends string>({
   value,
   onChange,
   any = "Any",
+  sxKeys,
 }: {
+  /** The keys that are code constants (telemetry); others say "custom". */
+  sxKeys?: readonly string[];
   label: string;
   words: Record<T, string>;
   value: T | null | undefined;
@@ -436,6 +467,7 @@ function Choices<T extends string>({
       label={label}
       value={value ?? null}
       all={{ label: any }}
+      sxKeys={sxKeys}
       options={Object.entries<string>(words).map(([key, word]) => ({
         key,
         label: word,
@@ -466,7 +498,16 @@ export function FilterSheet({
   sortOnList = false,
   matching = null,
   layoutSlot,
+  top,
+  index,
 }: {
+  /** Picks drawn first in the sheet: on a phone the stage, the day the
+   *  leads came in and the tag (Direct tabs, owner, 15 Dec 2026). */
+  top?: ReactNode;
+  /** On a phone the sheet is one index of every filter, its value beside it
+   *  (Codex's "Filter index", owner, 16 Dec 2026: "sorting and filter both
+   *  must work properly"): the stage, came-in and tag rows, drawn by the page. */
+  index?: { stage: ReactNode; came: ReactNode; tag: ReactNode };
   open: boolean;
   onClose: () => void;
   filters: LeadFilters;
@@ -567,7 +608,7 @@ export function FilterSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title="Filter Leads"
+      title={index ? "Filter leads" : "Filter Leads"}
       wide="center"
       footer={
         <div className={styles.filterActions}>
@@ -606,7 +647,23 @@ export function FilterSheet({
           onClose();
         }}
       >
-        {sort && !sortOnList ? (
+        {index ? (
+          <FilterIndex
+            index={index}
+            draft={draft}
+            more={more}
+            assigned={assigned}
+            canPickWho={canPickWho}
+            sellers={sellers}
+            pipes={pipes}
+            fileSources={fileSources}
+            sourceOptions={sourceOptions}
+            change={change}
+            setMore={setMore}
+          />
+        ) : null}
+        {index ? null : top}
+        {index ? null : sort && !sortOnList ? (
           <SortPick
             more={more}
             defaultLabel={sort.defaultLabel}
@@ -615,132 +672,452 @@ export function FilterSheet({
             onChange={(next) => setMore(next)}
           />
         ) : null}
-        {layoutSlot ? (
+        {index ? null : layoutSlot ? (
           <div className={styles.sheetLayout} ref={layoutRow}>
             <span>Show as</span>
             <span ref={layoutSlot} />
           </div>
         ) : null}
-        {/* Pipeline first: for a team with several, the choice that matters most
+        {index ? null : (
+          <>
+            {/* Pipeline first: for a team with several, the choice that matters most
             (orchestrator, 25 Oct 2026); then who the leads are assigned to. */}
-        {pipes.length > 1 ? (
-          <Choices
-            label="Pipeline"
-            words={Object.fromEntries(
-              pipes.map((pipe) => [pipe.key, pipe.name]),
-            )}
-            value={draft.pipeline}
-            any="All pipelines"
-            onChange={(pipeline) => change({ ...draft, pipeline })}
-          />
-        ) : null}
-        {canPickWho ? (
-          <Choices
-            label="Assigned to"
-            words={{
-              mine: "Mine",
-              ...Object.fromEntries(
-                sellers.map((seller) => [`${SELLER}${seller.id}`, seller.name]),
-              ),
-              unassigned: "Unassigned",
-            }}
-            value={assigned}
-            any="All sellers"
-            onChange={(key) =>
-              change(
-                key?.startsWith(SELLER)
-                  ? { ...draft, who: "team", owner: key.slice(SELLER.length) }
-                  : {
-                      ...draft,
-                      who: (key as Scope | null) ?? "team",
-                      owner: null,
-                    },
-              )
-            }
-          />
-        ) : null}
-        {/* Dipak's handoff (31 Oct 2026, items 50-52): source, date and
+            {pipes.length > 1 ? (
+              <Choices
+                label="Pipeline"
+                words={Object.fromEntries(
+                  pipes.map((pipe) => [pipe.key, pipe.name]),
+                )}
+                value={draft.pipeline}
+                any="All pipelines"
+                onChange={(pipeline) => change({ ...draft, pipeline })}
+              />
+            ) : null}
+            {canPickWho ? (
+              <Choices
+                label="Assigned to"
+                words={{
+                  mine: "Mine",
+                  ...Object.fromEntries(
+                    sellers.map((seller) => [
+                      `${SELLER}${seller.id}`,
+                      seller.name,
+                    ]),
+                  ),
+                  unassigned: "Unassigned",
+                }}
+                value={assigned}
+                any="All sellers"
+                onChange={(key) =>
+                  change(
+                    key?.startsWith(SELLER)
+                      ? {
+                          ...draft,
+                          who: "team",
+                          owner: key.slice(SELLER.length),
+                        }
+                      : {
+                          ...draft,
+                          who: (key as Scope | null) ?? "team",
+                          owner: null,
+                        },
+                  )
+                }
+              />
+            ) : null}
+            {/* Dipak's handoff (31 Oct 2026, items 50-52): source, date and
             follow-up; search is on the page. */}
-        <Choices
-          label="Lead source"
-          words={{
-            ...SOURCE_WORDS,
-            ...Object.fromEntries(fileSources.map((name) => [name, name])),
-          }}
-          value={more.source}
-          any="Every source"
-          onChange={(source) => setMore({ source })}
-        />
-        {Object.entries(SOURCE_FILTERS).map(([key, label]) => (
-          <label key={key} className={styles.sourceField}>
-            <span>{label}</span>
-            <select
-              aria-label={label}
-              value={more[key as keyof ListMore] ?? ""}
-              onChange={(event) =>
-                setMore({ [key]: event.target.value || null })
+            <Choices
+              label="Lead source"
+              words={{
+                ...SOURCE_WORDS,
+                ...Object.fromEntries(fileSources.map((name) => [name, name])),
+              }}
+              value={more.source}
+              any="Every source"
+              onChange={(source) => setMore({ source })}
+            />
+            {Object.entries(SOURCE_FILTERS).map(([key, label]) => (
+              <label key={key} className={styles.sourceField}>
+                <span>{label}</span>
+                <select
+                  aria-label={label}
+                  value={more[key as keyof ListMore] ?? ""}
+                  onChange={(event) =>
+                    setMore({ [key]: event.target.value || null })
+                  }
+                >
+                  <option value="">All</option>
+                  {more[key as keyof ListMore] &&
+                  !(sourceOptions[key] ?? []).some(
+                    (item) => item.value === more[key as keyof ListMore],
+                  ) ? (
+                    <option value={more[key as keyof ListMore] ?? ""}>
+                      Selected {label.toLowerCase()}
+                    </option>
+                  ) : null}
+                  {(sourceOptions[key] ?? []).map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+            <Choices
+              label="Date"
+              words={MADE_WORDS}
+              sxKeys={Object.keys(MADE_WORDS)}
+              value={more.created}
+              onChange={(created) =>
+                // Old leads are in no To Call or Follow-ups list: they open in All Leads,
+                // so the tabs never read "To Call 0" over them (orchestrator, 3 Nov 2026).
+                setMore(
+                  created === "history"
+                    ? { created, view: "all", when: null }
+                    : { created },
+                )
               }
-            >
-              <option value="">All</option>
-              {more[key as keyof ListMore] &&
-              !(sourceOptions[key] ?? []).some(
-                (item) => item.value === more[key as keyof ListMore],
-              ) ? (
-                <option value={more[key as keyof ListMore] ?? ""}>
-                  Selected {label.toLowerCase()}
-                </option>
-              ) : null}
-              {(sourceOptions[key] ?? []).map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
-        <Choices
-          label="Date"
-          words={MADE_WORDS}
-          value={more.created}
-          onChange={(created) =>
-            // Old leads are in no To Call or Follow-ups list: they open in All Leads,
-            // so the tabs never read "To Call 0" over them (orchestrator, 3 Nov 2026).
-            setMore(
-              created === "history"
-                ? { created, view: "all", when: null }
-                : { created },
-            )
-          }
-        />
-        <Choices
-          label="Follow-up"
-          words={WHEN_WORDS}
-          value={more.when}
-          onChange={(when) => setMore({ when, due: null })}
-        />
-        {/* One sort: the list's own (its row, or first in the sheet) when the
+            />
+            <Choices
+              label="Follow-up"
+              words={WHEN_WORDS}
+              value={more.when}
+              onChange={(when) => setMore({ when, due: null })}
+            />
+            {/* One sort: the list's own (its row, or first in the sheet) when the
             list gives it (Leads L1, part 03); this row only where it doesn't
             (Redmi QA F1, 10 Nov 2026: "Sort: Next due" at the top and "Sort by
             Any" at the foot). */}
-        {sort || sortOnList ? null : (
-          <Choices
-            label="Sort by"
-            words={SORT_CHOICES}
-            value={
-              more.sort === "created" && more.order === "asc"
-                ? OLDEST
-                : more.sort
-            }
-            onChange={(sort) =>
-              setMore(
-                sort === OLDEST
-                  ? { sort: "created", order: "asc" }
-                  : { sort, order: null },
-              )
-            }
-          />
+            {sort || sortOnList ? null : (
+              <Choices
+                label="Sort by"
+                words={SORT_CHOICES}
+                value={
+                  more.sort === "created" && more.order === "asc"
+                    ? OLDEST
+                    : more.sort
+                }
+                onChange={(sort) =>
+                  setMore(
+                    sort === OLDEST
+                      ? { sort: "created", order: "asc" }
+                      : { sort, order: null },
+                  )
+                }
+              />
+            )}
+          </>
         )}
       </form>
+    </Sheet>
+  );
+}
+
+/** The Meta form's own fields, shown under Lead source once Meta is picked. */
+const META_FIELDS = [
+  ["campaign", Megaphone],
+  ["ad_set", Layers],
+  ["ad", ImageIcon],
+  ["form", FileText],
+  ["page", Globe],
+] as const;
+type SourceKey = keyof typeof SOURCE_FILTERS;
+
+/** One row of the index: its mark, then the picker (label, value, chevron). */
+function IndexRow({
+  icon,
+  nested = false,
+  children,
+}: {
+  icon: ReactNode;
+  nested?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.indexRow} data-nested={nested ? "" : undefined}>
+      <span className={styles.indexIcon} aria-hidden="true">
+        {icon}
+      </span>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The phone's Filter sheet as one index (Codex's "Filter index", chosen for
+ * the owner, 16 Dec 2026): Essentials (stage, came in, assigned to, source and
+ * the source's own details) and Lead details (follow-up, tag, catalogue,
+ * pipeline), every row its mark, its name and what is on, opening in place.
+ * Meta's campaign, ad and form only show once Meta is the source, and a file
+ * only for File upload; picking another source drops them, so no hidden
+ * filter stays on.
+ */
+function FilterIndex({
+  index,
+  draft,
+  more,
+  assigned,
+  canPickWho,
+  sellers,
+  pipes,
+  fileSources,
+  sourceOptions,
+  change,
+  setMore,
+}: {
+  index: { stage: ReactNode; came: ReactNode; tag: ReactNode };
+  draft: LeadFilters;
+  more: ListMore;
+  assigned: string | null;
+  canPickWho: boolean;
+  sellers: readonly Seller[];
+  pipes: Pipe[];
+  fileSources: readonly string[];
+  sourceOptions: Record<string, { value: string; label: string }[]>;
+  change: (next: LeadFilters) => void;
+  setMore: (next: ListMore) => void;
+}) {
+  const metaOn =
+    more.source === "meta" || META_FIELDS.some(([key]) => !!more[key]);
+  const fileOn = more.source === "csv" || !!more.import_batch;
+  const sourcePick = (key: SourceKey) => {
+    const chosen = more[key] ?? null;
+    const options = sourceOptions[key] ?? [];
+    return (
+      <Picker
+        mode="inline"
+        title={SOURCE_FILTERS[key]}
+        label={SOURCE_FILTERS[key]}
+        value={chosen}
+        all={{ label: "All" }}
+        options={[
+          ...(chosen && !options.some((item) => item.value === chosen)
+            ? [
+                {
+                  key: chosen,
+                  label: `Selected ${SOURCE_FILTERS[key].toLowerCase()}`,
+                },
+              ]
+            : []),
+          ...options.map((item) => ({ key: item.value, label: item.label })),
+        ]}
+        onChange={(next) => setMore({ [key]: next })}
+      />
+    );
+  };
+  return (
+    <div className={styles.filterIndex} data-sx-feature="leads_filter_index">
+      <h3 className={styles.indexHead}>Essentials</h3>
+      <div className={styles.indexGroup}>
+        <IndexRow icon={<Layers />}>{index.stage}</IndexRow>
+        <IndexRow icon={<CalendarDays />}>{index.came}</IndexRow>
+        {canPickWho ? (
+          <IndexRow icon={<UserRound />}>
+            <Choices
+              label="Assigned to"
+              words={{
+                mine: "Mine",
+                ...Object.fromEntries(
+                  sellers.map((seller) => [
+                    `${SELLER}${seller.id}`,
+                    seller.name,
+                  ]),
+                ),
+                unassigned: "Unassigned",
+              }}
+              value={assigned}
+              sxKeys={["mine", "unassigned"]}
+              any="All sellers"
+              onChange={(key) =>
+                change(
+                  key?.startsWith(SELLER)
+                    ? { ...draft, who: "team", owner: key.slice(SELLER.length) }
+                    : {
+                        ...draft,
+                        who: (key as Scope | null) ?? "team",
+                        owner: null,
+                      },
+                )
+              }
+            />
+          </IndexRow>
+        ) : null}
+        <IndexRow icon={<Link2 />}>
+          <Choices
+            label="Lead source"
+            words={{
+              ...SOURCE_WORDS,
+              ...Object.fromEntries(fileSources.map((name) => [name, name])),
+            }}
+            value={more.source}
+            sxKeys={Object.keys(SOURCE_WORDS)}
+            any="Every source"
+            onChange={(source) =>
+              setMore({
+                source,
+                ...(source === "meta"
+                  ? {}
+                  : Object.fromEntries(
+                      META_FIELDS.map(([key]) => [key, null]),
+                    )),
+                ...(source === "csv" ? {} : { import_batch: null }),
+              })
+            }
+          />
+        </IndexRow>
+        {metaOn
+          ? META_FIELDS.map(([key, Icon]) => (
+              <IndexRow key={key} icon={<Icon />} nested>
+                {sourcePick(key)}
+              </IndexRow>
+            ))
+          : null}
+        {fileOn ? (
+          <IndexRow icon={<FileSpreadsheet />} nested>
+            {sourcePick("import_batch")}
+          </IndexRow>
+        ) : null}
+      </div>
+      <h3 className={styles.indexHead}>Lead details</h3>
+      <div className={styles.indexGroup}>
+        <IndexRow icon={<History />}>
+          <Choices
+            label="Follow-up"
+            words={WHEN_WORDS}
+            sxKeys={Object.keys(WHEN_WORDS)}
+            value={more.when}
+            onChange={(when) => setMore({ when, due: null })}
+          />
+        </IndexRow>
+        <IndexRow icon={<Tag />}>{index.tag}</IndexRow>
+        <IndexRow icon={<Package />}>{sourcePick("catalogue")}</IndexRow>
+        {pipes.length > 1 ? (
+          <IndexRow icon={<GitFork />}>
+            <Choices
+              label="Pipeline"
+              words={Object.fromEntries(
+                pipes.map((pipe) => [pipe.key, pipe.name]),
+              )}
+              value={draft.pipeline}
+              any="All pipelines"
+              onChange={(pipeline) => change({ ...draft, pipeline })}
+            />
+          </IndexRow>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** The sort choices as the Sort & view sheet lists them, newest first. */
+const SORT_ROWS = [
+  ["created", "Newest first"],
+  [OLDEST, "Oldest first"],
+  ["next_action", "Due soonest"],
+  ["last_contact", "Last contact"],
+  ["name", "Name"],
+] as const;
+
+/**
+ * Sort & view, the phone's second button beside Filters (owner, 16 Dec 2026:
+ * "the two icons do nothing useful; sorted-by and filter both must work").
+ * Filters changes which leads show; this changes only their order and the
+ * List | Table look. The order applies as it is tapped; Done goes back.
+ */
+export function SortViewSheet({
+  open,
+  onClose,
+  more,
+  onChange,
+  layoutSlot,
+}: {
+  open: boolean;
+  onClose: () => void;
+  more: ListMore;
+  onChange: (next: {
+    sort: ListSort | null;
+    order: "asc" | "desc" | null;
+  }) => void;
+  /** The list's own List | Table switch is drawn here, by the list. */
+  layoutSlot?: (node: HTMLElement | null) => void;
+}) {
+  const value =
+    !more.sort || (more.sort === "created" && more.order !== "asc")
+      ? "created"
+      : more.sort === "created"
+        ? OLDEST
+        : more.sort;
+  // The look changes as it is tapped: the sheet closes so the list shows it
+  // (owner, 10 Nov 2026: "it's unclear what happened").
+  const closeNow = useRef(onClose);
+  useLayoutEffect(() => {
+    closeNow.current = onClose;
+  });
+  const layoutRow = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const heard = (event: Event) => {
+      if ((event.target as Element | null)?.closest?.("button"))
+        window.setTimeout(() => closeNow.current(), 0);
+    };
+    node.addEventListener("click", heard);
+    return () => node.removeEventListener("click", heard);
+  }, []);
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Sort & view"
+      wide="center"
+      footer={
+        <div className={styles.filterActions}>
+          <Button variant="primary" onClick={onClose}>
+            Done
+          </Button>
+        </div>
+      }
+    >
+      <div className={styles.filterIndex} data-sx-feature="leads_sortview">
+        <h3 className={styles.indexHead}>Sort by</h3>
+        <div
+          className={styles.indexGroup}
+          role="radiogroup"
+          aria-label="Sort by"
+        >
+          {SORT_ROWS.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="radio"
+              aria-checked={value === key}
+              className={styles.sortRow}
+              data-sx-value={key}
+              onClick={() =>
+                onChange(
+                  key === "created"
+                    ? { sort: null, order: null }
+                    : key === OLDEST
+                      ? { sort: "created", order: "asc" }
+                      : { sort: key, order: null },
+                )
+              }
+            >
+              <span className={styles.sortRadio} aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+        </div>
+        {layoutSlot ? (
+          <>
+            <h3 className={styles.indexHead}>
+              <LayoutList size={14} aria-hidden="true" /> Show as
+            </h3>
+            <div className={styles.sortLayout} ref={layoutRow}>
+              <span ref={layoutSlot} />
+            </div>
+          </>
+        ) : null}
+      </div>
     </Sheet>
   );
 }

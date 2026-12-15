@@ -25,7 +25,12 @@
 import { HomeHello } from "./home-hello";
 import { ChartColumn, FileText, UsersRound, WifiOff } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { DayInScopeRow } from "./my-past-day";
 
 import type { LibrarySubmission } from "../acquisition-client";
@@ -230,7 +235,9 @@ function TeamHome({
   me,
   stages,
   older,
+  revenue = null,
 }: {
+  revenue?: ReactNode;
   manages: boolean;
   mine: HomeDesk | null;
   me: string | null;
@@ -245,6 +252,7 @@ function TeamHome({
       side={side}
       onSide={setSide}
       controls={manages ? <TeamControls /> : null}
+      revenue={revenue}
       manages={manages}
       mine={mine ? <MyTasks desk={mine} side={side} /> : null}
       me={me}
@@ -541,7 +549,12 @@ export function SalesHome({
         ) : null}
         {/* The month's revenue against its target, above both modes
           (capture-setup session, 31 Oct 2026). */}
-        <RevenueBar scope={shown === "team" ? "team" : "mine"} />
+        {/* On a computer's Team Home the strip sits under the one control row
+          (Team | Me, Inbound | Cold, Updated), not between them (owner, 15 Dec
+          2026: "check this empty space", "making it compact"). */}
+        {calm && shown === "team" ? null : (
+          <RevenueBar scope={shown === "team" ? "team" : "mine"} />
+        )}
         <div
           key={shown}
           className={styles.mode}
@@ -557,6 +570,7 @@ export function SalesHome({
               older={
                 calm && desk.status === "ready" ? desk.desk.older : undefined
               }
+              revenue={calm ? <RevenueBar scope="team" /> : null}
             />
           ) : (
             <SellerHome state={desk} onDrawn={onDrawn} />

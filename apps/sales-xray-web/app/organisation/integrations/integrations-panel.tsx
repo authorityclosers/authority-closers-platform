@@ -345,12 +345,7 @@ function NewKeyDialog({
           Expires
           <Picker
             data-sx-feature="org_integrations_expires"
-            telemetryValues={{
-              "30": "days_30",
-              "90": "days_90",
-              "365": "days_365",
-              never: "never",
-            }}
+            sxKeys={["30", "90", "365", "never"]}
             id={expiryId}
             title="Expires"
             mode="inline"
@@ -641,7 +636,6 @@ function WebhookForm({
             all={{ label: "None" }}
             options={data.factsProfiles.map((name) => ({
               key: name,
-              telemetryValue: "custom",
               label: name.replaceAll("_", " "),
             }))}
             onChange={(key) => setProfile(key || null)}

@@ -142,7 +142,7 @@ export function TryApi({
           <span>Request</span>
           <Picker
             data-sx-feature="settings_try_api_request"
-            telemetryValues={["me", "calls", "leads", "facts"]}
+            sxKeys={["me", "calls", "leads", "facts"]}
             id={`${ids}-endpoint`}
             title="Request"
             value={endpointId}

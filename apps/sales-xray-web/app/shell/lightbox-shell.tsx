@@ -2467,12 +2467,17 @@ function LightboxShellFrame({
             {calmTeamHome ? null : (
               <>
                 <ThemeToggle />
-                <ProfileMenu
-                  authenticated={authenticated}
-                  accountHref={accountHref}
-                  variant="header"
-                  pending={chromePending}
-                />
+                {/* The New layout's account lives at the rail's foot (owner,
+                    15 Dec 2026: "two options, one at the bottom and one at the
+                    top. Why two?"); a visitor keeps the top bar's sign-in. */}
+                {calm && authenticated && !guest ? null : (
+                  <ProfileMenu
+                    authenticated={authenticated}
+                    accountHref={accountHref}
+                    variant="header"
+                    pending={chromePending}
+                  />
+                )}
               </>
             )}
           </div>

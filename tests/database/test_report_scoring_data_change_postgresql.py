@@ -1,6 +1,4 @@
-"""scripts/data-changes/report-scoring.py on PostgreSQL: Report settings' own version and
-choice for our own company's workspace only, dry run by default, idempotent, audited with
-the approval. Fictional fixture only."""
+"""The former Report scoring command only reads effective Brain 4.0 settings."""
 
 from __future__ import annotations
 
@@ -64,7 +62,7 @@ async def company_workspace(db: Any, domain: str, *, verified: bool = True) -> U
     return tenant
 
 
-def test_brain4_beta_is_chosen_for_our_own_workspace_only(
+def test_legacy_switch_reports_the_effective_scoring_without_writing(
     postgres_harness: Any, tmp_path: Any
 ) -> None:
     async def exercise() -> None:
@@ -110,23 +108,18 @@ def test_brain4_beta_is_chosen_for_our_own_workspace_only(
                 return str(effective["settings"]["report"]["scoring"])
 
             dry = await do("brain4_beta", apply=False)
-            assert dry["status"] == "dry_run"
+            assert dry["status"] == "no_op"
             assert dry["workspace"] == {
                 "tenant_id": str(ours),
                 "name": "Fictional Closers",
                 "kind": "company",
             }
-            assert dry["before"]["scoring"] == "classic"
-            assert dry["after"]["scoring"] == "brain4_beta" and dry["after"]["version_created"]
-            assert await scoring(ours) == "classic"
-            applied = await do("brain4_beta", apply=True)
-            assert applied["status"] == "applied" and applied["after"]["source"] == "organisation"
-            assert await scoring(ours) == "brain4_beta"
-            assert await scoring(customer) == "classic"
+            assert dry["before"]["scoring"] == "brain4_beta"
+            assert dry["after"] == dry["before"]
             assert (await do("brain4_beta", apply=True))["status"] == "no_op"
-            back = await do("classic", apply=True)
-            assert back["status"] == "applied" and not back["after"]["version_created"]
-            assert await scoring(ours) == "classic"
+            assert await scoring(ours) == await scoring(customer) == "brain4_beta"
+            with pytest.raises(script.Refused, match="scoring_must_be_brain4_beta"):
+                await do("classic", apply=True)
 
             with pytest.raises(script.Refused, match="scoring_must_be"):
                 await do("graded", apply=True)
@@ -139,30 +132,18 @@ def test_brain4_beta_is_chosen_for_our_own_workspace_only(
                 events = (
                     await db.scalars(
                         select(AuditEvent)
-                        .where(AuditEvent.action == script.CHOSEN)
+                        .where(AuditEvent.action == "report_settings.scoring_chosen")
                         .order_by(AuditEvent.sequence_no)
                     )
                 ).all()
-            assert len(events) == 2
-            first = events[0]
-            assert first.actor_person_id == setup.actor.person_id
-            assert first.payload["tenant_id"] == str(ours)
-            assert first.payload["approval"] == {
-                "approver": "Suyash Kulkarni (owner, relayed)",
-                "issue": "brain4-ac-sval",
-                "data_change": script.DATA_CHANGE,
-                "operator": script.OPERATOR,
-            }
-            assert first.payload["after"]["scoring"] == "brain4_beta"
+            assert not events
         finally:
             await setup.engine.dispose()
 
     run(exercise())
 
 
-def test_every_workspace_gets_brain4_unless_it_chose_otherwise(
-    postgres_harness: Any, tmp_path: Any
-) -> None:
+def test_legacy_all_workspaces_switch_is_read_only(postgres_harness: Any, tmp_path: Any) -> None:
     async def exercise() -> None:
         setup = await _setup(postgres_harness, tmp_path)
         try:
@@ -205,18 +186,12 @@ def test_every_workspace_gets_brain4_unless_it_chose_otherwise(
                     effective = await ReportSettingsStore(db).effective(tenant)
                 return str(effective["settings"]["report"]["scoring"])
 
-            # Our own workspace first chose classic for itself; that choice is kept.
-            assert (await do("brain4_beta", apply=True))["status"] == "applied"
-            assert (await do("classic", apply=True))["status"] == "applied"
             dry = await do("brain4_beta", apply=False, every_workspace=True)
-            assert dry["status"] == "dry_run" and dry["scope"] == "general"
-            assert dry["before"]["scoring"] == "classic"
-            assert await scoring(customer) == "classic"
+            assert dry["status"] == "no_op" and dry["scope"] == "general"
+            assert dry["before"]["scoring"] == "brain4_beta"
+            assert await scoring(ours) == await scoring(customer) == "brain4_beta"
             applied = await do("brain4_beta", apply=True, every_workspace=True)
-            assert applied["status"] == "applied"
-            assert await scoring(customer) == "brain4_beta"
-            assert await scoring(ours) == "classic"
-            assert [r["tenant_id"] for r in applied["not_on_target"]] == [str(ours)]
+            assert applied["status"] == "no_op" and applied["not_on_target"] == []
             assert {str(customer), str(ours)} <= {r["tenant_id"] for r in applied["workspaces"]}
             again = await do("brain4_beta", apply=True, every_workspace=True)
             assert again["status"] == "no_op"

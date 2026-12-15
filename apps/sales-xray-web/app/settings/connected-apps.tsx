@@ -645,7 +645,6 @@ function TestForm({
             value={pageId || null}
             options={pages.map((item) => ({
               key: item.id,
-              telemetryValue: "custom",
               label: item.label,
             }))}
             placeholder="Choose a Page"
@@ -666,7 +665,6 @@ function TestForm({
               forms.page === pageId
                 ? (forms.items?.map((form) => ({
                     key: form.id,
-                    telemetryValue: "custom",
                     label: form.name,
                   })) ?? [])
                 : []
@@ -694,7 +692,6 @@ function TestForm({
             value={values.numberId || null}
             options={app.connections.map((item) => ({
               key: item.id,
-              telemetryValue: "custom",
               label: item.label,
             }))}
             onChange={(key) => set("numberId", key ?? "")}

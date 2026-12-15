@@ -50,7 +50,13 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 
 import { ScreenLink } from "../screen-link";
 import { litItem, type CalmItem, type CalmSection } from "./calm-areas";
@@ -300,27 +306,34 @@ export function CalmPanel({
           search={search}
         />
       ) : null}
-      {sections.map((section) => (
+      {sections.map((section, index) => (
         <div
           key={`${peek ?? ""}:${section.key}`}
           className={styles.section}
           role="group"
           aria-label={section.title}
           data-calm-section={section.key}
+          data-lead={index === 0 ? "" : undefined}
         >
           <p className={styles.sectionTitle} aria-hidden="true">
             {section.title}
           </p>
           {section.note ? <p className={styles.note}>{section.note}</p> : null}
           {section.items.map((item) => (
-            <Row
-              key={item.key}
-              section={section.key}
-              item={item}
-              here={lit === `${section.key}:${item.key}`}
-              onAddLead={onAddLead}
-              older={item.key === "older" ? older : undefined}
-            />
+            <Fragment key={item.key}>
+              {item.group ? (
+                <p className={styles.groupTitle} aria-hidden="true">
+                  {item.group}
+                </p>
+              ) : null}
+              <Row
+                section={section.key}
+                item={item}
+                here={lit === `${section.key}:${item.key}`}
+                onAddLead={onAddLead}
+                older={item.key === "older" ? older : undefined}
+              />
+            </Fragment>
           ))}
           {section.key === "results" ? extra : null}
         </div>

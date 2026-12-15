@@ -134,13 +134,12 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
       {pipes && pipes.pipelines.length > 1 ? (
         <Picker
           data-sx-feature="org_setup_stages_stage_list"
-          telemetryValues={["main", "inbound", "cold"]}
+          sxKeys={["main", "inbound", "cold"]}
           title="Stage list"
           ariaLabel="Stage list"
           value={pipeline}
           options={pipes.pipelines.map((item) => ({
             key: item.key,
-            telemetryValue: "custom",
             label: item.name,
           }))}
           onChange={(key) => {

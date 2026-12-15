@@ -1909,14 +1909,7 @@ function MembersPanel({
             </label>
             <Picker
               data-sx-feature="org_organisation_role_for_the_new"
-              telemetryValues={[
-                "owner",
-                "admin",
-                "manager",
-                "member",
-                "rep",
-                "seller",
-              ]}
+              sxKeys={["owner", "admin", "manager", "member", "rep", "seller"]}
               id="org-invite-role"
               className={styles.select}
               mode="inline"

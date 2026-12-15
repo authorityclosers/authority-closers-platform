@@ -179,3 +179,42 @@ a.trigger {
     min-height: var(--lx-row-min-h, 44px);
   }
 }
+
+/* The New layout on a computer (owner, 15 Dec 2026: the switcher "sometimes
+   opens and sometimes doesn't, especially in dark mode"; "the org-changing box
+   looks really ugly"): no outline at rest, a soft fill when you point at it or
+   it is open; its list is a solid card, never dark glass
+   over the dark panel. */
+@media (min-width: 900px) {
+  :global(html[data-ui="calm"]) .menu {
+    border-color: var(--lx-line);
+    background: var(--sx-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: var(--sx-shadow-3);
+  }
+
+  :global(html[data-ui="calm"]) .trigger {
+    min-height: 40px;
+    padding: 4px 6px 4px 4px;
+    border-radius: 10px;
+    box-shadow: none;
+    transition: background-color 140ms ease;
+  }
+
+  :global(html[data-ui="calm"]) .trigger:hover,
+  :global(html[data-ui="calm"]) .trigger[aria-expanded="true"] {
+    background: var(--sx-fill);
+    box-shadow: none;
+  }
+
+  :global(html[data-ui="calm"]) .trigger .chevron {
+    color: var(--lx-muted);
+    transition: color 140ms ease;
+  }
+
+  :global(html[data-ui="calm"]) .trigger:hover .chevron,
+  :global(html[data-ui="calm"]) .trigger[aria-expanded="true"] .chevron {
+    color: var(--lx-ink);
+  }
+}

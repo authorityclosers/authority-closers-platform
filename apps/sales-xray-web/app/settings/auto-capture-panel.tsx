@@ -116,7 +116,7 @@ export function AutoCapturePanel({
         Upload using{" "}
         <Picker
           data-sx-feature="settings_auto_capture_upload_network"
-          telemetryValues={["wifi", "any"]}
+          sxKeys={["wifi", "any"]}
           title="Upload network"
           ariaLabel="Upload network"
           disabled={busy}

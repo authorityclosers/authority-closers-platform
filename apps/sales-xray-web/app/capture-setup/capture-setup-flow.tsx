@@ -1085,7 +1085,7 @@ function UploadsStep({
         <span>Upload using</span>
         <Picker
           data-sx-feature="capture_setup_flow_upload_using"
-          telemetryValues={["any", "wifi"]}
+          sxKeys={["any", "wifi"]}
           title="Upload using"
           value={wifiOnly ? "wifi" : "any"}
           options={[

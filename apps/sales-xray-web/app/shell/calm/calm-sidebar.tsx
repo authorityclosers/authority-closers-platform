@@ -171,6 +171,7 @@ function Sidebar({
         onExpand={() => {
           if (collapsed) toggle();
         }}
+        onToggle={toggle}
         hover={hover}
         peek={peeked}
       />

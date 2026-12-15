@@ -177,7 +177,7 @@ export function CallsPanel({
             {filtered && canCompare ? (
               <Picker
                 data-sx-feature="coaching_calls_finding"
-                telemetryValues={["all", "suggested", "no_suggestion"]}
+                sxKeys={["all", "suggested", "no_suggestion"]}
                 title={CALLS.finding}
                 ariaLabel={CALLS.finding}
                 className={styles.callFinding}

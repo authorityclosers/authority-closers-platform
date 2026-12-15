@@ -1738,3 +1738,16 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* A computer: Report | Prospect | Coaching takes its whole row, three equal
+   parts, instead of a short pill with empty space beside it (owner, 15 Dec
+   2026: "empty space in right side of this"). Phones unchanged. */
+@media (min-width: 900px) {
+  .navRow > .toolbar {
+    flex: 1 1 100%;
+  }
+
+  .navRow > .toolbar > button {
+    flex: 1 1 0;
+  }
+}

@@ -332,13 +332,7 @@ export function SpeakerEditor({
                   `Other speaker ${index + 1}`}{" "}
                 <Picker
                   data-sx-feature="speaker_editor_main_role"
-                  telemetryValues={{
-                    "": "none",
-                    you: "you",
-                    salesperson: "salesperson",
-                    prospect: "prospect",
-                    other: "other",
-                  }}
+                  sxKeys={["you", "salesperson", "prospect", "other"]}
                   title="Role"
                   ariaLabel={`Role for ${profile.name || speakerId}`}
                   value={profile.role ?? null}

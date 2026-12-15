@@ -15,7 +15,6 @@ import { LogIn, Snowflake } from "lucide-react";
 import type { KeyboardEvent } from "react";
 
 import { trackControlChange } from "../telemetry-controls";
-import { controlChoiceValue } from "./kit";
 import styles from "./side-selector.module.css";
 
 export type Side = "inbound" | "cold";
@@ -31,8 +30,12 @@ export function SideSelector({
   notes,
   label = "Lead type",
   tone = "side",
+  short = false,
   "data-sx-feature": feature,
 }: {
+  /** "Inbound" and "Cold" without "Leads", icons kept, so a phone's tool row
+   *  fits (owner, live bench, 15 Dec 2026). */
+  short?: boolean;
   value: Side;
   "data-sx-feature"?: string;
   onChange: (side: Side) => void;
@@ -52,11 +55,7 @@ export function SideSelector({
       return;
     event.preventDefault();
     const next: Side = value === "inbound" ? "cold" : "inbound";
-    trackControlChange(
-      feature,
-      "change",
-      controlChoiceValue(["inbound", "cold"], next),
-    );
+    trackControlChange(feature, "change", next);
     onChange(next);
     event.currentTarget.parentElement
       ?.querySelector<HTMLButtonElement>(`[data-side="${next}"]`)
@@ -80,12 +79,12 @@ export function SideSelector({
               key={side.key}
               type="button"
               role="radio"
-              data-sx-feature={feature}
-              data-sx-value={controlChoiceValue(["inbound", "cold"], side.key)}
-              data-sx-kind={feature ? "change" : undefined}
               aria-checked={chosen}
               tabIndex={chosen ? 0 : -1}
               data-side={side.key}
+              data-sx-feature={feature}
+              data-sx-kind={feature ? "change" : undefined}
+              data-sx-value={side.key}
               className={styles.option}
               onClick={() => {
                 if (!chosen) onChange(side.key);
@@ -97,7 +96,7 @@ export function SideSelector({
                   <Icon size={16} strokeWidth={2.5} />
                 </span>
               ) : null}
-              {side.label}
+              {short ? side.label.replace(/ Leads$/, "") : side.label}
             </button>
           );
         })}

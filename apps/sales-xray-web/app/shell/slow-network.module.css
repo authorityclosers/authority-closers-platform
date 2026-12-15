@@ -68,3 +68,19 @@
     animation: none;
   }
 }
+
+/* While a notice card or pill is showing in the same corner, the slow-network
+   line rises above it instead of sitting on top of it (owner, 15 Dec 2026:
+   "Growth numbers still loading" under "Slow network"). */
+:global(body:has([data-notice-stack] > *)) .pill {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 24px + 60px);
+}
+
+@media (max-width: 899.98px) {
+  :global(body:has([data-notice-stack] > *)) .pill {
+    bottom: calc(
+      env(safe-area-inset-bottom, 0px) + var(--sx-bottom-nav-h, 64px) + 12px +
+        60px
+    );
+  }
+}

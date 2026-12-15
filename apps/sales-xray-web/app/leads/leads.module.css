@@ -10949,3 +10949,463 @@ fieldset.form {
     box-shadow: none;
   }
 }
+
+/* Depth as you scroll (owner, 15 Dec 2026): lead-depth.ts sets each row's
+   scale and tilt from where it is on screen; individual properties, so the
+   list's own placing transform stays. */
+@media (prefers-reduced-motion: no-preference) {
+  /* The card face scales, never the row: the list measures rows to place
+     the next one, so a scaled row would pull its neighbours over it. */
+  .leadList > .leadLine > .leadFace {
+    scale: var(--lead-scale, 1);
+    transform-origin: 50% 50%;
+  }
+}
+
+/* Fast scrolling on a phone (owner, 15 Dec 2026: "scrolling fast, the middle
+   and bottom look empty"): the list only draws about ten rows, so each row
+   is drawn in full at once instead of being skipped until it is on screen. */
+@media (max-width: 767px) {
+  .leadList > .leadLine {
+    content-visibility: visible;
+  }
+}
+
+/* Loading on a phone: ghosts of the real lead cards (leads-skeleton.tsx;
+   owner, 15 Dec 2026: "the skeleton is cheap, lines and all"). Same 141 px
+   card every 155 px, the avatar, name, Call and WhatsApp circles, the source
+   line and the stage band as soft shapes; one light sweeps across each card,
+   and the cards arrive one after another. */
+.ghostCard {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .listSkeleton:has(.listLoadingRow) {
+    display: grid;
+    gap: 14px;
+  }
+
+  .listLoadingRow {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .listLoadingRow > :not(.ghostCard) {
+    display: none;
+  }
+
+  .ghostCard {
+    position: relative;
+    display: grid;
+    box-sizing: border-box;
+    height: 141px;
+    grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
+    grid-template-areas:
+      "face name call chat"
+      "source source time owner"
+      "band band band band";
+    grid-template-rows: 44px 16px 38px;
+    align-content: space-between;
+    align-items: center;
+    column-gap: 12px;
+    padding: 14px 16px;
+    overflow: hidden;
+    border-radius: 22px;
+    background: var(--sx-surface);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in oklab, var(--sx-ink) 7%, transparent);
+  }
+
+  .ghostCard > i {
+    display: block;
+    height: 12px;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--sx-ink) 9%, transparent);
+  }
+
+  .ghostCard > [data-ghost="face"] {
+    grid-area: face;
+    width: 44px;
+    height: 44px;
+  }
+
+  .ghostCard > [data-ghost="name"] {
+    grid-area: name;
+    width: 62%;
+    height: 16px;
+  }
+
+  .ghostCard > [data-ghost="call"],
+  .ghostCard > [data-ghost="chat"] {
+    width: 44px;
+    height: 44px;
+  }
+
+  .ghostCard > [data-ghost="call"] {
+    grid-area: call;
+    background: color-mix(in oklab, var(--sx-tone-good) 22%, transparent);
+  }
+
+  .ghostCard > [data-ghost="chat"] {
+    grid-area: chat;
+    background: color-mix(in oklab, var(--sx-tone-good) 10%, transparent);
+  }
+
+  .ghostCard > [data-ghost="source"] {
+    grid-area: source;
+    width: 46%;
+  }
+
+  .ghostCard > [data-ghost="time"] {
+    display: none;
+  }
+
+  .ghostCard > [data-ghost="owner"] {
+    grid-area: owner;
+    justify-self: end;
+    width: 40px;
+  }
+
+  .ghostCard > [data-ghost="band"] {
+    grid-area: band;
+    height: 38px;
+    border-radius: 12px;
+    background: color-mix(in oklab, var(--sx-ink) 6%, transparent);
+  }
+
+  .ghostCard::after {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      105deg,
+      transparent 35%,
+      color-mix(in srgb, white 7%, transparent) 50%,
+      transparent 65%
+    );
+    background-size: 260% 100%;
+    content: "";
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .listLoadingRow {
+      animation: ghost-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      animation-delay: calc(var(--ghost-i, 0) * 70ms);
+    }
+
+    .ghostCard::after {
+      animation: ghost-sweep 1.5s ease-in-out infinite;
+      animation-delay: calc(var(--ghost-i, 0) * 90ms);
+    }
+  }
+}
+
+@keyframes ghost-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+
+@keyframes ghost-sweep {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -30% 0;
+  }
+}
+
+/* WhatsApp on a lead card: no ring, just a bigger logo (owner, 15 Dec 2026),
+   still a 44 px target. */
+.leadFace .quickAct[data-channel="whatsapp"],
+.leadFace[data-compact] .leadQuick .quickAct[data-channel="whatsapp"] {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  color: var(--lx-success);
+}
+
+.leadFace .quickAct[data-channel="whatsapp"]::before,
+.leadFace .quickAct[data-channel="whatsapp"]::after {
+  display: none;
+}
+
+.leadFace .quickAct[data-channel="whatsapp"] > svg {
+  width: 32px;
+  height: 32px;
+}
+
+/* The seller's small face and name on one line, centred together, the face
+   no taller than the words (owner, 15 Dec 2026). */
+.leadOwnerWord,
+.leadLine
+  > .leadFace[data-compact]
+  .leadSub[data-aged]
+  .leadMeta
+  > .leadOwnerWord {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  line-height: var(--sx-leading-20);
+}
+
+.leadOwnerWord > .leadSep {
+  margin-right: -2px;
+}
+
+.leadOwnerWord > .ownerFace {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  margin: 0;
+  vertical-align: middle;
+  translate: none;
+}
+
+/* The seller's 16 px face: its letter small and dead centre, never touching
+   the circle's edge (owner, 15 Dec 2026). */
+.ownerFace > [class*="avatar"] {
+  display: grid;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  place-items: center;
+  font-size: min(var(--sx-text-2xs), 9px);
+  font-weight: 750;
+  letter-spacing: 0;
+  line-height: 1;
+  overflow: hidden;
+}
+
+/* The sort over the list: a small sort mark and the order's words, compact
+   (owner, 15 Dec 2026). */
+.sortWords {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sortWords > svg {
+  flex: none;
+  color: var(--sx-muted);
+}
+
+/* No dropdown arrow on the sort either: it opens when tapped (owner, 15 Dec
+   2026). */
+.listSort button > svg[class*="mark"] {
+  display: none;
+}
+
+/* Direct tabs on a phone (owner, live bench, 15 Dec 2026; Codex concept 1):
+   one tool row (Inbound | Cold, Filters, Sort & view, Chats) over the counted
+   tabs; the stage, day and tag picks, the sort and List | Table live in the
+   Filter sheet. */
+.sortViewButton {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sx-surface);
+  box-shadow: inset 0 0 0 1px var(--sx-line);
+  color: var(--sx-ink);
+  cursor: pointer;
+}
+
+.sheetPicks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+
+@media (max-width: 899.98px) {
+  .sideRow[data-direct-tabs] {
+    gap: 6px;
+  }
+
+  .sideRow[data-direct-tabs] > [data-sx-feature="leads_mode"] > * {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .sideRow[data-direct-tabs] > button,
+  .sideRow[data-direct-tabs] > a {
+    flex: none;
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* Phones, Direct tabs: nothing drops in between the tabs and the leads while
+   a list loads (owner, live bench, 15 Dec 2026: "a box sinks in below the
+   tabs and disrupts everything"). The "Syncing…" chip no longer opens a row
+   over the list, and the loading outline has no sort row any more. */
+@media (max-width: 899.98px) {
+  .listHead[data-bare] .syncChip {
+    display: none;
+  }
+
+  .listHead[data-bare]:not(:has(.selectToggle[aria-pressed="true"])):not(
+      :has(.listSort)
+    ) {
+    display: none;
+  }
+
+  .skeletonSort {
+    display: none;
+  }
+}
+
+/* WhatsApp's logo as large as the Call disc beside it (owner, 15 Dec 2026). */
+.leadFace .quickAct[data-channel="whatsapp"] > svg {
+  width: 44px;
+  height: 44px;
+}
+
+/* The phone's Filter sheet as one index, and Sort & view (Codex's "Filter
+   index", owner, 16 Dec 2026): two titled groups of rows on a soft card,
+   each row its tinted mark, its name, what is on and a chevron. */
+.filterIndex {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 8px;
+}
+
+.indexHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 6px 0;
+  color: var(--sx-muted);
+  font: var(--sx-text-badge);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.indexGroup {
+  overflow: clip;
+  border: 1px solid var(--sx-line);
+  border-radius: 20px;
+  background: var(--sx-surface);
+  box-shadow: 0 10px 24px -20px color-mix(in srgb, black 60%, transparent);
+}
+
+.indexRow {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: start;
+}
+
+.indexRow + .indexRow {
+  border-top: 1px solid var(--sx-line);
+}
+
+.indexRow:not(:has(button)) {
+  display: none;
+}
+
+.indexRow[data-nested] {
+  margin: 0 8px;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--sx-tone-good) 7%, transparent);
+}
+
+.indexRow[data-nested] + .indexRow[data-nested] {
+  border-top-color: transparent;
+}
+
+.indexIcon {
+  display: grid;
+  height: 52px;
+  place-items: center;
+  padding-left: 6px;
+  color: var(--sx-tone-good);
+}
+
+.indexIcon > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.indexRow > :not(.indexIcon) {
+  min-width: 0;
+}
+
+.indexRow [data-mode="inline"] > button {
+  padding-right: 14px;
+  border-bottom: 0;
+}
+
+.sortRow {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  gap: 14px;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  text-align: left;
+}
+
+.sortRow + .sortRow {
+  border-top: 1px solid var(--sx-line);
+}
+
+.sortRow[aria-checked="true"] {
+  color: var(--sx-tone-good);
+}
+
+.sortRadio {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  place-items: center;
+  border: 1.5px solid var(--sx-muted);
+  border-radius: 50%;
+}
+
+.sortRow[aria-checked="true"] .sortRadio {
+  border-color: var(--sx-tone-good);
+}
+
+.sortRow[aria-checked="true"] .sortRadio::after {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sx-tone-good);
+  content: "";
+}
+
+.sortLayout {
+  display: flex;
+  padding: 4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sortRow .sortRadio::after {
+    animation: sort-pick 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+}
+
+@keyframes sort-pick {
+  from {
+    scale: 0.2;
+  }
+}
