@@ -464,27 +464,32 @@ def _seed_populated_0032(engine: Engine) -> None:
                     expires_at=now + timedelta(hours=1),
                     retention_until=now + timedelta(days=30),
                 ),
-                ConversationRecording(
-                    id=recording_id,
-                    tenant_id=tenant_id,
-                    person_id=person_id,
-                    permission_id=permission_id,
-                    request_key="migration-rehearsal-recording",
-                    intent_sha256="e" * 64,
-                    source_sha256="f" * 64,
-                    source_bytes=1,
-                    content_type="audio/wav",
-                    source_revision=1,
-                    generation=1,
-                    state="ready",
-                    created_at=now,
-                ),
                 ConversationBudgetAccount(
                     scope_id=scope_id,
                     snapshot={"currency": "INR", "remaining": 100},
                     revision=1,
                 ),
             ]
+        )
+        database.flush()
+        # The 0032 schema predates later recording columns (e.g. 0176's brain4_auto_eligible),
+        # so the row is written with exactly the columns that schema has, not the current model.
+        database.execute(
+            insert(ConversationRecording.__table__).values(
+                id=recording_id,
+                tenant_id=tenant_id,
+                person_id=person_id,
+                permission_id=permission_id,
+                request_key="migration-rehearsal-recording",
+                intent_sha256="e" * 64,
+                source_sha256="f" * 64,
+                source_bytes=1,
+                content_type="audio/wav",
+                source_revision=1,
+                generation=1,
+                state="ready",
+                created_at=now,
+            )
         )
         database.flush()
         database.add(
