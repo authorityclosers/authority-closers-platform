@@ -83,14 +83,77 @@ it.each(CAPTURE_HEALTH_STATES)(
       host.querySelector(`[data-state="${state}"]`)?.textContent,
     ).toContain(`State: ${state}`);
     expect(host.textContent).toContain("3 consecutive calls");
+    // Marked as having no recorder, looking again is the step offered.
+    const repair =
+      state === "no_recorder" ? "Check recorder again" : "Choose folder";
     await act(async () =>
       [...host.querySelectorAll("button")]
-        .find((b) => b.textContent === "Choose folder")
+        .find((b) => b.textContent === repair)
         ?.click(),
     );
-    expect(fix).toHaveBeenCalledOnce();
+    if (state !== "no_recorder") expect(fix).toHaveBeenCalledOnce();
   },
 );
+it("never offers 'no recorder' once the phone shows one, and asks before marking", async () => {
+  const mark = vi.fn();
+  // Dipak's Xiaomi: recordings are found, so the choice is not offered.
+  await render(
+    <RecordingHealthView
+      health={{ ...health, lastFoundAt: 1200 }}
+      onFix={() => {}}
+      onNoRecorder={mark}
+    />,
+  );
+  expect(host.textContent).not.toContain("This phone has no recorder");
+  await render(
+    <RecordingHealthView
+      health={{ ...health, state: "ready", fix: "setup" }}
+      onFix={() => {}}
+      onNoRecorder={mark}
+    />,
+  );
+  expect(host.textContent).not.toContain("This phone has no recorder");
+  // Nothing seen yet: offered, but one tap only asks.
+  await render(
+    <RecordingHealthView
+      health={health}
+      onFix={() => {}}
+      onNoRecorder={mark}
+    />,
+  );
+  const tap = (label: string) =>
+    act(async () =>
+      [...host.querySelectorAll("button")]
+        .find((b) => b.textContent === label)
+        ?.click(),
+    );
+  await tap("This phone has no recorder");
+  expect(mark).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("Stop waiting for recordings");
+  await tap("Keep waiting");
+  expect(mark).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("This phone has no recorder");
+  await tap("This phone has no recorder");
+  await tap("Yes, no recorder");
+  expect(mark).toHaveBeenCalledExactlyOnceWith(true);
+});
+it("makes checking again the main step once marked", async () => {
+  const mark = vi.fn();
+  await render(
+    <RecordingHealthView
+      health={{ ...health, state: "no_recorder", fix: "manual" }}
+      onFix={() => {}}
+      onNoRecorder={mark}
+    />,
+  );
+  const again = [...host.querySelectorAll("button")].find(
+    (b) => b.textContent === "Check recorder again",
+  );
+  expect(again?.className).toContain("recPrimary");
+  expect(host.querySelector('a[href="/analysis/new"]')).not.toBeNull();
+  await act(async () => again?.click());
+  expect(mark).toHaveBeenCalledExactlyOnceWith(false);
+});
 it("does not claim ready when a reading is absent", async () => {
   await render(
     <RecordingHealthView
@@ -143,6 +206,11 @@ it("waits for durable no-recorder acknowledgement and offers manual attach", asy
   await act(async () =>
     [...host.querySelectorAll("button")]
       .find((b) => b.textContent === "This phone has no recorder")
+      ?.click(),
+  );
+  await act(async () =>
+    [...host.querySelectorAll("button")]
+      .find((b) => b.textContent === "Yes, no recorder")
       ?.click(),
   );
   expect(recordingHealth).toHaveBeenLastCalledWith(
