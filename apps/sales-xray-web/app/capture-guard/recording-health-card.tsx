@@ -41,6 +41,14 @@ export function RecordingHealthView({
   /** The phone has not answered yet. */
   checking?: boolean;
 }) {
+  // "This phone has no recorder" was a one-tap toggle, and three quick taps
+  // left a working MIUI recorder marked as missing (Dipak's Xiaomi, 15 Dec
+  // 2026). It is offered only while nothing shows a recorder (not ready, no
+  // recording ever found), and it asks once before marking.
+  const [asking, setAsking] = useState(false);
+  const marked = health?.state === "no_recorder";
+  const offerNoRecorder =
+    !!health && health.state !== "ready" && health.lastFoundAt === null;
   return (
     <section
       className={styles.recCard}
@@ -74,7 +82,53 @@ export function RecordingHealthView({
           </p>
         ) : null}
       </div>
-      {checking ? null : (
+      {checking ? null : marked ? (
+        // Marked: looking again is the main step; attaching by hand stays
+        // one quiet tap away (Dipak's Xiaomi, 15 Dec 2026).
+        <div className={styles.recActions}>
+          <Button
+            variant="ghost"
+            className={styles.recPrimary}
+            data-sx-feature="capture_guard_recording_health_card_check_again"
+            onClick={() => onNoRecorder(false)}
+          >
+            Check recorder again
+          </Button>
+          <Link
+            className={styles.recQuiet}
+            data-sx-feature="capture_guard_recording_health_card_attach_a"
+            href={newCallHref()}
+          >
+            Attach a recording
+          </Link>
+        </div>
+      ) : asking && offerNoRecorder ? (
+        <div className={styles.recActions} data-confirm="">
+          <p className={styles.recAsk}>
+            Stop waiting for recordings on this phone? You can attach recordings
+            by hand.
+          </p>
+          <Button
+            variant="ghost"
+            className={styles.recPrimary}
+            data-sx-feature="capture_guard_recording_health_card_no_recorder_confirm"
+            onClick={() => {
+              setAsking(false);
+              onNoRecorder(true);
+            }}
+          >
+            Yes, no recorder
+          </Button>
+          <Button
+            variant="ghost"
+            className={styles.recQuiet}
+            data-sx-feature="capture_guard_recording_health_card_no_recorder_keep"
+            onClick={() => setAsking(false)}
+          >
+            Keep waiting
+          </Button>
+        </div>
+      ) : (
         <div className={styles.recActions}>
           {health?.fix === "manual" ? (
             <Link
@@ -102,16 +156,16 @@ export function RecordingHealthView({
               {health?.fix === "folder" ? "Choose folder" : "Check recording"}
             </Button>
           )}
-          <Button
-            data-sx-feature="capture_guard_recording_health_card_no_recorder"
-            variant="ghost"
-            className={styles.recQuiet}
-            onClick={() => onNoRecorder(health?.state !== "no_recorder")}
-          >
-            {health?.state === "no_recorder"
-              ? "Check recorder again"
-              : "This phone has no recorder"}
-          </Button>
+          {offerNoRecorder ? (
+            <Button
+              variant="ghost"
+              className={styles.recQuiet}
+              data-sx-feature="capture_guard_recording_health_card_no_recorder"
+              onClick={() => setAsking(true)}
+            >
+              This phone has no recorder
+            </Button>
+          ) : null}
         </div>
       )}
     </section>

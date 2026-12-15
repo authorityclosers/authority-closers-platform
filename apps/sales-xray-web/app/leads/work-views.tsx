@@ -466,6 +466,21 @@ export function ViewTabs({
     const node = track.current;
     if (!node) return;
     const place = () => {
+      // On a phone the three tabs share one row and never cut a word or a
+      // count: when large system text makes them wider than the row, the
+      // whole row scales down evenly (Dipak's Xiaomi, 15 Dec 2026: "17 hota,
+      // 7 gayab hoto").
+      const list = node.querySelector<HTMLElement>('[role="tablist"]');
+      if (list) {
+        list.style.removeProperty("zoom");
+        const phone = window.matchMedia?.("(max-width: 599.98px)").matches;
+        const room = list.clientWidth;
+        const need = list.scrollWidth;
+        if (phone && room > 0 && need > room + 0.5)
+          list.style.zoom = String(
+            Math.max(0.6, Math.floor((room / need) * 1000) / 1000),
+          );
+      }
       const chosen = node.querySelector<HTMLElement>('[aria-selected="true"]');
       if (!chosen) return;
       const from = node.getBoundingClientRect();
@@ -475,9 +490,14 @@ export function ViewTabs({
       node.dataset.placed = "";
     };
     place();
+    // Web fonts arriving late widen the words; measure again once they land.
+    void document.fonts?.ready.then(place);
     if (typeof ResizeObserver === "undefined") return;
     const watch = new ResizeObserver(place);
     watch.observe(node);
+    node
+      .querySelectorAll<HTMLElement>('[role="tab"]')
+      .forEach((tab) => watch.observe(tab));
     return () => watch.disconnect();
   }, [value, counts]);
   return (
