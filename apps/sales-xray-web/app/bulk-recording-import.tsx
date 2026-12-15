@@ -225,6 +225,7 @@ export function BulkRecordingImport({
                 all={{ label: "Unassigned — wait for a member" }}
                 options={preview.members.map((member) => ({
                   key: member.personId,
+                  telemetryValue: "custom",
                   label: member.name,
                 }))}
                 onChange={(key) => {

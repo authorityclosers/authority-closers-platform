@@ -90,6 +90,7 @@ export function TemplateComposer({
           value={pickedKey || null}
           options={detail.templates.map((template) => ({
             key: keyOf(template),
+            telemetryValue: "custom",
             label: `${templateName(template.name)} (${template.language})`,
           }))}
           onChange={(key) => {

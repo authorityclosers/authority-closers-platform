@@ -350,7 +350,11 @@ function OlderList({ me }: { me: Me }) {
               Owner left the team
             </option>
             {people.map((person) => (
-              <option key={person.person_id} value={person.person_id}>
+              <option
+                key={person.person_id}
+                value={person.person_id}
+                data-sx-value="custom"
+              >
                 {person.name}
               </option>
             ))}
@@ -393,10 +397,14 @@ function OlderList({ me }: { me: Me }) {
                 <option
                   key={stage.key}
                   value={`${stage.key}:${group.key}`}
-                  data-sx-value={controlChoiceValue(
-                    ["new", "not_connected", "follow_up", "interested"],
-                    stage.kind,
-                  )}
+                  data-sx-value={
+                    stage.origin === "custom"
+                      ? "custom"
+                      : controlChoiceValue(
+                          ["new", "not_connected", "follow_up", "interested"],
+                          stage.kind,
+                        )
+                  }
                 >
                   {stage.label}
                 </option>

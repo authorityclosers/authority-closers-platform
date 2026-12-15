@@ -138,7 +138,11 @@ function CallerPicker({
                 : "Loading team…"}
           </option>
           {people?.map((person) => (
-            <option key={person.person_id} value={person.person_id}>
+            <option
+              key={person.person_id}
+              value={person.person_id}
+              data-sx-value="custom"
+            >
               {person.name}
             </option>
           ))}

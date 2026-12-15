@@ -97,7 +97,12 @@ export function trackControlClick(
       const current =
         interactive?.getAttribute("aria-checked") ??
         interactive?.getAttribute("aria-pressed");
-      if (kind === "toggle" && current && !code(control, "data-sx-value")) {
+      if (
+        kind === "toggle" &&
+        current &&
+        !code(interactive, "data-sx-value") &&
+        !code(control, "data-sx-value")
+      ) {
         track("sx.feature_used", {
           feature,
           screen,
@@ -105,7 +110,7 @@ export function trackControlClick(
           value: current === "true" ? "off" : "on",
         });
       } else {
-        report(control, screen, kind);
+        report(control, screen, kind, interactive ?? undefined);
       }
       return;
     }

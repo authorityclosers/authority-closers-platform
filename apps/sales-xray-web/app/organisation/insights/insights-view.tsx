@@ -484,10 +484,17 @@ function FilterBar({
             all={{ label: "Everyone" }}
             options={[
               ...(filters.person && !personName
-                ? [{ key: filters.person, label: "Selected person" }]
+                ? [
+                    {
+                      key: filters.person,
+                      telemetryValue: "custom" as const,
+                      label: "Selected person",
+                    },
+                  ]
                 : []),
               ...data.facets.people.map((person) => ({
                 key: person.key,
+                telemetryValue: "custom" as const,
                 label: person.name,
               })),
             ]}
@@ -504,10 +511,17 @@ function FilterBar({
               all={{ label: "All teams" }}
               options={[
                 ...(filters.team && !teamName
-                  ? [{ key: filters.team, label: "Selected team" }]
+                  ? [
+                      {
+                        key: filters.team,
+                        telemetryValue: "custom" as const,
+                        label: "Selected team",
+                      },
+                    ]
                   : []),
                 ...data.facets.teams.map((team) => ({
                   key: team.key,
+                  telemetryValue: "custom" as const,
                   label: team.name,
                 })),
               ]}

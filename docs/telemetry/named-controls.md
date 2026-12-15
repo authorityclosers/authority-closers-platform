@@ -4,15 +4,15 @@ Use `data-sx-feature="<screen>_<area>_<control>"` on the element a person operat
 
 ## Attribute API
 
-| Attribute         | Where to use it                                                                                                                                                                                                                                                      |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data-sx-feature` | On the button, link, input, form, dialog, sheet, menu or custom control. Shared Picker, Segmented, QueryTabs and Sheet accept the same prop.                                                                                                                         |
-| `data-sx-value`   | On an enum choice. For a native select, put it on each eligible option. The select’s own attribute is the fallback. Picker options expose their keys in the DOM, lowercased with characters outside `[a-z0-9_]` replaced by underscores and capped at 48 characters. |
-| `telemetryValues` | Give Picker, Segmented or QueryTabs a literal list of permitted keys or a literal map from option keys to telemetry codes. Picker uses this list or map for its managed change event. An unmatched key produces an event without a value.                            |
-| `data-sx-kind`    | Use `change` or `toggle` for custom choices, `more` on a Show more control and `submit` on a named submit button. Use `managed` when the control reports its change directly from a shared keyboard and pointer handler.                                             |
-| `data-sx-search`  | On a named search input. An optional numeric `data-sx-results` supplies the current query's result count once available.                                                                                                                                             |
-| `data-sx-clears`  | On an explicit clear button. Set it to the search input's feature name so it can report the clear and cancel pending search telemetry.                                                                                                                               |
-| `data-sx-overlay` | On a custom sheet or popup. Native dialogs and elements with dialog, alertdialog or menu roles are detected automatically when named.                                                                                                                                |
+| Attribute         | Where to use it                                                                                                                                                                                                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `data-sx-feature` | On the button, link, input, form, dialog, sheet, menu or custom control. Shared Picker, Segmented, QueryTabs and Sheet accept the same prop.                                                                                                                                                     |
+| `data-sx-value`   | On an enum choice. For a native select, put it on each eligible option. The select’s own attribute is the fallback. Picker exposes normalized keys for approved options. Set an option’s `telemetryValue` to `custom` for user-made choices. Picker also uses `custom` for unregistered options. |
+| `telemetryValues` | Give Picker, Segmented or QueryTabs a literal list of permitted keys or a literal map from option keys to telemetry codes. Picker uses this list or map for its managed change event. Picker sends `custom` for an unmatched option.                                                             |
+| `data-sx-kind`    | Use `change` or `toggle` for custom choices, `more` on a Show more control and `submit` on a named submit button. Use `managed` when the control reports its change directly from a shared keyboard and pointer handler.                                                                         |
+| `data-sx-search`  | On a named search input. An optional numeric `data-sx-results` supplies the current query's result count once available.                                                                                                                                                                         |
+| `data-sx-clears`  | On an explicit clear button. Set it to the search input's feature name so it can report the clear and cancel pending search telemetry.                                                                                                                                                           |
+| `data-sx-overlay` | On a custom sheet or popup. Native dialogs and elements with dialog, alertdialog or menu roles are detected automatically when named.                                                                                                                                                            |
 
 `sx.tap` continues to capture the role and viewport zone. `sx.feature_used` carries the control name and the event kind. Its other fields depend on the interaction.
 
@@ -31,7 +31,7 @@ Use `data-sx-feature="<screen>_<area>_<control>"` on the element a person operat
 
 ## Privacy and reporting
 
-Use code constants from the `feature_value` enum in the analytics lake contract. Person and workspace IDs, lead names, phone numbers, form values, message bodies and query text stay outside this telemetry. Dynamic selections such as people and templates can still report the control name and kind. Search reports bucket labels. The browser's static test checks telemetry value declarations and the server enforces the enum.
+Use code constants from the `feature_value` enum in the analytics lake contract. Person and workspace IDs, lead names, phone numbers, form values, message bodies and query text stay outside this telemetry. Dynamic selections such as people and templates report the code `custom`. Search reports bucket labels. The browser checks known value codes against the taxonomy. Intake records unknown named-control values and kinds as `other` before writing the journal or hot store. A rejected batch is retried as halves, with individual retries for a rejected half.
 
 The current consent, scrub, event admission and retention rules apply. Older clients can still send the original `feature` and `screen` payload. Hot rows store the optional enum as `payload.value`. The lake projects it as `feature_value` and preserves the existing numeric `value` for Web Vitals. Visible screen duration remains in `seen_ms` and scroll progress remains in `sx.scroll_depth`.
 
@@ -100,205 +100,205 @@ The screen headings describe where the control is defined. Shared controls repor
 
 ### App shell and navigation
 
-| Name                                               | Kind                                | Values                                                           |
-| -------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------- |
-| `shell_add_call`                                   | `tap`                               | —                                                                |
-| `shell_add_import`                                 | `tap`                               | —                                                                |
-| `shell_add_lead`                                   | `tap`                               | —                                                                |
-| `shell_add_sheet`                                  | `tap`, `open`, `close`              | —                                                                |
-| `shell_add_task`                                   | `tap`                               | —                                                                |
-| `shell_ask_deepak_activate`                        | `tap`                               | —                                                                |
-| `shell_ask_deepak_another_lead`                    | `tap`                               | —                                                                |
-| `shell_ask_deepak_coaching_open`                   | `tap`                               | —                                                                |
-| `shell_ask_deepak_open_the_report`                 | `tap`                               | —                                                                |
-| `shell_ask_deepak_search`                          | `tap`, `searched`, `search_cleared` | —                                                                |
-| `shell_ask_deepak_sheet`                           | `tap`, `open`, `close`              | —                                                                |
-| `shell_banner_close_settings`                      | `tap`                               | —                                                                |
-| `shell_banner_hide_live_data_banner`               | `tap`                               | —                                                                |
-| `shell_banner_preference`                          | `toggle`                            | `off`, `on`                                                      |
-| `shell_banner_sales_xray_open`                     | `tap`                               | —                                                                |
-| `shell_banner_settings`                            | `tap`                               | —                                                                |
-| `shell_banner_settings_dialog`                     | `open`, `close`                     | —                                                                |
-| `shell_brand_lockup_sales_x_ray_home`              | `tap`                               | —                                                                |
-| `shell_calm_add_lead`                              | `tap`                               | —                                                                |
-| `shell_calm_older_all`                             | `toggle`                            | `off`, `on`                                                      |
-| `shell_calm_older_archive`                         | `tap`                               | —                                                                |
-| `shell_calm_older_back_to_leads`                   | `tap`                               | —                                                                |
-| `shell_calm_older_bring_choice`                    | `change`                            | —                                                                |
-| `shell_calm_older_bring_who_should_call_sheet`     | `tap`, `open`, `close`              | —                                                                |
-| `shell_calm_older_clear`                           | `tap`                               | —                                                                |
-| `shell_calm_older_clear_filters`                   | `tap`                               | —                                                                |
-| `shell_calm_older_days`                            | `toggle`                            | `off`, `on`                                                      |
-| `shell_calm_older_days_before_a_lead`              | `change`                            | `days_14`, `days_30`, `days_60`, `days_90`, `never`              |
-| `shell_calm_older_enter`                           | `toggle`                            | `off`, `on`                                                      |
-| `shell_calm_older_lead_id`                         | `tap`                               | —                                                                |
-| `shell_calm_older_load_more`                       | `more`                              | —                                                                |
-| `shell_calm_older_owner`                           | `change`                            | `all`, `none`, `owner_left`                                      |
-| `shell_calm_older_search`                          | `tap`, `searched`, `search_cleared` | —                                                                |
-| `shell_calm_older_see_them`                        | `tap`                               | —                                                                |
-| `shell_calm_older_select_all_shown_leads`          | `toggle`                            | `off`, `on`                                                      |
-| `shell_calm_older_sheet`                           | `tap`                               | —                                                                |
-| `shell_calm_older_source`                          | `change`                            | `all`, `csv`, `manual`, `meta`, `referral`, `sheet`, `webhook`   |
-| `shell_calm_older_stage`                           | `change`                            | `all`, `follow_up`, `interested`, `new`, `not_connected`         |
-| `shell_calm_older_try_again`                       | `tap`                               | —                                                                |
-| `shell_calm_older_undo`                            | `tap`                               | —                                                                |
-| `shell_calm_older_view_setting`                    | `tap`                               | —                                                                |
-| `shell_calm_rail`                                  | `tap`                               | —                                                                |
-| `shell_calm_rail_click`                            | `tap`                               | —                                                                |
-| `shell_calm_rail_foot`                             | `tap`                               | —                                                                |
-| `shell_calm_rail_help`                             | `tap`                               | —                                                                |
-| `shell_calm_setup_guide`                           | `tap`                               | —                                                                |
-| `shell_command_result_open`                        | `change`                            | `actions`, `calls`, `leads`, `navigation`, `reports`, `settings` |
-| `shell_command_result_quick_action`                | `tap`                               | —                                                                |
-| `shell_command_search`                             | `tap`, `searched`, `search_cleared` | —                                                                |
-| `shell_command_search_clear`                       | `tap`                               | —                                                                |
-| `shell_command_sheet`                              | `tap`, `open`, `close`              | —                                                                |
-| `shell_create_create_organisation`                 | `submit`                            | —                                                                |
-| `shell_create_organisation_cancel`                 | `tap`                               | —                                                                |
-| `shell_create_organisation_create_an_organisation` | `tap`, `open`, `close`              | —                                                                |
-| `shell_create_organisation_name`                   | `tap`                               | —                                                                |
-| `shell_error_found_go_back`                        | `tap`                               | —                                                                |
-| `shell_error_found_go_to_home`                     | `tap`                               | —                                                                |
-| `shell_error_global_reload_the_app`                | `tap`                               | —                                                                |
-| `shell_error_global_try_again`                     | `tap`                               | —                                                                |
-| `shell_error_main_back_to_home`                    | `tap`                               | —                                                                |
-| `shell_error_main_ring_again`                      | `tap`                               | —                                                                |
-| `shell_guide_overlay_close_guide`                  | `tap`                               | —                                                                |
-| `shell_guide_overlay_link_open`                    | `tap`                               | —                                                                |
-| `shell_guide_overlay_next`                         | `tap`                               | —                                                                |
-| `shell_guide_overlay_previous_guide_step`          | `tap`                               | —                                                                |
-| `shell_guide_overlay_skip_guide`                   | `tap`                               | —                                                                |
-| `shell_help_menu_email_the_ac_team`                | `tap`                               | —                                                                |
-| `shell_help_menu_help`                             | `tap`                               | —                                                                |
-| `shell_help_menu_privacy`                          | `tap`                               | —                                                                |
-| `shell_help_menu_terms`                            | `tap`                               | —                                                                |
-| `shell_inbox_app_add`                              | `tap`                               | —                                                                |
-| `shell_inbox_app_discard`                          | `tap`                               | —                                                                |
-| `shell_layout_choice_back_to_classic`              | `tap`                               | —                                                                |
-| `shell_layout_personal_select`                     | `change`                            | `calm`, `classic`                                                |
-| `shell_layout_team_select`                         | `change`                            | `calm`, `choose`, `classic`                                      |
-| `shell_lightbox_account_and_log_out`               | `tap`                               | —                                                                |
-| `shell_lightbox_add_a_lead_a`                      | `tap`                               | —                                                                |
-| `shell_lightbox_area`                              | `tap`                               | —                                                                |
-| `shell_lightbox_ask_dipak`                         | `tap`                               | —                                                                |
-| `shell_lightbox_calls_open`                        | `tap`                               | —                                                                |
-| `shell_lightbox_chats_open`                        | `tap`                               | —                                                                |
-| `shell_lightbox_command_open`                      | `tap`                               | —                                                                |
-| `shell_lightbox_growth`                            | `tap`                               | —                                                                |
-| `shell_lightbox_home`                              | `tap`                               | —                                                                |
-| `shell_lightbox_leads`                             | `tap`                               | —                                                                |
-| `shell_lightbox_link_open`                         | `tap`                               | —                                                                |
-| `shell_lightbox_new_analysis`                      | `tap`                               | —                                                                |
-| `shell_lightbox_open_account`                      | `tap`                               | —                                                                |
-| `shell_lightbox_organisation_settings`             | `tap`                               | —                                                                |
-| `shell_lightbox_panel_new`                         | `tap`                               | —                                                                |
-| `shell_lightbox_place`                             | `tap`                               | —                                                                |
-| `shell_lightbox_place_sub`                         | `tap`                               | —                                                                |
-| `shell_lightbox_recents`                           | `tap`                               | —                                                                |
-| `shell_lightbox_search`                            | `tap`                               | —                                                                |
-| `shell_lightbox_settings`                          | `tap`                               | —                                                                |
-| `shell_lightbox_sign_in`                           | `tap`                               | —                                                                |
-| `shell_lightbox_skip_to_workspace`                 | `tap`                               | —                                                                |
-| `shell_lightbox_switch_to_personal`                | `tap`                               | —                                                                |
-| `shell_lightbox_toggle_collapsed`                  | `tap`                               | —                                                                |
-| `shell_lightbox_view_all_calls`                    | `tap`                               | —                                                                |
-| `shell_lightbox_workspace_sheet`                   | `tap`, `open`, `close`              | —                                                                |
-| `shell_lightbox_workspace_sheet_open`              | `tap`                               | —                                                                |
-| `shell_link_link_open`                             | `tap`                               | —                                                                |
-| `shell_missed_alert_allow`                         | `tap`                               | —                                                                |
-| `shell_missed_alert_close`                         | `tap`                               | —                                                                |
-| `shell_missed_alert_open_it`                       | `tap`                               | —                                                                |
-| `shell_missed_alert_open_settings`                 | `tap`                               | —                                                                |
-| `shell_missed_alert_scrim_dialog`                  | `open`, `close`                     | —                                                                |
-| `shell_missed_alert_skip_for_now`                  | `tap`                               | —                                                                |
-| `shell_missed_alert_turn_on_alerts`                | `tap`                               | —                                                                |
-| `shell_notice_center_close`                        | `tap`                               | —                                                                |
-| `shell_notice_center_copied`                       | `tap`                               | —                                                                |
-| `shell_notice_center_dismiss`                      | `tap`                               | —                                                                |
-| `shell_notice_center_expanded`                     | `tap`                               | —                                                                |
-| `shell_notice_center_open`                         | `tap`                               | —                                                                |
-| `shell_notice_center_report`                       | `tap`                               | —                                                                |
-| `shell_notice_center_run`                          | `tap`                               | —                                                                |
-| `shell_notice_island_dismiss`                      | `close`                             | —                                                                |
-| `shell_older_bulk_restore`                         | `tap`                               | —                                                                |
-| `shell_older_detail_restore`                       | `tap`                               | —                                                                |
-| `shell_older_row_restore`                          | `tap`                               | —                                                                |
-| `shell_older_seller_confirm`                       | `tap`                               | —                                                                |
-| `shell_profile_menu_calls_open`                    | `tap`                               | —                                                                |
-| `shell_profile_menu_edit_my_profile`               | `tap`                               | —                                                                |
-| `shell_profile_menu_email_the_ac_team`             | `tap`                               | —                                                                |
-| `shell_profile_menu_open`                          | `tap`                               | —                                                                |
-| `shell_profile_menu_pricing`                       | `tap`                               | —                                                                |
-| `shell_profile_menu_privacy`                       | `tap`                               | —                                                                |
-| `shell_profile_menu_profile_actions_dialog`        | `open`, `close`                     | —                                                                |
-| `shell_profile_menu_refunds`                       | `tap`                               | —                                                                |
-| `shell_profile_menu_report_a_problem`              | `tap`                               | —                                                                |
-| `shell_profile_menu_sales_xray_menu_theme`         | `change`                            | —                                                                |
-| `shell_profile_menu_settings`                      | `tap`                               | —                                                                |
-| `shell_profile_menu_show_the_report_button`        | `tap`                               | —                                                                |
-| `shell_profile_menu_sign_in`                       | `tap`                               | —                                                                |
-| `shell_profile_menu_sign_out`                      | `tap`                               | —                                                                |
-| `shell_profile_menu_terms`                         | `tap`                               | —                                                                |
-| `shell_quote_chip_play`                            | `tap`                               | —                                                                |
-| `shell_recent_call_item_call_name`                 | `tap`                               | —                                                                |
-| `shell_recent_call_item_confirming_delete`         | `tap`                               | —                                                                |
-| `shell_recent_call_item_copy_link`                 | `tap`                               | —                                                                |
-| `shell_recent_call_item_delete_call`               | `tap`                               | —                                                                |
-| `shell_recent_call_item_delete_this_call_and_menu` | `open`, `close`                     | —                                                                |
-| `shell_recent_call_item_keep`                      | `tap`                               | —                                                                |
-| `shell_recent_call_item_link_open`                 | `tap`                               | —                                                                |
-| `shell_recent_call_item_menu_open`                 | `tap`                               | —                                                                |
-| `shell_recent_call_item_open_in_new_tab`           | `tap`                               | —                                                                |
-| `shell_recent_call_item_rename`                    | `tap`                               | —                                                                |
-| `shell_recents_item_open`                          | `tap`                               | —                                                                |
-| `shell_section_item_open`                          | `tap`                               | —                                                                |
-| `shell_settings_account_menu_dialog`               | `open`, `close`                     | —                                                                |
-| `shell_settings_menu_calls_on_this_phone`          | `tap`                               | —                                                                |
-| `shell_settings_menu_click`                        | `tap`                               | —                                                                |
-| `shell_settings_menu_close`                        | `tap`                               | —                                                                |
-| `shell_settings_menu_organisation_open`            | `tap`                               | —                                                                |
-| `shell_settings_menu_phone_setup`                  | `tap`                               | —                                                                |
-| `shell_settings_menu_quick`                        | `tap`                               | —                                                                |
-| `shell_settings_menu_report_a_bug`                 | `tap`                               | —                                                                |
-| `shell_settings_menu_sign_out`                     | `tap`                               | —                                                                |
-| `shell_settings_menu_view`                         | `tap`                               | —                                                                |
-| `shell_settings_menu_who_gets_new_leads`           | `tap`                               | —                                                                |
-| `shell_settings_menu_you_sheet`                    | `tap`, `open`, `close`              | —                                                                |
-| `shell_signed_out_welcome_or_analyse_a_call`       | `tap`                               | —                                                                |
-| `shell_signed_out_welcome_sign_in`                 | `tap`                               | —                                                                |
-| `shell_theme_toggle`                               | `tap`                               | —                                                                |
-| `shell_toast_dismiss`                              | `tap`                               | —                                                                |
-| `shell_update_provider_not_now`                    | `tap`                               | —                                                                |
-| `shell_update_provider_open_google_play`           | `tap`                               | —                                                                |
-| `shell_updates_bell_filter`                        | `change`                            | `all`, `leads`, `other`, `reports`                               |
-| `shell_updates_bell_mark_all_read`                 | `tap`                               | —                                                                |
-| `shell_updates_bell_notifications`                 | `tap`                               | —                                                                |
-| `shell_updates_bell_notifications_sheet`           | `tap`, `open`, `close`              | —                                                                |
-| `shell_upload_indicator_analysis_open`             | `tap`                               | —                                                                |
-| `shell_upload_indicator_dismiss_upload_status`     | `tap`                               | —                                                                |
-| `shell_upload_indicator_open_call`                 | `tap`                               | —                                                                |
-| `shell_upload_indicator_open_intake`               | `tap`                               | —                                                                |
-| `shell_upload_reask_allow`                         | `tap`                               | —                                                                |
-| `shell_upload_reask_close`                         | `tap`                               | —                                                                |
-| `shell_upload_reask_open_it`                       | `tap`                               | —                                                                |
-| `shell_upload_reask_scrim_dialog`                  | `open`, `close`                     | —                                                                |
-| `shell_upload_reask_skip_for_now`                  | `tap`                               | —                                                                |
-| `shell_upload_reask_try_again`                     | `tap`                               | —                                                                |
-| `shell_upload_reask_turn_uploads_on`               | `tap`                               | —                                                                |
-| `shell_workspace_picker_activate`                  | `tap`                               | —                                                                |
-| `shell_workspace_picker_create_an_organisation`    | `tap`                               | —                                                                |
-| `shell_workspace_picker_current`                   | `tap`                               | —                                                                |
-| `shell_workspace_picker_join`                      | `tap`                               | —                                                                |
-| `shell_workspace_switcher_sign_in`                 | `tap`                               | —                                                                |
-| `shell_workspace_switcher_switch_account_menu`     | `open`, `close`                     | —                                                                |
-| `ui_call_lens_capsule`                             | `tap`                               | —                                                                |
-| `ui_didnt_load_try_again`                          | `tap`                               | —                                                                |
-| `ui_metric_card_link_open`                         | `tap`                               | —                                                                |
-| `ui_operational_panel`                             | `tap`                               | —                                                                |
-| `ui_picker_close`                                  | `tap`                               | —                                                                |
-| `ui_picker_root`                                   | `tap`                               | —                                                                |
-| `ui_section_boundary_try_again`                    | `tap`                               | —                                                                |
-| `workspace_no_access_main_switch_account`          | `tap`                               | —                                                                |
+| Name                                               | Kind                                | Values                                                             |
+| -------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------ |
+| `shell_add_call`                                   | `tap`                               | —                                                                  |
+| `shell_add_import`                                 | `tap`                               | —                                                                  |
+| `shell_add_lead`                                   | `tap`                               | —                                                                  |
+| `shell_add_sheet`                                  | `tap`, `open`, `close`              | —                                                                  |
+| `shell_add_task`                                   | `tap`                               | —                                                                  |
+| `shell_ask_deepak_activate`                        | `tap`                               | —                                                                  |
+| `shell_ask_deepak_another_lead`                    | `tap`                               | —                                                                  |
+| `shell_ask_deepak_coaching_open`                   | `tap`                               | —                                                                  |
+| `shell_ask_deepak_open_the_report`                 | `tap`                               | —                                                                  |
+| `shell_ask_deepak_search`                          | `tap`, `searched`, `search_cleared` | —                                                                  |
+| `shell_ask_deepak_sheet`                           | `tap`, `open`, `close`              | —                                                                  |
+| `shell_banner_close_settings`                      | `tap`                               | —                                                                  |
+| `shell_banner_hide_live_data_banner`               | `tap`                               | —                                                                  |
+| `shell_banner_preference`                          | `toggle`                            | `off`, `on`                                                        |
+| `shell_banner_sales_xray_open`                     | `tap`                               | —                                                                  |
+| `shell_banner_settings`                            | `tap`                               | —                                                                  |
+| `shell_banner_settings_dialog`                     | `open`, `close`                     | —                                                                  |
+| `shell_brand_lockup_sales_x_ray_home`              | `tap`                               | —                                                                  |
+| `shell_calm_add_lead`                              | `tap`                               | —                                                                  |
+| `shell_calm_older_all`                             | `toggle`                            | `off`, `on`                                                        |
+| `shell_calm_older_archive`                         | `tap`                               | —                                                                  |
+| `shell_calm_older_back_to_leads`                   | `tap`                               | —                                                                  |
+| `shell_calm_older_bring_choice`                    | `change`                            | `custom`                                                           |
+| `shell_calm_older_bring_who_should_call_sheet`     | `tap`, `open`, `close`              | —                                                                  |
+| `shell_calm_older_clear`                           | `tap`                               | —                                                                  |
+| `shell_calm_older_clear_filters`                   | `tap`                               | —                                                                  |
+| `shell_calm_older_days`                            | `toggle`                            | `off`, `on`                                                        |
+| `shell_calm_older_days_before_a_lead`              | `change`                            | `days_14`, `days_30`, `days_60`, `days_90`, `never`                |
+| `shell_calm_older_enter`                           | `toggle`                            | `off`, `on`                                                        |
+| `shell_calm_older_lead_id`                         | `tap`                               | —                                                                  |
+| `shell_calm_older_load_more`                       | `more`                              | —                                                                  |
+| `shell_calm_older_owner`                           | `change`                            | `all`, `none`, `owner_left`, `custom`                              |
+| `shell_calm_older_search`                          | `tap`, `searched`, `search_cleared` | —                                                                  |
+| `shell_calm_older_see_them`                        | `tap`                               | —                                                                  |
+| `shell_calm_older_select_all_shown_leads`          | `toggle`                            | `off`, `on`                                                        |
+| `shell_calm_older_sheet`                           | `tap`                               | —                                                                  |
+| `shell_calm_older_source`                          | `change`                            | `all`, `csv`, `manual`, `meta`, `referral`, `sheet`, `webhook`     |
+| `shell_calm_older_stage`                           | `change`                            | `all`, `follow_up`, `interested`, `new`, `not_connected`, `custom` |
+| `shell_calm_older_try_again`                       | `tap`                               | —                                                                  |
+| `shell_calm_older_undo`                            | `tap`                               | —                                                                  |
+| `shell_calm_older_view_setting`                    | `tap`                               | —                                                                  |
+| `shell_calm_rail`                                  | `tap`                               | —                                                                  |
+| `shell_calm_rail_click`                            | `tap`                               | —                                                                  |
+| `shell_calm_rail_foot`                             | `tap`                               | —                                                                  |
+| `shell_calm_rail_help`                             | `tap`                               | —                                                                  |
+| `shell_calm_setup_guide`                           | `tap`                               | —                                                                  |
+| `shell_command_result_open`                        | `change`                            | `actions`, `calls`, `leads`, `navigation`, `reports`, `settings`   |
+| `shell_command_result_quick_action`                | `tap`                               | —                                                                  |
+| `shell_command_search`                             | `tap`, `searched`, `search_cleared` | —                                                                  |
+| `shell_command_search_clear`                       | `tap`                               | —                                                                  |
+| `shell_command_sheet`                              | `tap`, `open`, `close`              | —                                                                  |
+| `shell_create_create_organisation`                 | `submit`                            | —                                                                  |
+| `shell_create_organisation_cancel`                 | `tap`                               | —                                                                  |
+| `shell_create_organisation_create_an_organisation` | `tap`, `open`, `close`              | —                                                                  |
+| `shell_create_organisation_name`                   | `tap`                               | —                                                                  |
+| `shell_error_found_go_back`                        | `tap`                               | —                                                                  |
+| `shell_error_found_go_to_home`                     | `tap`                               | —                                                                  |
+| `shell_error_global_reload_the_app`                | `tap`                               | —                                                                  |
+| `shell_error_global_try_again`                     | `tap`                               | —                                                                  |
+| `shell_error_main_back_to_home`                    | `tap`                               | —                                                                  |
+| `shell_error_main_ring_again`                      | `tap`                               | —                                                                  |
+| `shell_guide_overlay_close_guide`                  | `tap`                               | —                                                                  |
+| `shell_guide_overlay_link_open`                    | `tap`                               | —                                                                  |
+| `shell_guide_overlay_next`                         | `tap`                               | —                                                                  |
+| `shell_guide_overlay_previous_guide_step`          | `tap`                               | —                                                                  |
+| `shell_guide_overlay_skip_guide`                   | `tap`                               | —                                                                  |
+| `shell_help_menu_email_the_ac_team`                | `tap`                               | —                                                                  |
+| `shell_help_menu_help`                             | `tap`                               | —                                                                  |
+| `shell_help_menu_privacy`                          | `tap`                               | —                                                                  |
+| `shell_help_menu_terms`                            | `tap`                               | —                                                                  |
+| `shell_inbox_app_add`                              | `tap`                               | —                                                                  |
+| `shell_inbox_app_discard`                          | `tap`                               | —                                                                  |
+| `shell_layout_choice_back_to_classic`              | `tap`                               | —                                                                  |
+| `shell_layout_personal_select`                     | `change`                            | `calm`, `classic`                                                  |
+| `shell_layout_team_select`                         | `change`                            | `calm`, `choose`, `classic`                                        |
+| `shell_lightbox_account_and_log_out`               | `tap`                               | —                                                                  |
+| `shell_lightbox_add_a_lead_a`                      | `tap`                               | —                                                                  |
+| `shell_lightbox_area`                              | `tap`                               | —                                                                  |
+| `shell_lightbox_ask_dipak`                         | `tap`                               | —                                                                  |
+| `shell_lightbox_calls_open`                        | `tap`                               | —                                                                  |
+| `shell_lightbox_chats_open`                        | `tap`                               | —                                                                  |
+| `shell_lightbox_command_open`                      | `tap`                               | —                                                                  |
+| `shell_lightbox_growth`                            | `tap`                               | —                                                                  |
+| `shell_lightbox_home`                              | `tap`                               | —                                                                  |
+| `shell_lightbox_leads`                             | `tap`                               | —                                                                  |
+| `shell_lightbox_link_open`                         | `tap`                               | —                                                                  |
+| `shell_lightbox_new_analysis`                      | `tap`                               | —                                                                  |
+| `shell_lightbox_open_account`                      | `tap`                               | —                                                                  |
+| `shell_lightbox_organisation_settings`             | `tap`                               | —                                                                  |
+| `shell_lightbox_panel_new`                         | `tap`                               | —                                                                  |
+| `shell_lightbox_place`                             | `tap`                               | —                                                                  |
+| `shell_lightbox_place_sub`                         | `tap`                               | —                                                                  |
+| `shell_lightbox_recents`                           | `tap`                               | —                                                                  |
+| `shell_lightbox_search`                            | `tap`                               | —                                                                  |
+| `shell_lightbox_settings`                          | `tap`                               | —                                                                  |
+| `shell_lightbox_sign_in`                           | `tap`                               | —                                                                  |
+| `shell_lightbox_skip_to_workspace`                 | `tap`                               | —                                                                  |
+| `shell_lightbox_switch_to_personal`                | `tap`                               | —                                                                  |
+| `shell_lightbox_toggle_collapsed`                  | `tap`                               | —                                                                  |
+| `shell_lightbox_view_all_calls`                    | `tap`                               | —                                                                  |
+| `shell_lightbox_workspace_sheet`                   | `tap`, `open`, `close`              | —                                                                  |
+| `shell_lightbox_workspace_sheet_open`              | `tap`                               | —                                                                  |
+| `shell_link_link_open`                             | `tap`                               | —                                                                  |
+| `shell_missed_alert_allow`                         | `tap`                               | —                                                                  |
+| `shell_missed_alert_close`                         | `tap`                               | —                                                                  |
+| `shell_missed_alert_open_it`                       | `tap`                               | —                                                                  |
+| `shell_missed_alert_open_settings`                 | `tap`                               | —                                                                  |
+| `shell_missed_alert_scrim_dialog`                  | `open`, `close`                     | —                                                                  |
+| `shell_missed_alert_skip_for_now`                  | `tap`                               | —                                                                  |
+| `shell_missed_alert_turn_on_alerts`                | `tap`                               | —                                                                  |
+| `shell_notice_center_close`                        | `tap`                               | —                                                                  |
+| `shell_notice_center_copied`                       | `tap`                               | —                                                                  |
+| `shell_notice_center_dismiss`                      | `tap`                               | —                                                                  |
+| `shell_notice_center_expanded`                     | `tap`                               | —                                                                  |
+| `shell_notice_center_open`                         | `tap`                               | —                                                                  |
+| `shell_notice_center_report`                       | `tap`                               | —                                                                  |
+| `shell_notice_center_run`                          | `tap`                               | —                                                                  |
+| `shell_notice_island_dismiss`                      | `close`                             | —                                                                  |
+| `shell_older_bulk_restore`                         | `tap`                               | —                                                                  |
+| `shell_older_detail_restore`                       | `tap`                               | —                                                                  |
+| `shell_older_row_restore`                          | `tap`                               | —                                                                  |
+| `shell_older_seller_confirm`                       | `tap`                               | —                                                                  |
+| `shell_profile_menu_calls_open`                    | `tap`                               | —                                                                  |
+| `shell_profile_menu_edit_my_profile`               | `tap`                               | —                                                                  |
+| `shell_profile_menu_email_the_ac_team`             | `tap`                               | —                                                                  |
+| `shell_profile_menu_open`                          | `tap`                               | —                                                                  |
+| `shell_profile_menu_pricing`                       | `tap`                               | —                                                                  |
+| `shell_profile_menu_privacy`                       | `tap`                               | —                                                                  |
+| `shell_profile_menu_profile_actions_dialog`        | `open`, `close`                     | —                                                                  |
+| `shell_profile_menu_refunds`                       | `tap`                               | —                                                                  |
+| `shell_profile_menu_report_a_problem`              | `tap`                               | —                                                                  |
+| `shell_profile_menu_sales_xray_menu_theme`         | `change`                            | —                                                                  |
+| `shell_profile_menu_settings`                      | `tap`                               | —                                                                  |
+| `shell_profile_menu_show_the_report_button`        | `tap`                               | —                                                                  |
+| `shell_profile_menu_sign_in`                       | `tap`                               | —                                                                  |
+| `shell_profile_menu_sign_out`                      | `tap`                               | —                                                                  |
+| `shell_profile_menu_terms`                         | `tap`                               | —                                                                  |
+| `shell_quote_chip_play`                            | `tap`                               | —                                                                  |
+| `shell_recent_call_item_call_name`                 | `tap`                               | —                                                                  |
+| `shell_recent_call_item_confirming_delete`         | `tap`                               | —                                                                  |
+| `shell_recent_call_item_copy_link`                 | `tap`                               | —                                                                  |
+| `shell_recent_call_item_delete_call`               | `tap`                               | —                                                                  |
+| `shell_recent_call_item_delete_this_call_and_menu` | `open`, `close`                     | —                                                                  |
+| `shell_recent_call_item_keep`                      | `tap`                               | —                                                                  |
+| `shell_recent_call_item_link_open`                 | `tap`                               | —                                                                  |
+| `shell_recent_call_item_menu_open`                 | `tap`                               | —                                                                  |
+| `shell_recent_call_item_open_in_new_tab`           | `tap`                               | —                                                                  |
+| `shell_recent_call_item_rename`                    | `tap`                               | —                                                                  |
+| `shell_recents_item_open`                          | `tap`                               | —                                                                  |
+| `shell_section_item_open`                          | `tap`                               | —                                                                  |
+| `shell_settings_account_menu_dialog`               | `open`, `close`                     | —                                                                  |
+| `shell_settings_menu_calls_on_this_phone`          | `tap`                               | —                                                                  |
+| `shell_settings_menu_click`                        | `tap`                               | —                                                                  |
+| `shell_settings_menu_close`                        | `tap`                               | —                                                                  |
+| `shell_settings_menu_organisation_open`            | `tap`                               | —                                                                  |
+| `shell_settings_menu_phone_setup`                  | `tap`                               | —                                                                  |
+| `shell_settings_menu_quick`                        | `tap`                               | —                                                                  |
+| `shell_settings_menu_report_a_bug`                 | `tap`                               | —                                                                  |
+| `shell_settings_menu_sign_out`                     | `tap`                               | —                                                                  |
+| `shell_settings_menu_view`                         | `tap`                               | —                                                                  |
+| `shell_settings_menu_who_gets_new_leads`           | `tap`                               | —                                                                  |
+| `shell_settings_menu_you_sheet`                    | `tap`, `open`, `close`              | —                                                                  |
+| `shell_signed_out_welcome_or_analyse_a_call`       | `tap`                               | —                                                                  |
+| `shell_signed_out_welcome_sign_in`                 | `tap`                               | —                                                                  |
+| `shell_theme_toggle`                               | `tap`                               | —                                                                  |
+| `shell_toast_dismiss`                              | `tap`                               | —                                                                  |
+| `shell_update_provider_not_now`                    | `tap`                               | —                                                                  |
+| `shell_update_provider_open_google_play`           | `tap`                               | —                                                                  |
+| `shell_updates_bell_filter`                        | `change`                            | `all`, `leads`, `other`, `reports`                                 |
+| `shell_updates_bell_mark_all_read`                 | `tap`                               | —                                                                  |
+| `shell_updates_bell_notifications`                 | `tap`                               | —                                                                  |
+| `shell_updates_bell_notifications_sheet`           | `tap`, `open`, `close`              | —                                                                  |
+| `shell_upload_indicator_analysis_open`             | `tap`                               | —                                                                  |
+| `shell_upload_indicator_dismiss_upload_status`     | `tap`                               | —                                                                  |
+| `shell_upload_indicator_open_call`                 | `tap`                               | —                                                                  |
+| `shell_upload_indicator_open_intake`               | `tap`                               | —                                                                  |
+| `shell_upload_reask_allow`                         | `tap`                               | —                                                                  |
+| `shell_upload_reask_close`                         | `tap`                               | —                                                                  |
+| `shell_upload_reask_open_it`                       | `tap`                               | —                                                                  |
+| `shell_upload_reask_scrim_dialog`                  | `open`, `close`                     | —                                                                  |
+| `shell_upload_reask_skip_for_now`                  | `tap`                               | —                                                                  |
+| `shell_upload_reask_try_again`                     | `tap`                               | —                                                                  |
+| `shell_upload_reask_turn_uploads_on`               | `tap`                               | —                                                                  |
+| `shell_workspace_picker_activate`                  | `tap`                               | `custom`                                                           |
+| `shell_workspace_picker_create_an_organisation`    | `tap`                               | —                                                                  |
+| `shell_workspace_picker_current`                   | `tap`                               | `custom`                                                           |
+| `shell_workspace_picker_join`                      | `tap`                               | `custom`                                                           |
+| `shell_workspace_switcher_sign_in`                 | `tap`                               | —                                                                  |
+| `shell_workspace_switcher_switch_account_menu`     | `open`, `close`                     | —                                                                  |
+| `ui_call_lens_capsule`                             | `tap`                               | —                                                                  |
+| `ui_didnt_load_try_again`                          | `tap`                               | —                                                                  |
+| `ui_metric_card_link_open`                         | `tap`                               | —                                                                  |
+| `ui_operational_panel`                             | `tap`                               | —                                                                  |
+| `ui_picker_close`                                  | `tap`                               | —                                                                  |
+| `ui_picker_root`                                   | `tap`                               | —                                                                  |
+| `ui_section_boundary_try_again`                    | `tap`                               | —                                                                  |
+| `workspace_no_access_main_switch_account`          | `tap`                               | —                                                                  |
 
 ### Apps and devices
 
@@ -527,7 +527,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `bulk_recording_import_item_actions_try_again` | `tap`                            | —                             |
 | `bulk_recording_import_main_begin`             | `tap`                            | —                             |
 | `bulk_recording_import_main_consent`           | `toggle`                         | `off`, `on`                   |
-| `bulk_recording_import_main_folders`           | `tap`, `change`, `open`, `close` | —                             |
+| `bulk_recording_import_main_folders`           | `tap`, `change`, `open`, `close` | `custom`                      |
 | `bulk_recording_import_main_pause`             | `tap`                            | —                             |
 | `call_engine_facts_cancel`                     | `tap`                            | —                             |
 | `call_engine_facts_change`                     | `tap`                            | —                             |
@@ -833,7 +833,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `chats_template_composer_how_they_agreed` | `tap`                               | —                                           |
 | `chats_template_composer_save`            | `tap`                               | —                                           |
 | `chats_template_composer_send`            | `tap`                               | —                                           |
-| `chats_template_composer_template`        | `tap`, `change`, `open`, `close`    | —                                           |
+| `chats_template_composer_template`        | `tap`, `change`, `open`, `close`    | `custom`                                    |
 | `chats_template_composer_values`          | `tap`                               | —                                           |
 | `chats_thread_back_to_chats`              | `tap`                               | —                                           |
 | `chats_thread_lead`                       | `toggle`                            | `off`, `on`                                 |
@@ -1130,7 +1130,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `home_smart_counter`                              | `tap`                  | —                                                                  |
 | `home_smart_link_open`                            | `tap`                  | —                                                                  |
 | `home_stuck_funnel_leads_open`                    | `tap`                  | —                                                                  |
-| `home_stuck_funnel_pipeline`                      | `change`               | `cold`, `inbound`, `main`                                          |
+| `home_stuck_funnel_pipeline`                      | `change`               | `custom`                                                           |
 | `home_swipe_later_time`                           | `change`               | `evening`, `hour`, `morning`, `week`                               |
 | `home_task_lead_open`                             | `tap`                  | —                                                                  |
 | `home_task_open`                                  | `tap`                  | —                                                                  |
@@ -1279,7 +1279,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `org_integrations_disconnect`                      | `tap`                               | —                                                                        |
 | `org_integrations_events`                          | `toggle`                            | `off`, `on`                                                              |
 | `org_integrations_expires`                         | `tap`, `change`, `open`, `close`    | `days_30`, `days_365`, `days_90`, `never`                                |
-| `org_integrations_facts_for_quotes`                | `tap`, `change`, `open`, `close`    | —                                                                        |
+| `org_integrations_facts_for_quotes`                | `tap`, `change`, `open`, `close`    | `custom`                                                                 |
 | `org_integrations_for_example_our_crm`             | `tap`                               | —                                                                        |
 | `org_integrations_i_have_saved_it`                 | `tap`                               | —                                                                        |
 | `org_integrations_keep_it`                         | `tap`                               | —                                                                        |
@@ -1433,13 +1433,13 @@ The screen headings describe where the control is defined. Shared controls repor
 | `org_setup_message_senders_add_a_message_sender`   | `tap`, `open`, `close`              | —                                                                        |
 | `org_setup_message_senders_add_a_sender`           | `tap`                               | —                                                                        |
 | `org_setup_message_senders_an_automation`          | `change`                            | `automation`, `person_tool`                                              |
-| `org_setup_message_senders_api_key`                | `change`                            | —                                                                        |
+| `org_setup_message_senders_api_key`                | `change`                            | `custom`                                                                 |
 | `org_setup_message_senders_channels`               | `toggle`                            | `email`, `sms`, `whatsapp`                                               |
 | `org_setup_message_senders_details`                | `tap`                               | —                                                                        |
 | `org_setup_message_senders_follow_up_engine`       | `tap`                               | —                                                                        |
 | `org_setup_message_senders_hold_the_send`          | `change`                            | `hold`                                                                   |
 | `org_setup_message_senders_log_and_advise`         | `change`                            | `advise`                                                                 |
-| `org_setup_message_senders_pick_a_person`          | `change`                            | —                                                                        |
+| `org_setup_message_senders_pick_a_person`          | `change`                            | `custom`                                                                 |
 | `org_setup_message_senders_try_again`              | `tap`                               | —                                                                        |
 | `org_setup_meta_accounts_add_pages`                | `tap`                               | —                                                                        |
 | `org_setup_meta_accounts_bring`                    | `tap`                               | —                                                                        |
@@ -1492,7 +1492,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `org_setup_stage_editor_swatch`                    | `toggle`                            | `off`, `on`                                                              |
 | `org_setup_stage_editor_use_recommended_sheet`     | `tap`, `open`, `close`              | —                                                                        |
 | `org_setup_stages_ad_platforms`                    | `tap`                               | —                                                                        |
-| `org_setup_stages_stage_list`                      | `tap`, `change`, `open`, `close`    | `cold`, `inbound`, `main`                                                |
+| `org_setup_stages_stage_list`                      | `tap`, `change`, `open`, `close`    | `custom`                                                                 |
 | `org_setup_stages_try_loading_stages_again`        | `tap`                               | —                                                                        |
 | `org_setup_work_hours_clear`                       | `tap`                               | —                                                                        |
 | `org_setup_work_hours_enter`                       | `toggle`, `tap`                     | `off`, `on`                                                              |
@@ -1541,7 +1541,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `org_insights_outcomes_calls`               | `tap`                               | —                                                                                  |
 | `org_insights_outcomes_view_matching_calls` | `tap`                               | —                                                                                  |
 | `org_insights_period`                       | `change`                            | `all`, `days_30`, `days_90`, `year_1`                                              |
-| `org_insights_person`                       | `tap`, `change`, `open`, `close`    | `all`                                                                              |
+| `org_insights_person`                       | `tap`, `change`, `open`, `close`    | `all`, `custom`                                                                    |
 | `org_insights_person_open`                  | `tap`                               | —                                                                                  |
 | `org_insights_search`                       | `tap`, `searched`, `search_cleared` | —                                                                                  |
 | `org_insights_share_bucket_open`            | `tap`                               | —                                                                                  |
@@ -1550,7 +1550,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `org_insights_sign_in_open`                 | `tap`                               | —                                                                                  |
 | `org_insights_skeleton_try_again`           | `tap`                               | —                                                                                  |
 | `org_insights_skill_select`                 | `tap`                               | —                                                                                  |
-| `org_insights_team`                         | `tap`, `change`, `open`, `close`    | `all`                                                                              |
+| `org_insights_team`                         | `tap`, `change`, `open`, `close`    | `all`, `custom`                                                                    |
 | `org_insights_team_open`                    | `tap`                               | —                                                                                  |
 | `org_insights_view`                         | `change`                            | `calls`, `overview`, `people`                                                      |
 
@@ -1963,10 +1963,10 @@ The screen headings describe where the control is defined. Shared controls repor
 | `settings_connected_apps_activate`               | `submit`                            | —                                                                                                                   |
 | `settings_connected_apps_agreed`                 | `toggle`                            | `off`, `on`                                                                                                         |
 | `settings_connected_apps_choose`                 | `toggle`                            | `off`, `on`                                                                                                         |
-| `settings_connected_apps_choose_a_page`          | `tap`, `change`, `open`, `close`    | —                                                                                                                   |
+| `settings_connected_apps_choose_a_page`          | `tap`, `change`, `open`, `close`    | `custom`                                                                                                            |
 | `settings_connected_apps_disconnect`             | `tap`                               | —                                                                                                                   |
 | `settings_connected_apps_email_open`             | `tap`                               | —                                                                                                                   |
-| `settings_connected_apps_form_id`                | `tap`, `change`, `open`, `close`    | —                                                                                                                   |
+| `settings_connected_apps_form_id`                | `tap`, `change`, `open`, `close`    | `custom`                                                                                                            |
 | `settings_connected_apps_hi_what_does_the`       | `tap`                               | —                                                                                                                   |
 | `settings_connected_apps_hide_the_result`        | `tap`                               | —                                                                                                                   |
 | `settings_connected_apps_how_to_fix`             | `tap`                               | —                                                                                                                   |
@@ -1976,7 +1976,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `settings_connected_apps_option_91_98765_43210`  | `tap`                               | —                                                                                                                   |
 | `settings_connected_apps_reconnect`              | `tap`                               | —                                                                                                                   |
 | `settings_connected_apps_security_open`          | `tap`                               | —                                                                                                                   |
-| `settings_connected_apps_send_from`              | `tap`, `change`, `open`, `close`    | —                                                                                                                   |
+| `settings_connected_apps_send_from`              | `tap`, `change`, `open`, `close`    | `custom`                                                                                                            |
 | `settings_connected_apps_sheet`                  | `tap`, `open`, `close`              | —                                                                                                                   |
 | `settings_connected_apps_show_all_apps`          | `tap`                               | —                                                                                                                   |
 | `settings_connected_apps_test`                   | `tap`                               | —                                                                                                                   |
@@ -1993,7 +1993,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `settings_email_lead_email_settings`             | `tap`                               | —                                                                                                                   |
 | `settings_email_lead_enter`                      | `tap`                               | —                                                                                                                   |
 | `settings_email_lead_evidence`                   | `tap`                               | —                                                                                                                   |
-| `settings_email_lead_mailbox`                    | `change`                            | —                                                                                                                   |
+| `settings_email_lead_mailbox`                    | `change`                            | `custom`                                                                                                            |
 | `settings_email_lead_older_email`                | `tap`                               | —                                                                                                                   |
 | `settings_email_lead_preview`                    | `tap`                               | —                                                                                                                   |
 | `settings_email_lead_queue_email`                | `submit`                            | —                                                                                                                   |
@@ -2002,15 +2002,15 @@ The screen headings describe where the control is defined. Shared controls repor
 | `settings_email_lead_refresh_status`             | `tap`                               | —                                                                                                                   |
 | `settings_email_lead_save_email_agreement`       | `submit`                            | —                                                                                                                   |
 | `settings_email_lead_subject`                    | `tap`                               | —                                                                                                                   |
-| `settings_email_lead_write_your_own_email`       | `change`                            | `manual`                                                                                                            |
+| `settings_email_lead_write_your_own_email`       | `change`                            | `manual`, `custom`                                                                                                  |
 | `settings_email_main_archive`                    | `tap`                               | —                                                                                                                   |
 | `settings_email_main_being_set_up`               | `tap`                               | —                                                                                                                   |
 | `settings_email_main_campaign_name`              | `tap`                               | —                                                                                                                   |
 | `settings_email_main_check_replies`              | `tap`                               | —                                                                                                                   |
-| `settings_email_main_choose_a_template`          | `change`                            | —                                                                                                                   |
+| `settings_email_main_choose_a_template`          | `change`                            | `custom`                                                                                                            |
 | `settings_email_main_choose_a_version_then`      | `change`                            | —                                                                                                                   |
 | `settings_email_main_chosen`                     | `toggle`                            | `off`, `on`                                                                                                         |
-| `settings_email_main_connect_a_mailbox_first`    | `change`                            | —                                                                                                                   |
+| `settings_email_main_connect_a_mailbox_first`    | `change`                            | `custom`                                                                                                            |
 | `settings_email_main_disconnect`                 | `tap`                               | —                                                                                                                   |
 | `settings_email_main_earlier_versions`           | `tap`                               | —                                                                                                                   |
 | `settings_email_main_edit_restore`               | `tap`                               | —                                                                                                                   |

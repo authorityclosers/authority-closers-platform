@@ -195,6 +195,7 @@ export function WorkspacePicker({
       {current ? (
         <button
           data-sx-feature="shell_workspace_picker_current"
+          data-sx-value="custom"
           type="button"
           className={styles.current}
           role={itemRole}
@@ -231,6 +232,7 @@ export function WorkspacePicker({
               return (
                 <button
                   data-sx-feature="shell_workspace_picker_activate"
+                  data-sx-value="custom"
                   key={workspace.tenant_id}
                   type="button"
                   role={itemRole}
@@ -282,6 +284,7 @@ export function WorkspacePicker({
           {invites.map((invite) => (
             <button
               data-sx-feature="shell_workspace_picker_join"
+              data-sx-value="custom"
               key={invite.inviteId}
               type="button"
               role={menu ? "menuitem" : undefined}

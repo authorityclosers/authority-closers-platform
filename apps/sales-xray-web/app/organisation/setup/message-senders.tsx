@@ -243,7 +243,7 @@ function AddSender({
             >
               <option value="">Pick a person</option>
               {people.map((item) => (
-                <option key={item.id} value={item.id}>
+                <option key={item.id} value={item.id} data-sx-value="custom">
                   {item.name}
                 </option>
               ))}
@@ -292,7 +292,7 @@ function AddSender({
               {keys === null ? "Loading keys…" : "Bind a key later"}
             </option>
             {(keys ?? []).map((item) => (
-              <option key={item.id} value={item.id}>
+              <option key={item.id} value={item.id} data-sx-value="custom">
                 {item.name} ({item.prefix}…)
               </option>
             ))}

@@ -140,6 +140,7 @@ function Owner({
                 <li key={rep.person_id}>
                   <button
                     data-sx-feature="chats_owner_assign"
+                    data-sx-value="custom"
                     type="button"
                     disabled={busy}
                     onClick={() => void move(rep.person_id)}

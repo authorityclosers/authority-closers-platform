@@ -14,6 +14,8 @@ import { sideScrollFades, useSideScroll } from "./side-scroll";
 
 export type CountTab<T extends string> = {
   key: T;
+  /** Mark a user-defined choice so its key stays out of telemetry. */
+  telemetryValue?: "custom";
   label: string;
   /** The tab's count once known; none while it is being counted. */
   count?: number | null;
@@ -44,6 +46,13 @@ export function CountTabs<T extends string>({
         {items.map((item) => (
           <button
             key={item.key}
+            data-sx-value={
+              item.telemetryValue ??
+              item.key
+                .toLowerCase()
+                .replace(/[^a-z0-9_]/g, "_")
+                .slice(0, 48)
+            }
             type="button"
             role="tab"
             className={styles.tab}

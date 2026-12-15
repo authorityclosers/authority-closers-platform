@@ -379,11 +379,13 @@ it("normalizes option keys in the DOM and sends only approved choice values", as
         <Picker
           title="Choices"
           data-sx-feature="example_picker"
-          telemetryValues={{ [first]: "approved" }}
+          telemetryValues={{ [first]: "mine", [long]: "all", mine: "mine" }}
           value={null}
           options={[
             { key: first, label: "First" },
             { key: long, label: "Second" },
+            { key: "mine", label: "User-made", telemetryValue: "custom" },
+            { key: "Private.person@example.test", label: "Unlisted" },
           ]}
           all={{ label: "All" }}
           onChange={vi.fn()}
@@ -395,10 +397,12 @@ it("normalizes option keys in the DOM and sends only approved choice values", as
       "",
       "mixed_case_id___42",
       "a".repeat(48),
+      "custom",
+      "custom",
     ]);
     await act(async () => options()[1].click());
     await act(async () => button().click());
-    await act(async () => options()[2].click());
+    await act(async () => options()[3].click());
     expect(track.mock.calls).toEqual([
       [
         "sx.feature_used",
@@ -406,12 +410,17 @@ it("normalizes option keys in the DOM and sends only approved choice values", as
           feature: "example_picker",
           screen: "home",
           kind: "change",
-          value: "approved",
+          value: "mine",
         },
       ],
       [
         "sx.feature_used",
-        { feature: "example_picker", screen: "home", kind: "change" },
+        {
+          feature: "example_picker",
+          screen: "home",
+          kind: "change",
+          value: "custom",
+        },
       ],
     ]);
   } finally {

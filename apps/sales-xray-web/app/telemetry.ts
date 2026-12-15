@@ -95,6 +95,7 @@ export type SignInMethod =
 
 /** Every event and its payload. Add here first; the server lists what it takes. */
 export type FeatureKind =
+  | "other"
   | "tap"
   | "change"
   | "toggle"
@@ -1340,6 +1341,7 @@ export class TelemetryClient {
   private accepted: Promise<Set<string> | null> | null = null;
   /** The server's list once read (undefined until the read has ended). */
   private known: Set<string> | null | undefined = undefined;
+  private controlValues: Set<string> | undefined;
   /** Microsoft Clarity's project id from the same answer: only for a person the server records. */
   private replay: string | null = null;
   private replayListeners = new Set<(project: string) => void>();
@@ -1364,6 +1366,7 @@ export class TelemetryClient {
       this.retryAt = 0;
       this.accepted = null;
       this.known = undefined;
+      this.controlValues = undefined;
       this.replay = null;
       this.off = false;
       // Events from another session are never sent under this one.
@@ -1398,6 +1401,7 @@ export class TelemetryClient {
       if (context.link) values.link = context.link;
       if (context.appVersion) values.app_version = context.appVersion;
     }
+    if (name === "sx.feature_used") this.normalizeControlValue(values);
     if (!safePayload(values, WIDE_EVENTS[name])) return;
     const occurredAt = this.sender.now().toISOString();
     const detail = trailDetail(values);
@@ -1485,6 +1489,7 @@ export class TelemetryClient {
     this.queue = [];
     this.accepted = null;
     this.known = undefined;
+    this.controlValues = undefined;
     this.replay = null;
     this.off = false;
   }
@@ -1513,6 +1518,15 @@ export class TelemetryClient {
   }
 
   /** The events the server takes, or null (none: telemetry stays off). */
+  private normalizeControlValue(payload: Queued["payload"]) {
+    if (
+      typeof payload.value === "string" &&
+      this.controlValues &&
+      !this.controlValues.has(payload.value)
+    )
+      payload.value = "other";
+  }
+
   private taxonomy() {
     const generation = this.generation;
     const ask = () =>
@@ -1544,6 +1558,18 @@ export class TelemetryClient {
           typeof replay === "string" && /^[a-z0-9]{6,32}$/.test(replay)
             ? replay
             : null;
+        const codes: unknown = events.find(
+          (item) => item?.event_name === "sx.feature_used",
+        )?.allowed_values?.value;
+        this.controlValues =
+          Array.isArray(codes) &&
+          codes.every((code) => typeof code === "string")
+            ? new Set(codes)
+            : undefined;
+        // Events captured while the taxonomy was loading use the same enum.
+        for (const event of this.queue)
+          if (event.event_name === "sx.feature_used")
+            this.normalizeControlValue(event.payload);
         return new Set(
           events
             .map((item: unknown) =>
@@ -1625,36 +1651,69 @@ export class TelemetryClient {
         if (this.queue.length) void this.flush(true);
         return;
       }
-      const response = await this.sender.fetch("/v1/telemetry/events", {
-        method: "POST",
-        credentials: "same-origin",
-        cache: "no-store",
-        redirect: "error",
-        keepalive,
-        headers: {
-          accept: "application/json",
-          "content-type": "application/json",
-        },
-        body,
-      });
-      if (generation !== this.generation) return;
-      if (response.status === 429 || response.status >= 500) {
-        this.retry(batch);
-        return;
-      }
-      if (!response.ok) {
-        this.off = true;
-        this.queue = [];
-      } else {
-        this.retryCount = 0;
-        this.retryAt = 0;
-      }
+      await this.deliver(batch, keepalive, generation);
     } catch {
       if (generation !== this.generation) return;
       this.retry(batch);
       return;
     }
     if (this.queue.length) this.schedule();
+  }
+
+  private async deliver(
+    batch: Queued[],
+    keepalive: boolean,
+    generation: number,
+  ) {
+    const pending = [batch];
+    const retry: Queued[] = [];
+    while (pending.length && generation === this.generation && !this.off) {
+      const events = pending.shift()!;
+      let response: Response;
+      try {
+        response = await this.sender.fetch("/v1/telemetry/events", {
+          method: "POST",
+          credentials: "same-origin",
+          cache: "no-store",
+          redirect: "error",
+          keepalive,
+          headers: {
+            accept: "application/json",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ events }),
+        });
+      } catch {
+        retry.push(...events, ...pending.flat());
+        break;
+      }
+      if (generation !== this.generation) return;
+      if (response.ok) continue;
+      if (response.status === 422) {
+        if (events.length > 1) {
+          if (events === batch) {
+            const middle = Math.ceil(events.length / 2);
+            pending.unshift(events.slice(0, middle), events.slice(middle));
+          } else {
+            // Isolate just the members of a rejected half.
+            pending.unshift(...events.map((event) => [event]));
+          }
+        }
+        continue;
+      }
+      if (response.status === 429 || response.status >= 500) {
+        retry.push(...events, ...pending.flat());
+        break;
+      }
+      this.off = true;
+      this.queue = [];
+    }
+    if (generation !== this.generation || this.off) return;
+    if (retry.length) this.retry(retry);
+    else {
+      this.retryCount = 0;
+      this.retryAt = 0;
+    }
   }
 }
 

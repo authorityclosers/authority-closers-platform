@@ -482,7 +482,11 @@ export function EmailSettingsPanel() {
                       >
                         <option value="">Choose a version, then save</option>
                         {versions.map((item) => (
-                          <option key={item.version} value={item.version}>
+                          <option
+                            key={item.version}
+                            value={item.version}
+                            data-sx-value="custom"
+                          >
                             Version {item.version}
                           </option>
                         ))}
@@ -577,7 +581,11 @@ export function EmailSettingsPanel() {
                       >
                         <option value="">Choose a template</option>
                         {active.map((item) => (
-                          <option key={item.id} value={item.id}>
+                          <option
+                            key={item.id}
+                            value={item.id}
+                            data-sx-value="custom"
+                          >
                             {item.name} · version {item.version}
                           </option>
                         ))}
@@ -593,7 +601,11 @@ export function EmailSettingsPanel() {
                       >
                         <option value="">Connect a mailbox first</option>
                         {connected.map((item) => (
-                          <option key={item.id} value={item.address ?? ""}>
+                          <option
+                            key={item.id}
+                            value={item.address ?? ""}
+                            data-sx-value="custom"
+                          >
                             {item.address}
                           </option>
                         ))}

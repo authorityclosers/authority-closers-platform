@@ -204,7 +204,11 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                   onChange={(event) => setMailbox(event.target.value)}
                 >
                   {connected.map((item) => (
-                    <option value={item.id} key={item.id}>
+                    <option
+                      value={item.id}
+                      key={item.id}
+                      data-sx-value="custom"
+                    >
                       {item.address}
                     </option>
                   ))}
@@ -231,7 +235,11 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                     Write your own email
                   </option>
                   {templates.map((item) => (
-                    <option value={item.id} key={item.id}>
+                    <option
+                      value={item.id}
+                      key={item.id}
+                      data-sx-value="custom"
+                    >
                       {item.name}
                     </option>
                   ))}

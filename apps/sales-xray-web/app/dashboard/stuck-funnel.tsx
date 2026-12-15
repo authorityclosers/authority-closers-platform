@@ -213,12 +213,12 @@ export function StuckFunnel({
       {several(pipes) && inPipeline ? (
         <Segmented
           data-sx-feature="home_stuck_funnel_pipeline"
-          telemetryValues={["main", "inbound", "cold"]}
           label="Pipeline"
           value={inPipeline}
           onChange={setPicked}
           items={pipes.pipelines.map((item) => ({
             key: item.key,
+            telemetryValue: "custom",
             label: item.name,
           }))}
         />

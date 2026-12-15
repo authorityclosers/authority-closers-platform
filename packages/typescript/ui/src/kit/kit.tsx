@@ -544,7 +544,7 @@ export function Segmented<T extends string>({
   "data-sx-feature": feature,
   telemetryValues,
 }: {
-  items: { key: T; label: ReactNode }[];
+  items: { key: T; label: ReactNode; telemetryValue?: "custom" }[];
   value: T;
   onChange: (next: T) => void;
   label: string;
@@ -605,7 +605,11 @@ export function Segmented<T extends string>({
           type="button"
           className={styles.segment}
           data-sx-feature={feature}
-          data-sx-value={controlChoiceValue(telemetryValues, item.key)}
+          data-sx-value={
+            item.telemetryValue === "custom"
+              ? "custom"
+              : controlChoiceValue(telemetryValues, item.key)
+          }
           data-sx-kind={feature ? "change" : undefined}
           aria-pressed={item.key === value}
           onClick={() => onChange(item.key)}

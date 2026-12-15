@@ -88,6 +88,7 @@ export function ChipRow<T extends string>({
         {items.map((item) => (
           <button
             key={item.key}
+            data-sx-value="custom"
             type="button"
             className={styles.chip}
             aria-pressed={item.key === value}

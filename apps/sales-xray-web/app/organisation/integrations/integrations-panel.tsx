@@ -641,6 +641,7 @@ function WebhookForm({
             all={{ label: "None" }}
             options={data.factsProfiles.map((name) => ({
               key: name,
+              telemetryValue: "custom",
               label: name.replaceAll("_", " "),
             }))}
             onChange={(key) => setProfile(key || null)}

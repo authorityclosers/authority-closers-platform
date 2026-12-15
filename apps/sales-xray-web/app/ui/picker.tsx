@@ -39,6 +39,7 @@ import { SHEET_PHONE_QUERY, Sheet } from "./sheet";
 
 export type PickerOption = {
   key: string;
+  telemetryValue?: "custom";
   label: string;
   /** The row's colour dot, as CSS (a palette token). */
   tone?: string | null;
@@ -53,6 +54,17 @@ export type PickerOption = {
 };
 
 type Row = Omit<PickerOption, "key"> & { key: string | null };
+
+function pickerTelemetryCode(
+  row: Row,
+  codes: Parameters<typeof controlChoiceValue>[0],
+) {
+  if (row.telemetryValue === "custom") return "custom";
+  return (
+    controlChoiceValue(codes, row.key) ??
+    (row.key === null ? undefined : "custom")
+  );
+}
 
 const watchPhone = (change: () => void) => {
   const query = window.matchMedia?.(SHEET_PHONE_QUERY);
@@ -98,9 +110,11 @@ function Options({
   onEscape,
   feature,
   overlay,
+  telemetryValues,
 }: {
   feature?: string;
   overlay: boolean;
+  telemetryValues?: Parameters<typeof controlChoiceValue>[0];
   id: string;
   title: string;
   rows: readonly Row[];
@@ -177,10 +191,14 @@ function Options({
           <li
             role="option"
             data-sx-feature={feature}
-            data-sx-value={(row.key ?? "")
-              .toLowerCase()
-              .replace(/[^a-z0-9_]/g, "_")
-              .slice(0, 48)}
+            data-sx-value={
+              pickerTelemetryCode(row, telemetryValues) === "custom"
+                ? "custom"
+                : (row.key ?? "")
+                    .toLowerCase()
+                    .replace(/[^a-z0-9_]/g, "_")
+                    .slice(0, 48)
+            }
             data-sx-kind={feature ? "managed" : undefined}
             data-key={row.key ?? ""}
             aria-selected={row.key === value}
@@ -339,11 +357,12 @@ export function Picker({
     if (refocus && !sheet) button.current?.focus();
   };
   const pick = (key: string | null) => {
-    if (key !== value)
+    const row = rows.find((option) => option.key === key);
+    if (key !== value && row)
       trackControlChange(
         feature,
         "change",
-        controlChoiceValue(telemetryValues, key),
+        pickerTelemetryCode(row, telemetryValues),
       );
     // On a phone the sheet shows the tapped row chosen, then goes (Leads part
     // 03: a tap applies at once and the sheet closes after it).
@@ -414,6 +433,7 @@ export function Picker({
       id={listId}
       title={title}
       feature={feature}
+      telemetryValues={telemetryValues}
       overlay={open && !sheet && !!feature}
       rows={rows}
       value={value}

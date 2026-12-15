@@ -558,6 +558,7 @@ SALES_XRAY_EVENTS: Mapping[str, TelemetryEventDefinition] = MappingProxyType(
             values={
                 "screen": SCREENS,
                 "kind": (
+                    "other",
                     "tap",
                     "change",
                     "toggle",

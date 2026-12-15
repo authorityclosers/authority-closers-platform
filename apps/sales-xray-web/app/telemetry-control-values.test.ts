@@ -50,9 +50,15 @@ function codes(node: ts.Node | undefined, file: string): string[] | null {
   }
   if (
     ts.isCallExpression(node) &&
-    node.expression.getText() === "controlChoiceValue"
+    (node.expression.getText() === "controlChoiceValue" ||
+      (file === picker && node.expression.getText() === "pickerTelemetryCode"))
   )
-    return codes(node.arguments[0], file);
+    return codes(
+      node.arguments[
+        node.expression.getText() === "pickerTelemetryCode" ? 1 : 0
+      ],
+      file,
+    );
   // These primitives look up approved codes in the declared telemetryValues
   // prop, which this test checks at the JSX call sites as well.
   if (
@@ -82,21 +88,23 @@ it("limits named control values to declared code enums accepted by intake", () =
 
   for (const file of files) {
     if (/\.(test|spec)\./.test(file)) continue;
+    const text = readFileSync(join(root, file), "utf8");
+    if (!/data-sx-value|telemetryValues|trackControlChange|sxValue/.test(text))
+      continue;
     const source = ts.createSourceFile(
       file,
-      readFileSync(join(root, file), "utf8"),
+      text,
       ts.ScriptTarget.Latest,
       true,
     );
     function check(node: ts.Node, value: ts.Node | undefined) {
-      // Picker's DOM attribute mirrors the option key for kit compatibility.
-      // Its managed change handler still has to pass the enum check below.
+      // Picker exposes a normalized key only for approved choices.
       if (
         file === picker &&
         ts.isJsxAttribute(node) &&
         node.name.getText(source) === "data-sx-value" &&
         value?.getText(source).replace(/\s+/g, "") ===
-          '{(row.key??"").toLowerCase().replace(/[^a-z0-9_]/g,"_").slice(0,48)}'
+          '{pickerTelemetryCode(row,telemetryValues)==="custom"?"custom":(row.key??"").toLowerCase().replace(/[^a-z0-9_]/g,"_").slice(0,48)}'
       )
         return;
       const allowed = codes(value, file);

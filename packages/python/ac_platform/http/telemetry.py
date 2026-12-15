@@ -128,6 +128,7 @@ class TelemetryTaxonomyItem(BaseModel):
     event_version: str
     allowed_payload_keys: list[str] = Field(default_factory=list)
     takes_call: bool = False
+    allowed_values: dict[str, list[str]] | None = None
     consent_required: bool = True
     canonical_state: bool = False
 
@@ -196,7 +197,7 @@ async def _admit(
     return value
 
 
-async def _parse_batch(request: Request) -> LearnerTelemetryBatch:
+async def _parse_batch(request: Request, surface: TelemetrySurface) -> LearnerTelemetryBatch:
     """Parse manually so validation errors never echo submitted PII/secrets."""
 
     raw = await request.body()
@@ -206,6 +207,22 @@ async def _parse_batch(request: Request) -> LearnerTelemetryBatch:
         value = json.loads(raw)
     except (TypeError, ValueError, UnicodeDecodeError) as exc:
         raise TelemetryEventInvalid("The telemetry request must be a JSON batch.") from exc
+    # Scrub unknown control codes before model validation can inspect or retain them.
+    definition = surface.events.get("sx.feature_used")
+    events = value.get("events") if isinstance(value, dict) else None
+    if definition is not None and isinstance(events, list):
+        for event in events:
+            name = event.get("event_name") if isinstance(event, dict) else None
+            if not isinstance(name, str) or name.strip() != "sx.feature_used":
+                continue
+            payload = event.get("payload")
+            if not isinstance(payload, dict):
+                continue
+            for field in ("value", "kind"):
+                if field in payload:
+                    item = payload[field]
+                    if not isinstance(item, str) or item not in definition.values[field]:
+                        payload[field] = "other"
     try:
         batch = LearnerTelemetryBatch.model_validate(value)
         validate_batch_size(batch)
@@ -366,6 +383,11 @@ def install_telemetry_http(
                     event_version=definition.event_version,
                     allowed_payload_keys=list(definition.allowed_payload_keys),
                     takes_call=definition.takes_call,
+                    allowed_values=(
+                        {field: sorted(definition.values[field]) for field in ("value", "kind")}
+                        if name == "sx.feature_used"
+                        else None
+                    ),
                 )
                 for name, definition in surface.events.items()
                 if listed
@@ -398,7 +420,7 @@ def install_telemetry_http(
     ) -> TelemetryBatchResult:
         require_safe_origin(request, settings)
         response.headers["cache-control"] = "no-store"
-        batch = await _parse_batch(request)
+        batch = await _parse_batch(request, surface)
         _validate_event_schema(batch, surface)
         actor = auth.resolved.actor
         tenant_id = _tenant(actor)
