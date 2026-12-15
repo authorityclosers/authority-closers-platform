@@ -486,13 +486,25 @@
 }
 
 .recActions .recQuiet {
+  display: inline-flex;
+  align-items: center;
   min-height: 36px;
   padding: 0 4px;
+  text-decoration: none;
   border: 0;
   background: none;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   font-weight: 650;
+}
+
+/* Asked once before a phone is marked as having no recorder. */
+.recActions .recAsk {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
 }
 
 .recCard[data-tone="quiet"] .recIcon > i {
