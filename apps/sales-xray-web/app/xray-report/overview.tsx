@@ -800,15 +800,21 @@ export function OverviewScore({
               <h3 id={`${glanceId}-well`} className={styles.cardTitle}>
                 What went well
               </h3>
-              <span className={`${styles.pill} ${styles.green}`}>Good</span>
-            </div>
-            <p className={styles.body}>
-              {strength ? (
-                <LineWithClip
-                  line={strength}
+              {/* The moment sits at the head's right end, not trailing the
+                  words, and no "Good" pill repeats the title
+                  (owner, live bench, 17 Dec 2026: "asymmetrical", "AI
+                  wala finishing"). */}
+              {strength?.sources[0] ? (
+                <PlayChip
+                  source={strength.sources[0]}
                   title="Biggest strength"
                   onSelect={onSelect}
                 />
+              ) : null}
+            </div>
+            <p className={styles.body}>
+              {strength ? (
+                strength.text
               ) : (
                 <span className={styles.muted}>
                   No clear strength in this report.
@@ -829,15 +835,21 @@ export function OverviewScore({
               <h3 id={`${glanceId}-fix`} className={styles.cardTitle}>
                 Fix next time
               </h3>
-              <span className={`${styles.pill} ${styles.amber}`}>Action</span>
-            </div>
-            <p className={styles.body}>
-              {improvement ? (
-                <LineWithClip
-                  line={improvement}
+              {/* The moment sits at the head's right end, not trailing the
+                  words, and no "Action" pill repeats the title
+                  (owner, live bench, 17 Dec 2026: "asymmetrical", "AI
+                  wala finishing"). */}
+              {improvement?.sources[0] ? (
+                <PlayChip
+                  source={improvement.sources[0]}
                   title="Biggest improvement area"
                   onSelect={onSelect}
                 />
+              ) : null}
+            </div>
+            <p className={styles.body}>
+              {improvement ? (
+                improvement.text
               ) : (
                 <span className={styles.muted}>
                   No clear improvement area in this report.

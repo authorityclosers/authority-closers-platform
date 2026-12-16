@@ -2172,6 +2172,22 @@
   flex-wrap: wrap;
   gap: 6px 10px;
 }
+
+/* The card's moment at the head's right end, level with the title. */
+.glanceHead > button {
+  margin-left: auto;
+}
+
+/* The icon tile carries the card's tone (no strip, no pill). */
+.glanceCard .inkTile {
+  background: color-mix(in oklab, var(--xr-green-mark) 16%, var(--lx-elevated));
+  color: color-mix(in oklab, var(--xr-green-mark) 80%, var(--lx-ink));
+}
+
+.glanceCard[aria-labelledby$="-fix"] .inkTile {
+  background: color-mix(in oklab, var(--xr-amber-mark) 18%, var(--lx-elevated));
+  color: color-mix(in oklab, var(--xr-amber-mark) 70%, var(--lx-ink));
+}
 .glanceText .body {
   color: var(--xr-text-2);
   font-size: var(--sx-text-sm);
@@ -2812,21 +2828,6 @@
     grid-area: icon;
     height: 36px;
     width: 36px;
-    background: color-mix(
-      in oklab,
-      var(--xr-green-mark) 16%,
-      var(--lx-elevated)
-    );
-    color: color-mix(in oklab, var(--xr-green-mark) 80%, var(--lx-ink));
-  }
-
-  .glanceCard[aria-labelledby$="-fix"] .inkTile {
-    background: color-mix(
-      in oklab,
-      var(--xr-amber-mark) 18%,
-      var(--lx-elevated)
-    );
-    color: color-mix(in oklab, var(--xr-amber-mark) 70%, var(--lx-ink));
   }
 
   .glanceText {
