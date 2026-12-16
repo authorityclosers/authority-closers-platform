@@ -678,18 +678,24 @@
 
 /* A tile's change on one line (Dipak's phone at large text, 17 Dec 2026:
    "+4 interested" and "+7 connected" took two lines and the second ran
-   under the + button). When the word does not fit beside the count it wraps
-   onto a hidden second line, leaving "↗ +7"; the words stay for screen
-   readers. */
+   under the + button). When the word does not fit, the chip measures that
+   and hides it, hugging "↗ +7"; the words stay for screen readers. */
 .tiles .change {
-  flex-wrap: wrap;
-  max-height: 1lh;
-  overflow: clip;
-  line-height: var(--sx-leading-16);
-  row-gap: 40px;
-  box-sizing: content-box;
+  white-space: nowrap;
 }
 
-.changeUnit {
+/* The foot never grows its tile: its width is the tile's, so the chip can
+   tell when its words do not fit. */
+.tiles .tileFoot {
+  contain: inline-size;
+  min-width: 0;
+}
+
+.change[data-short] .changeUnit {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
   white-space: nowrap;
 }

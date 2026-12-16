@@ -24,7 +24,13 @@ import {
   UserX,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import type {
   DayOutcome,
@@ -129,8 +135,36 @@ function Change({
 }) {
   const diff = value - previous;
   const Icon = diff > 0 ? ArrowUpRight : diff < 0 ? ArrowDownRight : Minus;
+  // On a narrow tile at large text the word steps aside and the chip hugs
+  // "↗ +7" (Dipak's phone, 17 Dec 2026: "+7 connected" broke onto a second
+  // line under the + button). Measured, so it comes back when there is room.
+  const chip = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const node = chip.current;
+    const foot = node?.parentElement;
+    if (!node || !foot || typeof ResizeObserver === "undefined") return;
+    let full = 0;
+    const fit = () => {
+      if (!node.querySelector("[data-unit]")) return;
+      const short = "short" in node.dataset;
+      if (!short) full = node.scrollWidth;
+      const tooWide = full > foot.clientWidth;
+      if (tooWide === short) return;
+      if (tooWide) node.dataset.short = "";
+      else delete node.dataset.short;
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(foot);
+    void document.fonts?.ready.then(() => {
+      delete node.dataset.short;
+      fit();
+    });
+    return () => watch.disconnect();
+  }, [unit, diff]);
   return (
     <span
+      ref={chip}
       className={styles.change}
       data-trend={neutral || !diff ? "flat" : diff > 0 ? "up" : "down"}
     >
@@ -143,7 +177,9 @@ function Change({
             {/* On a narrow tile the word steps aside and the count stays on
                 one line (Dipak's phone, 17 Dec 2026: "+7 connected" broke
                 under the + button). Screen readers still hear it. */}{" "}
-            <span className={styles.changeUnit}>{unit}</span>
+            <span className={styles.changeUnit} data-unit="">
+              {unit}
+            </span>
           </>
         ) : (
           "No change"
