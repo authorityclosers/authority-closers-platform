@@ -173,6 +173,9 @@ export function toReportRow(
         ? displayName(submission.owner.name)
         : null,
     outcome: summary?.outcome ?? null,
+    nextFocus: summary?.nextFocus ?? null,
+    strengths: summary?.strengths ?? null,
+    missed: summary?.missed ?? null,
     needsReview: needsReview(submission),
     report: submission.report ?? null,
   };

@@ -103,7 +103,9 @@ import {
   dialShare,
   firstName,
   moreWords,
+  nextStepOf,
   ReportLibrary,
+  verdictLine,
   talkWords,
 } from "./report-library";
 import { forgetReports } from "./report-rows";
@@ -457,6 +459,45 @@ describe("Calls page", () => {
     expect($("h2[id^=calls-day-] + span")?.textContent).toBe(
       "25 calls · 8 h 47 min",
     );
+  });
+
+  it("groups a report by what happens next, from its outcome or verdict", () => {
+    expect(nextStepOf({ outcome: "closed", summary: null })).toBe("won");
+    expect(nextStepOf({ outcome: "future_date", summary: null })).toBe(
+      "meeting",
+    );
+    expect(
+      nextStepOf({
+        outcome: null,
+        summary: "Follow-up Set: Buyer wants a review",
+      }),
+    ).toBe("follow_up");
+    expect(
+      nextStepOf({ outcome: null, summary: "Meeting Booked: Buyer agreed" }),
+    ).toBe("meeting");
+    expect(nextStepOf({ outcome: null, summary: "Lost: Buyer declines" })).toBe(
+      "lost",
+    );
+    expect(nextStepOf({ outcome: null, summary: "A plain summary" })).toBe(
+      "other",
+    );
+    expect(nextStepOf({ outcome: null, summary: null })).toBe("other");
+  });
+
+  it("shows what the buyer decided without the verdict word", () => {
+    expect(verdictLine("Lost: buyer declines the service")).toBe(
+      "Buyer declines the service",
+    );
+    expect(verdictLine("A plain summary")).toBe("A plain summary");
+    expect(verdictLine(null)).toBeNull();
+  });
+
+  it("switches Calls to Reports, which lists only calls with a report", async () => {
+    await open("/analysis/calls?tab=reports");
+    const items = all("[data-report-item]");
+    expect(items.length).toBeGreaterThan(0);
+    expect(all("[data-report-card]")).toHaveLength(0);
+    expect(all("[data-step]").length).toBeGreaterThan(0);
   });
 
   it("says how many calls the next page adds", () => {
