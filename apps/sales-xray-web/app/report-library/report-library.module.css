@@ -2590,3 +2590,17 @@
     background: color-mix(in oklab, var(--sx-ink) 9%, transparent);
   }
 }
+
+/* The loading rows match the real ones on a phone: a small ⋯ ghost where
+   the grey disc was (owner, live bench, 16 Dec 2026). */
+@media (max-width: 599px) {
+  .ghostRow {
+    grid-template-columns: 52px minmax(0, 1fr) 44px 32px;
+  }
+
+  .ghostRow > [data-ghost="more"] {
+    justify-self: center;
+    width: 18px;
+    height: 5px;
+  }
+}
