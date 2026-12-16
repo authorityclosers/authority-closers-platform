@@ -99,7 +99,7 @@ vi.mock("./upload-handoff", async (original) => ({
 
 import { notify } from "../notice-center";
 import { AcquisitionError } from "../acquisition-client";
-import { ReportLibrary } from "./report-library";
+import { ReportLibrary, talkWords } from "./report-library";
 import { forgetReports } from "./report-rows";
 
 (
@@ -423,6 +423,18 @@ describe("Calls page", () => {
       "5 Nov",
       "1 Nov",
     ]);
+    // Each day says how many calls and how long in all (16 Dec 2026).
+    for (const words of all("h2[id^=calls-day-] + span").map(
+      (strip) => strip.textContent,
+    ))
+      expect(words).toMatch(/^\d+ calls? · \d+ (min|sec|h)/);
+  });
+
+  it("puts a day's talk time in minutes, then hours", () => {
+    expect(talkWords(45)).toBe("45 sec");
+    expect(talkWords(20 * 60)).toBe("20 min");
+    expect(talkWords(60 * 60)).toBe("1 h");
+    expect(talkWords(75 * 60)).toBe("1 h 15 min");
   });
 
   it("keeps the phone's own calls and Find my old calls a tap away in a workspace", async () => {

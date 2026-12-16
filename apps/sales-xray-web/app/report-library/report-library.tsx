@@ -892,9 +892,12 @@ function CallList({
           className={styles.group}
           aria-labelledby={`calls-day-${index}`}
         >
-          <h2 id={`calls-day-${index}`} className={styles.dayHead}>
-            {group.label}
-          </h2>
+          <div className={styles.dayHeadRow}>
+            <h2 id={`calls-day-${index}`} className={styles.dayHead}>
+              {group.label}
+            </h2>
+            <DayStrip rows={group.rows} />
+          </div>
           <ol className={`${styles.rowsCard} ${styles.list}`}>
             {group.rows.map((row) => (
               <li key={row.id}>
@@ -919,6 +922,75 @@ function CallList({
         </button>
       ) : null}
     </div>
+  );
+}
+
+/** "22 min", "1 h 15 min": a day's talk time. */
+export function talkWords(seconds: number): string {
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return durationWords(seconds);
+  const rest = minutes % 60;
+  return rest
+    ? `${Math.floor(minutes / 60)} h ${rest} min`
+    : `${Math.floor(minutes / 60)} h`;
+}
+
+/**
+ * The right of a day's heading on a phone (owner, live bench, 16 Dec 2026:
+ * the "Yesterday" line gets a graphic and a little motion): that day's calls
+ * as small bars, oldest to newest, each as tall as the call was long, the
+ * longest in full Calls blue; then how many calls and how long in all. The
+ * bars rise once, the first time the day scrolls into view.
+ */
+function DayStrip({ rows }: { rows: readonly ReportRow[] }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const strip = ref.current;
+    if (!strip || typeof IntersectionObserver === "undefined") {
+      if (strip) strip.dataset.seen = "";
+      return;
+    }
+    const watch = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return;
+        strip.dataset.seen = "";
+        watch.disconnect();
+      },
+      { threshold: 0.6 },
+    );
+    watch.observe(strip);
+    return () => watch.disconnect();
+  }, []);
+  const total = rows.reduce((sum, row) => sum + row.durationSeconds, 0);
+  const shown = rows.slice(0, 8).reverse();
+  const longest = Math.max(1, ...shown.map((row) => row.durationSeconds));
+  const top = shown.findIndex((row) => row.durationSeconds === longest);
+  return (
+    <span ref={ref} className={styles.dayStrip}>
+      {shown.length > 1 ? (
+        <span className={styles.dayBars} aria-hidden="true">
+          {shown.map((row, index) => (
+            <i
+              key={row.id}
+              data-top={index === top || undefined}
+              style={
+                {
+                  "--bar": Math.max(
+                    0.22,
+                    Math.sqrt(row.durationSeconds / longest),
+                  ).toFixed(2),
+                  "--i": index,
+                } as CSSProperties
+              }
+            />
+          ))}
+        </span>
+      ) : null}
+      <span className={styles.dayWords}>
+        {rows.length} {rows.length === 1 ? "call" : "calls"} ·{" "}
+        {talkWords(total)}
+      </span>
+    </span>
   );
 }
 
