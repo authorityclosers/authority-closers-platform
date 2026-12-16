@@ -883,6 +883,10 @@ function CallList({
       </div>
     );
   if (rows.length === 0) return <>{empty}</>;
+  // A day's bars and "N calls · M min" count all of that day's calls, not
+  // only the ones on the current page: the shown groups are a prefix of the
+  // full list's groups, so the same index is the same day.
+  const days = dayGroups(rows, dates);
   const groups = dayGroups(rows.slice(0, limit), dates);
   return (
     <div className={styles.groups}>
@@ -896,7 +900,7 @@ function CallList({
             <h2 id={`calls-day-${index}`} className={styles.dayHead}>
               {group.label}
             </h2>
-            <DayStrip rows={group.rows} />
+            <DayStrip rows={days[index]?.rows ?? group.rows} />
           </div>
           <ol className={`${styles.rowsCard} ${styles.list}`}>
             {group.rows.map((row) => (

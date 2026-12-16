@@ -430,6 +430,29 @@ describe("Calls page", () => {
       expect(words).toMatch(/^\d+ calls? · \d+ (min|sec|h)/);
   });
 
+  it("counts a whole day in its heading, even past the first page of calls", async () => {
+    api.acquisition.mockImplementation(async () => ({
+      submissions: Array.from({ length: 25 }, (_, k) =>
+        submission({
+          n: 200 + k,
+          at: `2026-11-13T${String(13 - Math.floor(k / 4)).padStart(2, "0")}:${String((k % 4) * 10).padStart(2, "0")}:00Z`,
+          upload: "auto",
+          side: "inbound",
+        }),
+      ),
+      next_cursor: null,
+    }));
+    await open();
+    expect(cards()).toHaveLength(20);
+    expect(all("h2[id^=calls-day-]").map((h) => h.textContent)).toEqual([
+      "Today",
+    ]);
+    // 25 calls of 21 min 4 sec: the heading counts all of them, not the 20 shown.
+    expect($("h2[id^=calls-day-] + span")?.textContent).toBe(
+      "25 calls · 8 h 47 min",
+    );
+  });
+
   it("puts a day's talk time in minutes, then hours", () => {
     expect(talkWords(45)).toBe("45 sec");
     expect(talkWords(20 * 60)).toBe("20 min");
