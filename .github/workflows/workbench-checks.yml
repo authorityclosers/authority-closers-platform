@@ -25,6 +25,8 @@ concurrency:
 env:
   # Not PG_*: the local sandbox guard (development/seed.py) refuses to run when any PG* variable is set.
   POSTGRES_IMAGE: public.ecr.aws/docker/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
+  # The same reference for compose rendering and the restore-input proof (17 Dec 2026).
+  AC_POSTGRES_IMAGE: public.ecr.aws/docker/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
 
 jobs:
   plan:
