@@ -136,11 +136,21 @@ function Change({
     >
       <Icon size={13} aria-hidden="true" />
       {/* More than what? The period before, as the line above says (QA, 31 Oct). */}
-      {unit
-        ? diff
-          ? `${diff > 0 ? "+" : "−"}${Math.abs(diff)} ${unit}`
-          : "No change"
-        : `${changeWords(value, previous)}${diff && before ? " than before" : ""}`}
+      {unit ? (
+        diff ? (
+          <>
+            {`${diff > 0 ? "+" : "−"}${Math.abs(diff)}`}
+            {/* On a narrow tile the word steps aside and the count stays on
+                one line (Dipak's phone, 17 Dec 2026: "+7 connected" broke
+                under the + button). Screen readers still hear it. */}{" "}
+            <span className={styles.changeUnit}>{unit}</span>
+          </>
+        ) : (
+          "No change"
+        )
+      ) : (
+        `${changeWords(value, previous)}${diff && before ? " than before" : ""}`
+      )}
     </span>
   );
 }

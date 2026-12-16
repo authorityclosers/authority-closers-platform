@@ -675,3 +675,21 @@
     box-shadow: 0 0 0 10px color-mix(in oklab, var(--look) 0%, transparent);
   }
 }
+
+/* A tile's change on one line (Dipak's phone at large text, 17 Dec 2026:
+   "+4 interested" and "+7 connected" took two lines and the second ran
+   under the + button). When the word does not fit beside the count it wraps
+   onto a hidden second line, leaving "↗ +7"; the words stay for screen
+   readers. */
+.tiles .change {
+  flex-wrap: wrap;
+  max-height: 1lh;
+  overflow: clip;
+  line-height: var(--sx-leading-16);
+  row-gap: 40px;
+  box-sizing: content-box;
+}
+
+.changeUnit {
+  white-space: nowrap;
+}
