@@ -4572,3 +4572,17 @@ body:has([data-lead-head]) .barAdd[data-float] {
     height: 36px;
   }
 }
+
+/* Short screens, such as a phone with its keyboard open (P0, Dipak's Xiaomi,
+   17 Dec 2026: Ask Dipak went blank when he tapped the question box): the
+   bars join the page's flow, but stay positioned, so their own curved
+   backings (absolute ::before and ::after) stay inside them instead of
+   stretching over the whole screen. */
+@media (max-width: 899.98px) and (max-height: 560px) {
+  .mobileBar,
+  .shell .mobileBar,
+  .bottomNav,
+  .shell .bottomNav {
+    position: relative;
+  }
+}
