@@ -21,7 +21,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ac_platform.call_ai import policy as call_ai_policy
 from ac_platform.call_ai import store as call_ai_store
 from ac_platform.conversation_intelligence.activation_contract import StageApproval
-from ac_platform.conversation_intelligence.analysis_settings import latest_analysis_settings
+from ac_platform.conversation_intelligence.analysis_settings import (
+    NON_ENGLISH_DENIED,
+    latest_analysis_settings,
+)
 from ac_platform.conversation_intelligence.application import (
     BudgetCapReached,
     ConversationApplication,
@@ -1026,10 +1029,7 @@ class ConversationProcessingPlans:
             coaching_prompt_revision in {COACHING_PROMPT_V3, COACHING_PROMPT_V10}
             and selected_language != "en"
         ):
-            raise ConversationDenied(
-                "Non-English report language requires the coaching-v4, coaching-v5 or coaching-v6 "
-                "qualitative engine."
-            )
+            raise ConversationDenied(NON_ENGLISH_DENIED)
         qualitative_pack_sha256 = (
             (await run_sync(load_qualitative_pack_for_revision, coaching_prompt_revision)).sha256
             if coaching_prompt_revision

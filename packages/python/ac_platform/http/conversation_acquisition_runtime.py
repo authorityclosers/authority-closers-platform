@@ -27,6 +27,7 @@ from ac_platform.conversation_intelligence.acquisition_source import NativeUploa
 from ac_platform.conversation_intelligence.analysis_settings import (
     DEFAULT_ANALYSIS_SETTINGS,
     latest_analysis_settings,
+    report_languages,
 )
 from ac_platform.conversation_intelligence.internal_tester import InternalTesterPolicy
 from ac_platform.conversation_intelligence.native_runtime import SocketNativeRuntime
@@ -206,12 +207,7 @@ def install_acquisition_runtime(
                     database, operations_tenant_id
                 )
         value.update(
-            report_languages=(
-                ["en"]
-                # coaching-v10 is v3 with long-call depth: English only, like v3.
-                if analysis_settings.c5_coaching_prompt_revision in {"coaching-v3", "coaching-v10"}
-                else ["en", "hi-Deva+en", "mr-Deva+en"]
-            ),
+            report_languages=list(report_languages(analysis_settings)),
             report_language_default=analysis_settings.report_language_default,
         )
         if host == "learner":
