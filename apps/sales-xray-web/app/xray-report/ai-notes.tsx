@@ -12,8 +12,15 @@
  * story 1:05".
  */
 
-import { Check, Copy, FileText, ThumbsDown, ThumbsUp } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  CalendarClock,
+  Check,
+  Copy,
+  FileText,
+  ThumbsDown,
+  ThumbsUp,
+} from "lucide-react";
+import { useId, useRef, useState } from "react";
 
 import { commandId } from "../bug-report/command-id";
 import { reportContext } from "../bug-report/device";
@@ -23,31 +30,10 @@ import {
   postFeedbackRequest,
 } from "../feedback/feedback-client";
 import { notify } from "../notice-center";
-import type { Line } from "../report-story-model";
 import { PlayChip, type Select } from "../report-visuals/visuals";
 import { clock, type OutcomeKind, type XrayView } from "./model";
 import styles from "./xray.module.css";
 import own from "./ai-notes.module.css";
-
-/** A line and its clip (the overview's LineWithClip, here without an import cycle). */
-function Clip({
-  line,
-  title,
-  onSelect,
-}: {
-  line: Line;
-  title: string;
-  onSelect?: Select;
-}) {
-  return (
-    <>
-      {line.text}{" "}
-      {line.sources[0] ? (
-        <PlayChip source={line.sources[0]} title={title} onSelect={onSelect} />
-      ) : null}
-    </>
-  );
-}
 
 /** The call's talk, measured: the seller's share and each side's longest turn. */
 export type TalkLine = {
@@ -254,13 +240,13 @@ function ApplyChip({
 
 export function AiNotes({
   view,
-  talk = null,
   callKey = null,
   onSelect,
   onApply,
   applicable,
 }: {
   view: XrayView;
+  /** Kept for callers; the talk numbers show in Call Statistics now. */
   talk?: TalkLine | null;
   /** The call, for feedback; never shown. */
   callKey?: string | null;
@@ -271,21 +257,7 @@ export function AiNotes({
   /** Which suggestions this lead can take (its stage list's moves). */
   applicable?: (suggestion: NoteSuggestion) => boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  // More shows only when the recap is cut at three lines, measured as it lays out.
   const recap = useRef<HTMLParagraphElement>(null);
-  const hasSummary = view.overview.summary !== null;
-  const [cut, setCut] = useState(false);
-  useEffect(() => {
-    const node = recap.current;
-    if (!node || typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(() =>
-      setCut(node.scrollHeight > node.clientHeight + 1),
-    );
-    watch.observe(node);
-    return () => watch.disconnect();
-    // The recap's node comes and goes with the summary.
-  }, [hasSummary]);
   const summary = view.overview.summary;
   const next = view.outcome.nextSteps[0] ?? null;
   const suggestions =
@@ -294,7 +266,6 @@ export function AiNotes({
           (suggestion) => applicable?.(suggestion) ?? true,
         )
       : [];
-  const line = talkWords(talk);
   const copy = async () => {
     const text = [
       summary ? `Recap: ${summary.text}` : null,
@@ -314,94 +285,77 @@ export function AiNotes({
       });
     }
   };
+  // One clean card (owner, live bench, 17 Dec 2026: "asymmetric, kachra,
+  // kaay recap aahe, kaay next step aahe"): the icon and title on one line;
+  // the whole recap, never cut; the next step as one row with its moment on
+  // the right; the suggested updates; one thumbs row for the card at the
+  // foot. The talk numbers already lead the page in Call Statistics.
   return (
     <section
-      className={`${styles.card} ${styles.summary}`}
+      className={`${styles.card} ${styles.summary} ${own.card}`}
       aria-label="Call summary"
     >
-      <span className={styles.square}>
-        <FileText />
-      </span>
-      <div className={`${styles.summaryText} ${own.notes}`}>
-        <div className={own.head}>
-          <h3 className={styles.cardTitle}>Call Summary</h3>
-          {summary || next ? (
-            <button
-              type="button"
-              className={own.copy}
-              onClick={() => void copy()}
-            >
-              <Copy size={14} aria-hidden="true" />
-              Copy
-            </button>
+      <div className={own.head}>
+        <span className={`${styles.square} ${own.icon}`}>
+          <FileText />
+        </span>
+        <h3 className={styles.cardTitle}>Call Summary</h3>
+        {summary || next ? (
+          <button
+            type="button"
+            className={own.copy}
+            onClick={() => void copy()}
+          >
+            <Copy size={14} aria-hidden="true" />
+            Copy
+          </button>
+        ) : null}
+      </div>
+      {summary ? (
+        <p ref={recap} className={`${styles.body} ${own.recap}`}>
+          {summary.text}
+        </p>
+      ) : (
+        <p className={`${styles.body} ${styles.muted}`}>
+          This report has no summary.
+        </p>
+      )}
+      {next ? (
+        <div className={own.next}>
+          <CalendarClock size={18} aria-hidden="true" />
+          <span className={own.nextWords}>
+            <span className={own.label}>Next step</span>
+            <span className={own.nextText}>{next.text}</span>
+          </span>
+          {next.source ? (
+            <PlayChip
+              source={next.source}
+              title="Next step"
+              onSelect={onSelect}
+            />
           ) : null}
         </div>
-        <div className={own.block}>
-          <span className={own.label}>Recap</span>
-          {summary ? (
-            <>
-              <p
-                ref={recap}
-                className={`${styles.body} ${own.recap}`}
-                data-open={open ? "" : undefined}
-              >
-                <Clip line={summary} title="Call summary" onSelect={onSelect} />
-              </p>
-              {cut || open ? (
-                <button
-                  type="button"
-                  className={own.more}
-                  aria-expanded={open}
-                  onClick={() => setOpen(!open)}
-                >
-                  {open ? "Less" : "More"}
-                </button>
-              ) : null}
-              {view.illustrative ? null : (
-                <Rate block="recap" callKey={callKey} />
-              )}
-            </>
-          ) : (
-            <p className={`${styles.body} ${styles.muted}`}>
-              This report has no summary.
-            </p>
-          )}
+      ) : null}
+      {suggestions.length && onApply ? (
+        <div
+          className={own.applies}
+          role="group"
+          aria-label="Suggested updates"
+        >
+          {suggestions.map((suggestion) => (
+            <ApplyChip
+              key={suggestion.key}
+              suggestion={suggestion}
+              onApply={onApply}
+            />
+          ))}
         </div>
-        {next ? (
-          <div className={own.block}>
-            <span className={own.label}>Next step</span>
-            <p className={styles.body}>
-              <Clip
-                line={{
-                  text: next.text,
-                  sources: next.source ? [next.source] : [],
-                }}
-                title="Next step"
-                onSelect={onSelect}
-              />
-            </p>
-            {view.illustrative ? null : (
-              <Rate block="next_step" callKey={callKey} />
-            )}
-          </div>
-        ) : null}
-        {suggestions.length && onApply ? (
-          <div
-            className={own.applies}
-            role="group"
-            aria-label="Suggested updates"
-          >
-            {suggestions.map((suggestion) => (
-              <ApplyChip
-                key={suggestion.key}
-                suggestion={suggestion}
-                onApply={onApply}
-              />
-            ))}
-          </div>
-        ) : null}
-        {line ? <p className={own.talk}>{line}</p> : null}
-      </div>
+      ) : null}
+      {summary && !view.illustrative ? (
+        <div className={own.foot}>
+          <Rate block="recap" callKey={callKey} />
+        </div>
+      ) : null}
     </section>
   );
 }
