@@ -1305,8 +1305,6 @@ function CallRow({
   );
 }
 
-/** A call's length as a 44 px dial: minutes inside, the arc filling towards
- *  an hour (a full ring at an hour or more, then hours inside). */
 /**
  * How much of a call's length dial is drawn (owner, live bench, 16 Dec 2026:
  * on a 60-minute clock a normal 3 to 5 minute call was a sliver that read as
@@ -1317,6 +1315,8 @@ export function dialShare(seconds: number): number {
   return Math.min(1, Math.sqrt(Math.max(0, seconds) / 1800));
 }
 
+/** A call's length as a 44 px dial: minutes inside (hours from an hour on),
+ *  the arc drawn by dialShare. */
 function CallLengthDial({ seconds }: { seconds: number }) {
   const minutes = Math.max(0, Math.round(seconds / 60));
   const share = dialShare(seconds);
