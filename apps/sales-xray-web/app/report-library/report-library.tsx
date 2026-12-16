@@ -28,6 +28,12 @@
  */
 
 import {
+  Ban,
+  CalendarCheck,
+  CircleOff,
+  Lightbulb,
+  PhoneForwarded,
+  Trophy,
   TrendingUp,
   AudioWaveform,
   Bookmark,
@@ -132,6 +138,7 @@ import {
   watchShelves,
 } from "./report-rows";
 import styles from "./report-library.module.css";
+import sideStyles from "../ui/side-selector.module.css";
 import {
   RECORDING_ACCEPT,
   RECORDING_FORMATS,
@@ -144,7 +151,7 @@ export const PAGE_ROWS = 20;
 const RETURN_KEY = "sx.reports.return";
 
 /** The switch: every call, the ones waiting on you, the ones with a report. */
-export type Tab = "all" | "review" | "ready";
+export type Tab = "all" | "review" | "ready" | "reports";
 export const TABS: readonly (readonly [Tab, string])[] = [
   ["all", "All"],
   ["review", "Needs review"],
@@ -167,7 +174,7 @@ export function filtersFromAddress(params: URLSearchParams): ReportQuery {
 
 export function tabFromAddress(params: URLSearchParams): Tab {
   const tab = params.get("tab");
-  return tab === "review" || tab === "ready" ? tab : "all";
+  return tab === "review" || tab === "ready" || tab === "reports" ? tab : "all";
 }
 
 /** The list's address for this view and these filters, other keys kept. */
@@ -193,7 +200,8 @@ export function listAddress(
 /** The rows a view holds, before search and filters. */
 export function rowsForTab(rows: readonly ReportRow[], tab: Tab): ReportRow[] {
   if (tab === "review") return rows.filter((row) => row.needsReview);
-  if (tab === "ready") return rows.filter((row) => row.ready);
+  if (tab === "ready" || tab === "reports")
+    return rows.filter((row) => row.ready);
   return [...rows];
 }
 
@@ -530,7 +538,7 @@ function LibraryBody({
           "needs review should never be the main feature"): All is the list;
           the hero's small link narrows it to calls that need a look, shown
           here as one chip that clears it. */}
-      {tab !== "all" ? (
+      {tab === "review" || tab === "ready" ? (
         <div className={styles.viewChip}>
           <button
             type="button"
@@ -544,6 +552,12 @@ function LibraryBody({
         </div>
       ) : null}
       <div className={styles.panel} id={`reports-panel-${tab}`}>
+        <ListSwitch
+          value={tab === "reports" ? "reports" : "calls"}
+          calls={load.rows.length}
+          reports={ready}
+          onChange={(next) => showTab(next === "reports" ? "reports" : "all")}
+        />
         <div className={styles.tools}>
           <label className={styles.search}>
             <Search size={18} aria-hidden="true" />
@@ -625,48 +639,57 @@ function LibraryBody({
             </span>
           </p>
         ) : null}
-        <CallList
-          key={`${tab}:${filters.query}:${filters.leadType}:${filters.from}:${filters.to}`}
-          load={load}
-          rows={shown}
-          dates={dates}
-          retry={retry}
-          empty={
-            load.rows.length === 0 ? (
-              <div className={styles.firstTime} data-first-time="">
-                <p>No calls yet. Analyse a call and its report shows here.</p>
-              </div>
-            ) : narrowed ? (
-              <div className={styles.empty} data-no-match="">
-                <span className={styles.emptyIcon} aria-hidden="true">
-                  <Search size={20} />
-                </span>
-                <h3>No matching calls</h3>
-                <p>
-                  Try a different name, lead type or date. Your calls have not
-                  been removed.
-                </p>
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  onClick={clearAll}
-                >
-                  Clear filters &amp; search
-                </button>
-              </div>
-            ) : (
-              <div className={styles.firstTime} data-first-time="">
-                <p>
-                  {tab === "review"
-                    ? "Nothing to review. Every call has its report or is on its way."
-                    : "No reports ready yet. They show here when they are done."}
-                </p>
-              </div>
-            )
-          }
-          onOpen={open}
-          onSave={save}
-        />
+        {tab === "reports" && shown.length > 0 ? (
+          <ReportsList
+            key={`${filters.query}:${filters.leadType}:${filters.from}:${filters.to}`}
+            rows={shown}
+            dates={dates}
+            onOpen={open}
+          />
+        ) : (
+          <CallList
+            key={`${tab}:${filters.query}:${filters.leadType}:${filters.from}:${filters.to}`}
+            load={load}
+            rows={shown}
+            dates={dates}
+            retry={retry}
+            empty={
+              load.rows.length === 0 ? (
+                <div className={styles.firstTime} data-first-time="">
+                  <p>No calls yet. Analyse a call and its report shows here.</p>
+                </div>
+              ) : narrowed ? (
+                <div className={styles.empty} data-no-match="">
+                  <span className={styles.emptyIcon} aria-hidden="true">
+                    <Search size={20} />
+                  </span>
+                  <h3>No matching calls</h3>
+                  <p>
+                    Try a different name, lead type or date. Your calls have not
+                    been removed.
+                  </p>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    onClick={clearAll}
+                  >
+                    Clear filters &amp; search
+                  </button>
+                </div>
+              ) : (
+                <div className={styles.firstTime} data-first-time="">
+                  <p>
+                    {tab === "review"
+                      ? "Nothing to review. Every call has its report or is on its way."
+                      : "No reports ready yet. They show here when they are done."}
+                  </p>
+                </div>
+              )
+            }
+            onOpen={open}
+            onSave={save}
+          />
+        )}
         {load.status === "error" && load.rows.length > 0 ? (
           <p className={styles.stale} role="status">
             <span>
@@ -928,6 +951,285 @@ function CallList({
         <CallsEnd rows={rows} />
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Calls | Reports on a phone (owner, live bench, 16 Dec 2026): Calls is the
+ * day-by-day log of every call; Reports lists only the calls with a report,
+ * grouped by what happens next. The same switch as Leads' Inbound | Cold.
+ */
+function ListSwitch({
+  value,
+  calls,
+  reports,
+  onChange,
+}: {
+  value: "calls" | "reports";
+  calls: number;
+  reports: number;
+  onChange: (next: "calls" | "reports") => void;
+}) {
+  const options = [
+    { key: "calls", label: "Calls", count: calls, Icon: Phone },
+    { key: "reports", label: "Reports", count: reports, Icon: FileText },
+  ] as const;
+  return (
+    <div className={`${sideStyles.wrap} ${styles.listSwitch}`}>
+      <div
+        role="radiogroup"
+        aria-label="Show"
+        className={sideStyles.selector}
+        data-tone="home"
+        data-value={value === "calls" ? "inbound" : "cold"}
+        data-sx-feature="calls_list_switch"
+      >
+        {options.map(({ key, label, count, Icon }) => {
+          const chosen = key === value;
+          return (
+            <button
+              key={key}
+              type="button"
+              role="radio"
+              aria-checked={chosen}
+              tabIndex={chosen ? 0 : -1}
+              data-side="inbound"
+              data-sx-value={key}
+              className={sideStyles.option}
+              onClick={() => {
+                if (!chosen) onChange(key);
+              }}
+              onKeyDown={(event) => {
+                if (
+                  !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(
+                    event.key,
+                  )
+                )
+                  return;
+                event.preventDefault();
+                onChange(value === "calls" ? "reports" : "calls");
+              }}
+            >
+              <span className={sideStyles.icon} aria-hidden="true">
+                <Icon size={16} strokeWidth={2.5} />
+              </span>
+              {label}
+              <span className={styles.switchCount}>{count}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** What happens after a call, as its Report says: the Reports groups. */
+export type NextStep =
+  | "follow_up"
+  | "meeting"
+  | "won"
+  | "lost"
+  | "not_fit"
+  | "other";
+
+const NEXT_STEPS: readonly {
+  key: NextStep;
+  label: string;
+  tone: string;
+  Icon: LucideIcon;
+}[] = [
+  {
+    key: "follow_up",
+    label: "Follow up",
+    tone: "action",
+    Icon: PhoneForwarded,
+  },
+  {
+    key: "meeting",
+    label: "Meetings booked",
+    tone: "calls",
+    Icon: CalendarCheck,
+  },
+  { key: "won", label: "Won", tone: "good", Icon: Trophy },
+  { key: "lost", label: "Lost", tone: "problem", Icon: CircleOff },
+  { key: "not_fit", label: "Not a fit", tone: "muted", Icon: Ban },
+  { key: "other", label: "Other reports", tone: "muted", Icon: FileText },
+];
+
+const OUTCOME_STEP: Record<string, NextStep> = {
+  follow_up: "follow_up",
+  future_date: "meeting",
+  closed: "won",
+  no_sale: "lost",
+  disqualified: "not_fit",
+};
+
+/**
+ * A report's group: its outcome when the list sends one, else the verdict
+ * the Report itself leads its assessment with ("Follow-up Set: …",
+ * "Meeting Booked: …", "Lost: …"); anything else is Other reports.
+ */
+export function nextStepOf(
+  row: Pick<ReportRow, "outcome" | "summary">,
+): NextStep {
+  const known = row.outcome ? OUTCOME_STEP[row.outcome] : undefined;
+  if (known) return known;
+  const head = (row.summary ?? "").split(":")[0].trim().toLowerCase();
+  if (!head || head === (row.summary ?? "").trim().toLowerCase())
+    return "other";
+  if (/^follow[- ]?up/.test(head)) return "follow_up";
+  if (/^meeting/.test(head)) return "meeting";
+  if (/^(won|closed|sale made|deal closed)/.test(head)) return "won";
+  if (/^(lost|no sale)/.test(head)) return "lost";
+  if (/^(disqualified|not a fit)/.test(head)) return "not_fit";
+  return "other";
+}
+
+/** The assessment without its leading verdict: "Buyer agreed a review…". */
+export function verdictLine(summary: string | null): string | null {
+  if (!summary) return null;
+  const at = summary.indexOf(":");
+  const rest = at > 0 && at < 40 ? summary.slice(at + 1).trim() : summary;
+  return rest ? rest[0].toLocaleUpperCase() + rest.slice(1) : null;
+}
+
+const GROUP_FIRST = 3;
+
+/**
+ * Reports, grouped by what happens next: Follow up first (what needs the
+ * seller), then Meetings booked, Won, Lost, Not a fit. Each report: the lead,
+ * when, what the buyer decided, the one thing to do better next time, and
+ * how many points went well or were missed. Three per group, then Show all.
+ */
+function ReportsList({
+  rows,
+  dates,
+  onOpen,
+}: {
+  rows: readonly ReportRow[];
+  dates: DisplayDates;
+  onOpen: () => void;
+}) {
+  const [open, setOpen] = useState<ReadonlySet<NextStep>>(() => new Set());
+  const groups = NEXT_STEPS.map((step) => ({
+    ...step,
+    rows: rows.filter((row) => nextStepOf(row) === step.key),
+  })).filter((group) => group.rows.length > 0);
+  return (
+    <div className={styles.groups} data-reports-list="">
+      {groups.map((group) => {
+        const all = open.has(group.key);
+        const shown = all ? group.rows : group.rows.slice(0, GROUP_FIRST);
+        const Icon = group.Icon;
+        return (
+          <section
+            key={group.key}
+            className={styles.group}
+            aria-labelledby={`reports-step-${group.key}`}
+            data-step={group.key}
+          >
+            <div className={styles.stepHead} data-tone={group.tone}>
+              <span className={styles.stepIcon} aria-hidden="true">
+                <Icon size={16} strokeWidth={2.4} />
+              </span>
+              <h2 id={`reports-step-${group.key}`}>{group.label}</h2>
+              <span className={styles.stepCount}>{group.rows.length}</span>
+            </div>
+            <ol className={`${styles.rowsCard} ${styles.list}`}>
+              {shown.map((row) => (
+                <li key={row.id}>
+                  <ReportCard row={row} dates={dates} onOpen={onOpen} />
+                </li>
+              ))}
+            </ol>
+            {group.rows.length > GROUP_FIRST && !all ? (
+              <button
+                type="button"
+                className={styles.stepMore}
+                onClick={() =>
+                  setOpen((current) => new Set(current).add(group.key))
+                }
+              >
+                Show all {group.rows.length}
+              </button>
+            ) : null}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function ReportCard({
+  row,
+  dates,
+  onOpen,
+}: {
+  row: ReportRow;
+  dates: DisplayDates;
+  onOpen: () => void;
+}) {
+  const name = row.prospect ?? row.topic;
+  const letters = initials(row.prospect);
+  const verdict = verdictLine(row.summary);
+  const strong = row.strengths ?? null;
+  const missed = row.missed ?? null;
+  return (
+    <Link
+      href={callPath(row.id)}
+      className={styles.reportCard}
+      onClick={onOpen}
+      data-report-item={row.id}
+    >
+      <span
+        className={styles.avatar}
+        data-tone={letters ? avatarTone(name) : "muted"}
+        aria-hidden="true"
+      >
+        {letters ?? <Phone size={16} />}
+      </span>
+      <span className={styles.reportMain}>
+        <span className={styles.reportTop}>
+          <b className={styles.reportName}>
+            <SlideText>{name}</SlideText>
+          </b>
+          <span className={styles.reportWhen}>
+            {callDate(row.createdAt, undefined, dates)}
+          </span>
+        </span>
+        {verdict ? (
+          <span className={styles.reportVerdict}>{verdict}</span>
+        ) : null}
+        {row.nextFocus || strong !== null || missed !== null ? (
+          <span className={styles.reportFoot}>
+            {row.nextFocus ? (
+              <span className={styles.reportFocus}>
+                <Lightbulb size={14} aria-hidden="true" />
+                <span>
+                  <span className={styles.srOnly}>Next time: </span>
+                  {row.nextFocus}
+                </span>
+              </span>
+            ) : null}
+            {strong !== null || missed !== null ? (
+              <span className={styles.reportPoints}>
+                <span
+                  className={styles.pointsBar}
+                  aria-hidden="true"
+                  style={
+                    {
+                      "--good": strong ?? 0,
+                      "--miss": missed ?? 0,
+                    } as CSSProperties
+                  }
+                />
+                {strong ?? 0} good · {missed ?? 0} missed
+              </span>
+            ) : null}
+          </span>
+        ) : null}
+      </span>
+    </Link>
   );
 }
 

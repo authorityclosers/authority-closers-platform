@@ -71,6 +71,11 @@ export type ReportRow = Readonly<{
   owner: string | null;
   /** How the Report says the call ended (the list's summary.outcome). */
   outcome?: string | null;
+  /** The Report's one coaching focus for next time (summary.next_focus). */
+  nextFocus?: string | null;
+  /** How many points went well, and how many were missed (summary counts). */
+  strengths?: number | null;
+  missed?: number | null;
   /** No report yet and it waits on a person: not analysed, or a problem. */
   needsReview?: boolean;
   /** Where its report is (the list's include_report): ready, being made… */

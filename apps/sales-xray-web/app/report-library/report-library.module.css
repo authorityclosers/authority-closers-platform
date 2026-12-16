@@ -2719,4 +2719,211 @@
   100% {
     transform: translateX(0);
   }
+
+/* Calls | Reports (owner, live bench, 16 Dec 2026): Leads' switch, on a
+   phone, above the search; each side with its count. */
+.listSwitch {
+  display: none;
+}
+
+@media (max-width: 899.98px) {
+  .listSwitch {
+    display: grid;
+    margin-bottom: 12px;
+  }
+}
+
+.switchCount {
+  margin-left: 2px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  opacity: 0.72;
+}
+
+/* Reports, grouped by what happens next: a drawn icon in its tone, the
+   group's name and its count on the right. */
+.stepHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 4px 6px;
+}
+
+.stepHead h2 {
+  flex: 1;
+  margin: 0;
+  font-family: var(--lx-font-display);
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  line-height: var(--sx-leading-24);
+}
+
+.stepIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--sx-tone-calls-soft);
+  color: var(--sx-tone-calls);
+}
+
+.stepHead[data-tone="action"] .stepIcon {
+  background: var(--sx-tone-action-soft);
+  color: var(--sx-tone-action);
+}
+
+.stepHead[data-tone="good"] .stepIcon {
+  background: var(--sx-tone-good-soft);
+  color: var(--sx-tone-good);
+}
+
+.stepHead[data-tone="problem"] .stepIcon {
+  background: var(--sx-tone-problem-soft);
+  color: var(--sx-tone-problem);
+}
+
+.stepHead[data-tone="muted"] .stepIcon {
+  background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  color: var(--sx-ink-2);
+}
+
+.stepCount {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  font-variant-numeric: tabular-nums;
+}
+
+.stepMore {
+  justify-self: center;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--sx-ink) 6%, transparent);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+}
+
+/* One report: the lead's face, the name and the day, what the buyer
+   decided, then the one thing to do better and how many points went well. */
+.reportCard {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 14px 14px 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.reportCard > .avatar {
+  grid-area: auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 24%, transparent);
+  font-size: var(--sx-text-md);
+}
+
+.reportCard:active {
+  background: color-mix(in oklab, var(--sx-ink) 4%, transparent);
+}
+
+.reportMain {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.reportTop {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.reportName {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  line-height: var(--sx-leading-24);
+}
+
+.reportWhen {
+  flex: none;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  font-variant-numeric: tabular-nums;
+}
+
+.reportVerdict {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.reportFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-top: 2px;
+}
+
+.reportFocus {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 10px 4px 8px;
+  border-radius: 10px;
+  background: var(--sx-tone-action-soft);
+  color: color-mix(in oklab, var(--sx-tone-action) 82%, var(--sx-ink));
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+}
+
+.reportFocus > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.reportPoints {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Good points in green and missed ones in red, side by side in one pill. */
+.pointsBar {
+  display: inline-flex;
+  width: 34px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--sx-tone-good)
+      calc(100% * var(--good) / max(1, var(--good) + var(--miss))),
+    var(--sx-tone-problem) 0
+  );
+}
+
+.pointsBar[style*="--good: 0;"][style*="--miss: 0"] {
+  background: color-mix(in oklab, var(--sx-ink) 12%, transparent);
 }
