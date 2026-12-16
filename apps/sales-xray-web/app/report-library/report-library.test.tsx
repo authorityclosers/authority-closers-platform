@@ -99,7 +99,7 @@ vi.mock("./upload-handoff", async (original) => ({
 
 import { notify } from "../notice-center";
 import { AcquisitionError } from "../acquisition-client";
-import { ReportLibrary, talkWords } from "./report-library";
+import { dialShare, ReportLibrary, talkWords } from "./report-library";
 import { forgetReports } from "./report-rows";
 
 (
@@ -451,6 +451,14 @@ describe("Calls page", () => {
     expect($("h2[id^=calls-day-] + span")?.textContent).toBe(
       "25 calls · 8 h 47 min",
     );
+  });
+
+  it("fills the length dial on a half-hour curve, so short calls still read", () => {
+    expect(dialShare(0)).toBe(0);
+    expect(dialShare(180)).toBeCloseTo(0.32, 2);
+    expect(dialShare(600)).toBeCloseTo(0.58, 2);
+    expect(dialShare(1800)).toBe(1);
+    expect(dialShare(5400)).toBe(1);
   });
 
   it("puts a day's talk time in minutes, then hours", () => {
