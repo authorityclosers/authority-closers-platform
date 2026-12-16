@@ -99,7 +99,12 @@ vi.mock("./upload-handoff", async (original) => ({
 
 import { notify } from "../notice-center";
 import { AcquisitionError } from "../acquisition-client";
-import { dialShare, ReportLibrary, talkWords } from "./report-library";
+import {
+  dialShare,
+  firstName,
+  ReportLibrary,
+  talkWords,
+} from "./report-library";
 import { forgetReports } from "./report-rows";
 
 (
@@ -451,6 +456,12 @@ describe("Calls page", () => {
     expect($("h2[id^=calls-day-] + span")?.textContent).toBe(
       "25 calls · 8 h 47 min",
     );
+  });
+
+  it("names the seller by first name on a call row", () => {
+    expect(firstName("Priya Deshmukh")).toBe("Priya");
+    expect(firstName("  Vikram  Ramakrishnan ")).toBe("Vikram");
+    expect(firstName("Farah")).toBe("Farah");
   });
 
   it("fills the length dial on a half-hour curve, so short calls still read", () => {
