@@ -2498,3 +2498,74 @@
     transform: translateY(8px);
   }
 }
+
+/* A day's heading on a phone: the day on the left, that day's calls as
+   small bars and "6 calls · 22 min" on the right (owner, live bench,
+   16 Dec 2026). The bars rise once when the day first scrolls into view. */
+.dayStrip {
+  display: none;
+}
+
+@media (max-width: 899.98px) {
+  .dayHeadRow {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+    padding-inline-end: 6px;
+  }
+
+  .dayStrip {
+    display: inline-flex;
+    flex: none;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .dayBars {
+    display: inline-flex;
+    align-self: center;
+    align-items: flex-end;
+    gap: 3px;
+    height: 18px;
+  }
+
+  .dayBars > i {
+    width: 4px;
+    height: calc(var(--bar) * 18px);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--sx-tone-calls) 34%, transparent);
+    transform-origin: 50% 100%;
+  }
+
+  .dayBars > i[data-top] {
+    background: var(--sx-tone-calls);
+  }
+
+  .dayWords {
+    color: var(--sx-ink-2);
+    font-size: var(--sx-text-sm);
+    font-weight: 600;
+    line-height: var(--sx-leading-20);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+  .dayStrip:not([data-seen]) .dayBars > i {
+    transform: scaleY(0.2);
+  }
+
+  .dayStrip[data-seen] .dayBars > i {
+    animation: day-bar-rise 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--i) * 45ms);
+  }
+}
+
+@keyframes day-bar-rise {
+  from {
+    transform: scaleY(0.2);
+  }
+}
