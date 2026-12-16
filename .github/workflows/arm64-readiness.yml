@@ -142,7 +142,7 @@ jobs:
         shard: [0, 1, 2, 3]
     services:
       postgres:
-        image: postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
+        image: public.ecr.aws/docker/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
         env:
           POSTGRES_DB: ac_platform
           POSTGRES_USER: ac_owner
@@ -155,7 +155,7 @@ jobs:
           --health-timeout 3s
           --health-retries 20
       postgres-recovery-tests:
-        image: postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
+        image: public.ecr.aws/docker/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
         env:
           POSTGRES_DB: ac_local_sandbox
           POSTGRES_USER: ac_owner

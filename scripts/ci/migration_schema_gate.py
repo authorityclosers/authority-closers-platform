@@ -31,7 +31,12 @@ from scripts.ops.migration_safety import (  # noqa: E402
     migration_range,
 )
 
-POSTGRES_IMAGE = "postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af"
+# Amazon's public mirror of the official image, same digest (17 Dec 2026: Docker Hub pulls
+# failed on GitHub-hosted runners).
+POSTGRES_IMAGE = (
+    "public.ecr.aws/docker/library/postgres"
+    "@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af"
+)
 MAX_DUMP_BYTES = 32 * 1024 * 1024
 MAX_AGE = timedelta(hours=24)
 OPTIONS = "-c lock_timeout=2000 -c statement_timeout=30000"

@@ -24,7 +24,7 @@ concurrency:
 
 env:
   # Not PG_*: the local sandbox guard (development/seed.py) refuses to run when any PG* variable is set.
-  POSTGRES_IMAGE: postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
+  POSTGRES_IMAGE: public.ecr.aws/docker/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
 
 jobs:
   plan:
@@ -541,7 +541,7 @@ jobs:
     timeout-minutes: 40
     services:
       postgres:
-        image: postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
+        image: public.ecr.aws/docker/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
         env:
           POSTGRES_DB: ac_platform
           POSTGRES_USER: ac_owner
