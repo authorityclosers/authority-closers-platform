@@ -13,6 +13,11 @@ permissions:
 
 env:
   DOCKER_BUILD_RECORD_UPLOAD: "false"
+  # CI pulls the pinned PostgreSQL image from Amazon's public mirror of Docker Hub's
+  # official images: same sha256 digest. GitHub-hosted runners failed every Docker Hub pull
+  # on 17 Dec 2026 ("unauthorized: incorrect username or password" on a public image) and
+  # blocked a P0 release; production compose keeps its own pin (sx-ship).
+  AC_POSTGRES_IMAGE: public.ecr.aws/docker/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
 
 concurrency:
   group: application-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -110,7 +115,7 @@ jobs:
     timeout-minutes: 35
     services:
       postgres:
-        image: postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
+        image: public.ecr.aws/docker/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
         env:
           POSTGRES_DB: ac_sales_xray_browser
           POSTGRES_USER: ac_owner
@@ -191,7 +196,7 @@ jobs:
         shard: [0, 1, 2, 3]
     services:
       postgres:
-        image: postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
+        image: public.ecr.aws/docker/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
         env:
           POSTGRES_DB: ac_platform
           POSTGRES_USER: ac_owner
@@ -204,7 +209,7 @@ jobs:
           --health-timeout 3s
           --health-retries 20
       postgres-recovery-tests:
-        image: postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
+        image: public.ecr.aws/docker/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
         env:
           POSTGRES_DB: ac_local_sandbox
           POSTGRES_USER: ac_owner
@@ -294,7 +299,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
+        image: public.ecr.aws/docker/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
         env:
           POSTGRES_DB: ac_platform
           POSTGRES_USER: ac_owner
@@ -307,7 +312,7 @@ jobs:
           --health-timeout 3s
           --health-retries 20
       postgres-recovery-tests:
-        image: postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
+        image: public.ecr.aws/docker/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
         env:
           POSTGRES_DB: ac_local_sandbox
           POSTGRES_USER: ac_owner
