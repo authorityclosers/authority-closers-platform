@@ -2553,6 +2553,15 @@
     width: auto;
   }
 
+  /* The stage just before the end keeps its name inside its own column,
+     so a long one ("Risk and objection") never runs into the end's name
+     beside it (owner, live bench, 17 Dec 2026). */
+  .step:has(+ .stepEndItem) .stepName {
+    max-width: 100%;
+    width: auto;
+    text-align: center;
+  }
+
   .stepEndItem .stepState {
     font-size: var(--sx-text-xs);
     line-height: var(--sx-leading-16);
@@ -2797,23 +2806,27 @@
     row-gap: 10px;
   }
 
-  .glanceCard::before {
-    background: var(--glance-tone, var(--xr-green-mark));
-    content: "";
-    height: 3px;
-    inset: 0 0 auto;
-    opacity: 0.85;
-    position: absolute;
-  }
-
-  .glanceCard[aria-labelledby$="-fix"] {
-    --glance-tone: var(--xr-amber-mark);
-  }
-
+  /* No coloured strip on top (owner, live bench, 17 Dec 2026: "too much
+     AI looking"): the card's icon tile carries its tone instead. */
   .glanceCard .inkTile {
     grid-area: icon;
     height: 36px;
     width: 36px;
+    background: color-mix(
+      in oklab,
+      var(--xr-green-mark) 16%,
+      var(--lx-elevated)
+    );
+    color: color-mix(in oklab, var(--xr-green-mark) 80%, var(--lx-ink));
+  }
+
+  .glanceCard[aria-labelledby$="-fix"] .inkTile {
+    background: color-mix(
+      in oklab,
+      var(--xr-amber-mark) 18%,
+      var(--lx-elevated)
+    );
+    color: color-mix(in oklab, var(--xr-amber-mark) 70%, var(--lx-ink));
   }
 
   .glanceText {
@@ -2891,12 +2904,13 @@
     margin-left: auto;
   }
 
+  /* A short piece of the meters' own bar, not a dot (owner: no dots). */
   .statsLegend i {
     background: var(--xr-green-mark);
     border-radius: 999px;
     display: inline-block;
-    height: 8px;
-    width: 8px;
+    height: 4px;
+    width: 14px;
   }
 
   .statsLegend i[data-side="prospect"] {
