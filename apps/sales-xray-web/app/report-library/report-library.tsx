@@ -922,9 +922,50 @@ function CallList({
           className={styles.secondary}
           onClick={() => setLimit((value) => value + PAGE_ROWS)}
         >
-          Show more calls
+          {moreWords(rows.length - limit)}
         </button>
+      ) : load.complete ? (
+        <CallsEnd rows={rows} />
       ) : null}
+    </div>
+  );
+}
+
+/** "Show 20 more calls", "Show 1 more call": how many the button adds. */
+export function moreWords(left: number): string {
+  const next = Math.min(PAGE_ROWS, left);
+  return `Show ${next} more ${next === 1 ? "call" : "calls"}`;
+}
+
+/**
+ * The end of the calls (owner, live bench, 16 Dec 2026: a warm end, as on
+ * Leads): a handset with its last sound waves, "That's every call" and how
+ * many calls and how long in all. Only once every call has loaded and is on
+ * screen; never on an empty list.
+ */
+function CallsEnd({ rows }: { rows: readonly ReportRow[] }) {
+  const total = rows.reduce((sum, row) => sum + row.durationSeconds, 0);
+  return (
+    <div className={styles.callsEnd} data-calls-end="">
+      <svg
+        className={styles.endPhone}
+        viewBox="0 0 64 64"
+        width="56"
+        height="56"
+        aria-hidden="true"
+      >
+        <path
+          className={styles.endHandset}
+          d="M22 12c2 0 4 6 4 9s-4 4-4 6c2 6 6 10 12 12 2 0 3-4 6-4s9 2 9 4l-1 7c-1 3-4 4-7 3-13-3-22-12-25-25-1-3 0-6 3-7l3-1Z"
+        />
+        <path className={styles.endWave} d="M40 12a12 12 0 0 1 12 12" />
+        <path className={styles.endWave} d="M40 4a20 20 0 0 1 20 20" />
+      </svg>
+      <p className={styles.endTitle}>That&apos;s every call</p>
+      <p className={styles.endLine}>
+        {rows.length} {rows.length === 1 ? "call" : "calls"} ·{" "}
+        {talkWords(total)} in all
+      </p>
     </div>
   );
 }
