@@ -1096,6 +1096,11 @@ function SlideText({ children }: { children: ReactNode }) {
   );
 }
 
+/** "Priya" for Priya Deshmukh: the first word of a name. */
+export function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0] || name;
+}
+
 /** "AS" for Ashwini Salunkhe; null when no lead names the call. */
 export function initials(name: string | null): string | null {
   const words = (name ?? "").trim().split(/\s+/).filter(Boolean);
@@ -1203,7 +1208,13 @@ function CallRow({
             >
               {initials(row.owner)}
             </i>
-            <SlideText>{row.owner}</SlideText>
+            {/* The seller's first name; the face's two letters tell two
+                Priyas apart (owner, live bench, 16 Dec 2026: a column of
+                sliding full names was busy). */}
+            <SlideText>
+              <span aria-hidden="true">{firstName(row.owner)}</span>
+            </SlideText>
+            <span className={styles.srOnly}>{row.owner}</span>
           </span>
         ) : null}
         {outcome ? (
