@@ -102,6 +102,7 @@ import { AcquisitionError } from "../acquisition-client";
 import {
   dialShare,
   firstName,
+  moreWords,
   ReportLibrary,
   talkWords,
 } from "./report-library";
@@ -456,6 +457,19 @@ describe("Calls page", () => {
     expect($("h2[id^=calls-day-] + span")?.textContent).toBe(
       "25 calls · 8 h 47 min",
     );
+  });
+
+  it("says how many calls the next page adds", () => {
+    expect(moreWords(45)).toBe("Show 20 more calls");
+    expect(moreWords(3)).toBe("Show 3 more calls");
+    expect(moreWords(1)).toBe("Show 1 more call");
+  });
+
+  it("ends a fully loaded list with every call counted", async () => {
+    await open();
+    const end = all("[data-calls-end]");
+    expect(end).toHaveLength(1);
+    expect(end[0].textContent).toMatch(/^That.s every call\d+ calls? · /);
   });
 
   it("names the seller by first name on a call row", () => {

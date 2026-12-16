@@ -2604,3 +2604,77 @@
     height: 5px;
   }
 }
+
+/* The end of the calls: a handset with its last two sound waves, "That's
+   every call" and the count and talk time (owner, live bench, 16 Dec 2026).
+   The waves fade out one after the other, slowly, like a call just ended. */
+.callsEnd {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 18px 16px 4px;
+  text-align: center;
+}
+
+.endPhone {
+  margin-bottom: 6px;
+  overflow: visible;
+}
+
+.endHandset {
+  fill: color-mix(in oklab, var(--sx-tone-calls) 18%, var(--sx-surface));
+  stroke: color-mix(in oklab, var(--sx-tone-calls) 72%, transparent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.endWave {
+  fill: none;
+  stroke: color-mix(in oklab, var(--sx-tone-calls) 60%, transparent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.callsEnd .endTitle {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  line-height: var(--sx-leading-24);
+}
+
+.callsEnd .endLine {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .endWave {
+    animation: calls-end-wave 2.8s ease-in-out infinite;
+  }
+
+  .endWave + .endWave {
+    animation-delay: 0.35s;
+  }
+}
+
+/* A phone moment: the computer's list is unchanged. */
+@media (min-width: 900px) {
+  .callsEnd {
+    display: none;
+  }
+}
+
+@keyframes calls-end-wave {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  55% {
+    opacity: 0.15;
+  }
+}
