@@ -2569,3 +2569,38 @@
     transform: scaleY(0.2);
   }
 }
+
+/* A call row's options on a phone: the ⋯ alone, no grey disc beside the
+   length dial, so each row ends in one circle, not two; the disc shows only
+   while pressed. The tap area stays 44 px; the seller's name gets the room
+   (owner, live bench, 16 Dec 2026: "keep polishing Calls"). */
+@media (max-width: 599px) {
+  .row {
+    grid-template-columns: 52px max-content minmax(0, 1fr) 44px 32px;
+  }
+
+  .row .rowMore {
+    margin-inline: -6px;
+    background: transparent;
+    color: var(--sx-ink-2);
+    transition: background-color 160ms ease;
+  }
+
+  .row .rowMore:active {
+    background: color-mix(in oklab, var(--sx-ink) 9%, transparent);
+  }
+}
+
+/* The loading rows match the real ones on a phone: a small ⋯ ghost where
+   the grey disc was (owner, live bench, 16 Dec 2026). */
+@media (max-width: 599px) {
+  .ghostRow {
+    grid-template-columns: 52px minmax(0, 1fr) 44px 32px;
+  }
+
+  .ghostRow > [data-ghost="more"] {
+    justify-self: center;
+    width: 18px;
+    height: 5px;
+  }
+}
