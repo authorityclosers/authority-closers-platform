@@ -52,6 +52,7 @@ from ac_platform.audit.service import AuditRepository
 from ac_platform.call_ai import auto_consent
 from ac_platform.conversation_intelligence import key_upload
 from ac_platform.conversation_intelligence.acquisition_processing import upload_policy
+from ac_platform.conversation_intelligence.analysis_settings import NON_ENGLISH_DENIED
 from ac_platform.conversation_intelligence.application import (
     LOCAL_JOB,
     ConversationApplication,
@@ -340,7 +341,11 @@ class AutoStart:
                     async with db.begin_nested():
                         plan = await self._accept(db, item, actor, authority)
                 except (ConversationError, DomainError) as error:
-                    refusal = type(error).__name__
+                    refusal = (
+                        "report_language"
+                        if str(error) == NON_ENGLISH_DENIED
+                        else type(error).__name__
+                    )
                 else:
                     await AuditRepository(db).append(
                         tenant_id=item.tenant_id,

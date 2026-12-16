@@ -79,6 +79,22 @@ ANALYSIS_SETTINGS_BOUNDS = {
     "report_language_default": {"values": ["en", "hi-Deva+en", "mr-Deva+en"]},
 }
 
+# coaching-v3 and coaching-v10 (v3 with long-call depth) write English reports only.
+ENGLISH_ONLY_COACHING = frozenset({"coaching-v3", "coaching-v10"})
+NON_ENGLISH_DENIED = (
+    "Non-English report language requires the coaching-v4, coaching-v5 or coaching-v6 "
+    "qualitative engine."
+)
+
+
+def report_languages(settings: AnalysisSettings) -> tuple[ReportLanguage, ...]:
+    """The report languages a new plan can write under these settings. The app's language
+    choices, the API's check before it takes a file and the plan's own refusal all read
+    this, so an API upload is never held for a language the app wouldn't offer."""
+    if settings.c5_coaching_prompt_revision in ENGLISH_ONLY_COACHING:
+        return ("en",)
+    return ("en", "hi-Deva+en", "mr-Deva+en")
+
 
 def settings_from_row(row: ConversationAnalysisSettings | None) -> AnalysisSettings:
     if row is None:
@@ -136,7 +152,10 @@ __all__ = [
     "AnalysisSettings",
     "CoachingRevisionSetting",
     "DEFAULT_ANALYSIS_SETTINGS",
+    "ENGLISH_ONLY_COACHING",
+    "NON_ENGLISH_DENIED",
     "latest_analysis_settings",
+    "report_languages",
     "settings_from_row",
     "settings_view",
 ]

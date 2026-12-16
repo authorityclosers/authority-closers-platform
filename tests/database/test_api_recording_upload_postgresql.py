@@ -347,6 +347,11 @@ def test_api_uploads_refuse_what_the_app_refuses(postgres_harness: Any, tmp_path
                 ) == (404, "seller_missing")
                 assert code(await create(seller_email="x@example.test")) == (422, "seller")
                 assert code(await create(lead_id=str(uuid4()))) == (404, "lead_missing")
+                # A report language the analysis can't write here (coaching-v3 by default
+                # writes English only): refused before any file is taken, not held later.
+                refused = await create(report_language="hi-Deva+en")
+                assert code(refused) == (422, "report_language_unavailable")
+                assert "Hindi or Marathi" in refused.json()["error"]["message"]
 
                 # The key's maker no longer an owner or admin: the key can't upload.
                 async with setup.sessions() as db, db.begin():

@@ -62,6 +62,11 @@ from ac_platform.conversation_intelligence.acquisition_processing import (
 )
 from ac_platform.conversation_intelligence.acquisition_reports import AcquisitionReports
 from ac_platform.conversation_intelligence.acquisition_source import NativeUploadPreflight
+from ac_platform.conversation_intelligence.analysis_settings import (
+    DEFAULT_ANALYSIS_SETTINGS,
+    latest_analysis_settings,
+    report_languages,
+)
 from ac_platform.conversation_intelligence.application import (
     ConversationApplication,
     ConversationError,
@@ -102,9 +107,16 @@ HOLDS = {
     "short_call": "The call is too short for a report.",
     "no_conversation": "There's no conversation in this recording.",
 }
+LANGUAGE_UNAVAILABLE = (
+    'Reports in Hindi or Marathi aren\'t available yet. Send report_language "en" or leave it out.'
+)
 WAITS = {
     "terms": key_upload.CLOSED,
     "ai_off": "AI analysis is off for this seller.",
+    "report_language": (
+        "Reports in this language aren't available yet. Send the call again with "
+        'report_language "en".'
+    ),
 }
 
 
@@ -282,6 +294,18 @@ class Recordings:
         )
         return found
 
+    async def language_offered(self, db: AsyncSession, language: str) -> None:
+        """Refuse a report language the analysis can't write now, before any file is taken:
+        the plan would refuse it after the upload and hold the call (16 Dec 2026)."""
+        tenant = self.settings.operations_tenant_id
+        settings = (
+            DEFAULT_ANALYSIS_SETTINGS
+            if tenant is None
+            else (await latest_analysis_settings(db, tenant))[1]
+        )
+        if language not in report_languages(settings):
+            raise ApiError(422, "report_language_unavailable", LANGUAGE_UNAVAILABLE)
+
     # ----- create -------------------------------------------------------------------
 
     async def create(self, reader: Reader, body: NewRecording) -> dict[str, Any]:
@@ -293,6 +317,8 @@ class Recordings:
         )
         await self.admitted(db, actor)
         await self.minutes_left(db, actor)
+        if body.report_language not in (None, "en"):
+            await self.language_offered(db, body.report_language)
         if body.lead_id is not None:
             try:
                 await reader._desk().detail(body.lead_id)
