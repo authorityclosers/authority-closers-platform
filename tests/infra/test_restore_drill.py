@@ -1867,6 +1867,17 @@ def test_stable_restore_rejects_replacement_pair_with_same_release_and_capture(
     assert tuple(stable_root.iterdir()) == ()
 
 
+def _proof_postgres_image() -> str:
+    """The pinned image for the Docker proofs. CI may pull it from Amazon's public mirror of
+    the official image (AC_POSTGRES_IMAGE, 17 Dec 2026: Docker Hub pulls failed on GitHub-hosted
+    runners); only the same sha256 digest as the release pin is accepted."""
+    pinned = restore_drill.DEFAULT_POSTGRES_IMAGE
+    mirror = os.environ.get("AC_POSTGRES_IMAGE", "")
+    if mirror and mirror != pinned and mirror.endswith("@" + pinned.split("@", 1)[1]):
+        return mirror
+    return pinned
+
+
 def test_postgres_container_user_can_read_the_stable_dump(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1889,6 +1900,7 @@ def test_postgres_container_user_can_read_the_stable_dump(
                 env_command,
                 "AC_RESTORE_ROOT_HELPER=1",
                 "AC_REQUIRE_RESTORE_INPUT_DOCKER_TEST=1",
+                f"AC_POSTGRES_IMAGE={_proof_postgres_image()}",
                 "PYTHONDONTWRITEBYTECODE=1",
                 "GIT_CONFIG_COUNT=1",
                 "GIT_CONFIG_KEY_0=safe.directory",
@@ -1932,7 +1944,7 @@ def test_postgres_container_user_can_read_the_stable_dump(
             pytest.fail("Docker daemon is required for the stable restore-input proof")
         pytest.skip("Docker daemon is unavailable")
     image = subprocess.run(  # noqa: S603 - fixed immutable image inspection
-        [DOCKER, "image", "inspect", restore_drill.DEFAULT_POSTGRES_IMAGE],
+        [DOCKER, "image", "inspect", _proof_postgres_image()],
         capture_output=True,
         check=False,
         text=True,
@@ -2002,7 +2014,7 @@ def test_postgres_container_user_can_read_the_stable_dump(
                     DOCKER,
                     *restore_drill._volume_init_command(
                         volume_target,
-                        restore_drill.DEFAULT_POSTGRES_IMAGE,
+                        _proof_postgres_image(),
                     ),
                 ],
                 capture_output=True,
@@ -2060,7 +2072,7 @@ def test_postgres_container_user_can_read_the_stable_dump(
             (f"type=bind,source={stable_config.backup},destination=/restore/backup.dump,readonly"),
             "--entrypoint",
             "/bin/sh",
-            restore_drill.DEFAULT_POSTGRES_IMAGE,
+            _proof_postgres_image(),
             "-euc",
             '[ "$(head -c 5 /restore/backup.dump)" = PGDMP ]',
         ]
