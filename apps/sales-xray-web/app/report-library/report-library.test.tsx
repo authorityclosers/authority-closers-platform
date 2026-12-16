@@ -489,6 +489,9 @@ describe("Calls page", () => {
       "Buyer declines the service",
     );
     expect(verdictLine("A plain summary")).toBe("A plain summary");
+    expect(verdictLine("The buyer said: call me in March")).toBe(
+      "The buyer said: call me in March",
+    );
     expect(verdictLine(null)).toBeNull();
   });
 

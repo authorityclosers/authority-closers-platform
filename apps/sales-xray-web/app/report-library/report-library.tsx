@@ -1074,22 +1074,30 @@ export function nextStepOf(
 ): NextStep {
   const known = row.outcome ? OUTCOME_STEP[row.outcome] : undefined;
   if (known) return known;
-  const head = (row.summary ?? "").split(":")[0].trim().toLowerCase();
-  if (!head || head === (row.summary ?? "").trim().toLowerCase())
-    return "other";
+  return verdictStep(row.summary) ?? "other";
+}
+
+/** The verdict word the Report leads its assessment with, if any. */
+function verdictStep(summary: string | null): NextStep | null {
+  const at = (summary ?? "").indexOf(":");
+  if (at <= 0) return null;
+  const head = (summary ?? "").slice(0, at).trim().toLowerCase();
   if (/^follow[- ]?up/.test(head)) return "follow_up";
   if (/^meeting/.test(head)) return "meeting";
   if (/^(won|closed|sale made|deal closed)/.test(head)) return "won";
   if (/^(lost|no sale)/.test(head)) return "lost";
   if (/^(disqualified|not a fit)/.test(head)) return "not_fit";
-  return "other";
+  return null;
 }
 
-/** The assessment without its leading verdict: "Buyer agreed a review…". */
+/**
+ * The assessment without its leading verdict ("Lost: buyer declines…" reads
+ * "Buyer declines…"); any other text before a colon is kept, as written.
+ */
 export function verdictLine(summary: string | null): string | null {
   if (!summary) return null;
-  const at = summary.indexOf(":");
-  const rest = at > 0 && at < 40 ? summary.slice(at + 1).trim() : summary;
+  if (!verdictStep(summary)) return summary;
+  const rest = summary.slice(summary.indexOf(":") + 1).trim();
   return rest ? rest[0].toLocaleUpperCase() + rest.slice(1) : null;
 }
 
