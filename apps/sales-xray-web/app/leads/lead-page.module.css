@@ -2466,3 +2466,44 @@ section.pane {
     white-space: nowrap;
   }
 }
+
+/* The call dock at large text (Dipak's Xiaomi, 18 Dec 2026: "Call Hitendra
+   +91 75071 17864" took three lines and the page grew past the phone).
+   Call's words stay on one line each; when Log a call and Call do not fit
+   side by side, Log a call takes its own row above and Call the full row
+   below. At a phone's own text size nothing moves. A calling round keeps
+   its own layout. */
+@media (max-width: 599.98px) {
+  .dock [class*="primaryDock"]:has(> .dockLog):not(:has([class*="roundBox"])) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+  }
+
+  .dock
+    [class*="primaryDock"]:has(> .dockLog):not(:has([class*="roundBox"]))
+    > .dockLog {
+    flex: 1 1 auto;
+    justify-content: stretch;
+  }
+
+  .dock
+    [class*="primaryDock"]:has(> .dockLog):not(:has([class*="roundBox"]))
+    > .dockLog
+    button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .dock
+    [class*="primaryDock"]:has(> .dockLog):not(:has([class*="roundBox"]))
+    > :not(.dockLog) {
+    flex: 999 1 0%;
+    width: auto;
+    min-width: max-content;
+  }
+
+  .callWords > span {
+    white-space: nowrap;
+  }
+}
