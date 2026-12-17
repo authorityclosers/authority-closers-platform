@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -95,6 +96,13 @@ def match_score(question: str, passage: str) -> float:
     return share if share >= 0.34 else 0.0
 
 
+async def _now(db: AsyncSession) -> datetime:
+    """The database's clock, so version windows line up with its own guards."""
+    now = await _now(db)
+    assert now is not None
+    return now
+
+
 async def enabled(db: AsyncSession, tenant: UUID) -> bool:
     row = await db.get(LeadDeskSettings, tenant)
     return bool((row.config if row else {}).get(FLAG))
@@ -113,7 +121,7 @@ async def set_enabled(db: AsyncSession, tenant: UUID, on: bool, by: UUID | None)
     row.revision = (row.revision or 0) + 1
     row.config = {**config, FLAG: on}
     row.updated_by_person_id = by
-    row.updated_at = await db.scalar(select(func.now()))
+    row.updated_at = await _now(db)
     await db.flush()
     return before
 
@@ -172,7 +180,7 @@ async def save(db: AsyncSession, tenant: UUID, question_id: str, text: str) -> b
         .where(KnowledgeSource.tenant_id == tenant, KnowledgeSource.source_key == key)
         .with_for_update()
     )
-    now = await db.scalar(select(func.now()))
+    now = await _now(db)
     previous = None
     if source is None:
         source = KnowledgeSource(

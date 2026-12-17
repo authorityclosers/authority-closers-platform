@@ -87,7 +87,7 @@ def install_founders_brain_http(app: FastAPI, ctx: RouteContext) -> None:
         try:
             require_safe_origin(request, settings)
         except DomainError:
-            raise HTTPException(403, "Send this from Sales X-Ray.", headers=PRIVATE) from None
+            raise HTTPException(403, "Send this from Sales XRay.", headers=PRIVATE) from None
         if not await founders_brain.enabled(auth.database, tenant):
             raise HTTPException(404, "Not found.", headers=PRIVATE)
         if not await manages(auth, tenant):

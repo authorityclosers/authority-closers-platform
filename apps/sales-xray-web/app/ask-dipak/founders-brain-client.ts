@@ -52,7 +52,7 @@ async function call(path: string, init: RequestInit = {}): Promise<Brain> {
     | null;
   if (!response.ok || body === null) {
     const detail =
-      humanDetail(body?.detail) ?? "Couldn’t reach Sales X-Ray just now.";
+      humanDetail(body?.detail) ?? "Couldn’t reach Sales XRay just now.";
     throw new BrainError(response.status, detail);
   }
   return body;
