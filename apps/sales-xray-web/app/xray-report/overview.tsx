@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  useContext,
   useId,
   useRef,
   useState,
@@ -30,6 +31,7 @@ import { GUEST, OUTCOME_RECORD } from "../report-copy";
 import { useReportLook } from "../report-settings";
 import { UnlockButton } from "../report-sections/shared";
 import { useCallOutcome } from "../report-outcome-context";
+import { SpeakerProfilesContext } from "../speaker-profiles";
 import type { Line } from "../report-story-model";
 import { PlayChip, type Select } from "../report-visuals/visuals";
 import { Picker } from "../ui/picker";
@@ -149,9 +151,34 @@ function StatCard({
             <span className={styles.statSub}>{stat.sub}</span>
           </>
         ) : (
-          <span className={styles.statEmpty}>{missing}</span>
+          // One short mark, not a sentence per tile (Dipak, 18 Dec 2026: the
+          // three tiles wrapped "Mark who is who on the call map" a word a
+          // line); the row's one line below says why and offers the fix.
+          <span
+            className={`${styles.statValue} ${styles.statNone}`}
+            role="img"
+            aria-label={missing}
+          >
+            —
+          </span>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Under the numbers when the speakers' roles aren't known: one line and,
+    where this person can mark them, one button that opens the speaker card. */
+function StatsNeedSpeakers() {
+  const open = useContext(SpeakerProfilesContext)?.openSpeakers;
+  return (
+    <div className={styles.statsNeed}>
+      <p>Mark who’s speaking to count these.</p>
+      {open ? (
+        <button type="button" onClick={open}>
+          Mark speakers
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -764,7 +791,7 @@ export function OverviewScore({
             label="Talk share"
             meter="split"
             stat={stats.talk}
-            missing="Mark who is who on the call map"
+            missing="Not counted yet"
           />
           <StatCard
             icon={<CircleHelp />}
@@ -772,7 +799,7 @@ export function OverviewScore({
             label="Questions asked"
             meter="split"
             stat={stats.questions}
-            missing="Mark who is who on the call map"
+            missing="Not counted yet"
           />
           <StatCard
             icon={<AudioLines />}
@@ -780,9 +807,12 @@ export function OverviewScore({
             label="Longest turn"
             meter="time"
             stat={stats.longest}
-            missing="Mark who is who on the call map"
+            missing="Not counted yet"
           />
         </div>
+        {!stats.talk || !stats.questions || !stats.longest ? (
+          <StatsNeedSpeakers />
+        ) : null}
       </section>
 
       {/* What went well and what to fix, as two short cards (sx-redesign

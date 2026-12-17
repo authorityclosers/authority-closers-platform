@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, useContext } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -6,7 +6,7 @@ import fixture from "../tests/fixtures/dipak-overview.json";
 import { requestSalesXrayLogout } from "./account-navigation";
 import { CallMap } from "./call-map";
 import type { SalesReport, Transcript } from "./report-contract";
-import { useSpeakerProfiles } from "./speaker-profiles";
+import { SpeakerProfilesContext, useSpeakerProfiles } from "./speaker-profiles";
 import { SpeakerServerProfiles } from "./speaker-server-profiles";
 
 (
@@ -589,4 +589,65 @@ it("changes roles on the card: a taken role swaps, names are kept, one save", as
     role: "salesperson",
     display_name: "Fictional Buyer",
   });
+});
+
+it("opens the card from the report when the guess left a speaker without a role, and Save or Cancel closes it", async () => {
+  // Dipak, 18 Dec 2026: the guess covered only one voice, so no card showed
+  // and Call Statistics could only say "Mark who is who".
+  data = {
+    ...initial(),
+    status: "predicted",
+    user_revision: 0,
+    speakers: initial().speakers.map((row, i) => ({
+      ...row,
+      role: i ? null : "salesperson",
+      role_source: "predicted",
+    })),
+  };
+  function Opener() {
+    const openSpeakers = useContext(SpeakerProfilesContext)?.openSpeakers;
+    return openSpeakers ? (
+      <button type="button" onClick={openSpeakers}>
+        Mark speakers
+      </button>
+    ) : null;
+  }
+  const show = async (scope: string) =>
+    act(async () =>
+      root.render(
+        <SpeakerServerProfiles
+          key={scope}
+          callId={CALL}
+          transcriptRevision={transcript.revision}
+          enabled
+          transcript={transcript}
+        >
+          <Opener />
+        </SpeakerServerProfiles>,
+      ),
+    );
+  await show("mark");
+  const card = () => host.querySelector('[aria-label="Detected speakers"]');
+  expect(card()).toBeNull();
+  await act(async () => button("Mark speakers").click());
+  expect(card()?.textContent).toContain("Who is who on this call?");
+  await act(async () => button("Cancel").click());
+  expect(card()).toBeNull();
+  expect(puts()).toHaveLength(0);
+  await act(async () => button("Mark speakers").click());
+  const role = (speaker: number, word: string) =>
+    [
+      ...card()!.querySelectorAll<HTMLButtonElement>(
+        `[aria-label="Role for speaker ${speaker}"] button`,
+      ),
+    ].find((b) => b.textContent === word)!;
+  await act(async () => role(2, "Prospect").click());
+  await act(async () => button("Save").click());
+  expect(puts()).toHaveLength(1);
+  expect(card()).toBeNull();
+  expect(
+    (
+      JSON.parse(puts()[0][1]!.body as string).speakers as { role: string }[]
+    ).map((row) => row.role),
+  ).toEqual(["salesperson", "prospect"]);
 });
