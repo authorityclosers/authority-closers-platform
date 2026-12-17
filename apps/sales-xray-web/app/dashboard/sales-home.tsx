@@ -53,6 +53,7 @@ import {
 } from "./home-load";
 import { PullMark, usePullToRefresh } from "../shell/pull-refresh";
 import { RevenueBar } from "./revenue-bar";
+import { LeakageCard } from "./leakage-card";
 import { TeamControls } from "./team-controls";
 import {
   readDesk,
@@ -258,7 +259,13 @@ function TeamHome({
       me={me}
       stages={stages}
       older={older}
-      more={<TeamMore sellers={sellers} />}
+      more={
+        <>
+          {/* Revenue at risk, an estimate (owner, Dipak call, 18 Dec 2026). */}
+          {manages ? <LeakageCard /> : null}
+          <TeamMore sellers={sellers} />
+        </>
+      }
     />
   );
 }
