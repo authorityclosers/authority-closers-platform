@@ -296,14 +296,14 @@ it("gives an owner the team's floor, one side at a time", async () => {
   await act(async () => Promise.resolve());
   expect(host.querySelector("h2")?.textContent).toBe("Today");
   // Revenue at risk, an estimate (Dipak call, 18 Dec 2026): 3 not connected
-  // × 3 per 100 × ₹1 lakh.
+  // × 5 per 100 × ₹1 lakh.
   const leak = host.querySelector("[data-leakage]");
   expect(leak?.textContent).toContain("Revenue at risk");
   expect(leak?.textContent).toContain("Estimate");
   expect(
     leak?.querySelector('[data-leak="not_connected"] strong')?.textContent,
   ).toBe("3");
-  expect(leak?.textContent).toContain("₹9,000");
+  expect(leak?.textContent).toContain("₹15,000");
   expect(figures().slice(0, 4)).toEqual([
     ["new", "4", true],
     ["open", "7", false],

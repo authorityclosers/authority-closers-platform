@@ -5,7 +5,7 @@
  * card on the team's Home. The team's leads, how many are in follow-up,
  * interested and not connected, and what the not-connected leads could be
  * worth: not connected × close rate × a typical deal, always marked as an
- * estimate. Dipak's example sets the defaults (3 wins per 100, ₹1 lakh a
+ * estimate. Dipak sets the defaults (5 wins per 100, ₹1 lakh a
  * win) until his rule box arrives; a typical deal set in Team controls is
  * used instead of ₹1 lakh. Nothing to tap; it reads what Home already asks
  * the server for, and stays away when there are no leads or the read fails.
@@ -16,8 +16,8 @@ import { inr, readRevenueTargets } from "./revenue-client";
 import { readTeam } from "../leads/leads-client";
 import styles from "./leakage-card.module.css";
 
-/** Dipak's example: 3 wins in every 100 calls (18 Dec 2026). */
-export const CLOSE_RATE = 3 / 100;
+/** Dipak's rule: 5 wins in every 100 calls (18 Dec 2026, 04:30 IST). */
+export const CLOSE_RATE = 5 / 100;
 /** Dipak's example: ₹1 lakh a win, until the workspace sets its own. */
 export const DEFAULT_DEAL = 100_000;
 
@@ -117,7 +117,7 @@ export function LeakageCard() {
             </span>
           </p>
           <p className={styles.basis}>
-            At 3 wins per 100 and {inr(shown.deal)} a win
+            At 5 wins per 100 and {inr(shown.deal)} a win
           </p>
         </>
       ) : (
