@@ -98,7 +98,7 @@ def match_score(question: str, passage: str) -> float:
 
 async def _now(db: AsyncSession) -> datetime:
     """The database's clock, so version windows line up with its own guards."""
-    now = await _now(db)
+    now = await db.scalar(select(func.now()))
     assert now is not None
     return now
 
