@@ -293,8 +293,8 @@ function Walkthrough({ search }: { search: string }) {
           </h1>
           <p>
             {provider === "apple"
-              ? "On the web, Apple’s sign-in page opens. The person picks their Apple account, then comes straight back to Sales X-Ray."
-              : `In the phone app, ${providerLabel(provider)} slides up a sheet over the app with the phone’s accounts. On the web, its sign-in window opens. The person picks an account, then comes straight back to Sales X-Ray.`}
+              ? "On the web, Apple’s sign-in page opens. The person picks their Apple account, then comes straight back to Sales XRay."
+              : `In the phone app, ${providerLabel(provider)} slides up a sheet over the app with the phone’s accounts. On the web, its sign-in window opens. The person picks an account, then comes straight back to Sales XRay.`}
           </p>
           <p className={styles.muted}>
             This preview never opens {providerLabel(provider)}.
@@ -331,7 +331,7 @@ function Walkthrough({ search }: { search: string }) {
       <main className={styles.stand}>
         <section className={styles.card} aria-labelledby="done-title">
           <p className={styles.eyebrow}>End of the preview</p>
-          <h1 id="done-title">Sales X-Ray opens next</h1>
+          <h1 id="done-title">Sales XRay opens next</h1>
           <p>
             {next === "/leads#add=lead"
               ? "Leads, with Add lead open."

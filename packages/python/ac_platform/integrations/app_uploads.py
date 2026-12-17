@@ -9,7 +9,7 @@ file checks, upload terms, allowance, plan and AI-on-calls settings as a file th
 or discards it. Adding puts the call on the lead the app named, when the person may
 work that lead. The app reads the outcome at ``GET /v1/api/calls/uploads/{id}``.
 
-Why not straight into analysis: every call in Sales X-Ray is admitted on a signed-in
+Why not straight into analysis: every call in Sales XRay is admitted on a signed-in
 session with the person's own acceptance of the upload terms; an app's token is not a
 session, and a recording is personal data the person should see before it is processed.
 The app must also state that the people on the call know it is recorded
@@ -143,7 +143,7 @@ async def receive(
 ) -> tuple[dict[str, Any], int]:
     """Check the headers, stream the bytes to the inbox, record the upload."""
     if root is None:
-        raise UploadRefused(503, "not_ready", "Sales X-Ray can't take recordings here yet.")
+        raise UploadRefused(503, "not_ready", "Sales XRay can't take recordings here yet.")
     headers = request.headers
     lengths = headers.getlist("content-length")
     sha = headers.get("x-source-sha256", "")
@@ -336,7 +336,7 @@ def install_app_uploads_http(application: FastAPI, ctx: RouteContext) -> None:
             try:
                 require_safe_origin(request, settings)
             except DomainError:
-                raise HTTPException(403, "Use this Sales Xray page.", headers=PRIVATE) from None
+                raise HTTPException(403, "Use this Sales XRay page.", headers=PRIVATE) from None
         try:
             async with asynccontextmanager(ctx.require_actor if write else read_actor)(
                 request

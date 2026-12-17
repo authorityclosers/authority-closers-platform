@@ -33,7 +33,7 @@ const LEVEL_HINTS: Record<CallAiLevel, string> = {
   off: "Calls are saved and logged on the lead. No AI reads them.",
   data_only:
     "Transcript and lead facts for the CRM, WhatsApp and automations. No report or coaching.",
-  auto: "Sales X-Ray picks per call. Until call types arrive, every call gets the full report.",
+  auto: "Sales XRay picks per call. Until call types arrive, every call gets the full report.",
   full: "The full report and coaching on every call.",
 };
 
@@ -156,7 +156,7 @@ async function request(path: string, init: RequestInit = {}) {
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError")
       throw error;
-    throw new CallAiError("Sales X-Ray isn't answering. Try again.", 0);
+    throw new CallAiError("Sales XRay isn't answering. Try again.", 0);
   }
   if (!response.ok) {
     let detail: string | undefined;

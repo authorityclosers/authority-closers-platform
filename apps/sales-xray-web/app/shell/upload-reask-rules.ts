@@ -103,7 +103,7 @@ export const UPLOAD_STEP_WORDS: Record<
   },
   folder: {
     title: "Recordings folder",
-    why: "So Sales X-Ray finds each call's recording on this phone.",
+    why: "So Sales XRay finds each call's recording on this phone.",
     button: "Choose the folder",
   },
   uploads: {

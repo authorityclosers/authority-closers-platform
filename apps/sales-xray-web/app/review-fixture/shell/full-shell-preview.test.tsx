@@ -53,10 +53,10 @@ it("mounts the actual shell, report header, sections and dock with fictional dat
   // Real shell owners: rail navigation, top bar and mobile navigation.
   expect(container.querySelector("[data-lightbox-shell]")).not.toBeNull();
   expect(
-    container.querySelector('aside[aria-label="Sales Xray navigation"]'),
+    container.querySelector('aside[aria-label="Sales XRay navigation"]'),
   ).not.toBeNull();
   expect(
-    container.querySelector('nav[aria-label="Mobile Sales Xray navigation"]'),
+    container.querySelector('nav[aria-label="Mobile Sales XRay navigation"]'),
   ).not.toBeNull();
   // Real report header with overflow actions and collapsed provenance.
   const report = container.querySelector('[aria-label="Sales call report"]');

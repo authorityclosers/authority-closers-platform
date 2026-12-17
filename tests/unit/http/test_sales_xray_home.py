@@ -1,4 +1,4 @@
-"""Which workspace a Sales X-Ray sign-in opens, and lead counts per workspace (24 Oct 2026).
+"""Which workspace a Sales XRay sign-in opens, and lead counts per workspace (24 Oct 2026).
 
 A tester reinstalled the app, signed in, and landed in an empty Personal workspace,
 so she thought her leads in her organisation were wiped. Fictional rows only.

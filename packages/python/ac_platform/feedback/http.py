@@ -9,7 +9,7 @@ each new update ... we take review from the user").
 - GET  /v1/admin/feedback    the team's trends: by moment, release and day, newest comments
 
 Nothing here carries call content: the person's own words only, scrubbed context like bug
-reports. Admin follows the other Admin areas (Admin host, operations workspace, Sales X-Ray
+reports. Admin follows the other Admin areas (Admin host, operations workspace, Sales XRay
 control account).
 """
 

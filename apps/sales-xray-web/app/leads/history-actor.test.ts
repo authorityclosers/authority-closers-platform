@@ -19,7 +19,7 @@ it("names who changed a lead in words a seller knows", () => {
     /^Priya Fictional changed city/,
   );
   // The lead rules, a website form, an import or a connected app.
-  expect(eventText(changed({})).title).toMatch(/^Sales X-Ray changed city/);
+  expect(eventText(changed({})).title).toMatch(/^Sales XRay changed city/);
   // A person whose name the app can't read.
   expect(
     eventText(

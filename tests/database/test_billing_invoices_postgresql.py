@@ -553,7 +553,7 @@ def test_credit_note_http_reads_preserve_snapshots_scope_pagination_and_all_bill
                 assert download.status_code == 200 and f"Credit note {note.number}" in download.text
                 assert f"Original invoice: {note.details['invoice_number']}" in download.text
                 assert note.refund_ref in download.text and "Fictional Seller LLP" in download.text
-                assert "Service: Sales Xray — Personal" in download.text
+                assert "Service: Sales XRay — Personal" in download.text
                 assert (
                     f"INR {note.total_minor // 100:,}.{note.total_minor % 100:02d}" in download.text
                 )

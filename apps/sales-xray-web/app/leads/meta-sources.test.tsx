@@ -159,7 +159,7 @@ it("walks the customer through Leads Access Manager when Meta blocks the app", a
       backfill: { state: "blocked", created: 0, seen: 0 },
       problem: {
         kind: "lead_access",
-        text: "Your business limits which apps can read this Page's leads (Meta's Leads Access Manager). Allow Sales Xray there, then press Check now.",
+        text: "Your business limits which apps can read this Page's leads (Meta's Leads Access Manager). Allow Sales XRay there, then press Check now.",
       },
     }),
   ];
@@ -170,7 +170,7 @@ it("walks the customer through Leads Access Manager when Meta blocks the app", a
     item.textContent?.includes("Leads Access Manager"),
   ) as HTMLDetailsElement;
   expect(help.open).toBe(true);
-  expect(help.textContent).toContain("Assign CRMs and choose Sales Xray Leads");
+  expect(help.textContent).toContain("Assign CRMs and choose Sales XRay Leads");
   expect(help.querySelector("a")?.getAttribute("href")).toBe(
     "https://business.facebook.com/settings/leads-accesses",
   );

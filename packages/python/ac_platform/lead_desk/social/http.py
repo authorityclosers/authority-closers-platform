@@ -1,7 +1,7 @@
-"""Messenger and Instagram routes for the Sales Xray CRM (/v1/lead-desk).
+"""Messenger and Instagram routes for the Sales XRay CRM (/v1/lead-desk).
 
 - ``/messaging/*``: connect the organisation's Pages (Facebook Login for Business on
-  AC's Messaging app, from a browser or the Sales Xray app), each Page's channels, auto
+  AC's Messaging app, from a browser or the Sales XRay app), each Page's channels, auto
   replies and comment rules, and Meta's signed webhook.
 - ``/leads/{id}/social``: one lead's Messenger and Instagram conversations and sending
   (Meta's 24-hour window; a person may use the Human Agent tag within 7 days).
@@ -169,7 +169,7 @@ def install_social_http(application: FastAPI, ctx: RouteContext) -> None:
         if cfg is None:
             raise HTTPException(
                 409,
-                "Messenger and Instagram aren't set up for Sales Xray yet.",
+                "Messenger and Instagram aren't set up for Sales XRay yet.",
                 headers=PRIVATE,
             )
         return cfg
@@ -193,7 +193,7 @@ def install_social_http(application: FastAPI, ctx: RouteContext) -> None:
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Use this Sales Xray page to continue.", headers=PRIVATE
+                    403, "Use this Sales XRay page to continue.", headers=PRIVATE
                 ) from None
         try:
             async with asynccontextmanager(ctx.require_actor if write else read_actor)(
@@ -296,11 +296,11 @@ def install_social_http(application: FastAPI, ctx: RouteContext) -> None:
         card: str | None = Query(default=None),
     ) -> Response:
         """Connect Messenger and Instagram: off to Facebook Login for Business and back.
-        From the Sales Xray app, with ``app_challenge``, it finishes in the app; from
+        From the Sales XRay app, with ``app_challenge``, it finishes in the app; from
         Settings → Connected apps, with ``return_to``, it comes back to that card."""
         cfg = social_config()
         if app_challenge is not None and not app_return.CHALLENGE.fullmatch(app_challenge):
-            raise HTTPException(422, "Start again from the Sales Xray app.", headers=PRIVATE)
+            raise HTTPException(422, "Start again from the Sales XRay app.", headers=PRIVATE)
         try:
             settings_card = app_return.settings_card(return_to, card, allowed=MESSAGING_CARDS)
         except ValueError:

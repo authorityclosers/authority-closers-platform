@@ -1180,7 +1180,7 @@ it("warns in development with structural metadata only", async () => {
       .dispatchEvent(
         new MouseEvent("click", { bubbles: true, clientX: 10, clientY: 10 }),
       );
-    expect(warn).toHaveBeenCalledExactlyOnceWith("Unnamed Sales Xray control", {
+    expect(warn).toHaveBeenCalledExactlyOnceWith("Unnamed Sales XRay control", {
       element: "button",
       target: "button",
       zone: "r1c1",

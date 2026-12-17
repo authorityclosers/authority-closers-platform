@@ -491,7 +491,7 @@ async function main() {
     ),
   );
   const summary = [
-    `### Sales Xray page matrix: ${failures.length ? `${failures.length} of ${results.length} failed` : `all ${results.length} passed`}`,
+    `### Sales XRay page matrix: ${failures.length ? `${failures.length} of ${results.length} failed` : `all ${results.length} passed`}`,
     "",
     ...failures.map(
       (result) =>

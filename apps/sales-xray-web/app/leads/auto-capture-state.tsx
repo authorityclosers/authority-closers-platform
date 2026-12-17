@@ -188,10 +188,10 @@ function privateTrack(recorder: PrivateRecorder): Track {
           run: () => void recorderOpen("defaultDialer"),
         }
       : recorder.share
-        ? // The call's recording, then its Share, then Sales X-Ray.
-          { label: "Share the recording to Sales X-Ray", run: openDialer }
+        ? // The call's recording, then its Share, then Sales XRay.
+          { label: "Share the recording to Sales XRay", run: openDialer }
         : {
-            label: "Update Sales X-Ray to share recordings",
+            label: "Update Sales XRay to share recordings",
             href: PLAY_LISTING,
           },
   };

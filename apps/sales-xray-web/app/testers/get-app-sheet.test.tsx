@@ -86,9 +86,9 @@ it("opens Play's two steps for a ready tester on an Android browser, and Not now
   await act(async () => root.render(<GetAppSheet />));
   expect(fetcher).toHaveBeenCalledTimes(1);
   // Not on landing: only once the page has settled.
-  expect(document.body.textContent).not.toContain("Get the Sales X-Ray app");
+  expect(document.body.textContent).not.toContain("Get the Sales XRay app");
   await calmMoment();
-  expect(document.body.textContent).toContain("Get the Sales X-Ray app");
+  expect(document.body.textContent).toContain("Get the Sales XRay app");
   expect(sheetLinks()).toEqual([
     "https://play.google.com/apps/testing/com.authorityclosers.salesxray",
     "https://play.google.com/store/apps/details?id=com.authorityclosers.salesxray",
@@ -112,16 +112,16 @@ it("never opens over a task in progress, and waits for one to end", async () => 
   window.history.replaceState(null, "", "/dashboard?lead=abc");
   await act(async () => root.render(<GetAppSheet />));
   await calmMoment();
-  expect(document.body.textContent).not.toContain("Get the Sales X-Ray app");
+  expect(document.body.textContent).not.toContain("Get the Sales XRay app");
   window.history.replaceState(null, "", "/dashboard");
   const dialog = document.createElement("div");
   dialog.setAttribute("role", "dialog");
   document.body.append(dialog);
   await calmMoment();
-  expect(document.body.textContent).not.toContain("Get the Sales X-Ray app");
+  expect(document.body.textContent).not.toContain("Get the Sales XRay app");
   dialog.remove();
   await calmMoment();
-  expect(document.body.textContent).toContain("Get the Sales X-Ray app");
+  expect(document.body.textContent).toContain("Get the Sales XRay app");
 });
 
 it("stays away inside the app, while snoozed, off the app's pages and for anyone not ready", async () => {
@@ -169,5 +169,5 @@ it("asks once when React runs the effect twice, and still opens", async () => {
   );
   expect(fetcher).toHaveBeenCalledTimes(1);
   await calmMoment();
-  expect(document.body.textContent).toContain("Get the Sales X-Ray app");
+  expect(document.body.textContent).toContain("Get the Sales XRay app");
 });

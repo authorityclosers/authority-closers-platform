@@ -16,13 +16,13 @@ from pathlib import Path
 TASKS = "/usr/local/bin/ac-pulse-tasks"
 STATE = Path.home() / "sx-tut" / "pulse-tutorials.json"
 COMMIT = "--commit" in sys.argv
-DRIVE = "Drive: Sales X-Ray Tutorials/2026-10-25 (per language, Index sheet) and Sales X-Ray Tutorials/v2/library."
+DRIVE = "Drive: Sales XRay Tutorials/2026-10-25 (per language, Index sheet) and Sales XRay Tutorials/v2/library."
 
 # (slug, title, status, priority, notes)
 VIDEOS = [
     (
         "t1",
-        "T1 Join the Sales X-Ray testers",
+        "T1 Join the Sales XRay testers",
         "done",
         "high",
         "Done 25 Oct: en/hi/mr, 9:16 + 16:9, captions, scripts (.docx/.txt), voice files. https://drive.google.com/drive/folders/1x51YeyTnpMkbTuKlUQbMYuPIOvldevBi",
@@ -163,7 +163,7 @@ VIDEOS = [
         "normal",
         "v1 only; remake for Lead OS L4 steps.",
     ),
-    ("00", "00 Sales X-Ray: the full tour", "open", "normal", "Remake last."),
+    ("00", "00 Sales XRay: the full tour", "open", "normal", "Remake last."),
     ("rules", "Lead rules and assignment", "open", "normal", "Missing."),
     ("ready-msg", "Ready WhatsApp and SMS messages", "open", "normal", "Missing."),
     ("ai-replies", "AI replies in Chats", "open", "normal", "Missing."),
@@ -253,7 +253,7 @@ if not state.get("project"):
                 "op": "project",
                 "fields": {
                     "name": "Tutorials v2",
-                    "description": "Sales X-Ray how-to videos in brand B: 9:16 reels, 16:9 tutorials, transcripts, captions and "
+                    "description": "Sales XRay how-to videos in brand B: 9:16 reels, 16:9 tutorials, transcripts, captions and "
                     "translations (en, hi, mr). Coverage map: shared notes tutorials-coverage-20261025.md. "
                     "Owner: the tutorials session (local_28fa44a5).",
                 },

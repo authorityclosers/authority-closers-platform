@@ -269,7 +269,7 @@ it("sets up a business one question at a time, then adds the first lead", async 
   await act(async () => root.render(<SetupFlow />));
   await settle();
 
-  expect(heading()).toBe("How will you use Sales X-Ray?");
+  expect(heading()).toBe("How will you use Sales XRay?");
   expect(host.textContent).toContain("Welcome, Asha");
   expect(progress()).toBe("1");
   expect(

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""sx: the Sales X-Ray command line and MCP server, on the public API (/v1/api).
+"""sx: the Sales XRay command line and MCP server, on the public API (/v1/api).
 
 Download: https://app.salesxray.in/developers/sx.py
 
-One file, Python 3.10+ standard library only. Uses an API key made in Sales X-Ray
+One file, Python 3.10+ standard library only. Uses an API key made in Sales XRay
 under Organisation -> Integrations; the key is read from SX_API_KEY (never a
 command-line argument, so it stays out of shell history and process lists).
 
@@ -136,11 +136,11 @@ def _urlopen(request: urllib.request.Request) -> tuple[int, bytes]:
 
 
 class Client:
-    """The Sales X-Ray API for one key."""
+    """The Sales XRay API for one key."""
 
     def __init__(self, key: str, base: str = DEFAULT_BASE, transport: Transport = _urlopen):
         if not key.startswith(("sxk_", "sxa_")):
-            raise ValueError("SX_API_KEY must be a Sales X-Ray API key (sxk_...)")
+            raise ValueError("SX_API_KEY must be a Sales XRay API key (sxk_...)")
         if not base.startswith("https://") and not base.startswith("http://127.0.0.1"):
             raise ValueError("SX_API_BASE must be https://")
         self.key, self.base, self.transport = key, base.rstrip("/"), transport
@@ -366,7 +366,7 @@ PROTOCOL = "2025-06-18"
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "whoami",
-        "description": "The Sales X-Ray organisation this key belongs to and what it may do.",
+        "description": "The Sales XRay organisation this key belongs to and what it may do.",
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
@@ -380,7 +380,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "call_facts",
-        "description": "The facts Sales X-Ray found in one call: needs, budget, decision "
+        "description": "The facts Sales XRay found in one call: needs, budget, decision "
         "makers, objections, next steps, each with the quote it came from.",
         "inputSchema": {
             "type": "object",
@@ -536,7 +536,7 @@ TOOLS += [
         "name": "import_leads",
         "description": (
             "Imports up to 250 leads per call, filed in the background like a file uploaded "
-            "in Sales X-Ray: duplicates (same phone, or same email without one) are not new "
+            "in Sales XRay: duplicates (same phone, or same email without one) are not new "
             "leads, and the import can be undone in the app for 48 hours. Answers with an "
             "import id for get_lead_import. For thousands, call again with the next 250 and "
             "a new request_id; the same request_id with the same leads changes nothing."
@@ -937,7 +937,7 @@ def handle(client: Client, message: dict[str, Any]) -> dict[str, Any] | None:
             data = _tool(client, str(params.get("name")), dict(params.get("arguments") or {}))
             result = {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}]}
         except ApiError as error:
-            text = f"Sales X-Ray refused ({error.status} {error.code}): {error.message}"
+            text = f"Sales XRay refused ({error.status} {error.code}): {error.message}"
             result = {"content": [{"type": "text", "text": text}], "isError": True}
         except KeyError as error:
             return {
@@ -948,7 +948,7 @@ def handle(client: Client, message: dict[str, Any]) -> dict[str, Any] | None:
         except (OSError, ValueError) as error:
             result = {
                 "content": [
-                    {"type": "text", "text": f"Could not reach Sales X-Ray: {type(error).__name__}"}
+                    {"type": "text", "text": f"Could not reach Sales XRay: {type(error).__name__}"}
                 ],
                 "isError": True,
             }
@@ -1049,7 +1049,7 @@ def bulk_change(client: Client, args: Any) -> Any:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="sx", description="Sales X-Ray from the command line.")
+    parser = argparse.ArgumentParser(prog="sx", description="Sales XRay from the command line.")
     parser.add_argument("--version", action="version", version=f"sx {VERSION}")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("me")
@@ -1446,7 +1446,7 @@ def main(
         print(str(error), file=sys.stderr)
         return 2
     except OSError as error:
-        print(f"Could not reach Sales X-Ray: {type(error).__name__}", file=sys.stderr)
+        print(f"Could not reach Sales XRay: {type(error).__name__}", file=sys.stderr)
         return 2
     print(json.dumps(out, indent=2, ensure_ascii=False))
     return 0

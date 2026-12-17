@@ -283,7 +283,7 @@ export function MobileMoreSheet({
             onClick={onClose}
           >
             <MessagesSquare size={18} aria-hidden="true" />
-            <span>Sales Xray</span>
+            <span>Sales XRay</span>
           </Link>
           {practiceAvailable ? (
             <Link

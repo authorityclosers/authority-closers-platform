@@ -1,4 +1,4 @@
-"""Canonical Sales Xray contact details attached to an AC Person."""
+"""Canonical Sales XRay contact details attached to an AC Person."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from ac_platform.db.base import Base
 
 
 class SalesXrayProfile(Base):
-    """One current Sales Xray profile for a canonical AC Person.
+    """One current Sales XRay profile for a canonical AC Person.
 
     Phone values remain unverified until an SMS ownership adapter is approved.
     The review flag is internal and never returned by self-service routes.
@@ -127,7 +127,7 @@ class PersonProfileDetails(Base):
 
 
 class PersonPhoto(Base):
-    """A person's own current photo (migration 0135): uploaded in Sales X-Ray (later also
+    """A person's own current photo (migration 0135): uploaded in Sales XRay (later also
     from Pulse). It wins over Google's photo. The bytes are loaded only to serve them."""
 
     __tablename__ = "person_photos"

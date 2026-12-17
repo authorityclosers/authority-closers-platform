@@ -131,7 +131,7 @@ export function DeleteLeadsSheet({
         message:
           reason instanceof LeadsError
             ? reason.message
-            : "Sales X-Ray isn't answering. Try again.",
+            : "Sales XRay isn't answering. Try again.",
       });
     } finally {
       setBusy(false);

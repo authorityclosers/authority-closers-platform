@@ -1,11 +1,11 @@
-"""WhatsApp Cloud API for the Sales Xray CRM: AC's Meta app, and each customer's own number.
+"""WhatsApp Cloud API for the Sales XRay CRM: AC's Meta app, and each customer's own number.
 
 An organisation connects its own WhatsApp Business number with Meta's Embedded Signup
-(the "Sales Xray Messaging" app, see docs/product/lead-desk/whatsapp-app.md). The page
+(the "Sales XRay Messaging" app, see docs/product/lead-desk/whatsapp-app.md). The page
 gets a one-time code and the number's ids; the server swaps the code for a business
 integration token, subscribes AC's app to the account's webhook and registers the
 number for the Cloud API. The token is sealed to the number. The customer's own
-WhatsApp account is billed by Meta; Sales Xray never pays for or shows a price.
+WhatsApp account is billed by Meta; Sales XRay never pays for or shows a price.
 
 Messages follow Meta's rules: free text only inside the 24-hour customer service
 window (from the person's last message); outside it, an approved template only, and
@@ -145,7 +145,7 @@ def dialog_url(
 
 
 def new_pin() -> str:
-    """The two-step verification PIN Sales Xray sets when it registers a number."""
+    """The two-step verification PIN Sales XRay sets when it registers a number."""
     return f"{secrets.randbelow(1_000_000):06d}"
 
 
@@ -410,7 +410,7 @@ def parse(payload: Mapping[str, Any]) -> Delivery:
 
 
 class Cloud:
-    """The WhatsApp Cloud API calls Sales Xray makes. Errors become plain messages."""
+    """The WhatsApp Cloud API calls Sales XRay makes. Errors become plain messages."""
 
     def __init__(
         self, cfg: WhatsAppConfig, client: httpx.AsyncClient | None = None, *, timeout: float = 15

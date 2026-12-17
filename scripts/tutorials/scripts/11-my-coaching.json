@@ -2,7 +2,7 @@
   "id": "11-my-coaching",
   "number": "11",
   "title": "My coaching: one thing to get better at",
-  "kicker": "Sales X-Ray tutorial",
+  "kicker": "Sales XRay tutorial",
   "end_headline": "One focus. Every call.",
   "next": "Upload a recording you already have",
   "segments": [
@@ -11,23 +11,23 @@
       "device": "card",
       "en": {
         "say": [
-          "After every call, Sales X-Ray coaches you on one thing at a time."
+          "After every call, Sales XRay coaches you on one thing at a time."
         ]
       },
       "hi": {
         "say": [
-          "हर call के बाद, Sales X-Ray आपको एक समय पे एक चीज़ पे coach करता है."
+          "हर call के बाद, Sales XRay आपको एक समय पे एक चीज़ पे coach करता है."
         ],
         "caption": [
-          "Har call ke baad, Sales X-Ray aapko ek samay pe ek cheez pe coach karta hai."
+          "Har call ke baad, Sales XRay aapko ek samay pe ek cheez pe coach karta hai."
         ]
       },
       "mr": {
         "say": [
-          "प्रत्येक call नंतर, Sales X-Ray तुम्हाला एका वेळी एकाच गोष्टीवर coach करतो."
+          "प्रत्येक call नंतर, Sales XRay तुम्हाला एका वेळी एकाच गोष्टीवर coach करतो."
         ],
         "caption": [
-          "Pratyek call nantar, Sales X-Ray tumhala eka veli ekach goshtivar coach karto."
+          "Pratyek call nantar, Sales XRay tumhala eka veli ekach goshtivar coach karto."
         ]
       }
     },

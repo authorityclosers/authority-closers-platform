@@ -2,7 +2,7 @@
 person we contact is a lead, every message we send them is tracked, so we never feel spammy";
 spec boards/sx-redesign/review/v195-outreach-log-spec.md; migration 0166).
 
-A **touch** is one message, call, file or quote we send a lead, from Sales X-Ray itself (a
+A **touch** is one message, call, file or quote we send a lead, from Sales XRay itself (a
 seller's WhatsApp or SMS link, a Cloud API send, an automation, a call, "Log a touch") or from
 an outside sender through the public API (integrations/outreach_api.py). Every touch keeps or
 makes exactly one line in the lead's timeline (``lead_desk_events``, kinds message, email and
@@ -689,7 +689,7 @@ async def opt_outs(db: AsyncSession, tenant_id: UUID, lead_id: UUID) -> frozense
 
 
 async def last_inbound(db: AsyncSession, tenant_id: UUID, lead_id: UUID) -> dict[str, datetime]:
-    """When the lead last wrote to us, per channel (Sales X-Ray's own chats and the replies
+    """When the lead last wrote to us, per channel (Sales XRay's own chats and the replies
     outside senders reported)."""
     found: dict[str, datetime] = {}
 
@@ -1176,7 +1176,7 @@ async def mirror(
     result: OutreachGuard | None = None,
     error_code: str | None = None,
 ) -> LeadTouch:
-    """The touch for a timeline line Sales X-Ray itself just wrote (a ready message opened, a
+    """The touch for a timeline line Sales XRay itself just wrote (a ready message opened, a
     Cloud API send, a call); never a second one for the same line."""
     existing = await desk.db.scalar(
         select(LeadTouch).where(
@@ -1253,7 +1253,7 @@ async def copy_whatsapp_status(
     db: AsyncSession, wamid: str, status: str, at: datetime, error_code: str | None, now: datetime
 ) -> int:
     """A Cloud API status for one of our sends reaches its touch (the webhook's transaction);
-    a wamid Sales X-Ray never sent itself may be an outside sender's (sx-engage on the same
+    a wamid Sales XRay never sent itself may be an outside sender's (sx-engage on the same
     number), logged as a meta_cloud touch."""
     copied = 0
     message_ids = select(LeadWhatsAppMessage.id).where(LeadWhatsAppMessage.wamid == wamid)
@@ -1439,7 +1439,7 @@ async def views(desk: LeadDesk, touches: Sequence[LeadTouch]) -> list[TouchView]
         by = (
             names.get(touch.person_id, "Someone")
             if touch.person_id
-            else label or automation or "Sales X-Ray"
+            else label or automation or "Sales XRay"
         )
         granted = overrides.get(touch.override_id) if touch.override_id else None
         out.append(

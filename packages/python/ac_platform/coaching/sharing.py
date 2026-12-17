@@ -4,7 +4,7 @@
    share lets anyone else read it: coaches, leadership and organisation
    owners/admins follow the same rule. Membership or org role alone is never
    enough.
-2. A coach is a grantable Sales Xray duty. A coach reads only reps currently
+2. A coach is a grantable Sales XRay duty. A coach reads only reps currently
    assigned to them, and only what each rep has shared. The duty confers no
    role, membership, billing or grant authority.
 3. A Pulse link syncs people, teams and managers only; it never grants admin

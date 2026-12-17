@@ -121,7 +121,7 @@ def fcpxml(title: str, items: list[Item], total: float, base: Path | None = None
         + "<resources>\n"
         + "\n".join(fmts + assets)
         + "\n</resources>\n"
-        + f'<library><event name="Sales X-Ray tutorials"><project name="{escape(title)}">'
+        + f'<library><event name="Sales XRay tutorials"><project name="{escape(title)}">'
         + f"<sequence {sequence}><spine>\n"
         + "\n".join(spine)
         + "\n</spine></sequence></project></event></library>\n</fcpxml>\n"

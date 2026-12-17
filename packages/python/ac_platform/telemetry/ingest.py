@@ -2,7 +2,7 @@
 
 This module is deliberately narrower than the canonical learning-event
 envelope.  It accepts only the bounded analytics names of one composed surface
-(the learner planning proposal, or Sales X-Ray's product events in
+(the learner planning proposal, or Sales XRay's product events in
 ``telemetry/sales_xray.py``) and stores observations in the disposable
 ``analytics_events`` table.  The intake cannot create progress, completion,
 entitlement, payment, access, audit, or scoring facts.
@@ -140,7 +140,7 @@ def _no_numbers() -> Mapping[str, float]:
 class TelemetryEventDefinition:
     """Immutable server-owned schema entry for one analytics event.
 
-    Learner events list their payload keys only.  Sales X-Ray events also type
+    Learner events list their payload keys only.  Sales XRay events also type
     every key: one of a fixed set of values, a short code token, a version or
     fingerprint label, a number from 0 to a cap, or a flag; ``required`` keys
     must be present, and ``takes_call`` events may name the call they are about

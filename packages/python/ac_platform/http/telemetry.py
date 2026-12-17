@@ -1,4 +1,4 @@
-"""Authenticated, fail-closed product-analytics intake routes (learner or Sales X-Ray)."""
+"""Authenticated, fail-closed product-analytics intake routes (learner or Sales XRay)."""
 
 from __future__ import annotations
 

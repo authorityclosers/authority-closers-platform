@@ -33,7 +33,7 @@ export async function ProductEvents({ days }: { days: string }) {
           <Empty
             icon={BarChart3}
             title="Nothing has been recorded in this window"
-            text="Sales Xray's screens send typed product events (telemetry/1: sign-in, uploads, report and pillar views, Coaching, clips, missions, outcomes and errors shown), but the server stores them only once product analytics has a consent and retention policy. This page fills in from then on; it counts events and never reads call content."
+            text="Sales XRay's screens send typed product events (telemetry/1: sign-in, uploads, report and pillar views, Coaching, clips, missions, outcomes and errors shown), but the server stores them only once product analytics has a consent and retention policy. This page fills in from then on; it counts events and never reads call content."
           />
         </Panel>
       ) : null}
@@ -99,7 +99,7 @@ export async function ProductEvents({ days }: { days: string }) {
             title="Events"
             sub={`${usage.byEvent.length} kinds`}
             tools={
-              <Why detail="Counts of product-analytics events for the served Sales Xray organisations. Analytics never become progress or payment state." />
+              <Why detail="Counts of product-analytics events for the served Sales XRay organisations. Analytics never become progress or payment state." />
             }
           >
             <Table label="Events by name">

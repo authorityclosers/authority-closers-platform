@@ -92,7 +92,7 @@ export function MicrophoneAccess() {
     denied:
       "Open this site’s permissions beside the address, allow Microphone, then check again. On Windows, also allow microphone access for desktop apps in Settings → Privacy & security.",
     missing: "No microphone found. Connect one, then check again.",
-    insecure: "Open Sales X-Ray over HTTPS to allow microphone access.",
+    insecure: "Open Sales XRay over HTTPS to allow microphone access.",
     unavailable:
       "Close any app using your microphone and check browser and computer permissions, then try again.",
   };

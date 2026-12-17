@@ -14,7 +14,7 @@ Every read is bounded and served by an index:
   most) and those workspaces by id;
 - sign-ins by person (``ix_sessions_person_id``), newest 500 in the window;
 - lead events by workspace, actor and time (``ix_lead_desk_event_actor``), newest 5,000;
-- Sales X-Ray telemetry by workspace, person and time
+- Sales XRay telemetry by workspace, person and time
   (``ix_analytics_events_subject_occurred``), newest 20,000, never an expired row;
 - each workspace's Lead Desk settings row by key (the phone entry it keeps per seller), and
   the analytics choices by resource (``ix_audit_events_resource``, sales_xray_consent.py).

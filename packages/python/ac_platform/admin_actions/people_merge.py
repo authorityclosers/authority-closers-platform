@@ -1,4 +1,4 @@
-"""Merge two Sales X-Ray persons who are one human, and undo it (owner, 12 Dec 2026).
+"""Merge two Sales XRay persons who are one human, and undo it (owner, 12 Dec 2026).
 
 Ankita signed in with her Gmail (one person) while Estate Autopilots knew her as
 hr@estateautopilots.com (a second person, never signed in): two accounts for one human. A
@@ -7,7 +7,7 @@ merge folds the second person (``merge_person_id``) into the first (``keep_perso
 - memberships: the kept person joins every workspace the merged one is active in, with the
   same role (a workspace both are in keeps the kept person's role); the merged person's
   memberships end. A merged person who owns a workspace is refused: move ownership first;
-- current Sales X-Ray data moves to the kept person: leads, tasks, meetings, calls and call
+- current Sales XRay data moves to the kept person: leads, tasks, meetings, calls and call
   touches, targets, deal credit, saved views, seller rules (lead_desk_reps), outreach senders
   and mailboxes (``MOVES``), in workspaces the kept person is active in. A row that cannot
   move without clashing with one the kept person already has stays, and is listed;
@@ -255,7 +255,7 @@ async def _move_back(
         "keep_person_id": "00000000-0000-4000-8000-000000000001",
         "merge_person_id": "00000000-0000-4000-8000-000000000002",
     },
-    notes="Moves memberships, leads and other current Sales X-Ray data, routing-rule "
+    notes="Moves memberships, leads and other current Sales XRay data, routing-rule "
     "targets, sign-ins and email addresses to the kept person, suspends the merged one, and "
     "keeps a ledger in the audit. admin.undo {run_id} puts it all back (ended sessions "
     "excepted).",

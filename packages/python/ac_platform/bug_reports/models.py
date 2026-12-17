@@ -1,4 +1,4 @@
-"""Bug reports from Sales X-Ray testers (migration 0124, owner 23 Oct 2026).
+"""Bug reports from Sales XRay testers (migration 0124, owner 23 Oct 2026).
 
 ``bug_reports`` is written once and never changed. ``bug_report_events`` is the append-only
 history of each report: status, severity, area, team notes and the work-board card. A

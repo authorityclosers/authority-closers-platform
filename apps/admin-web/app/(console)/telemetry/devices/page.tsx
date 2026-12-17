@@ -51,7 +51,7 @@ export default async function TelemetryDevicesPage({
       <PageHeader
         title="Devices"
         context={[
-          "Every phone model and device kind using Sales X-Ray here: versions, tiers, speed on key actions and issues. Never a person's name.",
+          "Every phone model and device kind using Sales XRay here: versions, tiers, speed on key actions and issues. Never a person's name.",
         ]}
       />
       <LoopTabs current="devices" hrefs={LOOP_HREFS} />

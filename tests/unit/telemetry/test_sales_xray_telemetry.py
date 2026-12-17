@@ -1,4 +1,4 @@
-"""Sales X-Ray product telemetry: the taxonomy, its value checks, call references, admission
+"""Sales XRay product telemetry: the taxonomy, its value checks, call references, admission
 and the versioned usage-analytics notice."""
 
 from __future__ import annotations

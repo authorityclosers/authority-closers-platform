@@ -49,7 +49,7 @@ export function playWords(storeUrl: string | null): PlayWords {
         get: "Get it on Google Play",
         switching,
         file: "No Play Store on this phone? Download the app",
-        cardTitle: "Sales X-Ray is now on Google Play",
+        cardTitle: "Sales XRay is now on Google Play",
         cardMessage:
           "Switch now. Before you uninstall, open Reports and make sure every recording shows as sent. Then uninstall this app and install it from Google Play; your calls and leads stay in your account.",
       }
@@ -59,7 +59,7 @@ export function playWords(storeUrl: string | null): PlayWords {
         get: "Testers: install from Google Play",
         switching,
         file: "No Play invite? Download the app",
-        cardTitle: "Sales X-Ray is moving to Google Play",
+        cardTitle: "Sales XRay is moving to Google Play",
         cardMessage:
           "Got a Play testing invite? Switch now. Before you uninstall, open Reports and make sure every recording shows as sent. Then uninstall this app and install from Play; your calls and leads stay in your account. No invite yet? Keep using this app; we'll tell you when Play is open for everyone.",
       };
@@ -72,5 +72,5 @@ export const PLAY = playWords(PLAY_STORE_URL);
  * uninstall (which deletes them): orchestrator, 24 Oct 2026.
  */
 export function unsentLine(count: number): string {
-  return `${count === 1 ? "1 change" : `${count} changes`} not sent yet — open Sales X-Ray online first.`;
+  return `${count === 1 ? "1 change" : `${count} changes`} not sent yet — open Sales XRay online first.`;
 }

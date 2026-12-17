@@ -1,4 +1,4 @@
-"""Standalone Sales Xray host admission and canonical Academy authentication."""
+"""Standalone Sales XRay host admission and canonical Academy authentication."""
 
 from __future__ import annotations
 
@@ -1431,7 +1431,7 @@ def test_sales_xray_app_exchange_sets_a_fresh_session_and_revokes_the_sealed_one
     receipt = exchanged.cookies[auth_module.SALES_XRAY_COMPLETION_COOKIE_NAME]
     assert receipt
     assert _AppExchangeIdentityApplication.revoked == [
-        (VALID_SESSION_TOKEN, APP_HANDOFF_SESSION_ID, "Handed to the Sales Xray app")
+        (VALID_SESSION_TOKEN, APP_HANDOFF_SESSION_ID, "Handed to the Sales XRay app")
     ]
     assert _AppExchangeIdentityApplication.issued == [
         {"person_id": APP_PERSON_ID, "user_agent": APP_USER_AGENT}

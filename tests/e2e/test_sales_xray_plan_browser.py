@@ -1,4 +1,4 @@
-"""Real Chromium probe for one explicit Sales Xray processing plan.
+"""Real Chromium probe for one explicit Sales XRay processing plan.
 
 The browser loads a tiny synthetic probe page and sends real cookie-authenticated
 requests over a loopback TCP socket. PostgreSQL, the plan scheduler and durable
@@ -377,7 +377,7 @@ def _start_server(
             async def browser_probe_home() -> str:
                 return (
                     "<!doctype html><html><body><main>"
-                    "<h1>Sales Xray processing plan browser probe</h1>"
+                    "<h1>Sales XRay processing plan browser probe</h1>"
                     "<p>API behavior is exercised with real browser fetch requests.</p>"
                     "</main></body></html>"
                 )
@@ -578,7 +578,7 @@ def test_browser_explicit_plan_drives_durable_report_without_duplicate_provider_
             assert backend.hosted_c1_rate == 16_000
             page.goto(backend.origin, wait_until="networkidle")
             expect(
-                page.get_by_role("heading", name="Sales Xray processing plan browser probe")
+                page.get_by_role("heading", name="Sales XRay processing plan browser probe")
             ).to_be_visible()
 
             unauth = playwright.request.new_context(base_url=backend.origin)

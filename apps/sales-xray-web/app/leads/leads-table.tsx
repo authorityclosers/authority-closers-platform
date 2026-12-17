@@ -912,7 +912,7 @@ export function LeadsTable({
         // X-Ray filed it is on hover (Bipin, 9 Dec 2026).
         return (
           <span
-            title={`Came in ${fullTime(arrivedAt(row))}. Added to Sales X-Ray ${fullTime(row.created_at)}.`}
+            title={`Came in ${fullTime(arrivedAt(row))}. Added to Sales XRay ${fullTime(row.created_at)}.`}
           >
             {cameInAt(row, now)}
           </span>

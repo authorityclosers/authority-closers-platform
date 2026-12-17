@@ -1,5 +1,5 @@
 """Old leads kept as history (owner, 2 Nov 2026): an owner brings already-worked leads into
-Sales X-Ray for history. They never sit in a work list, a tab's count, the badge, Home's
+Sales XRay for history. They never sit in a work list, a tab's count, the badge, Home's
 queue or "Start calling"; only the Old leads filter and a search find them. The pipeline
 report counts them in All time only, by campaign (a file of old leads reads Ended), and an
 owner can mark a campaign Live, Paused or Ended. Disposable loopback PostgreSQL, fictional

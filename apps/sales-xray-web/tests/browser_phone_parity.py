@@ -78,7 +78,7 @@ def main() -> None:
             if width < 900:
                 assert report_width >= width - 34, (width, report_width)
                 assert padding == ["0px", "0px"], padding
-                nav = page.get_by_role("navigation", name="Mobile Sales Xray navigation")
+                nav = page.get_by_role("navigation", name="Mobile Sales XRay navigation")
                 expect(nav).to_be_visible()
                 expect(nav.get_by_role("link", name="Dashboard", exact=True)).to_have_attribute(
                     "href", "/dashboard"
@@ -128,7 +128,7 @@ def main() -> None:
             reader.get_by_role("button", name="Close transcript reader").click()
             page.locator('summary[aria-label="Report view and text size"]').click()
             page.get_by_title("Document view", exact=True).click()
-            preview = page.get_by_role("region", name="Sales Xray document preview")
+            preview = page.get_by_role("region", name="Sales XRay document preview")
             expect(preview).to_be_visible(timeout=30_000)
             assert preview.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
             for section, label in [
@@ -147,12 +147,12 @@ def main() -> None:
                 )
                 page.screenshot(path=str(OUT / f"document-{section}-{width}.png"))
             if width < 900:
-                page.get_by_role("navigation", name="Mobile Sales Xray navigation").get_by_role(
+                page.get_by_role("navigation", name="Mobile Sales XRay navigation").get_by_role(
                     "link", name="Dashboard", exact=True
                 ).click()
                 page.wait_for_url("**/dashboard")
                 expect(
-                    page.get_by_role("navigation", name="Mobile Sales Xray navigation").get_by_role(
+                    page.get_by_role("navigation", name="Mobile Sales XRay navigation").get_by_role(
                         "link", name="Dashboard", exact=True
                     )
                 ).to_have_attribute("aria-current", "page")

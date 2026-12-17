@@ -8,7 +8,7 @@ on staging and production, the active slot on dev) and turns the findings into A
       [--window 24h|7d|30d] [--limit N]
       the window up to now against the one before it (default 7d), the top N findings (25)
 
-It only reads: the transaction is read-only, and it reads Sales X-Ray's analytics events
+It only reads: the transaction is read-only, and it reads Sales XRay's analytics events
 (counts, timings, code names and pseudonyms; telemetry/improvement.py fix_next). Prints one
 JSON line, the same answer as Admin → Product telemetry → Fix next, and exits 0; or prints an
 error and exits 1 (2 for usage).

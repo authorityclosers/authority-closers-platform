@@ -91,7 +91,7 @@ def test_the_added_notice_names_the_provider_time_and_how_to_remove_it(
     assert message.variables["action_link"] == ("https://salesxray.example.test/#settings/security")
     assert "203.0.113.7" not in str(message.variables)
     rendered = render_email(message)
-    assert rendered.subject == f"{label} sign-in was added to your Sales Xray account"
+    assert rendered.subject == f"{label} sign-in was added to your Sales XRay account"
     assert "19 Oct 2026 at 18:40 UTC" in rendered.text
     assert f"Not you? Remove {label} in Settings → Security → Sign-in methods" in rendered.text
     assert "write to admin@authorityclosers.com" in rendered.text
@@ -105,8 +105,8 @@ def test_the_removed_notice_says_what_was_removed_and_where_to_check(provider: s
     assert message.template == "identity-provider-removed"
     rendered = render_email(message)
     label = provider.capitalize()
-    assert rendered.subject == f"{label} sign-in was removed from your Sales Xray account"
-    assert f"You can no longer sign in to Sales Xray with {label}." in rendered.text
+    assert rendered.subject == f"{label} sign-in was removed from your Sales XRay account"
+    assert f"You can no longer sign in to Sales XRay with {label}." in rendered.text
     assert "Not you? Sign in another way" in rendered.text
 
 
@@ -148,7 +148,7 @@ def test_the_connected_notice_says_it_came_from_settings_for_any_provider() -> N
     message = _resolve({AuditEvent: event, Person: PERSON}, kind=PROVIDER_CONNECTED_JOB)
     assert message.template == "identity-provider-connected"
     rendered = render_email(message)
-    assert rendered.subject == "Facebook sign-in was added to your Sales Xray account"
-    assert "from Settings in Sales Xray" in rendered.text
+    assert rendered.subject == "Facebook sign-in was added to your Sales XRay account"
+    assert "from Settings in Sales XRay" in rendered.text
     assert "same verified email" not in rendered.text
     assert "Not you? Remove Facebook in Settings" in rendered.text

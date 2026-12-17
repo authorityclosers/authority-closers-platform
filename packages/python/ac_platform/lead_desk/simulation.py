@@ -1,4 +1,4 @@
-"""Simulated calls for the Sales Xray CRM (slice d, 15 Oct sync).
+"""Simulated calls for the Sales XRay CRM (slice d, 15 Oct sync).
 
 "Press call, a synthetic call is generated and appears in the pipeline."
 Until a calling provider passes its gates, a desk call takes one of the

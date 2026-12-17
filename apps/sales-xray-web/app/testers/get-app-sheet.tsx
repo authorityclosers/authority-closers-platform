@@ -169,7 +169,7 @@ export function GetAppSheet() {
       data-sx-feature="settings_testers_get_app_get_the_sales_x_sheet"
       open={email !== null}
       onClose={close}
-      title="Get the Sales X-Ray app"
+      title="Get the Sales XRay app"
       description={COPY.sheetText}
       footer={
         <button

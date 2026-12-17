@@ -1,14 +1,14 @@
 """Google Ads: offline conversion import with enhanced conversions for leads.
 
 Google learns best from a few moments that matter: a qualified lead and a customer
-(and, for businesses that book meetings or send quotes, those too). Sales Xray makes
+(and, for businesses that book meetings or send quotes, those too). Sales XRay makes
 the conversion actions in the business's own Ads account ("Sales Xray · Qualified
 lead", type Import from clicks) when sending is switched on, and matches the
 business's stages to them by meaning.
 
 A lead goes when Google can match it: the Google click id (gclid, gbraid or wbraid)
 from a lead form or a website form, and/or the email and phone as SHA-256 (enhanced
-conversions for leads). Nothing else leaves Sales Xray. The connection is the
+conversions for leads). Nothing else leaves Sales XRay. The connection is the
 account's own Continue with Google (``connectors/google_ads_api.py``): its refresh
 token, sealed on the account's CRM source.
 """
@@ -309,7 +309,7 @@ async def prepare(
     destination: str,
     client: httpx.AsyncClient,
 ) -> dict[str, Any]:
-    """Find or make this business's Sales Xray conversion actions in the account.
+    """Find or make this business's Sales XRay conversion actions in the account.
     Returns {"actions": {option: resource name}}; raises GoogleAdsApiError in words."""
     got = await _access(db, tenant_id, destination, client)
     if isinstance(got, Answer):

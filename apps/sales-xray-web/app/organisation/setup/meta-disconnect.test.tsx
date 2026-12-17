@@ -38,7 +38,7 @@ afterEach(async () => {
 
 it("says what disconnecting Facebook stops, from the server's own count", () => {
   expect(disconnectWords(COUNT)).toBe(
-    "This stops 3 Pages and 4 forms bringing leads, and 5 connected Pages in all go. 120 leads from Facebook already in Sales X-Ray stay, with their history.",
+    "This stops 3 Pages and 4 forms bringing leads, and 5 connected Pages in all go. 120 leads from Facebook already in Sales XRay stay, with their history.",
   );
   expect(
     disconnectWords({
@@ -49,7 +49,7 @@ it("says what disconnecting Facebook stops, from the server's own count", () => 
       leadsKept: 0,
     }),
   ).toBe(
-    "This stops 1 Page and 1 form bringing leads. Leads already in Sales X-Ray stay.",
+    "This stops 1 Page and 1 form bringing leads. Leads already in Sales XRay stay.",
   );
   expect(
     disconnectWords({ ...COUNT, pagesOn: 0, formsOn: 0, pages: 2 }),

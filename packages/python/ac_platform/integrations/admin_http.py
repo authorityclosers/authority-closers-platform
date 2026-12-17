@@ -451,7 +451,7 @@ async def stop_import(
         )
     ).all()
     for part in waiting:
-        part.result = lead_imports.failed_rows(part, "Stopped by Sales X-Ray support")
+        part.result = lead_imports.failed_rows(part, "Stopped by Sales XRay support")
         part.state, part.error, part.rows, part.finished_at = "failed", "stopped", None, now
     if waiting:
         # In the organisation's own chain, so its owners see who stopped it.

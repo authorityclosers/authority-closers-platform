@@ -1,4 +1,4 @@
-"""Call capture setup API on the Sales Xray account session (/v1/sales-xray/call-ai/capture-setup).
+"""Call capture setup API on the Sales XRay account session (/v1/sales-xray/call-ai/capture-setup).
 
 - GET  /capture-setup        the caller's own setup in the current workspace: whether it is
                              required, the profile and consent as the steps need them, the
@@ -113,7 +113,7 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Use this Sales Xray page to continue.", headers=PRIVATE
+                    403, "Use this Sales XRay page to continue.", headers=PRIVATE
                 ) from None
         try:
             async with asynccontextmanager(ctx.require_actor if write else read_actor)(
@@ -229,7 +229,7 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
             if command.outcome == "completed":
                 if command.phone is None:
                     raise capture_setup.SetupError(
-                        422, "Open Sales X-Ray on your phone to finish setting it up."
+                        422, "Open Sales XRay on your phone to finish setting it up."
                     )
                 if not await profile_complete(auth, person_id):
                     raise capture_setup.SetupError(403, "Add your name and phone number first.")

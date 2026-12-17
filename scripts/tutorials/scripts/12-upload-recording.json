@@ -2,9 +2,9 @@
   "id": "12-upload-recording",
   "number": "12",
   "title": "Upload a recording you already have",
-  "kicker": "Sales X-Ray tutorial",
+  "kicker": "Sales XRay tutorial",
   "end_headline": "Any call, one Report.",
-  "next": "Sales X-Ray: the full tour",
+  "next": "Sales XRay: the full tour",
   "segments": [
     {
       "id": "card",
@@ -271,27 +271,27 @@
       ],
       "en": {
         "say": [
-          "Sales X-Ray listens to the call and prepares your Report.",
+          "Sales XRay listens to the call and prepares your Report.",
           "You can leave the page. The Report waits for you in Calls."
         ]
       },
       "hi": {
         "say": [
-          "Sales X-Ray call सुनता है और आपका Report तैयार करता है.",
+          "Sales XRay call सुनता है और आपका Report तैयार करता है.",
           "आप page छोड़ सकते हैं. Report Calls में आपका इंतज़ार करेगा."
         ],
         "caption": [
-          "Sales X-Ray call sunta hai aur aapka Report taiyaar karta hai.",
+          "Sales XRay call sunta hai aur aapka Report taiyaar karta hai.",
           "Aap page chhod sakte hain. Report Calls mein aapka intezaar karega."
         ]
       },
       "mr": {
         "say": [
-          "Sales X-Ray call ऐकतो आणि तुमचा Report तयार करतो.",
+          "Sales XRay call ऐकतो आणि तुमचा Report तयार करतो.",
           "तुम्ही page सोडू शकता. Report Calls मध्ये तुमची वाट बघेल."
         ],
         "caption": [
-          "Sales X-Ray call aikto aani tumcha Report tayar karto.",
+          "Sales XRay call aikto aani tumcha Report tayar karto.",
           "Tumhi page sodu shakta. Report Calls madhye tumchi vaat baghel."
         ]
       }

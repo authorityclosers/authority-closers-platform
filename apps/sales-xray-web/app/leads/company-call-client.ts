@@ -92,7 +92,7 @@ async function answer<T>(response: Response): Promise<T> {
       typeof body?.detail === "string"
         ? body.detail
         : response.status === 0
-          ? "Sales X-Ray isn't answering. Try again."
+          ? "Sales XRay isn't answering. Try again."
           : "The call didn't start. Try again.",
       response.status,
       response.headers.get("x-company-call-refused"),
@@ -114,7 +114,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError")
       throw error;
-    throw new CompanyCallError("Sales X-Ray isn't answering. Try again.", 0);
+    throw new CompanyCallError("Sales XRay isn't answering. Try again.", 0);
   }
   return answer<T>(response);
 }

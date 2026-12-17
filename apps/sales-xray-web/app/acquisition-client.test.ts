@@ -299,7 +299,7 @@ describe("acquisition permission recovery", () => {
         new Response(
           JSON.stringify({
             detail:
-              "This recording is longer than 60 minutes, the longest call Sales X-Ray analyses. Split it and try again.",
+              "This recording is longer than 60 minutes, the longest call Sales XRay analyses. Split it and try again.",
           }),
           { status: 403 },
         ),
@@ -660,9 +660,7 @@ it("names a release hold as an update, not paused analysis", async () => {
   }).catch((error: unknown) => error);
   expect(failed).toBeInstanceOf(AcquisitionError);
   expect(failed).toMatchObject({ status: 503, reason: "release_hold" });
-  expect(String((failed as Error).message)).toContain(
-    "Sales X-Ray is updating",
-  );
+  expect(String((failed as Error).message)).toContain("Sales XRay is updating");
 });
 
 it("says upload checking is down when the server's audio checker is down", async () => {

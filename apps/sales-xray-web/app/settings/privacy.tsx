@@ -160,7 +160,7 @@ export function PrivacySettings() {
             <StateSwitch
               data-sx-feature="settings_privacy_personal_usage"
               icon={<Activity size={18} />}
-              label="Help improve Sales X-Ray"
+              label="Help improve Sales XRay"
               meaning="Records which screens and report sections you open, your taps and how fast the app responds for you. Never call content, lead names or numbers."
               onText="On: how you use the app helps make it faster"
               offText="Off: nothing about how you use the app is recorded"
@@ -170,7 +170,7 @@ export function PrivacySettings() {
               confirmOff={{
                 title: "Stop recording how you use the app?",
                 points: [
-                  "Sales X-Ray stops recording the screens you open, your taps and how fast the app responds for you.",
+                  "Sales XRay stops recording the screens you open, your taps and how fast the app responds for you.",
                   "What was recorded is never used to score you and is deleted after 180 days.",
                 ],
                 confirm: "Turn off",

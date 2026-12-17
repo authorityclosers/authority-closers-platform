@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Google Play listing art for Sales X-Ray, from real screens on the dev review fixtures.
+"""Google Play listing art for Sales XRay, from real screens on the dev review fixtures.
 
     play_listing.py stills --theme light|dark   screenshots of the screens below
     play_listing.py art --theme light|dark      phone and tablet shots, feature graphic, icon
@@ -369,7 +369,7 @@ def feature_html(font_css: str, shot: Path, icon: Path | None) -> str:
     sub = css(margin_top=22, font_weight=600, font_size=23, line_height="1.4", opacity=".9")
     text = div(
         css(position="absolute", left=64, top=64, width=580, color="#fff"),
-        div(brand, mark + "Sales X-Ray")
+        div(brand, mark + "Sales XRay")
         + div(big + ";letter-spacing:-.035em", "Every call, scored by AI")
         + div(sub, "Calls, leads and AI coaching in one app"),
     )

@@ -5,7 +5,7 @@ to its CRM event set as they are, and TikTok's lead ads optimise for the stage t
 matters. The first stage goes as "Lead". A lead goes with TikTok's lead id (from a
 TikTok instant form), its click id (``ttclid``) and/or its email and phone as SHA-256.
 
-The business makes a CRM event set in TikTok Events Manager and Sales Xray sends to it
+The business makes a CRM event set in TikTok Events Manager and Sales XRay sends to it
 (its id is the destination). ``AC_TIKTOK_SANDBOX=1`` points the API at TikTok's
 sandbox; a test event code shows events in Events Manager → Test events.
 """
@@ -112,7 +112,7 @@ def body(
         "user": user,
     }
     if who.get("lead_id"):
-        out["lead"] = {"lead_id": who["lead_id"], "lead_event_source": "Sales Xray"}
+        out["lead"] = {"lead_id": who["lead_id"], "lead_event_source": "Sales XRay"}
     return out
 
 

@@ -136,7 +136,7 @@ describe("the phone step's words (#164)", () => {
   });
 
   it("an app really too old still says update; the web says finish on the phone", () => {
-    expect(phoneStepWords(true, playStatus).title).toBe("Update Sales X-Ray");
+    expect(phoneStepWords(true, playStatus).title).toBe("Update Sales XRay");
     expect(phoneStepWords(false, null).title).toBe("Now finish on your phone");
   });
 });

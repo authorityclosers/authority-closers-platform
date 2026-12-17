@@ -79,4 +79,4 @@ def sweep_words(overdue: int, new: int) -> Words | None:
         title = f"{_plural(overdue, 'follow-up', 'follow-ups')} overdue"
     else:
         title = f"{_plural(new, 'new lead', 'new leads')} to call"
-    return Words(title, "Open Sales Xray to call them.", "/leads?due=late" if overdue else "/leads")
+    return Words(title, "Open Sales XRay to call them.", "/leads?due=late" if overdue else "/leads")

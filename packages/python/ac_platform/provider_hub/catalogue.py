@@ -1,4 +1,4 @@
-"""Every provider Sales X-Ray may use, as Admin's Providers hub lists them.
+"""Every provider Sales XRay may use, as Admin's Providers hub lists them.
 
 An entry says what the provider is for, where its own console is (usage, credit, keys), how
 its models are listed, and which provider-registry adapter calls it today, if any. Model
@@ -83,7 +83,7 @@ PROVIDERS: tuple[Provider, ...] = (
         # Owner approval, 21 Oct 2026: an AI processor for real call analysis.
         data_terms=(
             "Approved for real call analysis (transcripts only). API data is not used to"
-            " train OpenAI's models. Sales X-Ray sends store: false, so answers are not kept"
+            " train OpenAI's models. Sales XRay sends store: false, so answers are not kept"
             " as application state. OpenAI keeps API data in its abuse-monitoring logs for up"
             " to 30 days (longer only where the law requires), and none there once it grants"
             " zero data retention."

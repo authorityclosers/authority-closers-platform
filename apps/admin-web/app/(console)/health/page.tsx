@@ -65,7 +65,7 @@ export default async function HealthPage({
       <PageHeader
         title="Analysis health"
         context={[
-          "Sales Xray analyses: the call data engine, report jobs and reviewers' verdicts; what finished, failed or stalled, how long it took and what it cost",
+          "Sales XRay analyses: the call data engine, report jobs and reviewers' verdicts; what finished, failed or stalled, how long it took and what it cost",
         ]}
       />
       <QueryTabs base="/health" param="days" items={WINDOWS} current={window} />

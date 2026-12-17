@@ -8,12 +8,12 @@
     "mr": "Pahile steps: permissions, phone setup, theme"
   },
   "description": {
-    "en": "Your first steps in the Sales X-Ray app: allow notifications, set up this phone, and pick a theme in Settings, Phone and alerts.",
-    "hi": "Sales X-Ray app mein shuruaat: notifications allow kijiye, phone set up kijiye, aur Settings ke Phone and alerts mein theme chuniye.",
-    "mr": "Sales X-Ray app madhli suruvaat: notifications allow kara, phone set up kara, aani Settings chya Phone and alerts madhye theme nivda."
+    "en": "Your first steps in the Sales XRay app: allow notifications, set up this phone, and pick a theme in Settings, Phone and alerts.",
+    "hi": "Sales XRay app mein shuruaat: notifications allow kijiye, phone set up kijiye, aur Settings ke Phone and alerts mein theme chuniye.",
+    "mr": "Sales XRay app madhli suruvaat: notifications allow kara, phone set up kara, aani Settings chya Phone and alerts madhye theme nivda."
   },
   "tags": [
-    "Sales X-Ray",
+    "Sales XRay",
     "tester",
     "Google Play",
     "how to",
@@ -26,7 +26,7 @@
   "names": {
     "Asha Example": "Asha Kulkarni",
     "fictional-homes.example": "skyline.example",
-    "Sales Xray": "Sales X-Ray"
+    "Sales XRay": "Sales XRay"
   },
   "next": {
     "id": "t5-if-it-hangs",
@@ -90,13 +90,13 @@
         "mr": "Navin app? Aadhi he 3 kaam"
       },
       "say": {
-        "en": "Just installed Sales X-Ray? Do these three things first.",
-        "hi": "Sales X-Ray अभी install किया? पहले ये तीन काम कीजिए.",
-        "mr": "Sales X-Ray आत्ताच install केलं? आधी ही तीन कामं करा."
+        "en": "Just installed Sales XRay? Do these three things first.",
+        "hi": "Sales XRay अभी install किया? पहले ये तीन काम कीजिए.",
+        "mr": "Sales XRay आत्ताच install केलं? आधी ही तीन कामं करा."
       },
       "latn": {
-        "hi": "Sales X-Ray abhi install kiya? Pehle yeh teen kaam kijiye.",
-        "mr": "Sales X-Ray aattach install kela? Aadhi hi teen kaama kara."
+        "hi": "Sales XRay abhi install kiya? Pehle yeh teen kaam kijiye.",
+        "mr": "Sales XRay aattach install kela? Aadhi hi teen kaama kara."
       }
     }
   },
@@ -248,7 +248,7 @@
             {
               "do": "scrollto",
               "target": {
-                "text": "Sales X-Ray on your phone"
+                "text": "Sales XRay on your phone"
               },
               "offset": 120,
               "ms": 800
@@ -256,7 +256,7 @@
             {
               "do": "highlight",
               "target": {
-                "text": "Sales X-Ray on your phone"
+                "text": "Sales XRay on your phone"
               },
               "ms": 1500
             },

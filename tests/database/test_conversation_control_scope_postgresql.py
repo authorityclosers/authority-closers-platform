@@ -87,7 +87,7 @@ async def _control_scope(setup: AuthorityFixture) -> ControlScope:
             Tenant(
                 id=operations_tenant_id,
                 slug=f"ops-{operations_tenant_id.hex}",
-                name="Disposable Sales Xray operations tenant",
+                name="Disposable Sales XRay operations tenant",
                 status="active",
             )
         )

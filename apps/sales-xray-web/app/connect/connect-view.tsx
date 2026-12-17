@@ -174,7 +174,7 @@ export function ConnectView() {
         live &&
         setView({
           kind: "problem",
-          title: "Sales X-Ray isn't answering",
+          title: "Sales XRay isn't answering",
           text: "Check your connection and reload this page.",
         }),
     );
@@ -210,7 +210,7 @@ export function ConnectView() {
         setBusy(false);
         setView({
           kind: "problem",
-          title: "Sales X-Ray isn't answering",
+          title: "Sales XRay isn't answering",
           text: "Check your connection and try again.",
         });
       },
@@ -251,7 +251,7 @@ export function ConnectView() {
                 className={styles.primary}
                 href="/"
               >
-                Open Sales X-Ray
+                Open Sales XRay
               </Link>
             ) : null}
           </>
@@ -263,7 +263,7 @@ export function ConnectView() {
               <ShieldCheck size={20} />
             </span>
             <h1>
-              Connect <b>{view.consent.app.name}</b> to Sales X-Ray?
+              Connect <b>{view.consent.app.name}</b> to Sales XRay?
             </h1>
             <p className={styles.org}>
               <Building2 size={14} aria-hidden="true" />
@@ -334,7 +334,7 @@ function PersonConsent({
         <ShieldCheck size={20} />
       </span>
       <h1>
-        Connect <b>{app.name}</b> to your Sales X-Ray account?
+        Connect <b>{app.name}</b> to your Sales XRay account?
       </h1>
       {app.verified && app.maker ? (
         <p className={styles.verified}>
@@ -345,7 +345,7 @@ function PersonConsent({
         <p className={styles.caution}>
           <ShieldAlert size={14} aria-hidden="true" />
           <span>
-            Sales X-Ray hasn&apos;t checked this app. Allow it only if you trust{" "}
+            Sales XRay hasn&apos;t checked this app. Allow it only if you trust{" "}
             <b>{consent.returns_to ?? "it"}</b>.
           </span>
         </p>

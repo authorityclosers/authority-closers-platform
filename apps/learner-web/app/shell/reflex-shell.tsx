@@ -229,7 +229,7 @@ export function ReflexShell({
             {salesXray ? (
               <a href={salesXray} target="_blank" rel="noopener noreferrer">
                 <ExternalLink size={20} aria-hidden="true" />
-                Open Sales X-Ray
+                Open Sales XRay
               </a>
             ) : null}
             <SignOutControl className={styles.signOut} />

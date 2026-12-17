@@ -41,7 +41,7 @@ export function PurchaseShell({
             type="button"
             className={styles.shellBackBtn}
             onClick={handleClose}
-            aria-label="Back to Sales X-Ray"
+            aria-label="Back to Sales XRay"
           >
             <ArrowLeft size={16} aria-hidden="true" />
             <span>Back</span>
@@ -53,7 +53,7 @@ export function PurchaseShell({
             className={styles.shellSparkle}
             aria-hidden="true"
           />
-          <span className={styles.shellBrandName}>Sales X-Ray</span>
+          <span className={styles.shellBrandName}>Sales XRay</span>
         </div>
         <div className={styles.shellHeaderRight}>
           <Link

@@ -85,14 +85,14 @@ it("never sends into an update: it answers at once, and says it's an update", as
   expect((refused as BugReportError).status).toBe(503);
   expect(fetcher).not.toHaveBeenCalled();
   expect(savedWords(refused)).toBe(
-    "Sales X-Ray is updating. It goes by itself as soon as it's back.",
+    "Sales XRay is updating. It goes by itself as soon as it's back.",
   );
 });
 
 it("names the reason a report waits, never blaming an online phone", () => {
   const unreachable = new BugReportError("No answer.", 0);
   expect(savedWords(unreachable)).toBe(
-    "Sales X-Ray didn't answer. It goes by itself as soon as it does.",
+    "Sales XRay didn't answer. It goes by itself as soon as it does.",
   );
   vi.stubGlobal("navigator", { ...navigator, onLine: false });
   expect(savedWords(unreachable)).toBe(

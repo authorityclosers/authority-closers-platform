@@ -250,7 +250,7 @@ async def test_words(desk: LeadDesk) -> AlertText | None:
         return None
     return AlertText(
         title="Test notification",
-        body="Alerts reach this phone. Tap to open Sales X-Ray.",
+        body="Alerts reach this phone. Tap to open Sales XRay.",
         lead_id=None,
         url="/leads",
     )

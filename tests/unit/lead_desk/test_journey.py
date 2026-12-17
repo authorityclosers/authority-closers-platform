@@ -231,7 +231,7 @@ def test_the_meta_only_settings_are_read_as_metas() -> None:
     legacy = {
         "meta_conversions": {
             "dataset_id": "1750520232917169",
-            "dataset_name": "Sales Xray lead stages",
+            "dataset_name": "Sales XRay lead stages",
             "on": True,
             "events": {"new": "Lead", "won": "Won", "not_connected": None},
             "since": 100,

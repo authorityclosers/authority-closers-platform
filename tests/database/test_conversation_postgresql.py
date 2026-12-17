@@ -115,7 +115,7 @@ async def seed(
                 Tenant(
                     id=state.tenant_id,
                     slug=state.tenant_id.hex,
-                    name="Disposable Sales Xray tenant",
+                    name="Disposable Sales XRay tenant",
                 )
             )
         database.add(

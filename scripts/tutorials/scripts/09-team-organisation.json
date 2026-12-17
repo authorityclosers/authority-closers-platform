@@ -2,21 +2,21 @@
   "id": "09-team-organisation",
   "number": "09",
   "title": "Your team and organisation: invite, roles, workspaces",
-  "kicker": "Sales X-Ray tutorial",
+  "kicker": "Sales XRay tutorial",
   "end_headline": "Your whole team, one place.",
   "next": "The Taking leads switch",
   "segments": [
     {
       "id": "card",
       "device": "card",
-      "en": { "say": ["Bring your whole team into Sales X-Ray."] },
+      "en": { "say": ["Bring your whole team into Sales XRay."] },
       "hi": {
-        "say": ["अपनी पूरी team को Sales X-Ray में लाइए."],
-        "caption": ["Apni poori team ko Sales X-Ray mein laaiye."]
+        "say": ["अपनी पूरी team को Sales XRay में लाइए."],
+        "caption": ["Apni poori team ko Sales XRay mein laaiye."]
       },
       "mr": {
-        "say": ["तुमची पूर्ण team Sales X-Ray मध्ये आणा."],
-        "caption": ["Tumchi poorna team Sales X-Ray madhye aana."]
+        "say": ["तुमची पूर्ण team Sales XRay मध्ये आणा."],
+        "caption": ["Tumchi poorna team Sales XRay madhye aana."]
       }
     },
     {

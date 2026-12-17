@@ -86,7 +86,7 @@ function ReviewAssignmentSession({ assignmentId }: { assignmentId: string }) {
     <main id="main-content" className="learner-main" tabIndex={-1}>
       <div className="page-container">
         <div className={styles.page}>
-          <div className={styles.breadcrumb}>Sales Xray / Assigned review</div>
+          <div className={styles.breadcrumb}>Sales XRay / Assigned review</div>
           <h1 className={styles.title}>Conversation review</h1>
           {loaded?.binding.id === assignmentId ? (
             <>

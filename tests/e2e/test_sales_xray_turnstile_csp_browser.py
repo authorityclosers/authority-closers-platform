@@ -1,4 +1,4 @@
-"""Chromium enforces the exact Sales Xray edge CSP, with no external egress.
+"""Chromium enforces the exact Sales XRay edge CSP, with no external egress.
 
 The local HTTP server emits the policy read from the actual Caddy route. Only
 synthetic Turnstile script/frame bodies are substituted; this is a policy proof,
@@ -35,7 +35,7 @@ def _policy(environment: str, suffix: str = "") -> str:
 @pytest.mark.parametrize("environment", ["staging", "production"])
 def test_sales_xray_policy_loads_only_the_approved_challenge_origin(environment: str) -> None:
     policy = _policy(environment)
-    html = f"""<!doctype html><meta charset="utf-8"><title>Sales Xray CSP proof</title>
+    html = f"""<!doctype html><meta charset="utf-8"><title>Sales XRay CSP proof</title>
     <h1>Local policy proof</h1><script src="{SCRIPT}"></script>
     <script src="https://unapproved.example.test/payload.js"></script>
     <iframe src="https://unapproved.example.test/frame"></iframe>

@@ -100,7 +100,7 @@ function PaletteHarness() {
 }
 
 describe("learner shell modal interactions", () => {
-  it("opens Sales Xray from More and closes the menu without adding a sixth tab", async () => {
+  it("opens Sales XRay from More and closes the menu without adding a sixth tab", async () => {
     await act(async () => root.render(<MoreHarness current="sales-xray" />));
     const nav = container.querySelector(".learner-bottom-nav")!;
     expect(nav.children).toHaveLength(5);
@@ -111,7 +111,7 @@ describe("learner shell modal interactions", () => {
     const link = container.querySelector<HTMLAnchorElement>(
       '.mobile-drawer-nav a[href="/sales-xray"]',
     )!;
-    expect(link.textContent).toContain("Sales Xray");
+    expect(link.textContent).toContain("Sales XRay");
     expect(link.getAttribute("aria-current")).toBe("page");
     await act(async () => link.click());
     expect(container.querySelector('[role="dialog"]')).toBeNull();

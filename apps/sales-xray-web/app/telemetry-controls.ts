@@ -128,7 +128,7 @@ export function trackControlClick(
   });
   if (process.env.NODE_ENV === "development") {
     // A DOM node, its labels and its selector can all contain private data.
-    console.warn("Unnamed Sales Xray control", {
+    console.warn("Unnamed Sales XRay control", {
       element: interactive.localName,
       target: tapTarget,
       zone,

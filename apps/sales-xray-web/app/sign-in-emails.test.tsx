@@ -168,7 +168,7 @@ it("says plainly when the email belongs to another account", async () => {
             detail: {
               code: "in_use",
               message:
-                "That email already belongs to another Sales X-Ray account. Sign in with it to use that account, or ask us to join the two.",
+                "That email already belongs to another Sales XRay account. Sign in with it to use that account, or ask us to join the two.",
             },
           }),
           { status: 409 },
@@ -183,7 +183,7 @@ it("says plainly when the email belongs to another account", async () => {
   );
   await submit(host.querySelector("form")!);
   expect(host.querySelector('[role="alert"]')?.textContent).toContain(
-    "already belongs to another Sales X-Ray account",
+    "already belongs to another Sales XRay account",
   );
   expect(host.textContent).not.toContain("Code sent to");
 });

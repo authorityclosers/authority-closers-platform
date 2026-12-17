@@ -227,7 +227,7 @@ it("asks before logging out with changes waiting, and sends them when staying", 
   fetchMock.mockReset().mockResolvedValue(ok());
   expect(confirmLogOutWithUnsent()).toBe(false);
   expect(confirm.mock.calls[0][0]).toContain(
-    "1 change isn't on Sales X-Ray yet (a call result)",
+    "1 change isn't on Sales XRay yet (a call result)",
   );
   await vi.waitFor(() => expect(unsentWrites()).toEqual([]));
   confirm.mockReturnValue(true);

@@ -13,7 +13,7 @@
     "mr": "Screen adakli? Kadhihi reinstall karu naka. Corner card var Reload daba, kinva Settings, Phone and alerts madhye Refresh app data. Tumhi signed in rahta aani unsent changes safe rahtat."
   },
   "tags": [
-    "Sales X-Ray",
+    "Sales XRay",
     "tester",
     "Google Play",
     "how to",
@@ -26,7 +26,7 @@
   "names": {
     "Asha Example": "Asha Kulkarni",
     "fictional-homes.example": "skyline.example",
-    "Sales Xray": "Sales X-Ray"
+    "Sales XRay": "Sales XRay"
   },
   "next": {
     "id": "04-call-a-lead",
@@ -38,13 +38,13 @@
   },
   "intro": {
     "say": {
-      "en": "What to do if a screen in Sales X-Ray ever hangs, without losing anything.",
-      "hi": "Sales X-Ray में कोई screen अटक जाए तो क्या करें, बिना कुछ खोए.",
-      "mr": "Sales X-Ray मध्ये एखादी screen अडकली तर काय करायचं, काहीही न गमावता."
+      "en": "What to do if a screen in Sales XRay ever hangs, without losing anything.",
+      "hi": "Sales XRay में कोई screen अटक जाए तो क्या करें, बिना कुछ खोए.",
+      "mr": "Sales XRay मध्ये एखादी screen अडकली तर काय करायचं, काहीही न गमावता."
     },
     "latn": {
-      "hi": "Sales X-Ray mein koi screen atak jaaye toh kya karein, bina kuch khoye.",
-      "mr": "Sales X-Ray madhye ekhadi screen adakli tar kay karaycha, kaahihi na gamavta."
+      "hi": "Sales XRay mein koi screen atak jaaye toh kya karein, bina kuch khoye.",
+      "mr": "Sales XRay madhye ekhadi screen adakli tar kay karaycha, kaahihi na gamavta."
     }
   },
   "outro": {
@@ -261,13 +261,13 @@
             "events": []
           },
           "say": {
-            "en": "Scroll down to Sales X-Ray on your phone.",
-            "hi": "नीचे Sales X-Ray on your phone तक scroll कीजिए.",
-            "mr": "खाली Sales X-Ray on your phone पर्यंत scroll करा."
+            "en": "Scroll down to Sales XRay on your phone.",
+            "hi": "नीचे Sales XRay on your phone तक scroll कीजिए.",
+            "mr": "खाली Sales XRay on your phone पर्यंत scroll करा."
           },
           "latn": {
-            "hi": "Neeche Sales X-Ray on your phone tak scroll kijiye.",
-            "mr": "Khali Sales X-Ray on your phone paryant scroll kara."
+            "hi": "Neeche Sales XRay on your phone tak scroll kijiye.",
+            "mr": "Khali Sales XRay on your phone paryant scroll kara."
           }
         },
         {
@@ -305,13 +305,13 @@
             "events": []
           },
           "say": {
-            "en": "It starts Sales X-Ray afresh. You stay signed in, and changes not sent yet are kept.",
-            "hi": "ये Sales X-Ray को नए सिरे से चालू करता है. आप signed in रहते हैं, और जो changes अभी नहीं गए, वो भी safe रहते हैं.",
-            "mr": "हे Sales X-Ray नव्याने सुरू करतो. तुम्ही signed in राहता, आणि जे changes अजून गेले नाहीत, तेही safe राहतात."
+            "en": "It starts Sales XRay afresh. You stay signed in, and changes not sent yet are kept.",
+            "hi": "ये Sales XRay को नए सिरे से चालू करता है. आप signed in रहते हैं, और जो changes अभी नहीं गए, वो भी safe रहते हैं.",
+            "mr": "हे Sales XRay नव्याने सुरू करतो. तुम्ही signed in राहता, आणि जे changes अजून गेले नाहीत, तेही safe राहतात."
           },
           "latn": {
-            "hi": "Yeh Sales X-Ray ko naye sire se chaalu karta hai. Aap signed in rehte hain, aur jo changes abhi nahi gaye, woh bhi safe rehte hain.",
-            "mr": "He Sales X-Ray navyane suru karto. Tumhi signed in rahta, aani je changes ajun gele nahit, tehi safe rahtat."
+            "hi": "Yeh Sales XRay ko naye sire se chaalu karta hai. Aap signed in rehte hain, aur jo changes abhi nahi gaye, woh bhi safe rehte hain.",
+            "mr": "He Sales XRay navyane suru karto. Tumhi signed in rahta, aani je changes ajun gele nahit, tehi safe rahtat."
           }
         }
       ]

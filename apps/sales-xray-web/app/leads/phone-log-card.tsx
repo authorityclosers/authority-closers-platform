@@ -51,7 +51,7 @@ import styles from "./leads.module.css";
 
 /** On, but the phone can't read call history (taken away in Android's settings). */
 const NO_ACCESS =
-  "Allow call history for Sales X-Ray in your phone's settings, then try again.";
+  "Allow call history for Sales XRay in your phone's settings, then try again.";
 
 /** The phone refused: the workspace isn't an organisation (Personal). */
 const FOR_COMPANY =
@@ -63,7 +63,7 @@ export function phoneLogLine(status: CallLogStatus, now = new Date()): string {
   if (status.state === "signed_out") return "Sign in again to keep logging.";
   // The server refused this phone (B02: an app too old for it, or no access here).
   if (status.state === "refused")
-    return "Update Sales X-Ray, or sign in again, to keep logging.";
+    return "Update Sales XRay, or sign in again, to keep logging.";
   const sim = status.sims.find((item) => item.id === status.sim)?.label;
   const checked = status.lastSyncMs
     ? `checked ${ago(new Date(status.lastSyncMs).toISOString(), now)}`

@@ -1,4 +1,4 @@
-"""Real standalone Sales Xray browser proof for host-only password sessions.
+"""Real standalone Sales XRay browser proof for host-only password sessions.
 
 The browser reaches the static export and the real identity/conversation routes over
 one loopback TCP origin. The account, memberships, report and password are synthetic
@@ -92,7 +92,7 @@ async def _prepare_account(postgres_harness: Any, fixture: Any) -> BrowserAccoun
     foreign_tenant_id = uuid4()
     email = f"sales-xray-browser-{uuid4().hex}@example.test"
     password = "Synthetic-browser-" + uuid4().hex + "!"
-    own_workspace_name = "Disposable Sales Xray tenant"
+    own_workspace_name = "Disposable Sales XRay tenant"
     engine = create_async_engine(postgres_harness.url)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     try:
@@ -135,7 +135,7 @@ async def _prepare_account(postgres_harness: Any, fixture: Any) -> BrowserAccoun
                 Tenant(
                     id=second_tenant_id,
                     slug=second_tenant_id.hex,
-                    name="Synthetic second Sales Xray workspace",
+                    name="Synthetic second Sales XRay workspace",
                 )
             )
             await database.flush()
@@ -187,7 +187,7 @@ def _make_backend(
 ) -> Iterator[StandaloneBackend]:
     exported = ROOT / "apps/sales-xray-web/out"
     if not (exported / "index.html").is_file() or not (exported / "login/index.html").is_file():
-        pytest.fail("Build the Sales Xray static export with its login route before this proof.")
+        pytest.fail("Build the Sales XRay static export with its login route before this proof.")
 
     fixture = run(_build_fixture(postgres_harness, tmp_path_factory.mktemp("standalone-browser")))
     account = run(_prepare_account(postgres_harness, fixture))
@@ -290,7 +290,7 @@ def _make_backend(
         deadline = time.monotonic() + 30
         while not getattr(control.get("server"), "started", False):
             assert "error_type" not in control, control.get("error_type")
-            assert time.monotonic() < deadline, "Standalone Sales Xray API did not start."
+            assert time.monotonic() < deadline, "Standalone Sales XRay API did not start."
             time.sleep(0.05)
         yield StandaloneBackend(origin, account, settings.session_cookie_name)
     finally:
@@ -300,7 +300,7 @@ def _make_backend(
             server.should_exit = True
         thread.join(timeout=20)
         listener.close()
-        assert not thread.is_alive(), "Standalone Sales Xray API failed to stop."
+        assert not thread.is_alive(), "Standalone Sales XRay API failed to stop."
         assert "error_type" not in control, control.get("error_type")
 
 
@@ -647,12 +647,12 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
                 workspace_menu.get_by_role("menuitemradio", name=re.compile(r"Personal.*Just you"))
             ).to_have_attribute("aria-checked", "true")
             expect(
-                workspace_menu.get_by_text("Synthetic second Sales Xray workspace", exact=True)
+                workspace_menu.get_by_text("Synthetic second Sales XRay workspace", exact=True)
             ).to_be_visible()
             page.screenshot(path=str(evidence / "workspace-switcher.png"), full_page=True)
             switcher.click()
             checks.append(
-                "The Sales Xray directory supplies Personal + an organisation; "
+                "The Sales XRay directory supplies Personal + an organisation; "
                 "sign-in opens Personal, where the account's call is."
             )
 
@@ -663,17 +663,17 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
             with _workspace_switch(page, workspace_switches):
                 _pick_workspace(
                     workspace_menu,
-                    re.compile(r"Synthetic second Sales Xray workspace.*Organisation"),
+                    re.compile(r"Synthetic second Sales XRay workspace.*Organisation"),
                 )
             expect(
                 page.get_by_role(
                     "button",
-                    name="Current workspace: Synthetic second Sales Xray workspace",
+                    name="Current workspace: Synthetic second Sales XRay workspace",
                     exact=True,
                 )
             ).to_be_visible()
             expect(
-                page.get_by_text("Sales Xray isn't on for this workspace yet", exact=True)
+                page.get_by_text("Sales XRay isn't on for this workspace yet", exact=True)
             ).to_have_count(0)
             organisation = page.evaluate(
                 """async recordingId => {
@@ -708,7 +708,7 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
             # Nothing reloaded, so anything kept in memory for Personal would
             # still be here: the organisation's own New analysis must not show
             # Personal's saved call.
-            page.get_by_role("complementary", name="Sales Xray navigation", exact=True).get_by_role(
+            page.get_by_role("complementary", name="Sales XRay navigation", exact=True).get_by_role(
                 "link", name="Upload calls", exact=True
             ).click()
             expect(page).to_have_url(f"{backend.origin}/analysis/new/")
@@ -723,7 +723,7 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
             page.screenshot(path=str(evidence / "workspace-enabled-phone.png"), full_page=True)
             page.set_viewport_size({"width": 1365, "height": 1000})
             page.get_by_role(
-                "button", name="Current workspace: Synthetic second Sales Xray workspace"
+                "button", name="Current workspace: Synthetic second Sales XRay workspace"
             ).click()
             # Back to Personal, in place as well: wait for it to land before
             # tapping New analysis (builder, 26 Oct 2026: a tap during the
@@ -736,7 +736,7 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
                 "Personal recording preserve workspace isolation."
             )
 
-            page.get_by_role("complementary", name="Sales Xray navigation", exact=True).get_by_role(
+            page.get_by_role("complementary", name="Sales XRay navigation", exact=True).get_by_role(
                 "link", name="Upload calls", exact=True
             ).click()
             expect(page).to_have_url(f"{backend.origin}/analysis/new/")

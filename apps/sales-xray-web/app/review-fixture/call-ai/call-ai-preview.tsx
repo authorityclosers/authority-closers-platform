@@ -43,7 +43,7 @@ const LEVELS = [
   {
     id: "auto",
     name: "Auto",
-    hint: "Sales X-Ray picks per call. Until call types arrive, every call gets the full report.",
+    hint: "Sales XRay picks per call. Until call types arrive, every call gets the full report.",
   },
   {
     id: "full",

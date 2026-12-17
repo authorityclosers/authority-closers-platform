@@ -538,8 +538,8 @@ function SignInCard({ option }: { option: ConnectOption }) {
       </div>
       <p className={styles.words}>
         {option.connected
-          ? `You can sign in to Sales X-Ray with ${option.label}.`
-          : `Sign in to Sales X-Ray with your ${option.label} account too.`}
+          ? `You can sign in to Sales XRay with ${option.label}.`
+          : `Sign in to Sales XRay with your ${option.label} account too.`}
       </p>
       <div className={styles.actions}>
         <Link
@@ -909,7 +909,7 @@ function ManageSheet({
         id: `connected-app-${app.app}`,
         tone: "success",
         title: `${item.label} disconnected`,
-        message: `${app.name} no longer reaches Sales X-Ray from it.`,
+        message: `${app.name} no longer reaches Sales XRay from it.`,
         timeout: 6000,
       });
       onChanged();

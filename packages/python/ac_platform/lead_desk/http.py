@@ -1,4 +1,4 @@
-"""Lead Desk API on the Sales Xray account session (/v1/lead-desk).
+"""Lead Desk API on the Sales XRay account session (/v1/lead-desk).
 
 Reads and writes use the signed-in person's current organisation workspace.
 The website-form capture endpoint is the one exception: it has no session,
@@ -244,7 +244,7 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Use this Sales Xray page to continue.", headers=PRIVATE
+                    403, "Use this Sales XRay page to continue.", headers=PRIVATE
                 ) from None
         try:
             async with asynccontextmanager(ctx.require_actor if write else read_actor)(

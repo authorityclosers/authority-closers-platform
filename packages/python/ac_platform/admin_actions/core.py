@@ -1,4 +1,4 @@
-"""One definition per admin action (owner, 10 Dec 2026: "every Sales X-Ray feature gets an
+"""One definition per admin action (owner, 10 Dec 2026: "every Sales XRay feature gets an
 admin-level way to do it: superadmin CLI, MCP and API; org admins the same for their own org").
 
 An :class:`Action` is defined once here, with a typed input (a strict pydantic model), the
@@ -9,7 +9,7 @@ makes the change through the app's own service and reads the state after. The ru
 - REST: ``/v1/platform/actions`` (superadmin / platform operator, Admin host, session or staff
   key) and ``/v1/api/admin/actions`` (an organisation's own API key, its organisation only);
 - MCP: ``ac-admin mcp`` (superadmin, one tool per action, generated from the catalog) and the
-  Sales X-Ray MCP (``admin_*`` tools for an organisation's key);
+  Sales XRay MCP (``admin_*`` tools for an organisation's key);
 - CLI: ``ac-admin action ...`` and ``sx admin ...``.
 
 Every run is a dry run unless ``apply`` is set: the handler runs inside a savepoint that is

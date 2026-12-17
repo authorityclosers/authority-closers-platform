@@ -215,7 +215,7 @@ class CheckoutService:
                 )
             except EligibleLearnerUnavailable as error:
                 raise BillingForbidden(
-                    "A verified, active Sales Xray account is required to buy minutes."
+                    "A verified, active Sales XRay account is required to buy minutes."
                 ) from error
             account = await ledger.personal_account(
                 tenant_id=tenant_id, person_id=caller.person_id, create=True

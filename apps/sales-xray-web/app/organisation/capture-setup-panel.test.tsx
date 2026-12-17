@@ -167,7 +167,7 @@ it("never says everyone is set up while a phone has call logging off", async () 
   expect(step).toBeDefined();
   await act(async () => step?.click());
   expect(document.body.textContent).toContain(
-    "On Redmi 13 5G, open Sales X-Ray.",
+    "On Redmi 13 5G, open Sales XRay.",
   );
   expect(document.body.textContent).toContain(
     "Settings, Selling, then turn on Log work calls.",
@@ -240,7 +240,7 @@ it("makes the fix a button: on another seller's row, what they do on their phone
   expect(fix?.textContent).toBe("Turn on call recording");
   await act(async () => fix?.click());
   expect(document.body.textContent).toContain(
-    "On Nord CE 2 5G, open Sales X-Ray.",
+    "On Nord CE 2 5G, open Sales XRay.",
   );
   expect(document.body.textContent).toContain(
     "Settings, Selling, Phone setup, then Set up.",
@@ -294,7 +294,7 @@ it("gives each of a seller's phones its own recording line and fix (ph1-55)", as
       ?.click(),
   );
   expect(document.body.textContent).toContain(
-    "On Samsung SM-A155F, open Sales X-Ray.",
+    "On Samsung SM-A155F, open Sales XRay.",
   );
 });
 
@@ -358,7 +358,7 @@ it("helps whoever isn't set up from the hero, with the steps for their phone", a
   expect(help).toBeDefined();
   await act(async () => help?.click());
   expect(document.body.textContent).toContain(
-    "On Asha's phone, open Sales X-Ray.",
+    "On Asha's phone, open Sales XRay.",
   );
 });
 

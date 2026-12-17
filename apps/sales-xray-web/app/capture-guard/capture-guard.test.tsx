@@ -219,7 +219,7 @@ it("without a phone answering, says once where to check", async () => {
       onRefresh={() => {}}
     />,
   );
-  expect(host.textContent).toContain("Open Sales X-Ray on your phone");
+  expect(host.textContent).toContain("Open Sales XRay on your phone");
   expect(host.textContent).not.toContain("Phone settings");
   expect(host.textContent).not.toContain("Choose folder");
   // Uploads are a setting here too, so their row stays, saying where it goes.
@@ -569,7 +569,7 @@ it("says a private Phone app keeps the recording, with its one way to get it", (
     expect(trackFor(null, serverCall({ state }), false, share)).toMatchObject({
       label: PRIVATE_LABEL,
       stuck: false,
-      fix: { label: "Share the recording to Sales X-Ray" },
+      fix: { label: "Share the recording to Sales XRay" },
     });
   expect(
     trackFor(null, serverCall({ state: "waiting" }), false, share)?.recording,
@@ -587,7 +587,7 @@ it("says a private Phone app keeps the recording, with its one way to get it", (
       switchTo: null,
       share: false,
     })?.fix,
-  ).toMatchObject({ label: "Update Sales X-Ray to share recordings" });
+  ).toMatchObject({ label: "Update Sales XRay to share recordings" });
   // A recording that did reach the app (shared, or recorded in it) goes on as usual.
   expect(
     trackFor(

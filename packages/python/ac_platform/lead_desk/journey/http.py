@@ -1,4 +1,4 @@
-"""Lead stages routes for the Sales Xray CRM (/v1/lead-desk/journey).
+"""Lead stages routes for the Sales XRay CRM (/v1/lead-desk/journey).
 
 - ``GET /journey``: the business's stages, what each means, and how many leads sit in
   each (everyone in the workspace: sellers pick from them). Owners and admins change
@@ -482,9 +482,9 @@ def waiting_words(provider: str, code: str | None) -> str | None:
                 "turn on enhanced conversions for leads."
             )
         if code in ("not_connected", "google_no_action") or "permission" in code:
-            return "Continue with Google again and allow Sales Xray to manage conversions."
+            return "Continue with Google again and allow Sales XRay to manage conversions."
         if "developer_token" in code:
-            return "Google hasn't approved Sales Xray for live accounts yet. Test accounts work."
+            return "Google hasn't approved Sales XRay for live accounts yet. Test accounts work."
     if code == "not_connected":
         return "Connect it again to keep sending stages."
     return None
@@ -557,7 +557,7 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Use this Sales Xray page to continue.", headers=PRIVATE
+                    403, "Use this Sales XRay page to continue.", headers=PRIVATE
                 ) from None
         try:
             async with asynccontextmanager(ctx.require_actor if write else read_actor)(

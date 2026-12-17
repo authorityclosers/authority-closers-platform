@@ -142,7 +142,7 @@ def test_a_member_connects_a_platform_app_for_their_own_account(
                     await server.get("/.well-known/oauth-protected-resource/v1/admin")
                 ).status_code == 404
                 for wrong in (
-                    {"client_name": "Sales X-Ray Official", "redirect_uris": [HOST_RETURN]},
+                    {"client_name": "Sales XRay Official", "redirect_uris": [HOST_RETURN]},
                     {"client_name": "Host", "redirect_uris": ["http://mcp-host.example.test/cb"]},
                     {
                         "client_name": "Host",

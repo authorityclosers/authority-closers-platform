@@ -14,7 +14,7 @@ promised, what they promised) is a card on the after-call sheet:
   earliest open call back) and the lead's next-action note says what it is for;
 - a time the seller typed for the next call is never overridden: the card shows both,
   and only the seller's own change picks the call's time;
-- unanswered after the workspace's minutes (15 by default), Sales X-Ray adds it by
+- unanswered after the workspace's minutes (15 by default), Sales XRay adds it by
   itself, "Auto from call", and one tap undoes it.
 
 The answers are ``call_object_decisions`` rows (who, when, the command), so the lead's
@@ -1079,7 +1079,7 @@ async def undo(desk: LeadDesk, object_id: UUID, command_id: UUID) -> UUID:
 
 
 def system_viewer(tenant_id: UUID) -> Viewer:
-    return Viewer(person_id=SYSTEM, tenant_id=tenant_id, role="owner", name="Sales X-Ray")
+    return Viewer(person_id=SYSTEM, tenant_id=tenant_id, role="owner", name="Sales XRay")
 
 
 async def add_unanswered(database: Any, now: datetime) -> int:

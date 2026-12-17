@@ -1,4 +1,4 @@
-"""Sales Xray CRM (Lead Desk) through its HTTP API on PostgreSQL.
+"""Sales XRay CRM (Lead Desk) through its HTTP API on PostgreSQL.
 
 One seller's day: rules route a Hindi lead to the Hindi speaker with a reason,
 a repeat enquiry is "asked again" (never a duplicate), the desk queues it,

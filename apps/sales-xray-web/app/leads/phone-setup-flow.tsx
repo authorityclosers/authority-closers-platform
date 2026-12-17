@@ -119,8 +119,8 @@ export function flowScreen(
       title: "Battery unrestricted",
       why:
         status.store === "play"
-          ? "So your lead alerts arrive on time. Sales X-Ray uses very little battery."
-          : "So your calls are logged and alerts arrive on time. Sales X-Ray uses very little battery.",
+          ? "So your lead alerts arrive on time. Sales XRay uses very little battery."
+          : "So your calls are logged and alerts arrive on time. Sales XRay uses very little battery.",
       action: "Open battery settings",
       away: true,
     };
@@ -128,7 +128,7 @@ export function flowScreen(
     return {
       icon: Power,
       title: "Autostart",
-      why: "So alerts still come after your phone restarts: switch Sales X-Ray on, then come back.",
+      why: "So alerts still come after your phone restarts: switch Sales XRay on, then come back.",
       action: "Open Autostart",
       away: true,
     };
@@ -145,7 +145,7 @@ export function flowScreen(
       return {
         icon: Mic,
         title: "Record your calls",
-        why: "Sales X-Ray can record work calls on phones whose dialer doesn't. Tell the other person the call is recorded.",
+        why: "Sales XRay can record work calls on phones whose dialer doesn't. Tell the other person the call is recorded.",
         action: "Open Accessibility",
         away: true,
       };
@@ -252,9 +252,9 @@ export function artOf(
       : {
           kind: "calls",
           questions: [
-            "Allow Sales X-Ray to make and manage phone calls?",
+            "Allow Sales XRay to make and manage phone calls?",
             ...(status.callLogSupported
-              ? ["Allow Sales X-Ray to access your phone call logs?"]
+              ? ["Allow Sales XRay to access your phone call logs?"]
               : []),
           ],
         };
@@ -341,7 +341,7 @@ export function PhoneSetupFlow({
       notify({
         id: "phone-setup",
         tone: "info",
-        title: "Update the Sales X-Ray app",
+        title: "Update the Sales XRay app",
         message:
           "It didn't say how this phone is set up. Update it, then open Phone setup again.",
       });

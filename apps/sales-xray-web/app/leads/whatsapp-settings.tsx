@@ -508,7 +508,7 @@ export function WhatsAppSettings() {
         logo={LOGO}
         title={TITLE}
         status={<StatusPill>Coming soon</StatusPill>}
-        summary="Talk to leads on your own WhatsApp Business number, inside Sales X-Ray. Sales X-Ray is finishing this with Meta."
+        summary="Talk to leads on your own WhatsApp Business number, inside Sales XRay. Sales XRay is finishing this with Meta."
       />
     );
 
@@ -547,7 +547,7 @@ export function WhatsAppSettings() {
           <StatusPill>Not connected</StatusPill>
         )
       }
-      summary="Talk to leads on your own WhatsApp Business number, inside Sales X-Ray. Meta bills your business for its messages; Sales X-Ray adds nothing."
+      summary="Talk to leads on your own WhatsApp Business number, inside Sales XRay. Meta bills your business for its messages; Sales XRay adds nothing."
       action={
         status.configured ? (
           <a

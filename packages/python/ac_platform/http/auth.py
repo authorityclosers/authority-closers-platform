@@ -1126,9 +1126,9 @@ def require_safe_origin(
     """Require an allowed same-surface Origin for cookie-authenticated writes.
 
     Some browsers omit ``Origin`` for same-origin requests. That exception is
-    deliberately opt-in and is used only by the standalone Sales Xray guest
+    deliberately opt-in and is used only by the standalone Sales XRay guest
     acquisition boundary, where the request is already constrained to the
-    exact Sales Xray host by its route guard. All other mutation surfaces stay
+    exact Sales XRay host by its route guard. All other mutation surfaces stay
     fail-closed when the header is absent.
 
     A request signed with a staff key and no session cookie needs no Origin: the key sits
@@ -1333,7 +1333,7 @@ def _delete_session_cookie(response: Response, settings: Settings) -> None:
 
 def _set_sales_xray_completion_cookie(response: Response, value: str) -> None:
     if OAUTH_TRANSACTION_COOKIE_VALUE_PATTERN.fullmatch(value) is None:
-        raise RuntimeError("Refusing to set a malformed Sales Xray completion receipt.")
+        raise RuntimeError("Refusing to set a malformed Sales XRay completion receipt.")
     response.set_cookie(
         SALES_XRAY_COMPLETION_COOKIE_NAME,
         value,
@@ -1586,7 +1586,7 @@ def _sales_xray_app_return_page(
     *,
     transaction_cookie_names: tuple[str, ...],
 ) -> HTMLResponse:
-    """Hand a Custom Tab Google sign-in back to the Sales Xray app.
+    """Hand a Custom Tab Google sign-in back to the Sales XRay app.
 
     The result travels in the page body, never in a Location header, so the
     one-time code stays out of edge access logs. The /v1 policy allows no script
@@ -1598,8 +1598,8 @@ def _sales_xray_app_return_page(
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<meta http-equiv="refresh" content="0;url={target}">'
-        "<title>Back to Sales Xray</title></head><body>"
-        f'<p><a href="{target}">Back to the Sales Xray app</a></p>'
+        "<title>Back to Sales XRay</title></head><body>"
+        f'<p><a href="{target}">Back to the Sales XRay app</a></p>'
         "</body></html>"
     )
     _delete_oauth_transaction_cookies(response, settings, transaction_cookie_names)
@@ -1630,7 +1630,7 @@ def _sales_xray_auth_result_response(
     flow_id: UUID | None = None,
     app_handoff: bool = False,
 ) -> Response:
-    """Return only a bounded outcome on the Sales Xray address ``host`` (or the canonical one)."""
+    """Return only a bounded outcome on the Sales XRay address ``host`` (or the canonical one)."""
 
     if app_handoff and result != "success":
         # The sign-in ran in the app's Custom Tab: tell the app, not the browser.
@@ -1769,7 +1769,7 @@ def _settings_connect_response(
 def _link_existing_email(surface: str, provider: str) -> bool | None:
     """Whether a first sign-in with this provider may join the account its email names.
 
-    Sales Xray links only when the provider asserts the email is verified (Google,
+    Sales XRay links only when the provider asserts the email is verified (Google,
     Apple); Facebook asserts no verification, so it never links. The identity
     application also refuses platform staff and unverified or inactive accounts.
     Other surfaces keep their behaviour (no lookup).
@@ -1848,7 +1848,7 @@ def _learner_oauth_recovery_response(
 
 
 def _sales_xray_host(request: Request, settings: Settings) -> bool:
-    """A request made on Sales X-Ray's own address (its password sign-in has no surface)."""
+    """A request made on Sales XRay's own address (its password sign-in has no surface)."""
     return settings.is_sales_xray_host(request.url.hostname)
 
 
@@ -1923,7 +1923,7 @@ def install_identity_http(
     """Install identity routes around one caller-owned database transaction.
 
     ``provider`` is Google. ``extra_providers`` may add ``facebook`` and ``apple``,
-    which Sales Xray offers next to Google once their settings exist.
+    which Sales XRay offers next to Google once their settings exist.
     """
 
     identity_provider = provider or DisabledIdentityProvider()
@@ -2016,7 +2016,7 @@ def install_identity_http(
     async def require_actor_read_only(request: Request) -> AsyncIterator[AuthenticatedTransaction]:
         """Resolve a read actor without a session activity write.
 
-        Read-only Sales Xray navigation may overlap a retained source stream.
+        Read-only Sales XRay navigation may overlap a retained source stream.
         The resolver takes shared identity locks before returning the actor,
         while the caller rechecks ownership under shared row fences without
         changing ``last_seen_at``.
@@ -3347,7 +3347,7 @@ def install_identity_http(
     ) -> Response:
         _require_surface_host(request, settings, surface)
         if provider_name != "google" and surface != "sales_xray":
-            raise InvalidAuthTransaction("This sign-in provider is only offered by Sales Xray.")
+            raise InvalidAuthTransaction("This sign-in provider is only offered by Sales XRay.")
         selected_provider = sign_in_providers.get(provider_name)
         if selected_provider is None:
             raise IdentityProviderUnavailable("This sign-in provider is not configured.")
@@ -3375,7 +3375,7 @@ def install_identity_http(
                 raise IdentityProviderUnavailable("Facebook on this phone is not set up here.")
         safe_return_path = normalize_return_path(return_path)
         if app_challenge is not None and surface != "sales_xray":
-            raise InvalidAuthTransaction("Only the Sales Xray app can take a sign-in back.")
+            raise InvalidAuthTransaction("Only the Sales XRay app can take a sign-in back.")
         if age_attested and (surface != "sales_xray" or not consent):
             raise LearnerConsentRequired(
                 "The current learner acknowledgement must be accepted before continuing."
@@ -3388,7 +3388,7 @@ def install_identity_http(
             connect_flow = sales_xray_completion_flow_id(safe_return_path)
             if connect_flow is None:
                 raise InvalidAuthTransaction(
-                    "Use the current Sales Xray completion flow to continue."
+                    "Use the current Sales XRay completion flow to continue."
                 )
             if app_challenge is not None:
                 return _sales_xray_auth_result_response(
@@ -3447,7 +3447,7 @@ def install_identity_http(
             consent_version = None
         if surface == "sales_xray" and sales_xray_completion_flow_id(safe_return_path) is None:
             raise InvalidAuthTransaction(
-                "Use the current Sales Xray completion flow to continue sign-in."
+                "Use the current Sales XRay completion flow to continue sign-in."
             )
         audience = selected_provider.audience
         person_id: UUID | None = None
@@ -3633,7 +3633,7 @@ def install_identity_http(
         try:
             require_safe_origin(request, settings)
         except DomainError:
-            return refuse(403, "origin", "Use this Sales Xray page to continue.")
+            return refuse(403, "origin", "Use this Sales XRay page to continue.")
         try:
             presented_staff_key = staff_key(request, settings)
         except AuthenticationRequired:
@@ -3650,7 +3650,7 @@ def install_identity_http(
             )
         stored_return = _settings_return_stored(body.return_to)
         if stored_return is None:
-            return refuse(422, "return_to", "Come back to a Sales Xray page.")
+            return refuse(422, "return_to", "Come back to a Sales XRay page.")
         selected_provider = sign_in_providers.get(provider_name)
         if selected_provider is None or isinstance(selected_provider, DisabledIdentityProvider):
             return refuse(404, "not_configured", "This sign-in method isn't offered here.")
@@ -3930,7 +3930,7 @@ def install_identity_http(
                     # Settings -> Connect started by POST .../connect.
                     settings_return = transaction.return_path
                 elif completion_flow_id is None:
-                    raise InvalidAuthTransaction("The Sales Xray completion flow is invalid.")
+                    raise InvalidAuthTransaction("The Sales XRay completion flow is invalid.")
             if (
                 transaction.surface == "sales_xray"
                 and transaction.authorization_type is ProviderAuthorizationType.REGISTER
@@ -4668,7 +4668,7 @@ def install_identity_http(
 
     @router.post("/auth/google/app-exchange", name="google_auth_app_exchange")
     async def google_auth_app_exchange(request: Request) -> Response:
-        """Redeem a Custom Tab Google sign-in inside the Sales Xray app's web view.
+        """Redeem a Custom Tab Google sign-in inside the Sales XRay app's web view.
 
         The app posts its one-time code and verifier as a top-level navigation.
         The session sealed in the code is revoked and a fresh one is set on the web
@@ -4719,7 +4719,7 @@ def install_identity_http(
                 await identity.revoke_self(
                     handoff.session_token,
                     handoff.session_id,
-                    reason="Handed to the Sales Xray app",
+                    reason="Handed to the Sales XRay app",
                 )
                 issued = await identity.issue_authenticated_session(
                     resolved.actor.person_id,

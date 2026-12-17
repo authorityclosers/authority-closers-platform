@@ -61,7 +61,7 @@ describe("public policy pages for crawlers (27 Oct 2026)", () => {
     for (const slug of Object.keys(pages) as PublicPolicy[]) {
       expect(pages[slug]).toEqual(publicPolicyMetadata(slug));
       expect(pages[slug]).toMatchObject({
-        title: `${publicTitle(slug)} · Sales X-Ray`,
+        title: `${publicTitle(slug)} · Sales XRay`,
         robots: { index: true, follow: true },
       });
       // The title repeats the page's own heading.

@@ -1,6 +1,6 @@
 # Sales X-Ray tutorials pipeline
 
-Short how-to videos for Sales X-Ray (Android app and web, phone and desktop) in English, Hinglish and
+Short how-to videos for Sales XRay (Android app and web, phone and desktop) in English, Hinglish and
 Marathi-English. One run produces all three delivery options, and re-running after a UI change re-captures the
 screens and reuses every voice line that did not change.
 
@@ -18,7 +18,7 @@ tutorials.json (list, from the Feature catalogue)
   -> capture  (Playwright on ac against dev review fixtures, fictional data only)
   -> voice    (ElevenLabs Eleven v4 per line, cached; character timings; speech-to-text check)
   -> build    (ffmpeg: clips timed to the voice, device frame, titles, captions, loudness)
-  -> pack     (A, B and C folders) -> Google Drive "Sales X-Ray Tutorials/<date>/"
+  -> pack     (A, B and C folders) -> Google Drive "Sales XRay Tutorials/<date>/"
 ```
 
 1. **List.** `tutorials.json` names, per tutorial, the catalogue features it teaches, the fixture screens, the
@@ -35,18 +35,18 @@ tutorials.json (list, from the Feature catalogue)
 4. **Voice.** `sxtut/tts.py` sends each line to ElevenLabs `with-timestamps` (Eleven v4, voices in
    `voices.json`), caches it by a hash of text + voice + model + settings, and keeps the character timings for
    captions. `pronounce.json` sets how product names are said ("Brain 4.0" -> "Brain four point oh"); a Scribe
-   speech-to-text pass checks every line says "Sales X-Ray" and "Brain 4.0" so they are heard right.
+   speech-to-text pass checks every line says "Sales XRay" and "Brain 4.0" so they are heard right.
 5. **Build.** Each shot is timed to its line (held or trimmed, never sped up), phone shots sit in a device frame on
    a 1920x1080 stage, with a title card and an end card. Audio is normalised to -16 LUFS. Captions come from the
    character timings, split at punctuation, at most two lines of 42 characters.
 6. **Pack.** A, B and C folders as above, uploaded with rclone to the AC Drive (`acdrive:`, admin@) under
-   `Sales X-Ray Tutorials/<date>/`. Nothing is stored as a GitHub artifact.
+   `Sales XRay Tutorials/<date>/`. Nothing is stored as a GitHub artifact.
 
 ## Rules every script line follows
 
 - No prices, costs or minutes; no real customer names, phone numbers or e-mail addresses (`tutorials.py lint`).
 - UI labels in English exactly as they appear on screen ("Leads", "Start calling", "Taking leads").
-- The product is "Sales X-Ray"; the score is "Brain 4.0".
+- The product is "Sales XRay"; the score is "Brain 4.0".
 - Spoken the way Pune sellers talk: short sentences, English words for app things, Hindi/Marathi for the rest.
 
 ## Voice

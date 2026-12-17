@@ -2,7 +2,7 @@
 message we send them is tracked, so we never feel spammy"; spec
 boards/sx-redesign/review/v195-outreach-log-spec.md §3; lead_desk/outreach.py).
 
-Tools outside Sales X-Ray (sx-engage, the tester auto-replies, the owner's own WhatsApp and
+Tools outside Sales XRay (sx-engage, the tester auto-replies, the owner's own WhatsApp and
 Gmail on the Mac) log what they send here and ask the same guard the app's send buttons ask:
 
 - POST   /outreach/check               the guard for one recipient before a send; ``hold``

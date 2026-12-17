@@ -1,6 +1,6 @@
 """Developer platform on PostgreSQL: an organisation admin makes a key, an app uses it.
 
-Settings -> Integrations makes a key (shown once, audited), the Sales X-Ray API answers
+Settings -> Integrations makes a key (shown once, audited), the Sales XRay API answers
 for that key's organisation within its scopes, revoking ends it, and a member who is
 not an owner or admin cannot see the page. Sealed secrets open only for their own
 organisation and not once retired. Disposable loopback PostgreSQL, fictional rows only.

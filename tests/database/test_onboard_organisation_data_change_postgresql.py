@@ -8,7 +8,7 @@
 - a rerun changes nothing and is not audited; tonight's sheet adds its new row and makes a
   changed row a repeat on its lead, whose owner stays;
 - a spelling listed for two people is refused;
-- each person's Sales X-Ray profile has their name and phone from the input, so a first call
+- each person's Sales XRay profile has their name and phone from the input, so a first call
   goes to review without "A few details before we review your call"; a phone the person set
   themselves is kept, and a rerun changes no profile;
 - "tenant_id" adds people to an organisation that already exists, with no sheet and no paid

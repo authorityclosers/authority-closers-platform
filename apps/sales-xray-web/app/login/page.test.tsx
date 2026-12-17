@@ -127,7 +127,7 @@ it("opens the versioned code-first flow without initiating sign-in before consen
 
   expect(host.textContent).toContain("Sign in or create your account");
   expect(
-    host.querySelector('a[aria-label="Sales Xray home"]')?.getAttribute("href"),
+    host.querySelector('a[aria-label="Sales XRay home"]')?.getAttribute("href"),
   ).toBe("/");
   expect(host.querySelector<HTMLInputElement>("#account-email")).not.toBeNull();
   // Never greyed out (owner, 23 Oct 2026): before the box is ticked a press

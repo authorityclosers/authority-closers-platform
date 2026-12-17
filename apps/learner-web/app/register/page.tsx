@@ -32,7 +32,7 @@ export default async function RegisterPage({
       heading="Create your account."
       copy={
         salesOnly
-          ? "Create your account to continue to Sales Xray."
+          ? "Create your account to continue to Sales XRay."
           : "Set up a verified learner identity for the free course."
       }
       backHref={ROUTES.home}

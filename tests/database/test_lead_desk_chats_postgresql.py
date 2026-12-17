@@ -1,9 +1,9 @@
-"""Sales Xray Chats on PostgreSQL with Meta faked: read marks and attachments.
+"""Sales XRay Chats on PostgreSQL with Meta faked: read marks and attachments.
 
 Read marks: their messages count as unread until this person reads further, or a person
 on the team answers (an automatic reply doesn't); a mark never moves back, never passes
 the newest message, and needs this app's page. Attachments: a WhatsApp photo and a
-Messenger file stream through Sales Xray from Meta's file hosts only, a voice note can
+Messenger file stream through Sales XRay from Meta's file hosts only, a voice note can
 seek (Range), a link elsewhere is refused, and nothing is kept.
 """
 

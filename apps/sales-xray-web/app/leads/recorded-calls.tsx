@@ -131,7 +131,7 @@ export function RecordedCallsCard() {
         <span>
           <strong>Your phone hides its call recordings</strong>
           <small>
-            Allow All files access so Sales X-Ray can find your lead calls&apos;
+            Allow All files access so Sales XRay can find your lead calls&apos;
             recordings.
           </small>
         </span>

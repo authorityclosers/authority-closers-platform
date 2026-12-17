@@ -1,4 +1,4 @@
-"""WhatsApp campaigns in the Sales Xray CRM: drip sequences and broadcasts, and their numbers
+"""WhatsApp campaigns in the Sales XRay CRM: drip sequences and broadcasts, and their numbers
 (owner, 17 Nov 2026: "all of these four, get them all live").
 
 - A **sequence** is up to ten steps on a timer (e.g. day 0 the brochure, day 2 a case

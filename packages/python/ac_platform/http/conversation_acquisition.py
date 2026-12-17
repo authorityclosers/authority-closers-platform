@@ -70,7 +70,7 @@ def install_acquisition_http(
         or settings.public_learner_tenant_id is None
         or challenge.hostname != settings.sales_xray_app_url.host
     ):
-        raise ValueError("The public Academy and exact Sales Xray challenge host are required.")
+        raise ValueError("The public Academy and exact Sales XRay challenge host are required.")
     router = APIRouter(prefix="/v1/conversation/acquisition", tags=["conversation-acquisition"])
     me_router = APIRouter(prefix="/v1/me", tags=["conversation-acquisition"])
     cookie_name = "__Host-ac_xray_guest" if settings.secure_cookies else "ac_xray_guest"
@@ -80,14 +80,14 @@ def install_acquisition_http(
         """Guest paths stay on Personal; account paths use the selected workspace."""
         app = factory(database, tenant_id)
         if app.tenant_id != tenant_id:
-            raise RuntimeError("Acquisition must use the selected Sales Xray workspace.")
+            raise RuntimeError("Acquisition must use the selected Sales XRay workspace.")
         return app
 
     def fail(status: int, message: str) -> HTTPException:
         return HTTPException(status, message, headers=_PRIVATE)
 
     async def workspace(database: AsyncSession, actor: ActorContext) -> UUID:
-        """The selected tenant, when Sales Xray serves it; operations never qualifies."""
+        """The selected tenant, when Sales XRay serves it; operations never qualifies."""
         if not await sales_xray_workspace_served(database, settings, actor.tenant_id):
             raise fail(403, WORKSPACE_UNAVAILABLE_MESSAGE)
         assert actor.tenant_id is not None
@@ -115,7 +115,7 @@ def install_acquisition_http(
                     allow_missing_sales_xray_origin=True,
                 )
             except DomainError:
-                raise fail(403, "Use this Sales Xray page to continue.") from None
+                raise fail(403, "Use this Sales XRay page to continue.") from None
         return host
 
     @asynccontextmanager

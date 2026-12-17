@@ -1,6 +1,6 @@
-"""Gold review in the Sales Xray app (owner, 19 Oct): Dipak reviews on his phone.
+"""Gold review in the Sales XRay app (owner, 19 Oct): Dipak reviews on his phone.
 
-Account sessions of standing gold reviewers only, on the Sales Xray host. The
+Account sessions of standing gold reviewers only, on the Sales XRay host. The
 gold service, rows and audio guards are the Admin reviewer workspace's own; see
 :mod:`conversation_intelligence.gold_review_account` for the admission. ``/push``
 and ``/devices`` turn on review alerts on the reviewer's phone
@@ -87,7 +87,7 @@ def install_sales_xray_review_http(
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Save from the Sales Xray app.", headers=_PRIVATE
+                    403, "Save from the Sales XRay app.", headers=_PRIVATE
                 ) from None
 
     def service(auth: AuthenticatedTransaction) -> AccountGoldReviewService:

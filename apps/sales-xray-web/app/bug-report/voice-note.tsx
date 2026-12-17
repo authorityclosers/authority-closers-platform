@@ -50,7 +50,7 @@ export function olderThan(version: string, than: string): boolean {
 /** Where to turn the microphone on when nothing asks (#11: this browser's own route). */
 export function micRoute(userAgent: string, inApp: boolean): string {
   if (inApp) {
-    return "If nothing asks: phone Settings → Apps → Sales X-Ray → Permissions → Microphone.";
+    return "If nothing asks: phone Settings → Apps → Sales XRay → Permissions → Microphone.";
   }
   const browser = browserFrom(userAgent) ?? "";
   const phone = /Mobi|Android|iPhone|iPad/.test(userAgent);

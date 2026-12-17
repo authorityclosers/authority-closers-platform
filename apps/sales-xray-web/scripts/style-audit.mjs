@@ -210,7 +210,7 @@ export function auditPage({ scheme, shell, minRules }) {
   if (!heading) problems.push("no visible page heading");
   if (shell && width >= 900) {
     const rail = document.querySelector(
-      'aside[aria-label="Sales Xray navigation"]',
+      'aside[aria-label="Sales XRay navigation"]',
     );
     if (!rail || !visible(rail) || rail.getBoundingClientRect().width < 48)
       problems.push("no navigation rail on a wide signed-in page");

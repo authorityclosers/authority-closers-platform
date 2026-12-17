@@ -14,9 +14,9 @@
         "ब्रेन"
       ]
     },
-    "Sales X-Ray": {
+    "Sales XRay": {
       "say": {
-        "default": "Sales X-Ray"
+        "default": "Sales XRay"
       },
       "listen_for": [
         "sales x-ray",

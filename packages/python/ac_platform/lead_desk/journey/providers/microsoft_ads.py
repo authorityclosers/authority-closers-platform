@@ -1,10 +1,10 @@
 """Microsoft Advertising: offline conversions (Microsoft's click id or hashed contact).
 
-Microsoft learns from offline conversion goals. When sending is switched on, Sales Xray
+Microsoft learns from offline conversion goals. When sending is switched on, Sales XRay
 makes them in the business's account ("Sales Xray · Qualified lead" and the rest, type
 offline conversion) and matches the business's stages to them by meaning. A lead goes
 with Microsoft's click id (MSCLKID) from a website form, and/or its email and phone as
-SHA-256 (enhanced conversions). Nothing else leaves Sales Xray.
+SHA-256 (enhanced conversions). Nothing else leaves Sales XRay.
 
 Microsoft is freezing its SOAP API, so this speaks the REST (JSON) form of Campaign
 Management v13. ``AC_MICROSOFT_ADS_SANDBOX=1`` points everything at Microsoft's sandbox
@@ -297,7 +297,7 @@ async def send(
 async def prepare(
     db: Any, tenant_id: UUID, destination: str, client: httpx.AsyncClient
 ) -> dict[str, Any]:
-    """Make this business's Sales Xray offline conversion goals in the account."""
+    """Make this business's Sales XRay offline conversion goals in the account."""
     from ac_platform.lead_desk.models import LeadDeskSettings
 
     row = await db.get(LeadDeskSettings, tenant_id)

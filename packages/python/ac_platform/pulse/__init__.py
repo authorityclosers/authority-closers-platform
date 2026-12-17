@@ -1,4 +1,4 @@
-"""Pulse, Estate Autopilots' work app, as an identity provider and org directory for Sales X-Ray.
+"""Pulse, Estate Autopilots' work app, as an identity provider and org directory for Sales XRay.
 
 - ``oidc``: OpenID Connect against one Pulse issuer (discovery, PKCE, ID-token checks).
 - ``profile``: the name, title, team and photo a person's Pulse account gives them here.

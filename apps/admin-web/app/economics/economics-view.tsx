@@ -363,7 +363,7 @@ export function EconomicsView({ economics }: { economics: Economics }) {
           <Kpi
             label="Real cost a month"
             value={rupees(real.total)}
-            note={`${rupees(centre("sales_xray"))} Sales X-Ray · ${rupees(centre("agents"))} agents · ${rupees(centre("company") + centre("people"))} company`}
+            note={`${rupees(centre("sales_xray"))} Sales XRay · ${rupees(centre("agents"))} agents · ${rupees(centre("company") + centre("people"))} company`}
           />
         ) : (
           <Kpi

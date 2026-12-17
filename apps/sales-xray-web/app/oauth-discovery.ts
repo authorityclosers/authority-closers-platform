@@ -90,7 +90,7 @@ export function protectedResourceMetadata(origin: string, path: string) {
     authorization_servers: [origin],
     bearer_methods_supported: ["header"],
     scopes_supported: [...MCP_SCOPES],
-    resource_name: "Sales X-Ray",
+    resource_name: "Sales XRay",
     resource_documentation: `${origin}/developers`,
   };
 }

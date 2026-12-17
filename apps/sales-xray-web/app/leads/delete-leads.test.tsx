@@ -96,7 +96,7 @@ it("previews impact, keeps history and moves leads to the Bin with a retry", asy
     .mockResolvedValueOnce(
       json({ leads: 7, calls: 3, notes: 2, tasks: 1, meetings: 0 }),
     )
-    .mockResolvedValueOnce(json({ detail: "Sales Xray is busy." }, 503))
+    .mockResolvedValueOnce(json({ detail: "Sales XRay is busy." }, 503))
     .mockResolvedValueOnce(
       json({
         changed: 7,
@@ -132,7 +132,7 @@ it("previews impact, keeps history and moves leads to the Bin with a retry", asy
     expect.objectContaining({
       tone: "error",
       title: "The leads weren't deleted",
-      message: "Sales Xray is busy.",
+      message: "Sales XRay is busy.",
     }),
   );
   await act(async () => button("Move to Bin")!.click());

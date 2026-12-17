@@ -158,7 +158,7 @@ def _make_live_backend(
 ) -> Iterator[BrowserBackend]:
     exported = ROOT / "apps/sales-xray-web/out"
     if not (exported / "index.html").is_file():
-        pytest.fail("Build the Sales Xray static export before this browser proof.")
+        pytest.fail("Build the Sales XRay static export before this browser proof.")
     fixture = run(_build_fixture(postgres_harness, tmp_path_factory.mktemp("browser-call")))
     if mode == "durable":
         run(_generate_durable_report(postgres_harness, fixture))
@@ -624,11 +624,11 @@ def test_real_browser_waits_out_a_release_hold(live_backend: BrowserBackend) -> 
         # The hold is one notice, where every app notice goes (phone personas ph1-43,
         # 1 Nov 2026): a status card that folds to a pill after a while, so once the hold
         # ends its words are checked wherever they are, not the card's role.
-        notice = page.get_by_role("status").filter(has_text="Sales X-Ray is updating")
+        notice = page.get_by_role("status").filter(has_text="Sales XRay is updating")
         expect(notice).to_be_visible()
         expect(notice).to_contain_text("Back in a moment")
         expect(page.get_by_role("heading", name="Saved calls")).to_be_visible(timeout=30_000)
         expect(page.locator(".recording-history-item").first).to_be_visible(timeout=30_000)
-        expect(page.get_by_text("Sales X-Ray is updating")).to_have_count(0)
+        expect(page.get_by_text("Sales XRay is updating")).to_have_count(0)
         assert "/v1/conversation/recordings" in held
         assert not errors, errors

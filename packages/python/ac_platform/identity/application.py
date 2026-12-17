@@ -1158,7 +1158,7 @@ class AsyncIdentityApplication:
         pkce_verifier: str,
         now: datetime | None = None,
     ) -> tuple[ProviderIdentitySnapshot, bool]:
-        """Connect a provider to the signed-in account from Sales Xray Settings.
+        """Connect a provider to the signed-in account from Sales XRay Settings.
 
         The person is already signed in, so no email match is involved: the provider's
         email may differ from the account's (Facebook included). The provider identity

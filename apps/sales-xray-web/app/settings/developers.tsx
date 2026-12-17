@@ -97,7 +97,7 @@ function Console() {
           <Terminal size={20} strokeWidth={2.2} />
         </span>
         <span className={styles.consoleText}>
-          <strong>Build on Sales X-Ray</strong>
+          <strong>Build on Sales XRay</strong>
           <span>Your AI assistant, your apps and webhooks</span>
         </span>
       </div>

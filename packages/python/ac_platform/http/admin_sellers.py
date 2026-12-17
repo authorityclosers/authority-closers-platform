@@ -8,7 +8,7 @@ GET /v1/admin/sellers/{person_id}/timeline?days=7|14|30
     the server beside what the phone reported, and a line naming the newest gap
     (telemetry/seller_timeline.py). Counts, times and states only.
 
-Both follow the other Admin areas: Admin host, the AC operations workspace, a Sales X-Ray
+Both follow the other Admin areas: Admin host, the AC operations workspace, a Sales XRay
 control account.
 """
 

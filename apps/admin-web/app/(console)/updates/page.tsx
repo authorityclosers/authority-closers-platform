@@ -26,7 +26,7 @@ export default async function UpdatesPage() {
       <PageHeader
         title="Product updates"
         context={[
-          "The “What's new” notes Sales Xray shows, with who sees them and whether they're live",
+          "The “What's new” notes Sales XRay shows, with who sees them and whether they're live",
         ]}
       />
       {!result.ok ? (

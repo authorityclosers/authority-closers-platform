@@ -48,7 +48,7 @@ export default async function ProductTelemetryPage({
       <PageHeader
         title="Product telemetry"
         context={[
-          "How Sales X-Ray is used and how fast it responds, from this environment's apps: on unless a person or workspace turned it off, never call content. Kept 180 days.",
+          "How Sales XRay is used and how fast it responds, from this environment's apps: on unless a person or workspace turned it off, never call content. Kept 180 days.",
         ]}
       />
       <LoopTabs current="overview" hrefs={LOOP_HREFS} />

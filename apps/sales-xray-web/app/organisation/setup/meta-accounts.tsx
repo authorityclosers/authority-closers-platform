@@ -226,8 +226,8 @@ export function disconnectWords(count: MetaDisconnected): string {
       ? `, and ${plural(count.pages, "connected Page")} in all go`
       : "";
   const kept = count.leadsKept
-    ? `${plural(count.leadsKept, "lead")} from Facebook already in Sales X-Ray stay, with their history.`
-    : "Leads already in Sales X-Ray stay.";
+    ? `${plural(count.leadsKept, "lead")} from Facebook already in Sales XRay stay, with their history.`
+    : "Leads already in Sales XRay stay.";
   return `${bringing}${all}. ${kept}`;
 }
 
@@ -327,8 +327,8 @@ export function DisconnectFacebook({ onChanged }: { onChanged: () => void }) {
               <p>{disconnectWords(count)}</p>
               <p className={styles.disconnectNote}>
                 {count.accounts > 1
-                  ? `All ${count.accounts} Facebook accounts are disconnected and Meta takes back Sales X-Ray's access.`
-                  : "The Facebook account is disconnected and Meta takes back Sales X-Ray's access."}{" "}
+                  ? `All ${count.accounts} Facebook accounts are disconnected and Meta takes back Sales XRay's access.`
+                  : "The Facebook account is disconnected and Meta takes back Sales XRay's access."}{" "}
                 Connecting again brings the Pages back, off.
               </p>
             </>

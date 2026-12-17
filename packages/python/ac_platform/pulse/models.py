@@ -6,9 +6,9 @@
   connect attempt (state hash and sealed PKCE verifier, 10 minutes); an active row holds
   the link's sealed refresh token and webhook secret. Revoked rows stay as history.
 - ``pulse_org_members``: the Pulse org's member directory as last read, each matched to
-  a Sales X-Ray person by their Pulse sign-in or their verified email.
+  a Sales XRay person by their Pulse sign-in or their verified email.
 - ``app_call_uploads``: a recording an authorised app (Pulse) sent for one person. It
-  waits until that person adds it to their calls in Sales X-Ray, where the usual upload
+  waits until that person adds it to their calls in Sales XRay, where the usual upload
   consent, allowance and plan apply, or discards it; the bytes go after 7 days.
 """
 

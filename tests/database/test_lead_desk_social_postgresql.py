@@ -1,4 +1,4 @@
-"""Messenger and Instagram in the Sales Xray CRM, on PostgreSQL with Meta faked.
+"""Messenger and Instagram in the Sales XRay CRM, on PostgreSQL with Meta faked.
 
 An organisation connects its Page (and the Page's Instagram account); a message from
 someone new becomes a lead with their name; the seller answers inside 24 hours, and

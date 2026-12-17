@@ -1,5 +1,5 @@
 """Old leads kept as history (owner, 2 Nov 2026: an owner brings thousands of already-worked
-leads into Sales X-Ray "for history", without cluttering today's work).
+leads into Sales XRay "for history", without cluttering today's work).
 
 A history lead is ``lead_desk_leads.pipeline == "history"`` (the 0146 column; empty or
 "live" is Inbound, "cold" is Cold). It keeps its own date (``received_at``), stage and

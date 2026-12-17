@@ -1,4 +1,4 @@
-"""Private Coaching reads on the existing Sales Xray account session only."""
+"""Private Coaching reads on the existing Sales XRay account session only."""
 
 import asyncio
 import re
@@ -134,7 +134,7 @@ def install_coaching_http(application: FastAPI, ctx: RouteContext) -> None:
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Use this Sales Xray page to continue.", headers=PRIVATE
+                    403, "Use this Sales XRay page to continue.", headers=PRIVATE
                 ) from None
         try:
             async with asynccontextmanager(ctx.require_actor if write else read_actor)(
@@ -143,7 +143,7 @@ def install_coaching_http(application: FastAPI, ctx: RouteContext) -> None:
                 actor = auth.resolved.actor
                 tenant_id = actor.tenant_id
                 if tenant_id is None or tenant_id == settings.operations_tenant_id:
-                    raise HTTPException(403, "Choose a Sales Xray workspace.", headers=PRIVATE)
+                    raise HTTPException(403, "Choose a Sales XRay workspace.", headers=PRIVATE)
                 member = await auth.database.scalar(
                     select(Membership)
                     .where(

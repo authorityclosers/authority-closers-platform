@@ -112,7 +112,7 @@ export function ReviewInvitationAcceptance() {
           className={styles.card}
           aria-labelledby="review-invitation-title"
         >
-          <span className={styles.eyebrow}>Sales Xray / reviewer handoff</span>
+          <span className={styles.eyebrow}>Sales XRay / reviewer handoff</span>
           <h1 id="review-invitation-title">Review invitation</h1>
           {state.status === "loading" || state.status === "accepting" ? (
             <p role="status">

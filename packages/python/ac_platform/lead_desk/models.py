@@ -931,7 +931,7 @@ class LeadMetaConversionAttempt(Base):
 
 class LeadWhatsAppNumber(Base):
     """An organisation's own WhatsApp Business number, connected with Meta's Embedded
-    Signup. The token (and the two-step PIN Sales Xray set) are sealed to the number."""
+    Signup. The token (and the two-step PIN Sales XRay set) are sealed to the number."""
 
     __tablename__ = "lead_desk_whatsapp_numbers"
     __table_args__ = (
@@ -1037,7 +1037,7 @@ class LeadWhatsAppMessage(Base):
 
 class LeadWhatsAppMedia(Base):
     """A workspace's file for WhatsApp (brochure, picture, short video), uploaded once. The
-    bytes sit in the private Sales X-Ray store; ``meta_ids`` keeps Meta's upload id per
+    bytes sit in the private Sales XRay store; ``meta_ids`` keeps Meta's upload id per
     number, with when it was made (Meta keeps an upload for 30 days)."""
 
     __tablename__ = "lead_desk_whatsapp_media"
@@ -1680,9 +1680,9 @@ class LeadConversionAttempt(Base):
 class GoogleConnection(Base):
     """An organisation's Google sign-in for Sheets and Drive (migration 20261027_0141).
 
-    ``drive.file`` only: Sales X-Ray sees the files a person picks and the ones it makes,
+    ``drive.file`` only: Sales XRay sees the files a person picks and the ones it makes,
     never the rest of their Drive. The refresh token is sealed (``google_files.seal``).
-    ``config`` keeps what it made: the "Sales X-Ray" folder and the copy Sheet.
+    ``config`` keeps what it made: the "Sales XRay" folder and the copy Sheet.
     At most one live connection per organisation; a disconnected one keeps ``revoked_at``.
     """
 
@@ -1874,7 +1874,7 @@ _PROVIDERS = (
 
 
 class LeadOutreachSender(Base):
-    """A tool or automation outside Sales X-Ray that logs its sends here (sx-engage, the tester
+    """A tool or automation outside Sales XRay that logs its sends here (sx-engage, the tester
     auto-replies, the owner's own WhatsApp on the Mac), bound to one organisation API key and,
     for a person's own tool, to the person it speaks for (migration 0166)."""
 
@@ -1993,7 +1993,7 @@ class LeadTouchOverride(Base):
 
 
 class LeadTouch(Base):
-    """One outbound touch to a lead, from Sales X-Ray or an outside sender (migration 0166).
+    """One outbound touch to a lead, from Sales XRay or an outside sender (migration 0166).
     The timeline line stays in ``lead_desk_events`` (``event_id``); this row holds who sent
     it, our own short summary (never the lead's words), the provider and its delivery state,
     the reply that answered it, whether it counted toward the outreach limits and the guard's

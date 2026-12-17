@@ -58,7 +58,7 @@ export const KIND_GROUP: Record<WorkspaceKind, string> = {
 export const KIND_HINT: Record<WorkspaceKind, string> = {
   company: "Our own team's organisation",
   customer: "A customer organisation",
-  personal: "People using Sales Xray on their own",
+  personal: "People using Sales XRay on their own",
   sandbox: "Fictional calls for testing, never real customers",
   operations: "Where Admin roles live; holds no calls",
   other: "Not a registered organisation",

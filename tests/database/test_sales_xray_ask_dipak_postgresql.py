@@ -1,7 +1,7 @@
 """Ask Dipak's saved lessons and Next-call missions on PostgreSQL (Dipak's spec, 13 Nov 2026;
 migration 0153).
 
-A signed-in person saves and unsaves lessons and marks and undoes missions from a Sales X-Ray
+A signed-in person saves and unsaves lessons and marks and undoes missions from a Sales XRay
 address; each change is one appended row, a repeat adds none, and what they see is folded from
 their own rows only. Only Dipak's 150 questions are accepted, a mission only where the question
 has a lesson, and writes only from the app's own pages. Missions marked done stay countable per

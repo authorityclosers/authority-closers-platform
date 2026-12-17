@@ -84,7 +84,7 @@ def setup(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, Any]]:
 
         async def admit(self, _actor: ActorContext) -> None:
             if not state["admitted"]:
-                raise ConversationDenied("Sales X-Ray control accounts only.")
+                raise ConversationDenied("Sales XRay control accounts only.")
 
     monkeypatch.setattr(admin_telemetry, "ConversationProviderAdmin", _Admin)
 
@@ -233,7 +233,7 @@ def test_the_friction_report_reads_one_india_week_as_json_or_markdown(
     assert markdown.headers["content-type"].startswith("text/markdown")
     assert markdown.headers["cache-control"] == "private, no-store"
     assert "attachment" in markdown.headers["content-disposition"]
-    assert markdown.text.startswith("# Sales X-Ray friction report: week of ")
+    assert markdown.text.startswith("# Sales XRay friction report: week of ")
     future = (this_week + timedelta(days=14)).isoformat()
     assert client.get(f"/v1/admin/telemetry/friction?week={future}").status_code == 422
     assert client.get("/v1/admin/telemetry/friction?week=2020-01-06").status_code == 422

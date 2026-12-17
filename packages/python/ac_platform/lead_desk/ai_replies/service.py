@@ -448,7 +448,7 @@ async def owner_tokens(db: AsyncSession, lead: Lead) -> list[str]:
 
 
 def handoff_alert(lead: Lead) -> dict[str, str]:
-    """FCM data: ids only; the app asks Sales Xray for the words."""
+    """FCM data: ids only; the app asks Sales XRay for the words."""
     return {
         "type": "lead_desk",
         "kind": "due",

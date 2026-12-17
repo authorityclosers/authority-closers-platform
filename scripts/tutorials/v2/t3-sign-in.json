@@ -8,12 +8,12 @@
     "mr": "App madhye sign in kara"
   },
   "description": {
-    "en": "Sign in to Sales X-Ray with Continue with Google, right inside the app, then join your team's workspace. If your leads are in another workspace, Switch takes you there.",
-    "hi": "App ke andar hi Continue with Google se Sales X-Ray mein sign in kijiye, phir apni team ka workspace join kijiye. Leads doosre workspace mein hain? Switch aapko wahan le jaata hai.",
-    "mr": "App madhyech Continue with Google ne Sales X-Ray madhye sign in kara, mag tumchya team cha workspace join kara. Leads dusrya workspace madhye aahet? Switch tumhala tithe neto."
+    "en": "Sign in to Sales XRay with Continue with Google, right inside the app, then join your team's workspace. If your leads are in another workspace, Switch takes you there.",
+    "hi": "App ke andar hi Continue with Google se Sales XRay mein sign in kijiye, phir apni team ka workspace join kijiye. Leads doosre workspace mein hain? Switch aapko wahan le jaata hai.",
+    "mr": "App madhyech Continue with Google ne Sales XRay madhye sign in kara, mag tumchya team cha workspace join kara. Leads dusrya workspace madhye aahet? Switch tumhala tithe neto."
   },
   "tags": [
-    "Sales X-Ray",
+    "Sales XRay",
     "tester",
     "Google Play",
     "how to",
@@ -26,7 +26,7 @@
   "names": {
     "Asha Example": "Asha Kulkarni",
     "fictional-homes.example": "skyline.example",
-    "Sales Xray": "Sales X-Ray"
+    "Sales XRay": "Sales XRay"
   },
   "next": {
     "id": "t4-first-steps",
@@ -38,13 +38,13 @@
   },
   "intro": {
     "say": {
-      "en": "Signing in to Sales X-Ray, right inside the app, and landing in your team's workspace.",
-      "hi": "App के अंदर ही Sales X-Ray में sign in करना, और सीधे अपनी team के workspace में पहुँचना.",
-      "mr": "App मध्येच Sales X-Ray मध्ये sign in करणं, आणि थेट तुमच्या team च्या workspace मध्ये पोहोचणं."
+      "en": "Signing in to Sales XRay, right inside the app, and landing in your team's workspace.",
+      "hi": "App के अंदर ही Sales XRay में sign in करना, और सीधे अपनी team के workspace में पहुँचना.",
+      "mr": "App मध्येच Sales XRay मध्ये sign in करणं, आणि थेट तुमच्या team च्या workspace मध्ये पोहोचणं."
     },
     "latn": {
-      "hi": "App ke andar hi Sales X-Ray mein sign in karna, aur seedhe apni team ke workspace mein pahunchna.",
-      "mr": "App madhyech Sales X-Ray madhye sign in karna, aani thet tumchya team chya workspace madhye pohochna."
+      "hi": "App ke andar hi Sales XRay mein sign in karna, aur seedhe apni team ke workspace mein pahunchna.",
+      "mr": "App madhyech Sales XRay madhye sign in karna, aani thet tumchya team chya workspace madhye pohochna."
     }
   },
   "outro": {
@@ -90,13 +90,13 @@
         "mr": "Google ne sign in, browser shivay"
       },
       "say": {
-        "en": "Signing in to Sales X-Ray takes three taps. Watch.",
-        "hi": "Sales X-Ray में sign in, बस तीन taps. देखिए.",
-        "mr": "Sales X-Ray मध्ये sign in, फक्त तीन taps. बघा."
+        "en": "Signing in to Sales XRay takes three taps. Watch.",
+        "hi": "Sales XRay में sign in, बस तीन taps. देखिए.",
+        "mr": "Sales XRay मध्ये sign in, फक्त तीन taps. बघा."
       },
       "latn": {
-        "hi": "Sales X-Ray mein sign in, bas teen taps. Dekhiye.",
-        "mr": "Sales X-Ray madhye sign in, fakta teen taps. Bagha."
+        "hi": "Sales XRay mein sign in, bas teen taps. Dekhiye.",
+        "mr": "Sales XRay madhye sign in, fakta teen taps. Bagha."
       }
     }
   },
@@ -132,13 +132,13 @@
             }
           ],
           "say": {
-            "en": "Open Sales X-Ray. On the sign-in screen, use Continue with Google.",
-            "hi": "Sales X-Ray खोलिए. Sign-in screen पे Continue with Google चुनिए.",
-            "mr": "Sales X-Ray उघडा. Sign-in screen वर Continue with Google निवडा."
+            "en": "Open Sales XRay. On the sign-in screen, use Continue with Google.",
+            "hi": "Sales XRay खोलिए. Sign-in screen पे Continue with Google चुनिए.",
+            "mr": "Sales XRay उघडा. Sign-in screen वर Continue with Google निवडा."
           },
           "latn": {
-            "hi": "Sales X-Ray kholiye. Sign-in screen pe Continue with Google chuniye.",
-            "mr": "Sales X-Ray ughda. Sign-in screen var Continue with Google nivda."
+            "hi": "Sales XRay kholiye. Sign-in screen pe Continue with Google chuniye.",
+            "mr": "Sales XRay ughda. Sign-in screen var Continue with Google nivda."
           }
         },
         {
@@ -226,13 +226,13 @@
             }
           ],
           "say": {
-            "en": "Pick your work account, and you're straight back in Sales X-Ray.",
-            "hi": "अपना work account चुनिए, और आप सीधे Sales X-Ray में वापस.",
-            "mr": "तुमचा work account निवडा, आणि तुम्ही थेट Sales X-Ray मध्ये परत."
+            "en": "Pick your work account, and you're straight back in Sales XRay.",
+            "hi": "अपना work account चुनिए, और आप सीधे Sales XRay में वापस.",
+            "mr": "तुमचा work account निवडा, आणि तुम्ही थेट Sales XRay मध्ये परत."
           },
           "latn": {
-            "hi": "Apna work account chuniye, aur aap seedhe Sales X-Ray mein wapas.",
-            "mr": "Tumcha work account nivda, aani tumhi thet Sales X-Ray madhye parat."
+            "hi": "Apna work account chuniye, aur aap seedhe Sales XRay mein wapas.",
+            "mr": "Tumcha work account nivda, aani tumhi thet Sales XRay madhye parat."
           }
         }
       ]

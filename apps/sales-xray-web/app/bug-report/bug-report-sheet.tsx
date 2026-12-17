@@ -246,8 +246,7 @@ function MyReportsList() {
         {holding ? (
           // A release, not a hang: what it waits for, in words.
           <p className={styles.fine} role="status">
-            Sales X-Ray is updating. Your reports show as soon as it&apos;s
-            back.
+            Sales XRay is updating. Your reports show as soon as it&apos;s back.
           </p>
         ) : (
           <div className={styles.mine} aria-busy="true">

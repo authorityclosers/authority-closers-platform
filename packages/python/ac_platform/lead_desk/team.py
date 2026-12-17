@@ -748,7 +748,7 @@ async def nudge_words(desk: LeadDesk) -> AlertText:
     if latest is None:
         return AlertText(
             title="Back to your leads",
-            body="Open Sales Xray to see what's next.",
+            body="Open Sales XRay to see what's next.",
             lead_id=None,
             url="/leads",
             urgency="urgent",

@@ -216,7 +216,7 @@ def _tester_welcome(first_name: str, email: str) -> RenderedEmail:
             _tester_step(
                 2,
                 "Install the app",
-                "Open Google Play on your phone and install Sales X-Ray. Play must use the "
+                "Open Google Play on your phone and install Sales XRay. Play must use the "
                 "same Google account (tap your photo in Play to switch).",
                 "Open in Google Play",
                 TESTER_PLAY_URL,
@@ -234,9 +234,7 @@ def _tester_welcome(first_name: str, email: str) -> RenderedEmail:
     )
     heading = f"Your access is ready, {name}" if name else "Your access is ready"
     subject = (
-        f"{named}, your Sales X-Ray access is ready"
-        if named
-        else "Your Sales X-Ray access is ready"
+        f"{named}, your Sales XRay access is ready" if named else "Your Sales XRay access is ready"
     )
     page = (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
@@ -251,14 +249,14 @@ def _tester_welcome(first_name: str, email: str) -> RenderedEmail:
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
         'style="max-width:560px;background:#ffffff;border-radius:16px;border:1px solid #e3e8e6">'
         '<tr><td style="padding:36px 36px 8px 36px">'
-        f'<img src="{TESTER_LOGO_URL}" width="56" height="56" alt="Sales X-Ray" '
+        f'<img src="{TESTER_LOGO_URL}" width="56" height="56" alt="Sales XRay" '
         'style="display:block;border-radius:14px">'
         '<p style="margin:24px 0 6px 0;font-size:13px;letter-spacing:0.04em;'
-        f'text-transform:uppercase;color:{_GREEN};font-weight:600">Sales X-Ray</p>'
+        f'text-transform:uppercase;color:{_GREEN};font-weight:600">Sales XRay</p>'
         f'<h1 style="margin:0 0 14px 0;font-size:24px;line-height:1.3;color:{_INK};'
         f'font-weight:700">{heading}</h1>'
         f'<p style="margin:0 0 8px 0;font-size:15px;line-height:1.6;color:{_BODY}">'
-        "You&#39;ve been added to the Sales X-Ray early-access group, and you have "
+        "You&#39;ve been added to the Sales XRay early-access group, and you have "
         "<b>3 hours of call analysis</b> to try. Three steps on your Android phone and "
         "you&#39;re in. It takes about two minutes.</p></td></tr>"
         '<tr><td style="padding:16px 36px 4px 36px">'
@@ -281,13 +279,13 @@ def _tester_welcome(first_name: str, email: str) -> RenderedEmail:
         f'Suyash Kulkarni<br><span style="color:{_MUTED}">Authority Closers</span></p>'
         "</td></tr></table>"
         '<p style="margin:18px 0 0 0;font-size:12px;color:#8a9893">'
-        f'Sales X-Ray by Authority Closers · <a href="{TESTER_SITE_URL}" '
+        f'Sales XRay by Authority Closers · <a href="{TESTER_SITE_URL}" '
         'style="color:#8a9893">salesxray.in</a></p>'
         "</td></tr></table></body></html>"
     )
     text = (
         f"{heading}.\n\n"
-        "You've been added to the Sales X-Ray early-access group, and you have 3 hours of call "
+        "You've been added to the Sales XRay early-access group, and you have 3 hours of call "
         "analysis to try. Three steps on your Android phone:\n\n"
         f"1. Join the test: open {TESTER_OPT_IN_URL} while signed in as {email} and tap "
         '"Become a tester".\n'
@@ -366,7 +364,7 @@ def _credit_runway(variables: Mapping[str, Any]) -> RenderedEmail:
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
         'style="max-width:560px;background:#ffffff;border-radius:16px;border:1px solid #e3e8e6">'
         '<tr><td style="padding:36px 36px 8px 36px">'
-        f'<img src="{TESTER_LOGO_URL}" width="56" height="56" alt="Sales X-Ray" '
+        f'<img src="{TESTER_LOGO_URL}" width="56" height="56" alt="Sales XRay" '
         'style="display:block;border-radius:14px">'
         '<p style="margin:24px 0 6px 0;font-size:13px;letter-spacing:0.04em;'
         f'text-transform:uppercase;color:{_GREEN};font-weight:600">AI credit</p>'
@@ -389,7 +387,7 @@ def _credit_runway(variables: Mapping[str, Any]) -> RenderedEmail:
         "Once it&#39;s paid, tell the team the amount, so the next estimate starts from it.</p>"
         "</td></tr></table>"
         '<p style="margin:18px 0 0 0;font-size:12px;color:#8a9893">'
-        f'Sales X-Ray by Authority Closers · <a href="{TESTER_SITE_URL}" '
+        f'Sales XRay by Authority Closers · <a href="{TESTER_SITE_URL}" '
         'style="color:#8a9893">salesxray.in</a></p>'
         "</td></tr></table></body></html>"
     )
@@ -615,21 +613,21 @@ def render_email(message: EmailMessage) -> RenderedEmail:
         safe_link = html.escape(link, quote=True)
         safe_support = html.escape(support)
         if added:
-            subject = f"{provider} sign-in was added to your Sales Xray account"
+            subject = f"{provider} sign-in was added to your Sales XRay account"
             what = f"{provider} sign-in was added to your Authority Closers account on {when}, " + (
                 f"because that {provider} account uses the same verified email."
                 if by_email
-                else "from Settings in Sales Xray."
+                else "from Settings in Sales XRay."
             )
-            next_line = f"You can now sign in to Sales Xray with {provider}."
+            next_line = f"You can now sign in to Sales XRay with {provider}."
             not_you = (
                 f"Not you? Remove {provider} in Settings → Security → Sign-in methods, or "
                 f"write to {support} at once and we will remove it for you."
             )
         else:
-            subject = f"{provider} sign-in was removed from your Sales Xray account"
+            subject = f"{provider} sign-in was removed from your Sales XRay account"
             what = f"{provider} sign-in was removed from your Authority Closers account on {when}."
-            next_line = f"You can no longer sign in to Sales Xray with {provider}."
+            next_line = f"You can no longer sign in to Sales XRay with {provider}."
             not_you = (
                 "Not you? Sign in another way and check Settings → Security → Sign-in "
                 f"methods, or write to {support} at once."
@@ -675,14 +673,14 @@ def render_email(message: EmailMessage) -> RenderedEmail:
         safe_link = html.escape(link, quote=True)
         safe_support = html.escape(support)
         if recipient == "new_owner":
-            subject = f"You are now the owner of {organisation} on Sales Xray"
+            subject = f"You are now the owner of {organisation} on Sales XRay"
             what = (
                 f"{former_owner} made you the owner of {organisation} on {when}. You can now "
                 "manage everything there, including billing, and only you can give ownership "
                 f"to someone else. {former_owner} is now an admin."
             )
         else:
-            subject = f"{new_owner} is now the owner of {organisation} on Sales Xray"
+            subject = f"{new_owner} is now the owner of {organisation} on Sales XRay"
             what = (
                 f"Ownership of {organisation} moved from you to {new_owner} on {when}. You are "
                 f"now an admin there. Only {new_owner} can give ownership back."
@@ -722,7 +720,7 @@ def render_email(message: EmailMessage) -> RenderedEmail:
         safe_link = html.escape(link, quote=True)
         if message.template == "identity-account-closed":
             support = _required_text(message.variables, "support_email", maximum=120)
-            subject = "Your Sales X-Ray account is closed"
+            subject = "Your Sales XRay account is closed"
             what = (
                 f"You asked on {when} for your Authority Closers account to be deleted, so we "
                 "closed it and signed it out everywhere. Nobody can sign in to it now."
@@ -757,7 +755,7 @@ def render_email(message: EmailMessage) -> RenderedEmail:
         closing = _required_text(message.variables, "organisations_closing", maximum=6)
         subject = f"Account deletion request: {account}"
         facts = (
-            f"{account} asked in Sales X-Ray on {when} for their account to be deleted. "
+            f"{account} asked in Sales XRay on {when} for their account to be deleted. "
             "The account is closed and signed out everywhere.",
             f"Person {person}, deletion request {request_id}. Organisations that close "
             f"with it: {closing}.",
@@ -804,7 +802,7 @@ def render_email(message: EmailMessage) -> RenderedEmail:
         return RenderedEmail(
             subject="Organisation invitation — Authority Closers",
             text=(
-                f"Hi {first_name},\n\nYou’re invited to join {organisation} on Sales Xray. "
+                f"Hi {first_name},\n\nYou’re invited to join {organisation} on Sales XRay. "
                 f"{instructions}\n\n"
                 f"{action_label}:\n{link}\n\nThis invitation expires {expires}. "
                 "The email link alone does not grant membership. If you were not expecting "
@@ -816,7 +814,7 @@ def render_email(message: EmailMessage) -> RenderedEmail:
                 heading="You’re invited to join an organisation.",
                 greeting=f"Hi {safe_name},",
                 paragraphs=(
-                    f"You’re invited to join <strong>{safe_organisation}</strong> on Sales Xray.",
+                    f"You’re invited to join <strong>{safe_organisation}</strong> on Sales XRay.",
                     instructions,
                     f"This invitation expires on <strong>{html.escape(expires)}</strong>.",
                 ),

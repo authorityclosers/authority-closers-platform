@@ -36,7 +36,7 @@ export function ReleaseHoldBanner() {
       notify({
         id: HOLD_NOTICE,
         tone: "info",
-        title: "Sales X-Ray is updating",
+        title: "Sales XRay is updating",
         message:
           kept > 0
             ? "Back in a moment. What you just changed waits until then."
@@ -49,7 +49,7 @@ export function ReleaseHoldBanner() {
       notify({
         id: HOLD_NOTICE,
         tone: "info",
-        title: "Sales X-Ray is back",
+        title: "Sales XRay is back",
         message:
           kept === 1
             ? "Send the change you made while it updated?"

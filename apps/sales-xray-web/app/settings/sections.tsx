@@ -86,7 +86,7 @@ function AppPanel() {
   // The Google Play app updates only through Play: no APK link there (Play policy).
   const apkLinks = useApkLinksAllowed();
   return (
-    <Panel title="Sales X-Ray on your phone">
+    <Panel title="Sales XRay on your phone">
       {apkLinks ? (
         <>
           <Note icon={<Download size={18} />} title="Android app">
@@ -114,13 +114,13 @@ function AppPanel() {
         </>
       ) : (
         <Note icon={<Smartphone size={18} />} title="Android app">
-          You&apos;re using Sales X-Ray from Google Play. Updates come from
+          You&apos;re using Sales XRay from Google Play. Updates come from
           Google Play.
         </Note>
       )}
       {/* Orchestrator, 24 Oct 2026: never reinstall to recover. */}
       <Note icon={<RefreshCw size={18} />} title="Refresh app data">
-        If a screen hangs, this starts Sales X-Ray afresh. You stay signed in,
+        If a screen hangs, this starts Sales XRay afresh. You stay signed in,
         and changes not sent yet are kept.
       </Note>
       <button

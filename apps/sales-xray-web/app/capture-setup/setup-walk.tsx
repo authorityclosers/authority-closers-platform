@@ -232,9 +232,9 @@ function StepGlyph({ step }: { step: AskStep }) {
 
 /** Android's question for each one-permission screen, as the phone words it. */
 const QUESTION: Readonly<Partial<Record<AskStep, string>>> = {
-  phone: "Allow Sales X-Ray to make and manage phone calls?",
-  call_log: "Allow Sales X-Ray to access your phone call logs?",
-  contacts: "Allow Sales X-Ray to access your contacts?",
+  phone: "Allow Sales XRay to make and manage phone calls?",
+  call_log: "Allow Sales XRay to access your phone call logs?",
+  contacts: "Allow Sales XRay to access your contacts?",
 };
 
 /** Android's permission page a Fix lands on. */
@@ -557,7 +557,7 @@ export function SetupWalk(props: SetupWalkProps) {
     const words = almost
       ? ALMOST_SET
       : props.noCalls
-        ? { ...ALL_SET, line: "Sales X-Ray is ready on this phone." }
+        ? { ...ALL_SET, line: "Sales XRay is ready on this phone." }
         : ALL_SET;
     // Every tick: what this walk turned on, and what was on already.
     const ticked = [

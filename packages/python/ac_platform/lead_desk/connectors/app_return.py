@@ -1,7 +1,7 @@
-"""Connect from the Sales Xray app: Meta and Google sign in only in the phone's browser.
+"""Connect from the Sales XRay app: Meta and Google sign in only in the phone's browser.
 
 Facebook and Google refuse their sign-in inside an app's web view, so in the app a
-Connect opens in the system browser (a Custom Tab on Android), which has no Sales Xray
+Connect opens in the system browser (a Custom Tab on Android), which has no Sales XRay
 session. The flow:
 
 1. The page (signed in, inside the app) keeps a random verifier and asks for the
@@ -111,19 +111,19 @@ def open_(
 ) -> tuple[str, str]:
     """The code and state inside a hand-off, if it is ours, for this provider and fresh."""
     if not HANDOFF.fullmatch(handoff):
-        raise HandoffError("That didn't finish. Connect again from Sales Xray.")
+        raise HandoffError("That didn't finish. Connect again from Sales XRay.")
     try:
         raw = _unb64(handoff)
         body = json.loads(
             AESGCM(key).decrypt(raw[:12], raw[12:], f"app-connect:{provider}".encode())
         )
     except Exception:  # noqa: BLE001 - any failure means the hand-off can't be used
-        raise HandoffError("That didn't finish. Connect again from Sales Xray.") from None
+        raise HandoffError("That didn't finish. Connect again from Sales XRay.") from None
     if int(body.get("x", 0)) < (now or time.time()):
-        raise HandoffError("That took too long. Connect again from Sales Xray.")
+        raise HandoffError("That took too long. Connect again from Sales XRay.")
     code, state = body.get("c"), body.get("s")
     if not isinstance(code, str) or not isinstance(state, str) or not code or not state:
-        raise HandoffError("That didn't finish. Connect again from Sales Xray.")
+        raise HandoffError("That didn't finish. Connect again from Sales XRay.")
     return code, state
 
 
@@ -161,8 +161,8 @@ def return_page(
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<meta http-equiv="refresh" content="0;url={link}">'
-        "<title>Back to Sales Xray</title></head><body>"
-        f'<p><a href="{link}">Back to the Sales Xray app</a></p>'
+        "<title>Back to Sales XRay</title></head><body>"
+        f'<p><a href="{link}">Back to the Sales XRay app</a></p>'
         "</body></html>"
     )
     return HTMLResponse(

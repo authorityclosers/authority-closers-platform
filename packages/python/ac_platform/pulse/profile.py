@@ -1,4 +1,4 @@
-"""The name, title, team and photo a person's Pulse account gives them in Sales X-Ray.
+"""The name, title, team and photo a person's Pulse account gives them in Sales XRay.
 
 Written from a person's own Sign in with Pulse (``source = 'sign_in'``) or from their
 organisation's Pulse link (``'org_link'``). Display only: never an identity key, never
@@ -6,7 +6,7 @@ a role. The photo is a 256 px JPEG copy (at most 64 KB) of Pulse's ``picture``, 
 only from the Pulse issuer's own host. Pulse changes the picture address whenever the
 photo changes, so the address's hash decides whether to fetch again.
 
-Which photo a person shows: one they upload in Sales X-Ray (when that lands) wins, then
+Which photo a person shows: one they upload in Sales XRay (when that lands) wins, then
 Pulse, then Google (design, section 3).
 """
 
@@ -54,7 +54,7 @@ def picture_source_sha256(picture_url: str) -> str:
 
 
 def photo_url_allowed(picture_url: str | None, issuer: str) -> bool:
-    """Only Pulse's own host (or a host under it) serves a photo Sales X-Ray fetches."""
+    """Only Pulse's own host (or a host under it) serves a photo Sales XRay fetches."""
     if not isinstance(picture_url, str) or not picture_url or len(picture_url) > 2048:
         return False
     if any(ord(char) < 32 or ord(char) == 127 for char in picture_url):

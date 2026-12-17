@@ -156,7 +156,7 @@ class OrganisationBillingResponse(BaseModel):
 
 class OrganisationSeatsResponse(OrganisationBillingResponse):
     """Seats for the Team tab and whether you may buy more. A complimentary grant's end date
-    stays in Admin (Sales X-Ray shows no "valid until" times)."""
+    stays in Admin (Sales XRay shows no "valid until" times)."""
 
     can_buy: bool
     # The sealed owner-organisation exemption covers this organisation: invites need no seat,

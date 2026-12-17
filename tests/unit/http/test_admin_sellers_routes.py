@@ -180,7 +180,7 @@ def setup(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, Any]]:
 
         async def admit(self, _actor: ActorContext) -> None:
             if not state["admitted"]:
-                raise ConversationDenied("Sales X-Ray control accounts only.")
+                raise ConversationDenied("Sales XRay control accounts only.")
 
     monkeypatch.setattr(admin_sellers, "ConversationProviderAdmin", _Admin)
 

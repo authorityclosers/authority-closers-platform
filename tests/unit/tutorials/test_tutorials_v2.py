@@ -227,8 +227,8 @@ def test_youtube_chapters_start_at_zero_and_last_ten_seconds() -> None:
 
 def test_brand_cards_cache_by_their_html() -> None:
     kit = brand.Kit(Path("/nonexistent"), Path("/nonexistent"))
-    assert brand.intro_html(kit, "04", "Call a lead", "Sales X-Ray tutorial") == brand.intro_html(
-        kit, "04", "Call a lead", "Sales X-Ray tutorial"
+    assert brand.intro_html(kit, "04", "Call a lead", "Sales XRay tutorial") == brand.intro_html(
+        kit, "04", "Call a lead", "Sales XRay tutorial"
     )
     stage = brand.stage_html(kit)
     assert stage == brand.stage_html(kit) and "mask" in stage

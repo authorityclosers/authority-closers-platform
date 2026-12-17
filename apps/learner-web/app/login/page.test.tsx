@@ -55,7 +55,7 @@ it("has one heading, Sales then Google then email, and recovery/registration lin
     [...container.querySelectorAll("h1,h2")].map((node) => node.textContent),
   ).toEqual(["Sign in to Reflex"]);
   const text = container.textContent!;
-  expect(text.indexOf("Continue with Sales X-Ray")).toBeLessThan(
+  expect(text.indexOf("Continue with Sales XRay")).toBeLessThan(
     text.indexOf("Continue with Google"),
   );
   expect(text.indexOf("Continue with Google")).toBeLessThan(
@@ -74,7 +74,7 @@ it("has one heading, Sales then Google then email, and recovery/registration lin
 it("hides cross-app sign-in on unknown/local hosts", async () => {
   expect(places.salesXrayForHost(window.location.hostname)).toBeNull();
   await mount(<LoginForm />);
-  expect(container.textContent).not.toContain("Continue with Sales X-Ray");
+  expect(container.textContent).not.toContain("Continue with Sales XRay");
   expect(container.textContent).toContain("Continue with Google");
 });
 it("stores a fresh verifier and navigates with only its challenge and intended return", async () => {

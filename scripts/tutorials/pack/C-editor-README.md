@@ -28,7 +28,7 @@ Everything to cut your own version of each tutorial. One folder per tutorial.
 ## Rules for the final cut
 
 - Keep every UI word in English, exactly as on screen ("Leads", "Start calling", "Taking leads").
-- The product is "Sales X-Ray" (capital S, X and R, with the hyphen). The score is "Brain 4.0".
+- The product is "Sales XRay" (capital S, X and R, with the hyphen). The score is "Brain 4.0".
 - Never add prices, costs, plan names or minutes, and never real customer names or phone numbers. All names and
   numbers in these recordings are made up (Asha Fictional, Ravi Sample, and so on).
 - Screens may change after this date; the pipeline re-records them, so ask for a fresh pack rather than patching.

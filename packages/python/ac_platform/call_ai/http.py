@@ -1,4 +1,4 @@
-"""AI on calls API on the Sales Xray account session (/v1/sales-xray/call-ai).
+"""AI on calls API on the Sales XRay account session (/v1/sales-xray/call-ai).
 
 - GET /                      the organisation's default, each person's own level, and
                              the caller's own (any member may read; sellers see why a
@@ -52,7 +52,7 @@ HINTS: dict[str, str] = {
     "data_only": (
         "Transcript and lead facts for the CRM, WhatsApp and automations. No report or coaching."
     ),
-    "auto": "Sales X-Ray picks per call. Until call types arrive, every call gets the full report.",
+    "auto": "Sales XRay picks per call. Until call types arrive, every call gets the full report.",
     "full": "The full report and coaching on every call.",
 }
 
@@ -125,7 +125,7 @@ def install_call_ai_http(application: FastAPI, ctx: RouteContext) -> None:
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Use this Sales Xray page to continue.", headers=PRIVATE
+                    403, "Use this Sales XRay page to continue.", headers=PRIVATE
                 ) from None
         try:
             async with asynccontextmanager(ctx.require_actor if write else read_actor)(

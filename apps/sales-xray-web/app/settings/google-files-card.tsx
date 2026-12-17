@@ -38,7 +38,7 @@ export function googleFilesWords(files: GoogleFiles): string {
   if (!files.configured)
     return "Picking a Sheet from your Google Drive and keeping a copy of your leads there: coming soon. Today, add a Sheet by its link in Leads, Lead sources, Google Sheet.";
   if (!files.connected)
-    return "Import leads from a Sheet you pick, and keep a copy of new leads in a Sheet of your own. Sales X-Ray sees only the files you pick.";
+    return "Import leads from a Sheet you pick, and keep a copy of new leads in a Sheet of your own. Sales XRay sees only the files you pick.";
   return [
     files.email,
     files.connected_by ? `connected by ${files.connected_by}` : null,

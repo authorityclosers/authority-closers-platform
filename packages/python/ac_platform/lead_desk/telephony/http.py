@@ -1,4 +1,4 @@
-"""Company-number calls in the Sales Xray CRM (/v1/lead-desk).
+"""Company-number calls in the Sales XRay CRM (/v1/lead-desk).
 
 - ``GET/PUT /calling``: the organisation's company number, recording notice, which
   leads may be called from it, and (``PUT /calling/me``) each seller's own mobile.
@@ -207,7 +207,7 @@ def install_telephony_http(application: FastAPI, ctx: RouteContext) -> None:
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Use this Sales Xray page to continue.", headers=PRIVATE
+                    403, "Use this Sales XRay page to continue.", headers=PRIVATE
                 ) from None
         try:
             async with asynccontextmanager(ctx.require_actor if write else read_actor)(

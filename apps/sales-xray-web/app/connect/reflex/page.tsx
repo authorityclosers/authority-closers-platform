@@ -100,7 +100,7 @@ export default function ReflexConnectPage() {
               className={styles.back}
               href="/dashboard"
             >
-              Back to Sales X-Ray
+              Back to Sales XRay
             </Link>
           </>
         ) : (

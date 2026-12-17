@@ -249,7 +249,7 @@ export function RowsCheck({
     {
       key: "known",
       count: counts.known,
-      title: "Already in Sales X-Ray",
+      title: "Already in Sales XRay",
       words: KEPT_WORDS[duplicates],
     },
     {
@@ -308,7 +308,7 @@ export function RowsCheck({
       {
         key: "known",
         count: counts.known,
-        title: "already in Sales X-Ray",
+        title: "already in Sales XRay",
         words: KEPT_WORDS[duplicates],
       },
       {

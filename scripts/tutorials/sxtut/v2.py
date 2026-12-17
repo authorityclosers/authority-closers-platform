@@ -107,7 +107,7 @@ def library_index(root: Path) -> dict:
     (root / "library" / "library.json").write_text(
         json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8"
     )
-    lines = ["# Sales X-Ray tutorials v2: asset library", ""]
+    lines = ["# Sales XRay tutorials v2: asset library", ""]
     lines += [
         "Brand B. Each video has an MP4, captions (SRT and VTT in en, hi, hi-Latn, mr, mr-Latn), a "
         "transcript, a manifest (.json) and ready-to-paste YouTube text (.youtube.txt); the 16:9 "
@@ -733,7 +733,7 @@ def transcript(
 ) -> str:
     title = local(board["title"], lang)
     lines = [
-        f"Sales X-Ray tutorial {board['number']}: {title}",
+        f"Sales XRay tutorial {board['number']}: {title}",
         f"{TRACK_LABEL[track]} · {fmt}",
         "",
     ]
@@ -779,7 +779,7 @@ def art_for(
                 "seconds": 3.4,
                 # No number on the cards: the list's order can change without new renders.
                 "html": brand.intro_html(
-                    kit, "", local(board["title"], lang), "Sales X-Ray tutorial"
+                    kit, "", local(board["title"], lang), "Sales XRay tutorial"
                 ),
             }
         )
@@ -828,7 +828,7 @@ def art_for(
                     "width": 1080,
                     "height": 1920,
                     "html": brand.reel_intro_html(
-                        kit, "", local(hook.get("text") or board["title"], lang), "Sales X-Ray"
+                        kit, "", local(hook.get("text") or board["title"], lang), "Sales XRay"
                     ),
                 }
             )
@@ -1356,15 +1356,15 @@ def outputs(
     desc = local(board.get("description"), lang)
     tags = list(board.get("tags", []))
     if fmt == "youtube":
-        yt_title = f"{title} | Sales X-Ray tutorial {board['number']}"
+        yt_title = f"{title} | Sales XRay tutorial {board['number']}"
         chapter_text = "\n".join(f"{clock(t)} {name}" for t, name in chaps)
-        description = f"{desc}\n\n{chapter_text}\n\nSales X-Ray: {brand.TAGLINE}\n#SalesXRay"
+        description = f"{desc}\n\n{chapter_text}\n\nSales XRay: {brand.TAGLINE}\n#SalesXRay"
         thumb = thumbnail(repo, kit, board, take, take_dir, lang, work)
         if thumb:
             shutil.copyfile(thumb, dest / f"{base}.thumbnail.jpg")
     else:
         hook = local(board["reel"]["hook"]["text"], lang)
-        yt_title = f"{hook} | Sales X-Ray"
+        yt_title = f"{hook} | Sales XRay"
         description = f"{desc}\n\n#SalesXRay #Shorts"
     manifest = {
         "id": board["id"],

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import styles from "./capture-setup.module.css";
 
-const NAME = "Sales X-Ray";
+const NAME = "Sales XRay";
 
 /** The product's name never splits at its hyphen (orchestrator, 29 Oct 2026). */
 export function named(text: string): ReactNode {

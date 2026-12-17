@@ -1,4 +1,4 @@
-"""Google Ads lead forms for the Sales Xray CRM: Continue with Google, turn an account on.
+"""Google Ads lead forms for the Sales XRay CRM: Continue with Google, turn an account on.
 
 How it works (the same shape as ``connectors.meta``):
 1. A manager presses Continue with Google. Google asks to share Google Ads
@@ -320,7 +320,7 @@ class Ads:
                 "Google didn't give lasting access. Continue with Google again."
             )
         if SCOPE not in str(body.get("scope") or SCOPE).split():
-            raise GoogleAdsApiError("Allow Sales Xray to see your Google Ads, then try again.")
+            raise GoogleAdsApiError("Allow Sales XRay to see your Google Ads, then try again.")
         return token
 
     async def access_token(self, refresh_token: str) -> str:
@@ -352,7 +352,7 @@ class Ads:
             text = response.text
             if "DEVELOPER_TOKEN_NOT_APPROVED" in text or "DEVELOPER_TOKEN_PROHIBITED" in text:
                 raise GoogleAdsApiError(
-                    "Google hasn't approved Sales Xray's Google Ads access for live accounts yet."
+                    "Google hasn't approved Sales XRay's Google Ads access for live accounts yet."
                 )
             if response.status_code == 401:
                 raise GoogleAdsApiError("Google ended this connection. Continue with Google again.")
@@ -361,7 +361,7 @@ class Ads:
                     "This Google account can't open that Ads account. Ask its owner for access."
                 )
             if response.status_code == 429:
-                raise GoogleAdsApiError("Google asked Sales Xray to slow down. Try again later.")
+                raise GoogleAdsApiError("Google asked Sales XRay to slow down. Try again later.")
             raise GoogleAdsApiError("Google Ads refused the request. Try again in a minute.")
         return payload if isinstance(payload, dict) else {}
 

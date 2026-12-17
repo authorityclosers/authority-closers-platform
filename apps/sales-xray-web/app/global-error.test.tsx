@@ -12,7 +12,7 @@ it("is a whole page with a title, its language and a retry", () => {
     <GlobalError error={new Error("fictional")} reset={() => {}} />,
   );
   expect(html).toMatch(/<html[^>]* lang="en"/);
-  expect(html).toContain("<title>Sales X-Ray · Authority Closers</title>");
+  expect(html).toContain("<title>Sales XRay · Authority Closers</title>");
   expect(html).toContain("This screen didn’t load");
   expect(html).toContain("Try again");
   // Owner, 12 Dec 2026: the dropped call, not a plain card, and never "check

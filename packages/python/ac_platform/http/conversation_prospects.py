@@ -135,7 +135,7 @@ def install_prospect_http(
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Confirm from this Sales Xray page.", headers=_PRIVATE
+                    403, "Confirm from this Sales XRay page.", headers=_PRIVATE
                 ) from None
             body = await _body(
                 request,
@@ -218,7 +218,7 @@ def install_prospect_http(
             require_safe_origin(request, settings)
         except DomainError:
             raise HTTPException(
-                403, "Confirm from this Sales Xray page.", headers=_PRIVATE
+                403, "Confirm from this Sales XRay page.", headers=_PRIVATE
             ) from None
         body = await _body(request, _ConfirmDetected)
         try:
@@ -265,7 +265,7 @@ def install_prospect_http(
         try:
             require_safe_origin(request, settings)
         except DomainError:
-            raise HTTPException(403, "Save from this Sales Xray page.", headers=_PRIVATE) from None
+            raise HTTPException(403, "Save from this Sales XRay page.", headers=_PRIVATE) from None
         body = await _body(request, _EditFields if fields else _EditTags if tags else _Edit)
         try:
             async with asynccontextmanager(require_actor)(request) as auth:

@@ -164,10 +164,10 @@ describe("report Word file helpers", () => {
 
   it("makes a safe file name", () => {
     expect(reportDocxFilename('A/B: "call"?')).toBe(
-      "A B   call – Sales X-Ray report.docx",
+      "A B   call – Sales XRay report.docx",
     );
     expect(reportDocxFilename("  ")).toBe(
-      "Sales X-Ray call – Sales X-Ray report.docx",
+      "Sales XRay call – Sales XRay report.docx",
     );
   });
 });

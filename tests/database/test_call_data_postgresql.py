@@ -48,7 +48,7 @@ SEGMENTS = [
         "speaker_id": "speaker_0",
         "start_ms": 100,
         "end_ms": 4000,
-        "text": "Namaste, main Rohan, Sales Xray se baat kar raha hoon.",
+        "text": "Namaste, main Rohan, Sales XRay se baat kar raha hoon.",
     },
     {
         "id": "s2",

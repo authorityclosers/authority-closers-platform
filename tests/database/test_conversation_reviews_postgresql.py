@@ -1,4 +1,4 @@
-"""PostgreSQL proof for server-managed Sales Xray review assignments.
+"""PostgreSQL proof for server-managed Sales XRay review assignments.
 
 The report fixture runs the real local C1 worker and synthetic reporting broker
 through durable C2/C4/C5/C6 checkpoints.  Review assertions then exercise the

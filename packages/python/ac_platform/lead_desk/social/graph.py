@@ -1,8 +1,8 @@
-"""Messenger and Instagram for the Sales Xray CRM: AC's Messaging app and each Page.
+"""Messenger and Instagram for the Sales XRay CRM: AC's Messaging app and each Page.
 
 An organisation connects its Facebook Pages (and the Instagram professional accounts
-linked to them) with Facebook Login for Business on AC's "Sales Xray Messaging" app
-(docs/product/lead-desk/instagram-messenger-app.md). Sales Xray keeps each Page's
+linked to them) with Facebook Login for Business on AC's "Sales XRay Messaging" app
+(docs/product/lead-desk/instagram-messenger-app.md). Sales XRay keeps each Page's
 token sealed to that Page and subscribes the Page to the app's webhook. Messages and
 comments arrive on ``/v1/lead-desk/messaging/webhook``; replies go out through the
 Page's ``/messages`` edge, for Messenger and Instagram alike.
@@ -185,7 +185,7 @@ class Inbound:
 
 @dataclass(frozen=True, slots=True)
 class Echo:
-    """A message the business sent (from Sales Xray or Meta's own inbox)."""
+    """A message the business sent (from Sales XRay or Meta's own inbox)."""
 
     channel: Channel
     account_id: str
@@ -224,7 +224,7 @@ class Comment:
 
 @dataclass(frozen=True, slots=True)
 class Skipped:
-    """A comment Sales Xray didn't take, and why. No content: the reason, and the names of
+    """A comment Sales XRay didn't take, and why. No content: the reason, and the names of
     the fields Meta sent (to see, for instance, that it sent no ``from``)."""
 
     channel: Channel
@@ -472,7 +472,7 @@ class Page:
 
 
 class Graph:
-    """The Messenger and Instagram calls Sales Xray makes. Errors become plain words."""
+    """The Messenger and Instagram calls Sales XRay makes. Errors become plain words."""
 
     def __init__(
         self, cfg: SocialConfig, client: httpx.AsyncClient | None = None, *, timeout: float = 15
@@ -712,7 +712,7 @@ REVIEW_WORDS: Final[str] = (
     "Meta restricted messaging for this Page. Check its messaging access in Meta Business Suite."
 )
 OTHER_APP_WORDS: Final[str] = (
-    "Another app has this conversation right now. Hand it back to Sales Xray in Meta"
+    "Another app has this conversation right now. Hand it back to Sales XRay in Meta"
     " Business Suite."
 )
 GONE_WORDS: Final[str] = "Meta can't find this person any more."

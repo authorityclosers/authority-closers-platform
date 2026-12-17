@@ -142,7 +142,7 @@ it("keeps the server's headers on the answer it hands out", async () => {
   expect(await response.json()).toEqual({ ok: true });
 });
 
-it("starts only the session reads until this device has seen Sales X-Ray on", () => {
+it("starts only the session reads until this device has seen Sales XRay on", () => {
   boot("/dashboard", false);
   expect(network.mock.calls.map(([url]) => url)).toEqual([
     "/v1/me/workspaces",
@@ -290,7 +290,7 @@ it("falls back to the server when the early read itself failed", async () => {
   expect(network).toHaveBeenCalledTimes(4);
 });
 
-it("starts the desk and All leads' first page once the directory says Sales X-Ray is on", async () => {
+it("starts the desk and All leads' first page once the directory says Sales XRay is on", async () => {
   const LIST = "/v1/lead-desk/leads?scope=";
   let directory: unknown = null;
   network.mockImplementation(async (url: string) =>

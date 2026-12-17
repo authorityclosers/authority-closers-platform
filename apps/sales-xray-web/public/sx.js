@@ -46,7 +46,7 @@
   function log() {
     if (DEBUG && w.console) {
       var args = Array.prototype.slice.call(arguments);
-      args.unshift("[Sales X-Ray]");
+      args.unshift("[Sales XRay]");
       console.info.apply(console, args);
     }
   }
@@ -575,20 +575,20 @@
         var site = answer && answer.site;
         if (status === 200 && site === "active")
           badge(
-            "Sales X-Ray is connected. Lead forms on this page: " + forms + ".",
+            "Sales XRay is connected. Lead forms on this page: " + forms + ".",
             true,
           );
         else if (site === "paused")
-          badge("This site is paused in Sales X-Ray.", false);
+          badge("This site is paused in Sales XRay.", false);
         else if (site === "removed")
           badge(
-            "This site was removed in Sales X-Ray. Add it back there.",
+            "This site was removed in Sales XRay. Add it back there.",
             false,
           );
         else
           badge(
             (answer && answer.detail) ||
-              "Sales X-Ray can't be reached from this page.",
+              "Sales XRay can't be reached from this page.",
             false,
           );
       },

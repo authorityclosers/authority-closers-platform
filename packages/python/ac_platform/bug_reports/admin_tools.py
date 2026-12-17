@@ -35,7 +35,7 @@ PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 MAX_BODY = 65536
 LIST_STATUSES = ("open", *STATUSES, "all")
 INSTRUCTIONS = (
-    "Sales X-Ray bug reports for the AC team. List them (words masked), read one by its "
+    "Sales XRay bug reports for the AC team. List them (words masked), read one by its "
     "number, and set its status with a note the reporter's history shows. Fixed reads as "
     "Solved in the reporter's app. Every change is audited under this key's name."
 )

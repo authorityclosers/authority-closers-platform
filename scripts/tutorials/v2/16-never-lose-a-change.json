@@ -8,12 +8,12 @@
     "mr": "Kuthlahi change harvu naye: Not sent yet aani All changes saved"
   },
   "description": {
-    "en": "Sales X-Ray keeps every change on your phone until it reaches us, then says All changes saved. Not sent yet means it's still on the phone: wait, or tap Try again. Never reinstall.",
-    "hi": "Sales X-Ray har change aapke phone pe rakhta hai jab tak woh hum tak na pahunche, phir All changes saved dikhata hai. Not sent yet matlab abhi phone pe hai: rukiye, ya Try again dabaiye. Reinstall kabhi nahi.",
-    "mr": "Sales X-Ray pratyek change tumchya phone var thevto jo paryant to aamchyaparyant pohochat nahi, mag All changes saved dakhavto. Not sent yet mhanje ajun phone var aahe: thamba, kinva Try again daba. Reinstall kadhich nako."
+    "en": "Sales XRay keeps every change on your phone until it reaches us, then says All changes saved. Not sent yet means it's still on the phone: wait, or tap Try again. Never reinstall.",
+    "hi": "Sales XRay har change aapke phone pe rakhta hai jab tak woh hum tak na pahunche, phir All changes saved dikhata hai. Not sent yet matlab abhi phone pe hai: rukiye, ya Try again dabaiye. Reinstall kabhi nahi.",
+    "mr": "Sales XRay pratyek change tumchya phone var thevto jo paryant to aamchyaparyant pohochat nahi, mag All changes saved dakhavto. Not sent yet mhanje ajun phone var aahe: thamba, kinva Try again daba. Reinstall kadhich nako."
   },
   "tags": [
-    "Sales X-Ray",
+    "Sales XRay",
     "lead management",
     "sales CRM India",
     "Hindi",
@@ -23,7 +23,7 @@
     "Android app"
   ],
   "names": {
-    "Sales Xray": "Sales X-Ray",
+    "Sales XRay": "Sales XRay",
     "[the owner's one-line reason]": "a quick partnership idea",
     "Can I show you in 10 minutes how": "Can I quickly show you how"
   },
@@ -37,13 +37,13 @@
   },
   "intro": {
     "say": {
-      "en": "How Sales X-Ray keeps every change safe, even with a weak signal.",
-      "hi": "Sales X-Ray हर change को कैसे safe रखता है, signal कमज़ोर हो तब भी.",
-      "mr": "Sales X-Ray प्रत्येक change कसा safe ठेवतो, signal कमी असलं तरी."
+      "en": "How Sales XRay keeps every change safe, even with a weak signal.",
+      "hi": "Sales XRay हर change को कैसे safe रखता है, signal कमज़ोर हो तब भी.",
+      "mr": "Sales XRay प्रत्येक change कसा safe ठेवतो, signal कमी असलं तरी."
     },
     "latn": {
-      "hi": "Sales X-Ray har change ko kaise safe rakhta hai, signal kamzor ho tab bhi.",
-      "mr": "Sales X-Ray pratyek change kasa safe thevto, signal kami asla tari."
+      "hi": "Sales XRay har change ko kaise safe rakhta hai, signal kamzor ho tab bhi.",
+      "mr": "Sales XRay pratyek change kasa safe thevto, signal kami asla tari."
     }
   },
   "outro": {

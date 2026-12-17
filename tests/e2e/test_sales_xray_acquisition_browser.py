@@ -430,7 +430,7 @@ def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletio
                         )
                     ).to_be_visible()
                     await (
-                        page.get_by_role("complementary", name="Sales Xray navigation", exact=True)
+                        page.get_by_role("complementary", name="Sales XRay navigation", exact=True)
                         .get_by_role("link", name="Upload calls", exact=True)
                         .click()
                     )
@@ -883,7 +883,7 @@ def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletio
                     )
                     await (
                         library_page.get_by_role(
-                            "complementary", name="Sales Xray navigation", exact=True
+                            "complementary", name="Sales XRay navigation", exact=True
                         )
                         .get_by_role("link", name="Calls", exact=True)
                         .click()

@@ -200,7 +200,7 @@ export function PulsePanel() {
                   .join(" · ")
               : pulse.configured
                 ? "Your team's names, photos, titles and teams come from Vitals OS. Roles here never change."
-                : "Vitals OS isn't set up for this Sales X-Ray yet."}
+                : "Vitals OS isn't set up for this Sales XRay yet."}
           </p>
           {link?.lastSync.problem ? (
             <p className={styles.problem}>
@@ -423,7 +423,7 @@ export function PulsePanel() {
           <Empty
             icon={Link2}
             title="Vitals OS has no access here"
-            text="People connect Sales X-Ray from Vitals OS → Apps; their access shows here."
+            text="People connect Sales XRay from Vitals OS → Apps; their access shows here."
           />
         )}
       </Panel>

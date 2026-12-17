@@ -148,7 +148,7 @@ export function RegistrationForm({
       <h2>Account details.</h2>
       <p className="auth-card__intro">
         {salesNext && !courseIntent && !activityIntent
-          ? "Create your account to continue to Sales Xray."
+          ? "Create your account to continue to Sales XRay."
           : "Start the free course and keep progress, reflections, and recovery tied to one verified identity."}
       </p>
       <form className="stack-form" method="post" onSubmit={submit}>

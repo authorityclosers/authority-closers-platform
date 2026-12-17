@@ -1,4 +1,4 @@
-"""Connector endpoints for the Sales Xray CRM (/v1/lead-desk).
+"""Connector endpoints for the Sales XRay CRM (/v1/lead-desk).
 
 Google Ads lead forms post to ``/capture/{source_id}/google-ads``. The source is
 the CRM's own website-form source (kind ``webhook``) labelled "Google Ads lead
@@ -11,7 +11,7 @@ pull every few minutes reads the same leads, because Meta holds webhooks while a
 app is in development mode (see ``connectors.meta_pull``).
 
 Google Ads lead forms can also be connected under ``/google``: Continue with Google,
-turn an account on, and Sales Xray writes its own webhook into the account's lead
+turn an account on, and Sales XRay writes its own webhook into the account's lead
 forms and reads new submissions every 10 minutes (``connectors.google_ads_api``,
 ``connectors.google_pull``). Each account is a kind ``webhook`` source marked
 ``config.connector = "google_ads"``, so its leads come in through the same
@@ -454,7 +454,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
         if cfg is None:
             raise HTTPException(
                 409,
-                "Meta isn't set up for Sales Xray yet: AC's Meta app is missing.",
+                "Meta isn't set up for Sales XRay yet: AC's Meta app is missing.",
                 headers=PRIVATE,
             )
         return cfg
@@ -476,7 +476,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Use this Sales Xray page to continue.", headers=PRIVATE
+                    403, "Use this Sales XRay page to continue.", headers=PRIVATE
                 ) from None
         try:
             async with asynccontextmanager(ctx.require_actor if write else read_actor)(
@@ -654,7 +654,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
         if value is None:
             return None
         if not app_return.CHALLENGE.fullmatch(value):
-            raise HTTPException(422, "Start again from the Sales Xray app.", headers=PRIVATE)
+            raise HTTPException(422, "Start again from the Sales XRay app.", headers=PRIVATE)
         return value
 
     def started(url: str, reply: str | None) -> Response:
@@ -945,7 +945,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             else None
         )
         if token is None:
-            raise DeskError(409, "Continue with Meta again, so Sales Xray can see your datasets.")
+            raise DeskError(409, "Continue with Meta again, so Sales XRay can see your datasets.")
         return token
 
     async def conversions_view(desk: LeadDesk) -> ConversionsView:
@@ -1697,7 +1697,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
         if cfg is None:
             raise HTTPException(
                 409,
-                "Google Ads isn't set up for Sales Xray yet: AC's Google Ads app is missing.",
+                "Google Ads isn't set up for Sales XRay yet: AC's Google Ads app is missing.",
                 headers=PRIVATE,
             )
         return cfg
@@ -1980,7 +1980,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
         "/google/sheet-copy", response_model=google_files.FilesStatus, response_model_by_alias=True
     )
     async def google_sheet_copy(request: Request, response: Response) -> google_files.FilesStatus:
-        """Keep a copy in Google Sheets: a "Sales X-Ray" folder and Sheet in the connected
+        """Keep a copy in Google Sheets: a "Sales XRay" folder and Sheet in the connected
         Google account; every new lead from now on is added as a row."""
         async with desk_for(request, response) as desk:
             cfg, connection, refresh = await files_access(desk)
@@ -1995,7 +1995,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             if not folder:
                 folder = await client.folder(access, f"Sales X-Ray · {name}"[:120])
             sheet_id, url = await client.copy_sheet(
-                access, f"Sales X-Ray leads · {name}"[:120], folder
+                access, f"Sales XRay leads · {name}"[:120], folder
             )
         except google_files.GoogleFilesError as error:
             raise HTTPException(422, str(error), headers=PRIVATE) from None
@@ -2107,7 +2107,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
     async def google_turn_on(
         customer_id: str, request: Request, response: Response
     ) -> GoogleConnected:
-        """Write Sales Xray's webhook into the account's lead forms; bring in the last 30 days."""
+        """Write Sales XRay's webhook into the account's lead forms; bring in the last 30 days."""
         cfg = google_config()
         async with desk_for(request, response, write=True) as desk:
             desk._require_manager()
@@ -2147,7 +2147,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
     async def google_check_now(
         customer_id: str, request: Request, response: Response
     ) -> GooglePull:
-        """Fetch this account's new leads now, and point any new lead forms at Sales Xray."""
+        """Fetch this account's new leads now, and point any new lead forms at Sales XRay."""
         cfg = google_config()
         async with desk_for(request, response, write=True) as desk:
             desk._require_manager()

@@ -1,4 +1,4 @@
-"""The stage editor through the Sales Xray CRM's HTTP API on PostgreSQL
+"""The stage editor through the Sales XRay CRM's HTTP API on PostgreSQL
 (stages-views-sources.md §3, owner + Dipak, 30 Oct 2026).
 
 A manager uses the recommended nine stages, hides one from sellers, gives one a colour,

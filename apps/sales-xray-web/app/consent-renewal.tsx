@@ -248,7 +248,7 @@ export function ConsentRenewal() {
         </h2>
         <p id={leadId} className={styles.lead}>
           Please read the {renewal ? "updated " : ""}Terms and Privacy notice,
-          then accept to keep using Sales X-Ray.
+          then accept to keep using Sales XRay.
         </p>
         <div className={styles.links}>
           <a

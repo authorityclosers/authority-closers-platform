@@ -1,4 +1,4 @@
-"""Authenticated HTTP transport for AC Sales Xray review assignments.
+"""Authenticated HTTP transport for AC Sales XRay review assignments.
 
 Review authority remains in :mod:`conversation_intelligence.review_service`.
 This module only binds the current cookie session, same-origin mutation checks,

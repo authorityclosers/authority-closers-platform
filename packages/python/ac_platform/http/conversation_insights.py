@@ -1,6 +1,6 @@
 """The company view's routes (AUT-1798), mounted from the app composition.
 
-Sales Xray (``/v1/conversation/acquisition/insights``): ``GET`` returns every
+Sales XRay (``/v1/conversation/acquisition/insights``): ``GET`` returns every
 aggregate of the company view in one answer (so the page arrives whole),
 ``GET /calls`` pages through the calls behind it, and ``POST /refresh``
 brings the per-call projection up to date in one bounded batch. Every request
@@ -201,7 +201,7 @@ async def organisation_reader(database: AsyncSession, actor: ActorContext, opera
 async def served_tenants(
     settings: Settings, intake: ConversationIntakeRuntime | None, database: AsyncSession
 ) -> frozenset[UUID]:
-    """The tenants Sales Xray serves now, read inside the request (never at startup).
+    """The tenants Sales XRay serves now, read inside the request (never at startup).
 
     Uses the live organisation registry's helper (AUT-1694, every active
     organisation) where it exists; until then, the composed served set.
@@ -235,7 +235,7 @@ def install_insights_routes(
     intake: ConversationIntakeRuntime | None,
     acquisition_intake: ConversationIntakeRuntime | None,
 ) -> None:
-    """Mount the company view: Sales Xray for owners/admins, Admin for AC staff."""
+    """Mount the company view: Sales XRay for owners/admins, Admin for AC staff."""
     # Which organisations are served is read inside each request, so an
     # organisation created or suspended after start is seen at once. These are
     # reads of stored figures (no provider call), so they stay mounted on the
@@ -293,7 +293,7 @@ def _install_sales_xray(
             try:
                 require_safe_origin(request, settings, allow_missing_sales_xray_origin=True)
             except DomainError:
-                raise fail(403, "Use this Sales Xray page to continue.") from None
+                raise fail(403, "Use this Sales XRay page to continue.") from None
 
     @router.get("/insights")
     async def insights(
@@ -400,7 +400,7 @@ def _install_admin(
             return organisations, organisations[0] if organisations else None
         chosen = next((item for item in organisations if item["id"] == str(organisation)), None)
         if chosen is None:
-            raise HTTPException(404, "That organisation isn't served by Sales Xray.")
+            raise HTTPException(404, "That organisation isn't served by Sales XRay.")
         return organisations, chosen
 
     @router.get("/insights")

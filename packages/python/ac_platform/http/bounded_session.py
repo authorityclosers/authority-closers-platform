@@ -20,7 +20,7 @@ from sqlalchemy.exc import DBAPIError
 
 from ac_platform.http.auth import AuthenticatedTransaction, RequireActor
 
-BUSY = "Sales Xray is busy for a moment. Try again."
+BUSY = "Sales XRay is busy for a moment. Try again."
 # No statement in a bounded sign-in waits longer than this for a row lock.
 LOCK_TIMEOUT_MS = 2000
 # lock_not_available, query_canceled (statement_timeout)

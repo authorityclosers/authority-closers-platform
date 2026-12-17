@@ -7,12 +7,12 @@
     "mr": "Chats: pratyek lead cha message eka inbox madhye"
   },
   "description": {
-    "en": "Reply to leads from WhatsApp, Messenger and Instagram in one Chats inbox in Sales X-Ray: see who is waiting, filter by owner or channel, search by name, open a conversation, reply, and jump to the lead's page.",
-    "hi": "Sales X-Ray ke Chats inbox mein WhatsApp, Messenger aur Instagram ke leads ko ek hi jagah reply kijiye: kaun wait kar raha hai, owner ya channel se filter, naam se search, chat kholna, reply karna, aur lead ke page pe jaana.",
-    "mr": "Sales X-Ray chya Chats inbox madhye WhatsApp, Messenger aani Instagram che leads eka thikani reply kara: kon wait kartay, owner kinva channel ne filter, naavane search, chat ughdna, reply karna, aani lead chya page var jaana."
+    "en": "Reply to leads from WhatsApp, Messenger and Instagram in one Chats inbox in Sales XRay: see who is waiting, filter by owner or channel, search by name, open a conversation, reply, and jump to the lead's page.",
+    "hi": "Sales XRay ke Chats inbox mein WhatsApp, Messenger aur Instagram ke leads ko ek hi jagah reply kijiye: kaun wait kar raha hai, owner ya channel se filter, naam se search, chat kholna, reply karna, aur lead ke page pe jaana.",
+    "mr": "Sales XRay chya Chats inbox madhye WhatsApp, Messenger aani Instagram che leads eka thikani reply kara: kon wait kartay, owner kinva channel ne filter, naavane search, chat ughdna, reply karna, aani lead chya page var jaana."
   },
   "tags": [
-    "Sales X-Ray",
+    "Sales XRay",
     "WhatsApp inbox",
     "Instagram DM",
     "Messenger",
@@ -611,13 +611,13 @@
             }
           ],
           "say": {
-            "en": "Type your reply and tap Send, right from Sales X-Ray.",
-            "hi": "अपना reply लिखिए और Send दबाइए, सीधे Sales X-Ray से.",
-            "mr": "तुमचा reply लिहा आणि Send दाबा, थेट Sales X-Ray मधून."
+            "en": "Type your reply and tap Send, right from Sales XRay.",
+            "hi": "अपना reply लिखिए और Send दबाइए, सीधे Sales XRay से.",
+            "mr": "तुमचा reply लिहा आणि Send दाबा, थेट Sales XRay मधून."
           },
           "latn": {
-            "hi": "Apna reply likhiye aur Send dabaiye, seedhe Sales X-Ray se.",
-            "mr": "Tumcha reply liha aani Send daba, thet Sales X-Ray madhun."
+            "hi": "Apna reply likhiye aur Send dabaiye, seedhe Sales XRay se.",
+            "mr": "Tumcha reply liha aani Send daba, thet Sales XRay madhun."
           },
           "short": {
             "say": {
@@ -788,6 +788,6 @@
     }
   ],
   "names": {
-    "Sales Xray": "Sales X-Ray"
+    "Sales XRay": "Sales XRay"
   }
 }

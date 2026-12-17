@@ -19,7 +19,7 @@ const SHA = "0d83526a89747b2571cc0c5d009c53c95c31d5ed9b384dcda9741f33c0f4d836";
 // GitHub's /releases/latest answer for 0.3.35, trimmed.
 const GITHUB = {
   tag_name: "sales-xray-android-latest",
-  name: "Sales Xray for Android 0.3.35",
+  name: "Sales XRay for Android 0.3.35",
   prerelease: false,
   published_at: "2026-10-16T21:45:51Z",
   assets: [

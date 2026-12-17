@@ -298,7 +298,7 @@ function liveProgress(
 
 /** The server's words for a call over the limit (acquisition_usage.py
  *  LONGEST_CALL_EXCEEDED_MESSAGE), shown as they are. */
-const CALL_TOO_LONG = `This recording is longer than ${CALL_LIMIT_MINUTES} minutes, the longest call Sales X-Ray analyses. Split it and try again.`;
+const CALL_TOO_LONG = `This recording is longer than ${CALL_LIMIT_MINUTES} minutes, the longest call Sales XRay analyses. Split it and try again.`;
 
 /**
  * A file the server refused says why, in plain words (Dipak, bug report 201:
@@ -374,7 +374,7 @@ export class AcquisitionError extends Error {
           : reason === "upload_checking_down"
             ? UPLOAD_CHECKING_DOWN_MESSAGE
             : reason === "release_hold"
-              ? "Sales X-Ray is updating. Try again in a minute."
+              ? "Sales XRay is updating. Try again in a minute."
               : reason === "source_invalid"
                 ? "Choose one bounded audio file and accept the current upload terms."
                 : reason === "source_incomplete"

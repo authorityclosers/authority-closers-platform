@@ -68,12 +68,12 @@ export function blockedWords(
   return blocked.kind === "update"
     ? {
         title: "Calls aren't reaching your leads",
-        message: `${waiting} Sales X-Ray was refused when it checked your leads. Update the app, or sign in again to your company workspace; they go by themselves after.`,
+        message: `${waiting} Sales XRay was refused when it checked your leads. Update the app, or sign in again to your company workspace; they go by themselves after.`,
         action: "Update the app",
       }
     : {
         title: "Sign in again to send your calls",
-        message: `${waiting} Sales X-Ray is signed out on this phone. Sign in again; they go by themselves after.`,
+        message: `${waiting} Sales XRay is signed out on this phone. Sign in again; they go by themselves after.`,
         action: "Try again",
       };
 }

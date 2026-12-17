@@ -26,7 +26,7 @@ def main(spec_path: str, out: str) -> None:
     for run in h.runs:
         run.font.color.rgb = DEEP
     lengths = " · ".join(f"{k} {v}" for k, v in spec["lengths"].items())
-    doc.add_paragraph(f"Sales X-Ray tutorial script · {spec['language']} · {lengths}")
+    doc.add_paragraph(f"Sales XRay tutorial script · {spec['language']} · {lengths}")
     doc.add_paragraph(
         "Times follow the 16x9 cut. Read each line in a natural voice; keep app words in English, "
         "as they appear on screen."

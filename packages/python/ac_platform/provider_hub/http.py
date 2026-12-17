@@ -10,7 +10,7 @@
 - POST /v1/admin/providers/{provider}/key {key}: seal a key here, write-only (browser, a
   sign-in within 10 minutes); /key/remove retires it; /key/test makes the free check.
 
-Operations admins (the Sales X-Ray control accounts) only, on the Admin host. It reads
+Operations admins (the Sales XRay control accounts) only, on the Admin host. It reads
 OpenRouter's public catalogue (no key). A provider key arrives only in the add request, is
 sealed at once (``keys.py``) and never comes back in any answer.
 """

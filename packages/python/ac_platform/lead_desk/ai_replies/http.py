@@ -1,4 +1,4 @@
-"""AI reply routes for the Sales Xray CRM (/v1/lead-desk).
+"""AI reply routes for the Sales XRay CRM (/v1/lead-desk).
 
 - ``/ai-replies/settings``: off, suggest or auto, the channels, price answers, and the
   business profile the AI answers from (owners and admins).
@@ -190,7 +190,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Use this Sales Xray page to continue.", headers=PRIVATE
+                    403, "Use this Sales XRay page to continue.", headers=PRIVATE
                 ) from None
         try:
             async with asynccontextmanager(ctx.require_actor if write else read_actor)(

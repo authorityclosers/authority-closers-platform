@@ -1,4 +1,4 @@
-"""Analysis minutes given, used and left (owner, 18 Nov 2026), on the Sales Xray host.
+"""Analysis minutes given, used and left (owner, 18 Nov 2026), on the Sales XRay host.
 
 - ``GET /v1/conversation/acquisition/minutes``: the signed-in person's minutes in the
   selected workspace. In an organisation that is the shared pool plus their own use;
@@ -69,7 +69,7 @@ def install_minutes_routes(
     require_actor: RequireActor,
     intake: ConversationIntakeRuntime | None,
 ) -> None:
-    """Mount the minutes reads on the Sales Xray host (nothing when it isn't configured)."""
+    """Mount the minutes reads on the Sales XRay host (nothing when it isn't configured)."""
     if settings.sales_xray_app_url is None:
         return
     read_actor = getattr(require_actor, "read_only", require_actor)

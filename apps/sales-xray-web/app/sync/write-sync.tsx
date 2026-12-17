@@ -45,7 +45,7 @@ function refusedMessage(item: QueuedWrite): string {
       ? "The lead changed before this could be sent."
       : item.status === null || item.status === 0
         ? "It waited too long to be sent."
-        : "Sales X-Ray didn't accept it.";
+        : "Sales XRay didn't accept it.";
   const words = writtenWords(item);
   return `${why} ${item.lead ? "Open the lead and enter it again." : "Enter it again."}${
     words
@@ -116,8 +116,8 @@ export function WriteSync() {
               ? "1 change not sent yet"
               : `${waiting} changes not sent yet`,
           message: signIn
-            ? "Kept on this phone. Sign in again and it goes to Sales X-Ray."
-            : "Kept on this phone. It goes to Sales X-Ray as soon as it answers.",
+            ? "Kept on this phone. Sign in again and it goes to Sales XRay."
+            : "Kept on this phone. It goes to Sales XRay as soon as it answers.",
           action: {
             label: sending ? "Sending…" : "Send now",
             run: () => void replayWrites({ force: true }),
@@ -169,7 +169,7 @@ export function WriteSync() {
       tone: "error",
       noReport: true,
       title: "Couldn't save on this phone",
-      message: `${count === 1 ? "1 change waits" : `${count} changes wait`} only while Sales X-Ray stays open. Free some space on this phone, then try again.`,
+      message: `${count === 1 ? "1 change waits" : `${count} changes wait`} only while Sales XRay stays open. Free some space on this phone, then try again.`,
       action: { label: "Try again", run: () => void retryStorage() },
       onDismiss: async () => undefined,
     });

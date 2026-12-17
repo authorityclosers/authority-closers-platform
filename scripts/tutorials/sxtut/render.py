@@ -204,7 +204,7 @@ def title_html(font_css: str, number: str, title: str, kicker: str) -> str:
         f"<div style='{ground}'></div><div style='{block}'>"
         f"<div style='{kick}'>{escape(kicker)}</div><div style='{big}'>{escape(title)}</div>"
         f"<div style='{pill}'>Tutorial {escape(number)}</div></div>"
-        "<div class='brand'>Sales X-Ray</div>",
+        "<div class='brand'>Sales XRay</div>",
     )
 
 
@@ -224,7 +224,7 @@ def end_html(font_css: str, headline: str, next_title: str) -> str:
         font_css,
         f"<div style='{ground}'></div><div style='{block}'>"
         f"<div style='{big}'>{escape(headline)}</div>{nxt}</div>"
-        "<div class='brand'>Sales X-Ray</div>",
+        "<div class='brand'>Sales XRay</div>",
     )
 
 

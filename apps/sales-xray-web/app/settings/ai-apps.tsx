@@ -53,17 +53,17 @@ const STEPS: Record<Host, { steps: string[]; note?: string }> = {
     steps: [
       "In ChatGPT, open Settings, then Apps & Connectors.",
       "Under Advanced settings, turn on Developer mode, then choose Create.",
-      "Name it Sales X-Ray, paste the address, keep OAuth and save.",
-      "Sign in to Sales X-Ray when it asks, and choose what ChatGPT may read.",
+      "Name it Sales XRay, paste the address, keep OAuth and save.",
+      "Sign in to Sales XRay when it asks, and choose what ChatGPT may read.",
     ],
-    note: "Developer mode is needed until Sales X-Ray is in ChatGPT’s app directory. On work plans an admin may need to allow it.",
+    note: "Developer mode is needed until Sales XRay is in ChatGPT’s app directory. On work plans an admin may need to allow it.",
   },
   claude: {
     steps: [
       "In Claude, open Customize, then Connectors.",
       "Choose Add, then Add custom connector.",
-      "Name it Sales X-Ray, paste the address, then choose Continue and Add.",
-      "Choose Connect, sign in to Sales X-Ray and choose what Claude may read.",
+      "Name it Sales XRay, paste the address, then choose Continue and Add.",
+      "Choose Connect, sign in to Sales XRay and choose what Claude may read.",
     ],
     note: "On a Team or Enterprise plan, an owner adds it once under Organization settings, then Connectors.",
   },
@@ -71,7 +71,7 @@ const STEPS: Record<Host, { steps: string[]; note?: string }> = {
     steps: [
       "In the app’s settings, add a remote MCP server.",
       "Paste the address. The app signs you in with OAuth; there is no key to copy.",
-      "Sign in to Sales X-Ray and choose what the app may read.",
+      "Sign in to Sales XRay and choose what the app may read.",
     ],
   },
 };
@@ -144,7 +144,7 @@ function ConnectPanel() {
       <div className={styles.connect} id="connect-ai-app">
         <div className={styles.address}>
           <span className={styles.addressWords}>
-            <span className={styles.addressLabel}>Sales X-Ray address</span>
+            <span className={styles.addressLabel}>Sales XRay address</span>
             <code className={styles.addressText}>{address || "…"}</code>
           </span>
           <CopyButton
@@ -168,7 +168,7 @@ function ConnectPanel() {
         </ol>
         {guide.note ? <p className={styles.note}>{guide.note}</p> : null}
         <p className={styles.note}>
-          An AI app sees only what you can see in Sales X-Ray, and you choose
+          An AI app sees only what you can see in Sales XRay, and you choose
           what it may read or add when you sign in. What it adds shows which app
           sent it and can be undone for 7 days. Disconnect it here at any time.
         </p>
@@ -244,7 +244,7 @@ export function AiAppsSection() {
           id: "ai-apps",
           tone: "success",
           title: `${app.name} is disconnected`,
-          message: "It can no longer read your Sales X-Ray.",
+          message: "It can no longer read your Sales XRay.",
         });
       },
       () => {
@@ -347,7 +347,7 @@ export function AiAppsSection() {
         data-sx-feature="settings_ai_apps_dialog"
         open={leaving !== null}
         title={leaving ? `Disconnect ${leaving.name}?` : "Disconnect"}
-        description="It stops reading your Sales X-Ray at once. You can connect it again later."
+        description="It stops reading your Sales XRay at once. You can connect it again later."
         onClose={() => (busy ? undefined : setLeaving(null))}
         actions={
           <>

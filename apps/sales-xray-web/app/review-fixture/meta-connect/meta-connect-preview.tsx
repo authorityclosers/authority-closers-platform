@@ -28,14 +28,14 @@ const REVIEW = {
   state: "pending",
   since: "2026-10-19",
   worksNow:
-    "Until Meta approves Sales Xray, only people added to our Meta app as testers can connect a Page, and only test leads come through. Leads from your ads can come in now through a Website form in Leads.",
+    "Until Meta approves Sales XRay, only people added to our Meta app as testers can connect a Page, and only test leads come through. Leads from your ads can come in now through a Website form in Leads.",
   after: "Once Meta approves it, any business can connect its own Pages here.",
 };
 // connected_apps.meta_blockers and messaging_blockers, as the back end words them.
 const AD_LEADS_WAIT = {
   short: "Meta approval pending: test leads only for now",
   reason:
-    "Meta is still reviewing Sales Xray (sent 19 Oct). Until it approves, only test leads come through, not leads from your ads.",
+    "Meta is still reviewing Sales XRay (sent 19 Oct). Until it approves, only test leads come through, not leads from your ads.",
   fix: "Bring your ad leads in now: add a Website form in Leads and send your Facebook lead ads to it from a tool such as Make, Pabbly or Zapier.",
   page: "/leads?tab=sources",
   action: "Add a Website form",
@@ -142,7 +142,7 @@ function health(state: State) {
       },
       {
         app: "phone_calls",
-        name: "Phone call logging (Sales Xray app)",
+        name: "Phone call logging (Sales XRay app)",
         state: "ready",
         words: "2 phones log calls.",
         configured: true,

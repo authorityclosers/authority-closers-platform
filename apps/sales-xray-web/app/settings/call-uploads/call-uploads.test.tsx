@@ -294,7 +294,7 @@ describe("<CallUploads>", () => {
       (b) => b.textContent === "Show me how",
     );
     await act(async () => how?.click());
-    expect(host.textContent).toContain("Tap Share and choose Sales X-Ray.");
+    expect(host.textContent).toContain("Tap Share and choose Sales XRay.");
   });
 
   it("mobile data off asks the phone for Wi-Fi only", async () => {

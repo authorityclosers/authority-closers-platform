@@ -109,7 +109,7 @@ function LeadAccessHelp() {
   return (
     <details className={styles.help} open>
       <summary data-sx-feature="settings_meta_setup_allow_sales_xray_in">
-        Allow Sales Xray in Leads Access Manager
+        Allow Sales XRay in Leads Access Manager
       </summary>
       <ol>
         <li>
@@ -126,7 +126,7 @@ function LeadAccessHelp() {
         </li>
         <li>Pick the Page your lead ads run on.</li>
         <li>
-          On the CRMs tab, press Assign CRMs, choose Sales Xray Leads and save.
+          On the CRMs tab, press Assign CRMs, choose Sales XRay Leads and save.
         </li>
         <li>Come back here and press Check for new leads now.</li>
       </ol>
@@ -182,7 +182,7 @@ export function MetaSetup({
         title: count ? `${leads(count)} came in` : "No new leads yet",
         message: count
           ? "They’re in Leads now."
-          : "Sales X-Ray also checks by itself every 10 minutes.",
+          : "Sales XRay also checks by itself every 10 minutes.",
         timeout: 6000,
       });
       changed();

@@ -5,7 +5,7 @@
 set -euo pipefail
 DAY="${1:-$(date +%F)}"
 SRC="${SXTUT_OUT:-/home/acdev/sx-tutorials}/$DAY"
-DEST="acdrive:Sales X-Ray Tutorials/$DAY"
+DEST="acdrive:Sales XRay Tutorials/$DAY"
 R=(sudo -n rclone --config /root/ac-drive/rclone.conf)
 for part in "A-narrated:A Narrated videos" "B-voiceover-kit:B Voice-over kit" "C-editor-pack:C Editor pack"; do
   src="${part%%:*}" dst="${part#*:}"

@@ -1,4 +1,4 @@
-"""Sales X-Ray tutorial pipeline: list, scripts, captions, timing and editor timelines.
+"""Sales XRay tutorial pipeline: list, scripts, captions, timing and editor timelines.
 
 No network, no browser, no ffmpeg: these check the parts that decide what a tutorial says and when.
 """
@@ -94,16 +94,15 @@ def test_product_names_are_spoken_as_the_team_says_them_but_captions_keep_the_wr
     rules = textprep.load_pronounce()
     assert textprep.spoken("Brain 4.0 scores it", "en", rules) == "Brain four point oh scores it"
     assert (
-        textprep.spoken("Sales X-Ray में Brain 4.0", "hi", rules)
-        == "Sales X-Ray में Brain four point oh"
+        textprep.spoken("Sales XRay में Brain 4.0", "hi", rules) == "Sales XRay में Brain four point oh"
     )
 
 
 def test_the_hearing_check_accepts_how_speech_to_text_spells_the_product() -> None:
     pronounce = json.loads((TUT / "pronounce.json").read_text(encoding="utf-8"))
     got = tts.heard("नमस्ते SalesXRay में ... Brain 4.0 पूरा report", pronounce)
-    assert got == {"Brain 4.0": True, "Sales X-Ray": True}
-    assert tts.heard("hello there", pronounce) == {"Brain 4.0": False, "Sales X-Ray": False}
+    assert got == {"Brain 4.0": True, "Sales XRay": True}
+    assert tts.heard("hello there", pronounce) == {"Brain 4.0": False, "Sales XRay": False}
 
 
 def test_a_line_is_cached_by_everything_that_shapes_its_audio() -> None:
@@ -152,7 +151,7 @@ def test_one_picture_timeline_fits_the_longest_language() -> None:
 
 def test_captions_are_two_short_lines_at_most_and_srt_is_well_formed() -> None:
     long = (
-        "Sales X-Ray agla lead saamne la deta hai, opener aur jawaab ready ke saath, "
+        "Sales XRay agla lead saamne la deta hai, opener aur jawaab ready ke saath, "
         "aur aapka poora din set."
     )
     cues = timing.cues_for(10.0, [long, "Bas itna hi."], [(0.0, 6.0), (6.2, 7.0)], "phone")
@@ -208,7 +207,7 @@ def test_long_captions_break_at_commas_into_even_lines() -> None:
         timing.two_lines("Brain 4.0 turns it into a Report.") == "Brain 4.0 turns it into a Report."
     )
     two = timing.two_lines(
-        "Sales X-Ray agla lead saamne la deta hai, opener aur jawaab ready ke saath."
+        "Sales XRay agla lead saamne la deta hai, opener aur jawaab ready ke saath."
     )
     top, bottom = two.split("\n")
     assert abs(len(top) - len(bottom)) <= 12

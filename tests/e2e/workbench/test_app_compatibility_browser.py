@@ -37,7 +37,7 @@ def test_app_root_update_card(tmp_path: Path) -> None:
             page = context.new_page()
             page.goto(origin + "/login/", wait_until="domcontentloaded")
             expect(
-                page.get_by_role("heading", name="Update Sales X-Ray", exact=True)
+                page.get_by_role("heading", name="Update Sales XRay", exact=True)
             ).to_be_visible()
             expect(page.get_by_role("button", name="Not now", exact=True)).to_have_count(0)
             expect(page.get_by_role("link", name="Open Google Play")).to_have_attribute(

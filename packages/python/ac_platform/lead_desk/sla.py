@@ -1,4 +1,4 @@
-"""First-response SLA for the Sales Xray CRM: a target per organisation, alerts, a report.
+"""First-response SLA for the Sales XRay CRM: a target per organisation, alerts, a report.
 
 A manager sets how fast a new lead must hear from a person (5 minutes to 2 hours).
 The clock starts when the lead arrives or comes back (a repeat that reopens it); with
@@ -370,7 +370,7 @@ async def settle(db: AsyncSession, *, now: datetime) -> int:
 
 
 def alert_data(breach: Breached) -> dict[str, str]:
-    """FCM data: ids only. The app asks Sales Xray for the words (``/leads/{id}/alert``)."""
+    """FCM data: ids only. The app asks Sales XRay for the words (``/leads/{id}/alert``)."""
     return {
         "type": "lead_desk",
         "kind": "due",

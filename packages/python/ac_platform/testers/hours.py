@@ -9,7 +9,7 @@
   per tester and workspace: the grant's audit reason marks it as the tester grant, and any
   earlier audited grant of at least 3 hours there (the owner's 13 Nov grants to every
   organisation member, grant-minutes) already counts, so nobody gets them twice.
-- Someone with no Sales X-Ray workspace yet gets theirs when they start one (the trial).
+- Someone with no Sales XRay workspace yet gets theirs when they start one (the trial).
 
 ``give_tester_hours`` runs when the team approves a tester, marks them added to the group
 or sends the welcome; ``hours_for`` says where each tester stands for Admin's list.
@@ -48,7 +48,7 @@ from ac_platform.tenancy.models import Membership, Tenant
 
 TESTER_HOURS = 3
 TESTER_MINUTES = TESTER_HOURS * 60
-TESTER_GRANT_REASON = "Sales X-Ray Play tester: 3 hours of call analysis (owner, 13 Nov 2026)"
+TESTER_GRANT_REASON = "Sales XRay Play tester: 3 hours of call analysis (owner, 13 Nov 2026)"
 
 #: granted: the tester grant is in their organisation's workspace; trial: their personal
 #: workspace has the 3-hour trial; due: an organisation member still without the grant;
@@ -61,7 +61,7 @@ HoursOutcome = Literal["granted", "already", "trial", "on_sign_in", "not_allowed
 async def _workspaces(
     db: AsyncSession, settings: Any, person_ids: Iterable[UUID]
 ) -> dict[UUID, list[UUID]]:
-    """Each person's active Sales X-Ray workspaces where they can take minutes."""
+    """Each person's active Sales XRay workspaces where they can take minutes."""
 
     wanted = list(person_ids)
     if not wanted:
@@ -230,7 +230,7 @@ HOURS_WORDS: dict[str, str] = {
     "granted": "3 hours of call analysis granted in their workspace.",
     "already": "They already have their 3 hours of call analysis.",
     "trial": "Their personal account has 3 hours of call analysis (the trial).",
-    "on_sign_in": "No Sales X-Ray workspace yet: their 3 hours come with their first sign-in.",
+    "on_sign_in": "No Sales XRay workspace yet: their 3 hours come with their first sign-in.",
     "not_allowed": "Approved; the 3 hours need someone with platform access management.",
     "unavailable": "Approved; the 3 hours couldn't be added just now. Try Give 3 hours.",
 }

@@ -103,10 +103,10 @@ it("keeps same-shell navigation on the App Router client-link path", () => {
   host.innerHTML = html;
 
   const desktopNav = host.querySelector(
-    'aside[aria-label="Sales Xray navigation"]',
+    'aside[aria-label="Sales XRay navigation"]',
   );
   const mobileNav = host.querySelector(
-    'nav[aria-label="Mobile Sales Xray navigation"]',
+    'nav[aria-label="Mobile Sales XRay navigation"]',
   );
   // A computer's sidebar says the job (IA-fix R11, 11 Dec 2026).
   const desktopNewAnalysis = desktopNav?.querySelector(
@@ -207,7 +207,7 @@ it("makes the sidebar's search a quiet row that opens the command bar", () => {
   ).toHaveLength(2);
   // Home has one page: the panel lists nothing under its search and New
   // analysis (orchestrator, 26 Oct 2026: "Home" over one row, "Home").
-  const aside = host.querySelector('aside[aria-label="Sales Xray navigation"]');
+  const aside = host.querySelector('aside[aria-label="Sales XRay navigation"]');
   expect(ribbon(aside)[0]).toEqual(["Home", "/dashboard", "true"]);
   expect(aside?.querySelector("[data-area-panel]")).toBeNull();
   // One toggle at the ribbon's foot hides or shows the panel, with its key.
@@ -232,7 +232,7 @@ it("lists Results' pages on Coaching", () => {
       <p>Coaching</p>
     </AcquisitionShell>,
   );
-  const aside = host.querySelector('aside[aria-label="Sales Xray navigation"]');
+  const aside = host.querySelector('aside[aria-label="Sales XRay navigation"]');
   expect(ribbon(aside).map(([label, , current]) => [label, current])).toEqual([
     ["Home", null],
     ["Work", null],
@@ -260,7 +260,7 @@ it("keeps the phone tab bar to its five tabs, plus a dev settings control", () =
       liveData ? <LiveDataBanner>{shell}</LiveDataBanner> : shell,
     );
     const nav = host.querySelector(
-      'nav[aria-label="Mobile Sales Xray navigation"]',
+      'nav[aria-label="Mobile Sales XRay navigation"]',
     )!;
     expect(
       Array.from(nav.children, (item) => item.textContent?.trim()),
@@ -295,7 +295,7 @@ it("keeps the five tabs for an unconfirmed session; signed out offers Home, New 
     const host = document.createElement("div");
     host.innerHTML = renderToStaticMarkup(shell);
     return Array.from(
-      host.querySelector('nav[aria-label="Mobile Sales Xray navigation"]')!
+      host.querySelector('nav[aria-label="Mobile Sales XRay navigation"]')!
         .children,
       (item) => item.textContent?.trim(),
     );
@@ -324,7 +324,7 @@ it("keeps the five tabs for an unconfirmed session; signed out offers Home, New 
     </AcquisitionShell>,
   );
   const signIn = host.querySelector<HTMLAnchorElement>(
-    'nav[aria-label="Mobile Sales Xray navigation"] a[href="/login"]',
+    'nav[aria-label="Mobile Sales XRay navigation"] a[href="/login"]',
   );
   expect(signIn?.textContent?.trim()).toBe("Sign in");
   expect(signIn?.closest(".sx-web-only")).toBeNull();
@@ -361,11 +361,11 @@ it("names the current workspace in the phone header and the desktop top bar", ()
   );
   expect(
     host.querySelector(
-      'nav[aria-label="Mobile Sales Xray navigation"] a[href="/analysis/calls"]',
+      'nav[aria-label="Mobile Sales XRay navigation"] a[href="/analysis/calls"]',
     )?.textContent,
   ).toBe(CALLS_PAGE_NAME);
   // In an organisation Team joins the ribbon, and Leads has All leads.
-  const aside = host.querySelector('aside[aria-label="Sales Xray navigation"]');
+  const aside = host.querySelector('aside[aria-label="Sales XRay navigation"]');
   expect(ribbon(aside).map(([label, , current]) => [label, current])).toEqual([
     ["Home", null],
     ["Work", "true"],
@@ -394,7 +394,7 @@ it("lists every hub section under Team, Insights and Plan & billing included", (
         </AcquisitionShell>
       </WorkspaceAccessProvider>,
     );
-    return host.querySelector('aside[aria-label="Sales Xray navigation"]');
+    return host.querySelector('aside[aria-label="Sales XRay navigation"]');
   };
   // On a computer the panel is the hub's only section nav (orchestrator,
   // 26 Oct 2026): the hub's own list, in its order.
@@ -443,7 +443,7 @@ it("opens Team & roles from the rail's Team, from Settings too", () => {
       </WorkspaceAccessProvider>,
     );
     const aside = host.querySelector(
-      'aside[aria-label="Sales Xray navigation"]',
+      'aside[aria-label="Sales XRay navigation"]',
     );
     const team = aside?.querySelector('a[data-area="team"]');
     expect(team?.getAttribute("href")).toBe("/settings/team");
@@ -467,7 +467,7 @@ it("names the rail's gear under it once signed in", () => {
       </WorkspaceAccessProvider>,
     );
     return host.querySelector<HTMLAnchorElement>(
-      'aside[aria-label="Sales Xray navigation"] a[href="/account"], aside[aria-label="Sales Xray navigation"] a[href="/login"]',
+      'aside[aria-label="Sales XRay navigation"] a[href="/account"], aside[aria-label="Sales XRay navigation"] a[href="/login"]',
     );
   };
   const signedIn = gear(true);
@@ -497,7 +497,7 @@ it("keeps the Team panel to its pages, without recent calls", () => {
       </AcquisitionShell>
     </WorkspaceAccessProvider>,
   );
-  const aside = host.querySelector('aside[aria-label="Sales Xray navigation"]');
+  const aside = host.querySelector('aside[aria-label="Sales XRay navigation"]');
   expect(panelPages(aside)[0]).toBe("Team");
   expect(aside?.textContent).not.toContain("Recents");
   const rows = aside?.querySelectorAll("[data-area-panel] a[data-place]");
@@ -649,7 +649,7 @@ describe("the calm desktop switch (BUILD-PLAN S1a)", () => {
   it("draws the calm rail and panel at 1440 and leaves the phone's bars alone", () => {
     const off = clientShell(1440, null);
     const on = clientShell(1440, "calm");
-    const aside = on.querySelector('aside[aria-label="Sales Xray navigation"]');
+    const aside = on.querySelector('aside[aria-label="Sales XRay navigation"]');
     expect(aside?.querySelector("[data-calm-rail]")).not.toBeNull();
     expect(aside?.querySelector("[data-calm-panel]")).not.toBeNull();
     // Today's ribbon is not drawn beside it.
@@ -677,7 +677,7 @@ describe("the calm desktop switch (BUILD-PLAN S1a)", () => {
     ]);
     // The phone's tab bar and top bar are the same markup either way.
     for (const selector of [
-      'nav[aria-label="Mobile Sales Xray navigation"]',
+      'nav[aria-label="Mobile Sales XRay navigation"]',
       "header[data-pull-bar]",
     ])
       expect(ids(on.querySelector(selector)?.outerHTML ?? "on")).toBe(

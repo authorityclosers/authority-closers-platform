@@ -258,7 +258,7 @@ def test_the_puller_starts_and_stops_with_the_api(monkeypatch: pytest.MonkeyPatc
 
 @dataclass
 class Subscriptions:
-    """Meta's answer on whether a Page still sends its leads to Sales Xray."""
+    """Meta's answer on whether a Page still sends its leads to Sales XRay."""
 
     has_it: bool
     asked: list[tuple[str, str]] = field(default_factory=list)

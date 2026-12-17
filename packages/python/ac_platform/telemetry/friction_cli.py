@@ -9,7 +9,7 @@ the owner and the builders read it:
       [--week YYYY-MM-DD]
       the week that starts on that Monday (default: the last India week that has ended)
 
-It only reads: the transaction is read-only, and it reads Sales X-Ray's analytics events
+It only reads: the transaction is read-only, and it reads Sales XRay's analytics events
 (counts, timings and code names; telemetry/friction.py). Prints one JSON line with the week,
 the number of findings and the markdown, and exits 0; or prints an error and exits 1 (2 for
 usage). Admin → Product telemetry → Friction shows the same report, live.

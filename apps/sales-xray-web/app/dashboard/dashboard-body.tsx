@@ -589,7 +589,7 @@ function SandboxCard({ facts, team }: { facts: SandboxFacts; team: boolean }) {
           Fictional AC Sandbox · only you and your admins see it
         </p>
         <h2 id="sandbox-title">
-          A made-up sales team, so you can see Sales X-Ray at scale
+          A made-up sales team, so you can see Sales XRay at scale
         </h2>
       </div>
       <dl className={styles.sandboxFacts} aria-label="What the sandbox holds">

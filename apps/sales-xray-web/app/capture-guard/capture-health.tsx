@@ -36,7 +36,7 @@ const reasons: Record<
   profile: {
     title: "Add your name and phone to upload calls",
     body: (calls) =>
-      `${waiting(calls)} Sales Xray uploads calls only once your profile has your name and phone number. They upload by themselves after.`,
+      `${waiting(calls)} Sales XRay uploads calls only once your profile has your name and phone number. They upload by themselves after.`,
     fix: "profile",
   },
   allowance: {
@@ -48,7 +48,7 @@ const reasons: Record<
   signed_out: {
     title: "Sign in on this phone to upload calls",
     body: (calls) =>
-      `${waiting(calls)} They upload by themselves once Sales Xray is signed in here.`,
+      `${waiting(calls)} They upload by themselves once Sales XRay is signed in here.`,
     fix: "retry",
   },
   consent: {
@@ -61,7 +61,7 @@ const reasons: Record<
   terms: {
     title: "Agree to the new upload terms",
     body: (calls) =>
-      `${waiting(calls)} Sales X-Ray's upload terms changed. Agree to them under Analyse my calls automatically and they upload by themselves.`,
+      `${waiting(calls)} Sales XRay's upload terms changed. Agree to them under Analyse my calls automatically and they upload by themselves.`,
     fix: null,
   },
   notices: {
@@ -79,19 +79,19 @@ const reasons: Record<
   folder: {
     title: "Pick your recordings folder again",
     body: (calls) =>
-      `${waiting(calls)} Sales Xray can no longer read the recordings folder.`,
+      `${waiting(calls)} Sales XRay can no longer read the recordings folder.`,
     fix: "folder",
   },
   network: {
     title: "Your phone is holding back uploads",
     body: (calls) =>
-      `${waiting(calls)} Set Sales Xray's battery use to No restrictions so it can upload with the app closed.`,
+      `${waiting(calls)} Set Sales XRay's battery use to No restrictions so it can upload with the app closed.`,
     fix: "battery",
   },
   access: {
     title: "Uploads are waiting",
     body: (calls) =>
-      `${waiting(calls)} Sales Xray tries again every hour, or now with Try again.`,
+      `${waiting(calls)} Sales XRay tries again every hour, or now with Try again.`,
     fix: "retry",
   },
   review: {
@@ -227,7 +227,7 @@ export function CaptureHealthView({
           answering, one line says where to look instead of four unknowns. */}
       {setup ? null : (
         <p className={styles.checkNote}>
-          Open Sales X-Ray on your phone to check its call recording.
+          Open Sales XRay on your phone to check its call recording.
         </p>
       )}
       {setup && (privateFiles || recording !== "on") ? (
@@ -236,7 +236,7 @@ export function CaptureHealthView({
             <strong>Call recording</strong>
             <small>
               {privateFiles
-                ? "This Phone app keeps recordings private. Sales X-Ray cannot read them."
+                ? "This Phone app keeps recordings private. Sales XRay cannot read them."
                 : recording === "off"
                   ? "Call recording is off."
                   : "Not confirmed by this phone yet."}
@@ -276,7 +276,7 @@ export function CaptureHealthView({
                   ? null
                   : status?.supported
                     ? "Off on this phone"
-                    : "They run in the Sales X-Ray app on your phone",
+                    : "They run in the Sales XRay app on your phone",
                 consentOn ? null : "Analyse my calls is off",
               ]
                 .filter(Boolean)
@@ -392,7 +392,7 @@ export function CaptureHealth({
               id: "capture-health",
               title: "Open your phone's battery settings",
               message:
-                "Find Sales Xray in Settings → Apps → Battery and choose No restrictions.",
+                "Find Sales XRay in Settings → Apps → Battery and choose No restrictions.",
               tone: "info",
             });
         });

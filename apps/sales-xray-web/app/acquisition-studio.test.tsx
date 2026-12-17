@@ -642,7 +642,7 @@ it("keeps the new account home clear of empty recent-call panels", async () => {
   await mountWithAccountAccess();
   expect(
     container.querySelector(
-      '[aria-label="Sales Xray navigation"] [aria-current="page"]',
+      '[aria-label="Sales XRay navigation"] [aria-current="page"]',
     )?.textContent,
     // A computer's sidebar says the job (IA-fix R11, 11 Dec 2026).
   ).toBe("Upload calls");
@@ -1221,7 +1221,7 @@ it("keeps one analysis panel, and its wave, from sending to the report's beat", 
 it("uses one upload consent, auto-accepts the same call's quote, then shows the report", async () => {
   await mountWithAccountAccess();
   expect(
-    container.querySelector('[aria-label="Sales Xray navigation"]'),
+    container.querySelector('[aria-label="Sales XRay navigation"]'),
   ).not.toBeNull();
   expect(container.querySelector('a[href="/analysis/calls"]')).not.toBeNull();
   expect(container.querySelector('a[href="/account"]')?.textContent).toBe(
@@ -1790,13 +1790,13 @@ it("a stale saved-call read that settles after New analysis cannot restore its r
 it("desktop and mobile Analyse navigation explicitly starts a new call", async () => {
   await mount();
   const desktop = container.querySelector<HTMLAnchorElement>(
-    'aside[aria-label="Sales Xray navigation"] a[aria-label="Upload calls"]',
+    'aside[aria-label="Sales XRay navigation"] a[aria-label="Upload calls"]',
   );
   expect(desktop?.getAttribute("href")).toBe("/analysis/new");
   // Phones: a visitor's New goes straight there; a signed-in + (floating
   // bottom right since 12 Dec 2026) asks first, and its Add a call goes there.
   const nav = container.querySelector(
-    'nav[aria-label="Mobile Sales Xray navigation"]',
+    'nav[aria-label="Mobile Sales XRay navigation"]',
   )!;
   const visitorNew = nav.querySelector('a[aria-label="New analysis"]');
   const add = container.querySelector<HTMLButtonElement>(
@@ -2064,7 +2064,7 @@ it("offers a retry after a saved-call timeout without losing its opaque selector
   await act(async () => vi.advanceTimersByTimeAsync(12_000));
   await flush();
   expect(container.textContent).toContain(
-    "Sales X-Ray is taking longer than expected",
+    "Sales XRay is taking longer than expected",
   );
   expect(localStorage.getItem("ac.xray.submission.v1")).toBe(submissionId);
   expect(
@@ -2615,7 +2615,7 @@ it("keeps checking a call on screen through repeated misses, with one corner car
     "Can’t refresh this call’s status",
   );
   expect(container.textContent).toContain(
-    "Sales X-Ray keeps checking by itself",
+    "Sales XRay keeps checking by itself",
   );
   expect(container.querySelector('[data-stage="C2"] small')?.textContent).toBe(
     "In progress",
@@ -3742,7 +3742,7 @@ it("keeps report audio in the fixed dock without remounting the saved source", a
   await mountWithAccountAccess();
   expect(
     container.querySelector(
-      '[aria-label="Sales Xray navigation"] [aria-current="page"]',
+      '[aria-label="Sales XRay navigation"] [aria-current="page"]',
     )?.textContent,
   ).toBe(CALLS_PAGE_NAME);
   // The phone names the page: a report, not "New analysis" or "Calls".

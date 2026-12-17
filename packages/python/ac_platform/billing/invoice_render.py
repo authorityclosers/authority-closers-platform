@@ -88,7 +88,7 @@ td {{ text-align: right; }} address {{ font-style: normal; white-space: pre-line
 <h2>Buyer</h2><address>{party("buyer")}</address>
 <p>Place of supply (state code): {text(invoice.place_of_supply or "Unknown")}<br>
 SAC: {text(seller.get("sac") or "SAC pending")}<br>Reverse charge: No</p>
-<p>Service: Sales Xray — {text(invoice.details.get("plan_name"))}<br>
+<p>Service: Sales XRay — {text(invoice.details.get("plan_name"))}<br>
 Seats: {text(invoice.details.get("seats"))}<br>
 Period: {text(invoice.details.get("period_start"))} – {text(invoice.details.get("period_end"))}</p>
 {includes_gst}<table aria-label="{amounts_label} amounts"><tbody>{amounts}</tbody></table>

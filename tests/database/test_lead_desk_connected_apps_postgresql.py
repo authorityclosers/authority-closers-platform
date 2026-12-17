@@ -239,7 +239,7 @@ def test_connected_apps_health_and_real_tests(
                 assert found["google_ads"]["state"] == "not_set_up"
                 # Why, and what to do (ph1-55: "Not available here" alone).
                 assert found["google_ads"]["words"] == (
-                    "Google Ads lead forms aren't switched on in Sales X-Ray yet. Ask us, and"
+                    "Google Ads lead forms aren't switched on in Sales XRay yet. Ask us, and"
                     " we'll turn them on for you."
                 )
                 assert found["phone_calls"]["state"] == "not_connected"
@@ -474,7 +474,7 @@ def test_connected_apps_health_and_real_tests(
                 assert partly["status"] == "failed"
                 assert partly["steps"][0]["words"] == (
                     "Meta isn't sending this Page's delivered ticks, read ticks and comments"
-                    " to Sales X-Ray. Connect the Page again."
+                    " to Sales XRay. Connect the Page again."
                 )
                 SubscribedGraph.fields = list(graph.PAGE_FIELDS)
 

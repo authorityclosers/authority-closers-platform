@@ -471,7 +471,7 @@ export function PipelineBoard({
               id: `board-move-${lead.lead_id}`,
               tone: "info",
               title: `${lead.name}: saved on this phone`,
-              message: "It's sent as soon as Sales X-Ray answers.",
+              message: "It's sent as soon as Sales XRay answers.",
             });
             return;
           }

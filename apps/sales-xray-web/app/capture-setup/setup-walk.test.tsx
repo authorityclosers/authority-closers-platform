@@ -105,7 +105,7 @@ describe("SetupWalk", () => {
     expect(
       host.querySelector('[data-walk-art="calls"]')?.getAttribute("aria-label"),
     ).toBe(
-      "Your phone asks: Allow Sales X-Ray to make and manage phone calls? Tap Allow each time.",
+      "Your phone asks: Allow Sales XRay to make and manage phone calls? Tap Allow each time.",
     );
     expect(
       host.querySelector("ol[aria-label]")?.getAttribute("aria-label"),

@@ -8,12 +8,12 @@
     "mr": "Tasks aani Remind"
   },
   "description": {
-    "en": "Tasks in Sales X-Ray keeps every follow-up you promised: overdue, today and upcoming. Tick one off, push it to later, or set a reminder on any lead with Remind.",
-    "hi": "Sales X-Ray ka Tasks aapka har promised follow-up sambhalta hai: overdue, aaj ke aur aane wale. Kaam ho gaya toh tick kijiye, baad mein karna hai toh later, aur kisi bhi lead pe Remind se reminder lagaiye.",
-    "mr": "Sales X-Ray madhla Tasks tumcha pratyek promised follow-up sambhalto: overdue, aajche aani yenare. Kaam jhala tar tick kara, nantar karaycha asel tar later, aani kuthlyahi lead var Remind ne reminder lava."
+    "en": "Tasks in Sales XRay keeps every follow-up you promised: overdue, today and upcoming. Tick one off, push it to later, or set a reminder on any lead with Remind.",
+    "hi": "Sales XRay ka Tasks aapka har promised follow-up sambhalta hai: overdue, aaj ke aur aane wale. Kaam ho gaya toh tick kijiye, baad mein karna hai toh later, aur kisi bhi lead pe Remind se reminder lagaiye.",
+    "mr": "Sales XRay madhla Tasks tumcha pratyek promised follow-up sambhalto: overdue, aajche aani yenare. Kaam jhala tar tick kara, nantar karaycha asel tar later, aani kuthlyahi lead var Remind ne reminder lava."
   },
   "tags": [
-    "Sales X-Ray",
+    "Sales XRay",
     "lead management",
     "sales CRM India",
     "Hindi",
@@ -22,7 +22,7 @@
     "tasks"
   ],
   "names": {
-    "Sales Xray": "Sales X-Ray",
+    "Sales XRay": "Sales XRay",
     "ASHA FICTIONAL": "Asha Kulkarni",
     "RAVI SAMPLE": "Ravi Deshmukh",
     "MEERA FICTIONAL": "Meera Joshi",
@@ -52,13 +52,13 @@
       "mr": "Kuthlahi follow-up visarnar nahi."
     },
     "say": {
-      "en": "That's the full set. See you in Sales X-Ray.",
-      "hi": "बस, इतना ही. Sales X-Ray में मिलते हैं.",
-      "mr": "एवढंच. Sales X-Ray मध्ये भेटूया."
+      "en": "That's the full set. See you in Sales XRay.",
+      "hi": "बस, इतना ही. Sales XRay में मिलते हैं.",
+      "mr": "एवढंच. Sales XRay मध्ये भेटूया."
     },
     "latn": {
-      "hi": "Bas, itna hi. Sales X-Ray mein milte hain.",
-      "mr": "Evdhach. Sales X-Ray madhye bhetuya."
+      "hi": "Bas, itna hi. Sales XRay mein milte hain.",
+      "mr": "Evdhach. Sales XRay madhye bhetuya."
     }
   },
   "chapters": [
@@ -93,13 +93,13 @@
         "mr": "follow-up"
       },
       "say": {
-        "en": "Promised to call back? Sales X-Ray remembers for you.",
-        "hi": "Call back का promise किया? Sales X-Ray आपके लिए याद रखता है.",
-        "mr": "Call back चं promise केलंय? Sales X-Ray तुमच्यासाठी लक्षात ठेवतो."
+        "en": "Promised to call back? Sales XRay remembers for you.",
+        "hi": "Call back का promise किया? Sales XRay आपके लिए याद रखता है.",
+        "mr": "Call back चं promise केलंय? Sales XRay तुमच्यासाठी लक्षात ठेवतो."
       },
       "latn": {
-        "hi": "Call back ka promise kiya? Sales X-Ray aapke liye yaad rakhta hai.",
-        "mr": "Call back cha promise kelay? Sales X-Ray tumchyasathi lakshat thevto."
+        "hi": "Call back ka promise kiya? Sales XRay aapke liye yaad rakhta hai.",
+        "mr": "Call back cha promise kelay? Sales XRay tumchyasathi lakshat thevto."
       }
     },
     "beats": ["row", "done-later", "remind-tile", "remind-what", "remind-save"]

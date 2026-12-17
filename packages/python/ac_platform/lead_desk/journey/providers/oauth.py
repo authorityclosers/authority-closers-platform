@@ -1,7 +1,7 @@
 """Connect an ad platform (LinkedIn, TikTok, Microsoft Advertising) to an organisation.
 
 The same shape as Continue with Meta and Google: a manager presses Connect, signs in at
-the platform and allows Sales Xray; the callback swaps the code for tokens, seals them
+the platform and allows Sales XRay; the callback swaps the code for tokens, seals them
 to the organisation (AES-GCM, ``AC_LEAD_DESK_TOKEN_KEY``) and keeps them in its Lead
 Desk settings under ``ad_connections``. Nothing here runs until the platform's app
 settings exist on the environment (``app()`` returns None and the card says the

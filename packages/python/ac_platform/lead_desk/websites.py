@@ -859,7 +859,7 @@ class SiteBook:
         fields = [
             FormField("Full name", f"Website test {stamp}", "name"),
             FormField("Email", f"website-test-{stamp}@example.com", "email"),
-            FormField("Message", "A test from the Websites card in Sales X-Ray.", "message"),
+            FormField("Message", "A test from the Websites card in Sales XRay.", "message"),
         ]
         attribution = {
             "utm_source": "sales-xray",
@@ -946,7 +946,7 @@ class Visit:
 def read_visit(body: Mapping[str, Any], origin: str | None) -> Visit:
     key = str(body.get("k") or "")
     if not KEY_PATTERN.fullmatch(key):
-        raise WebsiteError(401, "This website line has no Sales X-Ray key.")
+        raise WebsiteError(401, "This website line has no Sales XRay key.")
     url = body.get("u")
     host = normalise_host(url)
     if host is None:
@@ -972,7 +972,7 @@ async def _source_for(db: Any, key: str) -> LeadSource:
     if source is None or not (source.config or {}).get("website"):
         raise WebsiteError(401, "This website line's key isn't in use any more.")
     if not source.active:
-        raise WebsiteError(403, "Website leads are switched off in Sales X-Ray.")
+        raise WebsiteError(403, "Website leads are switched off in Sales XRay.")
     return source
 
 

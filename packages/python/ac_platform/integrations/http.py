@@ -1,4 +1,4 @@
-"""Settings -> Integrations on the Sales X-Ray account session (organisation owners, admins).
+"""Settings -> Integrations on the Sales XRay account session (organisation owners, admins).
 
 - GET  /v1/sales-xray/integrations                     keys, scopes, the API address
 - POST /v1/sales-xray/integrations/keys                a new key, shown once
@@ -124,7 +124,7 @@ def install_integrations_http(application: FastAPI, ctx: RouteContext) -> None:
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Use this Sales Xray page to continue.", headers=PRIVATE
+                    403, "Use this Sales XRay page to continue.", headers=PRIVATE
                 ) from None
         try:
             async with asynccontextmanager(ctx.require_actor if write else read_actor)(

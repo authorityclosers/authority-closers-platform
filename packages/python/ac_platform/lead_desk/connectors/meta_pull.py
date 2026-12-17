@@ -10,7 +10,7 @@ webhook and by pull is filed once. On production the pull is the safety net for 
 webhook Meta drops.
 
 About every six hours the pull also asks Meta whether the Page still sends its leads to
-Sales Xray, and subscribes it again when not: a lost webhook (another workspace that
+Sales XRay, and subscribes it again when not: a lost webhook (another workspace that
 switched off its copy of the Page, before 18 Nov 2026; a Page admin who removed the app)
 then costs one late lead, not a ten-minute wait on every lead.
 
@@ -115,7 +115,7 @@ def check_due(config: Mapping[str, Any], now: int) -> bool:
 
 
 async def keep_subscribed(config: Mapping[str, Any], graph: _Graph, cfg: meta.MetaConfig) -> bool:
-    """Subscribes the Page again when Meta no longer sends its leads to Sales Xray.
+    """Subscribes the Page again when Meta no longer sends its leads to Sales XRay.
 
     Returns whether it had to. Touches no database."""
     page_id = str(config.get("page_id") or "")

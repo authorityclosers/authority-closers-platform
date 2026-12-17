@@ -7,7 +7,7 @@ scripts/ask-dipak/import_dipak_docs.py (16 Nov 2026). The API, the MCP tools and
 lessons and search from it, so every surface teaches the same text; progress is stored only
 against these IDs, and a Next-call mission only where the question has a lesson. Drafts written
 for him (the app's drafts.json) are never in it, so never served. A lesson's report and coaching
-consistency lock is for Sales X-Ray's reports and is not part of the lesson served to sellers.
+consistency lock is for Sales XRay's reports and is not part of the lesson served to sellers.
 His internal coaching notes are not in it.
 
 Since migration 0157 (16 Nov 2026) the lessons served are the newest import in the database

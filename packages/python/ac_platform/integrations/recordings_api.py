@@ -216,7 +216,7 @@ class Recordings:
             raise ApiError(
                 409,
                 "seller_profile",
-                "This seller hasn't completed their contact profile in Sales X-Ray yet.",
+                "This seller hasn't completed their contact profile in Sales XRay yet.",
             ) from None
         return accepted
 
@@ -531,7 +531,7 @@ class Recordings:
                 self.organisation_key(reader)
                 return reader.key.tenant_id, reader.key.key_id, reader.key.acting_person_id
         if not self.settings.is_sales_xray_host(request.url.hostname):
-            raise ApiError(404, "not_here", "The Sales X-Ray API is not served here.")
+            raise ApiError(404, "not_here", "The Sales XRay API is not served here.")
         tokens = [value for name, value in queries if name == "token"]
         match = _TOKEN.fullmatch(tokens[0]) if len(tokens) == 1 == len(queries) else None
         if match is None:
@@ -709,7 +709,7 @@ def install_recordings_api(
             try:
                 require_safe_origin(request, settings, allow_missing_sales_xray_origin=True)
             except DomainError:
-                raise ApiError(403, "origin", "Use this Sales Xray page to continue.") from None
+                raise ApiError(403, "origin", "Use this Sales XRay page to continue.") from None
         try:
             async with asynccontextmanager(require_actor)(request) as auth:
                 actor = auth.resolved.actor

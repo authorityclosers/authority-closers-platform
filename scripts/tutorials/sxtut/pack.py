@@ -1,4 +1,4 @@
-"""Delivery of the v2 videos. `publish` lays out the "Sales X-Ray Videos" folder (owner, 25 Oct
+"""Delivery of the v2 videos. `publish` lays out the "Sales XRay Videos" folder (owner, 25 Oct
 2026: one numbering 1-11 from videos-v2.json, a phone-video folder per language, the wide cuts and
 the editable files apart, a start-here sheet). `export` is the earlier dated pack (orchestrator,
 25 Oct 2026: tester videos "everything editable and with voice-over, in our folders"):
@@ -27,7 +27,7 @@ FOLDER = {"en": "English", "hi": "Hindi", "mr": "Marathi"}
 CUT = {"reel": "9x16", "youtube": "16x9"}
 
 
-README = """Sales X-Ray how-to videos: editable pack
+README = """Sales XRay how-to videos: editable pack
 
 English/, Hindi/, Marathi/
     One folder per video. Inside:
@@ -43,7 +43,7 @@ Project files/<id>/
     cues/                      each cut's timeline (item, in, out, voice in, line)
 Index                          one row per video file: language, format, length, link, what it shows
 
-Screens come from Sales X-Ray's review fixtures with made-up people and companies. Steps that only
+Screens come from Sales XRay's review fixtures with made-up people and companies. Steps that only
 a real phone shows (Google Play, Android prompts) are drawn as step cards until phone recordings
 replace them. Rebuild: scripts/tutorials/tutorials.py v2 build <id> on ac (README there, section
 v2).
@@ -191,7 +191,7 @@ def video_name(n: int, title: str) -> str:
 def publish(
     repo: Path, root: Path, out: Path, catalogue: dict, boards: dict, langs: list[str]
 ) -> dict:
-    """The "Sales X-Ray Videos" folder (owner, 25 Oct 2026: one numbering, simple folders, a
+    """The "Sales XRay Videos" folder (owner, 25 Oct 2026: one numbering, simple folders, a
     start-here sheet): each language's phone (9:16) videos at the top, the 16:9 cuts under
     "YouTube (wide)", scripts, subtitles, voice lines and project files under "Editable files".
     Returns (and writes as manifest.json) what the start-here sheet lists. Copies from the

@@ -96,7 +96,7 @@ def test_what_one_event_says() -> None:
     }
     tt = tiktok.body({**who, "lead_id": "7300000000000000001"}, event_name="Booked", at=AT)
     assert tt["event"] == "Booked" and tt["event_time"] == int(AT.timestamp())
-    assert tt["lead"] == {"lead_id": "7300000000000000001", "lead_event_source": "Sales Xray"}
+    assert tt["lead"] == {"lead_id": "7300000000000000001", "lead_event_source": "Sales XRay"}
 
 
 def test_each_platforms_answers() -> None:

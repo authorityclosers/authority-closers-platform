@@ -1,6 +1,6 @@
-"""Sales X-Ray Play testers over HTTP (owner, 13 Nov 2026).
+"""Sales XRay Play testers over HTTP (owner, 13 Nov 2026).
 
-The person, signed in on a Sales X-Ray address (/testers):
+The person, signed in on a Sales XRay address (/testers):
 
 GET  /v1/sales-xray/testers/me
     Where they stand: none, waiting, approved (being added to the group), ready (in the
@@ -8,7 +8,7 @@ GET  /v1/sales-xray/testers/me
 POST /v1/sales-xray/testers/me   {phone_model, role, business}
     Joins the waitlist with the Google account they signed in with. Once only.
 
-The team, in Admin -> Testers (Admin host, the AC operations workspace, a Sales X-Ray
+The team, in Admin -> Testers (Admin host, the AC operations workspace, a Sales XRay
 control account, as Bugs):
 
 GET  /v1/admin/testers

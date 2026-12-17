@@ -84,7 +84,7 @@ export function getDefaultCommandPaletteItems(
     },
     {
       id: "nav-sales-xray",
-      label: "Sales Xray",
+      label: "Sales XRay",
       description: "Open the conversation workspace",
       href: ROUTES.salesXray,
       icon: <MessagesSquare size={18} aria-hidden="true" />,

@@ -408,7 +408,7 @@ async def _editable_person(ctx: Ctx, person_id: UUID) -> Person:
         raise ActionError(
             403,
             "shared_person",
-            "This person is also in another organisation; ask Sales X-Ray support to change it.",
+            "This person is also in another organisation; ask Sales XRay support to change it.",
         )
     return person
 

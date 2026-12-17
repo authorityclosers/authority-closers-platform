@@ -88,9 +88,9 @@ def test_each_side_is_told_what_changed() -> None:
     assert new.variables["organisation_name"] == "Fictional Homes"
     assert new.variables["former_owner_name"] == "Asha"  # no display name: the first name
     new_mail, former_mail = render_email(new), render_email(former)
-    assert new_mail.subject == "You are now the owner of Fictional Homes on Sales Xray"
+    assert new_mail.subject == "You are now the owner of Fictional Homes on Sales XRay"
     assert "Asha made you the owner" in new_mail.text and "Asha is now an admin" in new_mail.text
-    assert former_mail.subject == "Rahul Example is now the owner of Fictional Homes on Sales Xray"
+    assert former_mail.subject == "Rahul Example is now the owner of Fictional Homes on Sales XRay"
     assert "You are now an admin there" in former_mail.text
     assert "25 Oct 2026 at 12:30 UTC" in former_mail.text
     assert "admin@authorityclosers.com" in former_mail.html

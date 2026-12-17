@@ -1,4 +1,4 @@
-"""PostgreSQL proof for the Sales Xray Google full-acknowledgement route."""
+"""PostgreSQL proof for the Sales XRay Google full-acknowledgement route."""
 
 from __future__ import annotations
 

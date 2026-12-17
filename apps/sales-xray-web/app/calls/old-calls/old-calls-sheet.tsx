@@ -403,12 +403,12 @@ export function OldCallsSheet({
               {phase === "old_app"
                 ? "Update the app to find old calls"
                 : phase === "no_app"
-                  ? "Open Sales X-Ray on your Android phone"
+                  ? "Open Sales XRay on your Android phone"
                   : "We couldn't look this time"}
             </h2>
             <p className={styles.note}>
               {phase === "old_app"
-                ? "This version can't look through older recordings. Update Sales X-Ray from Google Play, then try again."
+                ? "This version can't look through older recordings. Update Sales XRay from Google Play, then try again."
                 : phase === "no_app"
                   ? "Your phone keeps the recordings, so the look runs in the phone app."
                   : "Check your connection and try again."}

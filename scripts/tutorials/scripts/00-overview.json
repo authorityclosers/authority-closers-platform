@@ -1,9 +1,9 @@
 {
   "id": "00-overview",
   "number": "00",
-  "title": "Sales X-Ray: the full tour",
+  "title": "Sales XRay: the full tour",
   "kicker": "Start here",
-  "end_headline": "Welcome to Sales X-Ray.",
+  "end_headline": "Welcome to Sales XRay.",
   "next": "Install the Android app",
   "segments": [
     {
@@ -11,31 +11,31 @@
       "device": "card",
       "en": {
         "say": [
-          "Welcome to Sales X-Ray.",
+          "Welcome to Sales XRay.",
           "It's the sales CRM that records your calls, reads them like a top sales coach, and tells you what to do next.",
           "Here's the full tour."
         ]
       },
       "hi": {
         "say": [
-          "Sales X-Ray में आपका welcome है.",
+          "Sales XRay में आपका welcome है.",
           "ये एक sales CRM है, जो आपके calls record करता है, उन्हें एक top sales coach की तरह समझता है, और बताता है कि आगे क्या करना है.",
           "चलिए, पूरा tour करते हैं."
         ],
         "caption": [
-          "Sales X-Ray mein aapka welcome hai.",
+          "Sales XRay mein aapka welcome hai.",
           "Yeh ek sales CRM hai, jo aapke calls record karta hai, unhe ek top sales coach ki tarah samajhta hai, aur batata hai ki aage kya karna hai.",
           "Chaliye, poora tour karte hain."
         ]
       },
       "mr": {
         "say": [
-          "Sales X-Ray मध्ये तुमचं स्वागत.",
+          "Sales XRay मध्ये तुमचं स्वागत.",
           "हा एक sales CRM आहे, जो तुमचे calls record करतो, ते एका top sales coach सारखे समजून घेतो, आणि पुढे काय करायचं ते सांगतो.",
           "चला, पूर्ण tour करूया."
         ],
         "caption": [
-          "Sales X-Ray madhye tumcha swagat.",
+          "Sales XRay madhye tumcha swagat.",
           "Ha ek sales CRM aahe, jo tumche calls record karto, te eka top sales coach sarkhe samjun gheto, aani pudhe kay karaycha te sangto.",
           "Chala, poorna tour karuya."
         ]
@@ -605,27 +605,27 @@
       "device": "end",
       "en": {
         "say": [
-          "That's Sales X-Ray.",
+          "That's Sales XRay.",
           "Watch the short tutorials for each step. Happy selling!"
         ]
       },
       "hi": {
         "say": [
-          "तो ये है Sales X-Ray.",
+          "तो ये है Sales XRay.",
           "हर step के लिए छोटे tutorials देखिए. Happy selling!"
         ],
         "caption": [
-          "Toh yeh hai Sales X-Ray.",
+          "Toh yeh hai Sales XRay.",
           "Har step ke liye chhote tutorials dekhiye. Happy selling!"
         ]
       },
       "mr": {
         "say": [
-          "तर हा आहे Sales X-Ray.",
+          "तर हा आहे Sales XRay.",
           "प्रत्येक step साठी छोटे tutorials बघा. Happy selling!"
         ],
         "caption": [
-          "Tar ha aahe Sales X-Ray.",
+          "Tar ha aahe Sales XRay.",
           "Pratyek step sathi chhote tutorials bagha. Happy selling!"
         ]
       }

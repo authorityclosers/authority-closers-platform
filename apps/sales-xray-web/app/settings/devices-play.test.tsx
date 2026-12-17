@@ -77,7 +77,7 @@ it("links to no APK inside the Google Play app", async () => {
   await act(async () => root.render(<SettingsSectionView id="devices" />));
   expect(apkLinks()).toEqual([]);
   expect(host.textContent).toContain(
-    "You're using Sales X-Ray from Google Play. Updates come from Google Play.",
+    "You're using Sales XRay from Google Play. Updates come from Google Play.",
   );
   // Phone setup is on the same screen inside the app (phone-panel.test.tsx).
 });

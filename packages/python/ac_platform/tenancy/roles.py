@@ -4,7 +4,7 @@ Owner, 25 Oct 2026: "only two options that is admin and member, there are many r
 businesses need and this admin is not to be made to all" (design:
 docs/product/roles-owner-profile-pulse.md, section 1).
 
-Every Sales X-Ray organisation check that named owner or admin asks this map (Roles A,
+Every Sales XRay organisation check that named owner or admin asks this map (Roles A,
 with exactly the answers of the time). Roles B (migration 0136) adds three roles by giving
 them capabilities here:
 

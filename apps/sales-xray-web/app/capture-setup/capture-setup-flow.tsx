@@ -215,7 +215,7 @@ function ProfileStep({
       icon={UserRound}
       title="Your name and phone"
       titleId={titleId}
-      line="Your team sees who made each call, and Sales X-Ray uploads calls only for a seller with a name and phone number."
+      line="Your team sees who made each call, and Sales XRay uploads calls only for a seller with a name and phone number."
       actions={
         <Button
           data-sx-feature="capture_setup_flow_save"
@@ -279,7 +279,7 @@ function ProfileStep({
 
 /** What is captured and why, in plain words, around the owner's sealed sentence. */
 const CAPTURES = [
-  "Sales X-Ray checks the recordings folder you choose, also when the app is closed.",
+  "Sales XRay checks the recordings folder you choose, also when the app is closed.",
   "It uploads only calls with your leads: the lead's number and the call's time must match. Other calls and files stay on your phone.",
   "You get 60 seconds to Undo each upload.",
   `Each call is analysed for its report, at your organisation's AI setting. Audio is encrypted and can be deleted from ${CALLS_PAGE_NAME}.`,
@@ -330,7 +330,7 @@ function ConsentStep({
         icon={ShieldCheck}
         title="Your calls in your own workspace"
         titleId={titleId}
-        line="Calls upload by themselves in an organisation's workspace. Here, Sales X-Ray finds each lead call's recording on this phone, and you choose to upload it."
+        line="Calls upload by themselves in an organisation's workspace. Here, Sales XRay finds each lead call's recording on this phone, and you choose to upload it."
         actions={
           <Button
             data-sx-feature="setup_consent_continue"
@@ -386,7 +386,7 @@ function ConsentStep({
   return (
     <Screen
       icon={ShieldCheck}
-      title="What Sales X-Ray captures"
+      title="What Sales XRay captures"
       titleId={titleId}
       line="So every call with a lead gets its report, without you uploading it."
       actions={
@@ -886,7 +886,7 @@ function BackgroundStep({
     return (
       <Screen
         icon={BatteryCharging}
-        title="Let Sales X-Ray run in the background"
+        title="Let Sales XRay run in the background"
         titleId={titleId}
         line={
           facts.family === "xiaomi"
@@ -945,7 +945,7 @@ function BackgroundStep({
       icon={Power}
       title="Turn on Autostart"
       titleId={titleId}
-      line={`${BRAND[facts.family] ?? "Your"} phones stop apps after a restart unless Autostart is on. Switch Sales X-Ray on, then come back.`}
+      line={`${BRAND[facts.family] ?? "Your"} phones stop apps after a restart unless Autostart is on. Switch Sales XRay on, then come back.`}
       actions={
         <>
           <Button
@@ -1206,14 +1206,14 @@ function DoneStep({
             [
               "Test recording found",
               recordingProven(facts),
-              "Not yet. Call anyone for 10 seconds from your Phone app: Sales X-Ray finds the recording by itself.",
+              "Not yet. Call anyone for 10 seconds from your Phone app: Sales XRay finds the recording by itself.",
             ],
           ] as [string, boolean, string][])
         : []),
     [
       "Runs in the background",
       facts.battery && (!facts.autostartNeeded || facts.autostart),
-      "Not yet. Calls upload when you open Sales X-Ray.",
+      "Not yet. Calls upload when you open Sales XRay.",
     ],
     ...(personal
       ? []
@@ -1240,9 +1240,9 @@ function DoneStep({
       line={
         stuck
           ? facts.privateDialler
-            ? "Your Phone app keeps call recordings to itself, so none reach Sales X-Ray yet."
+            ? "Your Phone app keeps call recordings to itself, so none reach Sales XRay yet."
             : !facts.folderPicked
-              ? "No recordings folder is chosen, so no call's recording reaches Sales X-Ray yet."
+              ? "No recordings folder is chosen, so no call's recording reaches Sales XRay yet."
               : facts.recorderOff
                 ? "Call recording is off in your Phone app, so calls aren't saved yet."
                 : "No call recording was found yet. A 10-second test call checks it."
@@ -1344,23 +1344,23 @@ export function phoneStepWords(
   if (!inApp)
     return {
       title: "Now finish on your phone",
-      line: "Calls are captured on the phone you call from. Open Sales X-Ray there to choose the recordings folder, let it run in the background and turn uploads on.",
-      play: "Get Sales X-Ray on Google Play",
+      line: "Calls are captured on the phone you call from. Open Sales XRay there to choose the recordings folder, let it run in the background and turn uploads on.",
+      play: "Get Sales XRay on Google Play",
     };
   if (!status)
     return {
       title: "Your phone didn't answer in time",
-      line: "Sales X-Ray couldn't check this phone just now. Close this and tap Fix recording again in a moment.",
+      line: "Sales XRay couldn't check this phone just now. Close this and tap Fix recording again in a moment.",
       play: null,
     };
   if (!status.folderPickSupported)
     return {
       title: "This phone can't share recordings",
-      line: "This phone's Android version is too old for Sales X-Ray to read call recordings. Calls are still logged.",
+      line: "This phone's Android version is too old for Sales XRay to read call recordings. Calls are still logged.",
       play: null,
     };
   return {
-    title: "Update Sales X-Ray",
+    title: "Update Sales XRay",
     line: "This version can't upload calls by itself. Update it from Google Play, then open it again.",
     play: "Update on Google Play",
   };

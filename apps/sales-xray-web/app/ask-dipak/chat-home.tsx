@@ -288,7 +288,7 @@ export function ChatHome({
     const fit = () => {
       const viewport = window.visualViewport;
       const navigation = document
-        .querySelector('nav[aria-label="Mobile Sales Xray navigation"]')
+        .querySelector('nav[aria-label="Mobile Sales XRay navigation"]')
         ?.getBoundingClientRect();
       const bottom = Math.min(
         panel?.getBoundingClientRect().bottom ?? innerHeight,

@@ -55,7 +55,7 @@ export function recordingPickWords(
     };
   return {
     label: "Add the recording",
-    sub: "Pick the call your phone just recorded. Sales X-Ray analyses it and puts its Report here.",
+    sub: "Pick the call your phone just recorded. Sales XRay analyses it and puts its Report here.",
   };
 }
 

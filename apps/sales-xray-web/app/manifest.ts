@@ -5,8 +5,8 @@ export const dynamic = "force-static";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Sales X-Ray",
-    short_name: "Sales X-Ray",
+    name: "Sales XRay",
+    short_name: "Sales XRay",
     description: "Calls, leads and AI coaching for Indian sales teams.",
     start_url: "/",
     display: "standalone",

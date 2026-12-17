@@ -947,7 +947,7 @@ describe("library read failures", () => {
     await flush();
     expect(host.textContent).toContain("Your calls didn't load");
     expect(host.textContent).toContain(
-      "Sales X-Ray couldn't fetch them just now. Try again in a minute.",
+      "Sales XRay couldn't fetch them just now. Try again in a minute.",
     );
     expect(host.textContent).not.toContain("Check your connection");
     expect(notify).not.toHaveBeenCalled();

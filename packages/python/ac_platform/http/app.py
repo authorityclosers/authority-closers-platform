@@ -94,7 +94,7 @@ def _google_provider_from_settings(settings: Settings) -> OAuthIdentityProvider:
 
 
 def _extra_sign_in_providers(settings: Settings) -> dict[str, OAuthIdentityProvider]:
-    """Facebook, Apple and Pulse for Sales Xray, each only once all its settings exist.
+    """Facebook, Apple and Pulse for Sales XRay, each only once all its settings exist.
 
     A provider whose settings are present but invalid stays off with a log line;
     it never stops the API from starting.

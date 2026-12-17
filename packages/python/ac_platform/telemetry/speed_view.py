@@ -2,7 +2,7 @@
 the worst processors this app might be slow... show things in the most beautiful, presentable
 way").
 
-How fast Sales X-Ray is on people's own phones, in the order the speed study found matters:
+How fast Sales XRay is on people's own phones, in the order the speed study found matters:
 
 - Frames on Android: the share of frames slower than a refresh, and frozen ones, per app version
   and phone model (the strongest "it feels slow on my phone" signal).

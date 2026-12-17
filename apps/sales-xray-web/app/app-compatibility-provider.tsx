@@ -36,7 +36,7 @@ export function FeatureGate({
 export const PLAY_LISTING =
   "https://play.google.com/store/apps/details?id=com.authorityclosers.salesxray";
 const REMINDER_KEY = "sx-app-update-remind-after";
-const NAME = "Sales X-Ray";
+const NAME = "Sales XRay";
 
 /** The product's name never splits at its hyphen (orchestrator, 29 Oct 2026). */
 function withName(text: string): ReactNode {

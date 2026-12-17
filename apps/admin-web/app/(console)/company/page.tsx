@@ -76,8 +76,8 @@ export default async function CompanyPage({
         <Panel title="No organisations">
           <Empty
             icon={BarChart3}
-            title="No organisation is served by Sales Xray yet"
-            text="Once an organisation has Sales Xray, its calls appear here, combined, as its owners see them."
+            title="No organisation is served by Sales XRay yet"
+            text="Once an organisation has Sales XRay, its calls appear here, combined, as its owners see them."
           />
         </Panel>
       </Page>

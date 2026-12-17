@@ -2,7 +2,7 @@
 
 - A manager adds a file with a label ("Price list", "Project brochure"). It is checked by
   its first bytes (a real PDF, JPEG, PNG or MP4, never what the name or the browser says),
-  kept once in the environment's private Sales X-Ray store (``whatsapp-media/<id>``, written
+  kept once in the environment's private Sales XRay store (``whatsapp-media/<id>``, written
   once, read back only when its SHA-256 matches) and never changed; a file no longer wanted
   is archived (kept for the messages that carried it).
 - Meta needs its own copy per number. ``meta_id`` uploads it on first use and again after
@@ -73,7 +73,7 @@ def clean_filename(name: str | None, ending: str) -> str:
 
 
 class MediaStore:
-    """One private folder of WhatsApp files under the environment's Sales X-Ray store.
+    """One private folder of WhatsApp files under the environment's Sales XRay store.
     Names come from the file's id, never from a request."""
 
     def __init__(self, storage_root: str | os.PathLike[str] | None) -> None:

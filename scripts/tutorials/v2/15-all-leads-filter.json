@@ -8,12 +8,12 @@
     "mr": "All leads: filter, sort aani saved views"
   },
   "description": {
-    "en": "All leads in Sales X-Ray: a list that loads as you scroll, Filter and sort by follow-up, last contact or name, filter chips, saved Views, and Select to act on many leads at once.",
-    "hi": "Sales X-Ray mein All leads: scroll karte hi load hone wali list, follow-up, last contact ya naam se Filter aur sort, filter chips, saved Views, aur Select se ek saath kai leads pe kaam.",
-    "mr": "Sales X-Ray madhle All leads: scroll karta load honari list, follow-up, last contact kinva naavane Filter aani sort, filter chips, saved Views, aani Select ne ekdam anek leads var kaam."
+    "en": "All leads in Sales XRay: a list that loads as you scroll, Filter and sort by follow-up, last contact or name, filter chips, saved Views, and Select to act on many leads at once.",
+    "hi": "Sales XRay mein All leads: scroll karte hi load hone wali list, follow-up, last contact ya naam se Filter aur sort, filter chips, saved Views, aur Select se ek saath kai leads pe kaam.",
+    "mr": "Sales XRay madhle All leads: scroll karta load honari list, follow-up, last contact kinva naavane Filter aani sort, filter chips, saved Views, aani Select ne ekdam anek leads var kaam."
   },
   "tags": [
-    "Sales X-Ray",
+    "Sales XRay",
     "lead management",
     "sales CRM India",
     "Hindi",
@@ -23,7 +23,7 @@
     "bulk actions"
   ],
   "names": {
-    "Sales Xray": "Sales X-Ray",
+    "Sales XRay": "Sales XRay",
     "[the owner's one-line reason]": "a quick partnership idea",
     "Can I show you in 10 minutes how": "Can I quickly show you how"
   },

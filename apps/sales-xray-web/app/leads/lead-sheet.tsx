@@ -2697,7 +2697,7 @@ export function LeadTimeline({
           {
             key: "added",
             icon: CalendarPlus,
-            label: "Added to Sales X-Ray",
+            label: "Added to Sales XRay",
             at: lead.created_at,
           },
           {
@@ -2763,7 +2763,7 @@ export function eventText(event: LeadEvent): {
   // is"). No person: the app did it (the lead rules, a website form, an import
   // or a connected app); a person whose name we can't read: a teammate.
   const who =
-    event.actor_name ?? (event.actor_person_id ? "A teammate" : "Sales X-Ray");
+    event.actor_name ?? (event.actor_person_id ? "A teammate" : "Sales XRay");
   switch (event.kind) {
     case "captured":
       return { title: `Came in from ${event.source_label ?? "a source"}` };
@@ -4088,7 +4088,7 @@ function RecordingUpload({
         <>
           <p className={styles.recordWarn}>
             Your phone hides its call recordings. Allow All files access so
-            Sales X-Ray can find this call&apos;s recording.
+            Sales XRay can find this call&apos;s recording.
           </p>
           <div className={styles.row}>
             <Button onClick={() => void setupOpen("allFiles")}>
@@ -5898,7 +5898,7 @@ export function LeadCard({
       ) : null}
       {permits ? (
         <section className={styles.permits} aria-label="Allow calling">
-          <h3>Call from Sales X-Ray</h3>
+          <h3>Call from Sales XRay</h3>
           <p>Your phone asks you to allow three things, once:</p>
           <ul>
             <li>

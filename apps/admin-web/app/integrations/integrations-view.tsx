@@ -327,7 +327,7 @@ export function IntegrationsView({ data }: { data: Integrations }) {
           <Empty
             icon={Plug}
             title="No integrations yet"
-            text="When an organisation makes an API key, adds a webhook or connects an app in Sales Xray (Settings → Integrations), it shows here."
+            text="When an organisation makes an API key, adds a webhook or connects an app in Sales XRay (Settings → Integrations), it shows here."
           />
         </Panel>
       )}

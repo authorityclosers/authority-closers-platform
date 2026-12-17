@@ -589,7 +589,7 @@ function WebhookForm({
     >
       <Field
         label="Your app's address"
-        hint="Sales X-Ray sends a signed POST here for each event."
+        hint="Sales XRay sends a signed POST here for each event."
         error={error}
         wide
       >
@@ -776,7 +776,7 @@ function WebhookSection({
       title="Webhook"
       info={
         <p>
-          Sales X-Ray sends a signed POST to your app for each event you pick,
+          Sales XRay sends a signed POST to your app for each event you pick,
           such as a new lead or a finished call analysis. Check each one with
           the signing secret.
         </p>
@@ -911,7 +911,7 @@ function WebhookSection({
         data-sx-feature="org_integrations_turn_off_the_webhook_dialog"
         open={confirmOff}
         title="Turn off the webhook?"
-        description="Sales X-Ray stops sending events. Events not yet sent are dropped."
+        description="Sales XRay stops sending events. Events not yet sent are dropped."
         onClose={() => setConfirmOff(false)}
         actions={
           <>
@@ -1016,8 +1016,8 @@ function HandoverSection({
       title="Hand-over to your app"
       info={
         <p>
-          When a lead is won, Sales X-Ray sends it to your own customer app:
-          name and phone always, and the other parts you tick.
+          When a lead is won, Sales XRay sends it to your own customer app: name
+          and phone always, and the other parts you tick.
         </p>
       }
     >
@@ -1025,7 +1025,7 @@ function HandoverSection({
         <div className={`${styles.form} ${styles.inset}`}>
           <Field
             label="Your app's address"
-            hint={`Sales X-Ray calls ${menu.path} on it.`}
+            hint={`Sales XRay calls ${menu.path} on it.`}
             error={error}
             wide
           >
@@ -1043,7 +1043,7 @@ function HandoverSection({
             hint={
               current
                 ? "Leave empty to keep the current key."
-                : "Paste the key your app issued for Sales X-Ray. It is kept sealed and never shown again."
+                : "Paste the key your app issued for Sales XRay. It is kept sealed and never shown again."
             }
           >
             <input

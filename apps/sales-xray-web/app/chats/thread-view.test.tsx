@@ -362,7 +362,7 @@ it.each([
   },
 );
 
-it("shows photos, voice notes and files through Sales X-Ray, never Meta's link", async () => {
+it("shows photos, voice notes and files through Sales XRay, never Meta's link", async () => {
   socialMessages = [
     ...socialMessages,
     {

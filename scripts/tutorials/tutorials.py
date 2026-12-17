@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sales X-Ray tutorial pipeline (see README.md in this folder).
+"""Sales XRay tutorial pipeline (see README.md in this folder).
 
     tutorials.py lint             check every script line and title against the owner rules
     tutorials.py quota            ElevenLabs plan and characters left (needs the key)
@@ -421,7 +421,7 @@ def cmd_pack(args: argparse.Namespace) -> int:
             shutil.copyfile(HERE / "pack" / readme, out / part / "README.md")
     listed = {t["id"]: t for t in load("tutorials.json")["tutorials"]}
     done = sorted(p.name for p in (out / "A-narrated").glob("*") if p.is_dir())
-    lines = ["# Sales X-Ray tutorials, " + out.name, ""]
+    lines = ["# Sales XRay tutorials, " + out.name, ""]
     lines += [f"- {listed[i]['title'] if i in listed else i} (`{i}`)" for i in done]
     (out / "INDEX.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"pack: {len(done)} tutorial(s) in {out}")

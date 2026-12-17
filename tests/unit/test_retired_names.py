@@ -1,6 +1,6 @@
 """Owner order, 5 Dec 2026: a retired sister-product code name never returns to this repository.
 
-The name has no meaning in our code. Features keep their Sales X-Ray names. The name is spelled
+The name has no meaning in our code. Features keep their Sales XRay names. The name is spelled
 here by code points so this guard does not trip on itself. Devanagari words are not affected.
 """
 
@@ -52,7 +52,7 @@ def test_no_retired_name_in_text() -> None:
             continue  # binary
         if RETIRED.encode() in data.lower():
             bad.append(rel)
-    assert not bad, f"retired name in file text (use the Sales X-Ray feature name): {bad[:20]}"
+    assert not bad, f"retired name in file text (use the Sales XRay feature name): {bad[:20]}"
 
 
 def test_no_retired_name_in_branch() -> None:

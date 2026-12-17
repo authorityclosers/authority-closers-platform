@@ -87,7 +87,7 @@ def test_the_person_is_told_the_account_is_closed_and_how_to_stop_it() -> None:
     assert message.communication_class == "verification_security"
     assert message.variables["action_link"].endswith("/data-deletion")
     rendered = render_email(message)
-    assert rendered.subject == "Your Sales X-Ray account is closed"
+    assert rendered.subject == "Your Sales XRay account is closed"
     assert "23 Oct 2026 at 15:05 UTC" in rendered.text
     assert "within 2 days" in rendered.text
     assert "admin@authorityclosers.com" in rendered.text

@@ -564,7 +564,7 @@ def install_platform_organisations_http(
         owners: list[Person] = [found.person] if found.person is not None and proven else []
         if len(owners) != 1:
             raise DomainError(
-                "The owner needs a Sales X-Ray account with a verified e-mail first: "
+                "The owner needs a Sales XRay account with a verified e-mail first: "
                 "ask them to sign up, then try again."
             )
         result = await OrganisationService(

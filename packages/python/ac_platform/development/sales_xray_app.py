@@ -15,7 +15,7 @@ from starlette.staticfiles import StaticFiles
 
 from ac_platform.http.conversation import install_conversation_http
 
-app = FastAPI(title="Sales Xray synthetic development API", docs_url=None, redoc_url=None)
+app = FastAPI(title="Sales XRay synthetic development API", docs_url=None, redoc_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 install_conversation_http(app)
 
@@ -35,5 +35,5 @@ if os.environ.get("AC_SALES_XRAY_STATIC_PREVIEW") == "1":
     # Fixed build artifact only. Never mount a user directory or the source recording.
     exported = Path(__file__).resolve().parents[4] / "apps" / "sales-xray-web" / "out"
     if not (exported / "index.html").is_file() or exported.is_symlink():
-        raise RuntimeError("Build the Sales Xray static preview artifact first.")
+        raise RuntimeError("Build the Sales XRay static preview artifact first.")
     app.mount("/", StaticFiles(directory=exported, html=True), name="sales-xray-local-preview")

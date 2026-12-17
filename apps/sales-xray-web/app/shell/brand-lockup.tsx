@@ -46,7 +46,7 @@ export function BrandLockup({
       className={`${styles.brand}${markOnly ? ` ${styles.markOnly}` : ""}`}
       href={href}
       prefetch={prefetch}
-      aria-label="Sales X-Ray home"
+      aria-label="Sales XRay home"
     >
       <BrandMark markOnly={markOnly} />
     </Link>

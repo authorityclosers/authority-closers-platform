@@ -13,7 +13,7 @@ import { useSyncExternalStore } from "react";
 import styles from "./leads.module.css";
 import { inPhoneApp } from "./native-phone";
 
-export const IN_APP_CALL = "Call from Sales X-Ray";
+export const IN_APP_CALL = "Call from Sales XRay";
 export const IN_APP_CALL_HINT =
   "Calls made here are logged, with their recording.";
 

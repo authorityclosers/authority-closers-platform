@@ -1,4 +1,4 @@
-"""Chromium enforces the exact Sales X-Ray edge CSP on Google's file picker, with no external
+"""Chromium enforces the exact Sales XRay edge CSP on Google's file picker, with no external
 egress (Sheets and Drive, slice 1, 27 Oct 2026).
 
 The local HTTP server emits the policy read from the actual Caddy route. Synthetic bodies

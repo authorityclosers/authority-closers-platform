@@ -1,5 +1,5 @@
 """Google Sheets and Drive, slice 1 (lead_desk/connectors/google_files.py): drive.file only,
-the calls Sales X-Ray makes, and the plain words when Google says no. Google is faked."""
+the calls Sales XRay makes, and the plain words when Google says no. Google is faked."""
 
 from __future__ import annotations
 
@@ -145,7 +145,7 @@ def test_the_copy_is_a_sheet_in_its_folder_with_headings_then_rows() -> None:
 
     client = files(handler)
     folder = asyncio.run(client.folder("a", "Sales X-Ray · Fictional"))
-    sheet = asyncio.run(client.copy_sheet("a", "Sales X-Ray leads · Fictional", folder))
+    sheet = asyncio.run(client.copy_sheet("a", "Sales XRay leads · Fictional", folder))
     asyncio.run(client.append("a", "sheet-1", [["1"], ["2"]]))
     assert (folder, sheet) == ("folder-1", ("sheet-1", "https://s.test/1"))
     assert calls[1][2]["parents"] == ["folder-1"]

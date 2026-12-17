@@ -89,7 +89,7 @@ const inSheet = (name: string) =>
 it("shows your switch and the notice's words; only managers get the workspace's", async () => {
   await render();
   expect(switches().map((item) => item.getAttribute("aria-label"))).toEqual([
-    "Help improve Sales X-Ray",
+    "Help improve Sales XRay",
   ]);
   expect(host.textContent).toContain(
     "Sales X-Ray records how its app is used.",
@@ -103,7 +103,7 @@ it("shows your switch and the notice's words; only managers get the workspace's"
   });
   await render();
   expect(switches().map((item) => item.getAttribute("aria-label"))).toEqual([
-    "Help improve Sales X-Ray",
+    "Help improve Sales XRay",
     "Usage analytics for this workspace",
   ]);
 });

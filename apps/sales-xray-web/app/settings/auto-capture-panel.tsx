@@ -58,7 +58,7 @@ export function AutoCapturePanel({
           tone: "error",
           title: "Complete your profile first",
           message:
-            "Sales Xray uploads calls only once your profile has your name and phone number.",
+            "Sales XRay uploads calls only once your profile has your name and phone number.",
         });
       } else
         notify({

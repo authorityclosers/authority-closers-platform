@@ -1,4 +1,4 @@
-"""Pulse routes on Sales X-Ray (contract docs/architecture/pulse-identity-contract.md).
+"""Pulse routes on Sales XRay (contract docs/architecture/pulse-identity-contract.md).
 
 Organisation -> Connections -> Pulse (an active owner or admin of the selected
 organisation, checked against the live membership on every request):
@@ -144,7 +144,7 @@ def install_pulse_http(
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Use this Sales Xray page to continue.", headers=PRIVATE
+                    403, "Use this Sales XRay page to continue.", headers=PRIVATE
                 ) from None
         try:
             async with asynccontextmanager(ctx.require_actor if write else read_actor)(

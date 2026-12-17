@@ -597,7 +597,7 @@ export function buildReportDocument(doc: ReportDoc) {
   );
 
   return new Document({
-    creator: "Sales X-Ray",
+    creator: "Sales XRay",
     title: doc.title,
     description: DOCUMENT.kicker,
     styles: {
@@ -664,10 +664,10 @@ export async function createReportDocx(
   return buildReportDocx(reportDocumentModel(data, people));
 }
 
-export function reportDocxFilename(title = "Sales X-Ray call") {
+export function reportDocxFilename(title = "Sales XRay call") {
   const safe =
     title.replace(/[\u0000-\u001f<>:"/\\|?*]/g, " ").trim() ||
-    "Sales X-Ray call";
+    "Sales XRay call";
   return `${safe} – ${DOCUMENT.fileName}.docx`;
 }
 

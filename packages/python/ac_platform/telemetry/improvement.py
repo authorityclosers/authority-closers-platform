@@ -1,4 +1,4 @@
-"""The improvement loop over Sales X-Ray telemetry (owner, 24 Oct 2026: "where is the
+"""The improvement loop over Sales XRay telemetry (owner, 24 Oct 2026: "where is the
 telemetry data of each device ... I want it to be nicely visualised and presented and more
 importantly use in our recursive improvement pipeline each new update we improve the app
 using that data").
@@ -137,7 +137,7 @@ OWNERS: Mapping[str, str] = {
     "org_person": "Organisations",
     "android_app": "Android app",
 }
-DEFAULT_OWNER = "Sales X-Ray web"
+DEFAULT_OWNER = "Sales XRay web"
 SEVERITY_WORDS: Mapping[int, str] = {1: "Minor", 2: "Moderate", 3: "Serious", 4: "Critical"}
 
 

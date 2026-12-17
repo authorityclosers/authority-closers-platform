@@ -1,4 +1,4 @@
-"""Additive registration: Sales X-Ray Play testers, /testers and Admin -> Testers
+"""Additive registration: Sales XRay Play testers, /testers and Admin -> Testers
 (testers/http.py)."""
 
 from fastapi import FastAPI

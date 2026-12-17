@@ -90,7 +90,7 @@ it("skips all dashboard reads for guests and uses the existing sign-in action", 
   // Signed out, this is the public landing ("/" redirects here): the site's
   // footer stays. Signed-in pages never show it (owner, 10 Oct).
   const policyLinks = host.querySelectorAll<HTMLAnchorElement>(
-    'nav[aria-label="Sales Xray policy pages"] a',
+    'nav[aria-label="Sales XRay policy pages"] a',
   );
   expect([...policyLinks].map((link) => link.getAttribute("href"))).toEqual([
     "/pricing",
@@ -110,7 +110,7 @@ it("starts the four account reads after sign-in and preserves missing-route erro
   await renderPage(false);
   await renderPage(true);
   expect(
-    host.querySelector('nav[aria-label="Sales Xray policy pages"]'),
+    host.querySelector('nav[aria-label="Sales XRay policy pages"]'),
   ).toBeNull();
   expect(fetchMock.mock.calls.map(([path]) => path).sort()).toEqual(
     [
@@ -152,14 +152,14 @@ it("aborts pending reads and removes the cards when the session signs out", asyn
   expect(fetchMock).toHaveBeenCalledTimes(4);
 });
 
-it("explains a workspace without Sales X-Ray access instead of failing each card", async () => {
+it("explains a workspace without Sales XRay access instead of failing each card", async () => {
   fetchMock.mockImplementation(
     async () =>
       new Response(JSON.stringify({ detail: "Forbidden" }), { status: 403 }),
   );
   await renderPage(true);
   expect(host.textContent).toContain(
-    "Sales X-Ray isn't on for this workspace yet",
+    "Sales XRay isn't on for this workspace yet",
   );
   expect(host.textContent).not.toContain("Couldn't load");
   expect(host.querySelector('[role="alert"]')).toBeNull();
@@ -241,7 +241,7 @@ it("shows one Get started panel for a brand-new account instead of zero figures"
   await renderPage(true);
   // A brand-new account: one welcome line and three one-tap steps (owner, #20).
   expect(host.querySelector("h2#first-run-title")?.textContent).toBe(
-    "Welcome to Sales X-Ray. Start here.",
+    "Welcome to Sales XRay. Start here.",
   );
   expect(host.querySelector('[aria-label="Dashboard figures"]')).toBeNull();
   expect(host.querySelectorAll("ol li")).toHaveLength(3);

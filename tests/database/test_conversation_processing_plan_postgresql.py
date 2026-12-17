@@ -1,4 +1,4 @@
-"""PostgreSQL proof for the explicit Sales Xray processing plan.
+"""PostgreSQL proof for the explicit Sales XRay processing plan.
 
 The fixture uses the existing native C1 setup and ReportingBroker.  Provider
 effects are synthetic and local; this file never loads credentials or calls a
