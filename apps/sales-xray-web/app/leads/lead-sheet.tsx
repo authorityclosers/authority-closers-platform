@@ -5349,6 +5349,17 @@ export function LeadCard({
   // With no call to answer, the question is "Called from another phone? Log
   // a call": it waits under the brief, the first screen being the lead's.
   const idleLog = isValidElement(outcome) && outcome.type === LogThis;
+  // The dock says what it holds, so its phone layout needs no :has() (Dipak's
+  // Xiaomi, 18 Dec 2026: the Call pill still took three lines): "log" with
+  // Log a call beside Call, "round" with Log a call in a calling round.
+  const dockHolds =
+    hidePrimary || formOpen || !idleLog ? null : onSkip ? "round" : "log";
+  useLayoutEffect(() => {
+    if (!primarySlot) return;
+    if (dockHolds) primarySlot.setAttribute("data-dock-holds", dockHolds);
+    else primarySlot.removeAttribute("data-dock-holds");
+    return () => primarySlot.removeAttribute("data-dock-holds");
+  }, [primarySlot, dockHolds]);
   const question =
     detail.can_edit && afterCall?.step !== "recording" ? (
       <OpenMessage.Provider value={target ? openMessage : null}>

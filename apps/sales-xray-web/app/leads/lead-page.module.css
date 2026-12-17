@@ -2172,7 +2172,7 @@ section.pane {
    is empty"; "the line almost touches the icon"). */
 @media (max-width: 599.98px) {
   /* The call dock: Log a call and Call side by side, one height. */
-  .dock [class*="primaryDock"]:has(> .dockLog) {
+  .dock [data-dock-holds] {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
@@ -2442,18 +2442,18 @@ section.pane {
    one-letter column). In a round the dock stacks: "1 of 21 · Pause", then
    Call beside Skip across the whole row, then Log a call under them. */
 @media (max-width: 599.98px) {
-  .dock [class*="primaryDock"]:has(> .dockLog):has([class*="roundBox"]) {
+  .dock [data-dock-holds="round"] {
     grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
     gap: 8px;
   }
 
-  .dock [class*="primaryDock"]:has([class*="roundBox"]) > .dockLog {
+  .dock [data-dock-holds="round"] > .dockLog {
     order: 2;
     justify-self: start;
   }
 
-  .dock [class*="primaryDock"]:has([class*="roundBox"]) > .dockLog button {
+  .dock [data-dock-holds="round"] > .dockLog button {
     min-height: 44px;
   }
 
@@ -2472,32 +2472,27 @@ section.pane {
    Call's words stay on one line each; when Log a call and Call do not fit
    side by side, Log a call takes its own row above and Call the full row
    below. At a phone's own text size nothing moves. A calling round keeps
-   its own layout. */
+   its own layout. The lead card names what the dock holds
+   (data-dock-holds), so none of this needs :has() (still three lines on
+   his phone after v1.156.0). */
 @media (max-width: 599.98px) {
-  .dock [class*="primaryDock"]:has(> .dockLog):not(:has([class*="roundBox"])) {
+  .dock [data-dock-holds="log"] {
     display: flex;
     flex-wrap: wrap;
     align-items: stretch;
   }
 
-  .dock
-    [class*="primaryDock"]:has(> .dockLog):not(:has([class*="roundBox"]))
-    > .dockLog {
+  .dock [data-dock-holds="log"] > .dockLog {
     flex: 1 1 auto;
     justify-content: stretch;
   }
 
-  .dock
-    [class*="primaryDock"]:has(> .dockLog):not(:has([class*="roundBox"]))
-    > .dockLog
-    button {
+  .dock [data-dock-holds="log"] > .dockLog button {
     width: 100%;
     justify-content: center;
   }
 
-  .dock
-    [class*="primaryDock"]:has(> .dockLog):not(:has([class*="roundBox"]))
-    > :not(.dockLog) {
+  .dock [data-dock-holds="log"] > :not(.dockLog) {
     flex: 999 1 0%;
     width: auto;
     min-width: max-content;

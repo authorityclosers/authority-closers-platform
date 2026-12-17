@@ -20,7 +20,26 @@ it("keeps Call on one line and lets Log a call take its own row when they do not
   expect(block).toMatch(/> :not\(\.dockLog\) \{[^}]*min-width: max-content;/);
   expect(block).toMatch(/\.callWords > span \{\s*white-space: nowrap;/);
   // A calling round keeps its own stacked layout.
-  expect(block).toContain(':not(:has([class*="roundBox"]))');
+  expect(block).toContain('[data-dock-holds="log"]');
+});
+
+// Still three lines on his phone after v1.156.0: the dock's layout no longer
+// leans on :has(); the lead card names what the dock holds.
+it("lays out the call dock from the lead card's data-dock-holds, without :has()", () => {
+  const dockRules = lead
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("}")
+    .filter((rule) => /primaryDock|dock-holds/.test(rule));
+  expect(dockRules.length).toBeGreaterThan(4);
+  for (const rule of dockRules) expect(rule).not.toContain(":has(");
+  const sheet = readFileSync(
+    join(process.cwd(), "app/leads/lead-sheet.tsx"),
+    "utf8",
+  );
+  expect(sheet).toContain(
+    'primarySlot.setAttribute("data-dock-holds", dockHolds)',
+  );
+  expect(sheet).toMatch(/onSkip \? "round" : "log"/);
 });
 
 it("lets a call's recording state and its fix wrap on a phone instead of widening the page", () => {
