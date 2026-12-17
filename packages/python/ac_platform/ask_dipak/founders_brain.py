@@ -9,16 +9,17 @@ It is OFF for every workspace until an operator turns it on (``org.set_founders_
 the switch lives in the Lead Desk settings JSON, like ``desktop_ui``. With it off nothing in
 Ask Dipak, Home or anywhere else changes.
 
-The matching is deliberately simple for v0: the founder writes a handful of answers, so they
-are read in full and scored by shared words with the seller's question. Dipak's 8-topic
-question set replaces the starter questions below when it arrives.
+The questions are Dipak's interview guide, "The First Seven Days in Sales"
+(``founders_brain_questions``): 171 questions over seven days, asked one at a time, a few per
+sitting, starting at the next open one. A question the founder skips waits until the rest
+are done. The matching is deliberately simple for v0: answers are read in full and scored by
+shared words with the seller's question.
 """
 
 from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -26,6 +27,8 @@ from uuid import UUID, uuid4
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ac_platform.ask_dipak.founders_brain_questions import QUESTIONS as QUESTIONS
+from ac_platform.ask_dipak.founders_brain_questions import Question as Question
 from ac_platform.knowledge.contracts import canonical_knowledge_version_digest
 from ac_platform.knowledge.models import (
     KnowledgeChunk,
@@ -36,30 +39,13 @@ from ac_platform.knowledge.models import (
 from ac_platform.lead_desk.models import LeadDeskSettings
 
 FLAG = "founders_brain"
+SKIPPED = "founders_brain_skipped"
 PURPOSE = "support_assistance"
 KEY_PREFIX = "founders-brain:"
 SOURCE_KIND = "founder_interview"
 MAX_ANSWER = 4000
 
 
-@dataclass(frozen=True)
-class Question:
-    id: str
-    text: str
-
-
-# A starter interview, one short question at a time. Dipak's 8-topic set replaces these
-# (same ids or new ones) when it arrives; answers already given stay with their id.
-QUESTIONS: tuple[Question, ...] = (
-    Question("fb01", "In one or two lines, what does your company sell, and to whom?"),
-    Question("fb02", "Who is your ideal customer, and who should a seller not chase?"),
-    Question("fb03", "Why do customers choose you over others?"),
-    Question("fb04", "When a customer says the price is too high, what do you tell them?"),
-    Question("fb05", "When a customer says they will think about it, what do you say?"),
-    Question("fb06", "How should a seller open the first call with a new lead?"),
-    Question("fb07", "What should a seller never promise or say?"),
-    Question("fb08", "How do you ask for the decision and close the deal?"),
-)
 BY_ID = {question.id: question for question in QUESTIONS}
 
 _STOP = frozenset(
@@ -124,6 +110,39 @@ async def set_enabled(db: AsyncSession, tenant: UUID, on: bool, by: UUID | None)
     row.updated_at = await _now(db)
     await db.flush()
     return before
+
+
+async def skipped(db: AsyncSession, tenant: UUID) -> list[str]:
+    """Questions the founder chose to skip for now, oldest first."""
+    row = await db.get(LeadDeskSettings, tenant)
+    value = (row.config if row else {}).get(SKIPPED)
+    return [item for item in value if item in BY_ID] if isinstance(value, list) else []
+
+
+async def skip(db: AsyncSession, tenant: UUID, question_id: str) -> None:
+    """Puts one question aside until the others are answered. Kept beside the switch in
+    the settings JSON (its own key, merged under the row lock, like other machine state)."""
+    if question_id not in BY_ID:
+        raise KeyError(question_id)
+    row = await db.get(LeadDeskSettings, tenant, with_for_update=True)
+    if row is None:
+        return
+    config = dict(row.config or {})
+    before = config.get(SKIPPED)
+    kept = [item for item in before if item in BY_ID] if isinstance(before, list) else []
+    if question_id not in kept:
+        row.config = {**config, SKIPPED: [*kept, question_id]}
+        await db.flush()
+
+
+def next_open(answered: set[str] | dict[str, str], put_aside: list[str]) -> str | None:
+    """Where the interview picks up: the first question neither answered nor skipped; once
+    only skipped ones are left, the first of those; None when every question is answered."""
+    aside = set(put_aside)
+    for question in QUESTIONS:
+        if question.id not in answered and question.id not in aside:
+            return question.id
+    return next((q.id for q in QUESTIONS if q.id not in answered), None)
 
 
 def _passage(question: Question, answer: str) -> str:

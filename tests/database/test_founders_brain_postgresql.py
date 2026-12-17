@@ -44,7 +44,7 @@ def test_founders_brain_off_by_default_then_answers_first(postgres_harness, tmp_
 
             # Off for every workspace: nothing shows, nothing can be written, chat unchanged.
             assert (await client.get(BRAIN)).json() == {"enabled": False}
-            put = await client.put(f"{BRAIN}/answers/fb04", json={"text": "x"}, headers=WRITE)
+            put = await client.put(f"{BRAIN}/answers/q118", json={"text": "x"}, headers=WRITE)
             assert put.status_code == 404
 
             async with setup.sessions() as db, db.begin():
@@ -52,9 +52,10 @@ def test_founders_brain_off_by_default_then_answers_first(postgres_harness, tmp_
             # A learner may read that it is on, but not teach it.
             state = (await client.get(BRAIN)).json()
             assert state["enabled"] is True and state["can_edit"] is False
-            assert state["answered"] == 0 and state["total"] == 8
+            assert state["answered"] == 0 and state["total"] == 171
+            assert state["next"] == "q001" and state["questions"][0]["day"] == 1
             refused = await client.put(
-                f"{BRAIN}/answers/fb04", json={"text": "Show value."}, headers=WRITE
+                f"{BRAIN}/answers/q118", json={"text": "Show value."}, headers=WRITE
             )
             assert refused.status_code == 403
 
@@ -67,15 +68,23 @@ def test_founders_brain_off_by_default_then_answers_first(postgres_harness, tmp_
             answer = (
                 "Show the cost of the problem first, then the price. Never discount on call one."
             )
-            saved = await client.put(f"{BRAIN}/answers/fb04", json={"text": answer}, headers=WRITE)
+            saved = await client.put(f"{BRAIN}/answers/q118", json={"text": answer}, headers=WRITE)
             assert saved.status_code == 200, saved.text
             body = saved.json()
             assert body["can_edit"] is True and body["answered"] == 1
-            assert next(q for q in body["questions"] if q["id"] == "fb04")["answer"] == answer
+            assert next(q for q in body["questions"] if q["id"] == "q118")["answer"] == answer
+
+            # Skipping puts a question aside: the interview picks up at the next open one,
+            # and comes back to skipped ones only when the rest are answered.
+            skipped = await client.put(f"{BRAIN}/skips/q001", headers=WRITE)
+            assert skipped.status_code == 200, skipped.text
+            assert skipped.json()["next"] == "q002"
+            assert skipped.json()["questions"][0]["skipped"] is True
+            assert (await client.put(f"{BRAIN}/skips/nope", headers=WRITE)).status_code == 404
 
             # Editing keeps history: version 2 supersedes version 1, never a rewrite.
             again = await client.put(
-                f"{BRAIN}/answers/fb04",
+                f"{BRAIN}/answers/q118",
                 json={"text": answer + " Ask for the decision."},
                 headers=WRITE,
             )
@@ -89,7 +98,7 @@ def test_founders_brain_off_by_default_then_answers_first(postgres_harness, tmp_
                         )
                         .where(
                             KnowledgeSource.tenant_id == tenant,
-                            KnowledgeSource.source_key == "founders-brain:fb04",
+                            KnowledgeSource.source_key == "founders-brain:q118",
                         )
                         .order_by(KnowledgeSourceVersion.version_no)
                     )
@@ -100,7 +109,7 @@ def test_founders_brain_off_by_default_then_answers_first(postgres_harness, tmp_
             thread = str(uuid4())
             reply = await client.post(
                 f"{CHAT}/{thread}/messages",
-                json={"request_id": str(uuid4()), "text": "customer says price is too high"},
+                json={"request_id": str(uuid4()), "text": "customer says another company is cheaper"},
                 headers=WRITE,
             )
             assert reply.status_code == 200, reply.text
@@ -116,7 +125,7 @@ def test_founders_brain_off_by_default_then_answers_first(postgres_harness, tmp_
                 await founders_brain.set_enabled(db, tenant, False, None)
             other = await client.post(
                 f"{CHAT}/{uuid4()}/messages",
-                json={"request_id": str(uuid4()), "text": "customer says price is too high"},
+                json={"request_id": str(uuid4()), "text": "customer says another company is cheaper"},
                 headers=WRITE,
             )
             assert [m["role"] for m in other.json()["messages"]] == ["user", "assistant"]

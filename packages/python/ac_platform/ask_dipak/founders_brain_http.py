@@ -2,6 +2,7 @@
 
 GET  /v1/sales-xray/founders-brain                  whether it is on here, and the interview
 PUT  /v1/sales-xray/founders-brain/answers/{id}     the owner's or an admin's answer
+PUT  /v1/sales-xray/founders-brain/skips/{id}       put a question aside for now
 
 With the brain off the GET says only ``{"enabled": false}`` and the PUT refuses, so nothing
 shows or changes for a workspace that hasn't been turned on.
@@ -16,7 +17,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Respons
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from ac_platform.ask_dipak import founders_brain
+from ac_platform.ask_dipak import founders_brain, founders_brain_questions
 from ac_platform.ask_dipak.http import PRIVATE
 from ac_platform.http.auth import AuthenticatedTransaction, require_safe_origin
 from ac_platform.http.routes import RouteContext
@@ -58,16 +59,45 @@ def install_founders_brain_http(app: FastAPI, ctx: RouteContext) -> None:
         if not await founders_brain.enabled(auth.database, tenant):
             return {"enabled": False}
         answered = await founders_brain.answers(auth.database, tenant)
+        aside = await founders_brain.skipped(auth.database, tenant)
+        guide = founders_brain_questions
         return {
             "enabled": True,
             "can_edit": await manages(auth, tenant),
+            "title": guide.TITLE,
+            "framing": guide.FRAMING,
+            "per_sitting": guide.PER_SITTING,
+            "days": [{"day": day, "theme": theme} for day, theme in guide.DAYS.items()],
             "questions": [
-                {"id": q.id, "text": q.text, "answer": answered.get(q.id)}
+                {
+                    "id": q.id,
+                    "number": q.number,
+                    "day": q.day,
+                    "part": q.part,
+                    "intro": guide.INTROS.get(q.part) or None,
+                    "topic": q.topic,
+                    "text": q.text,
+                    "answer": answered.get(q.id),
+                    "skipped": q.id in aside and q.id not in answered,
+                }
                 for q in founders_brain.QUESTIONS
             ],
+            "next": founders_brain.next_open(answered, aside),
             "answered": sum(1 for q in founders_brain.QUESTIONS if q.id in answered),
             "total": len(founders_brain.QUESTIONS),
         }
+
+    async def editable(request: Request, auth: AuthenticatedTransaction, tenant: UUID) -> None:
+        try:
+            require_safe_origin(request, settings)
+        except DomainError:
+            raise HTTPException(403, "Send this from Sales XRay.", headers=PRIVATE) from None
+        if not await founders_brain.enabled(auth.database, tenant):
+            raise HTTPException(404, "Not found.", headers=PRIVATE)
+        if not await manages(auth, tenant):
+            raise HTTPException(
+                403, "Only the owner or an admin teaches the brain.", headers=PRIVATE
+            )
 
     @router.get("")
     async def read_brain(
@@ -84,19 +114,24 @@ def install_founders_brain_http(app: FastAPI, ctx: RouteContext) -> None:
         auth: AuthenticatedTransaction = write,
     ) -> dict[str, Any]:
         tenant = scope(request, response, auth)
-        try:
-            require_safe_origin(request, settings)
-        except DomainError:
-            raise HTTPException(403, "Send this from Sales XRay.", headers=PRIVATE) from None
-        if not await founders_brain.enabled(auth.database, tenant):
-            raise HTTPException(404, "Not found.", headers=PRIVATE)
-        if not await manages(auth, tenant):
-            raise HTTPException(
-                403, "Only the owner or an admin teaches the brain.", headers=PRIVATE
-            )
+        await editable(request, auth, tenant)
         if question_id not in founders_brain.BY_ID:
             raise HTTPException(404, "No such question.", headers=PRIVATE)
         await founders_brain.save(auth.database, tenant, question_id, command.text)
+        return await state(auth, tenant)
+
+    @router.put("/skips/{question_id}")
+    async def skip(
+        question_id: str,
+        request: Request,
+        response: Response,
+        auth: AuthenticatedTransaction = write,
+    ) -> dict[str, Any]:
+        tenant = scope(request, response, auth)
+        await editable(request, auth, tenant)
+        if question_id not in founders_brain.BY_ID:
+            raise HTTPException(404, "No such question.", headers=PRIVATE)
+        await founders_brain.skip(auth.database, tenant, question_id)
         return await state(auth, tenant)
 
     app.include_router(router)
