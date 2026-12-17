@@ -266,13 +266,17 @@ async def served(
 async def served_for_workspace(
     db: AsyncSession, settings: Settings, tenant_id: UUID | None
 ) -> dict[str, Any]:
+    base = (
+        settings.ask_dipak_answer_clips_media_base_url
+        if settings.ask_dipak_answer_clips_enabled
+        else None
+    )
+    # Private delivery without its own complete credentials: no clips (fail closed).
+    if base and base.rstrip("/") == r2_media.BASE_PATH and not r2_media.configured(settings):
+        base = None
     return await served(
         db,
-        clips_base_url=(
-            settings.ask_dipak_answer_clips_media_base_url
-            if settings.ask_dipak_answer_clips_enabled
-            else None
-        ),
+        clips_base_url=base,
         allow_pending=tenant_id in settings.ask_dipak_answer_clips_allowed_org_ids,
     )
 

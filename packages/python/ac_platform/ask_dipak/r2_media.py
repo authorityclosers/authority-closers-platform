@@ -41,6 +41,16 @@ _UNSATISFIABLE_RANGE = re.compile(r"bytes \*/[0-9]+")
 _EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 
 
+def configured(settings: Settings) -> bool:
+    """All four Ask Dipak media credentials are present and well formed."""
+    return bool(
+        _ENDPOINT.fullmatch(settings.ask_dipak_media_r2_endpoint)
+        and _BUCKET.fullmatch(settings.ask_dipak_media_r2_bucket)
+        and settings.ask_dipak_media_r2_access_key_id.get_secret_value()
+        and settings.ask_dipak_media_r2_secret_access_key.get_secret_value()
+    )
+
+
 def is_clip_key(key: str) -> bool:
     return (
         len(key) <= 300
@@ -115,12 +125,13 @@ async def deliver(settings: Settings, key: str, *, method: str, byte_range: str 
             return Response(status_code=416, headers=headers)
         byte_range = f"bytes={start}-{end}"
 
-    endpoint = _ENDPOINT.fullmatch(settings.r2_endpoint)
-    bucket = settings.r2_object_bucket
-    access_key = settings.r2_access_key_id.get_secret_value()
-    secret = settings.r2_secret_access_key.get_secret_value()
-    if not endpoint or not _BUCKET.fullmatch(bucket) or not access_key or not secret:
+    if not configured(settings):
         return Response(status_code=503, headers=PRIVATE_MEDIA)
+    endpoint = _ENDPOINT.fullmatch(settings.ask_dipak_media_r2_endpoint)
+    assert endpoint is not None
+    bucket = settings.ask_dipak_media_r2_bucket
+    access_key = settings.ask_dipak_media_r2_access_key_id.get_secret_value()
+    secret = settings.ask_dipak_media_r2_secret_access_key.get_secret_value()
     host = endpoint[1]
     path = f"/{bucket}/{key}"
     signed = _signed_headers(method, host, path, byte_range, access_key, secret, datetime.now(UTC))

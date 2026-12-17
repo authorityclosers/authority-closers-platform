@@ -710,10 +710,10 @@ def test_private_media_uses_the_active_workspace_and_current_catalogue(
                 "ask_dipak_answer_clips_enabled": True,
                 "ask_dipak_answer_clips_media_base_url": r2_media.BASE_PATH,
                 "ask_dipak_answer_clips_allowed_org_ids": frozenset({setup.state.tenant_id}),
-                "r2_endpoint": f"https://{'0' * 32}.r2.cloudflarestorage.com",
-                "r2_object_bucket": "private-test",
-                "r2_access_key_id": SecretStr("synthetic-test-key"),
-                "r2_secret_access_key": SecretStr("synthetic-test-secret"),
+                "ask_dipak_media_r2_endpoint": f"https://{'0' * 32}.r2.cloudflarestorage.com",
+                "ask_dipak_media_r2_bucket": "private-test",
+                "ask_dipak_media_r2_access_key_id": SecretStr("synthetic-test-key"),
+                "ask_dipak_media_r2_secret_access_key": SecretStr("synthetic-test-secret"),
             },
         )
         for app in (setup, other):

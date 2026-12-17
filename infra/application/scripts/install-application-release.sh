@@ -739,6 +739,13 @@ with_release_secrets() {
   # identity cannot read personal secrets, so the default CLI precedence can
   # silently omit a required shared value.  Resolve the shared release path
   # explicitly while retaining the existing short-lived machine token.
+  # The Ask Dipak media bucket's token comes from its own folder only, never the
+  # root R2_* backup credentials (load-ask-dipak-media-env.py; owner, 17 Dec 2026).
+  # A rollback target older than the loader simply runs without it.
+  local -a ask_dipak_media=()
+  if [[ -n "${release_dir:-}" && -f "$release_dir/scripts/load-ask-dipak-media-env.py" ]]; then
+    ask_dipak_media=(python3 "$release_dir/scripts/load-ask-dipak-media-env.py")
+  fi
   env \
     -u AC_GOOGLE_OAUTH_CLIENT_ID \
     -u AC_GOOGLE_OAUTH_CLIENT_SECRET \
@@ -756,7 +763,7 @@ with_release_secrets() {
           --path="${AC_INFISICAL_PATH:?}" \
           --secret-overriding=false \
           -- "$@"
-      ' sh "$@"
+      ' sh "${ask_dipak_media[@]}" "$@"
 }
 
 with_practice_pilot_scope() {

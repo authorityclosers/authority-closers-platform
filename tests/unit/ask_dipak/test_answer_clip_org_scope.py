@@ -8,6 +8,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from pydantic import SecretStr
 
 from ac_platform.application.settings import Settings
 from ac_platform.ask_dipak import r2_media, videos
@@ -35,6 +36,10 @@ def _settings(**update: Any) -> Settings:
         "ask_dipak_answer_clips_enabled": False,
         "ask_dipak_answer_clips_media_base_url": None,
         "ask_dipak_answer_clips_allowed_org_ids": frozenset(),
+        "ask_dipak_media_r2_endpoint": "",
+        "ask_dipak_media_r2_bucket": "",
+        "ask_dipak_media_r2_access_key_id": SecretStr(""),
+        "ask_dipak_media_r2_secret_access_key": SecretStr(""),
     }
     return Settings.model_construct(**{**unset, **update})
 
@@ -58,9 +63,16 @@ def _has_dipak_clip(visible: dict[str, Any]) -> bool:
     return bool(video.get("clips")) and not video.get("placeholder")
 
 
+MEDIA_TOKEN = {
+    "ask_dipak_media_r2_endpoint": f"https://{'0' * 32}.r2.cloudflarestorage.com",
+    "ask_dipak_media_r2_bucket": "ac-ask-dipak-media",
+    "ask_dipak_media_r2_access_key_id": SecretStr("synthetic-key"),
+    "ask_dipak_media_r2_secret_access_key": SecretStr("synthetic-secret"),
+}
 ON = {
     "ask_dipak_answer_clips_enabled": True,
     "ask_dipak_answer_clips_media_base_url": r2_media.BASE_PATH,
+    **MEDIA_TOKEN,
 }
 
 
@@ -84,12 +96,19 @@ def test_a_different_org_id_on_the_list_keeps_ac_off() -> None:
     assert _has_dipak_clip(_served(settings, OTHER_ORG))
 
 
+def test_without_its_own_media_token_ac_gets_no_clip() -> None:
+    no_token = {**ON, "ask_dipak_media_r2_secret_access_key": SecretStr("")}
+    settings = _settings(**no_token, ask_dipak_answer_clips_allowed_org_ids=frozenset({AC_ORG}))
+    assert "OB03" not in _served(settings, AC_ORG)
+
+
 def test_switch_off_or_a_public_base_keeps_everyone_off() -> None:
     allowed = frozenset({AC_ORG})
     off = _settings(
         ask_dipak_answer_clips_enabled=False,
         ask_dipak_answer_clips_media_base_url=r2_media.BASE_PATH,
         ask_dipak_answer_clips_allowed_org_ids=allowed,
+        **MEDIA_TOKEN,
     )
     assert "OB03" not in _served(off, AC_ORG)
     public = _settings(

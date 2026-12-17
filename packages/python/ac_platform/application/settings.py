@@ -9,7 +9,7 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
+from pydantic import AnyHttpUrl, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
@@ -122,12 +122,12 @@ class Settings(BaseSettings):
     ask_dipak_answer_clips_enabled: bool = False
     ask_dipak_answer_clips_media_base_url: str | None = None
     ask_dipak_answer_clips_allowed_org_ids: frozenset[UUID] = frozenset()
-    r2_endpoint: str = Field(default="", validation_alias="R2_ENDPOINT")
-    r2_object_bucket: str = Field(default="", validation_alias="R2_OBJECT_BUCKET")
-    r2_access_key_id: SecretStr = Field(default=SecretStr(""), validation_alias="R2_ACCESS_KEY_ID")
-    r2_secret_access_key: SecretStr = Field(
-        default=SecretStr(""), validation_alias="R2_SECRET_ACCESS_KEY"
-    )
+    # The Ask Dipak media bucket's own token (AC_ASK_DIPAK_MEDIA_R2_*), loaded from its
+    # Infisical folder only; never the root R2_* names, which are the backup credentials.
+    ask_dipak_media_r2_endpoint: str = ""
+    ask_dipak_media_r2_bucket: str = ""
+    ask_dipak_media_r2_access_key_id: SecretStr = SecretStr("")
+    ask_dipak_media_r2_secret_access_key: SecretStr = SecretStr("")
     email_provider: Literal["fake", "resend"] = "fake"
     resend_api_key: SecretStr | None = None
     resend_from: str | None = None

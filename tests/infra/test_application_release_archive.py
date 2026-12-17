@@ -46,6 +46,7 @@ REQUIRED_FILES = (
     "infra/application/environments/production.env",
     "infra/application/scripts/install-application-release.sh",
     "infra/application/scripts/install-sales-xray-startup-recovery.py",
+    "infra/application/scripts/load-ask-dipak-media-env.py",
     "infra/application/scripts/prepare-release-inputs.py",
     "infra/application/scripts/prepare-dev-sales-xray-native.py",
     "infra/application/scripts/recover-sales-xray-startup.py",
