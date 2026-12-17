@@ -6,7 +6,8 @@ export type ChatMessage = Readonly<{
   text: string;
   request_id?: string;
   language?: Exclude<Language, "auto">;
-  source?: "approved" | "diagnosis" | "fallback" | "ai";
+  /** "founder": the workspace founder's own answer (Founders Brain), shown before Dipak's. */
+  source?: "approved" | "diagnosis" | "fallback" | "ai" | "founder";
   lesson_id?: string;
   related_lesson_id?: string;
   version?: string;

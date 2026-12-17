@@ -258,8 +258,11 @@ async def answer_for(db: AsyncSession, tenant: UUID, question: str) -> dict[str,
 FOUNDER_LABEL = "Founder's answer"
 
 
-def founder_message(found: dict[str, str], created_at: str) -> dict[str, Any]:
-    """The chat message shown before Dipak's lesson."""
+def founder_message(
+    found: dict[str, str], created_at: str, language: str | None = None
+) -> dict[str, Any]:
+    """The chat message shown before Dipak's lesson; ``language`` is the chat's, so the
+    app labels it in that language (the founder's own words are never translated)."""
     return {
         "id": str(uuid4()),
         "role": "assistant",
@@ -267,5 +270,6 @@ def founder_message(found: dict[str, str], created_at: str) -> dict[str, Any]:
         "label": FOUNDER_LABEL,
         "text": found["text"],
         "founder_question_id": found["question_id"],
+        **({"language": language} if language else {}),
         "created_at": created_at,
     }

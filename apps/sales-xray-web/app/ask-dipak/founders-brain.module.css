@@ -1,0 +1,243 @@
+/* Founders Brain v0: one question per screen, the setup flow's look
+   (welcome/setup-flow.module.css), inside Ask Dipak. */
+
+.screen {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  width: 100%;
+  max-width: 600px;
+  margin-inline: auto;
+  padding: 8px 16px 32px;
+}
+
+.body {
+  display: grid;
+  width: 100%;
+}
+
+.eyebrow {
+  margin: 0 0 6px;
+  color: var(--sx-accent);
+  font-size: var(--sx-text-xs);
+  font-weight: 750;
+  line-height: var(--sx-leading-16);
+}
+
+.body h1 {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-2xl);
+  font-weight: 760;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-36);
+  text-wrap: balance;
+}
+
+.body h1:focus {
+  outline: none;
+}
+
+.lead {
+  margin: 8px 0 20px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+}
+
+.label {
+  margin-bottom: 6px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+}
+
+.input {
+  width: 100%;
+  min-height: 132px;
+  padding: 12px 14px;
+  border: 1px solid var(--sx-line-strong, var(--sx-line));
+  border-radius: 12px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+  resize: vertical;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--sx-bad);
+}
+
+.hint,
+.fieldError {
+  margin: 8px 0 0;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.hint {
+  color: var(--sx-muted);
+}
+
+.fieldError {
+  color: var(--sx-bad);
+}
+
+.actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.primary,
+.secondary {
+  display: inline-flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: var(--sx-radius-pill);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+}
+
+.secondary {
+  min-height: 48px;
+  border-color: var(--sx-line);
+  background: transparent;
+  color: var(--sx-ink);
+  font-weight: 700;
+}
+
+.primary:active:not(:disabled),
+.secondary:active:not(:disabled) {
+  transform: scale(var(--sx-press-scale, 0.97));
+}
+
+.primary:disabled,
+.secondary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.primary:focus-visible,
+.secondary:focus-visible,
+.input:focus-visible,
+.list button:focus-visible,
+.row:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.spin {
+  flex: none;
+  animation: founders-brain-spin 1s linear infinite;
+}
+
+@keyframes founders-brain-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+.note {
+  margin: 8px 0 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+}
+
+.list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list button {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+  text-align: start;
+  cursor: pointer;
+}
+
+.list button:active {
+  background: var(--sx-fill-soft);
+}
+
+.tick {
+  display: inline-grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-pill);
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.tick[data-done] {
+  border-color: transparent;
+  background: var(--sx-accent-soft);
+  color: var(--sx-accent);
+}
+
+/* The Ask Dipak menu's row, drawn like its neighbours (chat.module.css). */
+.row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 12px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+  text-align: start;
+}
+
+.row:active {
+  background: var(--sx-fill-soft);
+}
+
+.rowWords {
+  display: grid;
+  line-height: var(--sx-leading-20);
+}
+
+.rowWords small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}

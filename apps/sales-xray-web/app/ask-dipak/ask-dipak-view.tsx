@@ -35,6 +35,7 @@ import { Breadcrumb, ScreenButton, type Open } from "./bits";
 import { AskIcon } from "./icons";
 import { LessonScreen } from "./lesson-screen";
 import { MissionsScreen } from "./missions-screen";
+import { FoundersBrainRow, FoundersBrainScreen } from "./founders-brain";
 import { ChatHome } from "./chat-home";
 import {
   CATEGORIES,
@@ -631,6 +632,8 @@ export function AskDipakView({
               </summary>
               <LibraryList open={open} />
             </details>
+            {/* Founders Brain v0: owners and admins only, where it is on. */}
+            <FoundersBrainRow />
           </ChatHome>
         </>
       );
@@ -657,6 +660,9 @@ export function AskDipakView({
       break;
     case "saved":
       screen = <SavedScreen progress={progress} open={open} back={back} />;
+      break;
+    case "brain":
+      screen = <FoundersBrainScreen back={back} />;
       break;
     case "missions":
       screen = (

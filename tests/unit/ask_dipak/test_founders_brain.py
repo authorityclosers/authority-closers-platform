@@ -33,3 +33,6 @@ def test_the_founders_message_is_labelled_and_comes_with_its_question():
     assert message["label"] == "Founder's answer"
     assert message["text"] == "Show value first."
     assert message["founder_question_id"] == "fb04"
+    assert "language" not in message
+    hindi = founders_brain.founder_message({"question_id": "fb04", "text": "x"}, "t", "hi")
+    assert hindi["language"] == "hi"

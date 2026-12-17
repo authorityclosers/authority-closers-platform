@@ -354,7 +354,11 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
         # Founders Brain (founders_brain.py): with the workspace's brain on and an answer
         # that fits, the founder's answer comes first, then Dipak's lesson as before.
         found = await founders_brain.answer_for(auth.database, tenant, command.text)
-        before = [founders_brain.founder_message(found, now.isoformat())] if found else []
+        before = (
+            [founders_brain.founder_message(found, now.isoformat(), answer["language"])]
+            if found
+            else []
+        )
         question = f"Reply in {answer['language']}. {command.text}"
         if answer.get("practice"):
             question = (
