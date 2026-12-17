@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final, Literal
 from uuid import UUID
 
 from sqlalchemy import select
@@ -12,11 +13,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.audit.models import AuditEvent
 from ac_platform.conversation_intelligence import gemini_audio
-from ac_platform.conversation_intelligence.application import ConversationConflict, utc
+from ac_platform.conversation_intelligence.application import (
+    ConversationConflict,
+    ConversationDenied,
+    utc,
+)
 from ac_platform.conversation_intelligence.checkpoints import content_hash
+from ac_platform.conversation_intelligence.entitlements import (
+    BudgetAccount,
+    ExecutionPermission,
+    Reservation,
+)
 from ac_platform.conversation_intelligence.failure_detail import PROVIDER_RESULT_VALIDATION_FAILED
 from ac_platform.conversation_intelligence.models import (
+    ConversationBudgetAccount,
     ConversationInferenceTask,
+    ConversationPlanStageAuthorization,
+    ConversationProcessingPlan,
+    ConversationQuote,
     ConversationRecording,
 )
 from ac_platform.conversation_intelligence.provider_failure_observation import (
@@ -28,6 +42,20 @@ if TYPE_CHECKING:
     from ac_platform.conversation_intelligence.inference import ServicePlan
 
 MAX_SOURCE_STAGE_ATTEMPTS = 3
+_INFERENCE_JOB: Final = "conversation.infer_provider.v1"
+_FAILURE_OBSERVED: Final = "conversation.provider_failure_observed"
+_VALIDATION_RETRY: Final = "conversation.gemini_audio_validation_retry"
+# Our own ffmpeg steps in the Gemini audio provider (gemini_audio.speech_mp3 and cut).
+# It transcodes the whole call and cuts every part of its first wave before its first
+# request, and a later recovery wave turns its own cut failure into a fallback, so an
+# attempt that ends on one of these codes sent nothing to Gemini. Only the broker's
+# stable code reaches the job (inference_worker.provider_failure_code).
+LOCAL_FAILURES_BEFORE_SEND: Final = frozenset(
+    {
+        "conversation_gemini_audio_transcode_failed",
+        "conversation_gemini_audio_transcoder_unavailable",
+    }
+)
 
 
 def provider_result_was_rejected(job: Job) -> bool:
@@ -46,6 +74,213 @@ def provider_result_was_rejected(job: Job) -> bool:
         and job.failure_detail.get("failure_code") == PROVIDER_RESULT_VALIDATION_FAILED
         and job.failure_detail.get("code") == gemini_audio.ANSWER_TOO_LONG
     )
+
+
+def failed_before_provider_send(job: Job) -> bool:
+    """A terminal C2 attempt that ended on our own audio transcode, before any request."""
+    detail = job.failure_detail
+    return (
+        job.kind == _INFERENCE_JOB
+        and job.status == "dead_letter"
+        and job.provider_receipt is None
+        and job.provider_receipt_digest is None
+        and isinstance(detail, dict)
+        and detail.get("stage") == "C2"
+        and detail.get("failure_code") in LOCAL_FAILURES_BEFORE_SEND
+    )
+
+
+def _rejected_answer_archive(payload: Any) -> bool:
+    """An archived in-job Gemini retry whose earlier answer we refused as too long."""
+    if not isinstance(payload, dict):
+        return False
+    detail, receipt = payload.get("failure_detail"), payload.get("prior_receipt")
+    return (
+        isinstance(detail, dict)
+        and detail.get("stage") == "C2"
+        and detail.get("failure_code") == PROVIDER_RESULT_VALIDATION_FAILED
+        and detail.get("code") == gemini_audio.ANSWER_TOO_LONG
+        and isinstance(receipt, dict)
+        and receipt.get("schema") == "ac.sales-xray.provider-receipt/1"
+        and receipt.get("validation_state") == "provider_returned"
+        and receipt.get("provider") == "gemini"
+    )
+
+
+async def _earlier_sends(database: AsyncSession, job: Job) -> list[Any] | None:
+    """Archived earlier sends under this job, or None once a provider failure was seen."""
+    observed = await database.scalar(
+        select(AuditEvent.id)
+        .where(
+            AuditEvent.tenant_id == job.tenant_id,
+            AuditEvent.action == _FAILURE_OBSERVED,
+            AuditEvent.resource_type == "job",
+            AuditEvent.resource_id == str(job.id),
+        )
+        .limit(1)
+    )
+    if observed is not None:
+        return None
+    events = await database.scalars(
+        select(AuditEvent).where(
+            AuditEvent.tenant_id == job.tenant_id,
+            AuditEvent.action == _VALIDATION_RETRY,
+            AuditEvent.resource_type == "job",
+            AuditEvent.resource_id == str(job.id),
+        )
+    )
+    return [event.payload for event in events.all()]
+
+
+async def sent_nothing(database: AsyncSession, job: Job, *, stage: str, failure_code: str) -> bool:
+    """A failing C2 job never sent a request: its one attempt ended on our transcode."""
+    return (
+        stage == "C2"
+        and failure_code in LOCAL_FAILURES_BEFORE_SEND
+        and job.provider_receipt is None
+        and await _earlier_sends(database, job) == []
+    )
+
+
+async def c2_send_outcome(database: AsyncSession, job: Job) -> Literal["none", "rejected"] | None:
+    """What a terminal C2 job's provider sends are proven to have been.
+
+    ``"none"``: no request left for the provider. ``"rejected"``: every answer the
+    provider returned was refused by our validator as too long. ``None`` for anything
+    else (a validated answer, a transport or unknown outcome), which keeps counting.
+    """
+    if job.status != "dead_letter" or job.lease_token is not None or job.tenant_id is None:
+        return None
+    local = failed_before_provider_send(job)
+    if not (local or provider_result_was_rejected(job)):
+        return None
+    earlier = await _earlier_sends(database, job)
+    if earlier is None or not all(_rejected_answer_archive(payload) for payload in earlier):
+        return None
+    return "none" if local and not earlier else "rejected"
+
+
+async def excused_c2_attempts(
+    database: AsyncSession,
+    recording: ConversationRecording,
+    reservations: Sequence[Reservation],
+) -> int:
+    """How many of a recording's C2 reservations do not use its provider allowance.
+
+    A released reservation never reached the provider (or was reconciled as no
+    charge). A dispatched one is excused only by its own terminal task and job: our
+    transcode failed before any request, or Gemini's answer was refused as too long
+    (owner, 17 Dec 2026). An uncertain provider outcome always counts.
+    """
+    excused = 0
+    for reservation in reservations:
+        if reservation.state == "released":
+            excused += 1
+            continue
+        try:
+            run_id = UUID(reservation.reservation_id)
+        except ValueError:
+            continue
+        task = await database.get(ConversationInferenceTask, run_id)
+        if (
+            task is None
+            or task.stage != "C2"
+            or (task.tenant_id, task.recording_id) != (recording.tenant_id, recording.id)
+            or task.state not in {"failed", "uncertain"}
+            or task.checkpoint_id is not None
+            or str(task.quote_id) != reservation.quote.quote_id
+        ):
+            continue
+        job = await database.get(Job, task.job_id)
+        if (
+            job is None
+            or job.tenant_id != recording.tenant_id
+            or job.kind != _INFERENCE_JOB
+            or job.payload.get("run_id") != str(task.run_id)
+            or reservation.attempt_id is None
+            or job.provider_idempotency_key != reservation.attempt_id
+        ):
+            continue
+        if await c2_send_outcome(database, job) is not None:
+            excused += 1
+    return excused
+
+
+def counted_attempts(issued: int, excused: int, *, adding: bool) -> int:
+    """Provider requests that use a recording's stage allowance.
+
+    Excused attempts are free only while every attempt ever issued for the source,
+    including the one being added, stays within MAX_SOURCE_STAGE_ATTEMPTS; past
+    that ceiling each one counts again.
+    """
+    if excused and issued + int(adding) <= MAX_SOURCE_STAGE_ATTEMPTS:
+        return issued - excused
+    return issued
+
+
+def stage_reservations(
+    reservations: Sequence[Reservation], recording: ConversationRecording, approval_id: object
+) -> list[Reservation]:
+    """This recording's provider reservations under one hosted stage approval."""
+    prefix = f"hosted-stage-v1:{approval_id}:"
+    return [
+        entry
+        for entry in reservations
+        if entry.permission.authorization_ref.startswith(prefix)
+        and entry.quote.source.tenant_id == str(recording.tenant_id)
+        and entry.quote.source.recording_id == str(recording.id)
+    ]
+
+
+async def c2_retry_allowance_open(database: AsyncSession, recording: ConversationRecording) -> bool:
+    """Whether owner retry after the latest failed C2 can pass the provider allowance.
+
+    The same reservations, excused attempts and ceiling as
+    ``ConversationAuthority.validate_quote`` for the retry's new quote. Anything this
+    read cannot establish answers True: the server's own check stays the gate.
+    """
+    task = await database.scalar(
+        select(ConversationInferenceTask)
+        .where(
+            ConversationInferenceTask.recording_id == recording.id,
+            ConversationInferenceTask.generation == recording.generation,
+            ConversationInferenceTask.erased_at.is_(None),
+            ConversationInferenceTask.state.in_(("failed", "uncertain")),
+        )
+        .order_by(ConversationInferenceTask.created_at.desc())
+        .limit(1)
+    )
+    if task is None or task.stage != "C2" or task.quote_id is None:
+        return True
+    quoted = await database.get(ConversationQuote, task.quote_id)
+    link = await database.get(ConversationPlanStageAuthorization, task.quote_id)
+    plan = None if link is None else await database.get(ConversationProcessingPlan, link.plan_id)
+    budget = (
+        None
+        if quoted is None
+        else await database.get(ConversationBudgetAccount, quoted.budget_scope_id)
+    )
+    if quoted is None or plan is None or budget is None:
+        return True
+    from ac_platform.conversation_intelligence.processing_plan import manifest_for
+
+    try:
+        reference = ExecutionPermission.from_dict(quoted.execution_permission).authorization_ref
+        prefix, _, remainder = reference.partition(":")
+        approval_id = remainder.partition(":")[0]
+        approvals = [
+            stage
+            for stage in manifest_for(plan).stages
+            if prefix == "hosted-stage-v1" and stage.stage == "C2" and str(stage.id) == approval_id
+        ]
+        reservations = BudgetAccount.from_dict(budget.snapshot).reservations
+    except (ConversationDenied, TypeError, ValueError, KeyError):
+        return True
+    if len(approvals) != 1:
+        return True
+    used = stage_reservations(reservations, recording, approvals[0].id)
+    excused = await excused_c2_attempts(database, recording, used)
+    return counted_attempts(len(used), excused, adding=True) < approvals[0].max_requests
 
 
 def predecessor_id(checkpoint: dict[str, Any]) -> UUID | None:
@@ -121,6 +356,9 @@ async def require_retry_predecessor(
         if job.provider_receipt is not None and not rejected:
             raise ConversationConflict("The previous analysis still needs reconciliation.")
         reconciled = rejected
+        if job.dispatch_started_at is not None and not reconciled and task.stage == "C2":
+            # Our own transcode failed before any request: nothing to reconcile.
+            reconciled = await c2_send_outcome(database, job) is not None
         if job.dispatch_started_at is not None and not reconciled:
             from ac_platform.conversation_intelligence.provider_reconciliation import (
                 has_reconciled_c2_outcome,

@@ -23,6 +23,7 @@ from ac_platform.conversation_intelligence.checkpoints import (
     content_hash,
 )
 from ac_platform.conversation_intelligence.inference import binding_for, verified_checkpoint
+from ac_platform.conversation_intelligence.inference_broker import InferenceBrokerError
 from ac_platform.conversation_intelligence.inference_worker import ConversationInferenceWorker
 from ac_platform.conversation_intelligence.models import (
     ConversationAnalysisSettings,
@@ -65,7 +66,17 @@ def postgres_harness() -> Any:
 
 @pytest.mark.parametrize(
     ("cap", "failure"),
-    [(1, "refusal"), (2, "refusal"), (2, "before_dispatch"), (2, "after_receipt")],
+    [
+        (1, "refusal"),
+        (2, "refusal"),
+        (2, "before_dispatch"),
+        (2, "after_receipt"),
+        # An answer we refused as too long, and our own transcode failing before any
+        # request, leave the recording's one approved C2 request free (17 Dec 2026).
+        (1, "before_dispatch"),
+        (1, "after_receipt"),
+        (1, "transcode"),
+    ],
 )
 def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
     postgres_harness: Any,
@@ -76,8 +87,11 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
 ) -> None:
     import asyncio
 
-    invalid_answer = failure != "refusal"
+    invalid_answer = failure in {"before_dispatch", "after_receipt"}
+    transcode = failure == "transcode"
     expected_failed_calls = 3 if failure == "after_receipt" else 1
+    # Only an uncertain provider outcome uses the allowance; "Try again" says so.
+    retry_passes = cap > 1 or failure != "refusal"
     monkeypatch.setattr(RetryPolicy, "delay_for_attempt", lambda *a, **k: timedelta(microseconds=1))
 
     class TokenLimitBroker(ReportingBroker):
@@ -97,14 +111,19 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                 hashlib.sha256(payload).hexdigest(),
             )
 
+    class TranscodeFailedBroker(ReportingBroker):
+        async def execute(self, reservation, payload, *, split_audio=False):
+            self.calls += 1
+            raise InferenceBrokerError("gemini_audio_transcode_failed")
+
     async def exercise() -> None:
         setup = await _setup(
             postgres_harness,
             tmp_path,
             gemini=True,
             c2_max_requests=cap,
-            asr_provider="gemini" if invalid_answer else "elevenlabs",
-            funded=invalid_answer,
+            asr_provider="gemini" if failure != "refusal" else "elevenlabs",
+            funded=failure != "refusal",
             asr_cost_paise=10,
         )
         # Keep the real byte/hash/receipt validation boundary; native decoding
@@ -171,6 +190,8 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                 failed_broker = (
                     TokenLimitBroker(_wav_one_second_48k())
                     if invalid_answer
+                    else TranscodeFailedBroker(_wav_one_second_48k())
+                    if transcode
                     else RefusalBroker(retry_after=0)
                 )
                 worker = ConversationInferenceWorker(
@@ -242,8 +263,26 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                         )
                         original_run = await db.get(ConversationRun, original.run_id)
                         assert recovery.occurred_at == original_run.completed_at
+                        # In-job resends archive each refused answer; those still
+                        # leave the allowance free (cap 1 below).
+                        archived = list(
+                            await db.scalars(
+                                select(AuditEvent).where(
+                                    AuditEvent.action
+                                    == "conversation.gemini_audio_validation_retry",
+                                    AuditEvent.resource_id == str(original_job.id),
+                                )
+                            )
+                        )
+                        assert bool(archived) is (failure == "after_receipt")
                     else:
                         assert original_job.provider_receipt is None
+                    if transcode:
+                        assert original_job.failure_detail["failure_code"] == (
+                            "conversation_gemini_audio_transcode_failed"
+                        )
+                        assert original_job.status == "dead_letter"
+                        assert original.state == "failed"
                     assert (
                         await acquisition_seconds(
                             db, tenant_id=usage.tenant_id, person_id=usage.person_id
@@ -255,12 +294,12 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                     "failed",
                     "released",
                 )
-                assert failed.json()["retry_available"] is True
+                assert failed.json()["retry_available"] is retry_passes
                 assert failed.json()["terminal_state"] == "failed"
                 assert failed.json()["current_stage"] == "C2"
                 assert failed.json()["plan_state"] == "held"
                 failed_c2 = failed.json()["stage_progress"][2]
-                assert failed_c2["state"] == "uncertain"
+                assert failed_c2["state"] == ("failed" if transcode else "uncertain")
                 assert failed_c2["started_at"] == dispatch.isoformat()
                 assert failed_c2["finished_at"] is not None
                 client.cookies.clear()
@@ -274,9 +313,12 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                         path + "/retry", headers={"Origin": ORIGIN, "Idempotency-Key": key}
                     )
 
-                if cap == 1:
+                if not retry_passes:
                     denied = await prepare("retry:limited")
                     assert denied.status_code == 403
+                    assert denied.json()["detail"] == (
+                        "This recording's approved provider allowance is used."
+                    )
                     assert denied.headers["cache-control"] == "private, no-store"
                     async with setup.sessions() as db:
                         events = list(
@@ -370,7 +412,8 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                     ) == 1
                     retained = await db.get(ConversationInferenceTask, original.run_id)
                     job = await db.get(Job, original.job_id)
-                    assert retained.intent == original_intent and retained.state == "uncertain"
+                    assert retained.intent == original_intent
+                    assert retained.state == ("failed" if transcode else "uncertain")
                     assert job.dispatch_started_at == dispatch
                     assert job.attempt_count == (3 if invalid_answer else 1)
                     assert job.provider_receipt == original_job.provider_receipt

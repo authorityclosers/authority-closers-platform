@@ -55,6 +55,7 @@ from ac_platform.conversation_intelligence.report_minutes import ReportMinutes
 from ac_platform.conversation_intelligence.report_store import ConversationReports
 from ac_platform.conversation_intelligence.reports import ReportDraft
 from ac_platform.conversation_intelligence.retained_c5_recovery import RetainedC5RecoveryService
+from ac_platform.conversation_intelligence.safe_stage_retry import c2_retry_allowance_open
 from ac_platform.conversation_intelligence.sensitive_segments import withhold
 from ac_platform.conversation_intelligence.sensitive_segments_store import withheld_plan_for
 from ac_platform.conversation_intelligence.submission_progress import (
@@ -589,6 +590,14 @@ class AcquisitionReports:
         )
         return await ConversationMeasurements(self.application).waveform_from_recording(recording)
 
+    async def _provider_request_count_tester(self, actor: ActorContext | None) -> bool:
+        """A named tester's provider request count is exempt (authority's same scope)."""
+        policy = self.ownership.sessions.tester_policy
+        if policy is None or actor is None:
+            return False
+        approval = await policy.for_actor(self.database, actor, "provider_stage_request_count")
+        return approval is not None
+
     async def progress(
         self,
         submission_id: UUID,
@@ -761,7 +770,12 @@ class AcquisitionReports:
                     actor=actor,
                     shared_identity_locks=shared_identity_locks,
                 )
-                retry_available = True
+                # Offer "Try again" only when the retry's quote can pass the
+                # recording's provider allowance (the same count the authority uses).
+                retry_available = (local_run is not None and local_run.state != "completed") or (
+                    await self._provider_request_count_tester(actor)
+                    or await c2_retry_allowance_open(self.database, recording)
+                )
             except ConversationNotFound:
                 pass
         timeline_executions = executions + await read_selected_executions(
