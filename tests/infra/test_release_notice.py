@@ -134,7 +134,7 @@ def test_the_live_note_is_one_plain_message_with_at_most_five_bullets_and_the_li
     ((method, payload),) = tg.calls
     assert method == "sendMessage" and payload["chat_id"] == OWNER and "reply_markup" not in payload
     text = payload["text"]
-    assert text.splitlines()[0] == "✅ <b>Sales X-Ray v1.60 is live</b>"
+    assert text.splitlines()[0] == "✅ <b>Sales XRay v1.60 is live</b>"
     bullets = _bullets(text)
     assert 3 <= len(bullets) <= 5
     assert bullets[0].startswith("Ask Dipak learning library")
@@ -277,7 +277,7 @@ def test_a_plain_blocked_notice_reaches_the_owner_once(env: Path) -> None:
     ((method, payload),) = tg.calls
     assert method == "sendMessage" and payload["chat_id"] == OWNER
     lines = payload["text"].splitlines()
-    assert lines[0] == "⚠️ <b>Sales X-Ray v1.60 has not gone out yet</b>"
+    assert lines[0] == "⚠️ <b>Sales XRay v1.60 has not gone out yet</b>"
     assert lines[2].startswith("What's wrong: ") and lines[3].startswith("Who is fixing it: ")
     assert lines[4].startswith("You'll hear next: ")
 
