@@ -555,10 +555,15 @@ a.counter:active::after,
   height: 40px;
 }
 
-/* The ring itself, not the icon in it, starts at twelve o'clock. */
+/* The ring itself, not the icon in it, starts at twelve o'clock. It fills
+   its box at any size, so the icon sits in its middle (Dipak, 18 Dec 2026:
+   the Done today icons sat 2 px off when the ring grew to 44 px and the
+   circle stayed 40 px in the corner). */
 .ring > svg {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   transform: rotate(-90deg);
 }
 
