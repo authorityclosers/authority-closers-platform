@@ -31,6 +31,24 @@ export type Leakage = {
   atRisk: number;
 };
 
+/** The stage keys a workspace on the standard pipeline counts leads under. */
+const STANDARD = new Set([
+  "new",
+  "not_connected",
+  "follow_up",
+  "interested",
+  "won",
+  "lost",
+  "junk",
+]);
+
+/** True when every counted stage is a standard one. A workspace with its own
+ *  stages names them its own way, and the card cannot tell which one means
+ *  "not connected" without the server, so it stays away rather than show 0. */
+export function standardStages(byStage: Record<string, number>): boolean {
+  return Object.keys(byStage).every((key) => STANDARD.has(key));
+}
+
 /** The card's numbers from the team's leads by stage and the typical deal. */
 export function leakage(
   byStage: Record<string, number>,
@@ -58,7 +76,7 @@ export function LeakageCard() {
   const targets = useHomeRead("revenue:targets", (signal) =>
     readRevenueTargets(undefined, signal),
   );
-  if (!team.value) return null;
+  if (!team.value || !standardStages(team.value.by_stage)) return null;
   const shown = leakage(
     team.value.by_stage,
     team.value.unassigned ?? 0,
@@ -89,16 +107,22 @@ export function LeakageCard() {
           </li>
         ))}
       </ul>
-      <p className={styles.risk}>
-        <strong>{inr(shown.atRisk)}</strong>
-        <span>
-          could come from the {shown.notConnected.toLocaleString("en-IN")}{" "}
-          not-connected {shown.notConnected === 1 ? "lead" : "leads"}
-        </span>
-      </p>
-      <p className={styles.basis}>
-        At 3 wins per 100 and {inr(shown.deal)} a win
-      </p>
+      {shown.notConnected > 0 ? (
+        <>
+          <p className={styles.risk}>
+            <strong>{inr(shown.atRisk)}</strong>
+            <span>
+              could come from the {shown.notConnected.toLocaleString("en-IN")}{" "}
+              not-connected {shown.notConnected === 1 ? "lead" : "leads"}
+            </span>
+          </p>
+          <p className={styles.basis}>
+            At 3 wins per 100 and {inr(shown.deal)} a win
+          </p>
+        </>
+      ) : (
+        <p className={styles.basis}>No not-connected leads right now.</p>
+      )}
     </section>
   );
 }

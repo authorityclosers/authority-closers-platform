@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { CLOSE_RATE, DEFAULT_DEAL, leakage } from "./leakage-card";
+import {
+  CLOSE_RATE,
+  DEFAULT_DEAL,
+  leakage,
+  standardStages,
+} from "./leakage-card";
 
 // Owner's order from the Dipak call (18 Dec 2026): revenue at risk =
 // not connected × close rate × a typical deal, an estimate; Dipak's example
@@ -36,4 +41,10 @@ it("uses the workspace's typical deal when it is set, and never goes negative", 
   expect(shown.followUp).toBe(0);
   expect(leakage({}, 0, 0).deal).toBe(DEFAULT_DEAL);
   expect(leakage({}, 0, undefined).total).toBe(0);
+});
+
+it("knows a workspace with its own stages, so the card can stay away instead of showing 0", () => {
+  expect(standardStages({ new: 3, not_connected: 2, won: 1 })).toBe(true);
+  expect(standardStages({})).toBe(true);
+  expect(standardStages({ contacted: 4, demo_booked: 2 })).toBe(false);
 });
