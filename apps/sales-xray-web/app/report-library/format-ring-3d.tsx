@@ -20,6 +20,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import styles from "./report-library.module.css";
 
+/** How fast a ring of this radius turns, against the phone's (radius 3.5). */
+export function ringPace(radius: number): number {
+  return Math.min(1, 3.5 / radius);
+}
+
 type Mark = ComponentType<{
   size?: number;
   color?: string;
@@ -261,7 +266,12 @@ export default function FormatRing3D({
         tiles.push({ tile, face, shade, angle });
       });
 
-      // The turn, its drag and its settle.
+      // The turn, its drag and its settle. A wider card has a bigger ring, so
+      // the same turn would sweep the tiles past faster; the pace keeps them
+      // moving at the phone's speed on any width, and a drag still follows
+      // the finger (owner, live bench, 17 Dec 2026: "so fast for larger
+      // screens"). 3.5 is the phone's radius.
+      const pace = ringPace(radius);
       const state = { turn: 0 };
       let dragging = false;
       let lastX = 0;
@@ -290,7 +300,7 @@ export default function FormatRing3D({
         if (!dragging) return;
         const dx = event.clientX - lastX;
         lastX = event.clientX;
-        speed = dx * 0.009;
+        speed = dx * 0.009 * pace;
         state.turn += speed;
       };
       const up = () => {
@@ -313,7 +323,7 @@ export default function FormatRing3D({
         frame = 0;
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
-        if (!dragging && !settling) state.turn -= dt * 0.22;
+        if (!dragging && !settling) state.turn -= dt * 0.22 * pace;
         ring.rotation.y = state.turn;
         for (const { tile, face, shade, angle } of tiles) {
           // How far round to the front a tile is: 1 in front, 0 behind.

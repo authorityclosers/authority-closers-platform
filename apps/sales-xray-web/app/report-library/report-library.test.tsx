@@ -103,7 +103,10 @@ import {
   dialShare,
   firstName,
   moreWords,
+  nextStepOf,
+  OUTCOME_WORD,
   ReportLibrary,
+  verdictLine,
   talkWords,
 } from "./report-library";
 import { forgetReports } from "./report-rows";
@@ -457,6 +460,77 @@ describe("Calls page", () => {
     expect($("h2[id^=calls-day-] + span")?.textContent).toBe(
       "25 calls · 8 h 47 min",
     );
+  });
+
+  it("groups a report by what happens next, and never makes Won or Lost from AI signals", () => {
+    // Only a person records Won or Lost (callOutcome; Codex review on #837):
+    // an AI "closed" or "no sale", or a "Won:"/"Lost:" verdict, is Other.
+    expect(nextStepOf({ outcome: "closed", summary: null })).toBe("other");
+    expect(nextStepOf({ outcome: "no_sale", summary: null })).toBe("other");
+    expect(nextStepOf({ outcome: null, summary: "Won: Buyer signed" })).toBe(
+      "other",
+    );
+    expect(nextStepOf({ outcome: null, summary: "Lost: Buyer declines" })).toBe(
+      "other",
+    );
+    // A decision put off is not a meeting booked.
+    expect(nextStepOf({ outcome: "future_date", summary: null })).toBe("later");
+    expect(
+      nextStepOf({
+        outcome: null,
+        summary: "Follow-up Set: Buyer wants a review",
+      }),
+    ).toBe("follow_up");
+    expect(
+      nextStepOf({ outcome: null, summary: "Meeting Booked: Buyer agreed" }),
+    ).toBe("follow_up");
+    expect(nextStepOf({ outcome: "disqualified", summary: null })).toBe(
+      "not_fit",
+    );
+    expect(nextStepOf({ outcome: "unclear", summary: null })).toBe("unclear");
+    expect(nextStepOf({ outcome: null, summary: "A plain summary" })).toBe(
+      "other",
+    );
+    expect(nextStepOf({ outcome: null, summary: null })).toBe("other");
+  });
+
+  it("never puts an AI-made Won or Lost chip on a call row", () => {
+    // closed / no_sale are the analysis' kinds; only a person records Won or
+    // Lost, so those rows show no outcome chip at all.
+    expect(OUTCOME_WORD.closed).toBeUndefined();
+    expect(OUTCOME_WORD.no_sale).toBeUndefined();
+    const words = Object.values(OUTCOME_WORD).map((item) => item.word);
+    expect(words).not.toContain("Won");
+    expect(words).not.toContain("Lost");
+    expect(OUTCOME_WORD.follow_up).toEqual({
+      word: "Follow-up",
+      tone: "action",
+    });
+    expect(OUTCOME_WORD.disqualified).toEqual({
+      word: "Not a fit",
+      tone: "muted",
+    });
+    // A decision put off is not a meeting booked.
+    expect(OUTCOME_WORD.future_date.word).toBe("Decision later");
+  });
+
+  it("shows what the buyer decided without the verdict word", () => {
+    expect(verdictLine("Lost: buyer declines the service")).toBe(
+      "Buyer declines the service",
+    );
+    expect(verdictLine("A plain summary")).toBe("A plain summary");
+    expect(verdictLine("The buyer said: call me in March")).toBe(
+      "The buyer said: call me in March",
+    );
+    expect(verdictLine(null)).toBeNull();
+  });
+
+  it("switches Calls to Reports, which lists only calls with a report", async () => {
+    await open("/analysis/calls?tab=reports");
+    const items = all("[data-report-item]");
+    expect(items.length).toBeGreaterThan(0);
+    expect(all("[data-report-card]")).toHaveLength(0);
+    expect(all("[data-step]").length).toBeGreaterThan(0);
   });
 
   it("says how many calls the next page adds", () => {
