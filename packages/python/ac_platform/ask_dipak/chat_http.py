@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import cast, select
 from sqlalchemy.dialects.postgresql import JSONB
 
-from ac_platform.ask_dipak import chat, library
+from ac_platform.ask_dipak import chat, founders_brain, library
 from ac_platform.ask_dipak.chat_language import Choice
 from ac_platform.ask_dipak.http import PRIVATE
 from ac_platform.ask_dipak.models import AskDipakConversation as Conversation
@@ -58,7 +58,7 @@ def rendered(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     if datetime.now(UTC) < datetime.fromisoformat(pending["until"]):
         return messages
     user = {k: v for k, v in messages[-1].items() if k != "_pending"}
-    return [*messages[:-1], user, pending["fallback"]]
+    return [*messages[:-1], user, *pending.get("before", []), pending["fallback"]]
 
 
 def public(row: Conversation, *, messages: bool = True) -> dict[str, Any]:
@@ -351,6 +351,10 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             **answer,
             "created_at": now.isoformat(),
         }
+        # Founders Brain (founders_brain.py): with the workspace's brain on and an answer
+        # that fits, the founder's answer comes first, then Dipak's lesson as before.
+        found = await founders_brain.answer_for(auth.database, tenant, command.text)
+        before = [founders_brain.founder_message(found, now.isoformat())] if found else []
         question = f"Reply in {answer['language']}. {command.text}"
         if answer.get("practice"):
             question = (
@@ -385,7 +389,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                             "here's Dipak's lesson\n\n"
                             + chat.lesson_reply(ids[0], answer["language"], served, set())["text"]
                         )
-        row.messages = [*history, user, assistant]
+        row.messages = [*history, user, *before, assistant]
         row.updated_at = now
         if prepared is None:
             if needs_ai and settings.operations_tenant_id is not None:
@@ -410,6 +414,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
         user["_pending"] = {
             "until": (now + timedelta(seconds=240)).isoformat(),
             "fallback": assistant,
+            **({"before": before} if before else {}),
         }
         assert runtime is not None
         (plan, authorize), provider_request = prepared
@@ -487,7 +492,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                         lesson_ids=ids,
                     )
                 user.pop("_pending", None)
-                row.messages = [*current[:-1], user, assistant]
+                row.messages = [*current[:-1], user, *before, assistant]
                 row.updated_at = datetime.now(UTC)
                 from ac_platform.ai_spend.ask_dipak import record_notice
 
